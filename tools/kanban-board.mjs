@@ -41,7 +41,7 @@ const MAX_WIP_LIMIT = 99;
 
 // The view steps GitHub's API can't take. Grouped by Parent issue, each epic is a swimlane of its stories, and the
 // issues without a parent collect in the No Parent issue group at the bottom.
-export function viewSteps(url) {
+function viewSteps(url) {
   return [
     `GitHub's API creates and changes no view either. In ${url}, open the view's menu and set:`,
     '- Group by: Parent issue. Each epic is a swimlane of its stories, and issues without a parent sit in No Parent issue, at the bottom',

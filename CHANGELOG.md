@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- `tools/kanban-board.mjs` ends with the steps that group the board's view by Parent issue: each epic becomes a swimlane of its stories, and the issues without a parent collect in the No Parent issue group at the bottom. The steps also add the Type and Sub-issues progress fields and sort by Type. GitHub's API creates and changes no view, so the steps are taken in the project's view menu ([#581](https://github.com/NCodeGroup/project-template/issues/581)).
+- `tools/kanban-board.mjs` gives the steps that group the board's view by Parent issue, after the workflows it lists and before the Landing line: each epic becomes a swimlane of its stories, and the issues without a parent collect in the No Parent issue group at the bottom. The steps also add the Type and Sub-issues progress fields and sort by Type. GitHub's API creates and changes no view, so the steps are taken in the project's view menu ([#581](https://github.com/NCodeGroup/project-template/issues/581)).
 
 ## [0.128.0] - 2026-11-28
 

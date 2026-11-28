@@ -131,6 +131,7 @@ test('gives the view steps that group the board by Parent issue, before the Land
   assert.ok(view >= 0 && view < landing);
   assert.ok(lines.some((line) => line.startsWith('- Group by: Parent issue.') && line.includes('No Parent issue, at the bottom')));
   assert.ok(lines.some((line) => line.startsWith('- Fields: show Type and Sub-issues progress')));
+  assert.ok(lines.some((line) => line.startsWith('- Sort by: Type')));
 });
 
 test('--project 9 on an organization without it returns 1', async () => {
