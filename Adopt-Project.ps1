@@ -396,8 +396,13 @@ try {
                 # The README.md the adoption keeps is the repository's: name the layout it lacks (the template's ADR-0055).
                 $readmeCheck = Join-Path $project '.template/Test-Readme.ps1'
                 if (Test-Path -LiteralPath $readmeCheck) {
-                    & (Get-Process -Id $PID).Path -NoProfile -File $readmeCheck -Root $project *> $null
-                    if ($LASTEXITCODE) { $followUps.Add('bring README.md to the .NET library layout of the template''s ADR-0055: put the template''s header block at its top with ./.template/Test-Readme.ps1 -Fix, move the old title, description and badges into it, and add or reorder ## Installation, ## Quick start, ## Usage and ## Project, keeping the repository''s own text, until ./.template/Test-Readme.ps1 passes') }
+                    $readmeOutput = @(& (Get-Process -Id $PID).Path -NoProfile -File $readmeCheck -Root $project 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ })
+                    if ($LASTEXITCODE) {
+                        # Only the lines that name a gap are README gaps: a check that fails without one failed for another reason.
+                        $readmeGaps = @($readmeOutput | Where-Object { $_.StartsWith('README.md: ') } | ForEach-Object { $_.Substring('README.md: '.Length) })
+                        if ($readmeGaps.Count) { $followUps.Add("bring README.md to the .NET library layout of the template's ADR-0055: put the template's header block at its top with ./.template/Test-Readme.ps1 -Fix, move the old title, description and badges into it, and add or reorder ## Installation, ## Quick start, ## Usage and ## Project, keeping the repository's own text, until ./.template/Test-Readme.ps1 passes; it names: $($readmeGaps -join ', ')") }
+                        else { $followUps.Add("run ./.template/Test-Readme.ps1, which failed without naming a gap in README.md: $($readmeOutput -join ' ')") }
+                    }
                 }
             }
             # A library's build fails on a public symbol its PublicAPI.*.txt files don't list; the verification below records the API as it is.
