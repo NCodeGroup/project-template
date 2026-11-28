@@ -14,6 +14,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
   An update to this version doesn't ask yet: it records the default, `curated` for a library and `maintainers` for any other project, never `open`. Check the `contributions` line it adds to `.copier-answers.yml`, and where the project takes outside work, run `.\.template\Update-Project.ps1 -Data @{ contributions = 'open' }`. `CONTRIBUTING.md` and `README.md` are project-owned, so an update leaves them as they are: put the policy's line in each by hand, in the words a new project gets. A later version asks the question in the update and enforces a missing answer as `maintainers` ([#564](https://github.com/NCodeGroup/project-template/issues/564)).
 
+- ADR-0053 decides that a repository whose `contributions` answer is `open` asks each outside contributor to sign off
+  their commits with the Developer Certificate of Origin, checked by a workflow with a read-only token, while
+  collaborators, and agents working for them, add no `Signed-off-by` line and `curated` and `maintainers` repositories
+  ask for none; it amends ADR-0023. Nothing in a project changes until
+  [#587](https://github.com/NCodeGroup/project-template/issues/587) builds it
+  ([#568](https://github.com/NCodeGroup/project-template/issues/568),
+  [ADR-0053](template/docs/decisions/project-template/0053-an-open-repository-asks-outside-contributors-to-sign-off-their-commits.md)).
+
 ## [0.129.0] - 2026-11-28
 
 ### Added
