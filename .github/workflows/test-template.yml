@@ -167,6 +167,8 @@ jobs:
             run: ./tests/Test-SignOff.ps1
           - name: Test the outside contributions report
             run: ./tests/Test-OutsideContributions.ps1
+          - name: Test the claim reply an open repository can turn on
+            run: ./tests/Test-ClaimReplies.ps1
     defaults:
       run:
         shell: pwsh

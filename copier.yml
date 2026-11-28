@@ -63,6 +63,11 @@ _merged_files:
 _exclude:
   - "{% if code_review is defined and not code_review %}.github/workflows/code-review.yml{% endif %}"
   - |-
+    {% if (contributions is defined and contributions != 'open') or (claim_replies is defined and not claim_replies) %}
+    .github/workflows/claim-replies.yml
+    .template/answer-claim.mjs
+    {% endif %}
+  - |-
     {% if contributions is defined and contributions != 'open' %}
     .github/workflows/sign-off.yml
     .template/check-sign-off.mjs
@@ -311,6 +316,15 @@ contributions:
     "curated: issues and discussion are welcome, code by invitation": curated
     "maintainers: public for transparency, no outside contributions": maintainers
   default: "{% if stack == 'dotnet' and (nuget_package | default(false)) %}curated{% else %}maintainers{% endif %}"
+
+# Whether an open repository answers a comment that only claims an issue, once per author and issue, with the standard
+# reply in docs/replies.md (ADR-0052, decision 8): .github/workflows/claim-replies.yml and .template/answer-claim.mjs.
+# Asked only when contributions is open, and off by default, since most repositories rarely get a claim.
+claim_replies:
+  type: bool
+  help: "Answer a comment that only claims an issue, such as 'can I work on this' or 'assign me', once per author and issue, with the standard reply in docs/replies.md, assigning no one?"
+  default: false
+  when: "{{ contributions == 'open' }}"
 
 # Never asked: the workflows that push a library's NuGet packages instead of publish.yml, which .template/Update-Project.ps1
 # and Adopt-Project.ps1 work out from the workflows that run nuget push when the library has no publish.yml. The project then
