@@ -12,7 +12,7 @@
                    script render the same header; the first has every badge and the second only the two NuGet ones,
                    and under GitHub Actions the second's blank repository is an ::error:: annotation.
       gaps         A README.md without the block, one with an edited block, a blank repository answer, a missing
-                   section, sections out of order and a heading inside a ``` fence are each named, with exit code 1.
+                   section, sections out of order and a heading inside a ``` fence, also a four-backtick fence around a ``` sample, are each named, with exit code 1.
       warn         -WarnOnly prints the gaps as warnings and exits 0, and as ::warning:: annotations under GitHub
                    Actions. Every other check runs without GITHUB_ACTIONS, so it sees the plain form.
       fix          -Fix renders an edited block again, keeping every other line and CRLF line endings, adds the block
@@ -124,6 +124,7 @@ $cases = [ordered]@{
     'missing section'  = @{ Readme = $good.Replace("## Quick start`n", "## Getting started`n"); Expected = 'has no ## Quick start section' }
     'out of order'     = @{ Readme = $good.Replace("## Installation`n", "## Installed`n").Replace("## Usage`n", "## Usage`n`n## Installation`n"); Expected = "aren't in that order" }
     'fenced heading'   = @{ Readme = $good.Replace("## Usage`n", "``````markdown`n## Usage`n```````n"); Expected = 'has no ## Usage section' }
+    'four-backtick fence' = @{ Readme = $good.Replace("## Usage`n", "````````markdown`n```````n## Usage`n````````n"); Expected = 'has no ## Usage section' }
     'no README'        = @{ Readme = '<none>'; Expected = 'README.md: is missing' }
 }
 foreach ($case in $cases.Keys) {

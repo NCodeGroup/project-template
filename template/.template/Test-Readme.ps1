@@ -18,7 +18,8 @@
     The check names each gap on a line of its own, "README.md: <gap>": no README.md, no block, a block that differs
     from what the answers render, a blank repository answer, which leaves the header without its CI, target framework,
     license and Scorecard badges, a missing section, and sections out of order. A heading inside a ``` or ~~~ fence
-    doesn't count. It exits 1 when there is a gap, else 0; with -WarnOnly it prints each gap as a warning and exits 0.
+    doesn't count: a fence closes only on a line that holds a run of its character at least as long as the one that
+    opened it, and one that never closes runs to the end of the file. It exits 1 when there is a gap, else 0; with -WarnOnly it prints each gap as a warning and exits 0.
     Outside a .NET library there is nothing to check.
 
     With -Fix, it renders the block again between its markers, or puts it at the top of a README.md that has none,
@@ -137,13 +138,19 @@ function Get-ReadmeGap([string[]]$Lines, [string[]]$Header) {
         "the repository answer is blank, so the header has no CI, target framework, license or Scorecard badge: run .\.template\Update-Project.ps1 -Data @{ repository = '<Owner/Name>' }"
     }
     $found = [Collections.Generic.List[string]]::new()
+    # A fence opens with a run of three or more ` or ~ and closes on a line that holds only a run of the same character at
+    # least as long, as CommonMark has it; one that never closes runs to the end of the file.
     $fence = $null
     foreach ($line in $Lines) {
-        if ($line -match '^\s{0,3}(```|~~~)') {
-            if (-not $fence) { $fence = $Matches[1] } elseif ($line.TrimStart().StartsWith($fence)) { $fence = $null }
+        if ($fence) {
+            if ($line -match '^\s{0,3}(`{3,}|~{3,})\s*$' -and $Matches[1][0] -eq $fence.Char -and $Matches[1].Length -ge $fence.Length) { $fence = $null }
             continue
         }
-        if (-not $fence -and $line -cmatch '^## (.+?)\s*$' -and $Matches[1] -cin $sections) { $found.Add($Matches[1]) }
+        if ($line -match '^\s{0,3}(`{3,}|~{3,})') {
+            $fence = @{ Char = $Matches[1][0]; Length = $Matches[1].Length }
+            continue
+        }
+        if ($line -cmatch '^## (.+?)\s*$' -and $Matches[1] -cin $sections) { $found.Add($Matches[1]) }
     }
     foreach ($section in $sections) { if ($section -cnotin $found) { "has no ## $section section" } }
     $order = @($found | Select-Object -Unique)
