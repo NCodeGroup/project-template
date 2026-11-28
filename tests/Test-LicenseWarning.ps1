@@ -214,11 +214,11 @@ Check 'adopt-proprietary: records the Proprietary answer, writes the LICENSE.txt
 $warningBlock = [regex]::Match($adoptText, "(?ms)^    if \(-not \(Get-ChildItem -LiteralPath \`$project -File \| Where-Object Name -Match '[^']+'\)\) \{.*?^    \}\r?$").Value
 $noLicenseFolder = Join-Path $Work 'adopt-warning-block'
 New-Item -ItemType Directory -Force $noLicenseFolder | Out-Null
+# The block reads $project and Get-Answer, so each run puts both in front of it as text.
 $runBlock = {
     param([string]$Answer)
-    $project = $noLicenseFolder
-    function Get-Answer([string]$Key) { $Answer }
-    (& ([scriptblock]::Create($warningBlock)) | Out-String)
+    $prelude = "`$project = '$($noLicenseFolder -replace "'", "''")'; function Get-Answer([string]`$Key) { '$($Answer -replace "'", "''")' }"
+    (& ([scriptblock]::Create("$prelude`n$warningBlock")) | Out-String)
 }
 $proprietaryBlock = & $runBlock 'Proprietary'
 $blankBlock = & $runBlock ''
