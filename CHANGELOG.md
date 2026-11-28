@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.129.0] - 2026-11-28
+
+### Changed
+
+- Issues take Jira's names: an Epic › a Story, a Task or a Bug › a sub-task, which is a step of the story's `PLAN.md`, never an issue. `/decompose-issue`, `/plan-issue`, `/triage-issues`, `/ship-plan`'s follow-ups and every command that files a dependent issue name the types Story, Task and Bug instead of Feature, Bug and Task, and the template's instructions and `USAGE.md` call a plan step a sub-task. The organization's owner renames its Feature issue type to Story in the organization's settings, under Planning, Issue types; the rename keeps the type's id, so existing issues follow. Until a project takes this version, a command that sets a type the organization doesn't have warns and files the issue without one ([#579](https://github.com/NCodeGroup/project-template/issues/579), [ADR-0051](template/docs/decisions/project-template/0051-issues-take-jiras-names-epic-story-task-bug-and-sub-task.md)).
+
 ## [0.128.0] - 2026-11-28
 
 ### Added
@@ -2171,7 +2177,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.128.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.129.0...HEAD
+[0.129.0]: https://github.com/NCodeGroup/project-template/compare/v0.128.0...v0.129.0
 [0.128.0]: https://github.com/NCodeGroup/project-template/compare/v0.127.0...v0.128.0
 [0.127.0]: https://github.com/NCodeGroup/project-template/compare/v0.126.1...v0.127.0
 [0.126.1]: https://github.com/NCodeGroup/project-template/compare/v0.126.0...v0.126.1
