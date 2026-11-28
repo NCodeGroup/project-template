@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.135.0] - 2026-11-28
+
+### Added
+
+- A `Proprietary` answer to `license`, for a repository that reserves every right on purpose, as [ADR-0054](template/docs/decisions/project-template/0054-a-proprietary-repository-answers-license-proprietary.md) decides. `LICENSE.txt` says `Copyright © <author_name>. All rights reserved.` and grants no license without the author's written permission. The SPDX line in a C# file header and the one `.template/Test-FileHeaders.ps1` checks and `-Fix` adds is `LicenseRef-<author>-Proprietary`, such as `LicenseRef-NCode-Group-Proprietary`. A .NET package carries `LICENSE.txt` through `PackageLicenseFile` in place of `PackageLicenseExpression`. The README's License section, `CONTRIBUTING.md` and `GOVERNANCE.md` say the project is proprietary, and `docs/best-practices-criteria.md` marks `floss_license` and `floss_license_osi` as unmet by choice. `.template/Update-Project.ps1` and `Adopt-Project.ps1` don't warn about a `Proprietary` answer, and their warning for a blank one names it. A blank answer still means no license has been chosen yet. A repository that is proprietary on purpose runs `.\.template\Update-Project.ps1 -Data @{ license = 'Proprietary' }` ([#580](https://github.com/NCodeGroup/project-template/issues/580)).
+
 ## [0.134.0] - 2026-11-28
 
 ### Added
@@ -2225,7 +2231,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.134.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.135.0...HEAD
+[0.135.0]: https://github.com/NCodeGroup/project-template/compare/v0.134.0...v0.135.0
 [0.134.0]: https://github.com/NCodeGroup/project-template/compare/v0.133.0...v0.134.0
 [0.133.0]: https://github.com/NCodeGroup/project-template/compare/v0.132.0...v0.133.0
 [0.132.0]: https://github.com/NCodeGroup/project-template/compare/v0.131.0...v0.132.0

@@ -198,7 +198,11 @@
    distributed under the License is distributed on an "AS IS" BASIS,
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
-   limitations under the License.{% else %}MIT License
+   limitations under the License.{% elif license == 'Proprietary' %}Copyright © {{ author_name }}. All rights reserved.
+
+This software and its documentation are the property of {{ author_name }}. No
+license is granted to use, copy, modify, merge, publish, distribute, sublicense or
+sell them, in whole or in part, without the written permission of {{ author_name }}.{% else %}MIT License
 
 Copyright (c) {{ author_name }}
 

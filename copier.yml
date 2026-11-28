@@ -206,7 +206,7 @@ _exclude:
     .github/actions
     {% endif %}
   - |-
-    {% if license is defined and license not in ['Apache-2.0', 'MIT'] %}
+    {% if license is defined and license not in ['Apache-2.0', 'MIT', 'Proprietary'] %}
     /LICENSE.txt
     {% endif %}
   - |-
@@ -264,9 +264,10 @@ csharp_format:
   when: "{{ stack == 'dotnet' }}"
 
 # Apache-2.0 unless answered otherwise (ADR-0024). .template/Update-Project.ps1 and Adopt-Project.ps1 never give existing code this default: they answer blank and warn.
+# Proprietary reserves every right on purpose, and blank means not decided yet (ADR-0054).
 license:
   type: str
-  help: "Whether the repository has a license, and which: an SPDX license expression for the repository and its packages. Apache-2.0, NCode Group's license, and MIT get their LICENSE.txt written; another expression, such as MIT OR Apache-2.0, needs a license file of your own; blank for no license, so no one else may use the code"
+  help: "Whether the repository has a license, and which: an SPDX license expression for the repository and its packages. Apache-2.0, NCode Group's license, and MIT get their LICENSE.txt written; another expression, such as MIT OR Apache-2.0, needs a license file of your own; Proprietary reserves every right, with a LICENSE.txt that says so; blank for not decided yet, so no one else may use the code"
   default: Apache-2.0
   validator: "{% if (nuget_package | default(false)) and not license.strip() %}Required for a NuGet package: the SPDX license expression its packages carry, such as MIT or Apache-2.0{% endif %}"
 
@@ -275,6 +276,15 @@ author_name:
   help: Author and copyright holder for the license and for .NET assembly and package metadata
   default: NCode Group
   when: "{{ stack == 'dotnet' or license }}"
+  validator: "{% if license == 'Proprietary' and not author_name.strip() %}Required for a Proprietary license: the copyright holder whose rights it reserves{% endif %}"
+
+# Never asked or recorded: the license's SPDX identifier, for file headers. A Proprietary answer, which no SPDX identifier
+# names, becomes LicenseRef-<author_name>-Proprietary, keeping the author's letters, digits and dots and joining the rest
+# with a -, as .template/Test-FileHeaders.ps1 works it out (ADR-0054).
+license_id:
+  type: str
+  when: false
+  default: "{% if license == 'Proprietary' %}{% set slug = (author_name | default('')) | regex_replace('[^A-Za-z0-9.]+', '-') | regex_replace('^-+|-+$', '') %}LicenseRef-{% if slug %}{{ slug }}-{% endif %}Proprietary{% else %}{{ license }}{% endif %}"
 
 package_icon:
   type: str
