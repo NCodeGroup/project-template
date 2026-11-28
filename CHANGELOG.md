@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- No change for projects made from the template. `tests/Test-PublishRelease.ps1` runs `raise-baseline.yml`'s issue step against a stand-in for `gh`: a new issue gets the type Task and its pull request link; when GitHub refuses the type, the step warns with gh's message, still writes the link and exits 0; and an open issue from an earlier run is reused with no new issue and no type call ([#570](https://github.com/NCodeGroup/project-template/issues/570)).
+- No change for projects made from the template. `tests/Test-PublishRelease.ps1` runs `raise-baseline.yml`'s issue step against a stand-in for `gh`: a new issue gets the type Task and its pull request link; when GitHub refuses the type, the step warns with gh's message, still writes the link and exits 0; a failed `gh issue create` or `gh issue edit` stops the step; and an open issue from an earlier run is reused with no new issue and no type call ([#570](https://github.com/NCodeGroup/project-template/issues/570)).
 
 ## [0.128.0] - 2026-11-28
 
