@@ -400,8 +400,8 @@ foreach ($case in $cases) {
     # AGENTS.md tells an agent working for an outsider the policy, and what it may do under it (#565).
     $agentsPolicyText = [IO.File]::ReadAllText((Join-Path $dest 'AGENTS.md'))
     $outsideWords = @{
-        open        = @('Work only on an issue that exists, and name it in the pull request', 'Run the build and test commands under Commands before you push.', 'Say in the pull request which tools helped, as `CONTRIBUTING.md` asks, never in commit trailers.')
-        curated     = @('Code is by invitation: open no pull request unless a maintainer asked for it on its issue, and post no comment that only claims an issue.')
+        open        = @('Work only on an issue that exists, and name it in the pull request with a `Closes #<issue>` line.', 'Run the build and test commands under Commands before you push.', 'Say in the pull request which tools helped, as `CONTRIBUTING.md` asks, never in commit trailers.')
+        curated     = @('Code is by invitation: open no pull request unless a maintainer asked for it on its issue, and post no comment that only claims an issue.', 'A person may file an issue in their own words.')
         maintainers = @('Stop here: post no issue comment and open no pull request.')
     }
     $outsideOk = $agentsPolicyText.Contains('## Outside Contributions') -and $agentsPolicyText.Contains(('First read the contribution policy at the top of [CONTRIBUTING.md](CONTRIBUTING.md); it is `{0}`.' -f $policy)) -and -not @($outsideWords[$policy] | Where-Object { -not $agentsPolicyText.Contains($_) }).Count -and -not @($outsideWords.Keys | Where-Object { $_ -ne $policy } | ForEach-Object { $outsideWords[$_][0] } | Where-Object { $agentsPolicyText.Contains($_) }).Count -and $agentsPolicyText.IndexOf('## Outside Contributions') -lt $agentsPolicyText.IndexOf('## Instructions')
