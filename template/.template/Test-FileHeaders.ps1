@@ -62,7 +62,7 @@ if (-not $author) {
 
 # A Proprietary license has no SPDX identifier: it is LicenseRef-<author>-Proprietary, as copier.yml's license_id says.
 if ($license -ceq 'Proprietary') {
-    $slug = ($author -replace '[^A-Za-z0-9.]+', '-').Trim('-')
+    $slug = ($author -creplace '[^A-Za-z0-9.]+', '-').Trim('-')
     $license = if ($slug) { "LicenseRef-$slug-Proprietary" } else { 'LicenseRef-Proprietary' }
 }
 

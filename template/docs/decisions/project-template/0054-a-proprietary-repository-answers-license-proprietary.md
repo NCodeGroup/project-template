@@ -2,17 +2,17 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-28
-- **Amends:** 0024
+- **Amends:** 0020, 0024, and 0027 where a project has it
 
 ## Context
 
 [ADR-0024](0024-a-project-is-licensed-under-apache-2-0-unless-it-answers-otherwise.md) makes `license` an SPDX license
-expression, Apache-2.0 by default, and blank for no license. Blank served two cases: a project whose owner hasn't chosen
-a license yet, and a repository that isn't open source on purpose, such as a private one. Under copyright law both
-reserve every right, but the template treated both as something forgotten: `.template/Update-Project.ps1` and the
-template's `Adopt-Project.ps1` warn on every run, no license file is written, and source files get no SPDX line. A
-repository that is proprietary on purpose had no statement of it and a warning it couldn't silence
-([NCodeGroup/project-template#580](https://github.com/NCodeGroup/project-template/issues/580)).
+expression, Apache-2.0 by default, and blank for no license. A blank answer covers two cases: a project whose owner
+hasn't chosen a license yet, and a repository that isn't open source on purpose, such as a private one. Under copyright
+law both reserve every right, but a blank answer can't tell a deliberate choice from a forgotten one: for both,
+`.template/Update-Project.ps1` and the template's `Adopt-Project.ps1` warn on every run, no license file is written,
+and source files get no SPDX line. A repository that is proprietary on purpose needs a statement of it and an answer
+that ends the warning ([NCodeGroup/project-template#580](https://github.com/NCodeGroup/project-template/issues/580)).
 
 Constraints found:
 
@@ -67,13 +67,19 @@ Constraints found:
 - A proprietary repository answers `.\.template\Update-Project.ps1 -Data @{ license = 'Proprietary' }`: the update
   writes `LICENSE.txt`, stops warning, and, with `file_headers`, `.template/Test-FileHeaders.ps1 -Fix` adds the
   `LicenseRef-` line to each source file.
-- Its OpenSSF Best Practices entry stays below passing, and its Scorecard License check below 10, both by choice.
+- Its OpenSSF Best Practices entry stays below passing, and its Scorecard License check below 10, both by choice:
+  [ADR-0020](0020-github-projects-are-scored-by-openssf-scorecard.md)'s License row says so for this answer, and
+  where a project has record 0027, the SPDX line it describes names the `LicenseRef-` identifier. The criteria page's
+  rows follow the answer as [ADR-0025](0025-every-best-practices-criterion-is-mapped-in-a-template-owned-page.md) has
+  them, which this record doesn't change.
 - A repository that later opens its code changes the answer to an SPDX expression; copies already given out under
   `Proprietary` stay under it.
 
 ## References
 
+- [ADR-0020](0020-github-projects-are-scored-by-openssf-scorecard.md)
 - [ADR-0024](0024-a-project-is-licensed-under-apache-2-0-unless-it-answers-otherwise.md)
+- [ADR-0025](0025-every-best-practices-criterion-is-mapped-in-a-template-owned-page.md)
 - [ADR-0052](0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)
 - [SPDX specification, license expressions and `LicenseRef-`](https://spdx.github.io/spdx-spec/v3.0.1/annexes/spdx-license-expressions/)
 - [NuGet, packing a license file](https://learn.microsoft.com/en-us/nuget/reference/msbuild-targets#packing-a-license-expression-or-a-license-file)

@@ -254,9 +254,11 @@ $cases = @(
     @{ Name = 'python-copilot'; Stack = 'python'; Tools = @('copilot') }
     @{ Name = 'python-license'; Stack = 'python'; Data = @{ license = 'MIT'; conduct_contact = 'conduct@example.test'; best_practices_project = '16752' } }
     @{ Name = 'python-unlicensed'; Stack = 'python'; Data = @{ license = '' } }
-    @{ Name = 'python-proprietary'; Stack = 'python'; Data = @{ license = 'Proprietary' } }
+    @{ Name = 'python-proprietary'; Stack = 'python'; Data = @{ license = 'Proprietary' }; LicenseId = 'LicenseRef-NCode-Group-Proprietary' }
+    @{ Name = 'python-proprietary-punctuation'; Stack = 'python'; Data = @{ license = 'Proprietary'; author_name = '(Test Org, Inc.)' }; LicenseId = 'LicenseRef-Test-Org-Inc.-Proprietary' }
+    @{ Name = 'python-proprietary-symbols'; Stack = 'python'; Data = @{ license = 'Proprietary'; author_name = '++' }; LicenseId = 'LicenseRef-Proprietary' }
     @{ Name = 'python-proprietary-no-author'; Stack = 'python'; Data = @{ license = 'Proprietary'; author_name = '' }; Refused = 'Required for a Proprietary license' }
-    @{ Name = 'dotnet-library-proprietary'; Stack = 'dotnet'; Tools = 'claude', 'copilot'; Data = @{ nuget_package = 'true'; license = 'Proprietary' } }
+    @{ Name = 'dotnet-library-proprietary'; Stack = 'dotnet'; Tools = 'claude', 'copilot'; Data = @{ nuget_package = 'true'; license = 'Proprietary' }; LicenseId = 'LicenseRef-NCode-Group-Proprietary' }
     @{ Name = 'python-bad-project-number'; Stack = 'python'; Data = @{ best_practices_project = 'abc' }; Refused = 'number at bestpractices.dev, such as 16752' }
     @{ Name = 'python-claude'; Stack = 'python'; Tools = @('claude') }
     @{ Name = 'python-open'; Stack = 'python'; Data = @{ contributions = 'open' } }
@@ -547,7 +549,7 @@ foreach ($case in $cases) {
         $editorconfig = Get-Content -LiteralPath (Join-Path $dest '.editorconfig') -Raw
         # Roslyn ends an .editorconfig value at the first ; or #, so the header must hold neither to be read whole: an author_name holding either gets no header.
         $author = if ($case.Data.author_name) { $case.Data.author_name } else { 'NCode Group' }
-        $headerLicense = if ($wantLicense -ceq 'Proprietary') { "LicenseRef-$(($author -replace '[^A-Za-z0-9.]+', '-').Trim('-'))-Proprietary" } else { $wantLicense }
+        $headerLicense = if ($wantLicense -ceq 'Proprietary') { $case.LicenseId } else { $wantLicense }
         $header = "file_header_template = Copyright $([char]0xA9) $author" + $(if ($headerLicense) { '\nSPDX-License-Identifier: ' + $headerLicense } else { '' })
         $headerLines = @($editorconfig -split '\r?\n' | Where-Object { $_.StartsWith('file_header_template') })
         $headerOk = if ($author -match '[;#]') { $headerLines.Count -eq 0 -and $editorconfig.Contains('# No file_header_template: author_name holds a ; or #, where Roslyn would cut the header short.') }
@@ -609,7 +611,8 @@ foreach ($case in $cases) {
     $licenseAnswer = $wantLicense
     $licensePath = Join-Path $dest 'LICENSE.txt'
     $licenseText = if (Test-Path -LiteralPath $licensePath) { Get-Content -LiteralPath $licensePath -Raw } else { '' }
-    $licenseRight = switch ($licenseAnswer) { 'MIT' { $licenseText.StartsWith("MIT License`n`nCopyright (c) NCode Group`n") } 'Apache-2.0' { $licenseText.Contains('Apache License') } 'Proprietary' { $licenseText.StartsWith("Copyright $([char]0xA9) NCode Group. All rights reserved.`n") -and $licenseText.Contains('No') -and $licenseText.Contains('without the written permission of NCode Group.') } default { -not $licenseText } }
+    $caseAuthor = if ($case.Data -and $case.Data.Contains('author_name')) { $case.Data.author_name } else { 'NCode Group' }
+    $licenseRight = switch ($licenseAnswer) { 'MIT' { $licenseText.StartsWith("MIT License`n`nCopyright (c) NCode Group`n") } 'Apache-2.0' { $licenseText.Contains('Apache License') } 'Proprietary' { $licenseText.StartsWith("Copyright $([char]0xA9) $caseAuthor. All rights reserved.`n") -and $licenseText.Replace("`n", ' ').Contains('No license is granted') -and $licenseText.Replace("`n", ' ').Contains("without the written permission of $caseAuthor.") } default { -not $licenseText } }
     Check "${name}: LICENSE.txt for an MIT, Apache-2.0 or Proprietary license, on any stack" $licenseRight $licenseText
     # A Proprietary answer: the documents say every right is reserved, and the SPDX line names LicenseRef-<author>-Proprietary (ADR-0054).
     if ($licenseAnswer -ceq 'Proprietary') {
@@ -617,8 +620,19 @@ foreach ($case in $cases) {
         $contributingText = Get-Content -LiteralPath (Join-Path $dest 'CONTRIBUTING.md') -Raw
         $governanceText = Get-Content -LiteralPath (Join-Path $dest 'GOVERNANCE.md') -Raw
         $criteriaText = Get-Content -LiteralPath (Join-Path $dest 'docs\best-practices-criteria.md') -Raw
-        $proprietaryHeader = -not $contributingText.Contains('SPDX-License-Identifier:') -or $contributingText.Contains('`SPDX-License-Identifier: LicenseRef-NCode-Group-Proprietary`')
-        Check "${name}: a Proprietary license is stated in README.md, CONTRIBUTING.md, GOVERNANCE.md and the criteria page, with LicenseRef-NCode-Group-Proprietary as its SPDX identifier" ($readmeText.Contains('is proprietary: NCode Group reserves every right, and [LICENSE.txt](LICENSE.txt) grants no license') -and $readmeText.Contains('- [LICENSE.txt](LICENSE.txt): the license.') -and $contributingText.Contains('reserves every right to NCode Group, so a contribution is accepted only on terms agreed with NCode Group in writing.') -and -not $contributingText.Contains('is licensed under the project''s license') -and $proprietaryHeader -and $governanceText.Contains('belongs to NCode Group, which reserves every right to it.') -and $criteriaText.Contains('| `floss_license` | MUST | no | no | **Unmet**: by choice') -and $criteriaText.Contains('- `floss_license` (passing MUST) and `floss_license_osi` (passing SUGGESTED): unmet by choice') -and -not $criteriaText.Contains('SPDX-License-Identifier: Proprietary')) "README: $readmeText"
+        $proprietaryHeader = -not $contributingText.Contains('SPDX-License-Identifier:') -or $contributingText.Contains("``SPDX-License-Identifier: $($case.LicenseId)``")
+        Check "${name}: a Proprietary license is stated in README.md, CONTRIBUTING.md, GOVERNANCE.md and the criteria page, with $($case.LicenseId) as its SPDX identifier" ($readmeText.Contains("is proprietary: $caseAuthor reserves every right, and [LICENSE.txt](LICENSE.txt) grants no license") -and $readmeText.Contains('- [LICENSE.txt](LICENSE.txt): the license.') -and $contributingText.Contains("reserves every right to $caseAuthor, so a contribution is accepted only on terms agreed with $caseAuthor in writing.") -and -not $contributingText.Contains('is licensed under the project''s license') -and $proprietaryHeader -and $governanceText.Contains("belongs to $caseAuthor, which reserves every right to it.") -and $criteriaText.Contains('| `floss_license` | MUST | no | no | **Unmet**: by choice') -and $criteriaText.Contains('- `floss_license` (passing MUST) and `floss_license_osi` (passing SUGGESTED): unmet by choice') -and -not $criteriaText.Contains('SPDX-License-Identifier: Proprietary')) "README: $readmeText"
+        # The identifier Copier renders and the one the project's .template/Test-FileHeaders.ps1 -Fix writes are the same.
+        $renderedId = [regex]::Match($contributingText + (Get-Content -LiteralPath (Join-Path $dest '.editorconfig') -Raw), 'SPDX-License-Identifier: (LicenseRef-[A-Za-z0-9.-]+)').Groups[1].Value
+        $headersRepo = Join-Path $Work "$name-headers"
+        New-Item -ItemType Directory -Force $headersRepo | Out-Null
+        Copy-Item -LiteralPath (Join-Path $dest '.copier-answers.yml') -Destination $headersRepo
+        [IO.File]::WriteAllText((Join-Path $headersRepo 'a.py'), "print('a')`n")
+        git -C $headersRepo init -q 2>&1 | Out-Null
+        git -C $headersRepo add . 2>&1 | Out-Null
+        & pwsh -NoProfile -File (Join-Path $dest '.template\Test-FileHeaders.ps1') -Root $headersRepo -Fix 2>&1 | Out-Null
+        $fixedId = [regex]::Match([IO.File]::ReadAllText((Join-Path $headersRepo 'a.py')), 'SPDX-License-Identifier: (\S+)').Groups[1].Value
+        Check "${name}: Copier's license_id and Test-FileHeaders.ps1 -Fix name the same identifier, $($case.LicenseId)" ($renderedId -ceq $case.LicenseId -and $fixedId -ceq $case.LicenseId) "rendered=$renderedId fixed=$fixedId"
     }
     # ADR-0020's License row follows the license answer.
     $scorecardRecord = Join-Path $dest 'docs\decisions\project-template\0020-github-projects-are-scored-by-openssf-scorecard.md'

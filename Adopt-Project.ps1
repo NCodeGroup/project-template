@@ -456,14 +456,13 @@ try {
     # No license (ADR-0024): the warnings are .template/Update-Project.ps1's, word for word; tests/Test-LicenseWarning.ps1 keeps them equal.
     if (-not (Get-ChildItem -LiteralPath $project -File | Where-Object Name -Match '^(LICEN[CS]E|COPYING)(\.\w+)?$')) {
         $licenseAnswer = "$(Get-Answer 'license')".Trim()
-        # Proprietary reserves every right on purpose, so it isn't warned about (the template's ADR-0054).
-        if ($licenseAnswer -ceq 'Proprietary') { }
-        elseif (-not $licenseAnswer) {
+        if (-not $licenseAnswer) {
             ''
             'No license: the license answer is blank and the repository has no LICENSE or COPYING file, so no one else may use, copy or change its code, and the OpenSSF Best Practices criteria for a license can''t be met. To license it under Apache-2.0, NCode Group''s license, which adds LICENSE.txt and COPYRIGHT.txt, run the command below in the repository; for another SPDX license expression, such as MIT, put it in place of Apache-2.0, or put Proprietary there for a repository that reserves every right on purpose, which adds a LICENSE.txt that says so and ends this warning:'
             "  .\.template\Update-Project.ps1 -Data @{ license = 'Apache-2.0' }"
         }
-        else {
+        # Proprietary reserves every right on purpose, so it isn't warned about (the template's ADR-0054).
+        elseif ($licenseAnswer -cne 'Proprietary') {
             ''
             "No license file: the license answer is $licenseAnswer, but the repository has no LICENSE or COPYING file, so no one else may use, copy or change its code, and the OpenSSF Best Practices criteria for a license can't be met. Add the text of the $licenseAnswer license as LICENSE.txt at the repository's root."
         }

@@ -27,6 +27,10 @@
                    default, adds no license file and prints the same warning, with the command that adds Apache-2.0.
       adopt-own-license
                    Adopting a repository with a LICENSE file of its own: no warning, and the file is kept.
+      adopt-proprietary
+                   Adopting a repository without a license file, answering Proprietary: the answer is recorded, its
+                   LICENSE.txt written and nothing warned; and Adopt-Project.ps1's warning block, run on a folder
+                   without a license file, prints nothing for Proprietary and its warnings for the other answers.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-license-warning-test-<process ID> in the
@@ -199,6 +203,27 @@ Check 'adopt-unlicensed: warns, word for word as the update does, with the comma
 $adoptOwn = New-Fixture 'adopt-own-license' @{ 'README.md' = "# Adopt Own License`n"; 'LICENSE' = "Own license.`n" } 'https://github.com/example/adopt-own-license.git'
 $adoptOwnOut = & $adopt -Path $adoptOwn -Template $tpl -Ref v0.1.0 -NoVerify | Out-String
 Check 'adopt-own-license: a repository with a LICENSE file of its own gets no warning' (-not $adoptOwnOut.Contains('No license') -and [IO.File]::ReadAllText((Join-Path $adoptOwn 'LICENSE')) -eq "Own license.`n") $adoptOwnOut
+
+# adopt-proprietary: adopting a repository without a license file, answering Proprietary (ADR-0054).
+$adoptProprietary = New-Fixture 'adopt-proprietary' @{ 'README.md' = "# Adopt Proprietary`n" } 'https://github.com/example/adopt-proprietary.git'
+$adoptProprietaryOut = & $adopt -Path $adoptProprietary -Template $tpl -Ref v0.1.0 -NoVerify -Data @{ license = 'Proprietary' } | Out-String
+$adoptProprietaryLicense = Join-Path $adoptProprietary 'LICENSE.txt'
+Check 'adopt-proprietary: records the Proprietary answer, writes the LICENSE.txt that reserves every right, and doesn''t warn' ((Get-Content -Raw -LiteralPath (Join-Path $adoptProprietary '.copier-answers.yml')) -match '(?m)^license: Proprietary\r?$' -and (Test-Path -LiteralPath $adoptProprietaryLicense) -and [IO.File]::ReadAllText($adoptProprietaryLicense).Contains('All rights reserved.') -and -not $adoptProprietaryOut.Contains('No license')) $adoptProprietaryOut
+# Adopt-Project.ps1's warning block itself, run on a folder with no license file: a Proprietary answer prints nothing, a
+# blank one the warning, and another the no-license-file warning.
+$warningBlock = [regex]::Match($adoptText, "(?ms)^    if \(-not \(Get-ChildItem -LiteralPath \`$project -File \| Where-Object Name -Match '[^']+'\)\) \{.*?^    \}\r?$").Value
+$noLicenseFolder = Join-Path $Work 'adopt-warning-block'
+New-Item -ItemType Directory -Force $noLicenseFolder | Out-Null
+$runBlock = {
+    param([string]$Answer)
+    $project = $noLicenseFolder
+    function Get-Answer([string]$Key) { $Answer }
+    (& ([scriptblock]::Create($warningBlock)) | Out-String)
+}
+$proprietaryBlock = & $runBlock 'Proprietary'
+$blankBlock = & $runBlock ''
+$gplBlock = & $runBlock 'GPL-3.0-only'
+Check 'adopt-proprietary: Adopt-Project.ps1 warns about a blank answer and another without a file, never about Proprietary' ($warningBlock -and -not $proprietaryBlock.Trim() -and $blankBlock.Contains($warning) -and $gplBlock.Contains('No license file: the license answer is GPL-3.0-only')) "block=$([bool]$warningBlock) | $proprietaryBlock | $blankBlock | $gplBlock"
 
 ''
 $env:COPIER_CACHE_DIR = $copierCache
