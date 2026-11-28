@@ -283,6 +283,19 @@ package_icon:
   when: "{{ stack == 'dotnet' and nuget_package }}"
   validator: '{% if "/" in package_icon or "\\" in package_icon %}A file name at the repository root, without a folder{% endif %}'
 
+# Whether the repository takes outside contributions (ADR-0052). A library defaults to curated and every other project to
+# maintainers; open is always a person's choice, never a default, and no default reads the version. CONTRIBUTING.md and
+# README.md state the answer. tools/Set-RepositoryBaseline.ps1 mirrors it into the organization's contribution-policy
+# custom property and enforces it; the settings that have no API are #573's.
+contributions:
+  type: str
+  help: "Whether the repository takes outside contributions: open welcomes outside issues and pull requests; curated welcomes issues and discussion, with code by invitation while the design settles; maintainers is public for transparency, and only collaborators file issues or open pull requests"
+  choices:
+    "open: outside issues and pull requests are welcome": open
+    "curated: issues and discussion are welcome, code by invitation": curated
+    "maintainers: public for transparency, no outside contributions": maintainers
+  default: "{% if stack == 'dotnet' and (nuget_package | default(false)) %}curated{% else %}maintainers{% endif %}"
+
 # Never asked: the workflows that push a library's NuGet packages instead of publish.yml, which .template/Update-Project.ps1
 # and Adopt-Project.ps1 work out from the workflows that run nuget push when the library has no publish.yml. The project then
 # gets no publish.yml, release-provenance.yml or raise-baseline.yml, which only publish.yml calls, and its documents name these.
