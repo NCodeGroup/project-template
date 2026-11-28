@@ -108,11 +108,14 @@
 .PARAMETER ContributionPolicyOnly
     Runs only the contribution policy checks (section 11), an open repository's sign-off among them, which take seconds where the whole suite takes minutes.
 
+.PARAMETER RealRunOnly
+    Runs only section 12, the checks built from the answers a real -All -Owner NCodeGroup run met on 2026-11-28, which take seconds where the whole suite takes minutes.
+
 .EXAMPLE
     .\tests\Test-RepositoryBaseline.ps1
 #>
 [CmdletBinding()]
-param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-baseline-test-$PID"), [switch]$ForkApprovalOnly, [switch]$CodeQLWorkflowOnly, [switch]$ContributionPolicyOnly)
+param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-baseline-test-$PID"), [switch]$ForkApprovalOnly, [switch]$CodeQLWorkflowOnly, [switch]$ContributionPolicyOnly, [switch]$RealRunOnly)
 $ErrorActionPreference = 'Stop'
 $ownWork = -not $PSBoundParameters.ContainsKey('Work')
 trap { "Kept the work folder: $Work"; break }
@@ -235,10 +238,13 @@ if ($path -match '^repos/[^/]+/([^/]+)/interaction-limits$') {
     }
 }
 # A repository's custom property values: properties is the contribution-policy value it answers ($null for none) or
-# fail:<code>.
+# fail:<code>; empty answers an empty list, as GitHub does for a repository with no values set, and notjson a 200 whose
+# body is not JSON.
 if ($path -match '^repos/[^/]+/([^/]+)/properties/values$') {
     $value = $data.repos[$Matches[1]].properties
     if ($value -is [string] -and $value.StartsWith('fail:')) { Out-Answer ([int]$value.Substring(5)) '{"message":"Stand-in refused to read them"}' }
+    if ($value -eq 'empty') { Out-Answer 200 '[]' }
+    if ($value -eq 'notjson') { Out-Answer 200 'not json' }
     $answer = @(if ($value) { @{ property_name = 'contribution-policy'; value = $value } }; @{ property_name = 'team'; value = 'core' })
     Out-Answer 200 (ConvertTo-Json -Compress -InputObject $answer)
 }
@@ -339,11 +345,13 @@ if ($path -match '^repos/[^/]+/([^/]+)/environments/code-review/secrets/NCODE_RE
     Out-Answer 404 '{"message":"Not Found"}'
 }
 # rulesetReadFail (list:<code> or detail:<code>) refuses a read made with --include, as Invoke-HostApi reads, and answers the
-# script's first reads, which go through Invoke-GhJson without it.
+# script's first reads, which go through Invoke-GhJson without it; list:notjson answers such a read of the list with a 200
+# whose body is not JSON.
 if ($path -match '^repos/[^/]+/([^/]+)/rulesets(/(\d+))?$') {
     $repo = $data.repos[$Matches[1]]; $id = $Matches[3]
     $fail = "$($repo.rulesetReadFail)"
     if ($include -and $fail -match "^$(if ($id) { 'detail' } else { 'list' }):(\d+)$") { Out-Answer ([int]$Matches[1]) '{"message":"Stand-in refused to read them"}' }
+    if ($include -and -not $id -and $fail -eq 'list:notjson') { Out-Answer 200 'not json' }
     if ($id) { Out-Answer 200 (ConvertTo-Json -InputObject $repo.full["$id"] -Depth 10) }
     Out-Answer 200 (ConvertTo-Json -InputObject @($repo.rulesets) -Depth 5)
 }
@@ -760,6 +768,11 @@ $repos = @{
     soBareChecks = New-ContributionRepo 'open' -SignOff -Rulesets @((New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'bare_required_status_checks'))
     soCurated = New-ContributionRepo 'curated' -SignOff -Rulesets @((New-Ruleset 'Protect main'))
     soMaintainers = New-ContributionRepo 'maintainers' -SignOff -Rulesets @((New-Ruleset 'Protect main'))
+    # Section 12: the answers of the real run of 2026-11-28.
+    rrEmptyProperties = New-Repo -Properties 'empty'
+    rrNotJsonProperties = New-Repo -Properties 'notjson'
+    rrNoRulesets = New-ContributionRepo 'open' -SignOff
+    rrRulesetsNotJson = New-ContributionRepo 'open' -SignOff -RulesetReadFail 'list:notjson' -Rulesets @((New-Ruleset 'Protect main'))
 }
 $orgs = @{
     orgEmpty = @{ policies = @() }
@@ -889,7 +902,7 @@ function Read-PrintedCommand([string]$Output) {
 $savedPath = $env:PATH
 $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
 try {
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly) {
     # 1. -WhatIf.
     $r = Invoke-Baseline @('-Repo', 'fresh', '-WhatIf')
     Check 'whatif: changes nothing' ($r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Output -match "would: fresh \(main\): create 'Protect main'") "changes=$($r.Changes -join '|') output=$($r.Output)"
@@ -1762,7 +1775,7 @@ try {
     }
   }
 
-  if (-not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly) {
+  if (-not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly) {
     # 9. The approval policy for fork pull request workflows, on a repository and, with -OrganizationPolicy, the organization.
     $forkLabel = 'fork pull request workflows approved only for first-time contributors new to GitHub'
     $forkSegment = 'actions/permissions/fork-pr-contributor-approval'
@@ -1822,7 +1835,7 @@ try {
     Check 'fork approval: a refused organization write fails the run, and the event policy is still created' ($r.ExitCode -eq 1 -and $r.Output -match [regex]::Escape("organization orgForkRefused: ${orgForkLabel}: not available (HTTP 403") -and ($r.Changes -join '|') -eq "BODY PUT orgs/orgForkRefused/$forkSegment|BODY POST orgs/orgForkRefused/actions/policies") "$($r.Changes -join '|') $($r.Output)"
   }
 
-  if (-not $ForkApprovalOnly -and -not $ContributionPolicyOnly) {
+  if (-not $ForkApprovalOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly) {
     # 10. A workflow that runs CodeQL on pull requests (ADR-0044). Where the ruleset is left alone, CodeQL's default setup
     # is turned off and reported like a security setting; a refusal never fails the run.
     $codeqlLabel = "CodeQL's default setup off, so .github/workflows/codeql.yml analyzes every pull request, a fork's too"
@@ -1872,7 +1885,7 @@ try {
     Check 'codeql workflow: a default setup that can''t be read, with no ruleset, skips the repository with the reason and writes nothing' ($r.Output.Contains("codeqlFreshUnreadable: skipped (couldn't read CodeQL's default setup: HTTP 403") -and $r.Output -notmatch 'FAILED' -and $r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
   }
 
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $RealRunOnly) {
     # 11. The contribution policy (ADR-0052): the property, the interaction limit and the fork approval policy.
     $propertyPath = { param($name) "repos/NCodeGroup/$name/properties/values" }
     $limitPath = { param($name) "repos/NCodeGroup/$name/interaction-limits" }
@@ -2070,6 +2083,18 @@ try {
         $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', $case.Owner)
         Check "contribution: -OrganizationPolicy fails the run on $($case.Owner), and says why" ($r.ExitCode -eq 1 -and $r.Output.Contains("organization $($case.Owner): ${propertyLabel}: $($case.Says)")) "$($r.ExitCode) $($r.Output)"
     }
+  }
+
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly) {
+    # 12. The answers a real -All -Owner NCodeGroup run met on 2026-11-28 (#605, #606, #607).
+    $r = Invoke-Baseline @('-Repo', 'rrEmptyProperties')
+    Check 'real run: an empty property list with no answers file is enforced as maintainers' ($r.Output.Contains('rrEmptyProperties: contribution policy: maintainers, as for every repository without one (it has no .copier-answers.yml and no contribution-policy property)') -and $r.Changes -contains 'BODY PUT repos/NCodeGroup/rrEmptyProperties/interaction-limits') $r.Output
+    $r = Invoke-Baseline @('-Repo', 'rrNotJsonProperties')
+    Check 'real run: a property answer that is not JSON is still reported as one' ($r.Output.Contains("rrNotJsonProperties: contribution policy: unknown (it has no .copier-answers.yml, and its contribution-policy property couldn't be read: an answer that is not JSON)")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'rrNoRulesets')
+    Check 'real run: an empty rulesets list is read as none' ($r.Output.Contains("rrNoRulesets: required check 'Check sign-off': not set (no 'Protect main' ruleset; add the 'Check sign-off' job of .github/workflows/sign-off.yml to the ruleset that protects main)") -and -not $r.Output.Contains("couldn't read the rulesets")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'rrRulesetsNotJson')
+    Check 'real run: a rulesets answer that is not JSON is still reported as one' ($r.Output.Contains("rrRulesetsNotJson: required check 'Check sign-off': not available (couldn't read the rulesets: an answer that is not JSON)")) $r.Output
   }
 }
 finally { $env:PATH = $savedPath }
