@@ -17,6 +17,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `/plan-issue`, `/triage-issues` and `/run-issues` tell blockers apart by repository and number, so a blocker in another repository is never taken for this repository's issue with the same number, and an open one is work the run doesn't do. `/plan-issue` also asks before planning an issue whose body opens with a `Blocked by` callout naming an open issue no link records, and `/triage-issues` reports such a callout as link drift ([#558](https://github.com/NCodeGroup/project-template/issues/558), [ADR-0049](template/docs/decisions/project-template/0049-an-issue-that-waits-on-other-work-is-filed-blocked-by-that-works-issue.md)).
 - The template-update notice that `.template/Get-TemplateUpdate.ps1` opens, and the issue `.github/workflows/raise-baseline.yml` opens, get the type Task; a repository without issue types refuses it, and the run warns and goes on ([#558](https://github.com/NCodeGroup/project-template/issues/558), [ADR-0049](template/docs/decisions/project-template/0049-an-issue-that-waits-on-other-work-is-filed-blocked-by-that-works-issue.md)).
 
+## [0.126.0] - 2026-11-28
+
+### Changed
+
+- A .NET library's `NCodeGroup.png`, its package icon when `package_icon` names it, is template-owned: every update replaces it with the template's current icon, so the library's packages show the icon NCode's other packages do. The first update to this version replaces an older icon, and one of the library's own, and lists it; name `NCodeGroup.png` in the `project_owned_files` answer to keep a copy of the library's own ([#557](https://github.com/NCodeGroup/project-template/issues/557), [ADR-0048](template/docs/decisions/project-template/0048-the-template-owns-ncodegroup-png-and-takes-it-from-a-brand-release.md)).
+- `.template/Update-Project.ps1` refreshes every file that an earlier version kept from updates through `_skip_if_exists` and the new version doesn't, whether its entry started with `/` or not, and compares the files by their bytes, so a binary file such as `NCodeGroup.png` is refreshed too ([#557](https://github.com/NCodeGroup/project-template/issues/557)).
+- The template's `NCodeGroup.png` is NCodeGroup/brand's blue NuGet tile, vendored from its release v0.9.0 and pinned in the template repository's `brand.lock.json`; its bytes are the same. The template repository no longer carries a logo kit of its own, `brand/`: NCode's marks are in NCodeGroup/brand, and CI checks the icon with `tests/Test-BrandIcon.ps1` instead of `tests/Test-BrandKit.ps1` ([#557](https://github.com/NCodeGroup/project-template/issues/557)).
+
 ## [0.125.2] - 2026-11-28
 
 ### Fixed
@@ -2146,7 +2154,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
 [unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.127.0...HEAD
-[0.127.0]: https://github.com/NCodeGroup/project-template/compare/v0.125.2...v0.127.0
+[0.127.0]: https://github.com/NCodeGroup/project-template/compare/v0.126.0...v0.127.0
+[0.126.0]: https://github.com/NCodeGroup/project-template/compare/v0.125.2...v0.126.0
 [0.125.2]: https://github.com/NCodeGroup/project-template/compare/v0.125.1...v0.125.2
 [0.125.1]: https://github.com/NCodeGroup/project-template/compare/v0.125.0...v0.125.1
 [0.125.0]: https://github.com/NCodeGroup/project-template/compare/v0.124.0...v0.125.0

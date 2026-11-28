@@ -22,8 +22,9 @@
 
       Template-owned  Replaced by the new version. A local edit to one is discarded and a deleted one is
                       restored; the script lists both. A template-owned file that an earlier version's
-                      _skip_if_exists kept from updates, such as docs/decisions/project-template/README.md, is
-                      reset first, discarding a local edit, and listed as refreshed.
+                      _skip_if_exists kept from updates, such as NCodeGroup.png or
+                      docs/decisions/project-template/README.md, is reset first, discarding a local edit, and
+                      listed as refreshed.
                       A file the update leaves as the project had it, such as an edit the new version also
                       makes or a deleted file it also deletes, is listed under none of these.
                       An action pin, a uses: <action>@<sha> # <version> line, that the project moved past
@@ -1307,10 +1308,12 @@ try {
         $recopyData = @(Get-OptInData) + @(Get-LicenseData)
         Invoke-Copier recopy --force --quiet --vcs-ref :current: @recopyData @exclude
         $reset = @(Get-Change)
-        # A template-owned file that the project's version skips only through a name without a /, which Copier matches in every folder,
-        # and that the target version doesn't skip, was never updated, such as docs/decisions/project-template/README.md. Reset it to the
-        # project's version, as the recopy does the other template-owned files; after $reset, so it is listed as refreshed, not as an edit.
-        $stale = @(Get-RenderedFile $TemplateClone $from | Select-Object -Unique | Where-Object { (Test-CopierPattern $_ $skipFrom) -and $_ -notin $projectOwned -and -not (Test-CopierPattern $_ $skipTo) -and $_ -notin $merged -and $_ -notin $ownedFiles -and (Test-Path -LiteralPath $_ -PathType Leaf) })
+        # A file that the project's version skips, which the target version doesn't skip, merge or let the project own, was never updated:
+        # one the project's version listed under _skip_if_exists, such as NCodeGroup.png, or one it skipped only through a name without a /,
+        # which Copier matches in every folder, such as docs/decisions/project-template/README.md. Copier would carry the project's copy over
+        # as a local edit, so reset it to the project's version, as the recopy does the other template-owned files, and the update replaces it;
+        # after $reset, so it is listed as refreshed, not as an edit. Compared by bytes, since a file such as NCodeGroup.png isn't text.
+        $stale = @(Get-RenderedFile $TemplateClone $from | Select-Object -Unique | Where-Object { (Test-CopierPattern $_ $skipFrom) -and -not (Test-CopierPattern $_ $skipTo) -and $_ -notin $merged -and $_ -notin $ownedFiles -and (Test-Path -LiteralPath $_ -PathType Leaf) })
         $refreshed = @()
         if ($stale) {
             if ($null -eq $fromRendered) { $fromRendered = Invoke-TemplateRender $from $renderedFrom }
@@ -1318,7 +1321,7 @@ try {
                 $refreshed = @(foreach ($file in $stale) {
                         $src = Join-Path $renderedFrom $file
                         $dst = Join-Path $project $file
-                        if ((Test-Path -LiteralPath $src -PathType Leaf) -and [IO.File]::ReadAllText($src) -ne [IO.File]::ReadAllText($dst)) { Copy-Item -LiteralPath $src -Destination $dst -Force; $file }
+                        if ((Test-Path -LiteralPath $src -PathType Leaf) -and (Get-FileHash -LiteralPath $src).Hash -ne (Get-FileHash -LiteralPath $dst).Hash) { Copy-Item -LiteralPath $src -Destination $dst -Force; $file }
                     })
             }
             else { Write-Warning "Skipped refreshing $($stale -join ', '): without template $from rendered, the update can't reset them." }
