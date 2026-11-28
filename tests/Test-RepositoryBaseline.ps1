@@ -218,11 +218,18 @@ if ($path -match '^orgs/([^/]+)/actions/permissions/fork-pr-contributor-approval
     if ($state -eq 'none') { Out-Answer 200 '{}' }
     Out-Answer 200 (ConvertTo-Json -Compress -InputObject @{ approval_policy = $state })
 }
-# A repository's interaction limit: limit is collaborators_only for the limit the baseline sets, or empty for none,
+# A repository's interaction limit: limit is collaborators_only for the limit the baseline sets, another limit such as
+# existing_users, organization for collaborators_only set by the organization, notjson, fail:<code>, or empty for none,
 # which GitHub answers as an empty object.
 if ($path -match '^repos/[^/]+/([^/]+)/interaction-limits$') {
-    if ("$($data.repos[$Matches[1]].limit)" -eq 'collaborators_only') { Out-Answer 200 '{"limit":"collaborators_only","origin":"repository","expires_at":"2027-05-28T12:00:00Z"}' }
-    Out-Answer 200 '{}'
+    $limit = "$($data.repos[$Matches[1]].limit)"
+    if ($limit.StartsWith('fail:')) { Out-Answer ([int]$limit.Substring(5)) '{"message":"Stand-in refused to read it"}' }
+    switch ($limit) {
+        '' { Out-Answer 200 '{}' }
+        'notjson' { Out-Answer 200 'not json' }
+        'organization' { Out-Answer 200 '{"limit":"collaborators_only","origin":"organization","expires_at":"2027-05-28T12:00:00Z"}' }
+        default { Out-Answer 200 "{`"limit`":`"$limit`",`"origin`":`"repository`",`"expires_at`":`"2027-05-28T12:00:00Z`"}" }
+    }
 }
 # A repository's custom property values: properties is the contribution-policy value it answers ($null for none) or
 # fail:<code>.
@@ -704,7 +711,13 @@ $repos = @{
     # An answers file without the answer is closed even where the property says open: the answer is the source of truth.
     cpNoAnswerOpenProperty = New-ContributionRepo $null -Properties 'open'
     cpUserNoFile = New-Repo -OwnerType 'User'
+    # A maintainers repository's interaction limit as -WhatIf reads it: in place, another limit, the organization's,
+    # an answer that is not JSON, and one it can't read.
     cpMaintainersLimited = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'collaborators_only'
+    cpLimitOther = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'existing_users'
+    cpLimitOrg = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'organization'
+    cpLimitNotJson = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'notjson'
+    cpLimitUnread = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'fail:403'
     cpMiscased = New-ContributionRepo 'Maintainers'
     cpCrlf = New-ContributionRepo 'maintainers' -Crlf
     cpAnswersFailed = New-Repo -Workflows @('fail:500')
@@ -1860,7 +1873,7 @@ try {
     $r = Invoke-Baseline @('-Repo', 'cpOpenDrift')
     Check 'contribution: an open answer rewrites a property that says otherwise, and raises first_time_contributors as ADR-0039 has it' ((& $sentTo $r (& $propertyPath 'cpOpenDrift'))[0].body.properties[0].value -eq 'open' -and (& $sentTo $r (& $forkPath 'cpOpenDrift'))[0].body.approval_policy -eq 'first_time_contributors_new_to_github' -and $r.Output.Contains('cpOpenDrift: contribution-policy property open: set')) "$($r.Changes -join '|') $($r.Output)"
 
-    # A repository without a policy is closed (#564): enforced as maintainers, with the interaction limit and strict
+    # A repository without a policy is closed (ADR-0052, fourth decision): enforced as maintainers, with the interaction limit and strict
     # fork approval, its property left as it is, and the line saying why.
     foreach ($case in @(
             @{ Name = 'cpNoAnswer'; Why = 'its .copier-answers.yml has no contributions answer' }
@@ -1892,8 +1905,17 @@ try {
 
     $r = Invoke-Baseline @('-Repo', 'cpNoAnswer', '-WhatIf')
     Check 'contribution: -WhatIf on a repository without a policy says it would set the limit and strict fork approval, and writes nothing' ($r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Output.Contains('cpNoAnswer: contribution policy: maintainers, as for every repository without one') -and $r.Output.Contains("cpNoAnswer: ${limitLabel}: would set (every run renews it)") -and $r.Output.Contains("cpNoAnswer: $(& $strictLabel 'maintainers'): would set")) "$($r.Changes -join '|') $($r.Output)"
-    $r = Invoke-Baseline @('-Repo', 'cpMaintainersLimited', '-WhatIf')
-    Check 'contribution: -WhatIf reads the interaction limit and says already set where it is in place, so the limit doesn''t read as would set' ($r.Changes.Count -eq 0 -and $r.Output.Contains("cpMaintainersLimited: ${limitLabel}: already set (expires 2027-05-28T12:00:00Z; every run renews it)") -and -not $r.Output.Contains("cpMaintainersLimited: ${limitLabel}: would set")) "$($r.Changes -join '|') $($r.Output)"
+    # -WhatIf reads a maintainers repository's interaction limit and prints exactly one line for it.
+    foreach ($case in @(
+            @{ Name = 'cpMaintainersLimited'; Line = 'already set (expires 2027-05-28T12:00:00Z; every run renews it)'; Says = 'already set where the repository''s own limit is in place' }
+            @{ Name = 'cpLimitOther'; Line = 'would set (every run renews it)'; Says = 'would set where the repository has another limit' }
+            @{ Name = 'cpLimitOrg'; Line = 'would set (every run renews it)'; Says = 'would set where the limit is the organization''s' }
+            @{ Name = 'cpLimitNotJson'; Line = "not available (couldn't read it: an answer that is not JSON)"; Says = 'not available where the answer is not JSON' }
+            @{ Name = 'cpLimitUnread'; Line = "not available (couldn't read it: HTTP 403: Stand-in refused to read it)"; Says = 'not available, with the reason, where the limit can''t be read' })) {
+        $r = Invoke-Baseline @('-Repo', $case.Name, '-WhatIf')
+        $lines = @($r.Output -split "`n" | Where-Object { $_ -like "*$($case.Name): ${limitLabel}: *" } | ForEach-Object { $_.Trim() })
+        Check "contribution: -WhatIf reads the interaction limit and says $($case.Says)" ($r.ExitCode -eq 0 -and $r.Changes.Count -eq 0 -and $lines.Count -eq 1 -and $lines[0] -eq "$($case.Name): ${limitLabel}: $($case.Line)") "$($lines -join ' | ') OUTPUT: $($r.Output)"
+    }
     $r = Invoke-Baseline @('-Repo', 'cpCrlf')
     Check 'contribution: a CRLF answers file reads as maintainers, like an LF one' ($r.Output.Contains('cpCrlf: contribution policy: maintainers (from its .copier-answers.yml)') -and (& $sentTo $r (& $propertyPath 'cpCrlf'))[0].body.properties[0].value -eq 'maintainers' -and (& $sentTo $r (& $limitPath 'cpCrlf')).Count -eq 1) "$($r.Changes -join '|') $($r.Output)"
     foreach ($case in @(@{ Name = 'cpForkNotJson'; Says = "couldn't read it: an answer that is not JSON" }, @{ Name = 'cpForkNoPolicy'; Says = "couldn't read it: the answer has no approval_policy" })) {
@@ -1911,7 +1933,7 @@ try {
     $r = Invoke-Baseline @('-Repo', 'cpForkUnknown')
     Check 'contribution: an approval policy the script doesn''t know is reported and left as it is' ($r.Output.Contains("cpForkUnknown: $(& $strictLabel 'curated'): not available (couldn't read it: an approval policy this script doesn't know ('brand_new_policy'), left as it is)") -and (& $sentTo $r (& $forkPath 'cpForkUnknown')).Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'cpUserOwned')
-    Check 'contribution: a user''s repository has no property to set, and is still enforced' ($r.Output.Contains("cpUserOwned: contribution-policy property curated: not available (couldn't read it: a custom property belongs to an organization, and a user owns the repository)") -and -not @(Get-Content -LiteralPath $calls | Where-Object { $_ -like '*properties/values*' }).Count -and (& $sentTo $r (& $forkPath 'cpUserOwned'))[0].body.approval_policy -eq 'all_external_contributors') "$($r.Changes -join '|') $($r.Output)"
+    Check 'contribution: a user''s repository has no property to set, which is not reported as unreadable, and is still enforced' ($r.Output.Contains('cpUserOwned: contribution-policy property: none to set (a user owns it, so it has no custom property)') -and $r.Output -notmatch 'cpUserOwned: contribution-policy property[^\r\n]*: (not available|would set)' -and -not @(Get-Content -LiteralPath $calls | Where-Object { $_ -like '*properties/values*' }).Count -and (& $sentTo $r (& $forkPath 'cpUserOwned'))[0].body.approval_policy -eq 'all_external_contributors') "$($r.Changes -join '|') $($r.Output)"
 
     # The organization's contribution-policy property.
     $schemaPath = { param($org) "orgs/$org/properties/schema/contribution-policy" }

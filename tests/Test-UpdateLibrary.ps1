@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Update .NET libraries with their own .template\Update-Project.ps1: the license a NuGet package needs, a second
-    NuGet publisher and an assembly version to keep.
+    NuGet publisher, an assembly version to keep and the contributions answer a project from before the question gets.
 
 .DESCRIPTION
     Tests a committed, tagged (v0.1.0) snapshot of the current working tree in the work folder (-Work), without the
@@ -35,6 +35,10 @@
                      of its own, it keeps codeql.yml. Its answers lack the contributions question, so the update records
                      curated, a library's default, never open, and says so; headerless-ordinary, which has the answer,
                      gets no such note.
+      chosen-open    A library without the contributions answer, updated with -Data @{ contributions = 'open' }: the
+                     update records open and prints no contribution policy note.
+      not-library    A project that isn't a library, without the contributions answer: the update records maintainers
+                     and the note names it.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
@@ -196,7 +200,7 @@ Push-Location $withTrigger
 try {
     $buildProps = Join-Path $withTrigger 'Directory.Build.props'
     [IO.File]::WriteAllText($buildProps, [IO.File]::ReadAllText($buildProps).Replace('</Project>', '<PropertyGroup><AssemblyVersion>1.2.0.0</AssemblyVersion></PropertyGroup><ItemGroup><PackageReference Include="Nerdbank.GitVersioning" PrivateAssets="all" /></ItemGroup></Project>'))
-    # A library from before the contributions question: its answers lack it, so the update records a default (#564).
+    # A library from before the contributions question: its answers lack it, so the update records a default (ADR-0052, fourth decision).
     $answersFile = Join-Path $withTrigger '.copier-answers.yml'
     [IO.File]::WriteAllText($answersFile, ([IO.File]::ReadAllText($answersFile) -replace '(?m)^contributions:[^\n]*\n', ''))
     Invoke-Git init -q -b main; Invoke-Git add -A; Invoke-Git commit -q -m 'Create project'
@@ -213,6 +217,30 @@ try {
     Check 'with-trigger: without a CodeQL workflow of its own, the update keeps codeql.yml' ((Test-Path -LiteralPath .github/workflows/codeql.yml) -and -not $result.Output.Contains('Left out .github/workflows/codeql.yml')) $result.Output
 }
 finally { Pop-Location }
+
+# chosen-open, not-library: two more projects from before the contributions question. The update records the answer
+# -Data gives, open, without the note, and a project that isn't a library takes maintainers, which the note names.
+$chosenOpen = New-Library 'chosen-open' 'license=MIT'
+$notLibrary = Join-Path $Work 'not-library'
+Invoke-Copier copy --defaults --quiet --vcs-ref v0.1.0 --data 'project_name=Test not-library' --data stack=dotnet --data 'workflow_tools=[claude]' --data nuget_package=false --data license=MIT $tpl $notLibrary
+foreach ($fixture in $chosenOpen, $notLibrary) {
+    Push-Location $fixture
+    try {
+        $answersFile = Join-Path $fixture '.copier-answers.yml'
+        [IO.File]::WriteAllText($answersFile, ([IO.File]::ReadAllText($answersFile) -replace '(?m)^contributions:[^\n]*\n', ''))
+        Invoke-Git init -q -b main; Invoke-Git add -A; Invoke-Git commit -q -m 'Create project'
+        Check "fixture: $(Split-Path -Leaf $fixture) has no contributions answer" (-not (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions:' -Quiet))
+        if ($fixture -eq $chosenOpen) {
+            $result = Invoke-Update $chosenOpen @{ contributions = 'open' }
+            Check 'chosen-open: an answer -Data gives is recorded as it is, open, with no contribution policy note' ($result.ExitCode -eq 0 -and (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions: open$' -Quiet) -and -not $result.Output.Contains('Contribution policy:')) $result.Output
+        }
+        else {
+            $result = Invoke-Update $notLibrary
+            Check 'not-library: a project that isn''t a library records maintainers, and the note names it' ($result.ExitCode -eq 0 -and (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions: maintainers$' -Quiet) -and $result.Output.Contains('Contribution policy: the project had no contributions answer, so the update recorded the default, maintainers (public for transparency, no outside contributions). The default is never open')) $result.Output
+        }
+    }
+    finally { Pop-Location }
+}
 
 ''
 $env:COPIER_CACHE_DIR = $copierCache

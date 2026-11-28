@@ -59,7 +59,8 @@
         branch's .copier-answers.yml, or, for a repository without that file, its organization's contribution-policy
         custom property, which an owner sets by hand. An answer is mirrored into that property where it differs. Where
         the policy is maintainers, every run sets the interaction limit collaborators_only for six months, which renews
-        it, and prints its new expiry; with -WhatIf it reads the limit and says already set where it is in place. An
+        it, and prints its new expiry; with -WhatIf it reads the limit and says already set where it is in place, would
+        set only where the answer shows none, and not available, with the reason, where it can't read it. An
         open or curated repository's limit is left as it is. A repository without a policy is closed: one whose answers
         file has no contributions answer, or one this script doesn't know, and one with neither the file nor a property
         value it knows, is enforced as maintainers, with the interaction limit and all_external_contributors, its
@@ -1141,9 +1142,10 @@ function Read-ContributionPolicy([string]$Name, $Info) {
 }
 
 # The repository's contribution-policy value: Value is the value or $null, and Why says why it couldn't be read. A
-# custom property belongs to an organization, so a repository a user owns has none, which Absent says.
+# custom property belongs to an organization, so a repository a user owns has none, which Absent says: that is no
+# failure to read, so its Why is $null.
 function Read-ContributionProperty([string]$Name, $Info) {
-    if ("$($Info.owner.type)" -eq 'User') { return [pscustomobject]@{ Value = $null; Why = 'a custom property belongs to an organization, and a user owns the repository'; Absent = 'a user owns it, so it has no custom property' } }
+    if ("$($Info.owner.type)" -eq 'User') { return [pscustomobject]@{ Value = $null; Why = $null; Absent = 'a user owns it, so it has no custom property' } }
     $read = Invoke-HostApi gh "repos/$Owner/$Name/properties/values"
     if ($read.Status -ne 200) { return [pscustomobject]@{ Value = $null; Why = Get-FailureReason $read; Absent = $null } }
     $answer = try { @($read.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $null }
@@ -1154,7 +1156,7 @@ function Read-ContributionProperty([string]$Name, $Info) {
 
 # Applies the policy Read-ContributionPolicy read: mirrors an answer into the contribution-policy property and, where
 # the policy is maintainers, sets the interaction limit collaborators_only for six months on every run, so each run
-# renews it, and prints its new expiry; -WhatIf reads the limit first and says already set when it is in place. An open
+# renews it, and prints its new expiry; -WhatIf reads the limit first and says already set, would set or not available. An open
 # or curated repository's limit is left as it is, since both welcome issues and comments; the fork approval policy
 # follows the policy in Set-SecuritySettings. A repository without a policy is enforced as maintainers, and its
 # property is left as it is, so the organization's visibility gate still names it. One whose policy couldn't be read
@@ -1174,7 +1176,12 @@ function Set-ContributionPolicy {
         $from = if ($Contribution.Source -eq 'answer') { 'its .copier-answers.yml' } else { "its $contributionProperty property" }
         Write-Host "${Name}: contribution policy: $policy (from $from)"
     }
-    if ($Contribution.Source -eq 'answer') {
+    if ($Contribution.Source -eq 'answer' -and $Contribution.Property.Absent) {
+        # Nothing to mirror the answer into, which is no failure to read: the line says so, and no would set or not
+        # available counts it as a change to make.
+        Write-Host "${Name}: $contributionProperty property: none to set ($($Contribution.Property.Absent))"
+    }
+    elseif ($Contribution.Source -eq 'answer') {
         $state = if ($Contribution.Property.Why) { "couldn't read it: $($Contribution.Property.Why)" } else { $Contribution.Property.Value -eq $policy }
         Set-SecuritySetting $Name "$contributionProperty property $policy" $state PATCH "repos/$Owner/$Name/properties/values" @{ properties = @(@{ property_name = $contributionProperty; value = $policy }) }
     }
@@ -1185,23 +1192,30 @@ function Set-ContributionPolicy {
         return
     }
     if (-not $PSCmdlet.ShouldProcess($Name, "set $label")) {
-        # A real run renews the limit every time. -WhatIf says already set where the repository's own limit is in
-        # place, so only a missing or different limit reads as would set, as the adoption checklist counts it.
+        # A real run renews the limit every time. -WhatIf reads it first: already set where the repository's own
+        # collaborators_only limit is in place, would set only where a 200 answer shows none, and not available, with
+        # the reason, where the limit can't be read, so the adoption checklist counts neither as a change to make.
         $current = Invoke-HostApi gh "repos/$Owner/$Name/interaction-limits"
-        $answer = if ($current.Status -eq 200) { try { $current.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null } }
-        if ($answer -and "$($answer.limit)" -eq 'collaborators_only' -and "$($answer.origin)" -eq 'repository') {
-            # Read as GitHub wrote it: ConvertFrom-Json would turn it into a local date.
-            $until = [regex]::Match($current.Body, '"expires_at"\s*:\s*"([^"]+)"').Groups[1].Value
-            Write-Host "${Name}: ${label}: already set (expires $(if ($until) { $until } else { 'on a date the answer didn''t give' }); every run renews it)"
+        if ($current.Status -ne 200) { Write-Host "${Name}: ${label}: not available (couldn't read it: $(Get-FailureReason $current))"; return }
+        # A body that isn't JSON is reported below, not thrown: the run goes on to the repository's other settings.
+        $answer = try { $current.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null }
+        if ($null -eq $answer) { Write-Host "${Name}: ${label}: not available (couldn't read it: an answer that is not JSON)"; return }
+        if ("$($answer.limit)" -eq 'collaborators_only' -and "$($answer.origin)" -eq 'repository') {
+            Write-Host "${Name}: ${label}: already set (expires $(Get-LimitExpiry $current.Body); every run renews it)"
         }
         else { Write-Host "${Name}: ${label}: would set (every run renews it)" }
         return
     }
     $result = Invoke-HostWrite PUT "repos/$Owner/$Name/interaction-limits" @{ limit = 'collaborators_only'; expiry = 'six_months' }
     if ($result.Status -lt 200 -or $result.Status -ge 300) { Write-Host "${Name}: ${label}: not available ($(Get-FailureReason $result))"; return }
-    # Read as GitHub wrote it: ConvertFrom-Json would turn it into a local date.
-    $expires = [regex]::Match($result.Body, '"expires_at"\s*:\s*"([^"]+)"').Groups[1].Value
-    Write-Host "${Name}: ${label}: set (expires $(if ($expires) { $expires } else { 'on a date the answer didn''t give' }))"
+    Write-Host "${Name}: ${label}: set (expires $(Get-LimitExpiry $result.Body))"
+}
+
+# The expires_at of an interaction limit answer, read as GitHub wrote it, since ConvertFrom-Json would turn it into a
+# local date; a phrase saying so when the answer gives none.
+function Get-LimitExpiry([string]$Body) {
+    $expires = [regex]::Match("$Body", '"expires_at"\s*:\s*"([^"]+)"').Groups[1].Value
+    if ($expires) { $expires } else { 'on a date the answer didn''t give' }
 }
 
 # GitHub's default Actions policy blocks pull_request_target from December 2, 2026 on a public repository without an event

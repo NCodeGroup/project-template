@@ -474,7 +474,7 @@ $checks['1.3'] = {
 # Each setting the baseline's -WhatIf run would set, a mismatch between the contributions answer and the
 # contribution-policy property, the interaction limit or the fork approval policy among them, since the run reads each
 # (the template's ADR-0052); and a missing contributions answer, which the baseline enforces as maintainers until one
-# is recorded (#564), or a policy the run couldn't read.
+# is recorded (ADR-0052, fourth decision); or a policy or interaction limit the run couldn't read, as unreadable.
 $checks['2.1'] = {
     $parts = @()
     if (-not "$(Get-Answer 'contributions')".Trim()) {
@@ -484,7 +484,8 @@ $checks['2.1'] = {
     $lines = Get-BaselineLines
     $set = @($lines | Where-Object { $_ -match ': would set' -or $_.StartsWith('would: ') })
     if ($set.Count) { $parts += New-Result 'not done' "$($set.Count) to set: $($set -join '; ')" }
-    $unknown = @($lines | Where-Object { $_ -match ': contribution policy: unknown \(' })
+    # A policy, or a maintainers repository's interaction limit, that the run couldn't read: neither done nor not done.
+    $unknown = @($lines | Where-Object { $_ -match ': contribution policy: unknown \(' -or $_ -match ': interaction limit collaborators_only for six months: not available \(' })
     if ($unknown.Count) { $parts += New-Result 'unreadable' ($unknown -join '; ') }
     Join-Result (@($parts) + (New-Result 'done'))
 }
