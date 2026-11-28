@@ -24,10 +24,10 @@ read blockers across repositories, see the story alone.
 
 1. An issue whose work needs a repository other than its own opens its body with a Repositories callout. A repository
    counts when the work changes files there, files or edits issues there, can't be done without reading code there,
-   or waits on an issue there. The callout is a `> [!NOTE]` that names the issue's own repository first, then each
-   other one with what needs it, `**Repositories:** <owner/repo> (this issue), <owner/repo> (<what needs it>)`,
-   and says to attach or clone each before the work starts. It comes before any `Blocked by` callout and before a
-   `Part of` line.
+   or waits on an issue there. The callout is a `> [!NOTE]` headed `**Repositories:**`, then a list with one
+   repository per line: the issue's own repository first, then each other one with what needs it,
+   `- <owner/repo>: <what needs it>`. A last line says to attach or clone each before the work starts. It comes before
+   any `Blocked by` callout and before a `Part of` line.
 2. An epic's callout names every repository its stories need, with the stories that need each one.
    `/decompose-issue` writes it and keeps it current, and shows the repositories before it asks to file.
 3. Every command that files an issue writes the callout, and so does a person filing by hand. That covers
