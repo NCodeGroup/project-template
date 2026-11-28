@@ -26,7 +26,6 @@ _skip_if_exists:
   - /docs/decisions/0000-template.md
   - /LICENSE.txt
   - /COPYRIGHT.txt
-  - /NCodeGroup.png
   - /SECURITY.md
   - /CONTRIBUTING.md
   - /GOVERNANCE.md
@@ -279,7 +278,7 @@ author_name:
 
 package_icon:
   type: str
-  help: "Package icon: a PNG file at the repository root, or blank for none. NCodeGroup.png is the template's own, written for you"
+  help: "Package icon: a PNG file at the repository root, or blank for none. NCodeGroup.png is the template's own, written for you and replaced by each update"
   default: "{% if author_name == 'NCode Group' %}NCodeGroup.png{% endif %}"
   when: "{{ stack == 'dotnet' and nuget_package }}"
   validator: '{% if "/" in package_icon or "\\" in package_icon %}A file name at the repository root, without a folder{% endif %}'
