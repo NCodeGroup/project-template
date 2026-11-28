@@ -163,6 +163,8 @@ jobs:
             run: ./tests/Test-DotnetVersionProse.ps1
           - name: Test the Kanban board tool
             run: ./tests/Test-KanbanBoard.ps1
+          - name: Test the outside contributions report
+            run: ./tests/Test-OutsideContributions.ps1
     defaults:
       run:
         shell: pwsh

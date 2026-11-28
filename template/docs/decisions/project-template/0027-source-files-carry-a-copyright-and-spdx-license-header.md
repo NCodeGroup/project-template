@@ -1,6 +1,6 @@
 # 0027. Source files carry a copyright and SPDX license header
 
-- **Status:** Accepted (amended by 0038 and 0040)
+- **Status:** Accepted (amended by 0038, 0040 and 0054)
 - **Date:** 2026-11-16
 
 ## Context
