@@ -397,7 +397,7 @@ foreach ($case in $cases) {
     $openingLine = ($contributingText -split "\r?\n" | Where-Object { $_ } | Select-Object -Skip 1 -First 1)
     $maintainersWords = if ($policy -eq 'maintainers' -and $case.Data.author_name -and $case.Data.author_name -ne 'NCode Group') { $policyWords.maintainers[0].Replace('outside NCodeGroup', 'outside its maintainers') } else { $policyWords[$policy][0] }
     Check "${name}: contributions is recorded as $policy, CONTRIBUTING.md opens with its words and no other policy's, and README.md states it and links CONTRIBUTING.md" ($answersText -match "(?m)^contributions: $policy\r?$" -and $openingLine.StartsWith($maintainersWords) -and -not @($others | Where-Object { $contributingText.Contains($_) }).Count -and $readmeText.Contains($policyWords[$policy][1])) "$policy | $openingLine"
-    # The standard replies (#566): docs/replies.md holds one fenced block under each reply's heading, in the policy's words.
+    # The standard replies: docs/replies.md holds one fenced block under each reply's heading, in the policy's words.
     $repliesPath = Join-Path $dest 'docs\replies.md'
     $repliesText = if (Test-Path -LiteralPath $repliesPath) { [IO.File]::ReadAllText($repliesPath) } else { '' }
     $replyWords = @{
@@ -409,6 +409,7 @@ foreach ($case in $cases) {
     $replyHeadings = @($replySections | ForEach-Object { ($_ -split "\r?\n")[0] })
     $oneBlockEach = $replySections.Count -eq 3 -and -not @($replySections | Where-Object { [regex]::Matches($_, '(?m)^```text\r?$').Count -ne 1 }).Count
     $otherReplyWords = @($replyWords.Keys | Where-Object { $_ -ne $policy } | ForEach-Object { $replyWords[$_] })
+    if ($policy -eq 'maintainers') { $replyOwner = if ($case.Data.author_name -and $case.Data.author_name -ne 'NCode Group') { 'its maintainers' } else { 'NCodeGroup' }; $replyWords.maintainers += @("Post it when a pull request comes from outside $replyOwner, then close the pull request.", "its issues aren't assigned outside $replyOwner.") }
     Check "${name}: docs/replies.md holds one text block under each of its three replies, in the $policy policy's words and no other's, and CONTRIBUTING.md and docs/README.md point to it" ($oneBlockEach -and ($replyHeadings -join '|') -eq 'Declining an Issue|Closing a Pull Request|Answering a Claim' -and $repliesText.Contains('<reason>. We''re closing it as not planned') -and -not @($replyWords[$policy] | Where-Object { -not $repliesText.Contains($_) }).Count -and -not @($otherReplyWords | Where-Object { $repliesText.Contains($_) }).Count -and $contributingText.Contains('[docs/replies.md](docs/replies.md)') -and [IO.File]::ReadAllText((Join-Path $dest 'docs\README.md')).Contains('[replies.md](replies.md)')) ($replyHeadings -join '|')
     Check "${name}: CONTRIBUTING.md states a first response within 7 days exactly when the policy is open" ($contributingText.Contains('a maintainer gives a first response to a new issue or pull request within 7 days') -eq ($policy -eq 'open')) $policy
     $smallTasks = [regex]::Match($criteriaText, '(?m)^\| `small_tasks` \|.*$').Value
