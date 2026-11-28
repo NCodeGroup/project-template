@@ -12,6 +12,48 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A `claim_replies` answer, asked only when `contributions` is `open` and off by default, adds `.github/workflows/claim-replies.yml` and `.template/answer-claim.mjs`, as ADR-0052's eighth decision says ([#574](https://github.com/NCodeGroup/project-template/issues/574)). On each new issue comment from an author whose association is `NONE`, `FIRST_TIMER` or `FIRST_TIME_CONTRIBUTOR`, and who isn't a bot, it answers a comment that only claims the issue, at most 200 characters with no code block and no link that matches a phrase such as "can I work on this", "assign me" or "I want to try", with the "Answering a Claim" block of `docs/replies.md`, word for word. It answers one author once on one issue, by a hidden marker it reads back from the issue's comments, and assigns no one; a failed read posts nothing and fails the run. It runs from the default branch with `contents: read` and `issues: write`, checks out only the script and `docs/replies.md`, and reads the comment as data. Turn it on with `.\.template\Update-Project.ps1 -Data @{ claim_replies = $true }`.
 
+## [0.140.0] - 2026-11-28
+
+### Added
+
+- `.\.template\Update-Project.ps1`, updating a project from before the `contributions` question, says which default it recorded, `curated` for a .NET library and `maintainers` otherwise, never `open`, and prints `-Data @{ contributions = '<open|curated|maintainers>' }` to choose another; an answer `-Data` gives prints nothing ([#564](https://github.com/NCodeGroup/project-template/issues/564)).
+- `tools/Get-AdoptionChecklist.ps1`'s row 2.1 is not done when `.copier-answers.yml` has no `contributions` answer, with the command that records one, and unreadable when the baseline couldn't read the repository's policy. A mismatch between the answer and the `contribution-policy` property, the interaction limit or the fork approval policy is not done, naming each setting. Row 2.5 names `maintainers`' steps for a repository without a policy, and, for a policy the baseline couldn't read, says it printed none of them ([#564](https://github.com/NCodeGroup/project-template/issues/564)).
+
+### Changed
+
+- `tools/Set-RepositoryBaseline.ps1` treats a repository without a contribution policy as closed, as ADR-0052's fourth decision has it: one whose `.copier-answers.yml` has no `contributions` answer, or one it doesn't know, and one with neither the file nor a `contribution-policy` value it knows, a user's repository among them, gets the `maintainers` enforcement, the interaction limit `collaborators_only` and fork pull request workflows approved for every outside contributor, its property left as it is, and its line says why. It also gets `maintainers`' steps for the settings no REST API reads or sets, and never the sign-off of an `open` repository. Only an answer of `open` opens a repository. An answers file it can't read, or, without one, a property it can't read, leaves the policy unknown, changing neither the property nor the limit and printing none of those steps, with ADR-0039's fork approval policy. With `-WhatIf`, it reads the interaction limit and says `already set` where it is in place, `would set` only where the answer shows none, and `not available`, with the reason, where it can't be read, so a `maintainers` repository's checklist row 2.1 can be done, and is unreadable rather than not done for a limit it can't read. A user's repository with an answers file says it has no property to set, rather than that the property can't be read ([#564](https://github.com/NCodeGroup/project-template/issues/564)).
+
+## [0.139.0] - 2026-11-28
+
+### Added
+
+- A project whose `contributions` answer is `open` gets `.github/workflows/sign-off.yml` and `.template/check-sign-off.mjs`, which ADR-0053 decides ([#587](https://github.com/NCodeGroup/project-template/issues/587)). The `Check sign-off` job runs on each pull request, on `pull_request` with a read-only token, and on `merge_group`, where it passes at once since each queued pull request was checked, and fails one by an author whose association isn't OWNER, MEMBER or COLLABORATOR, and who isn't a bot, when a commit other than a merge lacks a `Signed-off-by:` line whose email is its author's, compared without regard to case. It names each such commit and how to add the lines, `git rebase --signoff origin/<base>`, then a push with `--force-with-lease`. A pull request of 250 commits or more, more than GitHub lists, fails rather than pass unread. A `curated` or `maintainers` project gets neither file.
+- `tools/Set-RepositoryBaseline.ps1`, for a repository whose contribution policy is `open`, turns on "Require contributors to sign off on web-based commits" and, once `.github/workflows/sign-off.yml` is on the default branch, adds its `Check sign-off` job to the required checks of the "Protect main" ruleset, keeping the checks, the strict setting and the rules it has (ADR-0053, [#587](https://github.com/NCodeGroup/project-template/issues/587)). Before the workflow is there the check is left out, since a required check that never reports blocks every merge; a repository protected by a ruleset of another name gets a line naming the job to add to it. `-WhatIf` says what it would set.
+- A new `open` project's `CONTRIBUTING.md` asks each contributor without write access to sign off each commit with `git commit -s`, which certifies the Developer Certificate of Origin, in ADR-0053's words: a coding agent can help write a change, but only its author can sign it off. Every new project's `GOVERNANCE.md` says that everyone with write access submits only work they have the right to submit, and an `open` one's that an outside contributor certifies it for each commit with a `Signed-off-by:` line ([#587](https://github.com/NCodeGroup/project-template/issues/587)).
+
+  `CONTRIBUTING.md`, `GOVERNANCE.md` and `docs/best-practices-badge.md` are project-owned, so an update leaves them as they are: an `open` project copies the paragraph under Commit Attribution, the `GOVERNANCE.md` line and the badge page's `dco` row from a fresh render by hand.
+
+### Changed
+
+- `docs/best-practices-criteria.md` answers `dco` Met where the `contributions` answer is `open`, citing `CONTRIBUTING.md` and the required `Check sign-off` job, and Unmet by choice elsewhere, citing ADR-0053; only a project that isn't `open` lists it under Where a Level Stops, and the registration prompt asks to mark it Unmet only there. A new project's `docs/best-practices-badge.md` says the same ([#587](https://github.com/NCodeGroup/project-template/issues/587)).
+
+## [0.138.0] - 2026-11-28
+
+### Added
+
+- `tools/Set-RepositoryBaseline.ps1` prints a line for each of the contribution policy's settings that no REST API reads or sets, saying it is not readable and giving the step an admin takes in the repository's settings: "Restrict issue creation to collaborators only" for `maintainers`, unless the repository's issues are off; "Restrict pull requests to collaborators" for `maintainers` and `curated`; and for `open`, the limit of 2 open pull requests from users without write access, exempting accounts at least 90 days old and users with 1 merged pull request, as [ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md) decides. A repository with no policy gets none of these lines. `docs/adopt.md` gains step 2.5, Contribution Settings Without an API, and `tools/Get-AdoptionChecklist.ps1` its row, which reports the steps the baseline names as `unreadable`, since only the repository's settings show them ([#573](https://github.com/NCodeGroup/project-template/issues/573)).
+
+## [0.137.0] - 2026-11-28
+
+### Added
+
+- `/offer-issues #42 #43`, in Claude Code, Copilot Chat and Copilot CLI, offers issues to people outside the project, in a repository whose `contributions` answer is `open`. It labels a small issue `good first issue` and a medium one `help wanted`, keeps at most five open `good first issue`s, and posts a brief a person can work from: what to change and why, which files, how to test it, what done looks like, and that issues aren't assigned. It posts nothing until you confirm, assigns no one, and leaves out an issue that is closed, assigned, blocked, an Epic, large, needs an unmade decision or changes a protected path ([#563](https://github.com/NCodeGroup/project-template/issues/563), [ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+
+### Changed
+
+- `/triage-issues` judges each issue's value, need and fit against `ROADMAP.md`, the project's scope and its decision records, and routes it: `agent`, which it groups and plans as before; `maintainer`, for what needs a person; `community`, only where the contribution policy is `open`, which it hands to `/offer-issues`; or `decline`, as `wontfix`, `duplicate` or `invalid` with the reason, which you close. Its table gains a route column. It reads the policy from `.copier-answers.yml` and holds a project without an answer to `maintainers`. It flags an open issue labelled `good first issue` or `help wanted` in a project whose policy isn't `open`, with the command that removes the label, and an offered issue nobody has taken in about 60 days ([#563](https://github.com/NCodeGroup/project-template/issues/563)).
+- Agents leave an issue labelled `good first issue` or `help wanted` to the person who takes it up: `/run-issues`, `/run-issues-all-in` and triage's groups take one only when you name it by its number, and the template's instructions tell Copilot's cloud agent to take one only when you assigned it ([#563](https://github.com/NCodeGroup/project-template/issues/563)).
+
 ## [0.136.0] - 2026-11-28
 
 ### Added
@@ -2249,6 +2291,10 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 
 [unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.141.0...HEAD
 [0.141.0]: https://github.com/NCodeGroup/project-template/compare/v0.140.0...v0.141.0
+[0.140.0]: https://github.com/NCodeGroup/project-template/compare/v0.139.0...v0.140.0
+[0.139.0]: https://github.com/NCodeGroup/project-template/compare/v0.138.0...v0.139.0
+[0.138.0]: https://github.com/NCodeGroup/project-template/compare/v0.137.0...v0.138.0
+[0.137.0]: https://github.com/NCodeGroup/project-template/compare/v0.136.0...v0.137.0
 [0.136.0]: https://github.com/NCodeGroup/project-template/compare/v0.135.0...v0.136.0
 [0.135.0]: https://github.com/NCodeGroup/project-template/compare/v0.134.0...v0.135.0
 [0.134.0]: https://github.com/NCodeGroup/project-template/compare/v0.133.0...v0.134.0

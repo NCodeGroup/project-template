@@ -67,6 +67,11 @@ _exclude:
     .github/workflows/claim-replies.yml
     .template/answer-claim.mjs
     {% endif %}
+  - |-
+    {% if contributions is defined and contributions != 'open' %}
+    .github/workflows/sign-off.yml
+    .template/check-sign-off.mjs
+    {% endif %}
   - "{% if 'claude' not in (workflow_tools | default(['claude', 'copilot', 'local'])) %}CLAUDE.md{% endif %}"
   - "{% if 'claude' not in (workflow_tools | default(['claude', 'copilot', 'local'])) %}.claude{% endif %}"
   - "{% if 'copilot' not in (workflow_tools | default(['claude', 'copilot', 'local'])) %}.github/agents/copilot-*.agent.md{% endif %}"

@@ -90,6 +90,10 @@ A {{ pr }} is acceptable once CI passes, every discussion on it has been fixed o
 ## Commit Attribution
 
 Commits record the people who wrote them, so avoid AI agent attribution: don't add a `Co-authored-by:` trailer naming an AI agent (Copilot, Claude or any other), a `Claude-Session:` trailer or a "Generated with" line; say which tools helped in the {{ pr }} instead. Nothing checks for it or blocks a commit, push or {{ pr }} that has it, so one a tool adds anyway needs no fix. [The decision](docs/decisions/project-template/0018-agent-attribution-is-avoided-not-enforced.md) says why.
+{%- if policy == 'open' %}
+
+Without write access, sign off each commit with `git commit -s`, which certifies the [Developer Certificate of Origin](https://developercertificate.org). A coding agent can help you write a change, but only you can sign it off. The `Check sign-off` job fails a {{ pr }} with a commit whose `Signed-off-by:` line doesn't name its author; `git rebase --signoff origin/<base>`, then a push with `--force-with-lease`, adds the lines. Collaborators sign off nothing, and nothing adds the line for you ([the decision](docs/decisions/project-template/0053-an-open-repository-asks-outside-contributors-to-sign-off-their-commits.md)).
+{%- endif %}
 {%- if stack == 'dotnet' %}
 
 ## .NET

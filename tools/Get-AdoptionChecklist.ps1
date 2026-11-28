@@ -263,7 +263,7 @@ $rows = @(
     @('1.1', 'A New Project'), @('1.2', 'An Existing Repository'), @('1.3', 'Node.js: nvs and the Prelude'),
     @('1.4', 'First Push and First Pull Request'),
     @('2.1', 'Run the Baseline'), @('2.2', 'When an Approval Is Required'), @('2.3', "CodeQL's Languages"),
-    @('2.4', 'Scorecard'),
+    @('2.4', 'Scorecard'), @('2.5', 'Contribution Settings Without an API'),
     @('3.1', 'How a Release Happens'), @('3.2', 'Signed Tags'), @('3.3', 'Immutable Releases'),
     @('4.1', 'Trusted Publishing on nuget.org'), @('4.2', 'The nuget Environment and NUGET_USER'),
     @('4.3', 'The First Package Validation Baseline'), @('4.4', 'Publish a Release'),
@@ -471,10 +471,55 @@ $checks['1.3'] = {
         "nor installed in nvs at ${nvsHome}: run ./.template/Initialize-Nvs.ps1")
 }
 
+# Each setting the baseline's -WhatIf run would set, a mismatch between the contributions answer and the
+# contribution-policy property, the interaction limit or the fork approval policy among them, since the run reads each
+# (the template's ADR-0052); and a missing contributions answer, which the baseline enforces as maintainers until one
+# is recorded (ADR-0052, fourth decision); or a policy or interaction limit the run couldn't read, as unreadable.
 $checks['2.1'] = {
-    $set = @(Get-BaselineLines | Where-Object { $_ -match ': would set' -or $_.StartsWith('would: ') })
-    if ($set.Count) { New-Result 'not done' "$($set.Count) to set: $($set -join '; ')" }
-    else { New-Result 'done' }
+    $parts = @()
+    if (-not "$(Get-Answer 'contributions')".Trim()) {
+        $parts += New-Result 'not done' ("no contributions answer in .copier-answers.yml, so the baseline enforces maintainers, " +
+            "which takes no outside issue or pull request, until one is recorded: .\.template\Update-Project.ps1 -Data @{ contributions = '<open|curated|maintainers>' }")
+    }
+    $lines = Get-BaselineLines
+    $set = @($lines | Where-Object { $_ -match ': would set' -or $_.StartsWith('would: ') })
+    if ($set.Count) { $parts += New-Result 'not done' "$($set.Count) to set: $($set -join '; ')" }
+    # A policy, or a maintainers repository's interaction limit, that the run couldn't read: neither done nor not done.
+    $unknown = @($lines | Where-Object { $_ -match ': contribution policy: unknown \(' -or $_ -match ': interaction limit collaborators_only for six months: not available \(' })
+    if ($unknown.Count) { $parts += New-Result 'unreadable' ($unknown -join '; ') }
+    Join-Result (@($parts) + (New-Result 'done'))
+}
+
+# The contribution policy's settings no REST API reads (ADR-0052): the baseline prints each that the repository's
+# policy asks for as not readable, with its step, or as not needed. A setting only the repository's settings show is
+# unreadable, as for other rows a web page alone shows; one that isn't needed is done.
+$checks['2.5'] = {
+    $lines = @(Get-BaselineLines)
+    # The labels are the keys of $contributionSettings in Set-RepositoryBaseline.ps1, which this script runs rather than
+    # imports; a label changed there changes here too.
+    $labels = 'issue creation restricted to collaborators', 'pull requests restricted to collaborators', 'open pull request limit'
+    $pattern = ": ($(($labels | ForEach-Object { [regex]::Escape($_) }) -join '|')): (.+)\z"
+    $steps = @($lines | Where-Object { $_ -match $pattern })
+    if (-not $steps.Count) {
+        # A repository without a policy is enforced as maintainers and gets maintainers' lines (ADR-0052's fourth
+        # decision), so a policy line with none of them is one the baseline couldn't read.
+        $policy = $lines | Where-Object { $_ -match ': contribution policy: ' } | Select-Object -First 1
+        $why = if ($policy) { 'the baseline couldn''t read the contribution policy, so it printed none of these settings' }
+        else { 'the baseline printed no contribution policy line' }
+        return New-Result 'unreadable' $why
+    }
+    $parts = @(foreach ($line in $steps) {
+        # Matches the line again to fill $Matches.
+        $null = "$line" -match $pattern
+        $label = $Matches[1]
+        $state = $Matches[2].Trim()
+        if ($state.StartsWith('not needed')) { New-Result 'done' "${label}: $state" }
+        elseif ($state.StartsWith('not readable') -and $state.Contains('; ')) {
+            New-Result 'unreadable' "${label}: $($state.Substring($state.IndexOf('; ') + 2))"
+        }
+        else { New-Result 'unreadable' "unknown $label state: $state" }
+    })
+    Join-Result $parts
 }
 
 $checks['3.3'] = {

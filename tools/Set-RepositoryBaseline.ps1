@@ -59,9 +59,26 @@
         branch's .copier-answers.yml, or, for a repository without that file, its organization's contribution-policy
         custom property, which an owner sets by hand. An answer is mirrored into that property where it differs. Where
         the policy is maintainers, every run sets the interaction limit collaborators_only for six months, which renews
-        it, and prints its new expiry; an open or curated repository's limit is left as it is. A repository with no
-        policy, an answer this script doesn't know or an answers file it can't read keeps its property and interaction
-        limit as they are, takes the fork approval policy ADR-0039 gives every repository, and the line says why;
+        it, and prints its new expiry; with -WhatIf it reads the limit and says already set where it is in place, would
+        set only where the answer shows none, and not available, with the reason, where it can't read it. An
+        open or curated repository's limit is left as it is. A repository without a policy is closed: one whose answers
+        file has no contributions answer, or one this script doesn't know, and one with neither the file nor a property
+        value it knows, is enforced as maintainers, with the interaction limit and all_external_contributors, its
+        property left as it is, and the line says why; only an answer of open opens a repository. A repository whose
+        answers file, or, without one, whose property, can't be read keeps its property and interaction limit as they
+        are, takes the fork approval policy ADR-0039 gives every repository, and the line says why;
+      - where the contribution policy is open, asks outside contributors to sign off their commits (the template's
+        ADR-0053): turns on "Require contributors to sign off on web-based commits" and, once
+        .github/workflows/sign-off.yml is on the default branch, adds its "Check sign-off" job to the required checks of
+        the "Protect main" ruleset, keeping the checks it has. Before the workflow is there the check is left out, since a
+        required check that never reports blocks every merge; a repository protected by a ruleset of another name gets
+        a line naming the job to add to it. A curated or maintainers repository gets neither;
+      - prints, for the policy's settings that no REST API reads or sets, that each is not readable and the step an
+        admin takes in the repository's settings: restricting issue creation to collaborators for maintainers (not
+        needed where the repository's issues are off), restricting pull requests to collaborators for curated and
+        maintainers, and for open, limiting open pull requests from users without write access to 2, exempting accounts
+        at least 90 days old and users with 1 merged pull request. A repository without a policy is enforced as
+        maintainers, so it gets maintainers' lines; one whose policy can't be read gets none of these lines;
       - for a public repository that has .github/workflows/code-review.yml or code-review-auto-merge.yml on its default
         branch, creates the Actions event policy "Allow pull_request_target for code review", which allows
         pull_request_target, issue_comment and every other event the two files' top-level on: keys name, for those two
@@ -247,6 +264,9 @@ $eventPolicyName = 'Allow pull_request_target for code review'
 $eventPolicyLabel = 'allow pull_request_target for the code-review workflows'
 $codeReviewWorkflows = @('.github/workflows/code-review.yml', '.github/workflows/code-review-auto-merge.yml')
 $codeReviewEvents = @('pull_request_target', 'issue_comment')
+# The template's sign-off workflow, which an open repository has, and the name of its job (ADR-0053).
+$signOffWorkflow = '.github/workflows/sign-off.yml'
+$signOffCheck = 'Check sign-off'
 
 function Invoke-GhJson([string[]]$GhArgs) {
     $out = & gh @GhArgs
@@ -430,6 +450,8 @@ function Set-Baseline([string]$Name) {
     Set-SecuritySettings $Name $info $contribution.Policy
     Set-AutoMerge $Name $info
     Set-ContributionPolicy $Name $contribution
+    if ($contribution.Policy -eq 'open') { Set-SignOffCheck $Name $info }
+    Write-ContributionSettingSteps $Name $info $contribution.Policy
     Set-EventPolicy $Name $info
     Write-OrganizationTwoFactor $Name $info
     if ($soleWriter) { Write-ScorecardNotice $Name $info }
@@ -1106,58 +1128,77 @@ $contributionProperty = 'contribution-policy'
 
 # The contribution policy (the template's ADR-0052): the contributions answer in the default branch's
 # .copier-answers.yml decides, and a repository with no answers file takes it from the organization's
-# contribution-policy custom property, which an owner sets by hand. Returns Policy, the answer or $null, Source, answer
-# or property, Why, the reason there is none, and Property, what Read-ContributionProperty read. It never guesses: a
-# repository whose answers file has no contributions answer, or one this script doesn't know, has none. Only the exact
-# values count, as Copier writes them.
+# contribution-policy custom property, which an owner sets by hand. Returns Policy, Source (answer, property, or
+# default for a repository without a policy), Why, the reason it has none or why it couldn't be read, and Property,
+# what Read-ContributionProperty read. A repository without a policy is closed, its policy maintainers (the template's
+# ADR-0052, fourth decision): one whose answers file has no contributions answer, or an answer this script doesn't
+# know, and one with no answers file and no property value this script knows. Nothing opens a repository that hasn't
+# answered open. Only a read that fails leaves the policy unknown, as $null, since a guess either way could change a
+# repository whose policy was set: an answers file that can't be read, or, without one, a property that can't be. Only
+# the exact values count, as Copier writes them.
 function Read-ContributionPolicy([string]$Name, $Info) {
     $property = Read-ContributionProperty $Name $Info
-    $none = { param($why) [pscustomobject]@{ Policy = $null; Source = $null; Why = $why; Property = $property } }
+    $unknown = { param($why) [pscustomobject]@{ Policy = $null; Source = $null; Why = $why; Property = $property } }
+    $closed = { param($why) [pscustomobject]@{ Policy = 'maintainers'; Source = 'default'; Why = $why; Property = $property } }
     $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/.copier-answers.yml?ref=$($Info.default_branch)"
     if ($read.Status -eq 404) {
         if ($property.Value -cin $contributionPolicies) { return [pscustomobject]@{ Policy = $property.Value; Source = 'property'; Why = $null; Property = $property } }
-        if ($property.Why) { return & $none "it has no .copier-answers.yml, and its $contributionProperty property couldn't be read: $($property.Why)" }
-        if ($property.Value) { return & $none "it has no .copier-answers.yml, and its $contributionProperty property is '$($property.Value)', which this script doesn't know" }
-        return & $none "it has no .copier-answers.yml and no $contributionProperty property"
+        if ($property.Absent) { return & $closed "it has no .copier-answers.yml, and $($property.Absent)" }
+        if ($property.Why) { return & $unknown "it has no .copier-answers.yml, and its $contributionProperty property couldn't be read: $($property.Why)" }
+        if ($property.Value) { return & $closed "it has no .copier-answers.yml, and its $contributionProperty property is '$($property.Value)', which this script doesn't know" }
+        return & $closed "it has no .copier-answers.yml and no $contributionProperty property"
     }
-    if ($read.Status -ne 200) { return & $none "couldn't read .copier-answers.yml: $(Get-FailureReason $read)" }
+    if ($read.Status -ne 200) { return & $unknown "couldn't read .copier-answers.yml: $(Get-FailureReason $read)" }
     $text = Get-ContentText $read.Body
-    if ($null -eq $text) { return & $none "couldn't read .copier-answers.yml: the contents API sent no base64 UTF-8 text" }
+    if ($null -eq $text) { return & $unknown "couldn't read .copier-answers.yml: the contents API sent no base64 UTF-8 text" }
     $line = [regex]::Match($text, '(?m)^contributions:[ \t]*([^\r\n]*?)[ \t]*\r?$')
-    if (-not $line.Success) { return & $none 'its .copier-answers.yml has no contributions answer' }
+    if (-not $line.Success) { return & $closed 'its .copier-answers.yml has no contributions answer' }
     $value = ($line.Groups[1].Value -replace '\s+#.*$', '').Trim().Trim('"', "'")
-    if ($value -cnotin $contributionPolicies) { return & $none "its .copier-answers.yml answers contributions with '$value', which this script doesn't know" }
+    if ($value -cnotin $contributionPolicies) { return & $closed "its .copier-answers.yml answers contributions with '$value', which this script doesn't know" }
     [pscustomobject]@{ Policy = $value; Source = 'answer'; Why = $null; Property = $property }
 }
 
 # The repository's contribution-policy value: Value is the value or $null, and Why says why it couldn't be read. A
-# custom property belongs to an organization, so a repository a user owns has none to read.
+# custom property belongs to an organization, so a repository a user owns has none, which Absent says: that is no
+# failure to read, so its Why is $null.
 function Read-ContributionProperty([string]$Name, $Info) {
-    if ("$($Info.owner.type)" -eq 'User') { return [pscustomobject]@{ Value = $null; Why = 'a custom property belongs to an organization, and a user owns the repository' } }
+    if ("$($Info.owner.type)" -eq 'User') { return [pscustomobject]@{ Value = $null; Why = $null; Absent = 'a user owns it, so it has no custom property' } }
     $read = Invoke-HostApi gh "repos/$Owner/$Name/properties/values"
-    if ($read.Status -ne 200) { return [pscustomobject]@{ Value = $null; Why = Get-FailureReason $read } }
+    if ($read.Status -ne 200) { return [pscustomobject]@{ Value = $null; Why = Get-FailureReason $read; Absent = $null } }
     $answer = try { @($read.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $null }
-    if ($null -eq $answer) { return [pscustomobject]@{ Value = $null; Why = 'an answer that is not JSON' } }
+    if ($null -eq $answer) { return [pscustomobject]@{ Value = $null; Why = 'an answer that is not JSON'; Absent = $null } }
     $value = @($answer | Where-Object { $_.property_name -eq $contributionProperty } | ForEach-Object { $_.value }) | Select-Object -First 1
-    [pscustomobject]@{ Value = if ($value) { "$value" } else { $null }; Why = $null }
+    [pscustomobject]@{ Value = if ($value) { "$value" } else { $null }; Why = $null; Absent = $null }
 }
 
 # Applies the policy Read-ContributionPolicy read: mirrors an answer into the contribution-policy property and, where
 # the policy is maintainers, sets the interaction limit collaborators_only for six months on every run, so each run
-# renews it, and prints its new expiry. An open or curated repository's limit is left as it is, since both welcome
-# issues and comments; the fork approval policy follows the policy in Set-SecuritySettings. A repository with no
-# policy keeps its property and limit, takes ADR-0039's fork approval policy there, and the line says why.
+# renews it, and prints its new expiry; -WhatIf reads the limit first and says already set, would set or not available. An open
+# or curated repository's limit is left as it is, since both welcome issues and comments; the fork approval policy
+# follows the policy in Set-SecuritySettings. A repository without a policy is enforced as maintainers, and its
+# property is left as it is, so the organization's visibility gate still names it. One whose policy couldn't be read
+# keeps its property and limit, takes ADR-0039's fork approval policy there, and the line says why.
 function Set-ContributionPolicy {
     [CmdletBinding(SupportsShouldProcess)]
     param([string]$Name, $Contribution)
     $policy = $Contribution.Policy
     if (-not $policy) {
-        Write-Host "${Name}: contribution policy: none ($($Contribution.Why)); its $contributionProperty property and interaction limit are left as they are, and its fork approval policy is ADR-0039's"
+        Write-Host "${Name}: contribution policy: unknown ($($Contribution.Why)); its $contributionProperty property and interaction limit are left as they are, and its fork approval policy is ADR-0039's"
         return
     }
-    $from = if ($Contribution.Source -eq 'answer') { 'its .copier-answers.yml' } else { "its $contributionProperty property" }
-    Write-Host "${Name}: contribution policy: $policy (from $from)"
-    if ($Contribution.Source -eq 'answer') {
+    if ($Contribution.Source -eq 'default') {
+        Write-Host "${Name}: contribution policy: maintainers, as for every repository without one ($($Contribution.Why)); its $contributionProperty property is left as it is, and only an answer of open opens it (the template's ADR-0052)"
+    }
+    else {
+        $from = if ($Contribution.Source -eq 'answer') { 'its .copier-answers.yml' } else { "its $contributionProperty property" }
+        Write-Host "${Name}: contribution policy: $policy (from $from)"
+    }
+    if ($Contribution.Source -eq 'answer' -and $Contribution.Property.Absent) {
+        # Nothing to mirror the answer into, which is no failure to read: the line says so, and no would set or not
+        # available counts it as a change to make.
+        Write-Host "${Name}: $contributionProperty property: none to set ($($Contribution.Property.Absent))"
+    }
+    elseif ($Contribution.Source -eq 'answer') {
         $state = if ($Contribution.Property.Why) { "couldn't read it: $($Contribution.Property.Why)" } else { $Contribution.Property.Value -eq $policy }
         Set-SecuritySetting $Name "$contributionProperty property $policy" $state PATCH "repos/$Owner/$Name/properties/values" @{ properties = @(@{ property_name = $contributionProperty; value = $policy }) }
     }
@@ -1167,12 +1208,98 @@ function Set-ContributionPolicy {
         Write-Host "${Name}: interaction limit: left as it is (the contribution policy is $policy, $why)"
         return
     }
-    if (-not $PSCmdlet.ShouldProcess($Name, "set $label")) { Write-Host "${Name}: ${label}: would set (every run renews it)"; return }
+    if (-not $PSCmdlet.ShouldProcess($Name, "set $label")) {
+        # A real run renews the limit every time. -WhatIf reads it first: already set where the repository's own
+        # collaborators_only limit is in place, would set only where a 200 answer shows none, and not available, with
+        # the reason, where the limit can't be read, so the adoption checklist counts neither as a change to make.
+        $current = Invoke-HostApi gh "repos/$Owner/$Name/interaction-limits"
+        if ($current.Status -ne 200) { Write-Host "${Name}: ${label}: not available (couldn't read it: $(Get-FailureReason $current))"; return }
+        # A body that isn't JSON is reported below, not thrown: the run goes on to the repository's other settings.
+        $answer = try { $current.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null }
+        if ($null -eq $answer) { Write-Host "${Name}: ${label}: not available (couldn't read it: an answer that is not JSON)"; return }
+        if ("$($answer.limit)" -eq 'collaborators_only' -and "$($answer.origin)" -eq 'repository') {
+            Write-Host "${Name}: ${label}: already set (expires $(Get-LimitExpiry $current.Body); every run renews it)"
+        }
+        else { Write-Host "${Name}: ${label}: would set (every run renews it)" }
+        return
+    }
     $result = Invoke-HostWrite PUT "repos/$Owner/$Name/interaction-limits" @{ limit = 'collaborators_only'; expiry = 'six_months' }
     if ($result.Status -lt 200 -or $result.Status -ge 300) { Write-Host "${Name}: ${label}: not available ($(Get-FailureReason $result))"; return }
-    # Read as GitHub wrote it: ConvertFrom-Json would turn it into a local date.
-    $expires = [regex]::Match($result.Body, '"expires_at"\s*:\s*"([^"]+)"').Groups[1].Value
-    Write-Host "${Name}: ${label}: set (expires $(if ($expires) { $expires } else { 'on a date the answer didn''t give' }))"
+    Write-Host "${Name}: ${label}: set (expires $(Get-LimitExpiry $result.Body))"
+}
+
+# The expires_at of an interaction limit answer, read as GitHub wrote it, since ConvertFrom-Json would turn it into a
+# local date; a phrase saying so when the answer gives none.
+function Get-LimitExpiry([string]$Body) {
+    $expires = [regex]::Match("$Body", '"expires_at"\s*:\s*"([^"]+)"').Groups[1].Value
+    if ($expires) { $expires } else { 'on a date the answer didn''t give' }
+}
+
+# An open repository asks each outside contributor to sign off their commits (the template's ADR-0053): it turns on
+# "Require contributors to sign off on web-based commits", so a commit made in GitHub's editor carries the line too, and
+# makes the sign-off workflow's job a required check in this script's own ruleset. The check is added only once
+# .github/workflows/sign-off.yml is on the default branch: a required check that never reports blocks every merge. A
+# ruleset of another name is left alone, and the line says which job to add to it.
+function Set-SignOffCheck {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string]$Name, $Info)
+    $webState = if ($null -eq $Info.web_commit_signoff_required) { "the repository's answer doesn't say" } else { $Info.web_commit_signoff_required -eq $true }
+    Set-SecuritySetting $Name 'sign-off of web-based commits' $webState PATCH "repos/$Owner/$Name" @{ web_commit_signoff_required = $true }
+    $label = "required check '$signOffCheck'"
+    $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/${signOffWorkflow}?ref=$($Info.default_branch)"
+    if ($read.Status -eq 404) { Write-Host "${Name}: ${label}: not yet ($signOffWorkflow isn't on $($Info.default_branch); a run once it is makes it required)"; return }
+    if ($read.Status -ne 200) { Write-Host "${Name}: ${label}: not available (couldn't read ${signOffWorkflow}: $(Get-FailureReason $read))"; return }
+    # Read again, since this run may have just made the ruleset; a read that fails is reported, and the run goes on.
+    $own = $null
+    $list = Invoke-HostApi gh "repos/$Owner/$Name/rulesets"
+    $summaries = if ($list.Status -eq 200) { try { @($list.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $null } }
+    if ($null -eq $summaries) { Write-Host "${Name}: ${label}: not available (couldn't read the rulesets: $(if ($list.Status -eq 200) { 'an answer that is not JSON' } else { Get-FailureReason $list }))"; return }
+    foreach ($summary in $summaries) {
+        if ($summary.name -ne $rulesetName) { continue }
+        $one = Invoke-HostApi gh "repos/$Owner/$Name/rulesets/$($summary.id)"
+        $full = if ($one.Status -eq 200) { try { $one.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null } }
+        if ($null -eq $full) { Write-Host "${Name}: ${label}: not available (couldn't read '$rulesetName': $(if ($one.Status -eq 200) { 'an answer that is not JSON' } else { Get-FailureReason $one }))"; return }
+        if ($full.target -eq 'branch') { $own = $full }
+    }
+    if (-not $own) { Write-Host "${Name}: ${label}: not set (no '$rulesetName' ruleset; add the '$signOffCheck' job of $signOffWorkflow to the ruleset that protects $($Info.default_branch))"; return }
+    $rule = @($own.rules | Where-Object type -eq 'required_status_checks')[0]
+    if ($rule -and $null -eq $rule.parameters) { Write-Host "${Name}: ${label}: not set (its required checks rule came without parameters; add the job in the ruleset's settings on GitHub)"; return }
+    $contexts = @(if ($rule) { $rule.parameters.required_status_checks | ForEach-Object { $_.context } })
+    $rules = @($own.rules | Where-Object type -ne 'required_status_checks')
+    $required = @(if ($rule) { $rule.parameters.required_status_checks }) + @(@{ context = $signOffCheck; integration_id = $actionsAppId })
+    $rules += @{ type = 'required_status_checks'; parameters = @{
+        strict_required_status_checks_policy = if ($rule) { $rule.parameters.strict_required_status_checks_policy -eq $true } else { $true }
+        do_not_enforce_on_create = if ($rule) { $rule.parameters.do_not_enforce_on_create -eq $true } else { $false }
+        required_status_checks = $required
+    } }
+    Set-SecuritySetting $Name "$label in '$rulesetName'" ($contexts -contains $signOffCheck) PUT "repos/$Owner/$Name/rulesets/$($own.id)" @{ rules = $rules }
+}
+
+# The contribution policy's settings that GitHub's REST API neither reads nor sets (ADR-0052's fifth and sixth decisions):
+# restricting issue creation to collaborators, for maintainers; restricting pull requests to collaborators, for curated
+# and maintainers; and, for open, the limit on open pull requests from users without write access, with its exemptions.
+# Each line says the setting is not readable and gives the step an admin takes in the repository's settings. Issue
+# creation needs no step where the repository's issues are off, which its has_issues says. It only reads, so -WhatIf
+# prints the same. A repository without a policy is enforced as maintainers, so it gets maintainers' lines (the
+# template's ADR-0052, fourth decision); one whose policy couldn't be read gets no line, since its policy is unknown.
+# Each setting's label is written here once, with the policies that ask for it and its step; Get-AdoptionChecklist.ps1's
+# row 2.5 matches the lines by these labels.
+$issueCreationSetting = 'issue creation restricted to collaborators'
+$contributionSettings = [ordered]@{
+    $issueCreationSetting                       = @{ Policies = @('maintainers'); Step = 'in Settings > General > Features > Issues, choose "Restrict issue creation to collaborators only"' }
+    'pull requests restricted to collaborators' = @{ Policies = @('curated', 'maintainers'); Step = 'in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators"' }
+    'open pull request limit'                   = @{ Policies = @('open'); Step = 'in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository' }
+}
+function Write-ContributionSettingSteps([string]$Name, $Info, [string]$Policy) {
+    foreach ($label in $contributionSettings.Keys) {
+        $setting = $contributionSettings[$label]
+        if ($Policy -notin $setting.Policies) { continue }
+        if ($label -eq $issueCreationSetting -and $Info.has_issues -eq $false) {
+            Write-Host "${Name}: ${label}: not needed (the repository's issues are off)"
+            continue
+        }
+        Write-Host "${Name}: ${label}: not readable (no REST API reads or sets it); $($setting.Step)"
+    }
 }
 
 # GitHub's default Actions policy blocks pull_request_target from December 2, 2026 on a public repository without an event
