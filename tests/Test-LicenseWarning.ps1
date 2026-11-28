@@ -20,11 +20,17 @@
       named-no-file
                    An answer, GPL-3.0-only, the template writes no license file for, and no license file: the update
                    says to add that license's text, without the blank answer's command.
+      proprietary  A Proprietary answer: LICENSE.txt reserves every right, no COPYRIGHT.txt, and the update doesn't
+                   warn, also once LICENSE.txt is deleted.
       adopt-unlicensed
                    Adopting a repository without a license: Adopt-Project.ps1 answers blank, not the Apache-2.0
                    default, adds no license file and prints the same warning, with the command that adds Apache-2.0.
       adopt-own-license
                    Adopting a repository with a LICENSE file of its own: no warning, and the file is kept.
+      adopt-proprietary
+                   Adopting a repository without a license file, answering Proprietary: the answer is recorded, its
+                   LICENSE.txt written and nothing warned; and Adopt-Project.ps1's warning block, run on a folder
+                   without a license file, prints nothing for Proprietary and its warnings for the other answers.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-license-warning-test-<process ID> in the
@@ -169,6 +175,23 @@ try {
 }
 finally { Pop-Location }
 
+# proprietary: a Proprietary answer writes a LICENSE.txt that reserves every right, and is never warned about, even
+# with that file deleted (ADR-0054).
+$proprietary = Join-Path $Work 'proprietary'
+Invoke-Copier copy --defaults --quiet --vcs-ref v0.1.0 --data 'project_name=Test proprietary' --data stack=python --data 'workflow_tools=[claude]' --data 'license=Proprietary' $tplUrl $proprietary
+Push-Location $proprietary
+try {
+    Invoke-Git init -q -b main; Invoke-Git add -A; Invoke-Git commit -q -m 'Create project'
+    $licenseText = if (Test-Path -LiteralPath LICENSE.txt) { Get-Content -Raw -LiteralPath LICENSE.txt } else { '' }
+    $result = Invoke-Update $proprietary
+    Check 'proprietary: LICENSE.txt reserves every right, without COPYRIGHT.txt, and the update keeps the answer and doesn''t warn' ($licenseText.StartsWith("Copyright $([char]0x00A9) NCode Group. All rights reserved.") -and -not (Test-Path -LiteralPath COPYRIGHT.txt) -and $result.ExitCode -eq 0 -and (Get-Content -Raw -LiteralPath .copier-answers.yml) -match '(?m)^license: Proprietary\r?$' -and -not $result.Output.Contains('No license')) "$licenseText | $($result.Output)"
+    Remove-Item -LiteralPath LICENSE.txt
+    Invoke-Git commit -q -am 'Delete LICENSE.txt'
+    $result = Invoke-Update $proprietary
+    Check 'proprietary: without its LICENSE.txt, the update still doesn''t warn' (-not $result.Output.Contains('No license')) $result.Output
+}
+finally { Pop-Location }
+
 # adopt-unlicensed: Adopt-Project.ps1 on a repository without a license, answering nothing about one.
 $adopt = Join-Path $repoRoot 'Adopt-Project.ps1'
 $adoptUnlicensed = New-Fixture 'adopt-unlicensed' @{ 'README.md' = "# Adopt Unlicensed`n" } 'https://github.com/example/adopt-unlicensed.git'
@@ -180,6 +203,27 @@ Check 'adopt-unlicensed: warns, word for word as the update does, with the comma
 $adoptOwn = New-Fixture 'adopt-own-license' @{ 'README.md' = "# Adopt Own License`n"; 'LICENSE' = "Own license.`n" } 'https://github.com/example/adopt-own-license.git'
 $adoptOwnOut = & $adopt -Path $adoptOwn -Template $tpl -Ref v0.1.0 -NoVerify | Out-String
 Check 'adopt-own-license: a repository with a LICENSE file of its own gets no warning' (-not $adoptOwnOut.Contains('No license') -and [IO.File]::ReadAllText((Join-Path $adoptOwn 'LICENSE')) -eq "Own license.`n") $adoptOwnOut
+
+# adopt-proprietary: adopting a repository without a license file, answering Proprietary (ADR-0054).
+$adoptProprietary = New-Fixture 'adopt-proprietary' @{ 'README.md' = "# Adopt Proprietary`n" } 'https://github.com/example/adopt-proprietary.git'
+$adoptProprietaryOut = & $adopt -Path $adoptProprietary -Template $tpl -Ref v0.1.0 -NoVerify -Data @{ license = 'Proprietary' } | Out-String
+$adoptProprietaryLicense = Join-Path $adoptProprietary 'LICENSE.txt'
+Check 'adopt-proprietary: records the Proprietary answer, writes the LICENSE.txt that reserves every right, and doesn''t warn' ((Get-Content -Raw -LiteralPath (Join-Path $adoptProprietary '.copier-answers.yml')) -match '(?m)^license: Proprietary\r?$' -and (Test-Path -LiteralPath $adoptProprietaryLicense) -and [IO.File]::ReadAllText($adoptProprietaryLicense).Contains('All rights reserved.') -and -not $adoptProprietaryOut.Contains('No license')) $adoptProprietaryOut
+# Adopt-Project.ps1's warning block itself, run on a folder with no license file: a Proprietary answer prints nothing, a
+# blank one the warning, and another the no-license-file warning.
+$warningBlock = [regex]::Match($adoptText, "(?ms)^    if \(-not \(Get-ChildItem -LiteralPath \`$project -File \| Where-Object Name -Match '[^']+'\)\) \{.*?^    \}\r?$").Value
+$noLicenseFolder = Join-Path $Work 'adopt-warning-block'
+New-Item -ItemType Directory -Force $noLicenseFolder | Out-Null
+# The block reads $project and Get-Answer, so each run puts both in front of it as text.
+$runBlock = {
+    param([string]$Answer)
+    $prelude = "`$project = '$($noLicenseFolder -replace "'", "''")'; function Get-Answer([string]`$Key) { '$($Answer -replace "'", "''")' }"
+    (& ([scriptblock]::Create("$prelude`n$warningBlock")) | Out-String)
+}
+$proprietaryBlock = & $runBlock 'Proprietary'
+$blankBlock = & $runBlock ''
+$gplBlock = & $runBlock 'GPL-3.0-only'
+Check 'adopt-proprietary: Adopt-Project.ps1 warns about a blank answer and another without a file, never about Proprietary' ($warningBlock -and -not $proprietaryBlock.Trim() -and $blankBlock.Contains($warning) -and $gplBlock.Contains('No license file: the license answer is GPL-3.0-only')) "block=$([bool]$warningBlock) | $proprietaryBlock | $blankBlock | $gplBlock"
 
 ''
 $env:COPIER_CACHE_DIR = $copierCache

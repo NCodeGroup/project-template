@@ -85,9 +85,11 @@
     from the default branch's .copier-answers.yml, or, without one, from the contribution-policy property, mirrored into
     that property where it differs, enforced for maintainers with an interaction limit set on every run whose expiry is
     printed, and for maintainers and curated with fork approval for every outside contributor, while an open repository
-    keeps ADR-0039's approval and its limit, a CRLF answers file reads as an LF one, and a repository with no policy, an
-    unknown or mis-cased answer, an answers file that can't be read or an unreadable property keeps its property and
-    limit, with ADR-0039's approval and the reason, a refused limit not failing the run, -WhatIf writing nothing; and that
+    keeps ADR-0039's approval and its limit, a CRLF answers file reads as an LF one, a repository with no answer, an
+    unknown or mis-cased answer, or neither an answers file nor a known property is enforced as maintainers, with the
+    reason and its property unwritten, and maintainers' setting steps without sign-off, while an answers file or a
+    property that can't be read keeps its property and limit, with ADR-0039's approval and the reason, a refused limit
+    not failing the run, -WhatIf writing nothing and reading the limit; and that
     -OrganizationPolicy creates or rewrites the organization's contribution-policy property, leaves a matching one
     alone, shows it with -WhatIf and fails the run on an unreadable or refused property. Prints PASS or FAIL per check
     and exits 1 on any failure.
@@ -104,7 +106,7 @@
     run only without it. They take seconds where the whole suite takes minutes.
 
 .PARAMETER ContributionPolicyOnly
-    Runs only the contribution policy checks (section 11), which take seconds where the whole suite takes minutes.
+    Runs only the contribution policy checks (section 11), an open repository's sign-off among them, which take seconds where the whole suite takes minutes.
 
 .EXAMPLE
     .\tests\Test-RepositoryBaseline.ps1
@@ -173,6 +175,7 @@ if ($method -ne 'GET') {
         Add-Content -LiteralPath $log -Value "BODY $method $path"
         if ($sent.security_and_analysis) { $key = @($sent.security_and_analysis.Keys)[0] }
         elseif ($sent.ContainsKey('allow_auto_merge')) { $key = 'allow_auto_merge' }
+        elseif ($sent.ContainsKey('web_commit_signoff_required')) { $key = 'web_commit_signoff_required' }
     }
     if ($key -eq 'code-scanning/default-setup' -and $repo.switchFails) { exit 1 }
     $org = if ($path -match '^orgs/([^/]+)/') { $data.orgs[$Matches[1]] }
@@ -281,6 +284,8 @@ if ($path -match '^repos/[^/]+/([^/]+)/contents/([^?]+)') {
     }
     if ($files -contains $file) {
         if ($texts -and $texts.ContainsKey($file) -and $null -eq $texts[$file]) { Out-Answer 200 '{"type":"file"}' }
+        # A text of fail:<code> refuses the read of that file alone.
+        if ($texts -and $texts.ContainsKey($file) -and "$($texts[$file])".StartsWith('fail:')) { Out-Answer ([int]"$($texts[$file])".Substring(5)) '{"message":"Stand-in refused to read it"}' }
         $text = if ($texts -and $texts.ContainsKey($file)) { $texts[$file] } else { "on:`n  pull_request_target:`n" }
         Out-Answer 200 (ConvertTo-Json -Compress -InputObject @{ type = 'file'; encoding = 'base64'; content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text), [Base64FormattingOptions]::InsertLineBreaks) })
     } else { Out-Answer 404 '{"message":"Not Found"}' }
@@ -333,8 +338,15 @@ if ($path -match '^repos/[^/]+/([^/]+)/environments/code-review/secrets/NCODE_RE
     if ($state.StartsWith('fail:')) { Out-Answer ([int]$state.Substring(5)) '{"message":"Stand-in refused to read it"}' }
     Out-Answer 404 '{"message":"Not Found"}'
 }
-if ($path -match '^repos/[^/]+/([^/]+)/rulesets/(\d+)$') { ConvertTo-Json -InputObject $data.repos[$Matches[1]].full["$($Matches[2])"] -Depth 10; exit 0 }
-if ($path -match '^repos/[^/]+/([^/]+)/rulesets$') { ConvertTo-Json -InputObject @($data.repos[$Matches[1]].rulesets) -Depth 5; exit 0 }
+# rulesetReadFail (list:<code> or detail:<code>) refuses a read made with --include, as Invoke-HostApi reads, and answers the
+# script's first reads, which go through Invoke-GhJson without it.
+if ($path -match '^repos/[^/]+/([^/]+)/rulesets(/(\d+))?$') {
+    $repo = $data.repos[$Matches[1]]; $id = $Matches[3]
+    $fail = "$($repo.rulesetReadFail)"
+    if ($include -and $fail -match "^$(if ($id) { 'detail' } else { 'list' }):(\d+)$") { Out-Answer ([int]$Matches[1]) '{"message":"Stand-in refused to read them"}' }
+    if ($id) { Out-Answer 200 (ConvertTo-Json -InputObject $repo.full["$id"] -Depth 10) }
+    Out-Answer 200 (ConvertTo-Json -InputObject @($repo.rulesets) -Depth 5)
+}
 # Pull requests, and the check runs and workflow runs of a commit, for -RequireChecks auto.
 if ($path -match '^repos/[^/]+/([^/]+)/pulls\?') { Out-Pages '' @($data.repos[$Matches[1]].pulls | Where-Object { $_ }); exit 0 }
 if ($path -match '^repos/[^/]+/([^/]+)/commits/([^/]+)/check-runs\?') {
@@ -398,12 +410,14 @@ if ($path -match '^repos/[^/]+/([^/]+)$') { ConvertTo-Json -InputObject $data.re
 exit 1
 '@
 
-# A code_scanning rule requires $ScanTool's results, CodeQL's unless it says otherwise, as GitHub reports such a rule.
-function New-Ruleset([string]$Name, [string[]]$Types = @('deletion', 'non_fast_forward', 'pull_request'), [string]$Include = '~DEFAULT_BRANCH', [bool]$Threads = $true, [bool]$Stale = $true, [bool]$LastPush = $false, [bool]$CodeOwner = $false, [string]$ScanTool = 'CodeQL', [int]$Approvals = 0) {
+# A bare_required_status_checks type is a required_status_checks rule without parameters. A code_scanning rule requires $ScanTool's results, CodeQL's unless it says otherwise, as GitHub reports such a rule.
+function New-Ruleset([string]$Name, [string[]]$Types = @('deletion', 'non_fast_forward', 'pull_request'), [string]$Include = '~DEFAULT_BRANCH', [bool]$Threads = $true, [bool]$Stale = $true, [bool]$LastPush = $false, [bool]$CodeOwner = $false, [string]$ScanTool = 'CodeQL', [int]$Approvals = 0, [string[]]$Checks = @()) {
     @{ name = $Name; target = 'branch'; enforcement = 'active'
         conditions = @{ ref_name = @{ include = @($Include); exclude = @() } }
         rules = @($Types | ForEach-Object {
                 if ($_ -eq 'pull_request') { @{ type = $_; parameters = @{ required_approving_review_count = $Approvals; required_review_thread_resolution = $Threads; dismiss_stale_reviews_on_push = $Stale; require_last_push_approval = $LastPush; require_code_owner_review = $CodeOwner } } }
+                elseif ($_ -eq 'bare_required_status_checks') { @{ type = 'required_status_checks' } }
+                elseif ($_ -eq 'required_status_checks') { @{ type = $_; parameters = @{ strict_required_status_checks_policy = $true; do_not_enforce_on_create = $false; required_status_checks = @($Checks | ForEach-Object { @{ context = $_; integration_id = 15368 } }) } } }
                 elseif ($_ -eq 'code_scanning') { @{ type = $_; parameters = @{ code_scanning_tools = @(@{ tool = $ScanTool; alerts_threshold = 'errors_and_warnings'; security_alerts_threshold = 'all' }) } } }
                 else { @{ type = $_ } }
             }) }
@@ -433,7 +447,7 @@ function New-EventPolicy([string]$Name, [string[]]$Events = @('pull_request_targ
 # $Writers lists the logins with write access, two unless it says otherwise, or fail:<code>. $ApproverSecret is the state of
 # the code-review environment's NCODE_REVIEW_APPROVER_PRIVATE_KEY: present, missing or fail:<code>.
 function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$Fork = $false, $Rulesets = @(), [string]$CodeQL = 'configured', [string]$Suite = 'default', $Languages = @('actions', 'csharp'), [bool]$SwitchFails = $false, $Pulls = @(), [hashtable]$CheckRuns = @{}, [hashtable]$WorkflowRuns = @{},
-    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', [string]$Limit = '') {
+    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', $WebSignOff = $false, [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '') {
     $full = @{}
     $summaries = @()
     $id = 100
@@ -444,20 +458,26 @@ function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$For
     $analysis = @{ secret_scanning = @{ status = $SecretScanning }; secret_scanning_push_protection = @{ status = $PushProtection } }
     $info = @{ default_branch = $Branch; archived = $Archived; fork = $Fork; private = $Visibility -ne 'public'; visibility = $Visibility; security_and_analysis = $analysis }
     if ($null -ne $AutoMerge) { $info.allow_auto_merge = $AutoMerge }
+    if ($null -ne $WebSignOff) { $info.web_commit_signoff_required = $WebSignOff }
     if ($OwnerType) { $info.owner = @{ type = $OwnerType } }
+    if ($null -ne $HasIssues) { $info.has_issues = [bool]$HasIssues }
     @{ info = $info
         rulesets = $summaries; full = $full; codeql = $CodeQL; suite = $Suite; languages = $Languages; switchFails = $SwitchFails
         pulls = @($Pulls); checkRuns = $CheckRuns; workflowRuns = $WorkflowRuns; security = $settings; writeFails = $WriteFails
         workflows = @($Workflows); workflowText = $WorkflowText; policies = if ($Policies -is [string]) { $Policies } else { @($Policies) }
-        writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret; properties = $Properties; limit = $Limit }
+        writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret; properties = $Properties; rulesetReadFail = $RulesetReadFail; limit = $Limit }
 }
 # A repository whose .copier-answers.yml answers contributions with $Answer ($null for an answers file without it), its
 # fork approval policy $Fork; the rest passes to New-Repo.
-# $Crlf writes the file with CRLF line endings.
-function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '', [switch]$Crlf, [string]$Limit = '') {
+# $Crlf writes the file with CRLF line endings. $SignOff puts the template's .github/workflows/sign-off.yml on the default branch too;
+# $SignOffRead fail:<code> refuses its read. $RulesetReadFail and $Limit pass to New-Repo.
+function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '', [switch]$Crlf, $Rulesets = @(), [switch]$SignOff, $WebSignOff = $false, [string]$SignOffRead = '', [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '') {
     $text = "# Written by Copier; never edit by hand.`n_commit: v0.130.0`nauthor_name: NCode Group`n$(if ($Answer) { "contributions: $Answer`n" })stack: dotnet`n"
     if ($Crlf) { $text = $text.Replace("`n", "`r`n") }
-    New-Repo -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $text } -Security @{ 'actions/permissions/fork-pr-contributor-approval' = $Fork } -Properties $Properties -WriteFails $WriteFails -OwnerType $OwnerType -Limit $Limit
+    $files = @('.copier-answers.yml') + @(if ($SignOff) { '.github/workflows/sign-off.yml' })
+    $texts = @{ '.copier-answers.yml' = $text }
+    if ($SignOff) { $texts['.github/workflows/sign-off.yml'] = if ($SignOffRead) { $SignOffRead } else { Get-Content -Raw (Join-Path $repoRoot 'template/.github/workflows/sign-off.yml') } }
+    New-Repo -Workflows $files -WorkflowText $texts -Security @{ 'actions/permissions/fork-pr-contributor-approval' = $Fork } -Properties $Properties -WriteFails $WriteFails -OwnerType $OwnerType -Rulesets $Rulesets -WebSignOff $WebSignOff -RulesetReadFail $RulesetReadFail -HasIssues $HasIssues -Limit $Limit
 }
 $allSecurityOn = @{ 'actions/permissions/workflow' = 'on'; 'vulnerability-alerts' = 'on'; 'automated-security-fixes' = 'on'; 'private-vulnerability-reporting' = 'on'; 'immutable-releases' = 'on' }
 function New-Pull([int]$Number, [string]$Sha, [string]$MergedAt) { @{ number = $Number; head = @{ sha = $Sha }; merged_at = if ($MergedAt) { $MergedAt } else { $null } } }
@@ -508,9 +528,9 @@ $approveYaml = "on:`n  pull_request_target:`njobs:`n  review:`n    steps:`n     
 $approverYaml = $approveYaml + "          approver-private-key: `${{ secrets.NCODE_REVIEW_APPROVER_PRIVATE_KEY }}`n"
 $codeqlYaml = "on:`n  push:`n    branches: [main]`n  pull_request:`njobs:`n  analyze:`n    steps:`n      - uses: github/codeql-action/analyze@x`n"
 $repos = @{
-    # Open by its property, so its fork approval policy and interaction limit are ADR-0039's and left alone; a repository
-    # without a policy is closed, as cpNoFile shows.
-    fresh = New-Repo -Properties 'open'
+    # Open by its property, so its fork approval policy and interaction limit are ADR-0039's and left alone, with
+    # web sign-off already on (ADR-0053); a repository without a policy is closed, as cpNoFile shows.
+    fresh = New-Repo -Properties 'open' -WebSignOff $true
     freshApprover = New-Repo -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml }
     freshNotApprover = New-Repo -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml.Replace('approve: true', 'approve: false') }
     extendedAlready = New-Repo -Suite 'extended'
@@ -614,8 +634,8 @@ $repos = @{
     tagsInactive = New-Repo -Rulesets @((New-TagRuleset 'release-tags' -Enforcement 'evaluate'))
     # Security settings: every one on already; a private repository, where private vulnerability reporting can't be
     # read; settings the API refuses to change; a workflow token setting it won't read; and some on, some off. complete
-    # and partial are open by their property, so only the settings these tests name change.
-    complete = New-Repo -Properties 'open' -Rulesets @((New-Ruleset 'Protect main'), (New-TagRuleset 'Protect release tags')) -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -AutoMerge $true
+    # and partial are open by their property, with web sign-off on, so only the settings these tests name change.
+    complete = New-Repo -Properties 'open' -WebSignOff $true -Rulesets @((New-Ruleset 'Protect main'), (New-TagRuleset 'Protect release tags')) -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -AutoMerge $true
     private = New-Repo -Visibility 'private' -Security @{ 'private-vulnerability-reporting' = 'fail:422' }
     refused = New-Repo -WriteFails @{ 'actions/permissions/workflow' = 409; 'secret_scanning_push_protection' = 422; 'automated-security-fixes' = 422; 'allow_auto_merge' = 403 }
     workflowUnreadable = New-Repo -Security @{ 'actions/permissions/workflow' = 'fail:403' }
@@ -636,7 +656,7 @@ $repos = @{
     releaseAssetsImmutable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = "on:`n  release:`n    types: [published]`n" }
     immutableUnreadable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/big.yml') -WorkflowText @{ '.github/workflows/big.yml' = $null }
     immutableListUnreadable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('fail:500')
-    partial = New-Repo -Properties 'open' -SecretScanning 'enabled' -Security @{ 'actions/permissions/workflow' = 'readApproves'; 'vulnerability-alerts' = 'on'; 'private-vulnerability-reporting' = 'on' } -AutoMerge $true
+    partial = New-Repo -Properties 'open' -WebSignOff $true -SecretScanning 'enabled' -Security @{ 'actions/permissions/workflow' = 'readApproves'; 'vulnerability-alerts' = 'on'; 'private-vulnerability-reporting' = 'on' } -AutoMerge $true
     # Auto-merge: an answer that leaves allow_auto_merge out, as GitHub's does for someone who can't change it.
     autoMergeUnread = New-Repo -AutoMerge $null
     autoPaged = New-Repo -Pulls @((New-Pull 21 'sha21' '2026-10-01T10:00:00Z'), (New-Pull 22 'sha22' '2026-10-02T10:00:00Z'), (New-Pull 23 'sha23' ''), (New-Pull 24 'sha24' '2026-10-03T10:00:00Z'), (New-Pull 25 'sha25' '2026-10-04T10:00:00Z'), (New-Pull 26 'sha26' ''), (New-Pull 30 'sha30' '2026-10-25T10:00:00Z')) -CheckRuns @{ sha25 = @((New-CheckRun 1 'first-page-job')); sha30 = @((New-CheckRun 1 'paged-build')) } -WorkflowRuns @{ sha25 = $prWorkflowRuns; sha30 = $prWorkflowRuns }
@@ -720,11 +740,26 @@ $repos = @{
     cpLimitUnread = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'fail:403'
     cpMiscased = New-ContributionRepo 'Maintainers'
     cpCrlf = New-ContributionRepo 'maintainers' -Crlf
+    cpMaintainersNoIssues = New-ContributionRepo 'maintainers' -HasIssues $false
     cpAnswersFailed = New-Repo -Workflows @('fail:500')
     cpAnswersNoText = New-Repo -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $null }
     cpPropertyFailed = New-Repo -Properties 'fail:403'
     cpForkNotJson = New-ContributionRepo 'curated' -Fork 'notjson'
     cpForkNoPolicy = New-ContributionRepo 'curated' -Fork 'none'
+    # An open repository's sign-off (ADR-0053).
+    soReady = New-ContributionRepo 'open' -SignOff -Rulesets @((New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'required_status_checks' -Checks 'build'))
+    soNoChecks = New-ContributionRepo 'open' -SignOff -Rulesets @((New-Ruleset 'Protect main'))
+    soDone = New-ContributionRepo 'open' -SignOff -WebSignOff $true -Rulesets @((New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'required_status_checks' -Checks 'build', 'Check sign-off'))
+    soNoWorkflow = New-ContributionRepo 'open' -Rulesets @((New-Ruleset 'Protect main'))
+    soOtherRuleset = New-ContributionRepo 'open' -SignOff -Rulesets @((New-Ruleset 'main'))
+    soRefused = New-ContributionRepo 'open' -SignOff -Rulesets @((New-Ruleset 'Protect main')) -WriteFails @{ web_commit_signoff_required = 422; 'rulesets/101' = 403 }
+    soUnread = New-ContributionRepo 'open' -SignOff -WebSignOff $null -Rulesets @((New-Ruleset 'Protect main'))
+    soWorkflowUnread = New-ContributionRepo 'open' -SignOff -SignOffRead 'fail:500' -Rulesets @((New-Ruleset 'Protect main'))
+    soRulesetsUnread = New-ContributionRepo 'open' -SignOff -RulesetReadFail 'list:500' -Rulesets @((New-Ruleset 'Protect main'))
+    soRulesetUnread = New-ContributionRepo 'open' -SignOff -RulesetReadFail 'detail:403' -Rulesets @((New-Ruleset 'Protect main'))
+    soBareChecks = New-ContributionRepo 'open' -SignOff -Rulesets @((New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'bare_required_status_checks'))
+    soCurated = New-ContributionRepo 'curated' -SignOff -Rulesets @((New-Ruleset 'Protect main'))
+    soMaintainers = New-ContributionRepo 'maintainers' -SignOff -Rulesets @((New-Ruleset 'Protect main'))
 }
 $orgs = @{
     orgEmpty = @{ policies = @() }
@@ -1301,7 +1336,8 @@ try {
 
     # 7. -All.
     $r = Invoke-Baseline @('-All')
-    Check 'all: skips archived repositories and forks' (($r.Output -notmatch 'old') -and ($r.Output -notmatch 'forked') -and ($r.Output -match 'done: fresh') -and ($r.Output -match 'owned: left alone')) $r.Output
+    # By repository name: an open repository's step names accounts "90 days old".
+    Check 'all: skips archived repositories and forks' (($r.Output -notmatch '\bold(:| \()') -and ($r.Output -notmatch '\bforked(:| \()') -and ($r.Output -match 'done: fresh') -and ($r.Output -match 'owned: left alone')) $r.Output
 
     # 7b. The release tags ruleset.
     $r = Invoke-Baseline @('-Repo', 'fresh')
@@ -1934,6 +1970,89 @@ try {
     Check 'contribution: an approval policy the script doesn''t know is reported and left as it is' ($r.Output.Contains("cpForkUnknown: $(& $strictLabel 'curated'): not available (couldn't read it: an approval policy this script doesn't know ('brand_new_policy'), left as it is)") -and (& $sentTo $r (& $forkPath 'cpForkUnknown')).Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'cpUserOwned')
     Check 'contribution: a user''s repository has no property to set, which is not reported as unreadable, and is still enforced' ($r.Output.Contains('cpUserOwned: contribution-policy property: none to set (a user owns it, so it has no custom property)') -and $r.Output -notmatch 'cpUserOwned: contribution-policy property[^\r\n]*: (not available|would set)' -and -not @(Get-Content -LiteralPath $calls | Where-Object { $_ -like '*properties/values*' }).Count -and (& $sentTo $r (& $forkPath 'cpUserOwned'))[0].body.approval_policy -eq 'all_external_contributors') "$($r.Changes -join '|') $($r.Output)"
+
+    # An open repository's sign-off (ADR-0053): sign-off of web-based commits, and the sign-off workflow's job as a
+    # required check in the baseline's own ruleset once the workflow is on the default branch.
+    $webLabel = 'sign-off of web-based commits'
+    $checkLabel = "required check 'Check sign-off' in 'Protect main'"
+    $repoPath = { param($name) "repos/NCodeGroup/$name" }
+    $webSent = { param($r, $name) @(& $sentTo $r (& $repoPath $name) | Where-Object { $_.body.web_commit_signoff_required -eq $true }) }
+    $rulesetSent = { param($r, $name) @(& $sentTo $r "repos/NCodeGroup/$name/rulesets/101" | Where-Object { $_.method -eq 'PUT' }) }
+    $contexts = { param($put) @($put.body.rules | Where-Object { $_.type -eq 'required_status_checks' } | ForEach-Object { $_.parameters.required_status_checks } | ForEach-Object { $_.context }) }
+
+    $r = Invoke-Baseline @('-Repo', 'soReady')
+    $web = & $webSent $r 'soReady'
+    $put = & $rulesetSent $r 'soReady'
+    $statusRule = @($put[0].body.rules | Where-Object { $_.type -eq 'required_status_checks' })
+    Check 'sign-off: open turns on sign-off of web-based commits with one PATCH of it alone' ($r.ExitCode -eq 0 -and $web.Count -eq 1 -and @($web[0].body.Keys).Count -eq 1 -and $r.Output.Contains("soReady: ${webLabel}: set")) "$($r.Changes -join '|') $($r.Output)"
+    Check 'sign-off: open adds Check sign-off to Protect main''s required checks, keeping the checks, the strict policy and the other rules it has' ($put.Count -eq 1 -and ((& $contexts $put[0]) -join ',') -eq 'build,Check sign-off' -and $statusRule.Count -eq 1 -and $statusRule[0].parameters.strict_required_status_checks_policy -eq $true -and @($statusRule[0].parameters.required_status_checks | Where-Object { $_.integration_id -ne 15368 }).Count -eq 0 -and ((@($put[0].body.rules | ForEach-Object { $_.type }) | Sort-Object) -join ',') -eq 'deletion,non_fast_forward,pull_request,required_status_checks' -and $r.Output.Contains("soReady: ${checkLabel}: set")) "$($r.Changes -join '|') $($r.Output)"
+
+    $r = Invoke-Baseline @('-Repo', 'soReady', '-WhatIf')
+    Check 'sign-off: -WhatIf writes nothing and says what it would set' ($r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Output.Contains("soReady: ${webLabel}: would set") -and $r.Output.Contains("soReady: ${checkLabel}: would set")) "$($r.Changes -join '|') $($r.Output)"
+
+    $r = Invoke-Baseline @('-Repo', 'soNoChecks')
+    $put = & $rulesetSent $r 'soNoChecks'
+    Check 'sign-off: a Protect main with no required checks gets a strict rule requiring Check sign-off alone' ($put.Count -eq 1 -and ((& $contexts $put[0]) -join ',') -eq 'Check sign-off' -and @($put[0].body.rules | Where-Object { $_.type -eq 'required_status_checks' })[0].parameters.strict_required_status_checks_policy -eq $true -and @($put[0].body.rules | Where-Object { $_.type -eq 'pull_request' }).Count -eq 1) "$($r.Changes -join '|') $($r.Output)"
+
+    $r = Invoke-Baseline @('-Repo', 'soDone')
+    Check 'sign-off: a repository that has both already gets no write for them' ((& $webSent $r 'soDone').Count -eq 0 -and (& $rulesetSent $r 'soDone').Count -eq 0 -and $r.Output.Contains("soDone: ${webLabel}: already set") -and $r.Output.Contains("soDone: ${checkLabel}: already set")) "$($r.Changes -join '|') $($r.Output)"
+
+    $r = Invoke-Baseline @('-Repo', 'soNoWorkflow')
+    Check 'sign-off: without sign-off.yml on the default branch the check is not required yet, and web sign-off still is' ((& $webSent $r 'soNoWorkflow').Count -eq 1 -and (& $rulesetSent $r 'soNoWorkflow').Count -eq 0 -and $r.Output.Contains("soNoWorkflow: required check 'Check sign-off': not yet (.github/workflows/sign-off.yml isn't on main; a run once it is makes it required)")) "$($r.Changes -join '|') $($r.Output)"
+
+    $r = Invoke-Baseline @('-Repo', 'soOtherRuleset')
+    Check 'sign-off: a ruleset of another name is left alone, and the line names the job to add to it' ((& $rulesetSent $r 'soOtherRuleset').Count -eq 0 -and $r.Output.Contains("soOtherRuleset: required check 'Check sign-off': not set (no 'Protect main' ruleset; add the 'Check sign-off' job of .github/workflows/sign-off.yml to the ruleset that protects main)")) "$($r.Changes -join '|') $($r.Output)"
+
+    $r = Invoke-Baseline @('-Repo', 'soRefused')
+    Check 'sign-off: refusals are reported, and the run goes on' ($r.ExitCode -eq 0 -and $r.Output.Contains("soRefused: ${webLabel}: not available (HTTP 422: Stand-in refused web_commit_signoff_required)") -and $r.Output.Contains("soRefused: ${checkLabel}: not available (HTTP 403: Stand-in refused rulesets/101)")) "$($r.Changes -join '|') $($r.Output)"
+
+    $r = Invoke-Baseline @('-Repo', 'soUnread')
+    Check 'sign-off: an answer without the web sign-off field is reported and not written' ((& $webSent $r 'soUnread').Count -eq 0 -and $r.Output.Contains("soUnread: ${webLabel}: not available (the repository's answer doesn't say)")) "$($r.Changes -join '|') $($r.Output)"
+
+    # A read the sign-off step makes that fails, or a rule it can't extend, is reported, sends no ruleset write, and the
+    # run goes on to the steps after it.
+    foreach ($case in @(
+            @{ Name = 'soWorkflowUnread'; Says = "required check 'Check sign-off': not available (couldn't read .github/workflows/sign-off.yml: HTTP 500: Stand-in refused to read it)" }
+            @{ Name = 'soRulesetsUnread'; Says = "required check 'Check sign-off': not available (couldn't read the rulesets: HTTP 500: Stand-in refused to read them)" }
+            @{ Name = 'soRulesetUnread'; Says = "required check 'Check sign-off': not available (couldn't read 'Protect main': HTTP 403: Stand-in refused to read them)" }
+            @{ Name = 'soBareChecks'; Says = "required check 'Check sign-off': not set (its required checks rule came without parameters; add the job in the ruleset's settings on GitHub)" })) {
+        $r = Invoke-Baseline @('-Repo', $case.Name)
+        Check "sign-off: $($case.Name) is reported, sends no ruleset write and the run goes on" ($r.ExitCode -eq 0 -and $r.Output -notmatch 'FAILED' -and $r.Output.Contains("$($case.Name): $($case.Says)") -and (& $rulesetSent $r $case.Name).Count -eq 0 -and (& $webSent $r $case.Name).Count -eq 1 -and $r.Output.Contains("$($case.Name): allow pull_request_target for the code-review workflows: ")) "$($r.Changes -join '|') $($r.Output)"
+    }
+
+    foreach ($name in 'soCurated', 'soMaintainers') {
+        $r = Invoke-Baseline @('-Repo', $name)
+        Check "sign-off: $name, which isn't open, gets neither, even with sign-off.yml on its default branch" ((& $webSent $r $name).Count -eq 0 -and (& $rulesetSent $r $name).Count -eq 0 -and -not $r.Output.Contains($webLabel) -and -not $r.Output.Contains("'Check sign-off'")) "$($r.Changes -join '|') $($r.Output)"
+    }
+
+    # The settings no REST API reads or sets (ADR-0052's fifth and sixth decisions): each policy prints a step for its own, and nothing is written.
+    $issueStep = 'issue creation restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General > Features > Issues, choose "Restrict issue creation to collaborators only"'
+    $pullStep = 'pull requests restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators"'
+    $limitStep = 'open pull request limit: not readable (no REST API reads or sets it); in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository'
+    $stepLabels = 'issue creation restricted to collaborators: ', 'pull requests restricted to collaborators: ', 'open pull request limit: '
+    $stepsOf = { param($r, $name) @($stepLabels | Where-Object { $r.Output.Contains("${name}: $_") }) }
+    foreach ($case in @(
+            @{ Name = 'cpMaintainers'; Steps = @($issueStep, $pullStep) }
+            @{ Name = 'cpCurated'; Steps = @($pullStep) }
+            @{ Name = 'cpOpen'; Steps = @($limitStep) })) {
+        foreach ($whatIf in $false, $true) {
+            $arguments = @('-Repo', $case.Name) + @(if ($whatIf) { '-WhatIf' })
+            $r = Invoke-Baseline $arguments
+            $missing = @($case.Steps | Where-Object { -not $r.Output.Contains("$($case.Name): $_") })
+            $count = (& $stepsOf $r $case.Name).Count
+            Check "contribution settings with no API: $($case.Name)$(if ($whatIf) { ' -WhatIf' }) prints its policy's steps, and only those" ($r.ExitCode -eq 0 -and $missing.Count -eq 0 -and $count -eq $case.Steps.Count -and $r.Output -notmatch 'collaborators: would set|pull request limit: would set') "missing: $($missing -join ' | ') $($r.Output)"
+        }
+    }
+    $r = Invoke-Baseline @('-Repo', 'cpMaintainersNoIssues')
+    Check 'contribution settings with no API: maintainers with its issues off needs no issue step, and still gets the pull request step' ($r.Output.Contains("cpMaintainersNoIssues: issue creation restricted to collaborators: not needed (the repository's issues are off)") -and $r.Output.Contains("cpMaintainersNoIssues: $pullStep")) $r.Output
+    # A repository without a policy is enforced as maintainers (ADR-0052's fourth decision), so it gets maintainers'
+    # steps, and never the sign-off of an open one; one whose policy can't be read gets none of the steps.
+    foreach ($name in 'cpNoAnswer', 'cpNoFile') {
+        $r = Invoke-Baseline @('-Repo', $name)
+        Check "contribution settings with no API: $name, without a policy, gets maintainers' steps and no sign-off" ($r.ExitCode -eq 0 -and $r.Output.Contains("${name}: $issueStep") -and $r.Output.Contains("${name}: $pullStep") -and (& $stepsOf $r $name).Count -eq 2 -and -not $r.Output.Contains("${name}: $webLabel") -and (& $webSent $r $name).Count -eq 0 -and -not $r.Output.Contains("'Check sign-off'")) $r.Output
+    }
+    $r = Invoke-Baseline @('-Repo', 'cpAnswersFailed')
+    Check 'contribution settings with no API: a repository whose policy can''t be read gets none of the steps' ((& $stepsOf $r 'cpAnswersFailed').Count -eq 0) $r.Output
 
     # The organization's contribution-policy property.
     $schemaPath = { param($org) "orgs/$org/properties/schema/contribution-policy" }

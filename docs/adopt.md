@@ -123,6 +123,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
   - immutable releases (see [3.3](#33-immutable-releases))
   - allow auto-merge
   - the contribution policy, from `contributions` in `.copier-answers.yml` or, without that file, the `contribution-policy` property: the property set from the answer; for `maintainers`, the interaction limit `collaborators_only` for six months, renewed by every run, which prints the new expiry; for `maintainers` and `curated`, fork pull request workflows approved for every outside contributor; with no answer, or one the script doesn't know, enforced as `maintainers`, the property left as it is, and the checklist's row 2.1 not done until an answer is recorded with `.\.template\Update-Project.ps1 -Data @{ contributions = '<open|curated|maintainers>' }`; with a policy that can't be read, the property and limit left as they are and the fork approval ADR-0039's ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md))
+  - for the contribution policy's settings no REST API reads or sets, a line for each that the policy asks for, with its step, maintainers' for a repository without a policy and none for one whose policy can't be read (see [2.5](#25-contribution-settings-without-an-api))
   - for a public repository with the code-review workflows, the `pull_request_target` event policy
   - a report of the organization's two-factor requirement
 
@@ -156,6 +157,20 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 - **Do:** `scorecard.yml` runs on each push to the default branch and every Tuesday. With one writer, the baseline ends with a notice naming `tools/Dismiss-ScorecardAlerts.ps1`. Run `.\tools\Dismiss-ScorecardAlerts.ps1 -Repo <owner>/<name> -WhatIf`, then run it without `-WhatIf`. It dismisses only the Branch-Protection, CII-Best-Practices and Contributors alerts as won't fix, with a standard comment: the one [ADR-0035](../template/docs/decisions/project-template/0035-a-sole-maintainer-dismisses-the-scorecard-alerts-one-person-cannot-clear.md) gives for CII-Best-Practices and Contributors, and for Branch-Protection one that cites [ADR-0034](../template/docs/decisions/project-template/0034-with-one-writer-the-baseline-requires-no-approval.md) and [ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md), since the one ADR-0035 gives predates ADR-0036. It dismisses nothing with two or more writers. Re-run Scorecard once the approver is set up and approver-approved pull requests fill the last 30 commits: open the latest Scorecard run and choose Re-run all jobs, then compare each check with the table in [ADR-0020](../template/docs/decisions/project-template/0020-github-projects-are-scored-by-openssf-scorecard.md.jinja), where Branch-Protection scores 8 with the approver set up.
 - **Check:** the `-WhatIf` run lists nothing to dismiss; `https://scorecard.dev/viewer/?uri=github.com/<owner>/<name>` shows the score.
 - **Goes wrong:** an alert of any other check is the project's to fix, and stays open.
+
+### 2.5 Contribution Settings Without an API
+
+- **Applies to:** GitHub
+- **Who:** an admin of the repository.
+- **Where:** the repository's Settings.
+- **Do:** Some of the contribution policy's settings have no REST API, so the baseline can neither read nor set them ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)). [2.1](#21-run-the-baseline) prints a line for each that the repository's policy asks for, with its step:
+  - `maintainers`: in Settings > General > Features > Issues, choose "Restrict issue creation to collaborators only", unless the repository's issues are off; and in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators".
+  - `curated`: in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators". Issues stay open to everyone.
+  - `open`: in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository.
+
+  A repository without a contribution policy is enforced as `maintainers`, so it gets `maintainers`' lines. A repository whose policy the baseline can't read gets none of these lines.
+- **Check:** the repository's Settings pages show each setting its policy's lines name; the checklist reports the row as `unreadable` and names the steps, since no API shows them.
+- **Goes wrong:** a setting changed by hand stays as it is: the baseline never reads it, so moving a repository to `open` means turning the restrictions off by hand.
 
 ## 3. Releases
 
@@ -406,6 +421,7 @@ Audit an adopted repository with `.\tools\Get-AdoptionChecklist.ps1 -Path C:\src
 | [2.2](#22-when-an-approval-is-required) | GitHub | the branch rule's `required_approving_review_count` is `1` where an approval is required and `0` elsewhere | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [2.3](#23-codeqls-languages) | GitHub | `.github/workflows/codeql.yml`, or another workflow that runs CodeQL on `pull_request`, is on the default branch and `gh api repos/<owner>/<name>/code-scanning/default-setup` shows `not-configured`; without it, `configured` and a language | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [2.4](#24-scorecard) | GitHub, public repository | the `-WhatIf` run lists nothing to dismiss; the Scorecard viewer shows the score | `Dismiss-ScorecardAlerts.ps1 -WhatIf` |
+| [2.5](#25-contribution-settings-without-an-api) | GitHub | the repository's Settings show each setting the baseline's lines name for its contribution policy | `Set-RepositoryBaseline.ps1 -WhatIf`, which names the steps |
 | [3.1](#31-how-a-release-happens) | GitHub | the "Tag and publish release" run passed; `gh release view <tag>` shows the release | No |
 | [3.2](#32-signed-tags) | GitHub, public repository | `gitsign verify-tag` accepts the tag | No |
 | [3.3](#33-immutable-releases) | GitHub | `gh api repos/<owner>/<name>/immutable-releases` shows `"enabled":true` where they apply; `gh release verify <tag>` | `Set-RepositoryBaseline.ps1 -WhatIf` |

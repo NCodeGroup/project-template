@@ -1,0 +1,132 @@
+// Tests template/.template/check-sign-off.mjs, which .github/workflows/sign-off.yml runs in an open repository, with a
+// stand-in fetch that answers the pull request's commits from a list, so no network call is made.
+// tests/Test-SignOff.ps1 runs it: node --test tests/node/check-sign-off.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createServer } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { checkSignOff, readCommits, signOffEmails } from '../../template/.template/check-sign-off.mjs';
+
+const script = fileURLToPath(new URL('../../template/.template/check-sign-off.mjs', import.meta.url));
+
+function commit(sha, message, { email = 'ada@example.com', name = 'Ada', parents = 1 } = {}) {
+  return { sha, commit: { message, author: { name, email } }, parents: Array.from({ length: parents }, (_, i) => ({ sha: `p${i}` })) };
+}
+
+// A stand-in fetch: answers each page of the commits list from commits, PAGE_SIZE at a time, and records each URL.
+// status answers every call with that status; body answers it with that text.
+function stand(commits, { status = 200, body } = {}) {
+  const urls = [];
+  const fetchImpl = async (url, init) => {
+    urls.push({ url, init });
+    const page = Number(new URL(url).searchParams.get('page'));
+    const items = commits.slice((page - 1) * 100, page * 100);
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      json: async () => (body === undefined ? items : JSON.parse(body)),
+    };
+  };
+  return { fetchImpl, urls };
+}
+
+const base = { repository: 'NCodeGroup/demo', pullRequest: '7', association: 'CONTRIBUTOR', authorType: 'User', base: 'main', token: 't' };
+
+test('signOffEmails reads each Signed-off-by line, lower-cased, and nothing else', () => {
+  const message = 'Fix it\n\nSigned-off-by: Ada Lovelace <Ada@Example.com>\nsigned-off-by:  Bob <bob@example.com>  \nCo-authored-by: Eve <eve@example.com>\nSigned-off-by: no address\n';
+  assert.deepEqual(signOffEmails(message), ['ada@example.com', 'bob@example.com']);
+  assert.deepEqual(signOffEmails('Signed-off-by: Ada <ada@example.com>\r\n'), ['ada@example.com']);
+  assert.deepEqual(signOffEmails(undefined), []);
+});
+
+test('an outside contributor whose every commit names its author passes', async () => {
+  const { fetchImpl, urls } = stand([commit('a1b2c3d4', 'One\n\nSigned-off-by: Ada <ADA@example.com>'), commit('b2c3d4e5', 'Two\n\nSigned-off-by: Ada <ada@example.com>')]);
+  const result = await checkSignOff({ ...base, fetchImpl });
+  assert.equal(result.ok, true);
+  assert.match(result.lines.join('\n'), /Every commit \(2\)/);
+  assert.equal(urls[0].url, 'https://api.github.com/repos/NCodeGroup/demo/pulls/7/commits?per_page=100&page=1');
+  assert.equal(urls[0].init.headers.Authorization, 'Bearer t');
+});
+
+test('a commit without a sign-off, or signed off by someone else, fails with the commit, the DCO and the rebase hint', async () => {
+  const { fetchImpl } = stand([
+    commit('1111111aaaa', 'Signed\n\nSigned-off-by: Ada <ada@example.com>'),
+    commit('2222222bbbb', 'Unsigned'),
+    commit('3333333cccc', 'Someone else\n\nSigned-off-by: Bob <bob@example.com>'),
+  ]);
+  const result = await checkSignOff({ ...base, fetchImpl });
+  const text = result.lines.join('\n');
+  assert.equal(result.ok, false);
+  assert.match(text, /^2 of 3 commits carry no Signed-off-by: line naming their author:/);
+  assert.match(text, /2222222 Unsigned \(author Ada <ada@example\.com>\)/);
+  assert.match(text, /3333333 Someone else/);
+  assert.doesNotMatch(text, /1111111/);
+  assert.match(text, /Developer Certificate of Origin \(https:\/\/developercertificate\.org\)/);
+  assert.match(text, /git rebase --signoff origin\/main, then push with --force-with-lease\./);
+});
+
+test('a merge commit is the merger\'s, and is skipped', async () => {
+  const { fetchImpl } = stand([commit('a', 'Work\n\nSigned-off-by: Ada <ada@example.com>'), commit('b', 'Merge main', { parents: 2 })]);
+  const result = await checkSignOff({ ...base, fetchImpl });
+  assert.equal(result.ok, true);
+  assert.match(result.lines[0], /\(1\)/);
+});
+
+test('an owner, member or collaborator, and a bot, pass without a read', async () => {
+  for (const association of ['OWNER', 'MEMBER', 'COLLABORATOR', 'collaborator']) {
+    const { fetchImpl, urls } = stand([commit('a', 'Unsigned')]);
+    const result = await checkSignOff({ ...base, association, fetchImpl });
+    assert.equal(result.ok, true, association);
+    assert.equal(urls.length, 0, association);
+  }
+  for (const association of ['CONTRIBUTOR', 'FIRST_TIME_CONTRIBUTOR', 'FIRST_TIMER', 'NONE', '']) {
+    const { fetchImpl } = stand([commit('a', 'Unsigned')]);
+    assert.equal((await checkSignOff({ ...base, association, fetchImpl })).ok, false, association);
+  }
+  const { fetchImpl, urls } = stand([commit('a', 'Unsigned')]);
+  assert.equal((await checkSignOff({ ...base, authorType: 'Bot', fetchImpl })).ok, true);
+  assert.equal(urls.length, 0);
+});
+
+test('every page is read, and a pull request of 250 commits or more is refused rather than passed unread', async () => {
+  const many = Array.from({ length: 150 }, (_, i) => commit(`c${i}`, `C${i}\n\nSigned-off-by: Ada <ada@example.com>`));
+  const { fetchImpl, urls } = stand(many);
+  assert.equal((await readCommits({ ...base, fetchImpl })).length, 150);
+  assert.equal(urls.length, 2);
+  for (const count of [100, 249]) {
+    const exact = Array.from({ length: count }, (_, i) => commit(`c${i}`, 'C'));
+    const read = stand(exact);
+    const kept = await readCommits({ ...base, fetchImpl: read.fetchImpl });
+    assert.equal(kept.length, count, `${count} commits`);
+    assert.deepEqual(kept.map((c) => c.sha), exact.map((c) => c.sha), `${count} commits`);
+    assert.equal(read.urls.length, Math.floor(count / 100) + 1, `${count} commits: a short or empty page ends the read`);
+  }
+  const tooMany = Array.from({ length: 250 }, (_, i) => commit(`c${i}`, 'C'));
+  await assert.rejects(readCommits({ ...base, fetchImpl: stand(tooMany).fetchImpl }), /250 commits or more/);
+});
+
+test('a read that fails, or answers something that is not a list, throws with the reason', async () => {
+  await assert.rejects(readCommits({ ...base, fetchImpl: stand([], { status: 403 }).fetchImpl }), /HTTP 403/);
+  await assert.rejects(readCommits({ ...base, fetchImpl: stand([], { body: '{"message":"x"}' }).fetchImpl }), /not a list/);
+  const notJson = async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad'); } });
+  await assert.rejects(readCommits({ ...base, fetchImpl: notJson }), /not JSON/);
+});
+
+test('run as a script, an insider passes with exit 0 and no network call', () => {
+  const env = { ...process.env, REPOSITORY: 'NCodeGroup/demo', PULL_REQUEST: '7', AUTHOR_ASSOCIATION: 'MEMBER', AUTHOR_TYPE: 'User', BASE_REF: 'main', GITHUB_TOKEN: 't' };
+  const out = execFileSync(process.execPath, [script], { env, encoding: 'utf8' });
+  assert.match(out, /a collaborator signs off nothing/);
+});
+
+test("run as a script, an outsider whose commits can't be read fails with exit 1 and says why", async () => {
+  // A port that was free a moment ago and is closed now: the read is refused, so nothing passes unread.
+  const server = createServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  const env = { ...process.env, REPOSITORY: 'NCodeGroup/demo', PULL_REQUEST: '7', AUTHOR_ASSOCIATION: 'FIRST_TIME_CONTRIBUTOR', AUTHOR_TYPE: 'User', BASE_REF: 'main', GITHUB_TOKEN: 't', GITHUB_API_URL: `http://127.0.0.1:${port}` };
+  const run = spawnSync(process.execPath, [script], { env, encoding: 'utf8', timeout: 30000 });
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  assert.match(run.stdout, /^Sign-off check failed: /m);
+});
