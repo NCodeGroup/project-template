@@ -12,11 +12,12 @@
                    script render the same header; the first has every badge and the second only the two NuGet ones,
                    and under GitHub Actions the second's blank repository is an ::error:: annotation.
       gaps         A README.md without the block, one with an edited block, a blank repository answer, a missing
-                   section, sections out of order and a heading inside a ``` fence, also a four-backtick fence around a ``` sample, are each named, with exit code 1.
+                   section, sections out of order and a lone or doubled marker, a heading inside a ``` fence, also a four-backtick fence around a ``` sample, are each named, with exit code 1.
       warn         -WarnOnly prints the gaps as warnings and exits 0, and as ::warning:: annotations under GitHub
                    Actions. Every other check runs without GITHUB_ACTIONS, so it sees the plain form.
       fix          -Fix renders an edited block again, keeping every other line and CRLF line endings, adds the block
-                   at the top of a README.md without one, and a second run finds no gap in the block.
+                   at the top of a README.md without one, and a second run finds no gap in the block; it leaves a
+                   README.md whose closing marker is gone as it was, naming the gap.
       not-library  A project that isn't a .NET library has nothing to check.
       ci           A library's CI runs ./.template/Test-Readme.ps1 -WarnOnly and gets the script; a Python project's
                    does neither.
@@ -125,6 +126,8 @@ $cases = [ordered]@{
     'out of order'     = @{ Readme = $good.Replace("## Installation`n", "## Installed`n").Replace("## Usage`n", "## Usage`n`n## Installation`n"); Expected = "aren't in that order" }
     'fenced heading'   = @{ Readme = $good.Replace("## Usage`n", "``````markdown`n## Usage`n```````n"); Expected = 'has no ## Usage section' }
     'four-backtick fence' = @{ Readme = $good.Replace("## Usage`n", "````````markdown`n```````n## Usage`n````````n"); Expected = 'has no ## Usage section' }
+    'no closing marker' = @{ Readme = $good.Replace("<!-- /template:readme-header -->`n", ''); Expected = "its header markers aren't one" }
+    'two opening markers' = @{ Readme = "<!-- template:readme-header -->`n" + $good; Expected = "its header markers aren't one" }
     'no README'        = @{ Readme = '<none>'; Expected = 'README.md: is missing' }
 }
 foreach ($case in $cases.Keys) {
@@ -152,6 +155,11 @@ $r = Invoke-Readme $addFolder @('-Fix')
 $added = Read-Text $addFolder
 $again = Invoke-Readme $addFolder
 Check 'fix: -Fix adds the block at the top of a README.md without one, keeping its lines, and a second run finds no gap in the block' ($r.ExitCode -eq 0 -and $added.StartsWith('<!-- template:readme-header -->') -and $added.EndsWith("<!-- /template:readme-header -->`n`n# Old title`n`nOld text.`n") -and -not $again.Output.Contains('header block') -and $again.Output.Contains('has no ## Installation section')) "$($r.Output)`n$added"
+
+$loneFolder = New-Fixture 'fix-lone' $good.Replace("<!-- /template:readme-header -->`n", '')
+$lone = Read-Text $loneFolder
+$r = Invoke-Readme $loneFolder @('-Fix')
+Check 'fix: -Fix leaves a README.md whose closing marker is gone byte for byte as it was, names the gap and exits 0' ($r.ExitCode -eq 0 -and (Read-Text $loneFolder) -ceq $lone -and $r.Output.Contains("its header markers aren't one")) $r.Output
 
 # not-library: a Python project has nothing to check.
 $r = Invoke-Readme (New-Fixture 'python' "# Demo`n" "stack: python`nproject_name: Demo`n")

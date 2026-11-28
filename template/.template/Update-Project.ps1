@@ -1433,10 +1433,11 @@ try {
 
         # A library's README header between the template's markers is the template's, and every other line of README.md the
         # project's (the template's ADR-0055): render the block again from the answers. A README.md without the markers is
-        # left as it is; Get-ReadmeNote names what it lacks.
+        # left as it is, and so is one with only one of them, which Test-Readme.ps1 -Fix also leaves alone; Get-ReadmeNote names
+        # what it lacks.
         $readmeCheck = Join-Path $project '.template/Test-Readme.ps1'
         $readmeFile = Join-Path $project 'README.md'
-        if ((Test-Path -LiteralPath $readmeCheck) -and (Test-Path -LiteralPath $readmeFile -PathType Leaf) -and [IO.File]::ReadAllText($readmeFile).Contains('<!-- template:readme-header -->')) {
+        if ((Test-Path -LiteralPath $readmeCheck) -and (Test-Path -LiteralPath $readmeFile -PathType Leaf) -and [IO.File]::ReadAllText($readmeFile).Contains('<!-- template:readme-header -->') -and [IO.File]::ReadAllText($readmeFile).Contains('<!-- /template:readme-header -->')) {
             & (Get-Process -Id $PID).Path -NoProfile -File $readmeCheck -Root $project -Fix | Out-Null
             if ($LASTEXITCODE) { throw "Rendering the header block of README.md again failed: .template/Test-Readme.ps1 -Fix exited with code $LASTEXITCODE." }
         }

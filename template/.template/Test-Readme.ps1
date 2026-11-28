@@ -23,6 +23,7 @@
     Outside a .NET library there is nothing to check.
 
     With -Fix, it renders the block again between its markers, or puts it at the top of a README.md that has none,
+    and leaves a README.md alone whose markers aren't one opening line followed by one closing line, naming that gap,
     keeping every other line, the file's line endings and its final newline, then prints the gaps left and exits 0.
     template/README.md.jinja renders the same lines for a new library; the template's tests/Test-Readme.ps1 checks that
     the two agree.
@@ -124,12 +125,26 @@ function Get-ReadmeHeader {
     $end
 }
 
+# Where README.md's header markers are: State none without either marker, pair for one opening marker line and one
+# closing marker line after it, with their indexes, and broken for anything else, such as a lone or a doubled marker.
+function Get-MarkerState([string[]]$Lines) {
+    $opening = @(for ($i = 0; $i -lt $Lines.Count; $i++) { if ($Lines[$i] -ceq $begin) { $i } })
+    $closing = @(for ($i = 0; $i -lt $Lines.Count; $i++) { if ($Lines[$i] -ceq $end) { $i } })
+    if (-not $opening.Count -and -not $closing.Count) { return [pscustomobject]@{ State = 'none' } }
+    if ($opening.Count -eq 1 -and $closing.Count -eq 1 -and $closing[0] -gt $opening[0]) { return [pscustomobject]@{ State = 'pair'; First = $opening[0]; Last = $closing[0] } }
+    [pscustomobject]@{ State = 'broken' }
+}
+
 # The gaps in README.md's lines, each a phrase that follows "README.md: ".
 function Get-ReadmeGap([string[]]$Lines, [string[]]$Header) {
-    $first = [array]::IndexOf($Lines, $begin)
-    $last = [array]::IndexOf($Lines, $end)
-    if ($first -lt 0 -or $last -lt $first) {
+    $markers = Get-MarkerState $Lines
+    $first = $markers.First
+    $last = $markers.Last
+    if ($markers.State -eq 'none') {
         "has no template header block: $begin … $end at its top; ./.template/Test-Readme.ps1 -Fix adds it"
+    }
+    elseif ($markers.State -eq 'broken') {
+        "its header markers aren't one $begin line followed by one $end line; put them back, then ./.template/Test-Readme.ps1 -Fix renders the block again"
     }
     elseif (($Lines[$first..$last] -join "`n") -cne ($Header -join "`n")) {
         'its header block differs from what the answers render; ./.template/Test-Readme.ps1 -Fix renders it again'
@@ -181,15 +196,19 @@ if ($finalNewline) { $lines = @($lines | Select-Object -SkipLast 1) }
 
 if ($Fix) {
     $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
-    $first = [array]::IndexOf($lines, $begin)
-    $last = [array]::IndexOf($lines, $end)
-    $fixed = if ($first -ge 0 -and $last -ge $first) {
-        @(if ($first -gt 0) { $lines[0..($first - 1)] }) + $header + @(if ($last -lt $lines.Count - 1) { $lines[($last + 1)..($lines.Count - 1)] })
+    $markers = Get-MarkerState $lines
+    # Markers that aren't a pair leave no block to render again: the file stays as it is, and the gap says so.
+    if ($markers.State -ne 'broken') {
+        $first = $markers.First
+        $last = $markers.Last
+        $fixed = if ($markers.State -eq 'pair') {
+            @(if ($first -gt 0) { $lines[0..($first - 1)] }) + $header + @(if ($last -lt $lines.Count - 1) { $lines[($last + 1)..($lines.Count - 1)] })
+        }
+        else { $header + @('') + $lines }
+        $out = ($fixed -join $newline) + $(if ($finalNewline -or $markers.State -eq 'none') { $newline } else { '' })
+        [IO.File]::WriteAllText($readme, $out, [Text.UTF8Encoding]::new($false))
+        $lines = $fixed
     }
-    else { $header + @('') + $lines }
-    $out = ($fixed -join $newline) + $(if ($finalNewline -or $first -lt 0) { $newline } else { '' })
-    [IO.File]::WriteAllText($readme, $out, [Text.UTF8Encoding]::new($false))
-    $lines = $fixed
 }
 
 $gaps = @(Get-ReadmeGap $lines $header)
