@@ -31,7 +31,8 @@ An entry is one issue, or a group of up to three related issues that triage-issu
 4. Build the queue:
    - First take a `wait:<hours>` word, such as `wait:72`, out of the request. It sets the wait limit: how long Review the Pull Request waits for a merge with nothing to answer, 24 hours when the request has no such word. The bullets below read the rest of the request.
    - When the request names issues, such as `#42` or `#42 #43`, the queue is those issues in that order, one entry each. Leave out an issue in another repository, such as `owner/repo#42`, and say so: this command lands only this repository's issues.
-   - Otherwise delegate `triage-issues` to a subagent with `model: opus` and the request as its arguments. The queue has one entry per `/plan-issue` line it returns, in that order, holding the issues that line names.
+   - Once the queue is built, read each entry's issues, and with an `epic:#<number>` filter the epic, for a Repositories callout, a `> [!NOTE]` that opens the body with `**Repositories:**`. The run summary of step 5 names every repository other than this one that those callouts list, first, with the entries that need it, so a session that lacks one, such as a Claude Code cloud session it isn't attached to, is caught at the one question before an entry is planned.
+   - When the request names no issues, delegate `triage-issues` to a subagent with `model: opus` and the request as its arguments. The queue has one entry per `/plan-issue` line it returns, in that order, holding the issues that line names.
    - Leave out an entry when the folder `.claude/worktrees/issue-<number>` already exists for any of its issues: it holds a plan in progress, which `/continue-plan issue-<number>` shows.
    - {{PROMPT:_queue-blockers}}
    - Keep the first five entries. When the queue is empty, say so and stop.

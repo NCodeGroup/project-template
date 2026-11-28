@@ -6,7 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.127.1] - 2026-11-28
+## [0.128.0] - 2026-11-28
+
+### Added
+
+- An issue whose work needs a repository other than its own, because it changes files there, files issues there, can't be done without reading code there or waits on an issue there, opens with a `> [!NOTE]` `Repositories` callout that names each one, so whoever takes it up attaches or clones them first: a Claude Code cloud session reaches only the repositories attached to it. An epic's callout names every repository its stories need. `/decompose-issue`, `/ship-plan`'s follow-ups, `/plan-template-update`'s gaps and an issue filed by hand write it. `/run-issues` names those repositories first in its run summary, `/plan-issue` names them and stops when the work needs one this session can't reach, and `/triage-issues` lists them under its table and reports an issue whose blockers, sub-issues or epic reach a repository its callout doesn't name ([#577](https://github.com/NCodeGroup/project-template/issues/577), [ADR-0050](template/docs/decisions/project-template/0050-an-issue-names-the-repositories-its-work-needs.md)).
 
 ### Fixed
 
@@ -2167,8 +2171,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.127.1...HEAD
-[0.127.1]: https://github.com/NCodeGroup/project-template/compare/v0.127.0...v0.127.1
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.128.0...HEAD
+[0.128.0]: https://github.com/NCodeGroup/project-template/compare/v0.127.0...v0.128.0
 [0.127.0]: https://github.com/NCodeGroup/project-template/compare/v0.126.1...v0.127.0
 [0.126.1]: https://github.com/NCodeGroup/project-template/compare/v0.126.0...v0.126.1
 [0.126.0]: https://github.com/NCodeGroup/project-template/compare/v0.125.2...v0.126.0
