@@ -14,7 +14,8 @@ repository's issue as a "blocked by" link and a callout. Nothing tells the perso
 which repositories the session must have, so a run in a session without one fails partway through.
 [NCodeGroup/project-template#560](https://github.com/NCodeGroup/project-template/issues/560)'s stories reach
 NCodeGroup/.github, NCodeGroup/brand and NCodeGroup/docs. A run of the epic in a session with project-template alone
-would stop at the first of them.
+would stop at the first of them. Decomposing it showed the gaps this record closes
+([NCodeGroup/project-template#577](https://github.com/NCodeGroup/project-template/issues/577)).
 
 A story filed in another repository than one of its blockers is also a dependent issue in ADR-0049's sense, even when
 the blocker belongs to the same epic. That repository's readers, and its commands on a template version that doesn't
@@ -30,9 +31,10 @@ read blockers across repositories, see the story alone.
    any `Blocked by` callout and before a `Part of` line.
 2. An epic's callout names every repository its stories need, with the stories that need each one.
    `/decompose-issue` writes it and keeps it current, and shows the repositories before it asks to file.
-3. Every command that files an issue writes the callout, and so does a person filing by hand. That covers
-   `/decompose-issue`'s stories, `/ship-plan`'s follow-ups and `/plan-template-update`'s gaps. One shared section,
-   `_repositories-callout.md`, says how, inside ADR-0049's `_dependent-issues.md`.
+3. Every command that files an issue writes the callout: `/decompose-issue`'s stories, `/ship-plan`'s follow-ups and
+   `/plan-template-update`'s gaps. One shared section, `_repositories-callout.md`, says how, inside ADR-0049's
+   `_dependent-issues.md`. A person filing by hand writes it too, as the template's instructions say beside
+   ADR-0049's rule for a blocked issue.
 4. The commands that take issues up name the repositories before they plan.
    - `/run-issues` names them first in its run summary, the one question it asks.
    - `/plan-issue` names them, and stops when the work changes, or needs to read, a repository the session can reach
@@ -41,9 +43,11 @@ read blockers across repositories, see the story alone.
      another repository its callout doesn't name.
 5. A story filed in another repository than one of its blockers is a dependent issue, even when the blocker is a story
    of the same epic. Its body has both callouts, and its title says it waits.
-6. `/decompose-issue` names the open sub-issue a row of its split takes over, `reuses <owner/repo>#<number>`. Filing
-   then reuses that issue whatever its title. It rewrites the issue to the approved row and comments once on what
-   changed, so a story is neither filed again under another title nor repurposed without a record.
+6. `/decompose-issue`, which splits an epic into stories as
+   [ADR-0042](0042-work-is-planned-as-epics-stories-and-plan-steps-on-a-kanban-flow.md) has it, names the open
+   sub-issue a row of its split takes over, `reuses <owner/repo>#<number>`. Filing then reuses that issue whatever its
+   title. It rewrites the issue to the approved row and comments once on what changed, so a story is neither filed
+   again under another title nor repurposed without a record.
 
 ## Options considered
 
