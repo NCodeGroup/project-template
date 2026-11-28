@@ -25,8 +25,8 @@
 
     It talks to GitHub through gh, which needs GH_TOKEN (the workflow passes GITHUB_TOKEN, with issues: write) and
     reads the repository from GH_REPO or the clone's remote. A new issue gets the type Task; when GitHub refuses the
-    type, as a repository without issue types does, it warns and goes on. Reading the template needs no token for a public
-    template.
+    type, as a repository without issue types does, it warns with gh's message and goes on. Reading the template needs
+    no token for a public template.
 
     This file comes from the project template. Template updates replace it, so a local edit is lost.
 
@@ -210,9 +210,9 @@ try {
     # The type the organization's forms give a chore (the template's ADR-0042 and ADR-0049). A repository without issue
     # types, or a token that can't set one, refuses it: the issue is filed, so say so and go on.
     $number = $url.Split('/')[-1]
-    & gh api -X PATCH "repos/{owner}/{repo}/issues/$number" -f type=Task *> $null
+    $typeOutput = (@(& gh api -X PATCH "repos/{owner}/{repo}/issues/$number" -f type=Task 2>&1 | ForEach-Object { "$_".Trim() }) -join ' ').Trim()
     if ($LASTEXITCODE) {
-        Write-Warning "Couldn't give #$number the type Task (gh api exited with code $LASTEXITCODE); it is filed without a type."
+        Write-Warning "Couldn't give #$number the type Task (gh api exited with code ${LASTEXITCODE}: $typeOutput); it is filed without a type."
         $global:LASTEXITCODE = 0
     }
 }

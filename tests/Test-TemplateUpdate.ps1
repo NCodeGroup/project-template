@@ -15,8 +15,9 @@
     one with no section for the new version, a tag without CHANGELOG.md, a section that brings the body to exactly the
     60,000-character limit and one a character longer, a project ahead of the newest tag, and the runs that fail: an
     unreadable template (with Git's message), no _src_path, no version tags, an unreadable or empty project version, and
-    a failing gh call, and a repository that refuses the new issue's type Task, which only warns. Also checks that Get-ChangelogSection takes no section from a heading whose version is in other
-    Unicode digits. Prints PASS or FAIL per check and exits 1 on any failure. The checks take seconds.
+    a failing gh call, and a repository that refuses the new issue's type Task, which only warns with gh's message.
+    Also checks that Get-ChangelogSection takes no section from a heading whose version is in other Unicode digits.
+    Prints PASS or FAIL per check and exits 1 on any failure. The checks take seconds.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-update-notice-test-<process ID> in the
@@ -61,7 +62,7 @@ $state = Get-Content -Raw -LiteralPath $stateFile | ConvertFrom-Json -AsHashtabl
 function Save { Set-Content -LiteralPath $stateFile -Value (ConvertTo-Json -InputObject $state -Depth 5) }
 $command = "$($args[0]) $($args[1])"
 # A "fail" key names a command that fails, as gh does when GitHub refuses it.
-if ($state.ContainsKey('fail') -and $state.fail -eq $command) { exit 1 }
+if ($state.ContainsKey('fail') -and $state.fail -eq $command) { Write-Error "gh: $command refused (HTTP 422)" -ErrorAction Continue; exit 1 }
 $i = [array]::IndexOf($args, '--label')
 $labelOption = if ($i -ge 0) { $args[$i + 1] }
 $i = [array]::IndexOf($args, '--title')
@@ -231,7 +232,7 @@ try {
     Set-ProjectVersion 'v0.1.0'
     Set-GhState '{ "issues": [], "labels": ["bug", "template-update"], "fail": "api -X" }'
     $r = Invoke-Notice
-    Check 'type refused: opens the issue, warns that it has no type, and exits 0' ($r.ExitCode -eq 0 -and $r.Issues.Count -eq 1 -and -not $r.Issues[0].type -and $r.Flat -match "Couldn't give #1 the type Task") $r.Output
+    Check 'type refused: opens the issue, warns with gh''s message that it has no type, and exits 0' ($r.ExitCode -eq 0 -and $r.Issues.Count -eq 1 -and -not $r.Issues[0].type -and $r.Flat -match "Couldn't give #1 the type Task \(gh api exited with code 1: gh: api -X refused \(HTTP 422\)\)") $r.Output
 
     # 9. Several open notices, listed out of number order, and an issue with another label: the oldest notice is the one
     # edited, then closed, and the others are left alone.

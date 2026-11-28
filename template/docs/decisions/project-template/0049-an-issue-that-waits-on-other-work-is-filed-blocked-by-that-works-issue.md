@@ -6,17 +6,18 @@
 
 ## Context
 
-[ADR-0042](0042-work-is-planned-as-epics-stories-and-plan-steps-on-a-kanban-flow.md) makes "blocked by" links the
-record of the order work runs in. Only `/decompose-issue` makes them, and only between the stories of one epic.
-An issue filed for work that waits on something else carries no link and no visible warning when that something is
-not merged yet, or is in another repository, or is only a branch or a pull request. NCodeGroup/brand#43 was filed
-that way: it waited on a project-template pull request that wasn't open yet, and said so only in a closing "Refs"
-line. A run started it, and it failed and stopped
-([NCodeGroup/project-template#558](https://github.com/NCodeGroup/project-template/issues/558)).
+[ADR-0042](0042-work-is-planned-as-epics-stories-and-plan-steps-on-a-kanban-flow.md) makes "blocked by" links the record
+of the order work runs in, and `/decompose-issue` makes them between the stories of one epic. Work also waits on what an
+epic doesn't hold: a pull request not merged yet, an issue in another repository, or only a branch. An issue filed for
+such work carries neither a link nor a visible warning unless its filer adds them.
+[NCodeGroup/brand#43](https://github.com/NCodeGroup/brand/issues/43) was filed without them: it waited on a
+project-template pull request that wasn't open yet, and said so only in a closing "Refs" line. A run started it, and it
+failed and stopped ([NCodeGroup/project-template#558](https://github.com/NCodeGroup/project-template/issues/558)).
 
-The commands that read blockers, `/plan-issue`, `/triage-issues` and `/run-issues`, compared blockers by number. A
-blocker in another repository could be taken for this repository's issue with the same number. Two issues the
-template's own scripts file, the template-update notice and the baseline raise, had no type.
+The commands that read blockers, `/plan-issue`, `/triage-issues` and `/run-issues`, read them by number, and a number
+alone doesn't name a repository: a blocker in another repository has the same kind of number as one of this repository's
+issues. Two issues the template's own scripts file, the template-update notice and the baseline raise, need a type, as
+every issue the organization's forms file has one.
 
 ## Decision
 
