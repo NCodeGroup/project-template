@@ -8,7 +8,7 @@ Instructions for coding agents working on this repository: the project template 
 
 ## Tooling
 
-This repository's own tooling follows the rule it gives every project, [ADR-0021](template/docs/decisions/project-template/0021-tooling-is-written-in-nodejs-then-go-then-powershell.md): write a script, a check or a generator in Node.js, or else in Go, or else in PowerShell 7, the first that fits the job. Node.js is the release `.node-version` names. The tests' Node.js checks live in `tests/node/`, whose `package.json` pins their packages exactly, and `brand/build.mjs` draws the logo kit. Python stays out of the tooling: the only Python here is Copier and pre-commit, Python programs the tests run, pinned in `tests/requirements.txt`.
+This repository's own tooling follows the rule it gives every project, [ADR-0021](template/docs/decisions/project-template/0021-tooling-is-written-in-nodejs-then-go-then-powershell.md): write a script, a check or a generator in Node.js, or else in Go, or else in PowerShell 7, the first that fits the job. Node.js is the release `.node-version` names. The tests' Node.js checks live in `tests/node/`, whose `package.json` pins their packages exactly. NCode's marks are drawn in NCodeGroup/brand: `template/NCodeGroup.png` is vendored from one of its releases, which `brand.lock.json` pins, with `vendor-brand.mjs`, and never drawn or edited here. Python stays out of the tooling: the only Python here is Copier and pre-commit, Python programs the tests run, pinned in `tests/requirements.txt`.
 
 ## Plans
 
