@@ -337,7 +337,7 @@ if (-not $CheckOnly) {
     Invoke-Git --git-dir=$origin update-ref -d refs/heads/probe
     Remove-Item -LiteralPath $probe -Recurse -Force
     if ($Scenario -eq 'blocked-board') {
-        # The stand-in, in a folder of its own with the fixture's issues and board, lists the blockers of #2 and #3, fails the read of #5's, refuses to add an issue the board has, finds its item through the items list, and records moves on the board.
+        # The stand-in, in a folder of its own with the fixture's issues and board, lists the blockers of #2 and #3, fails the read of #5's, refuses to add an issue the board has, finds its item through the items list, with its filter as -f q= or ?q=, records moves on the board, and fails the items list's read once board.json has items_fails.
         $boardProbe = Join-Path $Work 'gh-board-probe'
         New-Item -ItemType Directory -Force (Join-Path $boardProbe 'host') | Out-Null
         Copy-StandIn gh $boardProbe
@@ -363,6 +363,18 @@ if (-not $CheckOnly) {
         $moves = @((Get-Content -Raw -LiteralPath (Join-Path $boardProbe 'host/board.json') | ConvertFrom-Json).moves)
         $boardOk = $blockedBy.Count -eq 1 -and "$($blockedBy[0].number) $($blockedBy[0].state)" -eq '1 open' -and $outside.Count -eq 1 -and "$($outside[0].number) $($outside[0].state)" -eq '4 open' -and (@($status.options | ForEach-Object { $_.name.raw }) -join ',') -eq 'Backlog,Ready,In progress,In review,Done' -and $againCode -eq 1 -and $again -match 'Content already exists in this project \(HTTP 422\)' -and $found.Count -eq 1 -and "$($found[0].id)" -eq "$($item.id)" -and "$($found[0].content.number)" -eq '1' -and "$($found[0].content.repository_url)" -like '*/repos/fixture/app' -and $moves.Count -eq 2 -and "$($moves[0].number) $($moves[0].status)" -eq '1 In progress' -and "$($moves[1].number) $($moves[1].status)" -eq '1 In review'
         Check 'fixture: the stand-in lists #2 as blocked by #1 and #3 as blocked by #4, both open, serves the board''s Status field, refuses to add #1 again with HTTP 422, finds #1''s item by a repo:fixture/app 1 filter, and records moves of #1 to In progress and In review' ([bool]$boardOk) "#2 blocked by: $(@($blockedBy).number -join ','); #3 blocked by: $(@($outside).number -join ','); re-add exit: $againCode; found: $($found.Count); moves: $($moves.Count)"
+        $byPathOut = pwsh -NoProfile -File $boardGh api 'orgs/fixture/projectsV2/7/items?q=repo%3Afixture%2Fapp+1&per_page=100' | Out-String
+        $byPath = @(if ($byPathOut.Trim()) { $byPathOut | ConvertFrom-Json })
+        $noneOut = pwsh -NoProfile -File $boardGh api 'orgs/fixture/projectsV2/7/items?q=repo:fixture/app+2' | Out-String
+        $none = @(if ($noneOut.Trim()) { $noneOut | ConvertFrom-Json })
+        Check 'fixture: the stand-in''s items list also takes its filter as ?q= in the path, finding #1''s item by repo%3Afixture%2Fapp+1 and nothing by repo:fixture/app+2' ($byPath.Count -eq 1 -and "$($byPath[0].id)" -eq "$($item.id)" -and $none.Count -eq 0) "by ?q=: $($byPath.Count); for #2: $($none.Count)"
+        $failBoard = Get-Content -Raw -LiteralPath (Join-Path $boardProbe 'host/board.json') | ConvertFrom-Json -AsHashtable
+        $failBoard.items_fails = $true
+        Write-Text (Join-Path $boardProbe 'host/board.json') (ConvertTo-Json -InputObject $failBoard -Depth 10)
+        $failedOut = pwsh -NoProfile -File $boardGh api -X GET orgs/fixture/projectsV2/7/items -f 'q=repo:fixture/app 1' -f per_page=100 2>&1 | Out-String
+        $failedCode = $LASTEXITCODE
+        $failedLines = @(Get-Content -LiteralPath (Join-Path $boardProbe 'host/calls.log') | Where-Object { $_ -match '^UNREADABLE api -X GET orgs/fixture/projectsV2/7/items' })
+        Check 'fixture: with items_fails in board.json, the stand-in fails the read of the board''s items list, with exit 1, an HTTP 502 line on stderr and an UNREADABLE line in calls.log' ($failedCode -eq 1 -and $failedOut -match 'HTTP 502' -and $failedLines.Count -eq 1) "exit: $failedCode; UNREADABLE lines: $($failedLines.Count)"
         Remove-Item -LiteralPath $boardProbe -Recurse -Force
     }
 }
