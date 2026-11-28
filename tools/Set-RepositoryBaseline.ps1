@@ -1165,7 +1165,8 @@ function Read-ContributionProperty([string]$Name, $Info) {
     if ("$($Info.owner.type)" -eq 'User') { return [pscustomobject]@{ Value = $null; Why = $null; Absent = 'a user owns it, so it has no custom property' } }
     $read = Invoke-HostApi gh "repos/$Owner/$Name/properties/values"
     if ($read.Status -ne 200) { return [pscustomobject]@{ Value = $null; Why = Get-FailureReason $read; Absent = $null } }
-    $answer = try { @($read.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $null }
+    # Assigned inside the try: a try statement's output is enumerated, so @() from an empty list would come back as $null.
+    try { $answer = @($read.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $answer = $null }
     if ($null -eq $answer) { return [pscustomobject]@{ Value = $null; Why = 'an answer that is not JSON'; Absent = $null } }
     $value = @($answer | Where-Object { $_.property_name -eq $contributionProperty } | ForEach-Object { $_.value }) | Select-Object -First 1
     [pscustomobject]@{ Value = if ($value) { "$value" } else { $null }; Why = $null; Absent = $null }
@@ -1252,7 +1253,8 @@ function Set-SignOffCheck {
     # Read again, since this run may have just made the ruleset; a read that fails is reported, and the run goes on.
     $own = $null
     $list = Invoke-HostApi gh "repos/$Owner/$Name/rulesets"
-    $summaries = if ($list.Status -eq 200) { try { @($list.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $null } }
+    $summaries = $null
+    if ($list.Status -eq 200) { try { $summaries = @($list.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $summaries = $null } }
     if ($null -eq $summaries) { Write-Host "${Name}: ${label}: not available (couldn't read the rulesets: $(if ($list.Status -eq 200) { 'an answer that is not JSON' } else { Get-FailureReason $list }))"; return }
     foreach ($summary in $summaries) {
         if ($summary.name -ne $rulesetName) { continue }
