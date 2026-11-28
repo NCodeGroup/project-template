@@ -6,7 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.130.0] - 2026-11-28
+
 ### Added
+
+- The `contributions` question: whether a project takes outside contributions, recorded in `.copier-answers.yml` as [ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md) decides. `open` welcomes outside issues and pull requests; `curated` welcomes issues and discussion, with code by invitation while the design settles; `maintainers` is public for transparency, and only collaborators file issues or open pull requests. A .NET library defaults to `curated` and every other project to `maintainers`; `open` is always a person's choice. A new project's `CONTRIBUTING.md` opens with its policy in the record's words and promises `good first issue` tasks only where the answer is `open`, its `README.md` states the policy in one line and links `CONTRIBUTING.md`, and `docs/best-practices-criteria.md` answers `small_tasks` from it. `New-Project.ps1` asks it, and `New-Project.ps1` and `Adopt-Project.ps1` take it from `-Data`. When a `curated` project's first release of 1.0.0 or later lands, `/ship-plan` notes that it may move to `open`, and never changes the answer itself ([#571](https://github.com/NCodeGroup/project-template/issues/571)).
+
+  An update to this version doesn't ask yet: it records the default, `curated` for a library and `maintainers` for any other project, never `open`. Check the `contributions` line it adds to `.copier-answers.yml`, and where the project takes outside work, run `.\.template\Update-Project.ps1 -Data @{ contributions = 'open' }`. `CONTRIBUTING.md` and `README.md` are project-owned, so an update leaves them as they are: put the policy's line in each by hand, in the words a new project gets. A later version asks the question in the update and enforces a missing answer as `maintainers` ([#564](https://github.com/NCodeGroup/project-template/issues/564)).
 
 - ADR-0053 decides that a repository whose `contributions` answer is `open` asks each outside contributor to sign off
   their commits with the Developer Certificate of Origin, checked by a workflow with a read-only token, while
@@ -2193,7 +2199,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.129.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.130.0...HEAD
+[0.130.0]: https://github.com/NCodeGroup/project-template/compare/v0.129.0...v0.130.0
 [0.129.0]: https://github.com/NCodeGroup/project-template/compare/v0.128.0...v0.129.0
 [0.128.0]: https://github.com/NCodeGroup/project-template/compare/v0.127.0...v0.128.0
 [0.127.0]: https://github.com/NCodeGroup/project-template/compare/v0.126.1...v0.127.0
