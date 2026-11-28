@@ -126,7 +126,7 @@ test('reports each built-in workflow as on, off or not found', async () => {
 test('gives the view steps that group the board by Parent issue, before the Landing line', async () => {
   const { gh, lines, log } = stand({ graphql: graphqlAnswers() });
   assert.equal(await main(['--owner', 'NCodeGroup'], { gh, log }), 0);
-  const view = lines.findIndex((line) => line.includes("GitHub's API creates and changes no view") && line.includes(PROJECT_URL));
+  const view = lines.indexOf(`GitHub's API creates and changes no view either. In ${PROJECT_URL}, open the view's menu and set:`);
   const landing = lines.findIndex((line) => line.endsWith('- board: NCodeGroup/7'));
   assert.ok(view >= 0 && view < landing);
   assert.ok(lines.some((line) => line.startsWith('- Group by: Parent issue.') && line.includes('No Parent issue, at the bottom')));
