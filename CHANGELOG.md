@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.127.1] - 2026-11-28
+
+### Fixed
+
+- `/decompose-issue` files a story whose work lies in another repository in that repository, as a sub-issue of the epic whose first line is `Part of <owner/repo>#<epic>.`, and, since each of its blockers in another repository than its own makes it a dependent issue, opens its body with the `Blocked by` callout and says in its title that it waits. Without them, that repository's readers and its commands, on a template version that doesn't read blockers across repositories, see a story they could start ([#577](https://github.com/NCodeGroup/project-template/issues/577), [ADR-0049](template/docs/decisions/project-template/0049-an-issue-that-waits-on-other-work-is-filed-blocked-by-that-works-issue.md)).
+- `/decompose-issue`'s split names the open sub-issue a row takes over, `reuses <owner/repo>#<number>`, so a story isn't filed again under another title. Filing then rewrites a reused story to its approved title and body, comments once on what changed, and gives a reused story the parts of a story's body it lacks, such as its `Part of` line ([#577](https://github.com/NCodeGroup/project-template/issues/577)).
+- `/decompose-issue`'s reply lists the stories filed in another repository, with the command that takes them there, and `/triage-issues epic:#<number>` names an epic's open stories in other repositories under its table: neither `/triage-issues` nor `/run-issues` plans them here ([#577](https://github.com/NCodeGroup/project-template/issues/577)).
+
 ## [0.127.0] - 2026-11-28
 
 ### Added
@@ -2159,7 +2167,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.127.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.127.1...HEAD
+[0.127.1]: https://github.com/NCodeGroup/project-template/compare/v0.127.0...v0.127.1
 [0.127.0]: https://github.com/NCodeGroup/project-template/compare/v0.126.1...v0.127.0
 [0.126.1]: https://github.com/NCodeGroup/project-template/compare/v0.126.0...v0.126.1
 [0.126.0]: https://github.com/NCodeGroup/project-template/compare/v0.125.2...v0.126.0
