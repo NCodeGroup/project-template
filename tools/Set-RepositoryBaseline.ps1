@@ -1187,24 +1187,23 @@ function Set-ContributionPolicy {
 # Each line says the setting is not readable and gives the step an admin takes in the repository's settings. Issue
 # creation needs no step where the repository's issues are off, which its has_issues says. It only reads, so -WhatIf
 # prints the same; a repository with no policy gets no line, since none of these settings applies to it until it has one.
-$contributionSettingSteps = [ordered]@{
-    'issue creation restricted to collaborators' = 'in Settings > General > Features > Issues, choose "Restrict issue creation to collaborators only"'
-    'pull requests restricted to collaborators'  = 'in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators"'
-    'open pull request limit'                    = 'in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository'
+# Each setting's label is written here once, with the policies that ask for it and its step; Get-AdoptionChecklist.ps1's
+# row 2.5 matches the lines by these labels.
+$issueCreationSetting = 'issue creation restricted to collaborators'
+$contributionSettings = [ordered]@{
+    $issueCreationSetting                       = @{ Policies = @('maintainers'); Step = 'in Settings > General > Features > Issues, choose "Restrict issue creation to collaborators only"' }
+    'pull requests restricted to collaborators' = @{ Policies = @('curated', 'maintainers'); Step = 'in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators"' }
+    'open pull request limit'                   = @{ Policies = @('open'); Step = 'in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository' }
 }
 function Write-ContributionSettingSteps([string]$Name, $Info, [string]$Policy) {
-    $labels = switch ($Policy) {
-        'maintainers' { @('issue creation restricted to collaborators', 'pull requests restricted to collaborators') }
-        'curated' { @('pull requests restricted to collaborators') }
-        'open' { @('open pull request limit') }
-        default { @() }
-    }
-    foreach ($label in $labels) {
-        if ($label -eq 'issue creation restricted to collaborators' -and $Info.has_issues -eq $false) {
+    foreach ($label in $contributionSettings.Keys) {
+        $setting = $contributionSettings[$label]
+        if ($Policy -notin $setting.Policies) { continue }
+        if ($label -eq $issueCreationSetting -and $Info.has_issues -eq $false) {
             Write-Host "${Name}: ${label}: not needed (the repository's issues are off)"
             continue
         }
-        Write-Host "${Name}: ${label}: not readable (no REST API reads or sets it); $($contributionSettingSteps[$label])"
+        Write-Host "${Name}: ${label}: not readable (no REST API reads or sets it); $($setting.Step)"
     }
 }
 

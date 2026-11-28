@@ -482,8 +482,10 @@ $checks['2.1'] = {
 # unreadable, as for other rows a web page alone shows; one that isn't needed is done.
 $checks['2.5'] = {
     $lines = @(Get-BaselineLines)
-    $pattern = ': (issue creation restricted to collaborators|pull requests restricted to collaborators|' +
-        'open pull request limit): (.+)\z'
+    # The labels are the keys of $contributionSettings in Set-RepositoryBaseline.ps1, which this script runs rather than
+    # imports; a label changed there changes here too.
+    $labels = 'issue creation restricted to collaborators', 'pull requests restricted to collaborators', 'open pull request limit'
+    $pattern = ": ($(($labels | ForEach-Object { [regex]::Escape($_) }) -join '|')): (.+)\z"
     $steps = @($lines | Where-Object { $_ -match $pattern })
     if (-not $steps.Count) {
         $policy = $lines | Where-Object { $_ -match ': contribution policy: ' } | Select-Object -First 1
@@ -491,7 +493,7 @@ $checks['2.5'] = {
         else { 'the baseline printed no contribution policy line' }
         return New-Result 'unreadable' $why
     }
-    $parts = foreach ($line in $steps) {
+    $parts = @(foreach ($line in $steps) {
         # Matches the line again to fill $Matches.
         $null = "$line" -match $pattern
         $label = $Matches[1]
@@ -501,8 +503,8 @@ $checks['2.5'] = {
             New-Result 'unreadable' "${label}: $($state.Substring($state.IndexOf('; ') + 2))"
         }
         else { New-Result 'unreadable' "unknown $label state: $state" }
-    }
-    Join-Result @($parts)
+    })
+    Join-Result $parts
 }
 
 $checks['3.3'] = {

@@ -1885,7 +1885,7 @@ try {
     $r = Invoke-Baseline @('-Repo', 'cpUserOwned')
     Check 'contribution: a user''s repository has no property to set, and is still enforced' ($r.Output.Contains("cpUserOwned: contribution-policy property curated: not available (couldn't read it: a custom property belongs to an organization, and a user owns the repository)") -and -not @(Get-Content -LiteralPath $calls | Where-Object { $_ -like '*properties/values*' }).Count -and (& $sentTo $r (& $forkPath 'cpUserOwned'))[0].body.approval_policy -eq 'all_external_contributors') "$($r.Changes -join '|') $($r.Output)"
 
-    # The settings no REST API reads or sets (issue #573): each policy prints a step for its own, and nothing is written.
+    # The settings no REST API reads or sets (ADR-0052's fifth and sixth decisions): each policy prints a step for its own, and nothing is written.
     $issueStep = 'issue creation restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General > Features > Issues, choose "Restrict issue creation to collaborators only"'
     $pullStep = 'pull requests restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators"'
     $limitStep = 'open pull request limit: not readable (no REST API reads or sets it); in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository'
@@ -1909,7 +1909,7 @@ try {
     Check 'contribution settings with no API: a repository with no policy gets none of the steps' ((& $stepsOf $r 'cpNoAnswer').Count -eq 0) $r.Output
 
     # The organization's contribution-policy property.
-    $schemaPath ={ param($org) "orgs/$org/properties/schema/contribution-policy" }
+    $schemaPath = { param($org) "orgs/$org/properties/schema/contribution-policy" }
     $propertyLabel = 'custom property contribution-policy (single select: open, curated, maintainers)'
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgEmpty')
     Check 'contribution: -OrganizationPolicy leaves a matching property alone' ($r.ExitCode -eq 0 -and (& $sentTo $r (& $schemaPath 'orgEmpty')).Count -eq 0 -and $r.Output.Contains("organization orgEmpty: ${propertyLabel}: already set")) "$($r.Changes -join '|') $($r.Output)"

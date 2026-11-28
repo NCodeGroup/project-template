@@ -422,15 +422,29 @@ try {
     $nonePolicyRun = Invoke-Override (Join-Path $Work 'github') @{
         $baselineKey = Answer @("sample: contribution policy: none (its .copier-answers.yml has no contributions answer); its contribution-policy property and interaction limit are left as they are, and its fork approval policy is ADR-0039's")
     }
+    $curatedRun = Invoke-Override (Join-Path $Work 'github') @{
+        $baselineKey = Answer @('sample: contribution policy: curated (from its .copier-answers.yml)', $pullLine)
+    }
+    $openRun = Invoke-Override (Join-Path $Work 'github') @{
+        $baselineKey = Answer @('sample: contribution policy: open (from its .copier-answers.yml)', 'sample: open pull request limit: not readable (no REST API reads or sets it); in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository')
+    }
+    $unknownRun = Invoke-Override (Join-Path $Work 'github') @{
+        $baselineKey = Answer @('sample: contribution policy: open (from its .copier-answers.yml)', 'sample: open pull request limit: something else')
+    }
     $row25 = { param($Run) [regex]::Match($Run.Output, '(?m)^2\.5 .*$').Value }
     foreach ($row in @(
             @('2.5', 'unreadable', 'github, no policy line', $gh), @('2.5', 'unreadable', 'maintainers', $maintainersRun),
             @('2.5', 'unreadable', 'maintainers, issues off', $issuesOffRun), @('2.5', 'done', 'only a setting not needed', $notNeededRun),
+            @('2.5', 'unreadable', 'curated', $curatedRun), @('2.5', 'unreadable', 'open', $openRun),
+            @('2.5', 'unreadable', 'a state it doesn''t know', $unknownRun),
             @('2.5', 'unreadable', 'no policy', $nonePolicyRun), @('2.5', 'unreadable', 'broken', $broken))) {
         $step, $want, $label, $run = $row
         Check "row $step ${want}: $label" ((Get-Status $run $step) -eq $want) "status=$(Get-Status $run $step) output=$($run.Output)"
     }
     Check 'row 2.5: maintainers names both steps' ((& $row25 $maintainersRun).Contains('Restrict issue creation to collaborators only') -and (& $row25 $maintainersRun).Contains('Restrict pull requests to collaborators')) (& $row25 $maintainersRun)
+    Check 'row 2.5: curated names only the pull request step' ((& $row25 $curatedRun).Contains('Restrict pull requests to collaborators') -and -not (& $row25 $curatedRun).Contains('issue creation')) (& $row25 $curatedRun)
+    Check 'row 2.5: open names the open pull request limit' ((& $row25 $openRun).Contains('open pull request limit: in Settings > Moderation > Interaction limits')) (& $row25 $openRun)
+    Check 'row 2.5: a state it doesn''t know is reported as unknown' ((& $row25 $unknownRun).Contains('unknown open pull request limit state: something else')) (& $row25 $unknownRun)
     Check 'row 2.5: a baseline with no contribution policy line says so' ((& $row25 $gh).Contains('the baseline printed no contribution policy line')) (& $row25 $gh)
     Check 'row 2.5: a repository with no policy says none of the settings applies yet' ((& $row25 $nonePolicyRun).Contains('found no contribution policy')) (& $row25 $nonePolicyRun)
 
