@@ -6,11 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.132.0] - 2026-11-28
+## [0.133.0] - 2026-11-28
 
 ### Added
 
 - `tools/Set-RepositoryBaseline.ps1` applies each repository's contribution policy, as ADR-0052 decides. It reads `contributions` from the default branch's `.copier-answers.yml`, or, for a repository without that file, its `contribution-policy` custom property, which an organization owner sets by hand, and mirrors an answer into that property where it differs. Where the policy is `maintainers`, every run sets the interaction limit `collaborators_only` for six months, renewing it, and prints the new expiry; where it is `maintainers` or `curated`, fork pull request workflows wait for a maintainer's approval for every outside contributor (`all_external_contributors`), as ADR-0052 amends ADR-0039; an `open` repository keeps its limit and ADR-0039's approval. A repository with no answer, an answer the script doesn't know or an answers file it can't read keeps its property and interaction limit as they are and takes ADR-0039's fork approval policy, and the line says why. `-OrganizationPolicy` creates the organization's `contribution-policy` property, a single select of `open`, `curated` and `maintainers`, or rewrites one whose type or values differ ([#572](https://github.com/NCodeGroup/project-template/issues/572), [ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+
+## [0.132.0] - 2026-11-28
+
+### Added
+
+- A new project's `AGENTS.md` has an Outside Contributions section, before Instructions, for a coding agent working for someone without write access: it names the project's `contributions` policy and points at `CONTRIBUTING.md`. Where the policy is `open`, the agent works only on an existing issue and names it with a `Closes` line, runs the build and test commands before it pushes, and says in the pull request which tools helped rather than in commit trailers; where it is `curated`, it opens no pull request a maintainer didn't ask for on the issue and posts no comment that only claims an issue; where it is `maintainers`, it stops, posting no issue comment and opening no pull request ([#565](https://github.com/NCodeGroup/project-template/issues/565)).
+
+  `AGENTS.md` is project-owned, so an update leaves it as it is: copy the section into it by hand, between the opening paragraphs and `## Instructions`, with the policy `.copier-answers.yml` records and that policy's rules.
 
 ## [0.131.0] - 2026-11-28
 
@@ -2211,7 +2219,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.132.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.133.0...HEAD
+[0.133.0]: https://github.com/NCodeGroup/project-template/compare/v0.132.0...v0.133.0
 [0.132.0]: https://github.com/NCodeGroup/project-template/compare/v0.131.0...v0.132.0
 [0.131.0]: https://github.com/NCodeGroup/project-template/compare/v0.130.0...v0.131.0
 [0.130.0]: https://github.com/NCodeGroup/project-template/compare/v0.129.0...v0.130.0
