@@ -62,6 +62,11 @@ _merged_files:
 # Each pattern reads its answer through a default or an `is defined` test, because an update renders the old version's files with these patterns before the project has that answer.
 _exclude:
   - "{% if code_review is defined and not code_review %}.github/workflows/code-review.yml{% endif %}"
+  - |-
+    {% if contributions is defined and contributions != 'open' %}
+    .github/workflows/sign-off.yml
+    .template/check-sign-off.mjs
+    {% endif %}
   - "{% if 'claude' not in (workflow_tools | default(['claude', 'copilot', 'local'])) %}CLAUDE.md{% endif %}"
   - "{% if 'claude' not in (workflow_tools | default(['claude', 'copilot', 'local'])) %}.claude{% endif %}"
   - "{% if 'copilot' not in (workflow_tools | default(['claude', 'copilot', 'local'])) %}.github/agents/copilot-*.agent.md{% endif %}"

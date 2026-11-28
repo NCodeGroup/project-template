@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.139.0] - 2026-11-28
+
+### Added
+
+- A project whose `contributions` answer is `open` gets `.github/workflows/sign-off.yml` and `.template/check-sign-off.mjs`, which ADR-0053 decides ([#587](https://github.com/NCodeGroup/project-template/issues/587)). The `Check sign-off` job runs on each pull request, on `pull_request` with a read-only token, and on `merge_group`, where it passes at once since each queued pull request was checked, and fails one by an author whose association isn't OWNER, MEMBER or COLLABORATOR, and who isn't a bot, when a commit other than a merge lacks a `Signed-off-by:` line whose email is its author's, compared without regard to case. It names each such commit and how to add the lines, `git rebase --signoff origin/<base>`, then a push with `--force-with-lease`. A pull request of 250 commits or more, more than GitHub lists, fails rather than pass unread. A `curated` or `maintainers` project gets neither file.
+- `tools/Set-RepositoryBaseline.ps1`, for a repository whose contribution policy is `open`, turns on "Require contributors to sign off on web-based commits" and, once `.github/workflows/sign-off.yml` is on the default branch, adds its `Check sign-off` job to the required checks of the "Protect main" ruleset, keeping the checks, the strict setting and the rules it has (ADR-0053, [#587](https://github.com/NCodeGroup/project-template/issues/587)). Before the workflow is there the check is left out, since a required check that never reports blocks every merge; a repository protected by a ruleset of another name gets a line naming the job to add to it. `-WhatIf` says what it would set.
+- A new `open` project's `CONTRIBUTING.md` asks each contributor without write access to sign off each commit with `git commit -s`, which certifies the Developer Certificate of Origin, in ADR-0053's words: a coding agent can help write a change, but only its author can sign it off. Every new project's `GOVERNANCE.md` says that everyone with write access submits only work they have the right to submit, and an `open` one's that an outside contributor certifies it for each commit with a `Signed-off-by:` line ([#587](https://github.com/NCodeGroup/project-template/issues/587)).
+
+  `CONTRIBUTING.md`, `GOVERNANCE.md` and `docs/best-practices-badge.md` are project-owned, so an update leaves them as they are: an `open` project copies the paragraph under Commit Attribution, the `GOVERNANCE.md` line and the badge page's `dco` row from a fresh render by hand.
+
+### Changed
+
+- `docs/best-practices-criteria.md` answers `dco` Met where the `contributions` answer is `open`, citing `CONTRIBUTING.md` and the required `Check sign-off` job, and Unmet by choice elsewhere, citing ADR-0053; only a project that isn't `open` lists it under Where a Level Stops, and the registration prompt asks to mark it Unmet only there. A new project's `docs/best-practices-badge.md` says the same ([#587](https://github.com/NCodeGroup/project-template/issues/587)).
+
 ## [0.138.0] - 2026-11-28
 
 ### Added
@@ -2258,7 +2272,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.138.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.139.0...HEAD
+[0.139.0]: https://github.com/NCodeGroup/project-template/compare/v0.138.0...v0.139.0
 [0.138.0]: https://github.com/NCodeGroup/project-template/compare/v0.137.0...v0.138.0
 [0.137.0]: https://github.com/NCodeGroup/project-template/compare/v0.136.0...v0.137.0
 [0.136.0]: https://github.com/NCodeGroup/project-template/compare/v0.135.0...v0.136.0
