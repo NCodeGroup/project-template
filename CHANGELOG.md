@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.138.0] - 2026-11-28
+
+### Added
+
+- `tools/Set-RepositoryBaseline.ps1` prints a line for each of the contribution policy's settings that no REST API reads or sets, saying it is not readable and giving the step an admin takes in the repository's settings: "Restrict issue creation to collaborators only" for `maintainers`, unless the repository's issues are off; "Restrict pull requests to collaborators" for `maintainers` and `curated`; and for `open`, the limit of 2 open pull requests from users without write access, exempting accounts at least 90 days old and users with 1 merged pull request, as [ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md) decides. A repository with no policy gets none of these lines. `docs/adopt.md` gains step 2.5, Contribution Settings Without an API, and `tools/Get-AdoptionChecklist.ps1` its row, which reports the steps the baseline names as `unreadable`, since only the repository's settings show them ([#573](https://github.com/NCodeGroup/project-template/issues/573)).
+
 ## [0.137.0] - 2026-11-28
 
 ### Added
@@ -2252,7 +2258,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.137.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.138.0...HEAD
+[0.138.0]: https://github.com/NCodeGroup/project-template/compare/v0.137.0...v0.138.0
 [0.137.0]: https://github.com/NCodeGroup/project-template/compare/v0.136.0...v0.137.0
 [0.136.0]: https://github.com/NCodeGroup/project-template/compare/v0.135.0...v0.136.0
 [0.135.0]: https://github.com/NCodeGroup/project-template/compare/v0.134.0...v0.135.0

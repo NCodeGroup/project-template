@@ -420,7 +420,7 @@ function New-EventPolicy([string]$Name, [string[]]$Events = @('pull_request_targ
 # $Writers lists the logins with write access, two unless it says otherwise, or fail:<code>. $ApproverSecret is the state of
 # the code-review environment's NCODE_REVIEW_APPROVER_PRIVATE_KEY: present, missing or fail:<code>.
 function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$Fork = $false, $Rulesets = @(), [string]$CodeQL = 'configured', [string]$Suite = 'default', $Languages = @('actions', 'csharp'), [bool]$SwitchFails = $false, $Pulls = @(), [hashtable]$CheckRuns = @{}, [hashtable]$WorkflowRuns = @{},
-    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '') {
+    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', [AllowNull()]$HasIssues = $null) {
     $full = @{}
     $summaries = @()
     $id = 100
@@ -432,6 +432,7 @@ function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$For
     $info = @{ default_branch = $Branch; archived = $Archived; fork = $Fork; private = $Visibility -ne 'public'; visibility = $Visibility; security_and_analysis = $analysis }
     if ($null -ne $AutoMerge) { $info.allow_auto_merge = $AutoMerge }
     if ($OwnerType) { $info.owner = @{ type = $OwnerType } }
+    if ($null -ne $HasIssues) { $info.has_issues = [bool]$HasIssues }
     @{ info = $info
         rulesets = $summaries; full = $full; codeql = $CodeQL; suite = $Suite; languages = $Languages; switchFails = $SwitchFails
         pulls = @($Pulls); checkRuns = $CheckRuns; workflowRuns = $WorkflowRuns; security = $settings; writeFails = $WriteFails
@@ -441,10 +442,10 @@ function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$For
 # A repository whose .copier-answers.yml answers contributions with $Answer ($null for an answers file without it), its
 # fork approval policy $Fork; the rest passes to New-Repo.
 # $Crlf writes the file with CRLF line endings.
-function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '', [switch]$Crlf) {
+function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '', [switch]$Crlf, [AllowNull()]$HasIssues = $null) {
     $text = "# Written by Copier; never edit by hand.`n_commit: v0.130.0`nauthor_name: NCode Group`n$(if ($Answer) { "contributions: $Answer`n" })stack: dotnet`n"
     if ($Crlf) { $text = $text.Replace("`n", "`r`n") }
-    New-Repo -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $text } -Security @{ 'actions/permissions/fork-pr-contributor-approval' = $Fork } -Properties $Properties -WriteFails $WriteFails -OwnerType $OwnerType
+    New-Repo -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $text } -Security @{ 'actions/permissions/fork-pr-contributor-approval' = $Fork } -Properties $Properties -WriteFails $WriteFails -OwnerType $OwnerType -HasIssues $HasIssues
 }
 $allSecurityOn = @{ 'actions/permissions/workflow' = 'on'; 'vulnerability-alerts' = 'on'; 'automated-security-fixes' = 'on'; 'private-vulnerability-reporting' = 'on'; 'immutable-releases' = 'on' }
 function New-Pull([int]$Number, [string]$Sha, [string]$MergedAt) { @{ number = $Number; head = @{ sha = $Sha }; merged_at = if ($MergedAt) { $MergedAt } else { $null } } }
@@ -694,6 +695,7 @@ $repos = @{
     cpNoAnswerProperty = New-ContributionRepo $null -Properties 'maintainers'
     cpMiscased = New-ContributionRepo 'Maintainers'
     cpCrlf = New-ContributionRepo 'maintainers' -Crlf
+    cpMaintainersNoIssues = New-ContributionRepo 'maintainers' -HasIssues $false
     cpAnswersFailed = New-Repo -Workflows @('fail:500')
     cpAnswersNoText = New-Repo -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $null }
     cpPropertyFailed = New-Repo -Properties 'fail:403'
@@ -1882,6 +1884,29 @@ try {
     Check 'contribution: an approval policy the script doesn''t know is reported and left as it is' ($r.Output.Contains("cpForkUnknown: $(& $strictLabel 'curated'): not available (couldn't read it: an approval policy this script doesn't know ('brand_new_policy'), left as it is)") -and (& $sentTo $r (& $forkPath 'cpForkUnknown')).Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'cpUserOwned')
     Check 'contribution: a user''s repository has no property to set, and is still enforced' ($r.Output.Contains("cpUserOwned: contribution-policy property curated: not available (couldn't read it: a custom property belongs to an organization, and a user owns the repository)") -and -not @(Get-Content -LiteralPath $calls | Where-Object { $_ -like '*properties/values*' }).Count -and (& $sentTo $r (& $forkPath 'cpUserOwned'))[0].body.approval_policy -eq 'all_external_contributors') "$($r.Changes -join '|') $($r.Output)"
+
+    # The settings no REST API reads or sets (ADR-0052's fifth and sixth decisions): each policy prints a step for its own, and nothing is written.
+    $issueStep = 'issue creation restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General > Features > Issues, choose "Restrict issue creation to collaborators only"'
+    $pullStep = 'pull requests restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators"'
+    $limitStep = 'open pull request limit: not readable (no REST API reads or sets it); in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository'
+    $stepLabels = 'issue creation restricted to collaborators: ', 'pull requests restricted to collaborators: ', 'open pull request limit: '
+    $stepsOf = { param($r, $name) @($stepLabels | Where-Object { $r.Output.Contains("${name}: $_") }) }
+    foreach ($case in @(
+            @{ Name = 'cpMaintainers'; Steps = @($issueStep, $pullStep) }
+            @{ Name = 'cpCurated'; Steps = @($pullStep) }
+            @{ Name = 'cpOpen'; Steps = @($limitStep) })) {
+        foreach ($whatIf in $false, $true) {
+            $arguments = @('-Repo', $case.Name) + @(if ($whatIf) { '-WhatIf' })
+            $r = Invoke-Baseline $arguments
+            $missing = @($case.Steps | Where-Object { -not $r.Output.Contains("$($case.Name): $_") })
+            $count = (& $stepsOf $r $case.Name).Count
+            Check "contribution settings with no API: $($case.Name)$(if ($whatIf) { ' -WhatIf' }) prints its policy's steps, and only those" ($r.ExitCode -eq 0 -and $missing.Count -eq 0 -and $count -eq $case.Steps.Count -and $r.Output -notmatch 'collaborators: would set|pull request limit: would set') "missing: $($missing -join ' | ') $($r.Output)"
+        }
+    }
+    $r = Invoke-Baseline @('-Repo', 'cpMaintainersNoIssues')
+    Check 'contribution settings with no API: maintainers with its issues off needs no issue step, and still gets the pull request step' ($r.Output.Contains("cpMaintainersNoIssues: issue creation restricted to collaborators: not needed (the repository's issues are off)") -and $r.Output.Contains("cpMaintainersNoIssues: $pullStep")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'cpNoAnswer')
+    Check 'contribution settings with no API: a repository with no policy gets none of the steps' ((& $stepsOf $r 'cpNoAnswer').Count -eq 0) $r.Output
 
     # The organization's contribution-policy property.
     $schemaPath = { param($org) "orgs/$org/properties/schema/contribution-policy" }

@@ -350,13 +350,13 @@ try {
     $section = ($section -split '(?m)^## ', 2)[0]
     $documented = @([regex]::Matches($section, '(?m)^\| \[(\d\.\d)\]\(') | ForEach-Object { $_.Groups[1].Value })
     $listed = Get-Steps $gh
-    Check 'frame: the rows match docs/adopt.md''s checklist' ($documented.Count -eq 33 -and ($listed -join ',') -eq ($documented -join ',')) "documented=$($documented -join ',') listed=$($listed -join ',')"
+    Check 'frame: the rows match docs/adopt.md''s checklist' ($documented.Count -eq 34 -and ($listed -join ',') -eq ($documented -join ',')) "documented=$($documented -join ',') listed=$($listed -join ',')"
 
     $expected = @($documented | Where-Object { $_ -notin '1.2' })
     Check 'frame: github applies every row but 1.2' ((Get-Applying $gh) -join ',' -eq ($expected -join ',')) "applies=$((Get-Applying $gh) -join ',') output=$($gh.Output)"
 
-    $expected = '0.1', '1.2', '1.4', '2.1', '2.2', '2.3', '6.1', '6.5', '7.1', '7.2'
-    Check 'frame: private applies only 0.1, 1.2, 1.4, 2.1, 2.2, 2.3, 6.1, 6.5, 7.1 and 7.2' ((Get-Applying $pr) -join ',' -eq ($expected -join ',')) "applies=$((Get-Applying $pr) -join ',') output=$($pr.Output)"
+    $expected = '0.1', '1.2', '1.4', '2.1', '2.2', '2.3', '2.5', '6.1', '6.5', '7.1', '7.2'
+    Check 'frame: private applies only 0.1, 1.2, 1.4, 2.1, 2.2, 2.3, 2.5, 6.1, 6.5, 7.1 and 7.2' ((Get-Applying $pr) -join ',' -eq ($expected -join ',')) "applies=$((Get-Applying $pr) -join ',') output=$($pr.Output)"
 
     Check 'frame: github ends with its count and exits 0' ($gh.ExitCode -eq 0 -and $gh.Output -match '(?m)^NCodeGroup/sample: \d+ done, 0 not done, \d+ unreadable, 1 do not apply\r?$') "exit=$($gh.ExitCode) output=$($gh.Output)"
 
@@ -405,6 +405,48 @@ try {
         $step, $want, $label, $run = $row
         Check "row $step ${want}: $label" ((Get-Status $run $step) -eq $want) "status=$(Get-Status $run $step) output=$($run.Output)"
     }
+
+    # Row 2.5: the contribution settings no REST API reads, from the baseline's lines for the repository's policy.
+    $baselineKey = 'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf'
+    $issueLine = 'sample: issue creation restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General > Features > Issues, choose "Restrict issue creation to collaborators only"'
+    $pullLine = 'sample: pull requests restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators"'
+    $maintainersRun = Invoke-Override (Join-Path $Work 'github') @{
+        $baselineKey = Answer @('sample: contribution policy: maintainers (from its .copier-answers.yml)', $issueLine, $pullLine)
+    }
+    $issuesOffRun = Invoke-Override (Join-Path $Work 'github') @{
+        $baselineKey = Answer @('sample: contribution policy: maintainers (from its .copier-answers.yml)', "sample: issue creation restricted to collaborators: not needed (the repository's issues are off)", $pullLine)
+    }
+    $notNeededRun = Invoke-Override (Join-Path $Work 'github') @{
+        $baselineKey = Answer @('sample: contribution policy: maintainers (from its .copier-answers.yml)', "sample: issue creation restricted to collaborators: not needed (the repository's issues are off)")
+    }
+    $nonePolicyRun = Invoke-Override (Join-Path $Work 'github') @{
+        $baselineKey = Answer @("sample: contribution policy: none (its .copier-answers.yml has no contributions answer); its contribution-policy property and interaction limit are left as they are, and its fork approval policy is ADR-0039's")
+    }
+    $curatedRun = Invoke-Override (Join-Path $Work 'github') @{
+        $baselineKey = Answer @('sample: contribution policy: curated (from its .copier-answers.yml)', $pullLine)
+    }
+    $openRun = Invoke-Override (Join-Path $Work 'github') @{
+        $baselineKey = Answer @('sample: contribution policy: open (from its .copier-answers.yml)', 'sample: open pull request limit: not readable (no REST API reads or sets it); in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository')
+    }
+    $unknownRun = Invoke-Override (Join-Path $Work 'github') @{
+        $baselineKey = Answer @('sample: contribution policy: open (from its .copier-answers.yml)', 'sample: open pull request limit: something else')
+    }
+    $row25 = { param($Run) [regex]::Match($Run.Output, '(?m)^2\.5 .*$').Value }
+    foreach ($row in @(
+            @('2.5', 'unreadable', 'github, no policy line', $gh), @('2.5', 'unreadable', 'maintainers', $maintainersRun),
+            @('2.5', 'unreadable', 'maintainers, issues off', $issuesOffRun), @('2.5', 'done', 'only a setting not needed', $notNeededRun),
+            @('2.5', 'unreadable', 'curated', $curatedRun), @('2.5', 'unreadable', 'open', $openRun),
+            @('2.5', 'unreadable', 'a state it doesn''t know', $unknownRun),
+            @('2.5', 'unreadable', 'no policy', $nonePolicyRun), @('2.5', 'unreadable', 'broken', $broken))) {
+        $step, $want, $label, $run = $row
+        Check "row $step ${want}: $label" ((Get-Status $run $step) -eq $want) "status=$(Get-Status $run $step) output=$($run.Output)"
+    }
+    Check 'row 2.5: maintainers names both steps' ((& $row25 $maintainersRun).Contains('Restrict issue creation to collaborators only') -and (& $row25 $maintainersRun).Contains('Restrict pull requests to collaborators')) (& $row25 $maintainersRun)
+    Check 'row 2.5: curated names only the pull request step' ((& $row25 $curatedRun).Contains('Restrict pull requests to collaborators') -and -not (& $row25 $curatedRun).Contains('issue creation')) (& $row25 $curatedRun)
+    Check 'row 2.5: open names the open pull request limit' ((& $row25 $openRun).Contains('open pull request limit: in Settings > Moderation > Interaction limits')) (& $row25 $openRun)
+    Check 'row 2.5: a state it doesn''t know is reported as unknown' ((& $row25 $unknownRun).Contains('unknown open pull request limit state: something else')) (& $row25 $unknownRun)
+    Check 'row 2.5: a baseline with no contribution policy line says so' ((& $row25 $gh).Contains('the baseline printed no contribution policy line')) (& $row25 $gh)
+    Check 'row 2.5: a repository with no policy says none of the settings applies yet' ((& $row25 $nonePolicyRun).Contains('found no contribution policy')) (& $row25 $nonePolicyRun)
 
     # Rows the approval, CodeQL and NCode Review secrets show: 2.2, 5.2, 2.3, 5.1, 0.3
     $nokey = Invoke-Override (Join-Path $Work 'github') @{
@@ -491,7 +533,7 @@ try {
         $step, $want, $label, $run = $row
         Check "row $step ${want}: $label" ((Get-Status $run $step) -eq $want) "status=$(Get-Status $run $step) output=$($run.Output)"
     }
-    Check 'row 7.3 every row checked: github' ($gh.Output -notmatch 'no check for this row yet' -and $gh.Output -match '(?m)^NCodeGroup/sample: 28 done, 0 not done, 4 unreadable, 1 do not apply\r?$') "output=$($gh.Output)"
+    Check 'row 7.3 every row checked: github' ($gh.Output -notmatch 'no check for this row yet' -and $gh.Output -match '(?m)^NCodeGroup/sample: 28 done, 0 not done, 5 unreadable, 1 do not apply\r?$') "output=$($gh.Output)"
     # Values left blank, and an empty workflow file: 3.1, 5.1, 6.2
     $blank = Invoke-Checklist (Join-Path $Work 'blank') $calls
     Check 'row 3.1 does not apply: blank reads release: none' ($blank.Output -match '(?m)^3\.1 .+: does not apply \(AGENTS\.md.s Landing says release: none\)') "output=$($blank.Output)"
