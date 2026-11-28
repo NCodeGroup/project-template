@@ -295,7 +295,8 @@ package_icon:
 
 # Whether the repository takes outside contributions (ADR-0052). A library defaults to curated and every other project to
 # maintainers; open is always a person's choice, never a default, and no default reads the version. CONTRIBUTING.md and
-# README.md state the answer. The repository baseline's enforcement of it is planned in #572 and #573.
+# README.md state the answer. tools/Set-RepositoryBaseline.ps1 mirrors it into the organization's contribution-policy
+# custom property and enforces it; the settings that have no API are #573's.
 contributions:
   type: str
   help: "Whether the repository takes outside contributions: open welcomes outside issues and pull requests; curated welcomes issues and discussion, with code by invitation while the design settles; maintainers is public for transparency, and only collaborators file issues or open pull requests"
