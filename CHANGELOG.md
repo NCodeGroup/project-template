@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.131.0] - 2026-11-28
+
+### Added
+
+- `tools/Set-RepositoryBaseline.ps1 -OrganizationPolicy` ends with a report of the organization's hardening, each control `on`, `off` or `not readable` with the reason, changing none and never failing the run: two-factor authentication required; members' base permission `read` or `none`; only owners creating public repositories, changing visibility, deleting or transferring repositories and inviting outside collaborators; owner approval of GitHub App and OAuth app installs, which no REST API reads, so the line names where an owner checks it; the installed GitHub Apps and the outside collaborators, listed for a quarterly review; Actions limited to GitHub-owned, verified or listed actions, and actions pinned to a full-length commit SHA required; the visibility gate, each public repository, archived ones and forks aside, without a `contribution-policy` custom property value, a `SECURITY.md`, its own or the organization's, or the baseline's pull request rule on its default branch; and the organization's blocked users, with how an owner blocks an account ([#575](https://github.com/NCodeGroup/project-template/issues/575), [ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+
 ## [0.130.0] - 2026-11-28
 
 ### Added
@@ -2199,7 +2205,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.130.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.131.0...HEAD
+[0.131.0]: https://github.com/NCodeGroup/project-template/compare/v0.130.0...v0.131.0
 [0.130.0]: https://github.com/NCodeGroup/project-template/compare/v0.129.0...v0.130.0
 [0.129.0]: https://github.com/NCodeGroup/project-template/compare/v0.128.0...v0.129.0
 [0.128.0]: https://github.com/NCodeGroup/project-template/compare/v0.127.0...v0.128.0
