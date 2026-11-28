@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.142.0] - 2026-11-28
+
+### Added
+
+- A .NET library's `README.md` opens with a header the template renders between `<!-- template:readme-header -->` and `<!-- /template:readme-header -->`: the package icon, the title, the description and a row of badges, NuGet version and downloads, CI, target framework, documentation, license, OpenSSF Scorecard and OpenSSF Best Practices, as NCodeGroup/Randomness's README has them, and follows `## Installation`, `## Quick start`, `## Usage` and `## Project`. Every update renders the block again from the answers and leaves the rest of the README alone ([#600](https://github.com/NCodeGroup/project-template/issues/600), [ADR-0055](template/docs/decisions/project-template/0055-a-librarys-readme-header-is-a-template-owned-block.md)).
+- The `repository`, `docs_url` and `main_project` answers, asked for a .NET library: `.\.template\Update-Project.ps1`, `Adopt-Project.ps1` and `New-Project.ps1 -CreateRemote -Owner` fill `repository` from the GitHub origin ([#600](https://github.com/NCodeGroup/project-template/issues/600)).
+- `.template/Test-Readme.ps1`, which a library's CI runs with `-WarnOnly` in this release, names each gap in the README's header block and layout; `-Fix` renders the block again, or adds it at the top of a README without one ([#600](https://github.com/NCodeGroup/project-template/issues/600)).
+
+### Changed
+
+- `.\.template\Update-Project.ps1` and `Adopt-Project.ps1` name a library README's gaps, and `/plan-template-update` plans the step that brings it to the layout; an update never edits a README without the markers ([#600](https://github.com/NCodeGroup/project-template/issues/600)).
+
 ## [0.141.0] - 2026-11-28
 
 ### Added
@@ -2289,7 +2301,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.141.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.142.0...HEAD
+[0.142.0]: https://github.com/NCodeGroup/project-template/compare/v0.141.0...v0.142.0
 [0.141.0]: https://github.com/NCodeGroup/project-template/compare/v0.140.0...v0.141.0
 [0.140.0]: https://github.com/NCodeGroup/project-template/compare/v0.139.0...v0.140.0
 [0.139.0]: https://github.com/NCodeGroup/project-template/compare/v0.138.0...v0.139.0
