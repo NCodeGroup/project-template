@@ -172,6 +172,7 @@ _exclude:
     build/Update-PublicApi.ps1
     build/Update-Baseline.ps1
     .template/Test-ReproducibleBuild.ps1
+    .template/Test-Readme.ps1
     docs/api-compatibility.md
     /version.json
     {% endif %}
@@ -303,6 +304,28 @@ package_icon:
   default: "{% if author_name == 'NCode Group' %}NCodeGroup.png{% endif %}"
   when: "{{ stack == 'dotnet' and nuget_package }}"
   validator: '{% if "/" in package_icon or "\\" in package_icon %}A file name at the repository root, without a folder{% endif %}'
+
+# A .NET library's README.md opens with the header the template renders between <!-- template:readme-header --> markers
+# from these answers, which every update renders again (ADR-0055); .template/Test-Readme.ps1 checks it.
+repository:
+  type: str
+  help: "The GitHub repository as Owner/Name, such as NCodeGroup/Randomness, for the README's CI, target framework, license and Scorecard badges; .\\.template\\Update-Project.ps1 and Adopt-Project.ps1 take it from the origin remote"
+  default: ""
+  when: "{{ stack == 'dotnet' and nuget_package }}"
+  validator: "{% if repository and (repository | regex_replace('^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$', '')) %}Owner/Name, such as NCodeGroup/Randomness{% endif %}"
+
+docs_url:
+  type: str
+  help: "The documentation site's address, such as https://randomness.ncode.io/, for the README's documentation badge, or blank for none"
+  default: ""
+  when: "{{ stack == 'dotnet' and nuget_package }}"
+  validator: "{% if docs_url and not docs_url.startswith('https://') %}An https:// address, or blank{% endif %}"
+
+main_project:
+  type: str
+  help: "The main package's project file, for the README's NuGet and target framework badges: its file name is the package id"
+  default: "src/{{ project_name }}/{{ project_name }}.csproj"
+  when: "{{ stack == 'dotnet' and nuget_package }}"
 
 # Whether the repository takes outside contributions (ADR-0052). A library defaults to curated and every other project to
 # maintainers; open is always a person's choice, never a default, and no default reads the version. CONTRIBUTING.md and
