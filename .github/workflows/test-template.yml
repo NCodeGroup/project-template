@@ -165,6 +165,8 @@ jobs:
             run: ./tests/Test-KanbanBoard.ps1
           - name: Test the sign-off check an open repository gets
             run: ./tests/Test-SignOff.ps1
+          - name: Test the outside contributions report
+            run: ./tests/Test-OutsideContributions.ps1
     defaults:
       run:
         shell: pwsh

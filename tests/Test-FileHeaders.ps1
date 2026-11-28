@@ -17,6 +17,8 @@
       endings      -Fix keeps a file's CRLF line endings and its UTF-8 byte order mark.
       template-owned The six build scripts the template owns are skipped, a build script of the project's own is checked.
       no-license   With a blank license answer only the copyright line is required.
+      proprietary  A Proprietary answer requires "SPDX-License-Identifier: LicenseRef-<author>-Proprietary", and -Fix
+                   adds it.
       no-author    Without an author_name answer there is nothing to check.
       template-scripts Every script the template owns, in template/.template/, template/build/,
                    template/.claude/hooks/ and template/.githooks/, starts with this repository's LICENSE copyright
@@ -134,6 +136,15 @@ Check 'template-owned: the build scripts the template owns pass without a header
 $unlicensed = New-Fixture 'no-license' "author_name: Test Org`nlicense: ''`n" @{ 'a.py' = "# $copyright`nprint('a')`n"; 'b.py' = "print('b')`n" }
 $unlicensedRun = Invoke-Headers $unlicensed
 Check 'no-license: only the copyright line is required' ($unlicensedRun.ExitCode -eq 1 -and $unlicensedRun.Output.Contains('b.py: no copyright line') -and -not $unlicensedRun.Output.Contains('a.py') -and -not $unlicensedRun.Output.Contains('SPDX')) $unlicensedRun.Output
+
+# proprietary: a Proprietary license answer names LicenseRef-<author>-Proprietary, the author's letters, digits and dots
+# kept and each run of anything else made one - (the template's ADR-0054).
+$proprietary = New-Fixture 'proprietary' "author_name: 'Test Org, Inc.'`nlicense: Proprietary`n" @{ 'a.py' = "# Copyright $([char]0x00A9) Test Org, Inc.`n# SPDX-License-Identifier: LicenseRef-Test-Org-Inc.-Proprietary`nprint('a')`n"; 'b.py' = "# Copyright $([char]0x00A9) Test Org, Inc.`n# SPDX-License-Identifier: Proprietary`nprint('b')`n"; 'c.py' = "print('c')`n" }
+$proprietaryRun = Invoke-Headers $proprietary
+Check 'proprietary: the SPDX line must name LicenseRef-<author>-Proprietary, not Proprietary' ($proprietaryRun.ExitCode -eq 1 -and $proprietaryRun.Output.Contains('b.py: no SPDX-License-Identifier line') -and $proprietaryRun.Output.Contains('c.py: no copyright line') -and -not $proprietaryRun.Output.Contains('a.py')) $proprietaryRun.Output
+$proprietaryFix = Invoke-Headers $proprietary @('-Fix')
+$fixedC = Read-Text $proprietary 'c.py'
+Check 'proprietary: -Fix adds the LicenseRef line' ($proprietaryFix.ExitCode -eq 0 -and $fixedC.StartsWith("# Copyright $([char]0x00A9) Test Org, Inc.`n# SPDX-License-Identifier: LicenseRef-Test-Org-Inc.-Proprietary`n") -and (Invoke-Headers $proprietary).ExitCode -eq 0) "$($proprietaryFix.Output) | $fixedC"
 
 # no-author: no author_name answer.
 $noAuthor = New-Fixture 'no-author' "license: MIT`n" @{ 'a.py' = "print('a')`n" }

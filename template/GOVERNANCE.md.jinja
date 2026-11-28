@@ -6,7 +6,7 @@
 {%- set owner = author_name if ((stack == 'dotnet' or license) and author_name | default('')) else "the repository's owners" -%}
 # Governance
 
-{{ project_name }} belongs to {{ owner }}{% if license %}, under `{{ license }}`{% endif %}. This page says who does
+{{ project_name }} belongs to {{ owner }}{% if license == 'Proprietary' %}, which reserves every right to it{% elif license %}, under `{{ license }}`{% endif %}. This page says who does
 what and how decisions are made.
 
 ## Roles

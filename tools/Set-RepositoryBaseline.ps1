@@ -68,6 +68,11 @@
         the "Protect main" ruleset, keeping the checks it has. Before the workflow is there the check is left out, since a
         required check that never reports blocks every merge; a repository protected by a ruleset of another name gets
         a line naming the job to add to it. A curated or maintainers repository gets neither;
+      - prints, for the policy's settings that no REST API reads or sets, that each is not readable and the step an
+        admin takes in the repository's settings: restricting issue creation to collaborators for maintainers (not
+        needed where the repository's issues are off), restricting pull requests to collaborators for curated and
+        maintainers, and for open, limiting open pull requests from users without write access to 2, exempting accounts
+        at least 90 days old and users with 1 merged pull request. A repository with no policy gets none of these lines;
       - for a public repository that has .github/workflows/code-review.yml or code-review-auto-merge.yml on its default
         branch, creates the Actions event policy "Allow pull_request_target for code review", which allows
         pull_request_target, issue_comment and every other event the two files' top-level on: keys name, for those two
@@ -440,6 +445,7 @@ function Set-Baseline([string]$Name) {
     Set-AutoMerge $Name $info
     Set-ContributionPolicy $Name $contribution
     if ($contribution.Policy -eq 'open') { Set-SignOffCheck $Name $info }
+    Write-ContributionSettingSteps $Name $info $contribution.Policy
     Set-EventPolicy $Name $info
     Write-OrganizationTwoFactor $Name $info
     if ($soleWriter) { Write-ScorecardNotice $Name $info }
@@ -1223,6 +1229,32 @@ function Set-SignOffCheck {
         required_status_checks = $required
     } }
     Set-SecuritySetting $Name "$label in '$rulesetName'" ($contexts -contains $signOffCheck) PUT "repos/$Owner/$Name/rulesets/$($own.id)" @{ rules = $rules }
+}
+
+# The contribution policy's settings that GitHub's REST API neither reads nor sets (ADR-0052's fifth and sixth decisions):
+# restricting issue creation to collaborators, for maintainers; restricting pull requests to collaborators, for curated
+# and maintainers; and, for open, the limit on open pull requests from users without write access, with its exemptions.
+# Each line says the setting is not readable and gives the step an admin takes in the repository's settings. Issue
+# creation needs no step where the repository's issues are off, which its has_issues says. It only reads, so -WhatIf
+# prints the same; a repository with no policy gets no line, since none of these settings applies to it until it has one.
+# Each setting's label is written here once, with the policies that ask for it and its step; Get-AdoptionChecklist.ps1's
+# row 2.5 matches the lines by these labels.
+$issueCreationSetting = 'issue creation restricted to collaborators'
+$contributionSettings = [ordered]@{
+    $issueCreationSetting                       = @{ Policies = @('maintainers'); Step = 'in Settings > General > Features > Issues, choose "Restrict issue creation to collaborators only"' }
+    'pull requests restricted to collaborators' = @{ Policies = @('curated', 'maintainers'); Step = 'in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators"' }
+    'open pull request limit'                   = @{ Policies = @('open'); Step = 'in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository' }
+}
+function Write-ContributionSettingSteps([string]$Name, $Info, [string]$Policy) {
+    foreach ($label in $contributionSettings.Keys) {
+        $setting = $contributionSettings[$label]
+        if ($Policy -notin $setting.Policies) { continue }
+        if ($label -eq $issueCreationSetting -and $Info.has_issues -eq $false) {
+            Write-Host "${Name}: ${label}: not needed (the repository's issues are off)"
+            continue
+        }
+        Write-Host "${Name}: ${label}: not readable (no REST API reads or sets it); $($setting.Step)"
+    }
 }
 
 # GitHub's default Actions policy blocks pull_request_target from December 2, 2026 on a public repository without an event
