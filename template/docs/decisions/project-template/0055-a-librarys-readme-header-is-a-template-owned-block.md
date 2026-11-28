@@ -20,8 +20,11 @@ from the answers they come from.
 2. A .NET library's `README.md` (`stack: dotnet`, `nuget_package: true`) opens with the `readme-header` block: the
    package icon, the title, the description, and one centred row of badges: NuGet version and downloads, CI, the target
    framework read from the main project's file, the documentation site, the license, OpenSSF Scorecard and, once
-   `best_practices_project` is answered, OpenSSF Best Practices. Each badge appears only when its answer is set. Only the
-   main package gets a version badge. Below the block come a few paragraphs on what the library is for, then
+   `best_practices_project` is answered, OpenSSF Best Practices, the badge
+   [ADR-0025](0025-every-best-practices-criterion-is-mapped-in-a-template-owned-page.md) asks a project to show. The icon
+   is the `package_icon` answer, by default `NCodeGroup.png`, which
+   [ADR-0048](0048-the-template-owns-ncodegroup-png-and-takes-it-from-a-brand-release.md) makes template-owned. Each
+   badge appears only when its answer is set. Only the main package gets a version badge. Below the block come a few paragraphs on what the library is for, then
    `## Installation`, `## Quick start` and `## Usage`, the project's own sections, and `## Project`.
 3. The header reads three answers a library is asked for: `repository`, the GitHub repository as `Owner/Name`;
    `docs_url`, the documentation site, or blank; and `main_project`, the main package's project file, by default
@@ -32,7 +35,9 @@ from the answers they come from.
    answers render, that `repository` is answered, and that the four sections are there in that order, naming each gap.
    Its `-Fix` renders the block again, or puts it at the top of a README without one; the update runs it on a README that
    has the markers. CI runs it with `-WarnOnly` for one template release, then a gap fails CI, so every library has one
-   update to adopt the layout first.
+   update to adopt the layout first. The check is PowerShell, like the other checks in `.template/`, as
+   [ADR-0021](0021-tooling-is-written-in-nodejs-then-go-then-powershell.md) allows where Node.js isn't sure to be
+   there: a .NET project has it only with `uses_node`.
 5. A library's README that doesn't follow the layout yet is brought to it by a plan, never by the update itself:
    `Update-Project.ps1` and the template's `Adopt-Project.ps1` name its gaps, and `/plan-template-update`, or the adoption's
    `/plan-migration` request, adds the step that moves its old title, description and badges into the block and adds or
@@ -59,8 +64,7 @@ from the answers they come from.
 
 ## References
 
-- [ADR-0021](0021-tooling-is-written-in-nodejs-then-go-then-powershell.md): the check is PowerShell, like the other
-  checks in `.template/`, because a .NET project has Node.js only with `uses_node`
+- [ADR-0021](0021-tooling-is-written-in-nodejs-then-go-then-powershell.md)
 - [ADR-0025](0025-every-best-practices-criterion-is-mapped-in-a-template-owned-page.md)
 - [ADR-0048](0048-the-template-owns-ncodegroup-png-and-takes-it-from-a-brand-release.md)
 - The template's `copier.yml`, `template/README.md.jinja`, `.template/Test-Readme.ps1` and `.template/Update-Project.ps1`
