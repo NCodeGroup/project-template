@@ -123,6 +123,16 @@ test('reports each built-in workflow as on, off or not found', async () => {
   assert.ok(lines.some((line) => line.includes(`${PROJECT_URL}/workflows`)));
 });
 
+test('gives the view steps that group the board by Parent issue, before the Landing line', async () => {
+  const { gh, lines, log } = stand({ graphql: graphqlAnswers() });
+  assert.equal(await main(['--owner', 'NCodeGroup'], { gh, log }), 0);
+  const view = lines.findIndex((line) => line.includes("GitHub's API creates and changes no view") && line.includes(PROJECT_URL));
+  const landing = lines.findIndex((line) => line.endsWith('- board: NCodeGroup/7'));
+  assert.ok(view >= 0 && view < landing);
+  assert.ok(lines.some((line) => line.startsWith('- Group by: Parent issue.') && line.includes('No Parent issue, at the bottom')));
+  assert.ok(lines.some((line) => line.startsWith('- Fields: show Type and Sub-issues progress')));
+});
+
 test('--project 9 on an organization without it returns 1', async () => {
   const { gh, lines, log } = stand({ graphql: graphqlAnswers({ projects: [project(3)] }) });
   assert.equal(await main(['--owner', 'NCodeGroup', '--project', '9'], { gh, log }), 1);
