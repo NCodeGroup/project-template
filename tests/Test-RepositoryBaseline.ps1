@@ -414,7 +414,15 @@ if ($path -match '^orgs/([^/]+)$') {
     if ($org.settings) { foreach ($name in $org.settings.Keys) { $answer[$name] = $org.settings[$name] } }
     Out-Answer 200 (ConvertTo-Json -Compress -InputObject $answer)
 }
-if ($path -match '^repos/[^/]+/([^/]+)$') { ConvertTo-Json -InputObject $data.repos[$Matches[1]].info -Depth 5; exit 0 }
+# A repository: with --include, as Invoke-HostApi reads, its status too, and 404 for one not in repos.
+if ($path -match '^repos/[^/]+/([^/]+)$') {
+    $repo = $data.repos[$Matches[1]]
+    if ($include) {
+        if (-not $repo) { Out-Answer 404 '{"message":"Not Found"}' }
+        Out-Answer 200 (ConvertTo-Json -Compress -Depth 5 -InputObject $repo.info)
+    }
+    ConvertTo-Json -InputObject $repo.info -Depth 5; exit 0
+}
 exit 1
 '@
 
@@ -773,6 +781,12 @@ $repos = @{
     rrNotJsonProperties = New-Repo -Properties 'notjson'
     rrNoRulesets = New-ContributionRepo 'open' -SignOff
     rrRulesetsNotJson = New-ContributionRepo 'open' -SignOff -RulesetReadFail 'list:notjson' -Rulesets @((New-Ruleset 'Protect main'))
+    # The temporary private fork GitHub made for a Buffers security advisory, private with fork false, as GitHub answers it,
+    # beside its parent; a public lookalike, and a private one without a parent repository.
+    Buffers = New-Repo
+    'Buffers-ghsa-7mw4-65fw-m3xr' = New-Repo -Visibility 'private'
+    'Lookalike-ghsa-7mw4-65fw-m3xr' = New-Repo
+    'Orphan-ghsa-7mw4-65fw-m3xr' = New-Repo -Visibility 'private'
 }
 $orgs = @{
     orgEmpty = @{ policies = @() }
@@ -861,7 +875,7 @@ Write-Text (Join-Path $bin 'repos.json') (ConvertTo-Json -Depth 12 -InputObject 
     repos = $repos
     orgs = $orgs
     list = @(
-        foreach ($name in 'fresh', 'old', 'forked', 'owned', 'autoChecks', 'autoOther') {
+        foreach ($name in 'fresh', 'old', 'forked', 'owned', 'autoChecks', 'autoOther', 'Buffers-ghsa-7mw4-65fw-m3xr') {
             @{ name = $name; isArchived = $repos[$name].info.archived; isFork = $repos[$name].info.fork }
         })
 })
@@ -2095,6 +2109,18 @@ try {
     Check 'real run: an empty rulesets list is read as none' ($r.Output.Contains("rrNoRulesets: required check 'Check sign-off': not set (no 'Protect main' ruleset; add the 'Check sign-off' job of .github/workflows/sign-off.yml to the ruleset that protects main)") -and -not $r.Output.Contains("couldn't read the rulesets")) $r.Output
     $r = Invoke-Baseline @('-Repo', 'rrRulesetsNotJson')
     Check 'real run: a rulesets answer that is not JSON is still reported as one' ($r.Output.Contains("rrRulesetsNotJson: required check 'Check sign-off': not available (couldn't read the rulesets: an answer that is not JSON)")) $r.Output
+
+    $forkLine = "Buffers-ghsa-7mw4-65fw-m3xr: left alone (a security advisory's temporary private fork)"
+    $r = Invoke-Baseline @('-All')
+    $forkCalls = @(Get-Content -LiteralPath $calls | Where-Object { $_ -like '*repos/NCodeGroup/Buffers-ghsa-7mw4-65fw-m3xr/*' })
+    Check 'real run: -All leaves a security advisory''s temporary private fork alone, and names it' ($r.ExitCode -eq 0 -and $r.Output.Contains($forkLine) -and $r.Output -notmatch 'Buffers-ghsa-7mw4-65fw-m3xr: FAILED' -and $forkCalls.Count -eq 0) "$($forkCalls -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'Buffers-ghsa-7mw4-65fw-m3xr')
+    $forkCalls = @(Get-Content -LiteralPath $calls | Where-Object { $_ -like '*repos/NCodeGroup/Buffers-ghsa-7mw4-65fw-m3xr/*' })
+    Check 'real run: -Repo naming an advisory''s fork says the same line and changes nothing' ($r.Output.Contains($forkLine) -and $r.Changes.Count -eq 0 -and $forkCalls.Count -eq 0) "$($r.Changes -join '|') $($forkCalls -join '|') $($r.Output)"
+    foreach ($name in 'Lookalike-ghsa-7mw4-65fw-m3xr', 'Orphan-ghsa-7mw4-65fw-m3xr') {
+        $r = Invoke-Baseline @('-Repo', $name, '-WhatIf')
+        Check "real run: $name, public or without its parent repository, is not taken for an advisory's fork" (-not $r.Output.Contains('left alone (a security advisory') -and $r.Output.Contains("would: $name (main): create 'Protect main'")) $r.Output
+    }
   }
 }
 finally { $env:PATH = $savedPath }
