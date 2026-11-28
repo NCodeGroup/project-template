@@ -62,6 +62,12 @@
         it, and prints its new expiry; an open or curated repository's limit is left as it is. A repository with no
         policy, an answer this script doesn't know or an answers file it can't read keeps its property and interaction
         limit as they are, takes the fork approval policy ADR-0039 gives every repository, and the line says why;
+      - where the contribution policy is open, asks outside contributors to sign off their commits (the template's
+        ADR-0053): turns on "Require contributors to sign off on web-based commits" and, once
+        .github/workflows/sign-off.yml is on the default branch, adds its "Check sign-off" job to the required checks of
+        the "Protect main" ruleset, keeping the checks it has. Before the workflow is there the check is left out, since a
+        required check that never reports blocks every merge; a repository protected by a ruleset of another name gets
+        a line naming the job to add to it. A curated or maintainers repository gets neither;
       - for a public repository that has .github/workflows/code-review.yml or code-review-auto-merge.yml on its default
         branch, creates the Actions event policy "Allow pull_request_target for code review", which allows
         pull_request_target, issue_comment and every other event the two files' top-level on: keys name, for those two
@@ -247,6 +253,9 @@ $eventPolicyName = 'Allow pull_request_target for code review'
 $eventPolicyLabel = 'allow pull_request_target for the code-review workflows'
 $codeReviewWorkflows = @('.github/workflows/code-review.yml', '.github/workflows/code-review-auto-merge.yml')
 $codeReviewEvents = @('pull_request_target', 'issue_comment')
+# The template's sign-off workflow, which an open repository has, and the name of its job (ADR-0053).
+$signOffWorkflow = '.github/workflows/sign-off.yml'
+$signOffCheck = 'Check sign-off'
 
 function Invoke-GhJson([string[]]$GhArgs) {
     $out = & gh @GhArgs
@@ -430,6 +439,7 @@ function Set-Baseline([string]$Name) {
     Set-SecuritySettings $Name $info $contribution.Policy
     Set-AutoMerge $Name $info
     Set-ContributionPolicy $Name $contribution
+    if ($contribution.Policy -eq 'open') { Set-SignOffCheck $Name $info }
     Set-EventPolicy $Name $info
     Write-OrganizationTwoFactor $Name $info
     if ($soleWriter) { Write-ScorecardNotice $Name $info }
@@ -1173,6 +1183,40 @@ function Set-ContributionPolicy {
     # Read as GitHub wrote it: ConvertFrom-Json would turn it into a local date.
     $expires = [regex]::Match($result.Body, '"expires_at"\s*:\s*"([^"]+)"').Groups[1].Value
     Write-Host "${Name}: ${label}: set (expires $(if ($expires) { $expires } else { 'on a date the answer didn''t give' }))"
+}
+
+# An open repository asks each outside contributor to sign off their commits (the template's ADR-0053): it turns on
+# "Require contributors to sign off on web-based commits", so a commit made in GitHub's editor carries the line too, and
+# makes the sign-off workflow's job a required check in this script's own ruleset. The check is added only once
+# .github/workflows/sign-off.yml is on the default branch: a required check that never reports blocks every merge. A
+# ruleset of another name is left alone, and the line says which job to add to it.
+function Set-SignOffCheck {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string]$Name, $Info)
+    $webState = if ($null -eq $Info.web_commit_signoff_required) { "the repository's answer doesn't say" } else { $Info.web_commit_signoff_required -eq $true }
+    Set-SecuritySetting $Name 'sign-off of web-based commits' $webState PATCH "repos/$Owner/$Name" @{ web_commit_signoff_required = $true }
+    $label = "required check '$signOffCheck'"
+    $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/${signOffWorkflow}?ref=$($Info.default_branch)"
+    if ($read.Status -eq 404) { Write-Host "${Name}: ${label}: not yet ($signOffWorkflow isn't on $($Info.default_branch); a run once it is makes it required)"; return }
+    if ($read.Status -ne 200) { Write-Host "${Name}: ${label}: not available (couldn't read ${signOffWorkflow}: $(Get-FailureReason $read))"; return }
+    $own = $null
+    foreach ($summary in @(Invoke-GhJson @('api', "repos/$Owner/$Name/rulesets"))) {
+        if ($summary.name -ne $rulesetName) { continue }
+        $full = Invoke-GhJson @('api', "repos/$Owner/$Name/rulesets/$($summary.id)")
+        if ($full.target -eq 'branch') { $own = $full }
+    }
+    if (-not $own) { Write-Host "${Name}: ${label}: not set (no '$rulesetName' ruleset; add the '$signOffCheck' job of $signOffWorkflow to the ruleset that protects $($Info.default_branch))"; return }
+    $rule = @($own.rules | Where-Object type -eq 'required_status_checks')[0]
+    $contexts = @(if ($rule) { $rule.parameters.required_status_checks | ForEach-Object { $_.context } })
+    if ($rule -and $null -eq $rule.parameters) { Write-Host "${Name}: ${label}: not set (its required checks rule came without parameters; add the job in the ruleset's settings on GitHub)"; return }
+    $rules = @($own.rules | Where-Object type -ne 'required_status_checks')
+    $required = @(if ($rule) { $rule.parameters.required_status_checks }) + @(@{ context = $signOffCheck; integration_id = $actionsAppId })
+    $rules += @{ type = 'required_status_checks'; parameters = @{
+        strict_required_status_checks_policy = if ($rule) { $rule.parameters.strict_required_status_checks_policy -eq $true } else { $true }
+        do_not_enforce_on_create = if ($rule) { $rule.parameters.do_not_enforce_on_create -eq $true } else { $false }
+        required_status_checks = $required
+    } }
+    Set-SecuritySetting $Name "$label in '$rulesetName'" ($contexts -contains $signOffCheck) PUT "repos/$Owner/$Name/rulesets/$($own.id)" @{ rules = $rules }
 }
 
 # GitHub's default Actions policy blocks pull_request_target from December 2, 2026 on a public repository without an event

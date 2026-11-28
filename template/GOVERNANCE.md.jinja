@@ -22,6 +22,8 @@ what and how decisions are made.
 Only a maintainer has write access. A contributor who keeps contributing reviewed, merged work can be invited to become
 a maintainer; the existing maintainers decide, and the change is recorded in this file.
 
+Everyone with write access submits only work they have the right to submit{% if license %} under `{{ license }}`{% endif %}.{% if (contributions | default('maintainers')) == 'open' %} A contributor without write access certifies it for each commit with a `Signed-off-by:` line, which the `Check sign-off` job checks, as [CONTRIBUTING.md](CONTRIBUTING.md) asks ([the decision](docs/decisions/project-template/0053-an-open-repository-asks-outside-contributors-to-sign-off-their-commits.md)).{% endif %}
+
 ## Decisions
 
 - Day-to-day decisions are made in issues and {{ pr }}s. Anyone can comment; a maintainer decides.
