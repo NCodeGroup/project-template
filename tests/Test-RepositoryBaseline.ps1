@@ -78,8 +78,15 @@
     first_time_contributors is raised with a PUT of that policy alone, shown by -WhatIf without a write, each with a
     notice to keep the stricter policy where a self-hosted runner or a pull_request workflow that uses secrets runs,
     while it and the stricter all_external_contributors are left alone, and an unknown, unreadable or refused policy is
-    reported and left as it is, the organization's failing the run. Prints PASS or FAIL per check and exits 1 on any
-    failure.
+    reported and left as it is, the organization's failing the run; and that the contribution policy (ADR-0052) is read
+    from the default branch's .copier-answers.yml, or, without one, from the contribution-policy property, mirrored into
+    that property where it differs, enforced for maintainers with an interaction limit set on every run whose expiry is
+    printed, and for maintainers and curated with fork approval for every outside contributor, while an open repository
+    keeps ADR-0039's approval and its limit, and a repository with no policy, an unknown answer or an unreadable property
+    is left as it is with the reason, a refused limit not failing the run, -WhatIf writing nothing; and that
+    -OrganizationPolicy creates or rewrites the organization's contribution-policy property, leaves a matching one
+    alone, shows it with -WhatIf and fails the run on an unreadable or refused property. Prints PASS or FAIL per check
+    and exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-baseline-test-<process ID> in the
@@ -92,11 +99,14 @@
     Runs only the CodeQL workflow checks (section 10); the organization code security configuration checks (section 7g)
     run only without it. They take seconds where the whole suite takes minutes.
 
+.PARAMETER ContributionPolicyOnly
+    Runs only the contribution policy checks (section 11), which take seconds where the whole suite takes minutes.
+
 .EXAMPLE
     .\tests\Test-RepositoryBaseline.ps1
 #>
 [CmdletBinding()]
-param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-baseline-test-$PID"), [switch]$ForkApprovalOnly, [switch]$CodeQLWorkflowOnly)
+param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-baseline-test-$PID"), [switch]$ForkApprovalOnly, [switch]$CodeQLWorkflowOnly, [switch]$ContributionPolicyOnly)
 $ErrorActionPreference = 'Stop'
 $ownWork = -not $PSBoundParameters.ContainsKey('Work')
 trap { "Kept the work folder: $Work"; break }
@@ -162,9 +172,10 @@ if ($method -ne 'GET') {
     }
     if ($key -eq 'code-scanning/default-setup' -and $repo.switchFails) { exit 1 }
     $org = if ($path -match '^orgs/([^/]+)/') { $data.orgs[$Matches[1]] }
-    $refused = if ($repo -and $repo.writeFails) { $repo.writeFails[$key] } elseif ($org -and $path -like '*/actions/permissions/workflow') { $org.workflowWriteFail } elseif ($org -and $path -like '*/actions/permissions/fork-pr-contributor-approval') { $org.forkApprovalWriteFail } elseif ($org) { $org.writeFail }
+    $refused = if ($org -and $path -like '*/properties/schema/*') { $org.propertyWriteFail } elseif ($repo -and $repo.writeFails) { $repo.writeFails[$key] } elseif ($org -and $path -like '*/actions/permissions/workflow') { $org.workflowWriteFail } elseif ($org -and $path -like '*/actions/permissions/fork-pr-contributor-approval') { $org.forkApprovalWriteFail } elseif ($org) { $org.writeFail }
     $message = if ($org.message) { $org.message } else { "Stand-in refused $key" }
     if ($refused) { Out-Answer ([int]$refused) (ConvertTo-Json -Compress -InputObject @{ message = $message }) }
+    if ($key -eq 'interaction-limits') { Out-Answer 200 '{"limit":"collaborators_only","origin":"repository","expires_at":"2027-05-28T12:00:00Z"}' }
     if ($rest -contains '--input') { Out-Answer 200 '{}' } else { Out-Answer 204 '' }
 }
 # The security settings' reads: on, off, readApproves (the workflow token read-only, but Actions may approve pull
@@ -202,6 +213,24 @@ if ($path -match '^orgs/([^/]+)/actions/permissions/fork-pr-contributor-approval
     if ($state -eq 'notjson') { Out-Answer 200 'not json' }
     if ($state -eq 'none') { Out-Answer 200 '{}' }
     Out-Answer 200 (ConvertTo-Json -Compress -InputObject @{ approval_policy = $state })
+}
+# A repository's custom property values: properties is the contribution-policy value it answers ($null for none) or
+# fail:<code>.
+if ($path -match '^repos/[^/]+/([^/]+)/properties/values$') {
+    $value = $data.repos[$Matches[1]].properties
+    if ($value -is [string] -and $value.StartsWith('fail:')) { Out-Answer ([int]$value.Substring(5)) '{"message":"Stand-in refused to read them"}' }
+    $answer = @(if ($value) { @{ property_name = 'contribution-policy'; value = $value } }; @{ property_name = 'team'; value = 'core' })
+    Out-Answer 200 (ConvertTo-Json -Compress -InputObject $answer)
+}
+# An organization's contribution-policy property: contributionSchema is match (the default: the single select the
+# script makes), missing (404), drift (open and maintainers only) or fail:<code>.
+if ($path -match '^orgs/([^/]+)/properties/schema/contribution-policy$') {
+    $org = $data.orgs[$Matches[1]]
+    $state = if ($org.contributionSchema) { "$($org.contributionSchema)" } else { 'match' }
+    if ($state -eq 'missing') { Out-Answer 404 '{"message":"Not Found"}' }
+    if ($state.StartsWith('fail:')) { Out-Answer ([int]$state.Substring(5)) '{"message":"Stand-in refused to read it"}' }
+    $values = if ($state -eq 'drift') { @('open', 'maintainers') } else { @('open', 'curated', 'maintainers') }
+    Out-Answer 200 (ConvertTo-Json -Compress -InputObject @{ property_name = 'contribution-policy'; value_type = 'single_select'; allowed_values = $values })
 }
 # A file on the default branch: 200 when the repository's workflows list names it, 404 when it doesn't, or, for a
 # list of fail:<code>, that status for every file. A file with text in workflowText comes as base64 with line breaks, as
@@ -335,10 +364,12 @@ function New-EventPolicy([string]$Name, [string[]]$Events = @('pull_request_targ
 # (New-EventPolicy), or fail:<code>. $WorkflowText maps a workflow file to its text, which the contents API answers as base64.
 # $Languages lists the languages CodeQL's default setup analyzes, those of NCodeGroup/Buffers unless it says otherwise:
 # @() for none, and $null leaves languages out of the answer.
+# $Properties is the repository's contribution-policy value, or fail:<code>; a .copier-answers.yml goes in $Workflows
+# and $WorkflowText like a workflow.
 # $Writers lists the logins with write access, two unless it says otherwise, or fail:<code>. $ApproverSecret is the state of
 # the code-review environment's NCODE_REVIEW_APPROVER_PRIVATE_KEY: present, missing or fail:<code>.
 function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$Fork = $false, $Rulesets = @(), [string]$CodeQL = 'configured', [string]$Suite = 'default', $Languages = @('actions', 'csharp'), [bool]$SwitchFails = $false, $Pulls = @(), [hashtable]$CheckRuns = @{}, [hashtable]$WorkflowRuns = @{},
-    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing') {
+    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '') {
     $full = @{}
     $summaries = @()
     $id = 100
@@ -354,7 +385,13 @@ function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$For
         rulesets = $summaries; full = $full; codeql = $CodeQL; suite = $Suite; languages = $Languages; switchFails = $SwitchFails
         pulls = @($Pulls); checkRuns = $CheckRuns; workflowRuns = $WorkflowRuns; security = $settings; writeFails = $WriteFails
         workflows = @($Workflows); workflowText = $WorkflowText; policies = if ($Policies -is [string]) { $Policies } else { @($Policies) }
-        writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret }
+        writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret; properties = $Properties }
+}
+# A repository whose .copier-answers.yml answers contributions with $Answer ($null for an answers file without it), its
+# fork approval policy $Fork; the rest passes to New-Repo.
+function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '') {
+    $text = "# Written by Copier; never edit by hand.`n_commit: v0.130.0`nauthor_name: NCode Group`n$(if ($Answer) { "contributions: $Answer`n" })stack: dotnet`n"
+    New-Repo -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $text } -Security @{ 'actions/permissions/fork-pr-contributor-approval' = $Fork } -Properties $Properties -WriteFails $WriteFails -OwnerType $OwnerType
 }
 $allSecurityOn = @{ 'actions/permissions/workflow' = 'on'; 'vulnerability-alerts' = 'on'; 'automated-security-fixes' = 'on'; 'private-vulnerability-reporting' = 'on'; 'immutable-releases' = 'on' }
 function New-Pull([int]$Number, [string]$Sha, [string]$MergedAt) { @{ number = $Number; head = @{ sha = $Sha }; merged_at = if ($MergedAt) { $MergedAt } else { $null } } }
@@ -585,9 +622,28 @@ $repos = @{
     # A default setup that can't be read (HTTP 403), beside a ruleset of ours that is left alone and with no ruleset.
     codeqlOursUnreadable = New-Repo -Rulesets @((New-Ruleset 'Protect main' $scanTypes)) -Workflows @('.github/workflows/codeql.yml') -WorkflowText @{ '.github/workflows/codeql.yml' = $codeqlYaml } -CodeQL 'fail:403'
     codeqlFreshUnreadable = New-Repo -Workflows @('.github/workflows/codeql.yml') -WorkflowText @{ '.github/workflows/codeql.yml' = $codeqlYaml } -CodeQL 'fail:403'
+    # The contribution policy (ADR-0052): an answer in .copier-answers.yml, or the property without one.
+    cpMaintainers = New-ContributionRepo 'maintainers'
+    cpMaintainersSet = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors'
+    cpCurated = New-ContributionRepo "'curated'  # quoted, with a comment"
+    cpOpen = New-ContributionRepo 'open'
+    cpOpenDrift = New-ContributionRepo 'open' -Properties 'maintainers' -Fork 'first_time_contributors'
+    cpNoAnswer = New-ContributionRepo $null
+    cpUnknown = New-ContributionRepo 'everyone'
+    cpNoFile = New-Repo
+    cpFromProperty = New-Repo -Properties 'maintainers'
+    cpPropertyUnknown = New-Repo -Properties 'sometimes'
+    cpPropertyUnreadable = New-ContributionRepo 'maintainers' -Properties 'fail:403'
+    cpLimitRefused = New-ContributionRepo 'maintainers' -WriteFails @{ 'interaction-limits' = 409 }
+    cpForkUnknown = New-ContributionRepo 'curated' -Fork 'brand_new_policy'
+    cpUserOwned = New-ContributionRepo 'curated' -OwnerType 'User'
 }
 $orgs = @{
     orgEmpty = @{ policies = @() }
+    orgPropertyMissing = @{ policies = @(); contributionSchema = 'missing' }
+    orgPropertyDrift = @{ policies = @(); contributionSchema = 'drift' }
+    orgPropertyUnreadable = @{ policies = @(); contributionSchema = 'fail:403' }
+    orgPropertyRefused = @{ policies = @(); contributionSchema = 'missing'; propertyWriteFail = 403 }
     orgAllows = @{ policies = @((New-EventPolicy 'review everywhere' -Paths @('.github/workflows/*') -Repos @('~ALL'))) }
     orgOurs = @{ policies = @((New-EventPolicy 'Allow pull_request_target for code review' -Enforcement 'disabled')) }
     orgOursActive = @{ policies = @((New-EventPolicy 'Allow pull_request_target for code review' -Paths @('.github/workflows/code-review.yml', '.github/workflows/code-review-auto-merge.yml') -Repos @('~ALL'))) }
@@ -671,7 +727,7 @@ function Read-PrintedCommand([string]$Output) {
 $savedPath = $env:PATH
 $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
 try {
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly) {
     # 1. -WhatIf.
     $r = Invoke-Baseline @('-Repo', 'fresh', '-WhatIf')
     Check 'whatif: changes nothing' ($r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Output -match "would: fresh \(main\): create 'Protect main'") "changes=$($r.Changes -join '|') output=$($r.Output)"
@@ -1440,7 +1496,7 @@ try {
     }
   }
 
-  if (-not $CodeQLWorkflowOnly) {
+  if (-not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly) {
     # 9. The approval policy for fork pull request workflows, on a repository and, with -OrganizationPolicy, the organization.
     $forkLabel = 'fork pull request workflows approved only for first-time contributors new to GitHub'
     $forkSegment = 'actions/permissions/fork-pr-contributor-approval'
@@ -1500,7 +1556,7 @@ try {
     Check 'fork approval: a refused organization write fails the run, and the event policy is still created' ($r.ExitCode -eq 1 -and $r.Output -match [regex]::Escape("organization orgForkRefused: ${orgForkLabel}: not available (HTTP 403") -and ($r.Changes -join '|') -eq "BODY PUT orgs/orgForkRefused/$forkSegment|BODY POST orgs/orgForkRefused/actions/policies") "$($r.Changes -join '|') $($r.Output)"
   }
 
-  if (-not $ForkApprovalOnly) {
+  if (-not $ForkApprovalOnly -and -not $ContributionPolicyOnly) {
     # 10. A workflow that runs CodeQL on pull requests (ADR-0044). Where the ruleset is left alone, CodeQL's default setup
     # is turned off and reported like a security setting; a refusal never fails the run.
     $codeqlLabel = "CodeQL's default setup off, so .github/workflows/codeql.yml analyzes every pull request, a fork's too"
@@ -1548,6 +1604,82 @@ try {
     Check 'codeql workflow: a default setup that can''t be read, beside a ruleset left alone, is reported as not available, with no write and no failure' ($r.ExitCode -eq 0 -and $r.Output -notmatch 'FAILED' -and $r.Output.Contains("codeqlOursUnreadable: ${codeqlLabel}: not available (couldn't read it: HTTP 403") -and -not @($r.Changes | Where-Object { $_ -like '*default-setup*' }).Count -and -not @($r.Bodies | Where-Object { $_.path -like '*default-setup*' }).Count) "$($r.ExitCode) $($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'codeqlFreshUnreadable')
     Check 'codeql workflow: a default setup that can''t be read, with no ruleset, skips the repository with the reason and writes nothing' ($r.Output.Contains("codeqlFreshUnreadable: skipped (couldn't read CodeQL's default setup: HTTP 403") -and $r.Output -notmatch 'FAILED' -and $r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
+  }
+
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly) {
+    # 11. The contribution policy (ADR-0052): the property, the interaction limit and the fork approval policy.
+    $propertyPath = { param($name) "repos/NCodeGroup/$name/properties/values" }
+    $limitPath = { param($name) "repos/NCodeGroup/$name/interaction-limits" }
+    $forkPath = { param($name) "repos/NCodeGroup/$name/actions/permissions/fork-pr-contributor-approval" }
+    $strictLabel = { param($policy) "fork pull request workflows approved for every outside contributor (the contribution policy is $policy)" }
+    $limitLabel = 'interaction limit collaborators_only for six months'
+    $forkLabel = 'fork pull request workflows approved only for first-time contributors new to GitHub'
+    $sentTo = { param($r, $path) @($r.Bodies | Where-Object { $_.path -eq $path }) }
+
+    $r = Invoke-Baseline @('-Repo', 'cpMaintainers')
+    $property = & $sentTo $r (& $propertyPath 'cpMaintainers')
+    $limit = & $sentTo $r (& $limitPath 'cpMaintainers')
+    $fork = & $sentTo $r (& $forkPath 'cpMaintainers')
+    Check 'contribution: maintainers is read from .copier-answers.yml and said' ($r.ExitCode -eq 0 -and $r.Output.Contains('cpMaintainers: contribution policy: maintainers (from its .copier-answers.yml)')) $r.Output
+    Check 'contribution: maintainers is mirrored into the property with one PATCH of it alone' ($property.Count -eq 1 -and $property[0].method -eq 'PATCH' -and @($property[0].body.properties).Count -eq 1 -and $property[0].body.properties[0].property_name -eq 'contribution-policy' -and $property[0].body.properties[0].value -eq 'maintainers' -and $r.Output.Contains('cpMaintainers: contribution-policy property maintainers: set')) "$($r.Changes -join '|') $($r.Output)"
+    Check 'contribution: maintainers gets the interaction limit collaborators_only for six months, and the new expiry is printed' ($limit.Count -eq 1 -and $limit[0].method -eq 'PUT' -and $limit[0].body.limit -eq 'collaborators_only' -and $limit[0].body.expiry -eq 'six_months' -and $r.Output.Contains("cpMaintainers: ${limitLabel}: set (expires 2027-05-28T12:00:00Z)")) "$($r.Changes -join '|') $($r.Output)"
+    Check 'contribution: maintainers raises fork approval to all_external_contributors, with no ADR-0039 notice' ($fork.Count -eq 1 -and $fork[0].body.approval_policy -eq 'all_external_contributors' -and @($fork[0].body.Keys).Count -eq 1 -and $r.Output.Contains("cpMaintainers: $(& $strictLabel 'maintainers'): set") -and -not $r.Output.Contains('must keep all_external_contributors')) "$($r.Changes -join '|') $($r.Output)"
+
+    $r = Invoke-Baseline @('-Repo', 'cpMaintainers', '-WhatIf')
+    Check 'contribution: -WhatIf writes nothing and says what it would set' ($r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Output.Contains('cpMaintainers: contribution-policy property maintainers: would set') -and $r.Output.Contains("cpMaintainers: ${limitLabel}: would set (every run renews it)") -and $r.Output.Contains("cpMaintainers: $(& $strictLabel 'maintainers'): would set")) "$($r.Changes -join '|') $($r.Output)"
+
+    $r = Invoke-Baseline @('-Repo', 'cpMaintainersSet')
+    Check 'contribution: a property that already matches and a fork approval already strict get no write' ((& $sentTo $r (& $propertyPath 'cpMaintainersSet')).Count -eq 0 -and (& $sentTo $r (& $forkPath 'cpMaintainersSet')).Count -eq 0 -and $r.Output.Contains('cpMaintainersSet: contribution-policy property maintainers: already set') -and $r.Output.Contains("cpMaintainersSet: $(& $strictLabel 'maintainers'): already set")) "$($r.Changes -join '|') $($r.Output)"
+    Check 'contribution: every run renews the interaction limit and prints the new expiry' ((& $sentTo $r (& $limitPath 'cpMaintainersSet')).Count -eq 1 -and $r.Output.Contains("cpMaintainersSet: ${limitLabel}: set (expires 2027-05-28T12:00:00Z)")) "$($r.Changes -join '|') $($r.Output)"
+
+    $r = Invoke-Baseline @('-Repo', 'cpCurated')
+    $property = & $sentTo $r (& $propertyPath 'cpCurated')
+    Check 'contribution: a quoted answer with a comment reads as curated, and is mirrored into the property' ($r.Output.Contains('cpCurated: contribution policy: curated (from its .copier-answers.yml)') -and $property.Count -eq 1 -and $property[0].body.properties[0].value -eq 'curated') "$($r.Changes -join '|') $($r.Output)"
+    Check 'contribution: curated gets no interaction limit, and says why' ((& $sentTo $r (& $limitPath 'cpCurated')).Count -eq 0 -and $r.Output.Contains('cpCurated: interaction limit: left as it is (the contribution policy is curated, which welcomes issues and comments)')) "$($r.Changes -join '|') $($r.Output)"
+    Check 'contribution: curated raises fork approval to all_external_contributors' ((& $sentTo $r (& $forkPath 'cpCurated'))[0].body.approval_policy -eq 'all_external_contributors' -and $r.Output.Contains("cpCurated: $(& $strictLabel 'curated'): set")) "$($r.Changes -join '|') $($r.Output)"
+
+    $r = Invoke-Baseline @('-Repo', 'cpOpen')
+    Check 'contribution: open is mirrored into the property, gets no interaction limit, and keeps ADR-0039''s approval' ((& $sentTo $r (& $propertyPath 'cpOpen'))[0].body.properties[0].value -eq 'open' -and (& $sentTo $r (& $limitPath 'cpOpen')).Count -eq 0 -and (& $sentTo $r (& $forkPath 'cpOpen')).Count -eq 0 -and $r.Output.Contains('cpOpen: interaction limit: left as it is (the contribution policy is open, which takes outside contributions)') -and $r.Output.Contains("cpOpen: ${forkLabel}: already set")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'cpOpenDrift')
+    Check 'contribution: an open answer rewrites a property that says otherwise, and raises first_time_contributors as ADR-0039 has it' ((& $sentTo $r (& $propertyPath 'cpOpenDrift'))[0].body.properties[0].value -eq 'open' -and (& $sentTo $r (& $forkPath 'cpOpenDrift'))[0].body.approval_policy -eq 'first_time_contributors_new_to_github' -and $r.Output.Contains('cpOpenDrift: contribution-policy property open: set')) "$($r.Changes -join '|') $($r.Output)"
+
+    foreach ($case in @(
+            @{ Name = 'cpNoAnswer'; Why = 'its .copier-answers.yml has no contributions answer' }
+            @{ Name = 'cpUnknown'; Why = "its .copier-answers.yml answers contributions with 'everyone', which this script doesn't know" }
+            @{ Name = 'cpNoFile'; Why = 'it has no .copier-answers.yml and no contribution-policy property' }
+            @{ Name = 'cpPropertyUnknown'; Why = "it has no .copier-answers.yml, and its contribution-policy property is 'sometimes', which this script doesn't know" })) {
+        $r = Invoke-Baseline @('-Repo', $case.Name)
+        Check "contribution: $($case.Name) has no policy, says why and changes none of the three" ($r.ExitCode -eq 0 -and $r.Output.Contains("$($case.Name): contribution policy: none ($($case.Why)); its contribution-policy property, interaction limit and fork approval policy are left as they are") -and (& $sentTo $r (& $propertyPath $case.Name)).Count -eq 0 -and (& $sentTo $r (& $limitPath $case.Name)).Count -eq 0 -and (& $sentTo $r (& $forkPath $case.Name)).Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
+    }
+
+    $r = Invoke-Baseline @('-Repo', 'cpFromProperty')
+    Check 'contribution: without .copier-answers.yml the property decides, and is not written back' ($r.Output.Contains('cpFromProperty: contribution policy: maintainers (from its contribution-policy property)') -and (& $sentTo $r (& $propertyPath 'cpFromProperty')).Count -eq 0 -and (& $sentTo $r (& $limitPath 'cpFromProperty')).Count -eq 1 -and (& $sentTo $r (& $forkPath 'cpFromProperty'))[0].body.approval_policy -eq 'all_external_contributors') "$($r.Changes -join '|') $($r.Output)"
+
+    $r = Invoke-Baseline @('-Repo', 'cpPropertyUnreadable')
+    Check 'contribution: a property that can''t be read is reported and not written, and the answer is still enforced' ($r.ExitCode -eq 0 -and $r.Output.Contains("cpPropertyUnreadable: contribution-policy property maintainers: not available (couldn't read it: HTTP 403") -and (& $sentTo $r (& $propertyPath 'cpPropertyUnreadable')).Count -eq 0 -and (& $sentTo $r (& $limitPath 'cpPropertyUnreadable')).Count -eq 1) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'cpLimitRefused')
+    Check 'contribution: a refused interaction limit is reported, and the run goes on' ($r.ExitCode -eq 0 -and $r.Output -notmatch 'FAILED' -and $r.Output.Contains("cpLimitRefused: ${limitLabel}: not available (HTTP 409") -and $r.Output.Contains('cpLimitRefused: allow pull_request_target for the code-review workflows')) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'cpForkUnknown')
+    Check 'contribution: an approval policy the script doesn''t know is reported and left as it is' ($r.Output.Contains("cpForkUnknown: $(& $strictLabel 'curated'): not available (couldn't read it: an approval policy this script doesn't know ('brand_new_policy'), left as it is)") -and (& $sentTo $r (& $forkPath 'cpForkUnknown')).Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'cpUserOwned')
+    Check 'contribution: a user''s repository has no property to set, and is still enforced' ($r.Output.Contains("cpUserOwned: contribution-policy property curated: not available (couldn't read it: a custom property belongs to an organization, and a user owns the repository)") -and -not @(Get-Content -LiteralPath $calls | Where-Object { $_ -like '*properties/values*' }).Count -and (& $sentTo $r (& $forkPath 'cpUserOwned'))[0].body.approval_policy -eq 'all_external_contributors') "$($r.Changes -join '|') $($r.Output)"
+
+    # The organization's contribution-policy property.
+    $schemaPath = { param($org) "orgs/$org/properties/schema/contribution-policy" }
+    $propertyLabel = 'custom property contribution-policy (single select: open, curated, maintainers)'
+    $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgEmpty')
+    Check 'contribution: -OrganizationPolicy leaves a matching property alone' ($r.ExitCode -eq 0 -and (& $sentTo $r (& $schemaPath 'orgEmpty')).Count -eq 0 -and $r.Output.Contains("organization orgEmpty: ${propertyLabel}: already set")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgPropertyMissing')
+    $put = & $sentTo $r (& $schemaPath 'orgPropertyMissing')
+    Check 'contribution: -OrganizationPolicy creates the property as a single select of the three answers' ($r.ExitCode -eq 0 -and $put.Count -eq 1 -and $put[0].method -eq 'PUT' -and $put[0].body.value_type -eq 'single_select' -and (@($put[0].body.allowed_values) -join ',') -eq 'open,curated,maintainers' -and $put[0].body.required -eq $false -and $r.Output.Contains("organization orgPropertyMissing: ${propertyLabel}: set (create it)")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgPropertyDrift')
+    Check 'contribution: -OrganizationPolicy rewrites a property whose values differ, and says how' ($r.ExitCode -eq 0 -and (& $sentTo $r (& $schemaPath 'orgPropertyDrift')).Count -eq 1 -and $r.Output.Contains("organization orgPropertyDrift: ${propertyLabel}: set (update it: its values are open, maintainers)")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgPropertyMissing', '-WhatIf')
+    Check 'contribution: -OrganizationPolicy -WhatIf writes nothing and says it would create the property' ($r.ExitCode -eq 0 -and $r.Changes.Count -eq 0 -and $r.Output.Contains("organization orgPropertyMissing: ${propertyLabel}: would set (create it)")) "$($r.Changes -join '|') $($r.Output)"
+    foreach ($case in @(@{ Owner = 'orgPropertyUnreadable'; Says = "not available (couldn't read it: HTTP 403" }, @{ Owner = 'orgPropertyRefused'; Says = 'not available (HTTP 403' })) {
+        $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', $case.Owner)
+        Check "contribution: -OrganizationPolicy fails the run on $($case.Owner), and says why" ($r.ExitCode -eq 1 -and $r.Output.Contains("organization $($case.Owner): ${propertyLabel}: $($case.Says)")) "$($r.ExitCode) $($r.Output)"
+    }
   }
 }
 finally { $env:PATH = $savedPath }
