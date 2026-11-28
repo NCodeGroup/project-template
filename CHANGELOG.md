@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- ADR-0053 decides that a repository whose `contributions` answer is `open` asks each outside contributor to sign off
+  their commits with the Developer Certificate of Origin, checked by a workflow with a read-only token, while
+  collaborators, and agents working for them, add no `Signed-off-by` line and `curated` and `maintainers` repositories
+  ask for none; it amends ADR-0023. Nothing in a project changes until
+  [#587](https://github.com/NCodeGroup/project-template/issues/587) builds it
+  ([#568](https://github.com/NCodeGroup/project-template/issues/568),
+  [ADR-0053](template/docs/decisions/project-template/0053-an-open-repository-asks-outside-contributors-to-sign-off-their-commits.md)).
+
 ## [0.129.0] - 2026-11-28
 
 ### Added
