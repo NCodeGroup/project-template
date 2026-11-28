@@ -15,7 +15,7 @@
     one with no section for the new version, a tag without CHANGELOG.md, a section that brings the body to exactly the
     60,000-character limit and one a character longer, a project ahead of the newest tag, and the runs that fail: an
     unreadable template (with Git's message), no _src_path, no version tags, an unreadable or empty project version, and
-    a failing gh call. Also checks that Get-ChangelogSection takes no section from a heading whose version is in other
+    a failing gh call, and a repository that refuses the new issue's type Task, which only warns. Also checks that Get-ChangelogSection takes no section from a heading whose version is in other
     Unicode digits. Prints PASS or FAIL per check and exits 1 on any failure. The checks take seconds.
 
 .PARAMETER Work
@@ -81,6 +81,12 @@ switch ($command) {
         Save
         "https://github.com/owner/project/issues/$number"
         exit 0
+    }
+    'api -X' {
+        $number = [int]($args[3] -split '/')[-1]
+        $issue = $state.issues | Where-Object { $_.number -eq $number }
+        $i = [array]::IndexOf($args, '-f')
+        $issue.type = ($args[$i + 1] -split '=', 2)[1]; Save; exit 0
     }
     'issue edit' {
         $number = [int]$args[2]
@@ -177,6 +183,7 @@ try {
     $issue = $r.Issues | Select-Object -First 1
     Check 'one behind: exits 0 and opens one issue' ($r.ExitCode -eq 0 -and $r.Issues.Count -eq 1 -and $r.Output -match 'Opened https://github\.com/owner/project/issues/1') $r.Output
     Check 'one behind: creates the missing label, then the issue with it' (((Get-Change $r) -join ' | ') -match '^label create template-update .* \| issue create --title Update to project-template v0\.2\.0 --label template-update --body-file ') ($r.Calls -join ' | ')
+    Check 'one behind: gives the new issue the type Task' (@($r.Calls) -contains 'api -X PATCH repos/{owner}/{repo}/issues/1 -f type=Task' -and $issue.type -eq 'Task') ($r.Calls -join ' | ')
     Check 'one behind: the issue is titled with the newest version and labeled template-update' ($issue.title -eq 'Update to project-template v0.2.0' -and @($issue.labels) -contains 'template-update') "$($issue.title) / $($issue.labels -join ',')"
     Check 'one behind: the body says how far behind and how to plan the update' ("$($issue.body)".Contains('This project is on project-template v0.1.0. The newest version is v0.2.0, one version later.') -and "$($issue.body)".Contains('`/plan-issue`') -and "$($issue.body)".Contains('`/plan-template-update v0.2.0`') -and "$($issue.body)".Contains('## Changes since v0.1.0')) $issue.body
     Check 'one behind: the body has the new version''s section, characters intact, and nothing else' ("$($issue.body)".Contains('## [0.2.0] - 2026-10-02') -and "$($issue.body)".Contains('- Change in 0.2.0, with an em dash — and a link ([#2](https://example.invalid/0.2.0)).') -and -not "$($issue.body)".Contains('0.1.0]') -and -not "$($issue.body)".Contains('Unreleased') -and -not "$($issue.body)".Contains('example.invalid/compare')) $issue.body
@@ -219,6 +226,12 @@ try {
     $issue = $r.Issues | Select-Object -First 1
     Check 'no .template-version: reads the version from _commit' ($r.ExitCode -eq 0 -and "$($issue.body)".Contains('This project is on project-template v0.3.0. The newest version is v0.4.0, one version later.')) "$($r.Output) $($issue.body)"
     Check 'label exists: opens the issue without creating the label' (((Get-Change $r) -join ' | ') -match '^issue create --title Update to project-template v0\.4\.0 --label template-update --body-file [^|]*$' -and @($r.Labels | Where-Object { $_ -eq 'template-update' }).Count -eq 1) ($r.Calls -join ' | ')
+
+    # A repository without issue types refuses the type: the issue is still opened, with a warning, and the run exits 0.
+    Set-ProjectVersion 'v0.1.0'
+    Set-GhState '{ "issues": [], "labels": ["bug", "template-update"], "fail": "api -X" }'
+    $r = Invoke-Notice
+    Check 'type refused: opens the issue, warns that it has no type, and exits 0' ($r.ExitCode -eq 0 -and $r.Issues.Count -eq 1 -and -not $r.Issues[0].type -and $r.Flat -match "Couldn't give #1 the type Task") $r.Output
 
     # 9. Several open notices, listed out of number order, and an issue with another label: the oldest notice is the one
     # edited, then closed, and the others are left alone.

@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.127.0] - 2026-11-28
+
+### Added
+
+- An issue whose work waits on other work, in the same repository or another, is filed blocked, by a command or by hand: `/ship-plan`'s follow-ups, `/decompose-issue`'s stories and `/plan-template-update`'s template gaps file it with its type, link it "blocked by" the issue for that work, filed first when the work is only a branch or a pull request, open its body with a `> [!IMPORTANT]` `Blocked by <owner/repo>#<number>: don't start this yet` callout that says when it can start, and say in its title that it waits. The template's instructions give the same rule for an issue filed by hand ([#558](https://github.com/NCodeGroup/project-template/issues/558), [ADR-0049](template/docs/decisions/project-template/0049-an-issue-that-waits-on-other-work-is-filed-blocked-by-that-works-issue.md)).
+
+### Changed
+
+- `/plan-issue`, `/triage-issues` and `/run-issues` tell blockers apart by repository and number, so a blocker in another repository is never taken for this repository's issue with the same number, and an open one is work the run doesn't do. `/plan-issue` also asks before planning an issue whose body opens with a `Blocked by` callout naming an open issue no link records, and `/triage-issues` reports such a callout as link drift ([#558](https://github.com/NCodeGroup/project-template/issues/558), [ADR-0049](template/docs/decisions/project-template/0049-an-issue-that-waits-on-other-work-is-filed-blocked-by-that-works-issue.md)).
+- The template-update notice that `.template/Get-TemplateUpdate.ps1` opens, and the issue `.github/workflows/raise-baseline.yml` opens, get the type Task; a repository without issue types refuses it, and the run warns and goes on ([#558](https://github.com/NCodeGroup/project-template/issues/558), [ADR-0049](template/docs/decisions/project-template/0049-an-issue-that-waits-on-other-work-is-filed-blocked-by-that-works-issue.md)).
+
 ## [0.125.2] - 2026-11-28
 
 ### Fixed
@@ -2134,7 +2145,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.125.2...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.127.0...HEAD
+[0.127.0]: https://github.com/NCodeGroup/project-template/compare/v0.125.2...v0.127.0
 [0.125.2]: https://github.com/NCodeGroup/project-template/compare/v0.125.1...v0.125.2
 [0.125.1]: https://github.com/NCodeGroup/project-template/compare/v0.125.0...v0.125.1
 [0.125.0]: https://github.com/NCodeGroup/project-template/compare/v0.124.0...v0.125.0
