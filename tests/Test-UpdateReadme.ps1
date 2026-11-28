@@ -103,7 +103,7 @@ Check 'no-markers: a library whose README.md has no block commits the update, an
 Check 'no-markers: the update names the missing block and /plan-template-update' ($r.Output.Contains($note) -and $r.Output.Contains('has no template header block') -and $r.Output.Contains('has no ## Installation section') -and $r.Output.Contains('/plan-template-update')) $detail
 
 # repository: taken from a GitHub origin when the answers have none.
-$noRepository = New-Library 'repository' @() { param($Folder) Invoke-Git remote add origin https://github.com/NCodeGroup/Demo.git }
+$noRepository = New-Library 'repository' @() { Invoke-Git remote add origin https://github.com/NCodeGroup/Demo.git }
 $r = Invoke-Update $noRepository
 $detail = "exit $($r.ExitCode)`n$($r.Output.Trim())"
 $answers = Read-Text (Join-Path $noRepository '.copier-answers.yml')
