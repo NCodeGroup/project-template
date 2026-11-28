@@ -29,7 +29,7 @@ An optional graphql-refused.txt makes it refuse gh api graphql and the pr, issue
 api repos/<owner>/<repo>/pulls/<number>, its /ccr/review_threads, /comments and /reviews (the last two paged by per_page and page) answer the pull request and its review threads, comments and reviews from prs.json, threads.json and reviews.json.
 api repos/<owner>/<repo>/issues/<number>/comments (GET paged, POST a body), pulls/<number>/comments/<id>/replies (POST, to a thread's first comment) save and answer comments and thread replies as the pr comment command and the GraphQL reply do; /ccr resolve, auto-merge and draft routes, and a PATCH of pulls/<number> under forbidden.txt's pr edit, are refused (FORBIDDEN).
 api repos/<owner>/<repo>/issues/<number> also gives an issue's REST id (900000 plus its number, unless its entry in issues.json has an id), its html_url, its type as type.name from the entry's type key (Epic, Feature, Bug or Task, else null), its parent_issue_url from its parent key, its sub_issues_summary, counted over the issues whose parent key is its number, and its issue_dependencies_summary, counted over its blocked_by key, a list of issue numbers; api repos/<owner>/<repo>/issues/<number>/sub_issues and its /dependencies/blocked_by (paged by per_page and page) list those issues, each with its id, number, title, state and html_url; an entry whose blocked_by_fails key is true has its /dependencies/blocked_by read fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), so a test reaches a command's rule for a read that fails. api repos/<owner>/<repo> answers the repository fixture/app, as a command reads its full_name.
-An optional board.json holds the organization's one GitHub Project, {"owner", "number", "fields", "items", "moves"}, which the REST Projects API routes serve: api orgs/<owner>/projectsV2/<number>/fields answers its fields (a page after the first is empty); a POST of orgs/<owner>/projectsV2/<number>/items with -f type=Issue -f owner=fixture -f repo=app -F number=<an issue in issues.json> adds the issue's item, or answers the one it has; and -X PATCH of .../items/<item id> --input <file>, whose first fields entry names the Status field's id and one of its options' id as its value, sets the item's status to that option's name.raw (each option's name is {raw, html}, as GitHub's REST API answers it), appends {number, status} to moves and logs MOVE #<number> <status>. A call for another project, or without board.json, fails as not found (NOTFOUND); any other projectsV2 call, or an edit that names another field or option, is unsupported (UNSUPPORTED).
+An optional board.json holds the organization's one GitHub Project, {"owner", "number", "fields", "items", "moves"}, which the REST Projects API routes serve: api orgs/<owner>/projectsV2/<number>/fields answers its fields (a page after the first is empty); a POST of orgs/<owner>/projectsV2/<number>/items with -f type=Issue -f owner=fixture -f repo=app -F number=<an issue in issues.json> adds the issue's item and answers it, or, when the board has it already, fails with exit 1 and `gh: Content already exists in this project (HTTP 422)` on stderr (logged as EXISTS), as GitHub's REST API does; a GET of orgs/<owner>/projectsV2/<number>/items with -f q=<filter> or ?q=<filter> lists the board's items, each with its content's number and repository_url, keeping those whose number the filter names, where the filter holds only repo:fixture/app and issue numbers (another term is unsupported); when board.json's items_fails key is true, that read fails with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), as an entry's blocked_by_fails does, so a test reaches a command's rule for a failed items read; and -X PATCH of .../items/<item id> --input <file>, whose first fields entry names the Status field's id and one of its options' id as its value, sets the item's status to that option's name.raw (each option's name is {raw, html}, as GitHub's REST API answers it), appends {number, status} to moves and logs MOVE #<number> <status>. A call for another project, or without board.json, fails as not found (NOTFOUND); any other projectsV2 call, or an edit that names another field or option, is unsupported (UNSUPPORTED).
 #>
 $ErrorActionPreference = 'Stop'
 $script:CallArgs = $args
@@ -498,16 +498,35 @@ if ("$($args[0])" -eq 'api' -and $boardPath) {
     }
     $issues = Read-Json 'issues.json' @{}
     $items = @($board.items | Where-Object { $_ })
+    # A board item as GitHub's REST API answers it: its content is the issue, with its repository's API URL.
+    $toItem = {
+        param($entry)
+        $content = Get-IssueEntry "$($entry.number)" $issues
+        $content.repository_url = 'https://api.github.com/repos/fixture/app'
+        @{ id = $entry.id; node_id = "PVTI_$($entry.id)"; content_type = 'Issue'; content = $content; archived_at = $null; status = $entry.status }
+    }
+    if ($kind -eq 'items' -and -not $itemId -and $method -eq 'GET') {
+        if ($board.items_fails) { Stop-Call UNREADABLE "gh: HTTP 502: the stand-in fails the read of the board's items (items_fails)" }
+        $query = Get-Field 'q'
+        if ($null -eq $query -and $path -match '[?&]q=([^&]*)') { $query = [uri]::UnescapeDataString($Matches[1].Replace('+', ' ')) }
+        $sameRepo = $true
+        $numbers = @()
+        foreach ($term in @("$query" -split '\s+' | Where-Object { $_ })) {
+            if ($term -match '^repo:(.+)$') { $sameRepo = $sameRepo -and $Matches[1] -eq 'fixture/app' }
+            elseif ($term -match '^#?(\d+)$') { $numbers += $Matches[1] }
+            else { Stop-Call UNSUPPORTED "gh stand-in: unsupported item filter: $query" }
+        }
+        Write-Result @(if ($sameRepo) { $items | Where-Object { -not $numbers.Count -or $numbers -contains "$($_.number)" } | ForEach-Object { & $toItem $_ } })
+        exit 0
+    }
     if ($kind -eq 'items' -and -not $itemId -and $method -eq 'POST') {
         $number = "$(Get-Field 'number')"
         if ("$(Get-Field 'type')" -ne 'Issue' -or "$(Get-Field 'owner')" -ne 'fixture' -or "$(Get-Field 'repo')" -ne 'app' -or -not $issues.ContainsKey($number)) { Stop-Call UNSUPPORTED "gh stand-in: unsupported item: $($args -join ' ')" }
-        $item = $items | Where-Object { "$($_.number)" -eq $number } | Select-Object -First 1
-        if (-not $item) {
-            $item = @{ id = 5001 + $items.Count; number = [int]$number; status = $null }
-            $board.items = @($items) + @($item)
-            Write-Json 'board.json' $board
-        }
-        Write-Result @{ id = $item.id; node_id = "PVTI_$($item.id)"; content_type = 'Issue'; content = (Get-IssueEntry $number $issues); status = $item.status }
+        if (@($items | Where-Object { "$($_.number)" -eq $number }).Count) { Stop-Call EXISTS 'gh: Content already exists in this project (HTTP 422)' }
+        $item = @{ id = 5001 + $items.Count; number = [int]$number; status = $null }
+        $board.items = @($items) + @($item)
+        Write-Json 'board.json' $board
+        Write-Result (& $toItem $item)
         exit 0
     }
     if ($kind -eq 'items' -and $itemId -and $method -eq 'PATCH') {
