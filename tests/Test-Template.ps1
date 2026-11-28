@@ -254,6 +254,9 @@ $cases = @(
     @{ Name = 'python-copilot'; Stack = 'python'; Tools = @('copilot') }
     @{ Name = 'python-license'; Stack = 'python'; Data = @{ license = 'MIT'; conduct_contact = 'conduct@example.test'; best_practices_project = '16752' } }
     @{ Name = 'python-unlicensed'; Stack = 'python'; Data = @{ license = '' } }
+    @{ Name = 'python-proprietary'; Stack = 'python'; Data = @{ license = 'Proprietary' } }
+    @{ Name = 'python-proprietary-no-author'; Stack = 'python'; Data = @{ license = 'Proprietary'; author_name = '' }; Refused = 'Required for a Proprietary license' }
+    @{ Name = 'dotnet-library-proprietary'; Stack = 'dotnet'; Tools = 'claude', 'copilot'; Data = @{ nuget_package = 'true'; license = 'Proprietary' } }
     @{ Name = 'python-bad-project-number'; Stack = 'python'; Data = @{ best_practices_project = 'abc' }; Refused = 'number at bestpractices.dev, such as 16752' }
     @{ Name = 'python-claude'; Stack = 'python'; Tools = @('claude') }
     @{ Name = 'python-open'; Stack = 'python'; Data = @{ contributions = 'open' } }
@@ -483,7 +486,11 @@ foreach ($case in $cases) {
         $library = [bool]$case.Data.nuget_package
         # Without an answer, an NCode Group library takes the template's own icon.
         $icon = if ($case.Data.package_icon) { $case.Data.package_icon } else { 'NCodeGroup.png' }
-        $nugetOk = if ($library) { $buildProps.Contains("<PackageLicenseExpression>$($case.Data.license)</PackageLicenseExpression>") -and $buildProps.Contains("<PackageIcon>$icon</PackageIcon>") -and $buildProps.Contains("../$icon") -and -not $buildProps.Contains('<NoWarn>$(NoWarn);CS1591</NoWarn>') }
+        # A Proprietary license has no SPDX expression: each package carries LICENSE.txt (ADR-0054).
+        $packageLicenseOk = if ($case.Data.license -ceq 'Proprietary') {
+            $buildProps.Contains('<PackageLicenseFile>LICENSE.txt</PackageLicenseFile>') -and $buildProps.Contains('<None Include="$(MSBuildThisFileDirectory)../LICENSE.txt" Pack="true" PackagePath="/" Visible="false" />') -and -not $buildProps.Contains('PackageLicenseExpression')
+        } else { $buildProps.Contains("<PackageLicenseExpression>$($case.Data.license)</PackageLicenseExpression>") -and -not $buildProps.Contains('PackageLicenseFile') }
+        $nugetOk = if ($library) { $packageLicenseOk -and $buildProps.Contains("<PackageIcon>$icon</PackageIcon>") -and $buildProps.Contains("../$icon") -and -not $buildProps.Contains('<NoWarn>$(NoWarn);CS1591</NoWarn>') }
             else { -not $buildProps.Contains('PackageLicenseExpression') -and $buildProps.Contains('<NoWarn>$(NoWarn);CS1591</NoWarn>') }
         Check "${name}: NuGet package settings" $nugetOk
         Check "${name}: the build's Copyright names no year and nothing from the clock" ($buildProps -match '<Copyright>Copyright © [^<$]+</Copyright>' -and -not $buildProps.Contains('DateTime')) $buildProps
@@ -530,6 +537,7 @@ foreach ($case in $cases) {
         $licenseOk = switch ($wantLicense) {
             'MIT' { (Test-Path -LiteralPath $license) -and (Get-Content -LiteralPath $license -Raw).StartsWith("MIT License`n`nCopyright (c) NCode Group`n") }
             'Apache-2.0' { (Test-Path -LiteralPath $license) -and (Get-Content -LiteralPath $license -Raw).Contains('Apache License') }
+            'Proprietary' { (Test-Path -LiteralPath $license) -and (Get-Content -LiteralPath $license -Raw).StartsWith("Copyright $([char]0xA9) NCode Group. All rights reserved.`n") }
             default { -not (Test-Path -LiteralPath $license) }
         }
         Check "${name}: LICENSE.txt for the license answered" $licenseOk
@@ -539,7 +547,7 @@ foreach ($case in $cases) {
         $editorconfig = Get-Content -LiteralPath (Join-Path $dest '.editorconfig') -Raw
         # Roslyn ends an .editorconfig value at the first ; or #, so the header must hold neither to be read whole: an author_name holding either gets no header.
         $author = if ($case.Data.author_name) { $case.Data.author_name } else { 'NCode Group' }
-        $headerLicense = $wantLicense
+        $headerLicense = if ($wantLicense -ceq 'Proprietary') { "LicenseRef-$(($author -replace '[^A-Za-z0-9.]+', '-').Trim('-'))-Proprietary" } else { $wantLicense }
         $header = "file_header_template = Copyright $([char]0xA9) $author" + $(if ($headerLicense) { '\nSPDX-License-Identifier: ' + $headerLicense } else { '' })
         $headerLines = @($editorconfig -split '\r?\n' | Where-Object { $_.StartsWith('file_header_template') })
         $headerOk = if ($author -match '[;#]') { $headerLines.Count -eq 0 -and $editorconfig.Contains('# No file_header_template: author_name holds a ; or #, where Roslyn would cut the header short.') }
@@ -601,13 +609,24 @@ foreach ($case in $cases) {
     $licenseAnswer = $wantLicense
     $licensePath = Join-Path $dest 'LICENSE.txt'
     $licenseText = if (Test-Path -LiteralPath $licensePath) { Get-Content -LiteralPath $licensePath -Raw } else { '' }
-    $licenseRight = switch ($licenseAnswer) { 'MIT' { $licenseText.StartsWith("MIT License`n`nCopyright (c) NCode Group`n") } 'Apache-2.0' { $licenseText.Contains('Apache License') } default { -not $licenseText } }
-    Check "${name}: LICENSE.txt for an MIT or Apache-2.0 license, on any stack" $licenseRight $licenseText
+    $licenseRight = switch ($licenseAnswer) { 'MIT' { $licenseText.StartsWith("MIT License`n`nCopyright (c) NCode Group`n") } 'Apache-2.0' { $licenseText.Contains('Apache License') } 'Proprietary' { $licenseText.StartsWith("Copyright $([char]0xA9) NCode Group. All rights reserved.`n") -and $licenseText.Contains('No') -and $licenseText.Contains('without the written permission of NCode Group.') } default { -not $licenseText } }
+    Check "${name}: LICENSE.txt for an MIT, Apache-2.0 or Proprietary license, on any stack" $licenseRight $licenseText
+    # A Proprietary answer: the documents say every right is reserved, and the SPDX line names LicenseRef-<author>-Proprietary (ADR-0054).
+    if ($licenseAnswer -ceq 'Proprietary') {
+        $readmeText = Get-Content -LiteralPath (Join-Path $dest 'README.md') -Raw
+        $contributingText = Get-Content -LiteralPath (Join-Path $dest 'CONTRIBUTING.md') -Raw
+        $governanceText = Get-Content -LiteralPath (Join-Path $dest 'GOVERNANCE.md') -Raw
+        $criteriaText = Get-Content -LiteralPath (Join-Path $dest 'docs\best-practices-criteria.md') -Raw
+        $proprietaryHeader = -not $contributingText.Contains('SPDX-License-Identifier:') -or $contributingText.Contains('`SPDX-License-Identifier: LicenseRef-NCode-Group-Proprietary`')
+        Check "${name}: a Proprietary license is stated in README.md, CONTRIBUTING.md, GOVERNANCE.md and the criteria page, with LicenseRef-NCode-Group-Proprietary as its SPDX identifier" ($readmeText.Contains('is proprietary: NCode Group reserves every right, and [LICENSE.txt](LICENSE.txt) grants no license') -and $readmeText.Contains('- [LICENSE.txt](LICENSE.txt): the license.') -and $contributingText.Contains('reserves every right to NCode Group, so a contribution is accepted only on terms agreed with NCode Group in writing.') -and -not $contributingText.Contains('is licensed under the project''s license') -and $proprietaryHeader -and $governanceText.Contains('belongs to NCode Group, which reserves every right to it.') -and $criteriaText.Contains('| `floss_license` | MUST | no | no | **Unmet**: by choice') -and $criteriaText.Contains('- `floss_license` (passing MUST) and `floss_license_osi` (passing SUGGESTED): unmet by choice') -and -not $criteriaText.Contains('SPDX-License-Identifier: Proprietary')) "README: $readmeText"
+    }
     # ADR-0020's License row follows the license answer.
     $scorecardRecord = Join-Path $dest 'docs\decisions\project-template\0020-github-projects-are-scored-by-openssf-scorecard.md'
     if (Test-Path -LiteralPath $scorecardRecord) {
         $licenseRow = @(Get-Content -LiteralPath $scorecardRecord | Where-Object { $_.StartsWith('| License |') })
-        $licenseRowRight = if ($licenseAnswer -in 'Apache-2.0', 'MIT') {
+        $licenseRowRight = if ($licenseAnswer -ceq 'Proprietary') {
+            $licenseRow.Count -eq 1 -and $licenseRow[0].Contains('reserving every right') -and $licenseRow[0].EndsWith('| Nothing: the check stays below 10 by choice. |')
+        } elseif ($licenseAnswer -in 'Apache-2.0', 'MIT') {
             $licenseRow.Count -eq 1 -and $licenseRow[0].Contains("``LICENSE.txt`` ships, for the ``$licenseAnswer`` license") -and $licenseRow[0].EndsWith('| Nothing. |')
         } else {
             $licenseRow.Count -eq 1 -and $licenseRow[0].Contains("-Data @{ license = 'Apache-2.0' }")

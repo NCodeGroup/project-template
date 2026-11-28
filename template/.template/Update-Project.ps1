@@ -104,7 +104,8 @@
     to run.
     When the project has no LICENSE or COPYING file at its root, it warns, also when the project is already up to
     date: for a blank license answer it prints the -Data @{ license = 'Apache-2.0' } that adds one, and for any other
-    answer it says to add that license's text (the template's ADR-0024). A project from before the license question
+    answer it says to add that license's text (the template's ADR-0024). A Proprietary answer, which reserves every
+    right on purpose, is never warned about (the template's ADR-0054). A project from before the license question
     gets a blank answer, never copier.yml's Apache-2.0 default.
     When best_practices_project is set and README.md doesn't show the project's OpenSSF Best Practices badge, it prints
     the line to add, also when the project is already up to date.
@@ -213,9 +214,11 @@ function Get-PackageLicenseAnswer {
 function Get-LicenseWarning {
     if (Get-ChildItem -LiteralPath $project -File | Where-Object Name -Match '^(LICEN[CS]E|COPYING)(\.\w+)?$') { return }
     $licenseAnswer = "$(Get-Answer 'license')".Trim()
+    # Proprietary reserves every right on purpose, so it isn't warned about (the template's ADR-0054).
+    if ($licenseAnswer -ceq 'Proprietary') { return }
     ''
     if (-not $licenseAnswer) {
-        'No license: the license answer is blank and the repository has no LICENSE or COPYING file, so no one else may use, copy or change its code, and the OpenSSF Best Practices criteria for a license can''t be met. To license it under Apache-2.0, NCode Group''s license, which adds LICENSE.txt and COPYRIGHT.txt, run the command below in the repository; for another SPDX license expression, such as MIT, put it in place of Apache-2.0:'
+        'No license: the license answer is blank and the repository has no LICENSE or COPYING file, so no one else may use, copy or change its code, and the OpenSSF Best Practices criteria for a license can''t be met. To license it under Apache-2.0, NCode Group''s license, which adds LICENSE.txt and COPYRIGHT.txt, run the command below in the repository; for another SPDX license expression, such as MIT, put it in place of Apache-2.0, or put Proprietary there for a repository that reserves every right on purpose, which adds a LICENSE.txt that says so and ends this warning:'
         "  .\.template\Update-Project.ps1 -Data @{ license = 'Apache-2.0' }"
     }
     else {

@@ -48,7 +48,12 @@
   <!-- NuGet packages: license expression, README and icon in each package, Source Link (built into the .NET SDK) with untracked sources, symbol packages and XML documentation. A project's own README.md is its package's readme; without one, the repository's is. Package validation compares each pack with its other target frameworks and with PackageValidationBaselineVersion, which the project sets. -->
   <PropertyGroup>
     <EnablePackageValidation>true</EnablePackageValidation>
+{%- if license == 'Proprietary' %}
+    <!-- A proprietary license has no SPDX expression, so each package carries LICENSE.txt instead (the template's ADR-0054). -->
+    <PackageLicenseFile>LICENSE.txt</PackageLicenseFile>
+{%- else %}
     <PackageLicenseExpression>{{ license }}</PackageLicenseExpression>
+{%- endif %}
     <PackageReadmeFile>README.md</PackageReadmeFile>
 {%- if package_icon %}
     <PackageIcon>{{ package_icon }}</PackageIcon>
@@ -62,6 +67,9 @@
     <!-- Include, not Update: this file is read before the SDK adds the project's files as items. -->
     <None Include="$(MSBuildProjectDirectory)/README.md" Condition="Exists('$(MSBuildProjectDirectory)/README.md')" Pack="true" PackagePath="/" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)../README.md" Condition="!Exists('$(MSBuildProjectDirectory)/README.md')" Pack="true" PackagePath="/" Visible="false" />
+{%- if license == 'Proprietary' %}
+    <None Include="$(MSBuildThisFileDirectory)../LICENSE.txt" Pack="true" PackagePath="/" Visible="false" />
+{%- endif %}
 {%- if package_icon %}
     <None Include="$(MSBuildThisFileDirectory)../{{ package_icon }}" Pack="true" PackagePath="/" Visible="false" />
 {%- endif %}

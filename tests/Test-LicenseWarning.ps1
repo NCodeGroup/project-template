@@ -20,6 +20,8 @@
       named-no-file
                    An answer, GPL-3.0-only, the template writes no license file for, and no license file: the update
                    says to add that license's text, without the blank answer's command.
+      proprietary  A Proprietary answer: LICENSE.txt reserves every right, no COPYRIGHT.txt, and the update doesn't
+                   warn, also once LICENSE.txt is deleted.
       adopt-unlicensed
                    Adopting a repository without a license: Adopt-Project.ps1 answers blank, not the Apache-2.0
                    default, adds no license file and prints the same warning, with the command that adds Apache-2.0.
@@ -166,6 +168,23 @@ try {
     Invoke-Git init -q -b main; Invoke-Git add -A; Invoke-Git commit -q -m 'Create project'
     $result = Invoke-Update $namedNoFile
     Check 'named-no-file: the update says the GPL-3.0-only license has no file, without the blank answer''s command' ($result.ExitCode -eq 0 -and -not (Test-Path -LiteralPath LICENSE.txt) -and $result.Output.Contains('No license file: the license answer is GPL-3.0-only, but the repository has no LICENSE or COPYING file') -and $result.Output.Contains('Add the text of the GPL-3.0-only license as LICENSE.txt') -and -not $result.Output.Contains($command)) $result.Output
+}
+finally { Pop-Location }
+
+# proprietary: a Proprietary answer writes a LICENSE.txt that reserves every right, and is never warned about, even
+# with that file deleted (ADR-0054).
+$proprietary = Join-Path $Work 'proprietary'
+Invoke-Copier copy --defaults --quiet --vcs-ref v0.1.0 --data 'project_name=Test proprietary' --data stack=python --data 'workflow_tools=[claude]' --data 'license=Proprietary' $tplUrl $proprietary
+Push-Location $proprietary
+try {
+    Invoke-Git init -q -b main; Invoke-Git add -A; Invoke-Git commit -q -m 'Create project'
+    $licenseText = if (Test-Path -LiteralPath LICENSE.txt) { Get-Content -Raw -LiteralPath LICENSE.txt } else { '' }
+    $result = Invoke-Update $proprietary
+    Check 'proprietary: LICENSE.txt reserves every right, without COPYRIGHT.txt, and the update keeps the answer and doesn''t warn' ($licenseText.StartsWith("Copyright $([char]0x00A9) NCode Group. All rights reserved.") -and -not (Test-Path -LiteralPath COPYRIGHT.txt) -and $result.ExitCode -eq 0 -and (Get-Content -Raw -LiteralPath .copier-answers.yml) -match '(?m)^license: Proprietary\r?$' -and -not $result.Output.Contains('No license')) "$licenseText | $($result.Output)"
+    Remove-Item -LiteralPath LICENSE.txt
+    Invoke-Git commit -q -am 'Delete LICENSE.txt'
+    $result = Invoke-Update $proprietary
+    Check 'proprietary: without its LICENSE.txt, the update still doesn''t warn' (-not $result.Output.Contains('No license')) $result.Output
 }
 finally { Pop-Location }
 
