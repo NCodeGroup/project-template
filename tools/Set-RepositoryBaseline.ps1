@@ -159,6 +159,19 @@
     which refuses the turn-off of default setup that .github/workflows/codeql.yml needs (the template's ADR-0044), as a
     report that changes nothing and never fails the run.
 
+    Last, it reports the organization's hardening (the template's ADR-0052), each control as on, off or not readable
+    with the reason, changing none and never failing the run, -WhatIf printing the same: two-factor authentication
+    required; members' base permission read or none; only owners creating public repositories, changing visibility,
+    deleting or transferring repositories and inviting outside collaborators (fields of orgs/<owner> GitHub shows to an
+    owner only); owner approval of GitHub App and OAuth app installs, which no REST API reads, so it names where an
+    owner checks it; the installed GitHub Apps and the outside collaborators, listed for a quarterly review; Actions
+    limited to GitHub-owned, verified or listed actions, and actions pinned to a full-length commit SHA required
+    (orgs/<owner>/actions/permissions); the visibility gate, each public repository, archived ones and forks aside,
+    without a contribution-policy custom property value, a SECURITY.md (its own at its root, in .github or in docs, or
+    the organization's in its .github repository) or the baseline's pull request rule on its default branch; and the
+    organization's blocked users, with how an owner blocks an account. A list reads one page of 100 and says so when it
+    fills it. The default workflow token is the line its setting prints above.
+
     For a repository an organization owns, it also reports the organization's two-factor requirement, as
     "organization two-factor requirement: required", "not required" or "not available" with the reason (GitHub shows
     the field to an owner only). It reports and never sets it, -WhatIf prints the same, and a failed read never fails
@@ -1245,7 +1258,144 @@ function Write-OrganizationCodeScanningReport {
     if (@($answer).Count -eq 100) { Write-Host "${prefix}read the first 100 configurations; any beyond them aren't named" }
 }
 
-if ($OrganizationPolicy) { $workflow = Set-OrganizationWorkflowPermissions; $forkApproval = Set-OrganizationForkApproval; $policy = Set-OrganizationEventPolicy; Write-OrganizationCodeScanningReport; if ($workflow -and $forkApproval -and $policy) { exit 0 } else { exit 1 } }
+# Reads an organization path and returns its parsed answer, or why it couldn't be read. -NoEnumerate keeps an empty
+# list a list.
+function Read-HardeningAnswer([string]$Path) {
+    $read = Invoke-HostApi gh $Path
+    if ($read.Status -ne 200) { return [pscustomobject]@{ Answer = $null; Why = (Get-FailureReason $read) } }
+    $answer = try { $read.Body | ConvertFrom-Json -NoEnumerate -ErrorAction Stop } catch { $null }
+    if ($null -eq $answer) { return [pscustomobject]@{ Answer = $null; Why = 'an answer that is not JSON' } }
+    [pscustomobject]@{ Answer = $answer; Why = $null }
+}
+
+# A control's state as the hardening report prints it: on, off, or not readable with the reason, which a string holds.
+function Format-HardeningState($State) {
+    if ($State -is [string]) { "not readable ($State)" } elseif ($State) { 'on' } else { 'off' }
+}
+
+# The names in a list of up to 100 the report read, or none, saying so when the list may hold more.
+function Format-HardeningList([object[]]$Names, [int]$Read) {
+    $text = if ($Names.Count) { $Names -join ', ' } else { 'none' }
+    if ($Read -eq 100) { $text += ' (read the first 100; any beyond them aren''t named)' }
+    $text
+}
+
+# Whether a repository has the file at its root, in .github or in docs, where GitHub looks for a community file: $true,
+# $false, or, as a string, why it can't be told.
+function Test-CommunityFile([string]$Name, [string]$File) {
+    foreach ($folder in '', '.github/', 'docs/') {
+        $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/$folder$File"
+        if ($read.Status -eq 200) { return $true }
+        if ($read.Status -ne 404) { return "couldn't read $folder${File}: $(Get-FailureReason $read)" }
+    }
+    $false
+}
+
+# The organization's hardening, as ADR-0052's tenth decision has it: each control in #560's design section 4 reported
+# as on, off or not readable, for an owner to change in the organization's settings. It changes nothing, so -WhatIf
+# prints the same, and nothing it reads fails the run. A control GitHub has no REST API for is reported as not readable,
+# with where an owner checks it.
+function Write-OrganizationHardeningReport {
+    $prefix = "organization ${Owner}: hardening: "
+    $org = Read-HardeningAnswer "orgs/$Owner"
+    # Each setting of the organization's own answer: the field, and whether a value means the control is on. GitHub shows
+    # these fields to an owner only.
+    $settings = @(
+        @{ Label = 'two-factor authentication required'; Field = 'two_factor_requirement_enabled'; IsOn = { param($v) [bool]$v } }
+        @{ Label = 'members'' base permission read or none'; Field = 'default_repository_permission'; IsOn = { param($v) "$v" -in 'read', 'none' }; Show = $true }
+        @{ Label = 'only owners create public repositories'; Field = 'members_can_create_public_repositories'; IsOn = { param($v) -not [bool]$v } }
+        @{ Label = 'only owners change repository visibility'; Field = 'members_can_change_repo_visibility'; IsOn = { param($v) -not [bool]$v } }
+        @{ Label = 'only owners delete or transfer repositories'; Field = 'members_can_delete_repositories'; IsOn = { param($v) -not [bool]$v } }
+        @{ Label = 'only owners invite outside collaborators'; Field = 'members_can_invite_outside_collaborators'; IsOn = { param($v) -not [bool]$v } }
+    )
+    foreach ($setting in $settings) {
+        $value = if (-not $org.Why) { $org.Answer.($setting.Field) }
+        $state = if ($org.Why) { "couldn't read orgs/${Owner}: $($org.Why)" }
+        elseif ($null -eq $value) { "the answer has no $($setting.Field); GitHub shows it to an owner only" }
+        else { & $setting.IsOn $value }
+        $shown = if ($setting.Show -and $state -isnot [string]) { " ($value)" } else { '' }
+        Write-Host "${prefix}$($setting.Label): $(Format-HardeningState $state)$shown"
+    }
+
+    Write-Host "${prefix}owner approval of GitHub App and OAuth app installs: not readable (no REST API reads it; an owner checks Settings > Third-party Access)"
+    $apps = Read-HardeningAnswer "orgs/$Owner/installations?per_page=100"
+    $text = if ($apps.Why) { "not readable ($($apps.Why))" } else { $list = @($apps.Answer.installations | Where-Object { $_ }); Format-HardeningList @($list | ForEach-Object { "$($_.app_slug)" }) $list.Count }
+    Write-Host "${prefix}installed GitHub Apps, for the quarterly review: $text"
+    $outside = Read-HardeningAnswer "orgs/$Owner/outside_collaborators?per_page=100"
+    $text = if ($outside.Why) { "not readable ($($outside.Why))" } else { $list = @($outside.Answer | Where-Object { $_ }); Format-HardeningList @($list | ForEach-Object { "$($_.login)" }) $list.Count }
+    Write-Host "${prefix}outside collaborators, for the quarterly review: $text"
+
+    $actions = Read-HardeningAnswer "orgs/$Owner/actions/permissions"
+    $allowed = $actions.Answer.allowed_actions
+    $detail = ''
+    $state = if ($actions.Why) { "couldn't read orgs/$Owner/actions/permissions: $($actions.Why)" }
+    elseif ("$($actions.Answer.enabled_repositories)" -eq 'none') { $detail = ' (Actions are off on every repository)'; $true }
+    elseif ($allowed -eq 'all') { $detail = ' (all actions)'; $false }
+    elseif ($allowed -eq 'local_only') { $detail = ' (local_only)'; $true }
+    elseif ($allowed -eq 'selected') {
+        $selected = Read-HardeningAnswer "orgs/$Owner/actions/permissions/selected-actions"
+        $detail = if ($selected.Why) { " (selected; the list isn't readable: $($selected.Why))" }
+        else {
+            $patterns = @($selected.Answer.patterns_allowed | Where-Object { $_ }).Count
+            " (selected: GitHub-owned $(if ($selected.Answer.github_owned_allowed) { 'allowed' } else { 'not allowed' }), verified $(if ($selected.Answer.verified_allowed) { 'allowed' } else { 'not allowed' }), $patterns listed pattern$(if ($patterns -ne 1) { 's' }))"
+        }
+        $true
+    }
+    elseif ($null -eq $allowed) { 'the answer has no allowed_actions' }
+    else { "an allowed_actions it doesn't know: $allowed" }
+    Write-Host "${prefix}Actions limited to GitHub-owned, verified or listed actions: $(Format-HardeningState $state)$detail"
+    $pinned = $actions.Answer.sha_pinning_required
+    $state = if ($actions.Why) { "couldn't read orgs/$Owner/actions/permissions: $($actions.Why)" } elseif ($null -eq $pinned) { 'the answer has no sha_pinning_required' } else { [bool]$pinned }
+    Write-Host "${prefix}actions pinned to a full-length commit SHA required: $(Format-HardeningState $state)"
+
+    # The visibility gate: each public repository, archived ones and forks aside, without a contribution-policy value, a
+    # SECURITY.md or the baseline's pull request rule on its default branch. The organization's .github repository gives
+    # its SECURITY.md to every repository without one of its own.
+    $gate = "${prefix}visibility gate: "
+    $repos = Read-HardeningAnswer "orgs/$Owner/repos?type=public&per_page=100"
+    if ($repos.Why) { Write-Host "${gate}not readable ($($repos.Why))" }
+    else {
+        $read = @($repos.Answer | Where-Object { $_ })
+        $public = @($read | Where-Object { -not $_.archived -and -not $_.fork } | Sort-Object name)
+        $values = Read-HardeningAnswer "orgs/$Owner/properties/values?per_page=100"
+        $policies = @{}
+        if (-not $values.Why) {
+            foreach ($entry in @($values.Answer | Where-Object { $_ })) {
+                $value = @($entry.properties | Where-Object { $_.property_name -eq 'contribution-policy' } | ForEach-Object { $_.value }) | Select-Object -First 1
+                if ($value) { $policies["$($entry.repository_name)"] = "$value" }
+            }
+        }
+        $default = Test-CommunityFile '.github' 'SECURITY.md'
+        $gaps = 0
+        foreach ($repository in $public) {
+            $lacks = @(); $unread = @()
+            if ($values.Why) { $unread += "contribution policy ($($values.Why))" } elseif (-not $policies.ContainsKey("$($repository.name)")) { $lacks += 'a contribution policy' }
+            $security = Test-CommunityFile "$($repository.name)" 'SECURITY.md'
+            if ($security -is [string]) { $unread += "SECURITY.md ($security)" }
+            elseif (-not $security -and $default -isnot [string] -and -not $default) { $lacks += 'a SECURITY.md' }
+            $rules = Read-HardeningAnswer "repos/$Owner/$($repository.name)/rules/branches/$($repository.default_branch)"
+            if ($rules.Why) { $unread += "the baseline ($($rules.Why))" }
+            elseif (-not @($rules.Answer | Where-Object { $_.type -eq 'pull_request' }).Count) { $lacks += 'the baseline''s pull request rule' }
+            if ($lacks.Count -or $unread.Count) {
+                $gaps++
+                $parts = @()
+                if ($lacks.Count) { $parts += "lacks $($lacks -join ', ')" }
+                if ($unread.Count) { $parts += "not readable: $($unread -join '; ')" }
+                Write-Host "${gate}$($repository.name) $($parts -join '; ')"
+            }
+        }
+        if (-not $public.Count) { Write-Host "${gate}no public repository, archived ones and forks aside" }
+        elseif (-not $gaps) { Write-Host "${gate}each of the $($public.Count) public repositories has a contribution policy, a SECURITY.md and the baseline" }
+        if ($default -is [string]) { Write-Host "${gate}the organization's default SECURITY.md is not readable ($default), so a repository without its own isn't named for it" }
+        if ($read.Count -eq 100) { Write-Host "${gate}read the first 100 public repositories; any beyond them aren't named" }
+    }
+
+    $blocks = Read-HardeningAnswer "orgs/$Owner/blocks?per_page=100"
+    $text = if ($blocks.Why) { "not readable ($($blocks.Why))" } else { $list = @($blocks.Answer | Where-Object { $_ }); Format-HardeningList @($list | ForEach-Object { "$($_.login)" }) $list.Count }
+    Write-Host "${prefix}blocked users: $text; an owner blocks an account in Settings > Moderation > Blocked users, or with gh api -X PUT orgs/$Owner/blocks/<login>"
+}
+
+if ($OrganizationPolicy) { $workflow = Set-OrganizationWorkflowPermissions; $forkApproval = Set-OrganizationForkApproval; $policy = Set-OrganizationEventPolicy; Write-OrganizationCodeScanningReport; Write-OrganizationHardeningReport; if ($workflow -and $forkApproval -and $policy) { exit 0 } else { exit 1 } }
 foreach ($name in Get-Targets) {
     try { Set-Baseline $name } catch { Write-Host "${name}: FAILED: $($_.Exception.Message)" -ForegroundColor Red }
 }
