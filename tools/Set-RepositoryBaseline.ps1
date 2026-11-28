@@ -129,16 +129,17 @@
     in place. Either way the repository still gets the tag ruleset and the security settings, so a second run
     brings a repository protected by an older version of this script up to date. A ruleset named "Protect release tags",
     whatever its state, is left alone, and so is an active tag ruleset on v* tags that already refuses both deletion and
-    update. An archived repository and a fork are skipped, and so is a repository whose default branch it skips with a
-    reason (CodeQL's default setup can't be read, or -RequireChecks auto finds nothing to require): it changes nothing
-    there. A "Protect main" ruleset that already has a code-scanning rule, such as one an older version of this script
-    made, keeps that rule and its alert thresholds, and its repository's CodeQL suite is never switched: the script
-    reads the default setup and, when it runs a suite other than extended, prints a notice with the command that
-    switches it by hand, which can start blocking merges on new alerts. When the setup is configured but analyzes no
-    language and the rule requires CodeQL, it warns instead that every pull request stays blocked, since the rule waits
-    for CodeQL results that never come, and names the fix: set up CodeQL's languages in the repository's settings, or
-    remove the rule, which the script never removes. It does both also when the ruleset sits beside one of the owner's.
-    A setup it can't read is reported, and the run goes on.
+    update. An archived repository, a fork and a security advisory's temporary private fork (a private repository named
+    <parent>-ghsa-xxxx-xxxx-xxxx beside its <parent>, which GitHub owns) are skipped, and so is a repository whose
+    default branch it skips with a reason (CodeQL's default setup can't be read, or -RequireChecks auto finds nothing to
+    require): it changes nothing there. A "Protect main" ruleset that already has a code-scanning rule, such as one an
+    older version of this script made, keeps that rule and its alert thresholds, and its repository's CodeQL suite is
+    never switched: the script reads the default setup and, when it runs a suite other than extended, prints a notice
+    with the command that switches it by hand, which can start blocking merges on new alerts. When the setup is
+    configured but analyzes no language and the rule requires CodeQL, it warns instead that every pull request stays
+    blocked, since the rule waits for CodeQL results that never come, and names the fix: set up CodeQL's languages in
+    the repository's settings, or remove the rule, which the script never removes. It does both also when the ruleset
+    sits beside one of the owner's. A setup it can't read is reported, and the run goes on.
 
     Each security setting, and auto-merge, is read first and printed as set, already set, would set (-WhatIf) or not
     available, with the reason, and none costs money. Secret scanning and its push protection are left out of a
@@ -420,9 +421,19 @@ function Read-Writers([string]$Name) {
     else { [pscustomobject]@{ Count = @($answer | Where-Object { $_.type -eq 'User' }).Count; Why = $null } }
 }
 
+# A security advisory's temporary private fork, which GitHub makes for a repository security advisory, owns and deletes
+# once the advisory is published, isn't the baseline's to manage. GitHub's repository answer doesn't mark it, and its
+# fork is false, so it is told by its shape: a private repository named <parent>-ghsa-xxxx-xxxx-xxxx, in a GHSA ID's
+# alphabet, whose <parent> is a repository of the same owner.
+function Test-AdvisoryFork([string]$Name, $Info) {
+    if (-not $Info.private -or $Name -notmatch '^(.+)-ghsa(-[23456789cfghjmpqrvwx]{4}){3}$') { return $false }
+    (Invoke-HostApi gh "repos/$Owner/$($Matches[1])").Status -eq 200
+}
+
 function Set-Baseline([string]$Name) {
     $info = Invoke-GhJson @('api', "repos/$Owner/$Name")
     if ($info.archived -or $info.fork) { Write-Host "${Name}: skipped (archived or fork)"; return }
+    if (Test-AdvisoryFork $Name $info) { Write-Host "${Name}: left alone (a security advisory's temporary private fork)"; return }
     $rulesets = @(foreach ($summary in @(Invoke-GhJson @('api', "repos/$Owner/$Name/rulesets"))) {
         Invoke-GhJson @('api', "repos/$Owner/$Name/rulesets/$($summary.id)")
     })
