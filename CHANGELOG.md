@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.134.0] - 2026-11-28
+
+### Added
+
+- `/offer-issues #42 #43`, in Claude Code, Copilot Chat and Copilot CLI, offers issues to people outside the project, in a repository whose `contributions` answer is `open`. It labels a small issue `good first issue` and a medium one `help wanted`, keeps at most five open `good first issue`s, and posts a brief a person can work from: what to change and why, which files, how to test it, what done looks like, and that issues aren't assigned. It posts nothing until you confirm, assigns no one, and leaves out an issue that is closed, assigned, blocked, an Epic, large, needs an unmade decision or changes a protected path ([#563](https://github.com/NCodeGroup/project-template/issues/563), [ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+
+### Changed
+
+- `/triage-issues` judges each issue's value, need and fit against `ROADMAP.md`, the project's scope and its decision records, and routes it: `agent`, which it groups and plans as before; `maintainer`, for what needs a person; `community`, only where the contribution policy is `open`, which it hands to `/offer-issues`; or `decline`, as `wontfix`, `duplicate` or `invalid` with the reason, which you close. Its table gains a route column. It reads the policy from `.copier-answers.yml` and holds a project without an answer to `maintainers`. It flags an open issue labelled `good first issue` or `help wanted` in a project whose policy isn't `open`, with the command that removes the label, and an offered issue nobody has taken in about 60 days ([#563](https://github.com/NCodeGroup/project-template/issues/563)).
+- Agents leave an issue labelled `good first issue` or `help wanted` to the person who takes it up: `/run-issues`, `/run-issues-all-in` and triage's groups take one only when you name it by its number, and the template's instructions tell Copilot's cloud agent to take one only when you assigned it ([#563](https://github.com/NCodeGroup/project-template/issues/563)).
+
 ## [0.130.0] - 2026-11-28
 
 ### Added
@@ -2199,7 +2210,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.130.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.134.0...HEAD
+[0.134.0]: https://github.com/NCodeGroup/project-template/compare/v0.130.0...v0.134.0
 [0.130.0]: https://github.com/NCodeGroup/project-template/compare/v0.129.0...v0.130.0
 [0.129.0]: https://github.com/NCodeGroup/project-template/compare/v0.128.0...v0.129.0
 [0.128.0]: https://github.com/NCodeGroup/project-template/compare/v0.127.0...v0.128.0
