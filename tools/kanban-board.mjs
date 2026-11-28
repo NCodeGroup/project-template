@@ -9,8 +9,9 @@
  * (Kanban by default), or creates one. It links the project to the --repo repository, sets the Status
  * options in that order, keeping each existing item's status and any other option, and sets the project's
  * description to the work-in-progress limit (--wip-limit, 2 by default). GitHub's API sets no built-in
- * workflow, so it lists each one the board needs, says whether it is on, and ends with the line to add to
- * the Landing section of AGENTS.md.
+ * workflow, so it lists each one the board needs and says whether it is on. Nor does it create or change a
+ * view, so it gives the steps that group the board by Parent issue. It ends with the line to add to the
+ * Landing section of AGENTS.md.
  *
  * Creating a project and changing its Status options need GraphQL, so it runs on a maintainer's PC through
  * gh, which needs the project scope: gh auth refresh -h github.com -s project. It needs Node.js alone, the
@@ -37,6 +38,17 @@ const PROJECT_PAGE_SIZE = 100;
 const WORKFLOW_PAGE_SIZE = 50;
 const MIN_WIP_LIMIT = 1;
 const MAX_WIP_LIMIT = 99;
+
+// The view steps GitHub's API can't take. Grouped by Parent issue, each epic is a swimlane of its stories, and the
+// issues without a parent collect in the No Parent issue group at the bottom.
+function viewSteps(url) {
+  return [
+    `GitHub's API creates and changes no view either. In ${url}, open the view's menu and set:`,
+    '- Group by: Parent issue. Each epic is a swimlane of its stories, and issues without a parent sit in No Parent issue, at the bottom',
+    '- Fields: show Type and Sub-issues progress, so each card shows its type and each epic how far along it is',
+    "- Sort by: Type, to keep each lane's types together",
+  ];
+}
 
 // The built-in workflows the board needs: its name, and what to do when it is off.
 const WORKFLOWS = [
@@ -261,6 +273,7 @@ export async function main(argv, { gh, log }) {
   if (details.node?.workflows?.pageInfo?.hasNextPage) {
     log(`The project has more than ${WORKFLOW_PAGE_SIZE} workflows, and this read the first ${WORKFLOW_PAGE_SIZE}: check a workflow not found above in its settings.`);
   }
+  for (const line of viewSteps(project.url)) log(line);
   log(`Add this line to the Landing section of AGENTS.md: - board: ${owner}/${project.number}`);
   return 0;
 }
