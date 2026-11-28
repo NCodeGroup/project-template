@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.126.1] - 2026-11-28
+
+### Fixed
+
+- `/triage-issues`, every planning command and `/ship-plan` find an issue's item on the board, through the items list filtered by its repository and number, before they move it, and add the issue only when it has no item: GitHub's REST Projects API refuses to add an issue that is on the board already, with HTTP 422, so every move after an issue's first failed ([#555](https://github.com/NCodeGroup/project-template/issues/555), [ADR-0042](template/docs/decisions/project-template/0042-work-is-planned-as-epics-stories-and-plan-steps-on-a-kanban-flow.md)).
+
 ## [0.126.0] - 2026-11-28
 
 ### Changed
@@ -2142,7 +2148,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.126.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.126.1...HEAD
+[0.126.1]: https://github.com/NCodeGroup/project-template/compare/v0.126.0...v0.126.1
 [0.126.0]: https://github.com/NCodeGroup/project-template/compare/v0.125.2...v0.126.0
 [0.125.2]: https://github.com/NCodeGroup/project-template/compare/v0.125.1...v0.125.2
 [0.125.1]: https://github.com/NCodeGroup/project-template/compare/v0.125.0...v0.125.1
