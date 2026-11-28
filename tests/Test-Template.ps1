@@ -254,6 +254,11 @@ $cases = @(
     @{ Name = 'python-copilot'; Stack = 'python'; Tools = @('copilot') }
     @{ Name = 'python-license'; Stack = 'python'; Data = @{ license = 'MIT'; conduct_contact = 'conduct@example.test'; best_practices_project = '16752' } }
     @{ Name = 'python-unlicensed'; Stack = 'python'; Data = @{ license = '' } }
+    @{ Name = 'python-proprietary'; Stack = 'python'; Data = @{ license = 'Proprietary' }; LicenseId = 'LicenseRef-NCode-Group-Proprietary' }
+    @{ Name = 'python-proprietary-punctuation'; Stack = 'python'; Data = @{ license = 'Proprietary'; author_name = '(Test Org, Inc.)' }; LicenseId = 'LicenseRef-Test-Org-Inc.-Proprietary' }
+    @{ Name = 'python-proprietary-symbols'; Stack = 'python'; Data = @{ license = 'Proprietary'; author_name = '++' }; LicenseId = 'LicenseRef-Proprietary' }
+    @{ Name = 'python-proprietary-no-author'; Stack = 'python'; Data = @{ license = 'Proprietary'; author_name = '' }; Refused = 'Required for a Proprietary license' }
+    @{ Name = 'dotnet-library-proprietary'; Stack = 'dotnet'; Tools = 'claude', 'copilot'; Data = @{ nuget_package = 'true'; license = 'Proprietary' }; LicenseId = 'LicenseRef-NCode-Group-Proprietary' }
     @{ Name = 'python-bad-project-number'; Stack = 'python'; Data = @{ best_practices_project = 'abc' }; Refused = 'number at bestpractices.dev, such as 16752' }
     @{ Name = 'python-claude'; Stack = 'python'; Tools = @('claude') }
     @{ Name = 'python-open'; Stack = 'python'; Data = @{ contributions = 'open' } }
@@ -397,6 +402,30 @@ foreach ($case in $cases) {
     $openingLine = ($contributingText -split "\r?\n" | Where-Object { $_ } | Select-Object -Skip 1 -First 1)
     $maintainersWords = if ($policy -eq 'maintainers' -and $case.Data.author_name -and $case.Data.author_name -ne 'NCode Group') { $policyWords.maintainers[0].Replace('outside NCodeGroup', 'outside its maintainers') } else { $policyWords[$policy][0] }
     Check "${name}: contributions is recorded as $policy, CONTRIBUTING.md opens with its words and no other policy's, and README.md states it and links CONTRIBUTING.md" ($answersText -match "(?m)^contributions: $policy\r?$" -and $openingLine.StartsWith($maintainersWords) -and -not @($others | Where-Object { $contributingText.Contains($_) }).Count -and $readmeText.Contains($policyWords[$policy][1])) "$policy | $openingLine"
+    # The standard replies: docs/replies.md holds one fenced block under each reply's heading, in the policy's words.
+    $repliesPath = Join-Path $dest 'docs\replies.md'
+    $repliesText = if (Test-Path -LiteralPath $repliesPath) { [IO.File]::ReadAllText($repliesPath) } else { '' }
+    $replyWords = @{
+        open        = @('We can''t merge it: <reason>.', 'when you''re ready, open a pull request that names this issue')
+        curated     = @('Code here is by invitation while the design settles, and a pull request from outside the maintainers is merged only when a maintainer asked for it', 'a maintainer asks for a pull request when an issue is ready for one')
+        maintainers = @('This repository is public for transparency and doesn''t take outside contributions, as CONTRIBUTING.md says, so we''re closing it without review.', 'This repository doesn''t take outside contributions, so its issues aren''t assigned outside')
+    }
+    $replySections = @([regex]::Split($repliesText, '(?m)^## ') | Select-Object -Skip 1)
+    $replyHeadings = @($replySections | ForEach-Object { ($_ -split "\r?\n")[0] })
+    $oneBlockEach = $replySections.Count -eq 3 -and -not @($replySections | Where-Object { [regex]::Matches($_, '(?m)^```text\r?$').Count -ne 1 }).Count
+    $otherReplyWords = @($replyWords.Keys | Where-Object { $_ -ne $policy } | ForEach-Object { $replyWords[$_] })
+    if ($policy -eq 'maintainers') { $replyOwner = if ($case.Data.author_name -and $case.Data.author_name -ne 'NCode Group') { 'its maintainers' } else { 'NCodeGroup' }; $replyWords.maintainers += @("Post it when a pull request comes from outside $replyOwner, then close the pull request.", "its issues aren't assigned outside $replyOwner.") }
+    Check "${name}: docs/replies.md holds one text block under each of its three replies, in the $policy policy's words and no other's, and CONTRIBUTING.md and docs/README.md point to it" ($oneBlockEach -and ($replyHeadings -join '|') -eq 'Declining an Issue|Closing a Pull Request|Answering a Claim' -and $repliesText.Contains('<reason>. We''re closing it as not planned') -and -not @($replyWords[$policy] | Where-Object { -not $repliesText.Contains($_) }).Count -and -not @($otherReplyWords | Where-Object { $repliesText.Contains($_) }).Count -and $contributingText.Contains('[docs/replies.md](docs/replies.md)') -and [IO.File]::ReadAllText((Join-Path $dest 'docs\README.md')).Contains('[replies.md](replies.md)')) ($replyHeadings -join '|')
+    Check "${name}: CONTRIBUTING.md states a first response within 7 days exactly when the policy is open" ($contributingText.Contains('a maintainer gives a first response to a new issue or pull request within 7 days') -eq ($policy -eq 'open')) $policy
+    # AGENTS.md tells an agent working for an outsider the policy, and what it may do under it (#565).
+    $agentsPolicyText = [IO.File]::ReadAllText((Join-Path $dest 'AGENTS.md'))
+    $outsideWords = @{
+        open        = @('Work only on an issue that exists, and name it in the pull request with a `Closes #<issue>` line.', 'Run the build and test commands under Commands before you push.', 'Say in the pull request which tools helped, as `CONTRIBUTING.md` asks, never in commit trailers.')
+        curated     = @('Code is by invitation: open no pull request unless a maintainer asked for it on its issue, and post no comment that only claims an issue.', 'A person may file an issue in their own words.')
+        maintainers = @('Stop here: post no issue comment and open no pull request.')
+    }
+    $outsideOk = $agentsPolicyText.Contains('## Outside Contributions') -and $agentsPolicyText.Contains(('First read the contribution policy at the top of [CONTRIBUTING.md](CONTRIBUTING.md); it is `{0}`.' -f $policy)) -and -not @($outsideWords[$policy] | Where-Object { -not $agentsPolicyText.Contains($_) }).Count -and -not @($outsideWords.Keys | Where-Object { $_ -ne $policy } | ForEach-Object { $outsideWords[$_][0] } | Where-Object { $agentsPolicyText.Contains($_) }).Count -and $agentsPolicyText.IndexOf('## Outside Contributions') -lt $agentsPolicyText.IndexOf('## Instructions')
+    Check "${name}: AGENTS.md's Outside Contributions section, before Instructions, names the $policy policy and only its rules for an outside agent" $outsideOk $policy
     $smallTasks = [regex]::Match($criteriaText, '(?m)^\| `small_tasks` \|.*$').Value
     Check "${name}: docs/best-practices-criteria.md answers small_tasks from the policy: a check on good first issue when open, Unmet otherwise" ($smallTasks -and $smallTasks.Contains('**Unmet**') -ne ($policy -eq 'open') -and $criteriaText.Contains('- `small_tasks` (gold MUST)') -ne ($policy -eq 'open')) $smallTasks
     $testPolicy = 'a change that adds or changes behavior adds or updates the automated tests that cover it'
@@ -483,7 +512,11 @@ foreach ($case in $cases) {
         $library = [bool]$case.Data.nuget_package
         # Without an answer, an NCode Group library takes the template's own icon.
         $icon = if ($case.Data.package_icon) { $case.Data.package_icon } else { 'NCodeGroup.png' }
-        $nugetOk = if ($library) { $buildProps.Contains("<PackageLicenseExpression>$($case.Data.license)</PackageLicenseExpression>") -and $buildProps.Contains("<PackageIcon>$icon</PackageIcon>") -and $buildProps.Contains("../$icon") -and -not $buildProps.Contains('<NoWarn>$(NoWarn);CS1591</NoWarn>') }
+        # A Proprietary license has no SPDX expression: each package carries LICENSE.txt (ADR-0054).
+        $packageLicenseOk = if ($case.Data.license -ceq 'Proprietary') {
+            $buildProps.Contains('<PackageLicenseFile>LICENSE.txt</PackageLicenseFile>') -and $buildProps.Contains('<None Include="$(MSBuildThisFileDirectory)../LICENSE.txt" Pack="true" PackagePath="/" Visible="false" />') -and -not $buildProps.Contains('PackageLicenseExpression')
+        } else { $buildProps.Contains("<PackageLicenseExpression>$($case.Data.license)</PackageLicenseExpression>") -and -not $buildProps.Contains('PackageLicenseFile') }
+        $nugetOk = if ($library) { $packageLicenseOk -and $buildProps.Contains("<PackageIcon>$icon</PackageIcon>") -and $buildProps.Contains("../$icon") -and -not $buildProps.Contains('<NoWarn>$(NoWarn);CS1591</NoWarn>') }
             else { -not $buildProps.Contains('PackageLicenseExpression') -and $buildProps.Contains('<NoWarn>$(NoWarn);CS1591</NoWarn>') }
         Check "${name}: NuGet package settings" $nugetOk
         Check "${name}: the build's Copyright names no year and nothing from the clock" ($buildProps -match '<Copyright>Copyright © [^<$]+</Copyright>' -and -not $buildProps.Contains('DateTime')) $buildProps
@@ -530,6 +563,7 @@ foreach ($case in $cases) {
         $licenseOk = switch ($wantLicense) {
             'MIT' { (Test-Path -LiteralPath $license) -and (Get-Content -LiteralPath $license -Raw).StartsWith("MIT License`n`nCopyright (c) NCode Group`n") }
             'Apache-2.0' { (Test-Path -LiteralPath $license) -and (Get-Content -LiteralPath $license -Raw).Contains('Apache License') }
+            'Proprietary' { (Test-Path -LiteralPath $license) -and (Get-Content -LiteralPath $license -Raw).StartsWith("Copyright $([char]0xA9) NCode Group. All rights reserved.`n") }
             default { -not (Test-Path -LiteralPath $license) }
         }
         Check "${name}: LICENSE.txt for the license answered" $licenseOk
@@ -539,7 +573,7 @@ foreach ($case in $cases) {
         $editorconfig = Get-Content -LiteralPath (Join-Path $dest '.editorconfig') -Raw
         # Roslyn ends an .editorconfig value at the first ; or #, so the header must hold neither to be read whole: an author_name holding either gets no header.
         $author = if ($case.Data.author_name) { $case.Data.author_name } else { 'NCode Group' }
-        $headerLicense = $wantLicense
+        $headerLicense = if ($wantLicense -ceq 'Proprietary') { $case.LicenseId } else { $wantLicense }
         $header = "file_header_template = Copyright $([char]0xA9) $author" + $(if ($headerLicense) { '\nSPDX-License-Identifier: ' + $headerLicense } else { '' })
         $headerLines = @($editorconfig -split '\r?\n' | Where-Object { $_.StartsWith('file_header_template') })
         $headerOk = if ($author -match '[;#]') { $headerLines.Count -eq 0 -and $editorconfig.Contains('# No file_header_template: author_name holds a ; or #, where Roslyn would cut the header short.') }
@@ -601,13 +635,36 @@ foreach ($case in $cases) {
     $licenseAnswer = $wantLicense
     $licensePath = Join-Path $dest 'LICENSE.txt'
     $licenseText = if (Test-Path -LiteralPath $licensePath) { Get-Content -LiteralPath $licensePath -Raw } else { '' }
-    $licenseRight = switch ($licenseAnswer) { 'MIT' { $licenseText.StartsWith("MIT License`n`nCopyright (c) NCode Group`n") } 'Apache-2.0' { $licenseText.Contains('Apache License') } default { -not $licenseText } }
-    Check "${name}: LICENSE.txt for an MIT or Apache-2.0 license, on any stack" $licenseRight $licenseText
+    $caseAuthor = if ($case.Data -and $case.Data.Contains('author_name')) { $case.Data.author_name } else { 'NCode Group' }
+    $licenseRight = switch ($licenseAnswer) { 'MIT' { $licenseText.StartsWith("MIT License`n`nCopyright (c) NCode Group`n") } 'Apache-2.0' { $licenseText.Contains('Apache License') } 'Proprietary' { $licenseText.StartsWith("Copyright $([char]0xA9) $caseAuthor. All rights reserved.`n") -and $licenseText.Replace("`n", ' ').Contains('No license is granted') -and $licenseText.Replace("`n", ' ').Contains("without the written permission of $caseAuthor.") } default { -not $licenseText } }
+    Check "${name}: LICENSE.txt for an MIT, Apache-2.0 or Proprietary license, on any stack" $licenseRight $licenseText
+    # A Proprietary answer: the documents say every right is reserved, and the SPDX line names LicenseRef-<author>-Proprietary (ADR-0054).
+    if ($licenseAnswer -ceq 'Proprietary') {
+        $readmeText = Get-Content -LiteralPath (Join-Path $dest 'README.md') -Raw
+        $contributingText = Get-Content -LiteralPath (Join-Path $dest 'CONTRIBUTING.md') -Raw
+        $governanceText = Get-Content -LiteralPath (Join-Path $dest 'GOVERNANCE.md') -Raw
+        $criteriaText = Get-Content -LiteralPath (Join-Path $dest 'docs\best-practices-criteria.md') -Raw
+        $proprietaryHeader = -not $contributingText.Contains('SPDX-License-Identifier:') -or $contributingText.Contains("``SPDX-License-Identifier: $($case.LicenseId)``")
+        Check "${name}: a Proprietary license is stated in README.md, CONTRIBUTING.md, GOVERNANCE.md and the criteria page, with $($case.LicenseId) as its SPDX identifier" ($readmeText.Contains("is proprietary: $caseAuthor reserves every right, and [LICENSE.txt](LICENSE.txt) grants no license") -and $readmeText.Contains('- [LICENSE.txt](LICENSE.txt): the license.') -and $contributingText.Contains("reserves every right to $caseAuthor, so a contribution is accepted only on terms agreed with $caseAuthor in writing.") -and -not $contributingText.Contains('is licensed under the project''s license') -and $proprietaryHeader -and $governanceText.Contains("belongs to $caseAuthor, which reserves every right to it.") -and $criteriaText.Contains('| `floss_license` | MUST | no | no | **Unmet**: by choice') -and $criteriaText.Contains('- `floss_license` (passing MUST) and `floss_license_osi` (passing SUGGESTED): unmet by choice') -and -not $criteriaText.Contains('SPDX-License-Identifier: Proprietary')) "README: $readmeText"
+        # The identifier Copier renders and the one the project's .template/Test-FileHeaders.ps1 -Fix writes are the same.
+        $renderedId = [regex]::Match($contributingText + (Get-Content -LiteralPath (Join-Path $dest '.editorconfig') -Raw), 'SPDX-License-Identifier: (LicenseRef-[A-Za-z0-9.-]+)').Groups[1].Value
+        $headersRepo = Join-Path $Work "$name-headers"
+        New-Item -ItemType Directory -Force $headersRepo | Out-Null
+        Copy-Item -LiteralPath (Join-Path $dest '.copier-answers.yml') -Destination $headersRepo
+        [IO.File]::WriteAllText((Join-Path $headersRepo 'a.py'), "print('a')`n")
+        git -C $headersRepo init -q 2>&1 | Out-Null
+        git -C $headersRepo add . 2>&1 | Out-Null
+        & pwsh -NoProfile -File (Join-Path $dest '.template\Test-FileHeaders.ps1') -Root $headersRepo -Fix 2>&1 | Out-Null
+        $fixedId = [regex]::Match([IO.File]::ReadAllText((Join-Path $headersRepo 'a.py')), 'SPDX-License-Identifier: (\S+)').Groups[1].Value
+        Check "${name}: Copier's license_id and Test-FileHeaders.ps1 -Fix name the same identifier, $($case.LicenseId)" ($renderedId -ceq $case.LicenseId -and $fixedId -ceq $case.LicenseId) "rendered=$renderedId fixed=$fixedId"
+    }
     # ADR-0020's License row follows the license answer.
     $scorecardRecord = Join-Path $dest 'docs\decisions\project-template\0020-github-projects-are-scored-by-openssf-scorecard.md'
     if (Test-Path -LiteralPath $scorecardRecord) {
         $licenseRow = @(Get-Content -LiteralPath $scorecardRecord | Where-Object { $_.StartsWith('| License |') })
-        $licenseRowRight = if ($licenseAnswer -in 'Apache-2.0', 'MIT') {
+        $licenseRowRight = if ($licenseAnswer -ceq 'Proprietary') {
+            $licenseRow.Count -eq 1 -and $licenseRow[0].Contains('reserving every right') -and $licenseRow[0].EndsWith('| Nothing: the check stays below 10 by choice. |')
+        } elseif ($licenseAnswer -in 'Apache-2.0', 'MIT') {
             $licenseRow.Count -eq 1 -and $licenseRow[0].Contains("``LICENSE.txt`` ships, for the ``$licenseAnswer`` license") -and $licenseRow[0].EndsWith('| Nothing. |')
         } else {
             $licenseRow.Count -eq 1 -and $licenseRow[0].Contains("-Data @{ license = 'Apache-2.0' }")
@@ -1284,6 +1341,9 @@ $planCopies = 'template\.claude\commands\plan-feature.md', 'template\.github\pro
 $m = @(Get-MissingText $shipFiles ('starts with `mismatch`', '## The Version File Step', 'Set version.json to <renumber>', 'In that case, when `version-file` is `-`, go on: no step is added.', 'also when it reads `match`', 'then, when `version-file` isn''t `-`, the step The Version File Step below gives, numbered after it; then stop and say that replan-step comes next', '`<major>` (`<renumber>`''s major version)'))
 $m += @(Get-MissingText $planCopies ('sets that file''s `version` to the `Release:` version'))
 Check 'workflow: a plan keeps version.json equal to its Release: version, and ship-plan stops on a mismatch and sets it when it renumbers' (-not $m) ($m -join '; ')
+# The copies these three files stand for: every planning command includes the same changelog rule, and the check that the generated workflow files match workflow/templates keeps each copy equal to its source.
+$m = @(Get-MissingText ($shipFiles + $planCopies) ('thanks them by handle just before its links, such as `Thanks @octocat. ([#42](<web>/issues/42))`', 'whose GitHub author association is none of `OWNER`, `MEMBER` and `COLLABORATOR`', 'The same thanks ends a pre-release catalog entry', 'naming each such person once', 'so the entry thanks no one for it and the planning session says so, naming the call'))
+Check 'workflow: a changelog entry for a change from an outside contributor thanks them by handle (#566)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles ('`.copier-answers.yml` has the line `contributions: curated`', 'say that this is the project''s first stable release', 'a `curated` project may now move to `open`', '.\.template\Update-Project.ps1 -Data @{ contributions = ''open'' }', 'this run never changes the answer'))
 Check 'workflow: ship-plan notes at a curated project''s first stable release that it may move to open, and never changes the answer' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($shipFiles + $planCopies) ('Until the first stable release, the [Unreleased] section describes the product as it is, not its changes.', 'The state script prints `pre-release: yes` for it', 'a tag below the first stable version never counts', 'ends the pre-release'))

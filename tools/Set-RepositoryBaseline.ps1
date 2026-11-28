@@ -48,11 +48,20 @@
         contributors who are new to GitHub need approval. The stricter all_external_contributors policy is left as it
         is. Projects with self-hosted runners or pull_request workflows that use secrets must keep that stricter policy
         (the template's ADR-0039); it checks for neither, so where it raises the policy, here or for the organization
-        with -OrganizationPolicy, it prints a notice saying so;
+        with -OrganizationPolicy, it prints a notice saying so. Where the contribution policy, below, is curated or
+        maintainers, it sets all_external_contributors instead, as the template's ADR-0052 amends ADR-0039 for a
+        repository that takes no outside pull request;
       - turns on "Allow auto-merge" where it is off, so the template's code-review-auto-merge.yml workflow can turn on
         auto-merge for a Dependabot pull request that only moves the NCode Review pin. Allowing it merges nothing by
         itself: a pull request merges itself only once someone, or that workflow, turns it on, and still waits for what
         the ruleset requires and merges only as it allows;
+      - applies the repository's contribution policy (the template's ADR-0052): the contributions answer in the default
+        branch's .copier-answers.yml, or, for a repository without that file, its organization's contribution-policy
+        custom property, which an owner sets by hand. An answer is mirrored into that property where it differs. Where
+        the policy is maintainers, every run sets the interaction limit collaborators_only for six months, which renews
+        it, and prints its new expiry; an open or curated repository's limit is left as it is. A repository with no
+        policy, an answer this script doesn't know or an answers file it can't read keeps its property and interaction
+        limit as they are, takes the fork approval policy ADR-0039 gives every repository, and the line says why;
       - for a public repository that has .github/workflows/code-review.yml or code-review-auto-merge.yml on its default
         branch, creates the Actions event policy "Allow pull_request_target for code review", which allows
         pull_request_target, issue_comment and every other event the two files' top-level on: keys name, for those two
@@ -151,13 +160,29 @@
     place, keeping the other events it allows, when it isn't active, misses one of those events or doesn't cover both
     files on every repository, and leaves alone one that does, or an active one that already allows pull_request_target
     and issue_comment for both files on every repository; -WhatIf prints the body it would post. It exits 1 when it
-    can't read the policies or the API refuses a policy, the fork approval setting or the default token setting. It
-    needs GitHub Team or above, the plans GitHub offers organization event policies on: when GitHub refuses them for the
-    organization's plan, with an answer that asks to upgrade, such as "Upgrade to GitHub Team to enable this feature.",
-    it says so and to run it for each repository instead, with -Repo <name> or -All. It then reads the organization's
-    code security configurations and names each that enables CodeQL's default setup without allowing advanced setup,
-    which refuses the turn-off of default setup that .github/workflows/codeql.yml needs (the template's ADR-0044), as a
-    report that changes nothing and never fails the run.
+    can't read the policies or the API refuses a policy, the fork approval setting or the default token setting. It also
+    creates the organization's contribution-policy custom property, a single select of open, curated and maintainers
+    that each repository's run sets, or rewrites one whose type or values differ, and exits 1 when it can't read or
+    write it. It needs GitHub Team or above, the plans GitHub offers organization event policies on: when GitHub refuses
+    them for the organization's plan, with an answer that asks to upgrade, such as "Upgrade to GitHub Team to enable
+    this feature.", it says so and to run it for each repository instead, with -Repo <name> or -All. It then reads the
+    organization's code security configurations and names each that enables CodeQL's default setup without allowing
+    advanced setup, which refuses the turn-off of default setup that .github/workflows/codeql.yml needs (the template's
+    ADR-0044), as a report that changes nothing and never fails the run.
+
+    Last, it reports the organization's hardening (the template's ADR-0052), each control as on, off or not readable
+    with the reason, changing none and never failing the run, -WhatIf printing the same: two-factor authentication
+    required; members' base permission read or none; only owners creating public repositories, changing visibility,
+    deleting or transferring repositories and inviting outside collaborators (fields of orgs/<owner> GitHub shows to an
+    owner only); owner approval of GitHub App and OAuth app installs, which no REST API reads, so it names where an
+    owner checks it; the installed GitHub Apps and the outside collaborators, listed for a quarterly review; Actions
+    limited to GitHub-owned, verified or listed actions, and actions pinned to a full-length commit SHA required
+    (orgs/<owner>/actions/permissions); the visibility gate, each public repository, archived ones and forks aside,
+    without a contribution-policy custom property value, a SECURITY.md (its own at its root, in .github or in docs, or
+    the organization's in its .github repository) or the baseline's pull request rule on its default branch; and the
+    organization's blocked users, with how an owner blocks an account. It reads each list page by page, 100 at a time,
+    to its end, and reports an answer of the wrong shape as not readable, never as an empty list. The default workflow
+    token is the line its setting prints above.
 
     For a repository an organization owns, it also reports the organization's two-factor requirement, as
     "organization two-factor requirement: required", "not required" or "not available" with the reason (GitHub shows
@@ -401,8 +426,10 @@ function Set-Baseline([string]$Name) {
     if ($codeqlWorkflows.Why) { Write-Host "${Name}: couldn't read the workflows to look for one that runs CodeQL on pull requests ($($codeqlWorkflows.Why)); CodeQL's default setup decides the code-scanning rule" }
     if (-not (Set-BranchRuleset $Name $info.default_branch $rulesets -Approver $approver -SoleWriter ($soleWriter -and -not $review.ApproverApp) -CodeQLWorkflows @($codeqlWorkflows.Files))) { return }
     Set-TagRuleset $Name $rulesets
-    Set-SecuritySettings $Name $info
+    $contribution = Read-ContributionPolicy $Name $info
+    Set-SecuritySettings $Name $info $contribution.Policy
     Set-AutoMerge $Name $info
+    Set-ContributionPolicy $Name $contribution
     Set-EventPolicy $Name $info
     Write-OrganizationTwoFactor $Name $info
     if ($soleWriter) { Write-ScorecardNotice $Name $info }
@@ -976,12 +1003,16 @@ function Get-EventPolicyGaps($Policy, [string[]]$Events) {
 $forkApprovalLabel = 'fork pull request workflows approved only for first-time contributors new to GitHub'
 $forkApprovalPolicy = 'first_time_contributors_new_to_github'
 $forkApprovalNotice = "notice: a repository with a self-hosted runner or a pull_request workflow that uses secrets must keep all_external_contributors, and this script checks for neither (the template's ADR-0039)"
-function Get-ForkApprovalState($Response) {
+# With -Strict, where the contribution policy isn't open, all_external_contributors is the only policy that counts as
+# set, and the two looser ones GitHub offers are raised to it.
+function Get-ForkApprovalState($Response, [switch]$Strict) {
     if ($Response.Status -ne 200) { return Get-SettingState $Response { $true } }
     try { $policy = "$(($Response.Body | ConvertFrom-Json -ErrorAction Stop).approval_policy)" }
     catch { return "couldn't read it: an answer that is not JSON" }
-    if ($policy -in $forkApprovalPolicy, 'all_external_contributors') { return $true }
-    if ($policy -eq 'first_time_contributors') { return $false }
+    $set = if ($Strict) { @('all_external_contributors') } else { @($forkApprovalPolicy, 'all_external_contributors') }
+    $raised = if ($Strict) { @($forkApprovalPolicy, 'first_time_contributors') } else { @('first_time_contributors') }
+    if ($policy -in $set) { return $true }
+    if ($policy -in $raised) { return $false }
     if ($policy) { return "couldn't read it: an approval policy this script doesn't know ('$policy'), left as it is" }
     "couldn't read it: the answer has no approval_policy"
 }
@@ -1005,7 +1036,7 @@ function Set-SecuritySetting {
 # Protection seat. The rest the API decides: a setting it won't read, or refuses to change, is reported as not
 # available with its answer, such as private vulnerability reporting on a private repository, or a token setting its
 # organization fixes (HTTP 409).
-function Set-SecuritySettings([string]$Name, $Info) {
+function Set-SecuritySettings([string]$Name, $Info, [string]$Policy = '') {
     $base = "repos/$Owner/$Name"
     # GitHub's "Allow GitHub Actions to create and approve pull requests" is off everywhere: a workflow that can approve
     # lets any writer's workflow approve its own pull request, which a required approval would then count (the
@@ -1013,9 +1044,18 @@ function Set-SecuritySettings([string]$Name, $Info) {
     $label = 'read-only workflow token, and Actions not approving pull requests'
     $state = Get-SettingState (Invoke-HostApi gh "$base/actions/permissions/workflow") { param($answer) $answer.default_workflow_permissions -eq 'read' -and -not [bool]$answer.can_approve_pull_request_reviews }
     Set-SecuritySetting $Name $label $state PUT "$base/actions/permissions/workflow" @{ default_workflow_permissions = 'read'; can_approve_pull_request_reviews = $false }
-    $state = Get-ForkApprovalState (Invoke-HostApi gh "$base/actions/permissions/fork-pr-contributor-approval")
-    if ($state -is [bool] -and -not $state) { Write-Host "${Name}: $forkApprovalNotice" }
-    Set-SecuritySetting $Name $forkApprovalLabel $state PUT "$base/actions/permissions/fork-pr-contributor-approval" @{ approval_policy = $forkApprovalPolicy }
+    # A repository whose contribution policy isn't open takes no outside pull request, so every outside contributor's
+    # workflows wait for a maintainer (the template's ADR-0052, which amends ADR-0039 for it).
+    if ($Policy -in $closedContributionPolicies) {
+        $label = "fork pull request workflows approved for every outside contributor (the contribution policy is $Policy)"
+        $state = Get-ForkApprovalState (Invoke-HostApi gh "$base/actions/permissions/fork-pr-contributor-approval") -Strict
+        Set-SecuritySetting $Name $label $state PUT "$base/actions/permissions/fork-pr-contributor-approval" @{ approval_policy = 'all_external_contributors' }
+    }
+    else {
+        $state = Get-ForkApprovalState (Invoke-HostApi gh "$base/actions/permissions/fork-pr-contributor-approval")
+        if ($state -is [bool] -and -not $state) { Write-Host "${Name}: $forkApprovalNotice" }
+        Set-SecuritySetting $Name $forkApprovalLabel $state PUT "$base/actions/permissions/fork-pr-contributor-approval" @{ approval_policy = $forkApprovalPolicy }
+    }
 
     $features = [ordered]@{ secret_scanning = 'secret scanning'; secret_scanning_push_protection = 'secret scanning push protection' }
     foreach ($feature in $features.Keys) {
@@ -1057,6 +1097,82 @@ function Set-SecuritySettings([string]$Name, $Info) {
 function Set-AutoMerge([string]$Name, $Info) {
     $state = if ($null -eq $Info.allow_auto_merge) { "couldn't read it: the repository's answer doesn't include it" } else { [bool]$Info.allow_auto_merge }
     Set-SecuritySetting $Name 'allow auto-merge' $state PATCH "repos/$Owner/$Name" @{ allow_auto_merge = $true }
+}
+
+# The contribution policies ADR-0052 names, the two that take no outside pull request, and the custom property's name.
+$contributionPolicies = @('open', 'curated', 'maintainers')
+$closedContributionPolicies = @('curated', 'maintainers')
+$contributionProperty = 'contribution-policy'
+
+# The contribution policy (the template's ADR-0052): the contributions answer in the default branch's
+# .copier-answers.yml decides, and a repository with no answers file takes it from the organization's
+# contribution-policy custom property, which an owner sets by hand. Returns Policy, the answer or $null, Source, answer
+# or property, Why, the reason there is none, and Property, what Read-ContributionProperty read. It never guesses: a
+# repository whose answers file has no contributions answer, or one this script doesn't know, has none. Only the exact
+# values count, as Copier writes them.
+function Read-ContributionPolicy([string]$Name, $Info) {
+    $property = Read-ContributionProperty $Name $Info
+    $none = { param($why) [pscustomobject]@{ Policy = $null; Source = $null; Why = $why; Property = $property } }
+    $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/.copier-answers.yml?ref=$($Info.default_branch)"
+    if ($read.Status -eq 404) {
+        if ($property.Value -cin $contributionPolicies) { return [pscustomobject]@{ Policy = $property.Value; Source = 'property'; Why = $null; Property = $property } }
+        if ($property.Why) { return & $none "it has no .copier-answers.yml, and its $contributionProperty property couldn't be read: $($property.Why)" }
+        if ($property.Value) { return & $none "it has no .copier-answers.yml, and its $contributionProperty property is '$($property.Value)', which this script doesn't know" }
+        return & $none "it has no .copier-answers.yml and no $contributionProperty property"
+    }
+    if ($read.Status -ne 200) { return & $none "couldn't read .copier-answers.yml: $(Get-FailureReason $read)" }
+    $text = Get-ContentText $read.Body
+    if ($null -eq $text) { return & $none "couldn't read .copier-answers.yml: the contents API sent no base64 UTF-8 text" }
+    $line = [regex]::Match($text, '(?m)^contributions:[ \t]*([^\r\n]*?)[ \t]*\r?$')
+    if (-not $line.Success) { return & $none 'its .copier-answers.yml has no contributions answer' }
+    $value = ($line.Groups[1].Value -replace '\s+#.*$', '').Trim().Trim('"', "'")
+    if ($value -cnotin $contributionPolicies) { return & $none "its .copier-answers.yml answers contributions with '$value', which this script doesn't know" }
+    [pscustomobject]@{ Policy = $value; Source = 'answer'; Why = $null; Property = $property }
+}
+
+# The repository's contribution-policy value: Value is the value or $null, and Why says why it couldn't be read. A
+# custom property belongs to an organization, so a repository a user owns has none to read.
+function Read-ContributionProperty([string]$Name, $Info) {
+    if ("$($Info.owner.type)" -eq 'User') { return [pscustomobject]@{ Value = $null; Why = 'a custom property belongs to an organization, and a user owns the repository' } }
+    $read = Invoke-HostApi gh "repos/$Owner/$Name/properties/values"
+    if ($read.Status -ne 200) { return [pscustomobject]@{ Value = $null; Why = Get-FailureReason $read } }
+    $answer = try { @($read.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $null }
+    if ($null -eq $answer) { return [pscustomobject]@{ Value = $null; Why = 'an answer that is not JSON' } }
+    $value = @($answer | Where-Object { $_.property_name -eq $contributionProperty } | ForEach-Object { $_.value }) | Select-Object -First 1
+    [pscustomobject]@{ Value = if ($value) { "$value" } else { $null }; Why = $null }
+}
+
+# Applies the policy Read-ContributionPolicy read: mirrors an answer into the contribution-policy property and, where
+# the policy is maintainers, sets the interaction limit collaborators_only for six months on every run, so each run
+# renews it, and prints its new expiry. An open or curated repository's limit is left as it is, since both welcome
+# issues and comments; the fork approval policy follows the policy in Set-SecuritySettings. A repository with no
+# policy keeps its property and limit, takes ADR-0039's fork approval policy there, and the line says why.
+function Set-ContributionPolicy {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string]$Name, $Contribution)
+    $policy = $Contribution.Policy
+    if (-not $policy) {
+        Write-Host "${Name}: contribution policy: none ($($Contribution.Why)); its $contributionProperty property and interaction limit are left as they are, and its fork approval policy is ADR-0039's"
+        return
+    }
+    $from = if ($Contribution.Source -eq 'answer') { 'its .copier-answers.yml' } else { "its $contributionProperty property" }
+    Write-Host "${Name}: contribution policy: $policy (from $from)"
+    if ($Contribution.Source -eq 'answer') {
+        $state = if ($Contribution.Property.Why) { "couldn't read it: $($Contribution.Property.Why)" } else { $Contribution.Property.Value -eq $policy }
+        Set-SecuritySetting $Name "$contributionProperty property $policy" $state PATCH "repos/$Owner/$Name/properties/values" @{ properties = @(@{ property_name = $contributionProperty; value = $policy }) }
+    }
+    $label = 'interaction limit collaborators_only for six months'
+    if ($policy -ne 'maintainers') {
+        $why = if ($policy -eq 'open') { 'which takes outside contributions' } else { 'which welcomes issues and comments' }
+        Write-Host "${Name}: interaction limit: left as it is (the contribution policy is $policy, $why)"
+        return
+    }
+    if (-not $PSCmdlet.ShouldProcess($Name, "set $label")) { Write-Host "${Name}: ${label}: would set (every run renews it)"; return }
+    $result = Invoke-HostWrite PUT "repos/$Owner/$Name/interaction-limits" @{ limit = 'collaborators_only'; expiry = 'six_months' }
+    if ($result.Status -lt 200 -or $result.Status -ge 300) { Write-Host "${Name}: ${label}: not available ($(Get-FailureReason $result))"; return }
+    # Read as GitHub wrote it: ConvertFrom-Json would turn it into a local date.
+    $expires = [regex]::Match($result.Body, '"expires_at"\s*:\s*"([^"]+)"').Groups[1].Value
+    Write-Host "${Name}: ${label}: set (expires $(if ($expires) { $expires } else { 'on a date the answer didn''t give' }))"
 }
 
 # GitHub's default Actions policy blocks pull_request_target from December 2, 2026 on a public repository without an event
@@ -1170,6 +1286,38 @@ function Set-OrganizationForkApproval {
     return $false
 }
 
+# The organization's contribution-policy custom property, a single select of the contribution policies, which each
+# repository's run sets from its answer (the template's ADR-0052). Created where it is missing and rewritten where its
+# type or values differ. Returns $true unless the read or the write failed.
+function Set-OrganizationContributionProperty {
+    [CmdletBinding(SupportsShouldProcess)]
+    param()
+    $path = "orgs/$Owner/properties/schema/$contributionProperty"
+    $label = "custom property $contributionProperty (single select: $($contributionPolicies -join ', '))"
+    $name = "organization ${Owner}"
+    $read = Invoke-HostApi gh $path
+    $why = $null
+    if ($read.Status -eq 404) { $why = 'create it' }
+    elseif ($read.Status -eq 200) {
+        $answer = try { $read.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null }
+        if ($null -eq $answer) { Write-Host "${name}: ${label}: not available (couldn't read it: an answer that is not JSON)"; return $false }
+        $values = @($answer.allowed_values | ForEach-Object { "$_" })
+        if ("$($answer.value_type)" -ne 'single_select') { $why = "update it: its type is $($answer.value_type)" }
+        elseif (($values -join ',') -ne ($contributionPolicies -join ',')) { $why = "update it: its values are $(if ($values.Count) { $values -join ', ' } else { 'none' })" }
+    }
+    else { Write-Host "${name}: ${label}: not available (couldn't read it: $(Get-FailureReason $read))"; return $false }
+    if (-not $why) { Write-Host "${name}: ${label}: already set"; return $true }
+    if (-not $PSCmdlet.ShouldProcess($Owner, "$why ($label)")) { Write-Host "${name}: ${label}: would set ($why)"; return $true }
+    $body = @{
+        value_type = 'single_select'; required = $false; allowed_values = @($contributionPolicies); values_editable_by = 'org_actors'
+        description = "Whether the repository takes outside contributions; the baseline sets it from the repository's contributions answer (project-template ADR-0052)"
+    }
+    $result = Invoke-HostWrite PUT $path $body
+    if ($result.Status -ge 200 -and $result.Status -lt 300) { Write-Host "${name}: ${label}: set ($why)"; return $true }
+    Write-Host "${name}: ${label}: not available ($(Get-FailureReason $result))"
+    return $false
+}
+
 # The same policy once for the organization, on every repository (~ALL). Its own policy, by name, is updated in place
 # when it isn't active, misses an event or doesn't cover both files on every repository. Returns $true unless it can't
 # read the policies or the API refuses the policy. It writes only its report lines (and, with -WhatIf, the body) to the host.
@@ -1245,7 +1393,166 @@ function Write-OrganizationCodeScanningReport {
     if (@($answer).Count -eq 100) { Write-Host "${prefix}read the first 100 configurations; any beyond them aren't named" }
 }
 
-if ($OrganizationPolicy) { $workflow = Set-OrganizationWorkflowPermissions; $forkApproval = Set-OrganizationForkApproval; $policy = Set-OrganizationEventPolicy; Write-OrganizationCodeScanningReport; if ($workflow -and $forkApproval -and $policy) { exit 0 } else { exit 1 } }
+# The hardening report reads each list in pages of this many, until a page comes back short.
+$hardeningPageSize = 100
+
+# Reads an organization path and returns its parsed answer, or why it couldn't be read. -NoEnumerate keeps an empty
+# list a list.
+function Read-HardeningAnswer([string]$Path) {
+    $read = Invoke-HostApi gh $Path
+    if ($read.Status -ne 200) { return [pscustomobject]@{ Answer = $null; Why = (Get-FailureReason $read) } }
+    $answer = try { $read.Body | ConvertFrom-Json -NoEnumerate -ErrorAction Stop } catch { $null }
+    if ($null -eq $answer) { return [pscustomobject]@{ Answer = $null; Why = 'an answer that is not JSON' } }
+    [pscustomobject]@{ Answer = $answer; Why = $null }
+}
+
+# Reads every page of a list: the answer itself, or its $Key property, as the installations list nests it. Returns the
+# items, or why they couldn't be read: a page refused, not JSON, without $Key, or not a list counts as unreadable, never
+# as an empty list.
+function Read-HardeningList([string]$Path, [string]$Key = '') {
+    $items = [Collections.Generic.List[object]]::new()
+    $joiner = if ($Path.Contains('?')) { '&' } else { '?' }
+    for ($page = 1; ; $page++) {
+        $read = Read-HardeningAnswer "$Path${joiner}per_page=$hardeningPageSize&page=$page"
+        if ($read.Why) { return [pscustomobject]@{ Items = $null; Why = $read.Why } }
+        $list = $read.Answer
+        if ($Key) {
+            if ($list -isnot [Management.Automation.PSCustomObject] -or $list.PSObject.Properties.Name -notcontains $Key) { return [pscustomobject]@{ Items = $null; Why = "the answer has no $Key" } }
+            $list = $list.$Key
+        }
+        if ($list -isnot [array]) { return [pscustomobject]@{ Items = $null; Why = "the answer is not a list$(if ($Key) { " under $Key" })" } }
+        foreach ($item in $list) { $items.Add($item) }
+        if ($list.Count -lt $hardeningPageSize) { break }
+    }
+    [pscustomobject]@{ Items = $items.ToArray(); Why = $null }
+}
+
+# Reads a list of names for a line of the report: each item's $Field, none, or not readable with the reason.
+function Format-HardeningNames([string]$Path, [string]$Field, [string]$Key = '') {
+    $read = Read-HardeningList $Path $Key
+    if ($read.Why) { return "not readable ($($read.Why))" }
+    $names = @($read.Items | ForEach-Object { "$($_.$Field)" } | Where-Object { $_ })
+    if ($names.Count) { $names -join ', ' } else { 'none' }
+}
+
+# A control's state as the hardening report prints it: on, off, or not readable with the reason, which a string holds.
+function Format-HardeningState($State) {
+    if ($State -is [string]) { "not readable ($State)" } elseif ($State) { 'on' } else { 'off' }
+}
+
+# Whether a repository has the file at its root, in .github or in docs, where GitHub looks for a community file: $true,
+# $false, or, as a string, why it can't be told.
+function Test-CommunityFile([string]$Name, [string]$File) {
+    foreach ($folder in '', '.github/', 'docs/') {
+        $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/$folder$File"
+        if ($read.Status -eq 200) { return $true }
+        if ($read.Status -ne 404) { return "couldn't read $folder${File}: $(Get-FailureReason $read)" }
+    }
+    $false
+}
+
+# The visibility gate: each public repository, archived ones and forks aside, without a contribution-policy value, a
+# SECURITY.md or the baseline's pull request rule on its default branch. The organization's .github repository gives
+# its SECURITY.md to every repository without one of its own, so a repository is named for it only when neither has one.
+function Write-VisibilityGate([string]$Prefix) {
+    $gate = "${Prefix}visibility gate: "
+    $repos = Read-HardeningList "orgs/$Owner/repos?type=public"
+    if ($repos.Why) { Write-Host "${gate}not readable ($($repos.Why))"; return }
+    $public = @($repos.Items | Where-Object { $_ -and -not $_.archived -and -not $_.fork } | Sort-Object name)
+    $values = Read-HardeningList "orgs/$Owner/properties/values"
+    $policies = @{}
+    if (-not $values.Why) {
+        foreach ($entry in @($values.Items | Where-Object { $_ })) {
+            $value = @($entry.properties | Where-Object { $_.property_name -eq 'contribution-policy' } | ForEach-Object { $_.value }) | Select-Object -First 1
+            if ($value) { $policies["$($entry.repository_name)"] = "$value" }
+        }
+    }
+    $default = Test-CommunityFile '.github' 'SECURITY.md'
+    $gaps = 0
+    foreach ($repository in $public) {
+        $lacks = @(); $unread = @()
+        if ($values.Why) { $unread += "contribution policy ($($values.Why))" } elseif (-not $policies.ContainsKey("$($repository.name)")) { $lacks += 'a contribution policy' }
+        $security = Test-CommunityFile "$($repository.name)" 'SECURITY.md'
+        if ($security -is [string]) { $unread += "SECURITY.md ($security)" }
+        elseif (-not $security -and $default -isnot [string] -and -not $default) { $lacks += 'a SECURITY.md' }
+        $rules = Read-HardeningAnswer "repos/$Owner/$($repository.name)/rules/branches/$($repository.default_branch)"
+        if ($rules.Why) { $unread += "the baseline ($($rules.Why))" }
+        elseif (-not @($rules.Answer | Where-Object { $_.type -eq 'pull_request' }).Count) { $lacks += 'the baseline''s pull request rule' }
+        if ($lacks.Count -or $unread.Count) {
+            $gaps++
+            $parts = @()
+            if ($lacks.Count) { $parts += "lacks $($lacks -join ', ')" }
+            if ($unread.Count) { $parts += "not readable: $($unread -join '; ')" }
+            Write-Host "${gate}$($repository.name) $($parts -join '; ')"
+        }
+    }
+    if (-not $public.Count) { Write-Host "${gate}no public repository, archived ones and forks aside" }
+    elseif (-not $gaps) { Write-Host "${gate}each of the $($public.Count) public repositories has a contribution policy, a SECURITY.md and the baseline" }
+    if ($default -is [string]) { Write-Host "${gate}the organization's default SECURITY.md is not readable ($default), so a repository without its own isn't named for it" }
+}
+
+# The organization's hardening, as ADR-0052's tenth decision has it: each control in #560's design section 4 reported
+# as on, off or not readable, for an owner to change in the organization's settings. It changes nothing, so -WhatIf
+# prints the same, and nothing it reads fails the run. A control GitHub has no REST API for is reported as not readable,
+# with where an owner checks it. The settings, Actions and list parts stay in this one function: each is a few lines,
+# and only the visibility gate, which loops over repositories, has a function of its own.
+function Write-OrganizationHardeningReport {
+    $prefix = "organization ${Owner}: hardening: "
+    $org = Read-HardeningAnswer "orgs/$Owner"
+    # Each setting of the organization's own answer: the field, and whether a value means the control is on. GitHub shows
+    # these fields to an owner only.
+    $settings = @(
+        @{ Label = 'two-factor authentication required'; Field = 'two_factor_requirement_enabled'; IsOn = { param($v) [bool]$v } }
+        @{ Label = 'members'' base permission read or none'; Field = 'default_repository_permission'; IsOn = { param($v) "$v" -in 'read', 'none' }; Show = $true }
+        @{ Label = 'only owners create public repositories'; Field = 'members_can_create_public_repositories'; IsOn = { param($v) -not [bool]$v } }
+        @{ Label = 'only owners change repository visibility'; Field = 'members_can_change_repo_visibility'; IsOn = { param($v) -not [bool]$v } }
+        @{ Label = 'only owners delete or transfer repositories'; Field = 'members_can_delete_repositories'; IsOn = { param($v) -not [bool]$v } }
+        @{ Label = 'only owners invite outside collaborators'; Field = 'members_can_invite_outside_collaborators'; IsOn = { param($v) -not [bool]$v } }
+    )
+    foreach ($setting in $settings) {
+        $value = if (-not $org.Why) { $org.Answer.($setting.Field) }
+        $state = if ($org.Why) { "couldn't read orgs/${Owner}: $($org.Why)" }
+        elseif ($null -eq $value) { "the answer has no $($setting.Field); GitHub shows it to an owner only" }
+        else { & $setting.IsOn $value }
+        $shown = if ($setting.Show -and $state -isnot [string]) { " ($value)" } else { '' }
+        Write-Host "${prefix}$($setting.Label): $(Format-HardeningState $state)$shown"
+    }
+
+    Write-Host "${prefix}owner approval of GitHub App and OAuth app installs: not readable (no REST API reads it; an owner checks Settings > Third-party Access)"
+    Write-Host "${prefix}installed GitHub Apps, for the quarterly review: $(Format-HardeningNames "orgs/$Owner/installations" 'app_slug' 'installations')"
+    Write-Host "${prefix}outside collaborators, for the quarterly review: $(Format-HardeningNames "orgs/$Owner/outside_collaborators" 'login')"
+
+    $actions = Read-HardeningAnswer "orgs/$Owner/actions/permissions"
+    $allowed = $actions.Answer.allowed_actions
+    $detail = ''
+    $state = if ($actions.Why) { "couldn't read orgs/$Owner/actions/permissions: $($actions.Why)" }
+    elseif ("$($actions.Answer.enabled_repositories)" -eq 'none') { $detail = ' (Actions are off on every repository)'; $true }
+    elseif ($allowed -eq 'all') { $detail = ' (all actions)'; $false }
+    elseif ($allowed -eq 'local_only') { $detail = ' (local_only)'; $true }
+    elseif ($allowed -eq 'selected') {
+        $selected = Read-HardeningAnswer "orgs/$Owner/actions/permissions/selected-actions"
+        $detail = if ($selected.Why) { " (selected; the list isn't readable: $($selected.Why))" }
+        else {
+            $patterns = @($selected.Answer.patterns_allowed | Where-Object { $_ }).Count
+            $owned = if ($selected.Answer.github_owned_allowed) { 'allowed' } else { 'not allowed' }
+            $verified = if ($selected.Answer.verified_allowed) { 'allowed' } else { 'not allowed' }
+            " (selected: GitHub-owned $owned, verified $verified, $patterns listed pattern$(if ($patterns -ne 1) { 's' }))"
+        }
+        $true
+    }
+    elseif ($null -eq $allowed) { 'the answer has no allowed_actions' }
+    else { "an allowed_actions it doesn't know: $allowed" }
+    Write-Host "${prefix}Actions limited to GitHub-owned, verified or listed actions: $(Format-HardeningState $state)$detail"
+    $pinned = $actions.Answer.sha_pinning_required
+    $state = if ($actions.Why) { "couldn't read orgs/$Owner/actions/permissions: $($actions.Why)" } elseif ($null -eq $pinned) { 'the answer has no sha_pinning_required' } else { [bool]$pinned }
+    Write-Host "${prefix}actions pinned to a full-length commit SHA required: $(Format-HardeningState $state)"
+
+    Write-VisibilityGate $prefix
+
+    Write-Host "${prefix}blocked users: $(Format-HardeningNames "orgs/$Owner/blocks" 'login'); an owner blocks an account in Settings > Moderation > Blocked users, or with gh api -X PUT orgs/$Owner/blocks/<login>"
+}
+
+if ($OrganizationPolicy) { $workflow = Set-OrganizationWorkflowPermissions; $forkApproval = Set-OrganizationForkApproval; $policy = Set-OrganizationEventPolicy; $property = Set-OrganizationContributionProperty; Write-OrganizationCodeScanningReport; Write-OrganizationHardeningReport; if ($workflow -and $forkApproval -and $policy -and $property) { exit 0 } else { exit 1 } }
 foreach ($name in Get-Targets) {
     try { Set-Baseline $name } catch { Write-Host "${name}: FAILED: $($_.Exception.Message)" -ForegroundColor Red }
 }

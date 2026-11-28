@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.134.0] - 2026-11-28
+## [0.137.0] - 2026-11-28
 
 ### Added
 
@@ -16,6 +16,48 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `/triage-issues` judges each issue's value, need and fit against `ROADMAP.md`, the project's scope and its decision records, and routes it: `agent`, which it groups and plans as before; `maintainer`, for what needs a person; `community`, only where the contribution policy is `open`, which it hands to `/offer-issues`; or `decline`, as `wontfix`, `duplicate` or `invalid` with the reason, which you close. Its table gains a route column. It reads the policy from `.copier-answers.yml` and holds a project without an answer to `maintainers`. It flags an open issue labelled `good first issue` or `help wanted` in a project whose policy isn't `open`, with the command that removes the label, and an offered issue nobody has taken in about 60 days ([#563](https://github.com/NCodeGroup/project-template/issues/563)).
 - Agents leave an issue labelled `good first issue` or `help wanted` to the person who takes it up: `/run-issues`, `/run-issues-all-in` and triage's groups take one only when you name it by its number, and the template's instructions tell Copilot's cloud agent to take one only when you assigned it ([#563](https://github.com/NCodeGroup/project-template/issues/563)).
+
+## [0.136.0] - 2026-11-28
+
+### Added
+
+- `docs/replies.md`: the standard replies to people outside the project, in the words of its `contributions` answer, for declining an issue, closing a pull request the project can't take, and answering someone who asks to be assigned an issue. The maintainers post each word for word, filling in only `<reason>`; each reply is the one `text` block under its heading, which the triage routing ([#563](https://github.com/NCodeGroup/project-template/issues/563)) and the claim-comment workflow ([#574](https://github.com/NCodeGroup/project-template/issues/574)) will read once they land. `CONTRIBUTING.md` points to it, and, for an `open` project, promises a first response to a new issue or pull request within 7 days. The file is project-owned: an update adds it where it is missing, in the project's policy's words, and never changes it; an existing project adds the `CONTRIBUTING.md` sentences by hand, in the words a new project gets ([#566](https://github.com/NCodeGroup/project-template/issues/566)).
+
+### Changed
+
+- A changelog entry for a change from an outside contributor, the author of the plan's issue or of a commit it takes in whose GitHub author association isn't `OWNER`, `MEMBER` or `COLLABORATOR`, thanks them by handle before its links, such as `Thanks @octocat.`, in every planning command's changelog step ([#566](https://github.com/NCodeGroup/project-template/issues/566)).
+
+## [0.135.0] - 2026-11-28
+
+### Added
+
+- A `Proprietary` answer to `license`, for a repository that reserves every right on purpose, as [ADR-0054](template/docs/decisions/project-template/0054-a-proprietary-repository-answers-license-proprietary.md) decides. `LICENSE.txt` says `Copyright © <author_name>. All rights reserved.` and grants no license without the author's written permission. The SPDX line in a C# file header and the one `.template/Test-FileHeaders.ps1` checks and `-Fix` adds is `LicenseRef-<author>-Proprietary`, such as `LicenseRef-NCode-Group-Proprietary`. A .NET package carries `LICENSE.txt` through `PackageLicenseFile` in place of `PackageLicenseExpression`. The README's License section, `CONTRIBUTING.md` and `GOVERNANCE.md` say the project is proprietary, and `docs/best-practices-criteria.md` marks `floss_license` and `floss_license_osi` as unmet by choice. `.template/Update-Project.ps1` and `Adopt-Project.ps1` don't warn about a `Proprietary` answer, and their warning for a blank one names it. A blank answer still means no license has been chosen yet. A repository that is proprietary on purpose runs `.\.template\Update-Project.ps1 -Data @{ license = 'Proprietary' }` ([#580](https://github.com/NCodeGroup/project-template/issues/580)).
+
+## [0.134.0] - 2026-11-28
+
+### Added
+
+- No change for projects made from the template. `tools/outside-contributions.mjs` reports how outside contributions fare in each repository whose `contributions` answer is `open`, so a maintainer can tell whether to keep it: over the last 90 days or `--days <n>`, the pull requests that authors other than owners, members, collaborators and bots opened, and how many were merged, closed without merging or are still open; the median time to a maintainer's first comment or review; the authors with two or more of them merged; and the open `good first issue`s with the oldest one's age. It reads an organization's public repositories with `--owner`, or those `--repo` names, and each one's policy from its `.copier-answers.yml`, or from its `contribution-policy` property when it has none; it reads every page of each list but the pull requests, which it reads newest first up to the first page that reaches back before the period, reports what it can't read as not readable, and changes nothing. `tests/Test-OutsideContributions.ps1` tests it against a stand-in `gh` ([#567](https://github.com/NCodeGroup/project-template/issues/567)).
+
+## [0.133.0] - 2026-11-28
+
+### Added
+
+- `tools/Set-RepositoryBaseline.ps1` applies each repository's contribution policy, as ADR-0052 decides. It reads `contributions` from the default branch's `.copier-answers.yml`, or, for a repository without that file, its `contribution-policy` custom property, which an organization owner sets by hand, and mirrors an answer into that property where it differs. Where the policy is `maintainers`, every run sets the interaction limit `collaborators_only` for six months, renewing it, and prints the new expiry; where it is `maintainers` or `curated`, fork pull request workflows wait for a maintainer's approval for every outside contributor (`all_external_contributors`), as ADR-0052 amends ADR-0039; an `open` repository keeps its limit and ADR-0039's approval. A repository with no answer, an answer the script doesn't know or an answers file it can't read keeps its property and interaction limit as they are and takes ADR-0039's fork approval policy, and the line says why. `-OrganizationPolicy` creates the organization's `contribution-policy` property, a single select of `open`, `curated` and `maintainers`, or rewrites one whose type or values differ ([#572](https://github.com/NCodeGroup/project-template/issues/572), [ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+
+## [0.132.0] - 2026-11-28
+
+### Added
+
+- A new project's `AGENTS.md` has an Outside Contributions section, before Instructions, for a coding agent working for someone without write access: it names the project's `contributions` policy and points at `CONTRIBUTING.md`. Where the policy is `open`, the agent works only on an existing issue and names it with a `Closes` line, runs the build and test commands before it pushes, and says in the pull request which tools helped rather than in commit trailers; where it is `curated`, it opens no pull request a maintainer didn't ask for on the issue and posts no comment that only claims an issue; where it is `maintainers`, it stops, posting no issue comment and opening no pull request ([#565](https://github.com/NCodeGroup/project-template/issues/565)).
+
+  `AGENTS.md` is project-owned, so an update leaves it as it is: copy the section into it by hand, between the opening paragraphs and `## Instructions`, with the policy `.copier-answers.yml` records and that policy's rules.
+
+## [0.131.0] - 2026-11-28
+
+### Added
+
+- `tools/Set-RepositoryBaseline.ps1 -OrganizationPolicy` ends with a report of the organization's hardening, each control `on`, `off` or `not readable` with the reason, changing none and never failing the run: two-factor authentication required; members' base permission `read` or `none`; only owners creating public repositories, changing visibility, deleting or transferring repositories and inviting outside collaborators; owner approval of GitHub App and OAuth app installs, which no REST API reads, so the line names where an owner checks it; the installed GitHub Apps and the outside collaborators, listed for a quarterly review; Actions limited to GitHub-owned, verified or listed actions, and actions pinned to a full-length commit SHA required; the visibility gate, each public repository, archived ones and forks aside, without a `contribution-policy` custom property value, a `SECURITY.md`, its own or the organization's, or the baseline's pull request rule on its default branch; and the organization's blocked users, with how an owner blocks an account ([#575](https://github.com/NCodeGroup/project-template/issues/575), [ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
 
 ## [0.130.0] - 2026-11-28
 
@@ -2210,8 +2252,14 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.134.0...HEAD
-[0.134.0]: https://github.com/NCodeGroup/project-template/compare/v0.130.0...v0.134.0
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.137.0...HEAD
+[0.137.0]: https://github.com/NCodeGroup/project-template/compare/v0.136.0...v0.137.0
+[0.136.0]: https://github.com/NCodeGroup/project-template/compare/v0.135.0...v0.136.0
+[0.135.0]: https://github.com/NCodeGroup/project-template/compare/v0.134.0...v0.135.0
+[0.134.0]: https://github.com/NCodeGroup/project-template/compare/v0.133.0...v0.134.0
+[0.133.0]: https://github.com/NCodeGroup/project-template/compare/v0.132.0...v0.133.0
+[0.132.0]: https://github.com/NCodeGroup/project-template/compare/v0.131.0...v0.132.0
+[0.131.0]: https://github.com/NCodeGroup/project-template/compare/v0.130.0...v0.131.0
 [0.130.0]: https://github.com/NCodeGroup/project-template/compare/v0.129.0...v0.130.0
 [0.129.0]: https://github.com/NCodeGroup/project-template/compare/v0.128.0...v0.129.0
 [0.128.0]: https://github.com/NCodeGroup/project-template/compare/v0.127.0...v0.128.0
