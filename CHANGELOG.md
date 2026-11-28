@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Issues take Jira's names: an Epic › a Story, a Task or a Bug › a sub-task, which is a step of the story's `PLAN.md`, never an issue. `/decompose-issue`, `/plan-issue`, `/triage-issues`, `/ship-plan`'s follow-ups and every command that files a dependent issue name the types Story, Task and Bug instead of Feature, Bug and Task, and the template's instructions and `USAGE.md` call a plan step a sub-task. The organization's owner renames its Feature issue type to Story in the organization's settings, under Planning, Issue types; the rename keeps the type's id, so existing issues follow. Until a project takes this version, a command that sets a type the organization doesn't have warns and files the issue without one ([#579](https://github.com/NCodeGroup/project-template/issues/579), [ADR-0051](template/docs/decisions/project-template/0051-issues-take-jiras-names-epic-story-task-bug-and-sub-task.md)).
+- `tools/kanban-board.mjs` gives the steps that group the board's view by Parent issue, after the workflows it lists and before the Landing line: each epic becomes a swimlane of its stories, and the issues without a parent collect in the No Parent issue group at the bottom. The steps also add the Type and Sub-issues progress fields and sort by Type. GitHub's API creates and changes no view, so the steps are taken in the project's view menu ([#581](https://github.com/NCodeGroup/project-template/issues/581)).
 
 ## [0.128.0] - 2026-11-28
 
