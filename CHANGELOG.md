@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- ADR-0052 records the contribution policy each repository states and how it is enforced: three answers, `open`, `curated` and `maintainers`, with `curated` the default for a library and `maintainers` for every other project; the answer mirrored into the organization's `contribution-policy` custom property; a repository without an answer enforced as `maintainers`; an interaction limit, the restrictions that have no API and stricter fork pull request workflow approval where the answer isn't `open`, amending ADR-0039; and the renewal, claim replies, community labels and organization report that later stories build. Nothing in a project changes until those stories land ([#562](https://github.com/NCodeGroup/project-template/issues/562), [ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+
 ## [0.128.0] - 2026-11-28
 
 ### Added
