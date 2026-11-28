@@ -13,7 +13,11 @@
       no-markers  A library whose README.md has no block commits the update with README.md byte for byte as it was,
                   and the update names the missing block and /plan-template-update.
       repository  A library without a repository answer, whose origin remote is on GitHub, records that repository.
+      lone-marker A library whose README.md lost its closing marker commits the update with README.md as it was, and
+                  the note names the markers.
       clean       An untouched library's update prints no README note.
+      fix-fails   A v0.3.0 whose .template/Test-Readme.ps1 only exits 3 makes the header render fail: the update exits 1,
+                  names the failure and leaves the library at its commit, with a clean status.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-update-readme-test-<process ID> in the temp
@@ -109,11 +113,37 @@ $detail = "exit $($r.ExitCode)`n$($r.Output.Trim())"
 $answers = Read-Text (Join-Path $noRepository '.copier-answers.yml')
 Check 'repository: a library without the answer records the repository its GitHub origin names, and its header links it' ($r.ExitCode -eq 0 -and $answers -match '(?m)^repository: NCodeGroup/Demo\r?$' -and (Read-Text (Join-Path $noRepository 'README.md')).Contains('https://github.com/NCodeGroup/Demo/actions/workflows/ci.yml') -and -not $r.Output.Contains($note)) "$detail`n$answers"
 
+# lone-marker: a README.md whose closing marker is gone holds no block to render again.
+$loneMarker = New-Library 'lone-marker' @('--data', 'repository=NCodeGroup/Demo') {
+    param($Folder)
+    $readme = Join-Path $Folder 'README.md'
+    [IO.File]::WriteAllText($readme, (Read-Text $readme).Replace("$end`n", ''))
+}
+$before = Read-Text (Join-Path $loneMarker 'README.md')
+$r = Invoke-Update $loneMarker
+$detail = "exit $($r.ExitCode)`n$($r.Output.Trim())"
+Check 'lone-marker: a library whose README.md lost its closing marker commits the update, README.md byte for byte as it was, and the note names the markers' ($r.ExitCode -eq 0 -and $r.Output.Contains($committed) -and -not $r.Status -and (Read-Text (Join-Path $loneMarker 'README.md')) -ceq $before -and $r.Output.Contains($note) -and $r.Output.Contains("its header markers aren't one")) $detail
+
 # clean: nothing to say about a README.md that follows the layout.
 $clean = New-Library 'clean' @('--data', 'repository=NCodeGroup/Demo')
 $r = Invoke-Update $clean
 $detail = "exit $($r.ExitCode)`n$($r.Output.Trim())"
 Check 'clean: an untouched library commits the update with no README note and no change to README.md' ($r.ExitCode -eq 0 -and $r.Output.Contains($committed) -and -not $r.Output.Contains($note) -and $r.Output -notmatch '(?m)^  modified  README\.md\r?$') $detail
+
+# fix-fails: a v0.3.0 whose check only exits 3 stands in for a -Fix that fails; a read-only README.md doesn't stop root.
+$broken = New-Library 'fix-fails' @('--data', 'repository=NCodeGroup/Demo')
+$brokenHead = git -C $broken rev-parse HEAD
+$check = Join-Path $tpl 'template/.template/Test-Readme.ps1'
+[IO.File]::WriteAllText($check, "# Copyright (c) 2026 Marcin Polewski`n# SPDX-License-Identifier: MIT`n`nexit 3`n")
+Push-Location $tpl
+try { Invoke-Git add -A; Invoke-Git commit -q -m 'v0.3.0'; Invoke-Git tag v0.3.0 }
+finally { Pop-Location }
+Push-Location $broken
+try { $output = (& (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $broken '.template/Update-Project.ps1') 2>&1 | ForEach-Object { "$_" }) -join "`n"; $code = $LASTEXITCODE }
+finally { Pop-Location }
+$detail = "exit $code`n$($output.Trim())"
+Check 'fix-fails: an update whose header render fails exits 1 and names the failure' ($code -eq 1 -and $output.Contains('Rendering the header block of README.md again failed: .template/Test-Readme.ps1 -Fix exited with code 3.')) $detail
+Check 'fix-fails: it leaves the library at its commit, with a clean status' ((git -C $broken rev-parse HEAD) -eq $brokenHead -and -not (git -C $broken status --porcelain)) $detail
 
 ''
 $env:COPIER_CACHE_DIR = $copierCache
