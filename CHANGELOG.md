@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.134.0] - 2026-11-28
+
+### Added
+
+- No change for projects made from the template. `tools/outside-contributions.mjs` reports how outside contributions fare in each repository whose `contributions` answer is `open`, so a maintainer can tell whether to keep it: over the last 90 days or `--days <n>`, the pull requests that authors other than owners, members, collaborators and bots opened, and how many were merged, closed without merging or are still open; the median time to a maintainer's first comment or review; the authors with two or more of them merged; and the open `good first issue`s with the oldest one's age. It reads an organization's public repositories with `--owner`, or those `--repo` names, and each one's policy from its `.copier-answers.yml`, or from its `contribution-policy` property when it has none; it reads every page of each list but the pull requests, which it reads newest first up to the first page that reaches back before the period, reports what it can't read as not readable, and changes nothing. `tests/Test-OutsideContributions.ps1` tests it against a stand-in `gh` ([#567](https://github.com/NCodeGroup/project-template/issues/567)).
+
 ## [0.133.0] - 2026-11-28
 
 ### Added
@@ -2219,7 +2225,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.133.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.134.0...HEAD
+[0.134.0]: https://github.com/NCodeGroup/project-template/compare/v0.133.0...v0.134.0
 [0.133.0]: https://github.com/NCodeGroup/project-template/compare/v0.132.0...v0.133.0
 [0.132.0]: https://github.com/NCodeGroup/project-template/compare/v0.131.0...v0.132.0
 [0.131.0]: https://github.com/NCodeGroup/project-template/compare/v0.130.0...v0.131.0
