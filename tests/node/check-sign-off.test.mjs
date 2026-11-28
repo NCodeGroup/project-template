@@ -3,7 +3,8 @@
 // tests/Test-SignOff.ps1 runs it: node --test tests/node/check-sign-off.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { checkSignOff, readCommits, signOffEmails } from '../../template/.template/check-sign-off.mjs';
 
@@ -93,6 +94,14 @@ test('every page is read, and a pull request of 250 commits or more is refused r
   const { fetchImpl, urls } = stand(many);
   assert.equal((await readCommits({ ...base, fetchImpl })).length, 150);
   assert.equal(urls.length, 2);
+  for (const count of [100, 249]) {
+    const exact = Array.from({ length: count }, (_, i) => commit(`c${i}`, 'C'));
+    const read = stand(exact);
+    const kept = await readCommits({ ...base, fetchImpl: read.fetchImpl });
+    assert.equal(kept.length, count, `${count} commits`);
+    assert.deepEqual(kept.map((c) => c.sha), exact.map((c) => c.sha), `${count} commits`);
+    assert.equal(read.urls.length, Math.floor(count / 100) + 1, `${count} commits: a short or empty page ends the read`);
+  }
   const tooMany = Array.from({ length: 250 }, (_, i) => commit(`c${i}`, 'C'));
   await assert.rejects(readCommits({ ...base, fetchImpl: stand(tooMany).fetchImpl }), /250 commits or more/);
 });
@@ -108,4 +117,16 @@ test('run as a script, an insider passes with exit 0 and no network call', () =>
   const env = { ...process.env, REPOSITORY: 'NCodeGroup/demo', PULL_REQUEST: '7', AUTHOR_ASSOCIATION: 'MEMBER', AUTHOR_TYPE: 'User', BASE_REF: 'main', GITHUB_TOKEN: 't' };
   const out = execFileSync(process.execPath, [script], { env, encoding: 'utf8' });
   assert.match(out, /a collaborator signs off nothing/);
+});
+
+test("run as a script, an outsider whose commits can't be read fails with exit 1 and says why", async () => {
+  // A port that was free a moment ago and is closed now: the read is refused, so nothing passes unread.
+  const server = createServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  const env = { ...process.env, REPOSITORY: 'NCodeGroup/demo', PULL_REQUEST: '7', AUTHOR_ASSOCIATION: 'FIRST_TIME_CONTRIBUTOR', AUTHOR_TYPE: 'User', BASE_REF: 'main', GITHUB_TOKEN: 't', GITHUB_API_URL: `http://127.0.0.1:${port}` };
+  const run = spawnSync(process.execPath, [script], { env, encoding: 'utf8', timeout: 30000 });
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  assert.match(run.stdout, /^Sign-off check failed: /m);
 });

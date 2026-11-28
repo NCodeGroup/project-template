@@ -13,19 +13,24 @@ name: Sign-off
 # workflows. A pull request that changes this file or .template/check-sign-off.mjs runs its own copy, so the reviewer
 # who merges it reads that change in its diff.
 #
+# It runs on merge_group too, as ci.yml does, so a merge queue that requires the check gets it: there the job passes at
+# once, since each pull request in the group was checked before it was queued.
+#
 # The template owns this file, so a template update replaces it. Actions are pinned to a full commit SHA, with the tag in
 # a comment; Dependabot's github-actions entry keeps them current.
 
 on:
   pull_request:
     types: [opened, reopened, synchronize]
+  merge_group:
+    types: [checks_requested]
 
 permissions: {}
 
-# A newer push to the pull request cancels the check of the older one.
+# A newer push to the pull request cancels the check of the older one; a merge group's run is never cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   sign-off:
@@ -36,13 +41,19 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Pass a merge group, whose pull requests were checked before they were queued
+        if: github.event_name == 'merge_group'
+        run: echo "Each pull request in the merge group was checked for sign-off before it was queued."
+
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: .template/check-sign-off.mjs
           sparse-checkout-cone-mode: false
 
       - name: Check each commit's Signed-off-by line
+        if: github.event_name == 'pull_request'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}

@@ -1199,16 +1199,22 @@ function Set-SignOffCheck {
     $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/${signOffWorkflow}?ref=$($Info.default_branch)"
     if ($read.Status -eq 404) { Write-Host "${Name}: ${label}: not yet ($signOffWorkflow isn't on $($Info.default_branch); a run once it is makes it required)"; return }
     if ($read.Status -ne 200) { Write-Host "${Name}: ${label}: not available (couldn't read ${signOffWorkflow}: $(Get-FailureReason $read))"; return }
+    # Read again, since this run may have just made the ruleset; a read that fails is reported, and the run goes on.
     $own = $null
-    foreach ($summary in @(Invoke-GhJson @('api', "repos/$Owner/$Name/rulesets"))) {
+    $list = Invoke-HostApi gh "repos/$Owner/$Name/rulesets"
+    $summaries = if ($list.Status -eq 200) { try { @($list.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $null } }
+    if ($null -eq $summaries) { Write-Host "${Name}: ${label}: not available (couldn't read the rulesets: $(if ($list.Status -eq 200) { 'an answer that is not JSON' } else { Get-FailureReason $list }))"; return }
+    foreach ($summary in $summaries) {
         if ($summary.name -ne $rulesetName) { continue }
-        $full = Invoke-GhJson @('api', "repos/$Owner/$Name/rulesets/$($summary.id)")
+        $one = Invoke-HostApi gh "repos/$Owner/$Name/rulesets/$($summary.id)"
+        $full = if ($one.Status -eq 200) { try { $one.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null } }
+        if ($null -eq $full) { Write-Host "${Name}: ${label}: not available (couldn't read '$rulesetName': $(if ($one.Status -eq 200) { 'an answer that is not JSON' } else { Get-FailureReason $one }))"; return }
         if ($full.target -eq 'branch') { $own = $full }
     }
     if (-not $own) { Write-Host "${Name}: ${label}: not set (no '$rulesetName' ruleset; add the '$signOffCheck' job of $signOffWorkflow to the ruleset that protects $($Info.default_branch))"; return }
     $rule = @($own.rules | Where-Object type -eq 'required_status_checks')[0]
-    $contexts = @(if ($rule) { $rule.parameters.required_status_checks | ForEach-Object { $_.context } })
     if ($rule -and $null -eq $rule.parameters) { Write-Host "${Name}: ${label}: not set (its required checks rule came without parameters; add the job in the ruleset's settings on GitHub)"; return }
+    $contexts = @(if ($rule) { $rule.parameters.required_status_checks | ForEach-Object { $_.context } })
     $rules = @($own.rules | Where-Object type -ne 'required_status_checks')
     $required = @(if ($rule) { $rule.parameters.required_status_checks }) + @(@{ context = $signOffCheck; integration_id = $actionsAppId })
     $rules += @{ type = 'required_status_checks'; parameters = @{
