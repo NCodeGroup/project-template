@@ -256,6 +256,8 @@ $cases = @(
     @{ Name = 'python-unlicensed'; Stack = 'python'; Data = @{ license = '' } }
     @{ Name = 'python-bad-project-number'; Stack = 'python'; Data = @{ best_practices_project = 'abc' }; Refused = 'number at bestpractices.dev, such as 16752' }
     @{ Name = 'python-claude'; Stack = 'python'; Tools = @('claude') }
+    @{ Name = 'python-open'; Stack = 'python'; Data = @{ contributions = 'open' } }
+    @{ Name = 'python-curated'; Stack = 'python'; Data = @{ contributions = 'curated' } }
     @{ Name = 'dotnet-author-comment'; Stack = 'dotnet'; Data = @{ author_name = 'C# Tools; Inc.' } }
 )
 if ($Only) { $cases = @($cases | Where-Object { $_.Name -in $Only }) }
@@ -383,7 +385,20 @@ foreach ($case in $cases) {
     Check "${name}: best_practices_project, when answered, is recorded and puts the badge in README.md, docs/best-practices-badge.md and docs/best-practices-criteria.md" $projectOk $answersText
     $contributingText = [IO.File]::ReadAllText((Join-Path $dest 'CONTRIBUTING.md'))
     $securityText = [IO.File]::ReadAllText((Join-Path $dest 'SECURITY.md'))
-    Check "${name}: CONTRIBUTING.md has Review Requirements and names good first issue, SECURITY.md acknowledges within 14 days, and docs/assurance-case.md records security reviews" ($contributingText.Contains('## Review Requirements') -and $contributingText.Contains('`good first issue`') -and $securityText.Contains('within 14 days') -and $assurance.Contains('## Security Reviews'))
+    # The contribution policy (ADR-0052): the answer, or curated for a .NET library and maintainers for anything else.
+    $policy = if ($case.Data.contributions) { $case.Data.contributions } elseif ($case.Stack -eq 'dotnet' -and $case.Data.nuget_package -eq 'true') { 'curated' } else { 'maintainers' }
+    Check "${name}: CONTRIBUTING.md has Review Requirements, names good first issue exactly when the policy is open, SECURITY.md acknowledges within 14 days, and docs/assurance-case.md records security reviews" ($contributingText.Contains('## Review Requirements') -and $contributingText.Contains('`good first issue`') -eq ($policy -eq 'open') -and $securityText.Contains('within 14 days') -and $assurance.Contains('## Security Reviews'))
+    $policyWords = @{
+        open        = @("Issues and pull requests are welcome. We don't assign issues. Comment only if you have something to add, and open a pull request that names the issue.", 'Outside issues and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md)')
+        curated     = @('Issues and discussion are welcome, and code is by invitation while the design settles', 'Issues and discussion are welcome, and code is by invitation while the design settles, as [CONTRIBUTING.md](CONTRIBUTING.md) says.')
+        maintainers = @("This repository is public for transparency and doesn't take outside contributions; issues aren't assigned outside NCodeGroup and pull requests from forks aren't merged.", "This repository is public for transparency and doesn't take outside contributions, as [CONTRIBUTING.md](CONTRIBUTING.md) says.")
+    }
+    $others = @($policyWords.Keys | Where-Object { $_ -ne $policy } | ForEach-Object { $policyWords[$_][0] })
+    $openingLine = ($contributingText -split "\r?\n" | Where-Object { $_ } | Select-Object -Skip 1 -First 1)
+    $maintainersWords = if ($policy -eq 'maintainers' -and $case.Data.author_name -and $case.Data.author_name -ne 'NCode Group') { $policyWords.maintainers[0].Replace('outside NCodeGroup', 'outside its maintainers') } else { $policyWords[$policy][0] }
+    Check "${name}: contributions is recorded as $policy, CONTRIBUTING.md opens with its words and no other policy's, and README.md states it and links CONTRIBUTING.md" ($answersText -match "(?m)^contributions: $policy\r?$" -and $openingLine.StartsWith($maintainersWords) -and -not @($others | Where-Object { $contributingText.Contains($_) }).Count -and $readmeText.Contains($policyWords[$policy][1])) "$policy | $openingLine"
+    $smallTasks = [regex]::Match($criteriaText, '(?m)^\| `small_tasks` \|.*$').Value
+    Check "${name}: docs/best-practices-criteria.md answers small_tasks from the policy: a check on good first issue when open, Unmet otherwise" ($smallTasks -and $smallTasks.Contains('**Unmet**') -ne ($policy -eq 'open') -and $criteriaText.Contains('- `small_tasks` (gold MUST)') -ne ($policy -eq 'open')) $smallTasks
     $testPolicy = 'a change that adds or changes behavior adds or updates the automated tests that cover it'
     $byPlace = @([regex]::Matches($badge + "`n" + $criteriaText, '(?m)^\|.*CONTRIBUTING\.md\]\(\.\./CONTRIBUTING\.md\).*$') | ForEach-Object Value | Where-Object { $_ -cmatch '(?i:\bitem \d)|CONTRIBUTING\.md\), [A-Z]' })
     Check "${name}: docs/best-practices-badge.md and docs/best-practices-criteria.md cite what CONTRIBUTING.md says, never a heading or a list item by number, and CONTRIBUTING.md says it" (-not $byPlace.Count -and -not $criteriaText.Contains('the same item') -and $badge.Contains("says that $testPolicy") -and $criteriaText.Contains("says that $testPolicy") -and $criteriaText.Contains('says to start each change with an issue') -and $criteriaText.Contains('says what a reviewer checks in each') -and $criteriaText.Contains('names the prerequisites') -and $contributingText.Contains('Work on a short-lived branch from the default branch.') -and $contributingText.Contains('is the index of the conventions') -and $contributingText.Contains('A change that adds or changes behavior adds or updates the automated tests that cover it.') -and $contributingText.Contains('Start with an issue that says what should change and why.') -and $contributingText.Contains('A reviewer checks that:')) ($byPlace -join ' || ')
