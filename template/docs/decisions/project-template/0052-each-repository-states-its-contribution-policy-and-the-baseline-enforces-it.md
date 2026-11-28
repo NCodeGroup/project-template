@@ -6,14 +6,15 @@
 
 ## Context
 
-Every NCodeGroup repository is public, and none says whether it takes outside contributions. A comment that only
-claimed an issue arrived 49 seconds after the issue was filed, from an account that posts such claims on new issues
-across unrelated repositories, and pull-request-sweeping agents search for `good first issue`:
-NCodeGroup/NCode.Disposables#95 arrived about 36 hours after NCodeGroup/NCode.Disposables#93 was labelled. Some
+Every NCodeGroup repository is public, and none says whether it takes outside contributions. A comment that only claimed
+an issue arrived 49 seconds after the issue was filed, from an account that posts such claims on new issues across
+unrelated repositories, and pull-request-sweeping agents search for `good first issue`:
+[NCodeGroup/NCode.Disposables#95](https://github.com/NCodeGroup/NCode.Disposables/issues/95) arrived about 36 hours
+after [NCodeGroup/NCode.Disposables#93](https://github.com/NCodeGroup/NCode.Disposables/issues/93) was labelled. Some
 repositories are public only for transparency, such as this template; others are libraries that may want outside work
 once their design settles. GitHub offers controls for each case, and several of them have no REST API
-([NCodeGroup/project-template#560](https://github.com/NCodeGroup/project-template/issues/560), whose design this
-record settles, and [#562](https://github.com/NCodeGroup/project-template/issues/562), which lists the decisions).
+([NCodeGroup/project-template#560](https://github.com/NCodeGroup/project-template/issues/560), whose design this record
+settles, and [#562](https://github.com/NCodeGroup/project-template/issues/562), which lists the decisions).
 
 Constraints found:
 
@@ -82,23 +83,26 @@ Constraints found:
    to the community, and the agents skip an issue with either label unless the maintainer names it
    ([#563](https://github.com/NCodeGroup/project-template/issues/563)). Elsewhere neither label is used, and
    `CONTRIBUTING.md` promises `good first issue` tasks only where the answer is `open`.
-10. **Organization hardening.** The baseline's `-OrganizationPolicy` run reports each control in #560's design section
-    4 as on, off or not readable, and changes none of them beyond what
-    [ADR-0039](0039-fork-pull-request-workflows-run-for-established-contributors.md)'s second decision already sets.
-    The visibility gate is a report: the run lists every public repository without a contribution policy, a
-    `SECURITY.md` or the baseline.
+10.  **Organization hardening.** The baseline's `-OrganizationPolicy` run reports each control in
+    [#560](https://github.com/NCodeGroup/project-template/issues/560)'s design section 4 as on, off or not readable, and
+    changes none of them beyond what [ADR-0039](0039-fork-pull-request-workflows-run-for-established-contributors.md)'s
+    second decision already sets. The visibility gate is a report: the run lists every public repository without a
+    contribution policy, a `SECURITY.md` or the baseline.
 11. **Left out.** No contributor license agreement, and no heuristic hiding or closing of outside comments.
 
 ## Options considered
 
 - **Answers:** two, `open` and `maintainers` (rejected): a library whose design is still steered, such as
   NCodeGroup/coordination, would be either opened before it is ready or marked "never". Three answers (chosen).
-- **The third answer enforced like `maintainers`**, as #562 first suggested (rejected): the interaction limit also stops
-  issues and comments, so a repository that says issues are welcome would refuse them. `curated` restricts pull
-  requests alone.
-- **Defaults:** `open` for a library, as #560's design proposed (rejected): it opens a repository nobody chose to open,
-  which #564 rules out; `curated` below 1.0.0 and `open` from 1.0.0 (rejected): a version doesn't measure whether a
-  design is steered. `curated` for a library and `maintainers` otherwise (chosen).
+-  **The third answer enforced like `maintainers`**, as
+  [#562](https://github.com/NCodeGroup/project-template/issues/562) first suggested (rejected): the interaction limit
+  also stops issues and comments, so a repository that says issues are welcome would refuse them. `curated` restricts
+  pull requests alone.
+-  **Defaults:** `open` for a library, as [#560](https://github.com/NCodeGroup/project-template/issues/560)'s design
+  proposed (rejected): it opens a repository nobody chose to open, which
+  [#564](https://github.com/NCodeGroup/project-template/issues/564) rules out; `curated` below 1.0.0 and `open` from
+  1.0.0 (rejected): a version doesn't measure whether a design is steered. `curated` for a library and `maintainers`
+  otherwise (chosen).
 - **Source of truth:** the custom property alone (rejected): it isn't in the repository, so a pull request can't review
   it and the template can't render from it; the answer alone (rejected): a repository with no answers file has
   nowhere to state a policy, and the organization's list can't filter by it. The answer, mirrored into the property
