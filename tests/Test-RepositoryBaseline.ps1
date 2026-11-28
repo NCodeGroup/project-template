@@ -543,6 +543,54 @@ $dispatchYaml = "name: Code review`n`non:`n  pull_request_target:`n    types: [o
 $approveYaml = "on:`n  pull_request_target:`njobs:`n  review:`n    steps:`n      - uses: NCodeGroup/code-review@x`n        with:`n          approve: true`n"
 $approverYaml = $approveYaml + "          approver-private-key: `${{ secrets.NCODE_REVIEW_APPROVER_PRIVATE_KEY }}`n"
 $codeqlYaml = "on:`n  push:`n    branches: [main]`n  pull_request:`njobs:`n  analyze:`n    steps:`n      - uses: github/codeql-action/analyze@x`n"
+# NCodeGroup/brand's .github/workflows/publish.yml at 7857f431 (2026-11-16), trimmed to its trigger and the step that
+# creates the release as a draft, attaches its files and only then publishes it, which the real run flagged.
+$brandPublishYaml = @'
+name: Publish release archive
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag to publish, such as v1.2.3
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  attach:
+    name: Attest and attach
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Create the draft release, attach the archive and its attestation, and publish it
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.pack.outputs.tag }}
+          VERSION: ${{ needs.pack.outputs.version }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          Copy-Item -LiteralPath $env:BUNDLE -Destination "$env:TAG.intoto.jsonl"
+          $releases = gh release list --limit 1000 --json tagName,isDraft | ConvertFrom-Json
+          if ($LASTEXITCODE) { throw "gh release list failed with exit code $LASTEXITCODE." }
+          $existing = $releases | Where-Object tagName -eq $env:TAG
+          if ($existing -and -not $existing.isDraft) { throw "The release $env:TAG is published, and an immutable release takes no asset: tag a new version." }
+          if (-not $existing) {
+            gh release create $env:TAG --draft --verify-tag --title $env:TAG --notes-file dist/release-notes.md
+            if ($LASTEXITCODE) { throw "gh release create failed with exit code $LASTEXITCODE." }
+          }
+          gh release upload $env:TAG "dist/brand-$env:VERSION.tar.gz" "$env:TAG.intoto.jsonl" --clobber
+          if ($LASTEXITCODE) { throw "gh release upload failed with exit code $LASTEXITCODE." }
+          gh release edit $env:TAG --draft=false
+          if ($LASTEXITCODE) { throw "gh release edit failed with exit code $LASTEXITCODE." }
+'@
+$uploadAfterPublish = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft`n          gh release edit v1.0.0 --draft=false`n          gh release upload v1.0.0 dist/app.tgz`n"
+$draftOnPublished = "on:`n  release:`n    types: [published]`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft`n          gh release upload v1.0.0 dist/app.tgz`n          gh release edit v1.0.0 --draft=false`n"
 $repos = @{
     # Open by its property, so its fork approval policy and interaction limit are ADR-0039's and left alone, with
     # web sign-off already on (ADR-0053); a repository without a policy is closed, as cpNoFile shows.
@@ -789,6 +837,12 @@ $repos = @{
     'Orphan-ghsa-7mw4-65fw-m3xr' = New-Repo -Visibility 'private'
     # NCodeGroup/.github on 2026-11-28: an answers file that says maintainers, and no custom property values yet.
     rrAnswerEmptyProperties = New-ContributionRepo 'maintainers' -Properties 'empty'
+    # Immutable releases beside brand's publish.yml, off and on; an upload after publishing, and a release: published
+    # trigger in the draft order.
+    rrDraftUpload = New-Repo -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = $brandPublishYaml }
+    rrDraftUploadImmutable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = $brandPublishYaml }
+    rrUploadAfterPublish = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $uploadAfterPublish }
+    rrDraftOnPublished = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = $draftOnPublished }
 }
 $orgs = @{
     orgEmpty = @{ policies = @() }
@@ -2129,6 +2183,16 @@ try {
     Check 'real run: an answer over an empty property list is mirrored into the property' ($r.Output.Contains('rrAnswerEmptyProperties: contribution policy: maintainers (from its .copier-answers.yml)') -and $r.Output.Contains('rrAnswerEmptyProperties: contribution-policy property maintainers: set') -and -not $r.Output.Contains('an answer that is not JSON') -and $sent.Count -eq 1 -and $sent[0].method -eq 'PATCH' -and $sent[0].body.properties[0].value -eq 'maintainers') "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'rrAnswerEmptyProperties', '-WhatIf')
     Check 'real run: -WhatIf says it would mirror an answer over an empty property list' ($r.Output.Contains('rrAnswerEmptyProperties: contribution-policy property maintainers: would set') -and $r.Bodies.Count -eq 0) $r.Output
+
+    $immutableNotice = 'notice: immutable releases are on, but these workflows run on a release event or upload release assets, which an immutable release refuses once it is published: '
+    $r = Invoke-Baseline @('-Repo', 'rrDraftUpload')
+    Check 'real run: brand''s publish.yml, which attaches files to a draft before publishing it, gets immutable releases' ($r.Changes -contains 'api -X PUT repos/NCodeGroup/rrDraftUpload/immutable-releases' -and $r.Output.Contains('rrDraftUpload: immutable releases: set')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'rrDraftUploadImmutable')
+    Check 'real run: brand''s publish.yml gets no notice where immutable releases are on' ($r.Output.Contains('rrDraftUploadImmutable: immutable releases: already set') -and -not $r.Output.Contains('rrDraftUploadImmutable: notice: immutable releases')) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'rrUploadAfterPublish')
+    Check 'real run: an upload after the release is published still gets the notice' ($r.Output.Contains("rrUploadAfterPublish: $immutableNotice.github/workflows/attach.yml")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'rrDraftOnPublished')
+    Check 'real run: a release: published trigger still gets the notice, even in the draft order' ($r.Output.Contains("rrDraftOnPublished: $immutableNotice.github/workflows/publish.yml")) $r.Output
   }
 }
 finally { $env:PATH = $savedPath }
