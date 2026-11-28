@@ -91,8 +91,14 @@
     property that can't be read keeps its property and limit, with ADR-0039's approval and the reason, a refused limit
     not failing the run, -WhatIf writing nothing and reading the limit; and that
     -OrganizationPolicy creates or rewrites the organization's contribution-policy property, leaves a matching one
-    alone, shows it with -WhatIf and fails the run on an unreadable or refused property. Prints PASS or FAIL per check
-    and exits 1 on any failure.
+    alone, shows it with -WhatIf and fails the run on an unreadable or refused property. Section 12 pins the answers a
+    real -All -Owner NCodeGroup run met on 2026-11-28: an empty custom property list, with no answers file, is enforced
+    as maintainers, and with one an answer is mirrored into the property, also with -WhatIf, and an empty rulesets list
+    is read as none, while answers that are not JSON are still reported as such; a security advisory's temporary private
+    fork, private and named <parent>-ghsa-xxxx-xxxx-xxxx beside its <parent>, is left alone with one line by -All and
+    -Repo, and a public or parentless lookalike isn't; and NCodeGroup/brand's publish.yml, which attaches files to a
+    draft release before publishing it, gets immutable releases and no notice, while an upload after publishing or a
+    release: published trigger still gets the notice. Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-baseline-test-<process ID> in the

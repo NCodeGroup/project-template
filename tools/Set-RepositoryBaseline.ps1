@@ -42,8 +42,9 @@
         vulnerability reporting; and immutable releases, except where a .yml or .yaml file in the default branch's
         .github/workflows runs on a release event or uploads release assets (gh release upload,
         actions/upload-release-asset, softprops/action-gh-release or uploadReleaseAsset), such as
-        release-provenance.yml, since an immutable release refuses a file attached after it is published, or where a
-        workflow can't be read; the line names the files;
+        release-provenance.yml, since an immutable release refuses a file attached after it is published, but not one
+        that attaches files with gh release upload only to a draft it made with gh release create --draft and publishes
+        after with gh release edit --draft=false, or where a workflow can't be read; the line names the files;
       - sets the repository's fork pull request approval policy to first_time_contributors_new_to_github, so only
         contributors who are new to GitHub need approval. The stricter all_external_contributors policy is left as it
         is. Projects with self-hosted runners or pull_request workflows that use secrets must keep that stricter policy
@@ -903,10 +904,28 @@ function Get-WorkflowEvents([string]$Text) {
 }
 
 # Whether a workflow's text runs on a release event, or uploads release assets with gh, an upload action or the API
-# on a line that isn't a comment.
+# on a line that isn't a comment. A gh release upload doesn't count when it attaches files to a draft the workflow
+# made and publishes after: the last gh release create or publishing gh release edit command before it is a
+# gh release create with --draft, and a later gh release edit command passes --draft=false. An immutable release is
+# locked only once it is published.
 function Test-ReleaseAssetWorkflow([string]$Text) {
     $code = $Text -replace '(?m)^\s*#.*$', ''
-    [bool](((Get-WorkflowEvents $Text) -contains 'release') -or ($code -match 'gh\s+release\s+upload|upload-release-asset|uploadReleaseAsset|action-gh-release'))
+    if ((Get-WorkflowEvents $Text) -contains 'release' -or $code -match 'upload-release-asset|uploadReleaseAsset|action-gh-release') { return $true }
+    $command = '^[ \t]*(-[ \t]+)?(run:[ \t]*)?gh[ \t]+release[ \t]+'
+    $publish = $command + 'edit\b.*[ \t]--draft=false([ \t]|$)'
+    $state = 'none'
+    $lines = @($code -split '\r?\n')
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match ($command + 'create\b')) { $state = if ($lines[$i] -match '[ \t]--draft(=true)?([ \t]|$)') { 'draft' } else { 'published' } }
+        elseif ($lines[$i] -match $publish) { $state = 'published' }
+        elseif ($lines[$i] -match 'gh\s+release\s+upload') {
+            if ($state -ne 'draft') { return $true }
+            $published = $false
+            for ($j = $i + 1; $j -lt $lines.Count; $j++) { if ($lines[$j] -match $publish) { $published = $true; break } }
+            if (-not $published) { return $true }
+        }
+    }
+    $false
 }
 
 # A workflow runs CodeQL on pull requests when its top-level on: names pull_request and a line that isn't a comment uses
