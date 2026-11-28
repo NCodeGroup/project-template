@@ -397,6 +397,15 @@ foreach ($case in $cases) {
     $openingLine = ($contributingText -split "\r?\n" | Where-Object { $_ } | Select-Object -Skip 1 -First 1)
     $maintainersWords = if ($policy -eq 'maintainers' -and $case.Data.author_name -and $case.Data.author_name -ne 'NCode Group') { $policyWords.maintainers[0].Replace('outside NCodeGroup', 'outside its maintainers') } else { $policyWords[$policy][0] }
     Check "${name}: contributions is recorded as $policy, CONTRIBUTING.md opens with its words and no other policy's, and README.md states it and links CONTRIBUTING.md" ($answersText -match "(?m)^contributions: $policy\r?$" -and $openingLine.StartsWith($maintainersWords) -and -not @($others | Where-Object { $contributingText.Contains($_) }).Count -and $readmeText.Contains($policyWords[$policy][1])) "$policy | $openingLine"
+    # AGENTS.md tells an agent working for an outsider the policy, and what it may do under it (#565).
+    $agentsPolicyText = [IO.File]::ReadAllText((Join-Path $dest 'AGENTS.md'))
+    $outsideWords = @{
+        open        = @('Work only on an issue that exists, and name it in the pull request', 'Run the build and test commands under Commands before you push.', 'Say in the pull request which tools helped, as `CONTRIBUTING.md` asks, never in commit trailers.')
+        curated     = @('Code is by invitation: open no pull request unless a maintainer asked for it on its issue, and post no comment that only claims an issue.')
+        maintainers = @('Stop here: post no issue comment and open no pull request.')
+    }
+    $outsideOk = $agentsPolicyText.Contains('## Outside Contributions') -and $agentsPolicyText.Contains(('First read the contribution policy at the top of [CONTRIBUTING.md](CONTRIBUTING.md); it is `{0}`.' -f $policy)) -and -not @($outsideWords[$policy] | Where-Object { -not $agentsPolicyText.Contains($_) }).Count -and -not @($outsideWords.Keys | Where-Object { $_ -ne $policy } | ForEach-Object { $outsideWords[$_][0] } | Where-Object { $agentsPolicyText.Contains($_) }).Count -and $agentsPolicyText.IndexOf('## Outside Contributions') -lt $agentsPolicyText.IndexOf('## Instructions')
+    Check "${name}: AGENTS.md's Outside Contributions section, before Instructions, names the $policy policy and only its rules for an outside agent" $outsideOk $policy
     $smallTasks = [regex]::Match($criteriaText, '(?m)^\| `small_tasks` \|.*$').Value
     Check "${name}: docs/best-practices-criteria.md answers small_tasks from the policy: a check on good first issue when open, Unmet otherwise" ($smallTasks -and $smallTasks.Contains('**Unmet**') -ne ($policy -eq 'open') -and $criteriaText.Contains('- `small_tasks` (gold MUST)') -ne ($policy -eq 'open')) $smallTasks
     $testPolicy = 'a change that adds or changes behavior adds or updates the automated tests that cover it'
