@@ -402,6 +402,21 @@ foreach ($case in $cases) {
     $openingLine = ($contributingText -split "\r?\n" | Where-Object { $_ } | Select-Object -Skip 1 -First 1)
     $maintainersWords = if ($policy -eq 'maintainers' -and $case.Data.author_name -and $case.Data.author_name -ne 'NCode Group') { $policyWords.maintainers[0].Replace('outside NCodeGroup', 'outside its maintainers') } else { $policyWords[$policy][0] }
     Check "${name}: contributions is recorded as $policy, CONTRIBUTING.md opens with its words and no other policy's, and README.md states it and links CONTRIBUTING.md" ($answersText -match "(?m)^contributions: $policy\r?$" -and $openingLine.StartsWith($maintainersWords) -and -not @($others | Where-Object { $contributingText.Contains($_) }).Count -and $readmeText.Contains($policyWords[$policy][1])) "$policy | $openingLine"
+    # The standard replies: docs/replies.md holds one fenced block under each reply's heading, in the policy's words.
+    $repliesPath = Join-Path $dest 'docs\replies.md'
+    $repliesText = if (Test-Path -LiteralPath $repliesPath) { [IO.File]::ReadAllText($repliesPath) } else { '' }
+    $replyWords = @{
+        open        = @('We can''t merge it: <reason>.', 'when you''re ready, open a pull request that names this issue')
+        curated     = @('Code here is by invitation while the design settles, and a pull request from outside the maintainers is merged only when a maintainer asked for it', 'a maintainer asks for a pull request when an issue is ready for one')
+        maintainers = @('This repository is public for transparency and doesn''t take outside contributions, as CONTRIBUTING.md says, so we''re closing it without review.', 'This repository doesn''t take outside contributions, so its issues aren''t assigned outside')
+    }
+    $replySections = @([regex]::Split($repliesText, '(?m)^## ') | Select-Object -Skip 1)
+    $replyHeadings = @($replySections | ForEach-Object { ($_ -split "\r?\n")[0] })
+    $oneBlockEach = $replySections.Count -eq 3 -and -not @($replySections | Where-Object { [regex]::Matches($_, '(?m)^```text\r?$').Count -ne 1 }).Count
+    $otherReplyWords = @($replyWords.Keys | Where-Object { $_ -ne $policy } | ForEach-Object { $replyWords[$_] })
+    if ($policy -eq 'maintainers') { $replyOwner = if ($case.Data.author_name -and $case.Data.author_name -ne 'NCode Group') { 'its maintainers' } else { 'NCodeGroup' }; $replyWords.maintainers += @("Post it when a pull request comes from outside $replyOwner, then close the pull request.", "its issues aren't assigned outside $replyOwner.") }
+    Check "${name}: docs/replies.md holds one text block under each of its three replies, in the $policy policy's words and no other's, and CONTRIBUTING.md and docs/README.md point to it" ($oneBlockEach -and ($replyHeadings -join '|') -eq 'Declining an Issue|Closing a Pull Request|Answering a Claim' -and $repliesText.Contains('<reason>. We''re closing it as not planned') -and -not @($replyWords[$policy] | Where-Object { -not $repliesText.Contains($_) }).Count -and -not @($otherReplyWords | Where-Object { $repliesText.Contains($_) }).Count -and $contributingText.Contains('[docs/replies.md](docs/replies.md)') -and [IO.File]::ReadAllText((Join-Path $dest 'docs\README.md')).Contains('[replies.md](replies.md)')) ($replyHeadings -join '|')
+    Check "${name}: CONTRIBUTING.md states a first response within 7 days exactly when the policy is open" ($contributingText.Contains('a maintainer gives a first response to a new issue or pull request within 7 days') -eq ($policy -eq 'open')) $policy
     # AGENTS.md tells an agent working for an outsider the policy, and what it may do under it (#565).
     $agentsPolicyText = [IO.File]::ReadAllText((Join-Path $dest 'AGENTS.md'))
     $outsideWords = @{
@@ -1310,6 +1325,9 @@ $planCopies = 'template\.claude\commands\plan-feature.md', 'template\.github\pro
 $m = @(Get-MissingText $shipFiles ('starts with `mismatch`', '## The Version File Step', 'Set version.json to <renumber>', 'In that case, when `version-file` is `-`, go on: no step is added.', 'also when it reads `match`', 'then, when `version-file` isn''t `-`, the step The Version File Step below gives, numbered after it; then stop and say that replan-step comes next', '`<major>` (`<renumber>`''s major version)'))
 $m += @(Get-MissingText $planCopies ('sets that file''s `version` to the `Release:` version'))
 Check 'workflow: a plan keeps version.json equal to its Release: version, and ship-plan stops on a mismatch and sets it when it renumbers' (-not $m) ($m -join '; ')
+# The copies these three files stand for: every planning command includes the same changelog rule, and the check that the generated workflow files match workflow/templates keeps each copy equal to its source.
+$m = @(Get-MissingText ($shipFiles + $planCopies) ('thanks them by handle just before its links, such as `Thanks @octocat. ([#42](<web>/issues/42))`', 'whose GitHub author association is none of `OWNER`, `MEMBER` and `COLLABORATOR`', 'The same thanks ends a pre-release catalog entry', 'naming each such person once', 'so the entry thanks no one for it and the planning session says so, naming the call'))
+Check 'workflow: a changelog entry for a change from an outside contributor thanks them by handle (#566)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles ('`.copier-answers.yml` has the line `contributions: curated`', 'say that this is the project''s first stable release', 'a `curated` project may now move to `open`', '.\.template\Update-Project.ps1 -Data @{ contributions = ''open'' }', 'this run never changes the answer'))
 Check 'workflow: ship-plan notes at a curated project''s first stable release that it may move to open, and never changes the answer' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($shipFiles + $planCopies) ('Until the first stable release, the [Unreleased] section describes the product as it is, not its changes.', 'The state script prints `pre-release: yes` for it', 'a tag below the first stable version never counts', 'ends the pre-release'))

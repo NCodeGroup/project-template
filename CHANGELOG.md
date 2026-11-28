@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.136.0] - 2026-11-28
+
+### Added
+
+- `docs/replies.md`: the standard replies to people outside the project, in the words of its `contributions` answer, for declining an issue, closing a pull request the project can't take, and answering someone who asks to be assigned an issue. The maintainers post each word for word, filling in only `<reason>`; each reply is the one `text` block under its heading, which the triage routing ([#563](https://github.com/NCodeGroup/project-template/issues/563)) and the claim-comment workflow ([#574](https://github.com/NCodeGroup/project-template/issues/574)) will read once they land. `CONTRIBUTING.md` points to it, and, for an `open` project, promises a first response to a new issue or pull request within 7 days. The file is project-owned: an update adds it where it is missing, in the project's policy's words, and never changes it; an existing project adds the `CONTRIBUTING.md` sentences by hand, in the words a new project gets ([#566](https://github.com/NCodeGroup/project-template/issues/566)).
+
+### Changed
+
+- A changelog entry for a change from an outside contributor, the author of the plan's issue or of a commit it takes in whose GitHub author association isn't `OWNER`, `MEMBER` or `COLLABORATOR`, thanks them by handle before its links, such as `Thanks @octocat.`, in every planning command's changelog step ([#566](https://github.com/NCodeGroup/project-template/issues/566)).
+
 ## [0.135.0] - 2026-11-28
 
 ### Added
@@ -2231,7 +2241,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.135.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.136.0...HEAD
+[0.136.0]: https://github.com/NCodeGroup/project-template/compare/v0.135.0...v0.136.0
 [0.135.0]: https://github.com/NCodeGroup/project-template/compare/v0.134.0...v0.135.0
 [0.134.0]: https://github.com/NCodeGroup/project-template/compare/v0.133.0...v0.134.0
 [0.133.0]: https://github.com/NCodeGroup/project-template/compare/v0.132.0...v0.133.0
