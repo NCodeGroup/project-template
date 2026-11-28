@@ -149,8 +149,8 @@ jobs:
             run: ./tests/Test-BestPracticesCriteria.ps1
           - name: Test the update's stop on Windows for a version Windows can't check out
             run: ./tests/Test-UpdateWindowsCheckout.ps1
-          - name: Test the brand kit generator
-            run: ./tests/Test-BrandKit.ps1
+          - name: Test that the package icon matches its NCodeGroup/brand release
+            run: ./tests/Test-BrandIcon.ps1
           - name: Test the update's opt-in answers and notes
             run: ./tests/Test-UpdateNotes.ps1
           - name: Test the coverage check every project gets

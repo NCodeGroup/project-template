@@ -1,0 +1,13 @@
+{
+  "version": "0.9.0",
+  "files": {
+    "template/NCodeGroup.png": {
+      "source": "logo/ncode/nuget/ncode-nuget-tile-blue.png",
+      "sha256": "9e9e79977835a7bbf71a3f6b6e1ed598639ea9944454c41274223a9e10adbef1"
+    },
+    "vendor-brand.mjs": {
+      "source": "vendoring/vendor-brand.mjs",
+      "sha256": "c126df5385c39d3ede1c29c55fccd6732bf4bda923e3672b33554ec35ef01597"
+    }
+  }
+}
