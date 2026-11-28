@@ -20,16 +20,20 @@ on:
 
 permissions: {}
 
-# Comments on one issue are answered one at a time, so two quick claims by one author get one answer.
+# One author's comments on one issue run one at a time, so two quick claims by that author get one answer. GitHub keeps
+# one pending run per group and a newer one replaces it, so the group names the author too: another author's comment
+# never replaces a pending claim, and a replaced run is only a later comment by the same author, who gets one answer
+# either way.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.issue.number }}
+  group: ${{ github.workflow }}-${{ github.event.issue.number }}-${{ github.event.comment.user.login }}
   cancel-in-progress: false
 
 jobs:
   answer:
     name: Answer a claim
-    # A comment on an issue, not a pull request, by an author with no tie to the repository who isn't a bot; the script
-    # checks the same again.
+    # The first gate: a comment on an issue, not a pull request, by an author with no tie to the repository who isn't a
+    # bot. The script is given the same three facts and refuses each case again, so a run this gate lets through by
+    # mistake answers nothing.
     if: >-
       github.event.issue.pull_request == null &&
       github.event.comment.user.type != 'Bot' &&
@@ -56,5 +60,6 @@ jobs:
           AUTHOR: ${{ github.event.comment.user.login }}
           AUTHOR_ASSOCIATION: ${{ github.event.comment.author_association }}
           AUTHOR_TYPE: ${{ github.event.comment.user.type }}
+          IS_PULL_REQUEST: ${{ github.event.issue.pull_request != null }}
           COMMENT_BODY: ${{ github.event.comment.body }}
         run: node .template/answer-claim.mjs

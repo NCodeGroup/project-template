@@ -54,6 +54,46 @@ test('isOutsider takes NONE, FIRST_TIMER and FIRST_TIME_CONTRIBUTOR, and no bot,
   assert.equal(isOutsider('NONE', 'Bot'), false);
 });
 
+test('each claim phrase takes a claim of its own, and a near miss of a phrase with optional words takes none', () => {
+  const claims = [
+    'May I please fix it?', // can, could or may I, with please
+    'I would love to pick up this', // I'd or I would like or love to
+    'I wanna fix', // I want to or wanna
+    'I want to try', // I want to try
+    "I'd like to try", // I'd or I would like to try
+    'Let me handle it', // let me
+    "I'll work on this", // I'll, will or can
+    'I am taking it', // I'm or I am
+    'Assign this issue to me', // assign (this or it) (issue) to me
+    'assign me', // assign me
+    'please assign', // please assign
+    'May I get assigned?', // can, could or may I (please) be or get assigned
+    'Can you please assign this one', // can or could you (please) assign
+    'I would like to be assigned', // I'd or I would like to be assigned
+  ];
+  for (const claim of claims) assert.equal(isClaim(claim), true, claim);
+  const nearMisses = [
+    'Can I work on a different issue first?', // no "this" or "it" after the verb
+    'I would like to know why', // like to, then no claim verb
+    'Assign to them', // not "to me"
+    'I get assigned too much', // no can, could or may before "I"
+    'You can assign anyone', // not "can you"
+    "I'm on vacation", // I'm on, then neither "this" nor "it"
+    'I will review this', // a verb the phrase doesn't list
+  ];
+  for (const miss of nearMisses) assert.equal(isClaim(miss), false, miss);
+});
+
+test('readClaimReply tracks fences: a heading inside a fenced sample neither starts nor ends a section, and a longer fence or a tilde fence holds a shorter run', () => {
+  const sampleHeading = `## Answering a Claim\n\nPost it once.\n\n\`\`\`markdown\n## Not a heading\n\`\`\`\n\n\`\`\`text\n${reply}\n\`\`\`\n`;
+  assert.equal(readClaimReply(sampleHeading), reply);
+  const headingBefore = `## Declining an Issue\n\n\`\`\`markdown\n## Answering a Claim\n\`\`\`\n\n\`\`\`text\nDecline.\n\`\`\`\n`;
+  assert.throws(() => readClaimReply(headingBefore), /no "## Answering a Claim" heading/);
+  assert.equal(readClaimReply(`## Answering a Claim\n\n\`\`\`\`text\n${reply}\n\`\`\`\nstill the reply\n\`\`\`\`\n`), `${reply}\n\`\`\`\nstill the reply`);
+  assert.equal(readClaimReply(`## Answering a Claim\n\n~~~text\n${reply}\n\`\`\`\n~~~\n`), `${reply}\n\`\`\``);
+  assert.throws(() => readClaimReply(`## Answering a Claim\n\n\`\`\`\`text\n${reply}\n\`\`\`\n`), /never closed/);
+});
+
 test('readClaimReply takes the one text block under Answering a Claim, and refuses a missing heading, two blocks, an open block or an empty one', () => {
   assert.equal(readClaimReply(replies), reply);
   assert.equal(readClaimReply(replies.replace(/\n/g, '\r\n')), reply);
@@ -129,6 +169,14 @@ test('a comment that says more than a claim gets no answer, and nothing is read'
   }
 });
 
+test("an outsider's claim on a pull request gets no answer, and nothing is read", async () => {
+  const { fetchImpl, calls } = stand();
+  const result = await answerClaim({ ...base, isPullRequest: true, fetchImpl });
+  assert.equal(result.posted, false);
+  assert.match(result.lines.join('\n'), /on a pull request/);
+  assert.equal(calls.length, 0);
+});
+
 test("a member's, owner's, collaborator's, contributor's or bot's claim gets no answer, and nothing is read", async () => {
   for (const [association, authorType] of [['MEMBER', 'User'], ['OWNER', 'User'], ['COLLABORATOR', 'User'], ['CONTRIBUTOR', 'User'], ['NONE', 'Bot']]) {
     const { fetchImpl, calls } = stand();
@@ -172,7 +220,7 @@ async function runScript({ env, replies: text, commentsStatus = 200 }) {
     const run = await new Promise((resolve) => {
       execFile(process.execPath, [script], {
         cwd: folder,
-        env: { PATH: process.env.PATH, GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`, GITHUB_TOKEN: 't', REPOSITORY: 'NCodeGroup/demo', ISSUE: '42', AUTHOR: 'newcomer', AUTHOR_TYPE: 'User', AUTHOR_ASSOCIATION: 'NONE', COMMENT_BODY: 'Can I work on this?', ...env },
+        env: { PATH: process.env.PATH, GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`, GITHUB_TOKEN: 't', REPOSITORY: 'NCodeGroup/demo', ISSUE: '42', AUTHOR: 'newcomer', AUTHOR_TYPE: 'User', AUTHOR_ASSOCIATION: 'NONE', IS_PULL_REQUEST: 'false', COMMENT_BODY: 'Can I work on this?', ...env },
       }, (error, stdout) => resolve({ code: error ? error.code : 0, stdout }));
     });
     return { ...run, requests };
@@ -203,6 +251,15 @@ test('the script exits 1 and reads nothing when docs/replies.md is missing or ha
     assert.equal(run.code, 1, String(text));
     assert.match(run.stdout, /Claim reply failed, and nothing was posted/);
     assert.equal(run.requests.length, 0);
+  }
+});
+
+test('the script answers nothing, with no read, on a pull request or when IS_PULL_REQUEST is missing or garbled', async () => {
+  for (const flag of ['true', '', 'yes']) {
+    const run = await runScript({ env: { IS_PULL_REQUEST: flag }, replies });
+    assert.equal(run.code, 0, `${flag}: ${run.stdout}`);
+    assert.match(run.stdout, /on a pull request/, flag);
+    assert.equal(run.requests.length, 0, flag);
   }
 });
 

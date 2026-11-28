@@ -25,7 +25,7 @@ const ANSWERER = 'github-actions[bot]';
 
 // The phrases that make a short comment a claim, matched on whole words, without regard to case, with any run of
 // spaces read as one.
-export const CLAIM_PHRASES = [
+const CLAIM_PHRASES = [
   /\b(can|could|may) i (please )?(work on|take|pick up|try|do|handle|fix) (this|it)\b/,
   /\bi('d| would) (like|love) to (work on|take|pick up|try|do|handle|fix) (this|it)\b/,
   /\bi (want to|wanna) (work on|take|pick up|try|do|handle|fix)\b/,
@@ -58,23 +58,37 @@ export function isClaim(body) {
   return CLAIM_PHRASES.some((phrase) => phrase.test(words));
 }
 
-// The text of the one fenced block under docs/replies.md's "Answering a Claim" heading, or throws with what is wrong.
+// The text of the one fenced text block under docs/replies.md's "Answering a Claim" heading, or throws with what is
+// wrong. Fences are tracked as Markdown has them, a run of three or more backticks or tildes that only a bare run of the
+// same character, at least as long, closes, so a heading line inside a fenced sample neither starts nor ends a section.
 export function readClaimReply(markdown) {
   const lines = String(markdown ?? '').split(/\r?\n/);
-  const start = lines.findIndex((line) => line.trim() === REPLY_HEADING);
-  if (start < 0) throw new Error(`docs/replies.md has no "${REPLY_HEADING}" heading`);
-  let end = lines.findIndex((line, i) => i > start && /^## /.test(line));
-  if (end < 0) end = lines.length;
   const blocks = [];
-  let open = -1;
-  for (let i = start + 1; i < end; i++) {
-    if (open < 0 && /^```text\s*$/.test(lines[i])) open = i;
-    else if (open >= 0 && /^```\s*$/.test(lines[i])) {
-      blocks.push(lines.slice(open + 1, i).join('\n').trim());
-      open = -1;
+  let inSection = false;
+  let seen = false;
+  let fence = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (fence) {
+      const close = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
+      if (close && close[1][0] === fence.char && close[1].length >= fence.length) {
+        if (fence.text) blocks.push(lines.slice(fence.start + 1, i).join('\n').trim());
+        fence = null;
+      }
+      continue;
+    }
+    const open = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)/.exec(line);
+    if (open) {
+      fence = { char: open[1][0], length: open[1].length, start: i, text: inSection && open[2] === 'text' };
+      continue;
+    }
+    if (/^## /.test(line)) {
+      inSection = line.trim() === REPLY_HEADING;
+      seen ||= inSection;
     }
   }
-  if (open >= 0) throw new Error(`docs/replies.md's "${REPLY_HEADING}" block is never closed`);
+  if (!seen) throw new Error(`docs/replies.md has no "${REPLY_HEADING}" heading`);
+  if (fence?.text) throw new Error(`docs/replies.md's "${REPLY_HEADING}" block is never closed`);
   if (blocks.length !== 1) throw new Error(`docs/replies.md's "${REPLY_HEADING}" section holds ${blocks.length} text blocks, not one`);
   if (!blocks[0]) throw new Error(`docs/replies.md's "${REPLY_HEADING}" block is empty`);
   return blocks[0];
@@ -111,9 +125,10 @@ export async function readComments({ repository, issue, token, apiUrl = 'https:/
   throw new Error(`the issue has more than ${MAX_PAGES * PAGE_SIZE} comments, more than it reads`);
 }
 
-// Judges the comment and answers it when it is an outsider's first claim on the issue. Returns { posted, lines }, or
-// throws when a read or the post fails.
-export async function answerClaim({ repository, issue, author, association, authorType, body, reply, token, apiUrl = 'https://api.github.com', fetchImpl = fetch }) {
+// Judges the comment and answers it when it is an outsider's first claim on an issue, never a pull request. Returns
+// { posted, lines }, or throws when a read or the post fails.
+export async function answerClaim({ repository, issue, isPullRequest = false, author, association, authorType, body, reply, token, apiUrl = 'https://api.github.com', fetchImpl = fetch }) {
+  if (isPullRequest) return { posted: false, lines: ['The comment is on a pull request: only a claim on an issue is answered.'] };
   if (!isOutsider(association, authorType)) {
     return { posted: false, lines: [`The author's association is ${association || 'unknown'}${authorType === 'Bot' ? ', a bot' : ''}: only an outsider's claim is answered.`] };
   }
@@ -138,12 +153,15 @@ export async function answerClaim({ repository, issue, author, association, auth
 async function main() {
   const env = process.env;
   try {
-    const outsider = isOutsider(env.AUTHOR_ASSOCIATION, env.AUTHOR_TYPE);
+    // Anything but "false" is read as a pull request, so a missing or garbled flag answers nothing.
+    const isPullRequest = env.IS_PULL_REQUEST !== 'false';
+    const mayAnswer = !isPullRequest && isOutsider(env.AUTHOR_ASSOCIATION, env.AUTHOR_TYPE) && isClaim(env.COMMENT_BODY);
     // The reply is read only for a comment that may get it, so a comment from a collaborator never fails the run.
-    const reply = outsider && isClaim(env.COMMENT_BODY) ? readClaimReply(await readFile('docs/replies.md', 'utf8')) : '';
+    const reply = mayAnswer ? readClaimReply(await readFile('docs/replies.md', 'utf8')) : '';
     const result = await answerClaim({
       repository: env.REPOSITORY,
       issue: env.ISSUE,
+      isPullRequest,
       author: env.AUTHOR,
       association: env.AUTHOR_ASSOCIATION,
       authorType: env.AUTHOR_TYPE,
