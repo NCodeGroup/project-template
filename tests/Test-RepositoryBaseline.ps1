@@ -207,9 +207,12 @@ if ($path -match '^orgs/([^/]+)/actions/permissions/fork-pr-contributor-approval
     Out-Answer 200 (ConvertTo-Json -Compress -InputObject @{ approval_policy = $state })
 }
 # The organization's .github repository, which gives its community files to every repository without its own:
-# defaultFiles lists the paths it has, per organization, since the repositories here belong to no owner.
+# defaultFiles lists the paths it has, per organization, since the repositories here belong to no owner, or is
+# fail:<code>, which refuses every read.
 if ($path -match '^repos/([^/]+)/\.github/contents/([^?]+)') {
-    if (@($data.orgs[$Matches[1]].defaultFiles) -contains $Matches[2]) { Out-Answer 200 '{"type":"file"}' }
+    $defaults = $data.orgs[$Matches[1]].defaultFiles
+    if ($defaults -is [string] -and $defaults.StartsWith('fail:')) { Out-Answer ([int]$defaults.Substring(5)) '{"message":"Stand-in refused to read it"}' }
+    if (@($defaults) -contains $Matches[2]) { Out-Answer 200 '{"type":"file"}' }
     Out-Answer 404 '{"message":"Not Found"}'
 }
 # The rules that apply to a branch: branchRules lists their types, fail:<code> refuses the read, and a repository not in
@@ -309,22 +312,29 @@ if ($path -match '^orgs/([^/]+)/code-security/configurations(\?.*)?$') {
 }
 # The organization's hardening reads. Each key is the answer's data: installations (app slugs), outside and blocks (logins),
 # actions and selectedActions (the answer's fields), publicRepos (name, archived, fork and default_branch each),
-# properties (repository name -> contribution-policy value), or fail:<code>; a key it lacks, or an organization not in
-# orgs, answers 404.
+# properties (repository name -> contribution-policy value, in order), fail:<code>, notjson (a 200 whose body is not
+# JSON), nokey (an installations answer without its list) or object (an object where a list belongs); a key it lacks,
+# or an organization not in orgs, answers 404. A list answers the page its page and per_page ask for, 30 by default,
+# as GitHub does.
 if ($path -match '^orgs/([^/]+)/(installations|outside_collaborators|actions/permissions|actions/permissions/selected-actions|repos|properties/values|blocks)(\?.*)?$') {
     $org = $data.orgs[$Matches[1]]
+    $query = "$($Matches[3])"
     $key = @{ 'installations' = 'installations'; 'outside_collaborators' = 'outside'; 'actions/permissions' = 'actions'; 'actions/permissions/selected-actions' = 'selectedActions'; 'repos' = 'publicRepos'; 'properties/values' = 'properties'; 'blocks' = 'blocks' }[$Matches[2]]
     if (-not $org -or -not $org.ContainsKey($key)) { Out-Answer 404 '{"message":"Not Found"}' }
     $value = $org[$key]
     if ($value -is [string] -and $value.StartsWith('fail:')) { Out-Answer ([int]$value.Substring(5)) '{"message":"Stand-in refused to read it"}' }
-    $answer = switch ($key) {
-        'installations' { @{ total_count = @($value).Count; installations = @(@($value | Where-Object { $_ }) | ForEach-Object { @{ app_slug = $_ } }) } }
-        'outside' { , @(@($value | Where-Object { $_ }) | ForEach-Object { @{ login = $_ } }) }
-        'blocks' { , @(@($value | Where-Object { $_ }) | ForEach-Object { @{ login = $_ } }) }
-        'publicRepos' { , @($value | Where-Object { $_ }) }
-        'properties' { , @(@($value.Keys) | ForEach-Object { @{ repository_name = $_; properties = @(@{ property_name = 'contribution-policy'; value = $value[$_] }) } }) }
-        default { $value }
-    }
+    if ($value -is [string] -and $value -eq 'notjson') { Out-Answer 200 'not json' }
+    if ($value -is [string] -and $value -eq 'nokey') { Out-Answer 200 '{"total_count":0}' }
+    if ($value -is [string] -and $value -eq 'object') { Out-Answer 200 '{"login":"someone"}' }
+    $size = if ($query -match '[?&]per_page=(\d+)') { [int]$Matches[1] } else { 30 }
+    $page = if ($query -match '[?&]page=(\d+)') { [int]$Matches[1] } else { 1 }
+    if ($key -in 'actions', 'selectedActions') { Out-Answer 200 (ConvertTo-Json -Compress -Depth 8 -InputObject $value) }
+    if ($key -eq 'installations') { $items = @(@($value | Where-Object { $_ }) | ForEach-Object { @{ app_slug = $_ } }) }
+    elseif ($key -in 'outside', 'blocks') { $items = @(@($value | Where-Object { $_ }) | ForEach-Object { @{ login = $_ } }) }
+    elseif ($key -eq 'publicRepos') { $items = @($value | Where-Object { $_ }) }
+    else { $items = @(@($value.Keys) | ForEach-Object { @{ repository_name = $_; properties = @(@{ property_name = 'contribution-policy'; value = $value[$_] }) } }) }
+    $slice = @($items | Select-Object -Skip (($page - 1) * $size) -First $size)
+    $answer = if ($key -eq 'installations') { @{ total_count = $items.Count; installations = $slice } } else { , $slice }
     Out-Answer 200 (ConvertTo-Json -Compress -Depth 8 -InputObject $answer)
 }
 # The organization itself: twoFactor is true or false (two_factor_requirement_enabled), absent (an answer without the
@@ -688,10 +698,23 @@ $orgs.orgHardOff = @{ policies = @(); twoFactor = 'false'
 $orgs.orgHardHidden = @{ policies = @(); twoFactor = 'absent'; actions = 'fail:403'; installations = 'fail:403'; outside = 'fail:403'; blocks = 'fail:403'; publicRepos = 'fail:403' }
 $orgs.orgHardMixed = @{ policies = @(); settings = @{ default_repository_permission = 'none' }
     actions = @{ enabled_repositories = 'all'; allowed_actions = 'local_only' }
-    installations = @(1..100 | ForEach-Object { "app-$_" }); outside = @(); blocks = @()
+    installations = @(1..101 | ForEach-Object { "app-$_" }); outside = @(); blocks = @()
     publicRepos = @((New-PublicRepo 'gateHidden')); properties = 'fail:403' }
 $orgs.orgHardSelected = @{ policies = @(); actions = @{ enabled_repositories = 'all'; allowed_actions = 'selected'; sha_pinning_required = $false }; selectedActions = 'fail:403'; publicRepos = @() }
 $orgs.orgHardActionsOff = @{ policies = @(); actions = @{ enabled_repositories = 'none' } }
+# Lists longer than a page of 100: the public repositories' second page holds gateBare, and the property values' second
+# page holds gateFull's policy, so each is read only by reading on.
+$pagedValues = [ordered]@{}
+foreach ($i in 1..149) { $pagedValues["filler-$i"] = 'open' }
+$pagedValues.gateFull = 'maintainers'
+$orgs.orgHardPaged = @{ policies = @(); outside = @(1..101 | ForEach-Object { "user-$_" }); blocks = @(1..101 | ForEach-Object { "spam-$_" })
+    publicRepos = @(@(1..99 | ForEach-Object { New-PublicRepo "gateOld-$_" -Archived $true }) + @((New-PublicRepo 'gateFull'), (New-PublicRepo 'gateBare')))
+    properties = $pagedValues }
+# Answers of the wrong shape, and an unknown allowed_actions.
+$orgs.orgHardShapes = @{ policies = @(); installations = 'nokey'; outside = 'object'; blocks = 'notjson'; publicRepos = 'notjson'; actions = @{ enabled_repositories = 'all' } }
+$orgs.orgHardUnknown = @{ policies = @(); actions = @{ enabled_repositories = 'all'; allowed_actions = 'brand_new' } }
+# An organization whose default SECURITY.md can't be read.
+$orgs.orgHardDefaultHidden = @{ policies = @(); publicRepos = @((New-PublicRepo 'gateBare')); properties = @{ gateBare = 'maintainers' }; defaultFiles = 'fail:403' }
 Write-Text (Join-Path $bin 'repos.json') (ConvertTo-Json -Depth 12 -InputObject @{
     repos = $repos
     orgs = $orgs
@@ -1559,14 +1582,40 @@ try {
         "${hard}Actions limited to GitHub-owned, verified or listed actions: on (local_only)"
         "${hard}actions pinned to a full-length commit SHA required: not readable (the answer has no sha_pinning_required)"
         "${hard}installed GitHub Apps, for the quarterly review: app-1, app-2"
-        "app-100 (read the first 100; any beyond them aren't named)"
+        "app-99, app-100, app-101"
         "${hard}visibility gate: gateHidden not readable: contribution policy (HTTP 403: Stand-in refused to read it); SECURITY.md (couldn't read SECURITY.md: HTTP 403: Stand-in refused to read it); the baseline (HTTP 403: Stand-in refused to read them)")
     $missing = @($expected | Where-Object { -not $r.Output.Contains($_) })
-    Check 'org hardening: a base permission of none and local actions are on, a missing pinning field, an unreadable property, file or rule is named, and a full page of apps says so' (-not $missing.Count -and $r.ExitCode -eq 0) "missing: $($missing -join ' | ') OUTPUT: $($r.Output)"
+    Check 'org hardening: a base permission of none and local actions are on, a missing pinning field, an unreadable property, file or rule is named, and apps past a full page are read' (-not $missing.Count -and $r.ExitCode -eq 0 -and $r.Output -notmatch 'read the first') "missing: $($missing -join ' | ') OUTPUT: $($r.Output)"
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgHardSelected')
     Check 'org hardening: selected actions whose list can''t be read are on, saying so, and no public repository is said as such' ($r.Output.Contains("organization orgHardSelected: hardening: Actions limited to GitHub-owned, verified or listed actions: on (selected; the list isn't readable: HTTP 403") -and $r.Output.Contains('organization orgHardSelected: hardening: visibility gate: no public repository, archived ones and forks aside')) $r.Output
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgHardActionsOff')
     Check 'org hardening: Actions off on every repository counts as limited' ($r.Output.Contains('organization orgHardActionsOff: hardening: Actions limited to GitHub-owned, verified or listed actions: on (Actions are off on every repository)')) $r.Output
+
+    $hard = 'organization orgHardPaged: hardening: '
+    $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgHardPaged')
+    $gateLines = @($r.Output -split "`n" | Where-Object { $_ -like "${hard}visibility gate: *" } | ForEach-Object { $_.Trim() })
+    Check 'org hardening: every page of public repositories and property values is read, so a repository on the second page is named and a policy on the second page counts' (($gateLines -join '|') -eq "${hard}visibility gate: gateBare lacks a contribution policy, a SECURITY.md, the baseline's pull request rule") "$($gateLines -join ' | ') OUTPUT: $($r.Output)"
+    Check 'org hardening: every page of outside collaborators and blocked users is read' ($r.Output.Contains('user-100, user-101') -and $r.Output.Contains('spam-100, spam-101;') -and $r.Output -notmatch 'read the first') $r.Output
+    $calls575 = @(Get-Content -LiteralPath $calls | Where-Object { $_ -match 'orgs/orgHardPaged/(repos|properties/values|outside_collaborators|blocks)\?' })
+    Check 'org hardening: each list is read in pages of 100, stopping at the first short page' (@($calls575 | Where-Object { $_ -match 'per_page=100&page=2' }).Count -eq 4 -and -not @($calls575 | Where-Object { $_ -match 'page=3' }).Count -and -not @($calls575 | Where-Object { $_ -notmatch 'per_page=100&page=\d' }).Count) ($calls575 -join ' | ')
+
+    $hard = 'organization orgHardShapes: hardening: '
+    $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgHardShapes')
+    $expected = @(
+        "${hard}installed GitHub Apps, for the quarterly review: not readable (the answer has no installations)"
+        "${hard}outside collaborators, for the quarterly review: not readable (the answer is not a list)"
+        "${hard}blocked users: not readable (an answer that is not JSON)"
+        "${hard}visibility gate: not readable (an answer that is not JSON)"
+        "${hard}Actions limited to GitHub-owned, verified or listed actions: not readable (the answer has no allowed_actions)")
+    $missing = @($expected | Where-Object { -not $r.Output.Contains($_) })
+    Check 'org hardening: an answer without its list, not a list or not JSON, and one without allowed_actions, are not readable, never an empty list' (-not $missing.Count -and $r.ExitCode -eq 0) "missing: $($missing -join ' | ') OUTPUT: $($r.Output)"
+    $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgHardUnknown')
+    Check 'org hardening: an allowed_actions it doesn''t know is not readable and named' ($r.Output.Contains("organization orgHardUnknown: hardening: Actions limited to GitHub-owned, verified or listed actions: not readable (an allowed_actions it doesn't know: brand_new)")) $r.Output
+
+    $hard = 'organization orgHardDefaultHidden: hardening: '
+    $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgHardDefaultHidden')
+    $gateLines = @($r.Output -split "`n" | Where-Object { $_ -like "${hard}visibility gate: *" } | ForEach-Object { $_.Trim() })
+    Check 'org hardening: an unreadable default SECURITY.md is said, and a repository without its own isn''t named for it' (($gateLines -join '|') -eq "${hard}visibility gate: gateBare lacks the baseline's pull request rule|${hard}visibility gate: the organization's default SECURITY.md is not readable (couldn't read SECURITY.md: HTTP 403: Stand-in refused to read it), so a repository without its own isn't named for it") "$($gateLines -join ' | ') OUTPUT: $($r.Output)"
 
     # 8. Bad parameters.
     $r = Invoke-Baseline @()
