@@ -263,11 +263,16 @@ function Get-BadgeReminder {
     "  [![OpenSSF Best Practices]($badge)](https://www.bestpractices.dev/projects/$number)"
 }
 
-# The repository answer, Owner/Name, from the origin remote when it is on GitHub, else nothing: a library's README header
-# links its CI, target framework, license and Scorecard badges to it (the template's ADR-0055).
+# Owner/Name of the GitHub repository $Url names, an https address (with or without credentials), scp-style SSH or
+# ssh://, else nothing: the repository answer a library's README header links its badges to (the template's ADR-0055).
+# tools/adopt/Adoption.psm1 in the template has a deliberate copy, not shared code: this script runs on its own, from an older template's copy. Change both together; tests/Test-UpdateNotes.ps1 runs both copies on the same addresses.
+function Get-GitHubRepository([string]$Url) {
+    if ($Url -cmatch '^(?:https://(?:[^@/]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?\z') { "$($Matches[1])/$($Matches[2])" }
+}
+
+# The repository answer, Owner/Name, from the origin remote when it is on GitHub, else nothing (Get-GitHubRepository).
 function Get-RepositoryAnswer {
-    $origin = "$(git remote get-url origin 2>$null)"
-    if ($origin -match '^(?:https://(?:[^@/]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)([^/]+)/([^/]+?)(?:\.git)?/?$') { "$($Matches[1])/$($Matches[2])" }
+    Get-GitHubRepository "$(git remote get-url origin 2>$null)"
 }
 
 # A .NET library's README.md opens with the template's header block and follows its section layout (the template's
