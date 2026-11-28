@@ -6,13 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.135.0] - 2026-11-28
+## [0.132.0] - 2026-11-28
 
 ### Added
 
 - A new project's `AGENTS.md` has an Outside Contributions section, before Instructions, for a coding agent working for someone without write access: it names the project's `contributions` policy and points at `CONTRIBUTING.md`. Where the policy is `open`, the agent works only on an existing issue and names it with a `Closes` line, runs the build and test commands before it pushes, and says in the pull request which tools helped rather than in commit trailers; where it is `curated`, it opens no pull request a maintainer didn't ask for on the issue and posts no comment that only claims an issue; where it is `maintainers`, it stops, posting no issue comment and opening no pull request ([#565](https://github.com/NCodeGroup/project-template/issues/565)).
 
   `AGENTS.md` is project-owned, so an update leaves it as it is: copy the section into it by hand, between the opening paragraphs and `## Instructions`, with the policy `.copier-answers.yml` records and that policy's rules.
+
+## [0.131.0] - 2026-11-28
+
+### Added
+
+- `tools/Set-RepositoryBaseline.ps1 -OrganizationPolicy` ends with a report of the organization's hardening, each control `on`, `off` or `not readable` with the reason, changing none and never failing the run: two-factor authentication required; members' base permission `read` or `none`; only owners creating public repositories, changing visibility, deleting or transferring repositories and inviting outside collaborators; owner approval of GitHub App and OAuth app installs, which no REST API reads, so the line names where an owner checks it; the installed GitHub Apps and the outside collaborators, listed for a quarterly review; Actions limited to GitHub-owned, verified or listed actions, and actions pinned to a full-length commit SHA required; the visibility gate, each public repository, archived ones and forks aside, without a `contribution-policy` custom property value, a `SECURITY.md`, its own or the organization's, or the baseline's pull request rule on its default branch; and the organization's blocked users, with how an owner blocks an account ([#575](https://github.com/NCodeGroup/project-template/issues/575), [ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
 
 ## [0.130.0] - 2026-11-28
 
@@ -2207,8 +2213,9 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.135.0...HEAD
-[0.135.0]: https://github.com/NCodeGroup/project-template/compare/v0.130.0...v0.135.0
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.132.0...HEAD
+[0.132.0]: https://github.com/NCodeGroup/project-template/compare/v0.131.0...v0.132.0
+[0.131.0]: https://github.com/NCodeGroup/project-template/compare/v0.130.0...v0.131.0
 [0.130.0]: https://github.com/NCodeGroup/project-template/compare/v0.129.0...v0.130.0
 [0.129.0]: https://github.com/NCodeGroup/project-template/compare/v0.128.0...v0.129.0
 [0.128.0]: https://github.com/NCodeGroup/project-template/compare/v0.127.0...v0.128.0
