@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.138.0] - 2026-11-28
+
+### Added
+
+- `.\.template\Update-Project.ps1`, updating a project from before the `contributions` question, says which default it recorded, `curated` for a .NET library and `maintainers` otherwise, never `open`, and prints `-Data @{ contributions = '<open|curated|maintainers>' }` to choose another; an answer `-Data` gives prints nothing ([#564](https://github.com/NCodeGroup/project-template/issues/564)).
+- `tools/Get-AdoptionChecklist.ps1`'s row 2.1 is not done when `.copier-answers.yml` has no `contributions` answer, with the command that records one, and unreadable when the baseline couldn't read the repository's policy. A mismatch between the answer and the `contribution-policy` property, the interaction limit or the fork approval policy is not done, naming each setting ([#564](https://github.com/NCodeGroup/project-template/issues/564)).
+
+### Changed
+
+- `tools/Set-RepositoryBaseline.ps1` treats a repository without a contribution policy as closed, as ADR-0052's fourth decision has it: one whose `.copier-answers.yml` has no `contributions` answer, or one it doesn't know, and one with neither the file nor a `contribution-policy` value it knows, a user's repository among them, gets the `maintainers` enforcement, the interaction limit `collaborators_only` and fork pull request workflows approved for every outside contributor, its property left as it is, and its line says why. Only an answer of `open` opens a repository. An answers file it can't read, or, without one, a property it can't read, leaves the policy unknown, changing neither, with ADR-0039's fork approval policy. With `-WhatIf`, it reads the interaction limit and says `already set` where it is in place, so a `maintainers` repository's checklist row 2.1 can be done ([#564](https://github.com/NCodeGroup/project-template/issues/564)).
+
 ## [0.133.0] - 2026-11-28
 
 ### Added
@@ -2219,7 +2230,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.133.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.138.0...HEAD
+[0.138.0]: https://github.com/NCodeGroup/project-template/compare/v0.133.0...v0.138.0
 [0.133.0]: https://github.com/NCodeGroup/project-template/compare/v0.132.0...v0.133.0
 [0.132.0]: https://github.com/NCodeGroup/project-template/compare/v0.131.0...v0.132.0
 [0.131.0]: https://github.com/NCodeGroup/project-template/compare/v0.130.0...v0.131.0

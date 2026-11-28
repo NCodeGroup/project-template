@@ -146,6 +146,7 @@ code_review: true
 nuget_package: true
 uses_node: true
 best_practices_project: '16752'
+contributions: curated
 "@
     '.template-version' = 'v0.111.3'
     'AGENTS.md' = "# Agents`n`n## Landing`n`n- release: tag+release`n"
@@ -271,6 +272,8 @@ New-GitHubVariant 'noversion' @{
     '.template-version' = $null
 }
 New-GitHubVariant 'nosourceanswer' @{ '.copier-answers.yml' = $answers -replace '(?m)^_src_path: .*\r?\n', '' }
+# No contributions answer, which the baseline enforces as maintainers until one is recorded (#564).
+New-GitHubVariant 'nocontributions' @{ '.copier-answers.yml' = $answers -replace '(?m)^contributions: .*\r?\n?', '' }
 
 New-Fixture (Join-Path $Work 'noorigin') @{ '.copier-answers.yml' = "git_host: github`n" } @('Initial commit')
 
@@ -405,6 +408,23 @@ try {
         $step, $want, $label, $run = $row
         Check "row $step ${want}: $label" ((Get-Status $run $step) -eq $want) "status=$(Get-Status $run $step) output=$($run.Output)"
     }
+
+    # Row 2.1 and the contribution policy (#564): a missing answer, a mismatch between the answer and the property or
+    # the settings, which the baseline's -WhatIf run prints as would set, and a policy it couldn't read.
+    $noContributions = Invoke-Checklist (Join-Path $Work 'nocontributions') $calls
+    Check 'row 2.1 not done: no contributions answer, which the baseline enforces as maintainers, with the command that records one' ((Get-Status $noContributions '2.1') -eq 'not done' -and $noContributions.Output.Contains('no contributions answer in .copier-answers.yml, so the baseline enforces maintainers') -and $noContributions.Output.Contains("-Data @{ contributions = '<open|curated|maintainers>' }")) "status=$(Get-Status $noContributions '2.1') output=$($noContributions.Output)"
+    Check 'row 2.1: a recorded contributions answer is not reported' (-not $gh.Output.Contains('no contributions answer')) $gh.Output
+    $mismatch = Invoke-Override (Join-Path $Work 'github') @{
+        'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf' = Answer @(
+            'sample: contribution policy: curated (from its .copier-answers.yml)'
+            'sample: contribution-policy property curated: would set'
+            'sample: fork pull request workflows approved for every outside contributor (the contribution policy is curated): would set')
+    }
+    Check 'row 2.1 not done: the answer and the property and fork approval differ, and each is named' ((Get-Status $mismatch '2.1') -eq 'not done' -and $mismatch.Output.Contains('2 to set: sample: contribution-policy property curated: would set; sample: fork pull request workflows approved for every outside contributor')) "status=$(Get-Status $mismatch '2.1') output=$($mismatch.Output)"
+    $policyUnknown = Invoke-Override (Join-Path $Work 'github') @{
+        'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf' = Answer "sample: contribution policy: unknown (couldn't read .copier-answers.yml: HTTP 500); its contribution-policy property and interaction limit are left as they are, and its fork approval policy is ADR-0039's"
+    }
+    Check 'row 2.1 unreadable: a contribution policy the baseline couldn''t read' ((Get-Status $policyUnknown '2.1') -eq 'unreadable' -and $policyUnknown.Output.Contains('contribution policy: unknown')) "status=$(Get-Status $policyUnknown '2.1') output=$($policyUnknown.Output)"
 
     # Rows the approval, CodeQL and NCode Review secrets show: 2.2, 5.2, 2.3, 5.1, 0.3
     $nokey = Invoke-Override (Join-Path $Work 'github') @{

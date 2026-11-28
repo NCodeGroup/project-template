@@ -106,6 +106,10 @@
     date: for a blank license answer it prints the -Data @{ license = 'Apache-2.0' } that adds one, and for any other
     answer it says to add that license's text (the template's ADR-0024). A project from before the license question
     gets a blank answer, never copier.yml's Apache-2.0 default.
+    A project from before the contributions question gets copier.yml's default, curated for a NuGet library and
+    maintainers otherwise, never open, and the update says which it recorded and prints the
+    -Data @{ contributions = '<open|curated|maintainers>' } that chooses another; an answer -Data gives says nothing
+    (the template's ADR-0052).
     When best_practices_project is set and README.md doesn't show the project's OpenSSF Best Practices badge, it prints
     the line to add, also when the project is already up to date.
     When SECURITY.md, or the template's change to it that the update shows, says releases are immutable and a workflow
@@ -221,6 +225,20 @@ function Get-LicenseWarning {
     else {
         "No license file: the license answer is $licenseAnswer, but the repository has no LICENSE or COPYING file, so no one else may use, copy or change its code, and the OpenSSF Best Practices criteria for a license can't be met. Add the text of the $licenseAnswer license as LICENSE.txt at the repository's root."
     }
+}
+
+# A project from before the contributions question takes copier.yml's default, curated for a NuGet library and
+# maintainers otherwise, never open, so an update never opens a repository no one chose to open (the template's
+# ADR-0052, fourth decision). Says which default it recorded and how to choose another; -Data's answer says nothing.
+# $Before is the answer the project had before the update, blank for none.
+function Get-ContributionsNote([string]$Before) {
+    if ("$Before".Trim() -or $Data.ContainsKey('contributions')) { return }
+    $recorded = "$(Get-Answer 'contributions')".Trim()
+    if (-not $recorded) { return }
+    $meaning = @{ curated = 'issues and discussion are welcome, code by invitation'; maintainers = 'public for transparency, no outside contributions'; open = 'outside issues and pull requests are welcome' }[$recorded]
+    ''
+    "Contribution policy: the project had no contributions answer, so the update recorded the default, $recorded ($meaning). The default is never open: tools/Set-RepositoryBaseline.ps1 enforces it on the repository, and opens it only for an answer of open. To choose another policy, run the command below in the repository, then edit the policy's lines in CONTRIBUTING.md, README.md and AGENTS.md, which are the project's (the template's ADR-0052):"
+    "  .\.template\Update-Project.ps1 -Data @{ contributions = '<open|curated|maintainers>' }"
 }
 
 # documentation_achievements asks for the badge in README.md within 48 hours of earning a level, and README.md is
@@ -1156,6 +1174,8 @@ try {
     # copier.yml's license validator refuses a NuGet library without a license: stop before anything changes, naming the -Data that gives one.
     $nugetAnswer = if ($Data.ContainsKey('nuget_package')) { "$($Data['nuget_package'])" } else { Get-Answer 'nuget_package' }
     $licenseAnswer = if ($Data.ContainsKey('license')) { "$($Data['license'])" } else { Get-Answer 'license' }
+    # The contributions answer before the update: blank for a project from before the question, which takes its default.
+    $contributionsBefore = Get-Answer 'contributions'
     $carriedLicense = Get-PackageLicenseAnswer
     if ($carriedLicense) {
         $Data['license'] = $carriedLicense
@@ -1607,6 +1627,7 @@ try {
 
     Get-AttributionCheckNote $changes
     Get-CodeQLWorkflowNote $changes
+    Get-ContributionsNote $contributionsBefore
     Get-LicenseWarning
     Get-BadgeReminder
 

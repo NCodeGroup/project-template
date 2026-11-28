@@ -471,10 +471,22 @@ $checks['1.3'] = {
         "nor installed in nvs at ${nvsHome}: run ./.template/Initialize-Nvs.ps1")
 }
 
+# Each setting the baseline's -WhatIf run would set, a mismatch between the contributions answer and the
+# contribution-policy property, the interaction limit or the fork approval policy among them, since the run reads each
+# (the template's ADR-0052); and a missing contributions answer, which the baseline enforces as maintainers until one
+# is recorded (#564), or a policy the run couldn't read.
 $checks['2.1'] = {
-    $set = @(Get-BaselineLines | Where-Object { $_ -match ': would set' -or $_.StartsWith('would: ') })
-    if ($set.Count) { New-Result 'not done' "$($set.Count) to set: $($set -join '; ')" }
-    else { New-Result 'done' }
+    $parts = @()
+    if (-not "$(Get-Answer 'contributions')".Trim()) {
+        $parts += New-Result 'not done' ("no contributions answer in .copier-answers.yml, so the baseline enforces maintainers, " +
+            "which takes no outside issue or pull request, until one is recorded: .\.template\Update-Project.ps1 -Data @{ contributions = '<open|curated|maintainers>' }")
+    }
+    $lines = Get-BaselineLines
+    $set = @($lines | Where-Object { $_ -match ': would set' -or $_.StartsWith('would: ') })
+    if ($set.Count) { $parts += New-Result 'not done' "$($set.Count) to set: $($set -join '; ')" }
+    $unknown = @($lines | Where-Object { $_ -match ': contribution policy: unknown \(' })
+    if ($unknown.Count) { $parts += New-Result 'unreadable' ($unknown -join '; ') }
+    Join-Result (@($parts) + (New-Result 'done'))
 }
 
 $checks['3.3'] = {
