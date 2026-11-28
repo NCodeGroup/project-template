@@ -1,0 +1,60 @@
+name: Claim replies
+
+# Answers a comment that only claims an issue, such as "can I work on this" or "assign me", once per author and issue,
+# with the "Answering a Claim" reply in docs/replies.md, word for word, and assigns no one. The template renders this
+# file only where the contributions answer is open and the claim_replies answer turns it on
+# (docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md,
+# decision 8). .template/answer-claim.mjs says what counts as a claim.
+#
+# The comment is data. issue_comment runs this file and the checkout from the default branch, never from a pull
+# request, and the checkout holds only the script and docs/replies.md, with no token kept. The comment's text reaches
+# the script through an environment variable, is matched against the claim phrases and never run. The token reads the
+# checkout and writes issue comments, and nothing else.
+#
+# The template owns this file, so a template update replaces it. Actions are pinned to a full commit SHA, with the tag in
+# a comment; Dependabot's github-actions entry keeps them current.
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+# Comments on one issue are answered one at a time, so two quick claims by one author get one answer.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  answer:
+    name: Answer a claim
+    # A comment on an issue, not a pull request, by an author with no tie to the repository who isn't a bot; the script
+    # checks the same again.
+    if: >-
+      github.event.issue.pull_request == null &&
+      github.event.comment.user.type != 'Bot' &&
+      contains(fromJSON('["NONE", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .template/answer-claim.mjs
+            docs/replies.md
+          sparse-checkout-cone-mode: false
+
+      - name: Answer the comment if it only claims the issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          AUTHOR: ${{ github.event.comment.user.login }}
+          AUTHOR_ASSOCIATION: ${{ github.event.comment.author_association }}
+          AUTHOR_TYPE: ${{ github.event.comment.user.type }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: node .template/answer-claim.mjs

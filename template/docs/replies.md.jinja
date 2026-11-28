@@ -44,6 +44,7 @@ Thank you for the pull request. This repository is public for transparency and d
 ## Answering a Claim
 
 Post it once when someone asks to be assigned an issue, or says they will work on it, and assign no one.
+{%- if policy == 'open' and (claim_replies | default(false)) %} `.github/workflows/claim-replies.yml` posts it for you, once per author and issue, on a short comment from outside the project that only claims the issue; a longer one is a person's to answer.{% endif %}
 
 {% if policy == 'open' -%}
 ```text

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.141.0] - 2026-11-28
+
+### Added
+
+- A `claim_replies` answer, asked only when `contributions` is `open` and off by default, adds `.github/workflows/claim-replies.yml` and `.template/answer-claim.mjs`, as ADR-0052's eighth decision says ([#574](https://github.com/NCodeGroup/project-template/issues/574)). On each new issue comment from an author whose association is `NONE`, `FIRST_TIMER` or `FIRST_TIME_CONTRIBUTOR`, and who isn't a bot, it answers a comment that only claims the issue, at most 200 characters with no code block and no link that matches a phrase such as "can I work on this", "assign me" or "I want to try", with the "Answering a Claim" block of `docs/replies.md`, word for word. It answers one author once on one issue, by a hidden marker it reads back from the issue's comments, and assigns no one; a failed read posts nothing and fails the run. It runs from the default branch with `contents: read` and `issues: write`, checks out only the script and `docs/replies.md`, and reads the comment as data. Turn it on with `.\.template\Update-Project.ps1 -Data @{ claim_replies = $true }`.
+
 ## [0.136.0] - 2026-11-28
 
 ### Added
@@ -2241,7 +2247,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.136.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.141.0...HEAD
+[0.141.0]: https://github.com/NCodeGroup/project-template/compare/v0.140.0...v0.141.0
 [0.136.0]: https://github.com/NCodeGroup/project-template/compare/v0.135.0...v0.136.0
 [0.135.0]: https://github.com/NCodeGroup/project-template/compare/v0.134.0...v0.135.0
 [0.134.0]: https://github.com/NCodeGroup/project-template/compare/v0.133.0...v0.134.0

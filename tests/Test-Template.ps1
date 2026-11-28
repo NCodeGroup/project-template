@@ -262,6 +262,8 @@ $cases = @(
     @{ Name = 'python-bad-project-number'; Stack = 'python'; Data = @{ best_practices_project = 'abc' }; Refused = 'number at bestpractices.dev, such as 16752' }
     @{ Name = 'python-claude'; Stack = 'python'; Tools = @('claude') }
     @{ Name = 'python-open'; Stack = 'python'; Data = @{ contributions = 'open' } }
+    @{ Name = 'python-open-claims'; Stack = 'python'; Data = @{ contributions = 'open'; claim_replies = 'true' } }
+    @{ Name = 'python-curated-claims'; Stack = 'python'; Data = @{ contributions = 'curated'; claim_replies = 'true' } }
     @{ Name = 'python-curated'; Stack = 'python'; Data = @{ contributions = 'curated' } }
     @{ Name = 'dotnet-author-comment'; Stack = 'dotnet'; Data = @{ author_name = 'C# Tools; Inc.' } }
 )
@@ -428,6 +430,27 @@ foreach ($case in $cases) {
     Check "${name}: AGENTS.md's Outside Contributions section, before Instructions, names the $policy policy and only its rules for an outside agent" $outsideOk $policy
     $smallTasks = [regex]::Match($criteriaText, '(?m)^\| `small_tasks` \|.*$').Value
     Check "${name}: docs/best-practices-criteria.md answers small_tasks from the policy: a check on good first issue when open, Unmet otherwise" ($smallTasks -and $smallTasks.Contains('**Unmet**') -ne ($policy -eq 'open') -and $criteriaText.Contains('- `small_tasks` (gold MUST)') -ne ($policy -eq 'open')) $smallTasks
+    # An open repository that turns claim_replies on answers a claim comment once per author and issue (ADR-0052,
+    # decision 8). The question is asked only where the policy is open, so no other repository records it or gets the
+    # workflow, even with claim_replies given.
+    $claimsOn = $policy -eq 'open' -and $case.Data.claim_replies -eq 'true'
+    $claimWorkflow = Join-Path $dest '.github\workflows\claim-replies.yml'
+    $claimScript = Join-Path $dest '.template\answer-claim.mjs'
+    $claimRecorded = if ($policy -eq 'open') { $answersText -match "(?m)^claim_replies: $(if ($claimsOn) { 'true' } else { 'false' })\r?$" } else { $answersText -notmatch '(?m)^claim_replies:' }
+    $claimOk = $claimRecorded -and (Test-Path -LiteralPath $claimWorkflow) -eq $claimsOn -and (Test-Path -LiteralPath $claimScript) -eq $claimsOn -and $repliesText.Contains('claim-replies.yml') -eq $claimsOn
+    $claimDetail = "$policy | claim_replies $($case.Data.claim_replies)"
+    if ($claimsOn) {
+        $claimText = [IO.File]::ReadAllText($claimWorkflow)
+        $claimPermissions = @([regex]::Matches($claimText, '(?m)^\s+(contents|issues|[a-z-]+): (read|write)\r?$') | ForEach-Object { $_.Value.Trim() })
+        $claimUnpinned = @([regex]::Matches($claimText, '(?m)^\s*-?\s*uses: (\S+)') | Where-Object { $_.Groups[1].Value -notmatch '@[0-9a-f]{40}$' })
+        $claimOk = $claimOk -and $claimText -match '(?m)^  issue_comment:\r?\n    types: \[created\]\r?$' -and -not $claimText.Contains('pull_request_target') -and $claimText -match '(?m)^permissions: \{\}\r?$' -and ($claimPermissions -join ',') -eq 'contents: read,issues: write' -and -not $claimUnpinned.Count -and $claimText.Contains('persist-credentials: false') -and $claimText -match '(?m)^        run: node \.template/answer-claim\.mjs\r?$' -and $claimText -match '(?m)^          COMMENT_BODY: \$\{\{ github\.event\.comment\.body \}\}\r?$' -and @([regex]::Matches($claimText, 'github\.event\.comment\.body')).Count -eq 1 -and -not $claimText.Contains('assignees')
+        # The reply the workflow posts is the rendered docs/replies.md's claim block, read by the script's own parser.
+        $claimReply = node --input-type=module -e "import { readClaimReply } from '$([Uri]::new($claimScript).AbsoluteUri)'; import { readFileSync } from 'node:fs'; process.stdout.write(readClaimReply(readFileSync(process.argv[1], 'utf8')));" $repliesPath 2>&1 | Out-String
+        $claimReply = $claimReply.TrimEnd()
+        $claimOk = $claimOk -and $LASTEXITCODE -eq 0 -and $claimReply -eq "Thank you for your interest. We don't assign issues: when you're ready, open a pull request that names this issue. Comment again only if you have something to add."
+        $claimDetail += " | $(($claimPermissions -join ',')) | $claimReply"
+    }
+    Check "${name}: .github/workflows/claim-replies.yml, on issue_comment with contents: read and issues: write alone, pinned by SHA, and .template/answer-claim.mjs exist exactly when the policy is open and claim_replies is on, and post docs/replies.md's claim reply" $claimOk $claimDetail
     $testPolicy = 'a change that adds or changes behavior adds or updates the automated tests that cover it'
     $byPlace = @([regex]::Matches($badge + "`n" + $criteriaText, '(?m)^\|.*CONTRIBUTING\.md\]\(\.\./CONTRIBUTING\.md\).*$') | ForEach-Object Value | Where-Object { $_ -cmatch '(?i:\bitem \d)|CONTRIBUTING\.md\), [A-Z]' })
     Check "${name}: docs/best-practices-badge.md and docs/best-practices-criteria.md cite what CONTRIBUTING.md says, never a heading or a list item by number, and CONTRIBUTING.md says it" (-not $byPlace.Count -and -not $criteriaText.Contains('the same item') -and $badge.Contains("says that $testPolicy") -and $criteriaText.Contains("says that $testPolicy") -and $criteriaText.Contains('says to start each change with an issue') -and $criteriaText.Contains('says what a reviewer checks in each') -and $criteriaText.Contains('names the prerequisites') -and $contributingText.Contains('Work on a short-lived branch from the default branch.') -and $contributingText.Contains('is the index of the conventions') -and $contributingText.Contains('A change that adds or changes behavior adds or updates the automated tests that cover it.') -and $contributingText.Contains('Start with an issue that says what should change and why.') -and $contributingText.Contains('A reviewer checks that:')) ($byPlace -join ' || ')
