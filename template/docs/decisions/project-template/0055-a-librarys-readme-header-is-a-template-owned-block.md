@@ -25,16 +25,16 @@ from the answers they come from.
    `## Installation`, `## Quick start` and `## Usage`, the project's own sections, and `## Project`.
 3. The header reads three answers a library is asked for: `repository`, the GitHub repository as `Owner/Name`;
    `docs_url`, the documentation site, or blank; and `main_project`, the main package's project file, by default
-   `src/<project_name>/<project_name>.csproj`, whose file name is the package id. `.template/Update-Project.ps1`,
-   `Adopt-Project.ps1` and `New-Project.ps1 -CreateRemote -Owner` fill `repository` from the GitHub origin when the answers
-   have none.
+   `src/<project_name>/<project_name>.csproj`, whose file name is the package id. `.template/Update-Project.ps1`, the
+   template's `Adopt-Project.ps1` and the template's `New-Project.ps1 -CreateRemote -Owner` fill `repository` from the
+   GitHub origin when the answers have none.
 4. `.template/Test-Readme.ps1`, which a library's CI runs, checks that the block is there, that it matches what the
    answers render, that `repository` is answered, and that the four sections are there in that order, naming each gap.
    Its `-Fix` renders the block again, or puts it at the top of a README without one; the update runs it on a README that
    has the markers. CI runs it with `-WarnOnly` for one template release, then a gap fails CI, so every library has one
    update to adopt the layout first.
 5. A library's README that doesn't follow the layout yet is brought to it by a plan, never by the update itself:
-   `Update-Project.ps1` and `Adopt-Project.ps1` name its gaps, and `/plan-template-update`, or the adoption's
+   `Update-Project.ps1` and the template's `Adopt-Project.ps1` name its gaps, and `/plan-template-update`, or the adoption's
    `/plan-migration` request, adds the step that moves its old title, description and badges into the block and adds or
    reorders the sections, keeping the project's own text.
 
