@@ -6,11 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.125.3] - 2026-11-28
+## [0.126.1] - 2026-11-28
 
 ### Fixed
 
 - `/triage-issues`, every planning command and `/ship-plan` find an issue's item on the board, through the items list filtered by its repository and number, before they move it, and add the issue only when it has no item: GitHub's REST Projects API refuses to add an issue that is on the board already, with HTTP 422, so every move after an issue's first failed ([#555](https://github.com/NCodeGroup/project-template/issues/555), [ADR-0042](template/docs/decisions/project-template/0042-work-is-planned-as-epics-stories-and-plan-steps-on-a-kanban-flow.md)).
+
+## [0.126.0] - 2026-11-28
+
+### Changed
+
+- A .NET library's `NCodeGroup.png`, its package icon when `package_icon` names it, is template-owned: every update replaces it with the template's current icon, so the library's packages show the icon NCode's other packages do. The first update to this version replaces an older icon, and one of the library's own, and lists it; name `NCodeGroup.png` in the `project_owned_files` answer to keep a copy of the library's own ([#557](https://github.com/NCodeGroup/project-template/issues/557), [ADR-0048](template/docs/decisions/project-template/0048-the-template-owns-ncodegroup-png-and-takes-it-from-a-brand-release.md)).
+- `.template/Update-Project.ps1` refreshes every file that an earlier version kept from updates through `_skip_if_exists` and the new version doesn't, whether its entry started with `/` or not, and compares the files by their bytes, so a binary file such as `NCodeGroup.png` is refreshed too ([#557](https://github.com/NCodeGroup/project-template/issues/557)).
+- The template's `NCodeGroup.png` is NCodeGroup/brand's blue NuGet tile, vendored from its release v0.9.0 and pinned in the template repository's `brand.lock.json`; its bytes are the same. The template repository no longer carries a logo kit of its own, `brand/`: NCode's marks are in NCodeGroup/brand, and CI checks the icon with `tests/Test-BrandIcon.ps1` instead of `tests/Test-BrandKit.ps1` ([#557](https://github.com/NCodeGroup/project-template/issues/557)).
 
 ## [0.125.2] - 2026-11-28
 
@@ -2140,8 +2148,9 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.125.3...HEAD
-[0.125.3]: https://github.com/NCodeGroup/project-template/compare/v0.125.2...v0.125.3
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.126.1...HEAD
+[0.126.1]: https://github.com/NCodeGroup/project-template/compare/v0.126.0...v0.126.1
+[0.126.0]: https://github.com/NCodeGroup/project-template/compare/v0.125.2...v0.126.0
 [0.125.2]: https://github.com/NCodeGroup/project-template/compare/v0.125.1...v0.125.2
 [0.125.1]: https://github.com/NCodeGroup/project-template/compare/v0.125.0...v0.125.1
 [0.125.0]: https://github.com/NCodeGroup/project-template/compare/v0.124.0...v0.125.0

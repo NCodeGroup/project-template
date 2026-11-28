@@ -63,6 +63,7 @@ never brings a number the project already uses
 | [0045](0045-new-project-names-a-repository-by-ncodegroups-rule-and-refuses-a-name-that-doesnt-fit.md) | `New-Project.ps1 -CreateRemote` names a repository after its folder by NCodeGroup's rule: a .NET project's root namespace in PascalCase segments without `NCode.`, every other in lowercase kebab case; it refuses a name that doesn't fit, naming the one that fits, and creates nothing; it refines NCodeGroup/.github ADR-1001 (amended by 0046) |
 | [0046](0046-an-adoption-notes-a-repository-name-that-doesnt-fit-ncodegroups-rule.md) | The template's `Adopt-Project.ps1` refuses nothing for a repository's name: where its `origin` remote is on GitHub, it notes a name that doesn't fit NCodeGroup's rule, with the name that fits and what a rename touches, and goes on (amends 0045) |
 | [0047](0047-codeql-yml-runs-like-ci-yml-and-steps-aside-for-a-repositorys-own-codeql-workflow.md) | `codeql.yml` shares `ci.yml`'s concurrency groups and installs the .NET SDK before it analyzes C#; a repository whose own workflow runs CodeQL on `pull_request` keeps it and gets no `codeql.yml` (amends 0044) |
+| [0048](0048-the-template-owns-ncodegroup-png-and-takes-it-from-a-brand-release.md) | `NCodeGroup.png` is template-owned, so every update replaces a library's copy with the template's unless `project_owned_files` names it; the update refreshes any file an earlier version kept through `_skip_if_exists`, compared by bytes; and the template's icon is vendored from a NCodeGroup/brand release |
 {%- if stack == 'dotnet' %}
 
 ## .NET
