@@ -50,7 +50,7 @@ updates the template, or pre-commit, runs as it is, pinned like any other depend
   which one and why when it isn't Node.js.
 - `/plan-template-update` searches a project's own tooling for a language this record doesn't list and adds a
   follow-up to port each such tool.
-- The template's own repository follows it: its tests' YAML and Jinja checks, and the script that vendors its package
-  icon from NCodeGroup/brand, run on Node.js; Copier and pre-commit, Python programs it runs, stay.
+- The template's own repository follows it: its brand kit generator and its tests' YAML and Jinja checks run on
+  Node.js; Copier and pre-commit, Python programs it runs, stay.
 - A project whose first Node.js tool arrives turns on `uses_node` with `.template/Update-Project.ps1`, which adds
   `.node-version`, the nvs scripts and, on GitHub, `actions/setup-node` in CI.

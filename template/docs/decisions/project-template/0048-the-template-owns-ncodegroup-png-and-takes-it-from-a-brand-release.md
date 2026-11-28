@@ -25,8 +25,10 @@ attestation (its ADR-1001 and ADR-1009), and the two kits had started to drift.
    instead of carrying the project's copy over as a local edit, and lists it as refreshed when that discards a copy of
    the project's own. It compares the files by their bytes, since `NCodeGroup.png` isn't text.
 3. The template's `template/NCodeGroup.png` is NCodeGroup/brand's `logo/ncode/nuget/ncode-nuget-tile-blue.png`,
-   vendored from a tagged release with the `vendor-brand.mjs` that release ships and pinned in the template
-   repository's `brand.lock.json`. The template repository draws no mark, and its CI checks the icon against the lock.
+   vendored from a tagged release with the `vendor-brand.mjs` that release ships, a Node.js script as ADR-0021 has
+   tooling written, and pinned in the template repository's `brand.lock.json`. The template repository draws no mark,
+   and its CI checks the icon and the script against the lock; NCodeGroup/brand's own tests cover the script's
+   `--update`, its attestation check and its refusals.
 
 ## Options considered
 
