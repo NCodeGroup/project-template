@@ -787,6 +787,8 @@ $repos = @{
     'Buffers-ghsa-7mw4-65fw-m3xr' = New-Repo -Visibility 'private'
     'Lookalike-ghsa-7mw4-65fw-m3xr' = New-Repo
     'Orphan-ghsa-7mw4-65fw-m3xr' = New-Repo -Visibility 'private'
+    # NCodeGroup/.github on 2026-11-28: an answers file that says maintainers, and no custom property values yet.
+    rrAnswerEmptyProperties = New-ContributionRepo 'maintainers' -Properties 'empty'
 }
 $orgs = @{
     orgEmpty = @{ policies = @() }
@@ -2121,6 +2123,12 @@ try {
         $r = Invoke-Baseline @('-Repo', $name, '-WhatIf')
         Check "real run: $name, public or without its parent repository, is not taken for an advisory's fork" (-not $r.Output.Contains('left alone (a security advisory') -and $r.Output.Contains("would: $name (main): create 'Protect main'")) $r.Output
     }
+
+    $r = Invoke-Baseline @('-Repo', 'rrAnswerEmptyProperties')
+    $sent = @($r.Bodies | Where-Object { $_.path -eq 'repos/NCodeGroup/rrAnswerEmptyProperties/properties/values' })
+    Check 'real run: an answer over an empty property list is mirrored into the property' ($r.Output.Contains('rrAnswerEmptyProperties: contribution policy: maintainers (from its .copier-answers.yml)') -and $r.Output.Contains('rrAnswerEmptyProperties: contribution-policy property maintainers: set') -and -not $r.Output.Contains('an answer that is not JSON') -and $sent.Count -eq 1 -and $sent[0].method -eq 'PATCH' -and $sent[0].body.properties[0].value -eq 'maintainers') "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'rrAnswerEmptyProperties', '-WhatIf')
+    Check 'real run: -WhatIf says it would mirror an answer over an empty property list' ($r.Output.Contains('rrAnswerEmptyProperties: contribution-policy property maintainers: would set') -and $r.Bodies.Count -eq 0) $r.Output
   }
 }
 finally { $env:PATH = $savedPath }
