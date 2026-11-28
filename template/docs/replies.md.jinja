@@ -1,4 +1,5 @@
 {%- set policy = contributions | default('maintainers') -%}
+{#- The owner below and the one CONTRIBUTING.md.jinja's maintainers sentence names are the same: change both together. -#}
 {%- set owner = 'NCodeGroup' if (author_name | default('')) == 'NCode Group' else 'its maintainers' -%}
 # Standard Replies
 

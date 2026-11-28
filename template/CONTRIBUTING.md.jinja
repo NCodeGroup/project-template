@@ -4,6 +4,7 @@
 {%- set biome = stack == 'node' and (node_lint | default(false)) %}
 {%- set coverage = (coverage_gate | default(false)) and stack in ['dotnet', 'python', 'node', 'powershell'] %}
 {%- set pr = 'pull request' %}
+{#- The maintainers sentence below names its owner as docs/replies.md.jinja does: change both together. -#}
 {%- set policy = contributions | default('maintainers') -%}
 # Contributing to {{ project_name }}
 
