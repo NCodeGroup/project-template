@@ -35,7 +35,7 @@ Change no files, write no `PLAN.md` and post nothing to any issue: each plan com
    - a `Part of #<number>` line in an issue whose parent isn't #<number>;
    - a `## Depends on` section, an `after #<number>` or a `Blocked by` callout that names an issue it isn't blocked by, in this repository or another, compared by repository and number;
    - an open epic whose sub-issues are all closed: its `sub_issues_summary` has `completed` equal to `total`, and `total` is above 0;
-   - an open issue labelled `good first issue` or `help wanted` in a repository whose contribution policy isn't `open`: name the label and give `gh issue edit <number> --remove-label "<label>"`, which removes it;
+   - an open issue labelled `good first issue` or `help wanted` in a repository whose contribution policy isn't `open`: name the label and give `gh issue edit <number> --remove-label "<label>"`, which removes it, or its REST form, `gh api -X DELETE "repos/{owner}/{repo}/issues/<number>/labels/<label>"`, with the label URL-encoded, such as `good%20first%20issue` or `help%20wanted`;
    - an issue offered to the community, in an `open` repository, that no open pull request names and that has had no update in about 60 days: suggest taking its label off and routing it `agent`;
    - an issue, an epic or not, that needs a repository its Repositories callout doesn't list, or has no such callout: one with a blocker, a sub-issue or a `Part of` epic in another repository. The callout is the `> [!NOTE]` that opens an issue's body with `**Repositories:**` and names the repositories its work needs.
 6. When the board is set, as The Board below says, move each issue you judged ready, or ready after another, to `Ready`, and say in the reply which ones moved.
