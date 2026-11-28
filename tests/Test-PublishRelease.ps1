@@ -33,7 +33,10 @@
     nothing and starts nothing. Also runs the tag and run-id checks of the template's publish.yml,
     release-provenance.yml and raise-baseline.yml in a pwsh process of their own: each accepts v1.2.3 and v1.2.3-rc.1,
     which raise-baseline.yml reads as 1.2.3 and as a prerelease, and refuses a tag with other Unicode digits, a final
-    line break, a capital V or the Kelvin sign, and release-provenance.yml accepts only a run id of ASCII digits.
+    line break, a capital V or the Kelvin sign, and release-provenance.yml accepts only a run id of ASCII digits. Also
+    runs raise-baseline.yml's issue step with a stand-in for gh: a new issue gets the type Task and its pull request
+    link; when gh refuses the type, the step warns with gh's message, still writes the link and exits 0; and an open
+    issue from an earlier run is reused, with no new issue and no type call.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -241,6 +244,61 @@ try {
         if (-not $ok) { $case }
     }
     Check 'tag check: raise-baseline.yml reads v1.2.3 as 1.2.3, calls v1.2.3-rc.1 a prerelease and refuses the rest' (-not $wrong) (@($wrong) -join ', ')
+
+    # raise-baseline.yml's issue step, from finding the open issue to the summary line, run in a pwsh process of its own.
+    $baselineLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'raise-baseline.yml') | ForEach-Object { $_.Trim() })
+    $first = [Array]::FindIndex($baselineLines, [Predicate[string]] { param($l) $l.StartsWith('if ($open.Count)') })
+    $last = [Array]::FindIndex($baselineLines, [Predicate[string]] { param($l) $l.StartsWith('"Issue #$number links') })
+    $issueStep = if ($first -ge 0 -and $last -gt $first) { @($baselineLines[$first..$last]) } else { @() }
+    Check 'issue step: raise-baseline.yml has the lines this test runs, the type call among them' ($issueStep.Count -gt 0 -and @($issueStep | Where-Object { $_.Contains('-f type=Task') }).Count -eq 1) "lines: $($issueStep.Count)"
+    # A stand-in for gh that logs every call: `issue create` prints the new issue's URL, `api -X PATCH .../issues/<n>
+    # -f type=Task` sets the type or, with RAISE_BASELINE_TEST_TYPE_ERROR set, writes gh's refusal to stderr and exits 1,
+    # and `issue edit` succeeds. RAISE_BASELINE_TEST_FAIL set to `create` or `edit` makes that call exit 1.
+    $issueGh = Join-Path $temp 'issue-gh.ps1'
+    $issueLog = Join-Path $temp 'issue-gh.log'
+    Set-Content -LiteralPath $issueGh -Encoding utf8NoBOM -Value @'
+Add-Content -LiteralPath $env:RAISE_BASELINE_TEST_LOG -Value ($args -join ' ')
+if ($args[0] -eq 'issue' -and $args[1] -eq $env:RAISE_BASELINE_TEST_FAIL) { exit 1 }
+if ($args[0] -eq 'issue' -and $args[1] -eq 'create') { 'https://github.com/owner/repo/issues/42'; exit 0 }
+if ($args[0] -eq 'api' -and $args[1] -eq '-X' -and $args[2] -eq 'PATCH') {
+    if ($env:RAISE_BASELINE_TEST_TYPE_ERROR) { [Console]::Error.WriteLine('gh: Issue type Task not found (HTTP 422)'); exit 1 }
+    exit 0
+}
+if ($args[0] -eq 'issue' -and $args[1] -eq 'edit') { exit 0 }
+exit 2
+'@
+    function Invoke-IssueStep([string]$Open, [hashtable]$Extra = @{}) {
+        if (Test-Path -LiteralPath $issueLog) { Remove-Item -LiteralPath $issueLog }
+        $prelude = @(
+            "function gh { & pwsh -NoProfile -File '$issueGh' @args }"
+            "`$open = @($Open)"
+            "`$branch = 'baseline-1.2.3'; `$title = 'Raise the package validation baseline to 1.2.3'; `$body = 'Raises it.'"
+            "`$issueTitle = 'Open the pull request that raises the package validation baseline to 1.2.3'"
+        )
+        $variables = @{ GH_REPO = 'owner/repo'; GITHUB_SERVER_URL = 'https://github.com'; DEFAULT_BRANCH = 'main'; VERSION = '1.2.3'; RAISE_BASELINE_TEST_LOG = $issueLog; RAISE_BASELINE_TEST_TYPE_ERROR = ''; RAISE_BASELINE_TEST_FAIL = '' }
+        foreach ($name in $Extra.Keys) { $variables[$name] = $Extra[$name] }
+        $result = Invoke-StepLine ($prelude + $issueStep) $variables
+        $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $issueLog) { Get-Content -LiteralPath $issueLog })
+        $result
+    }
+
+    $typed = Invoke-IssueStep ''
+    $detail = "exit $($typed.Code); calls: $($typed.Calls -join ' | '); output: $($typed.Output)"
+    Check 'issue step: a new issue gets the type Task, no warning, and its pull request link' ($typed.Code -eq 0 -and $typed.Calls -contains 'api -X PATCH repos/owner/repo/issues/42 -f type=Task' -and @($typed.Calls | Where-Object { $_.StartsWith('issue edit 42 --body') }).Count -eq 1 -and -not $typed.Output.Contains('::warning::') -and $typed.Summary.Contains('Issue #42 links the pull request from baseline-1.2.3.')) $detail
+
+    $refused = Invoke-IssueStep '' @{ RAISE_BASELINE_TEST_TYPE_ERROR = '1' }
+    $detail = "exit $($refused.Code); calls: $($refused.Calls -join ' | '); output: $($refused.Output)"
+    Check 'issue step: a refused type warns with gh''s message, still links the pull request and exits 0' ($refused.Code -eq 0 -and $refused.Output.Contains("::warning::Couldn't give issue #42 the type Task (gh api exited with code 1: gh: Issue type Task not found (HTTP 422)); it is filed without a type.") -and @($refused.Calls | Where-Object { $_.StartsWith('issue edit 42 --body') }).Count -eq 1 -and $refused.Summary.Contains('Issue #42 links the pull request from baseline-1.2.3.')) $detail
+
+    foreach ($call in 'create', 'edit') {
+        $failed = Invoke-IssueStep '' @{ RAISE_BASELINE_TEST_FAIL = $call }
+        $detail = "exit $($failed.Code); calls: $($failed.Calls -join ' | '); output: $($failed.Output)"
+        Check "issue step: a failed gh issue $call stops the step with its exit code and writes no summary line" ($failed.Code -ne 0 -and $failed.Output.Contains("gh issue $call failed with exit code 1.") -and -not $failed.Summary.Contains('links the pull request')) $detail
+    }
+
+    $reused = Invoke-IssueStep "[pscustomobject]@{ number = 7; title = 'Open the pull request that raises the package validation baseline to 1.2.3' }"
+    $detail = "exit $($reused.Code); calls: $($reused.Calls -join ' | ')"
+    Check 'issue step: an open issue from an earlier run is reused, with no new issue and no type call' ($reused.Code -eq 0 -and -not @($reused.Calls | Where-Object { $_.StartsWith('issue create') -or $_.StartsWith('api ') }).Count -and @($reused.Calls | Where-Object { $_.StartsWith('issue edit 7 --body') }).Count -eq 1) $detail
 
     $work = New-Clone 'full' '- release: tag+release'
     $head = (& git -C $work rev-parse HEAD)
