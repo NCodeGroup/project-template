@@ -41,6 +41,7 @@ _skip_if_exists:
   - /.csharpierignore
   - /biome.json
   - /docs/designs/_template.md
+  - /docs/replies.md
 _merged_files:
   - .gitignore
   - .gitattributes
