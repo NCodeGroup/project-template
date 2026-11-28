@@ -122,8 +122,8 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
   - private vulnerability reporting
   - immutable releases (see [3.3](#33-immutable-releases))
   - allow auto-merge
-  - the contribution policy, from `contributions` in `.copier-answers.yml` or, without that file, the `contribution-policy` property: the property set from the answer; for `maintainers`, the interaction limit `collaborators_only` for six months, renewed by every run, which prints the new expiry; for `maintainers` and `curated`, fork pull request workflows approved for every outside contributor; with no answer, the property and limit are left as they are and the fork approval is ADR-0039's ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md))
-  - for the contribution policy's settings no REST API reads or sets, a line for each that the policy asks for, with its step (see [2.5](#25-contribution-settings-without-an-api))
+  - the contribution policy, from `contributions` in `.copier-answers.yml` or, without that file, the `contribution-policy` property: the property set from the answer; for `maintainers`, the interaction limit `collaborators_only` for six months, renewed by every run, which prints the new expiry; for `maintainers` and `curated`, fork pull request workflows approved for every outside contributor; with no answer, or one the script doesn't know, enforced as `maintainers`, the property left as it is, and the checklist's row 2.1 not done until an answer is recorded with `.\.template\Update-Project.ps1 -Data @{ contributions = '<open|curated|maintainers>' }`; with a policy that can't be read, the property and limit left as they are and the fork approval ADR-0039's ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md))
+  - for the contribution policy's settings no REST API reads or sets, a line for each that the policy asks for, with its step, maintainers' for a repository without a policy and none for one whose policy can't be read (see [2.5](#25-contribution-settings-without-an-api))
   - for a public repository with the code-review workflows, the `pull_request_target` event policy
   - a report of the organization's two-factor requirement
 
@@ -168,7 +168,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
   - `curated`: in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators". Issues stay open to everyone.
   - `open`: in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository.
 
-  A repository with no contribution policy gets none of these lines until it has one.
+  A repository without a contribution policy is enforced as `maintainers`, so it gets `maintainers`' lines. A repository whose policy the baseline can't read gets none of these lines.
 - **Check:** the repository's Settings pages show each setting its policy's lines name; the checklist reports the row as `unreadable` and names the steps, since no API shows them.
 - **Goes wrong:** a setting changed by hand stays as it is: the baseline never reads it, so moving a repository to `open` means turning the restrictions off by hand.
 

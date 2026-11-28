@@ -85,9 +85,11 @@
     from the default branch's .copier-answers.yml, or, without one, from the contribution-policy property, mirrored into
     that property where it differs, enforced for maintainers with an interaction limit set on every run whose expiry is
     printed, and for maintainers and curated with fork approval for every outside contributor, while an open repository
-    keeps ADR-0039's approval and its limit, a CRLF answers file reads as an LF one, and a repository with no policy, an
-    unknown or mis-cased answer, an answers file that can't be read or an unreadable property keeps its property and
-    limit, with ADR-0039's approval and the reason, a refused limit not failing the run, -WhatIf writing nothing; and that
+    keeps ADR-0039's approval and its limit, a CRLF answers file reads as an LF one, a repository with no answer, an
+    unknown or mis-cased answer, or neither an answers file nor a known property is enforced as maintainers, with the
+    reason and its property unwritten, and maintainers' setting steps without sign-off, while an answers file or a
+    property that can't be read keeps its property and limit, with ADR-0039's approval and the reason, a refused limit
+    not failing the run, -WhatIf writing nothing and reading the limit; and that
     -OrganizationPolicy creates or rewrites the organization's contribution-policy property, leaves a matching one
     alone, shows it with -WhatIf and fails the run on an unreadable or refused property. Prints PASS or FAIL per check
     and exits 1 on any failure.
@@ -218,6 +220,19 @@ if ($path -match '^orgs/([^/]+)/actions/permissions/fork-pr-contributor-approval
     if ($state -eq 'notjson') { Out-Answer 200 'not json' }
     if ($state -eq 'none') { Out-Answer 200 '{}' }
     Out-Answer 200 (ConvertTo-Json -Compress -InputObject @{ approval_policy = $state })
+}
+# A repository's interaction limit: limit is collaborators_only for the limit the baseline sets, another limit such as
+# existing_users, organization for collaborators_only set by the organization, notjson, fail:<code>, or empty for none,
+# which GitHub answers as an empty object.
+if ($path -match '^repos/[^/]+/([^/]+)/interaction-limits$') {
+    $limit = "$($data.repos[$Matches[1]].limit)"
+    if ($limit.StartsWith('fail:')) { Out-Answer ([int]$limit.Substring(5)) '{"message":"Stand-in refused to read it"}' }
+    switch ($limit) {
+        '' { Out-Answer 200 '{}' }
+        'notjson' { Out-Answer 200 'not json' }
+        'organization' { Out-Answer 200 '{"limit":"collaborators_only","origin":"organization","expires_at":"2027-05-28T12:00:00Z"}' }
+        default { Out-Answer 200 "{`"limit`":`"$limit`",`"origin`":`"repository`",`"expires_at`":`"2027-05-28T12:00:00Z`"}" }
+    }
 }
 # A repository's custom property values: properties is the contribution-policy value it answers ($null for none) or
 # fail:<code>.
@@ -432,7 +447,7 @@ function New-EventPolicy([string]$Name, [string[]]$Events = @('pull_request_targ
 # $Writers lists the logins with write access, two unless it says otherwise, or fail:<code>. $ApproverSecret is the state of
 # the code-review environment's NCODE_REVIEW_APPROVER_PRIVATE_KEY: present, missing or fail:<code>.
 function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$Fork = $false, $Rulesets = @(), [string]$CodeQL = 'configured', [string]$Suite = 'default', $Languages = @('actions', 'csharp'), [bool]$SwitchFails = $false, $Pulls = @(), [hashtable]$CheckRuns = @{}, [hashtable]$WorkflowRuns = @{},
-    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', $WebSignOff = $false, [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null) {
+    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', $WebSignOff = $false, [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '') {
     $full = @{}
     $summaries = @()
     $id = 100
@@ -450,19 +465,19 @@ function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$For
         rulesets = $summaries; full = $full; codeql = $CodeQL; suite = $Suite; languages = $Languages; switchFails = $SwitchFails
         pulls = @($Pulls); checkRuns = $CheckRuns; workflowRuns = $WorkflowRuns; security = $settings; writeFails = $WriteFails
         workflows = @($Workflows); workflowText = $WorkflowText; policies = if ($Policies -is [string]) { $Policies } else { @($Policies) }
-        writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret; properties = $Properties; rulesetReadFail = $RulesetReadFail }
+        writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret; properties = $Properties; rulesetReadFail = $RulesetReadFail; limit = $Limit }
 }
 # A repository whose .copier-answers.yml answers contributions with $Answer ($null for an answers file without it), its
 # fork approval policy $Fork; the rest passes to New-Repo.
 # $Crlf writes the file with CRLF line endings. $SignOff puts the template's .github/workflows/sign-off.yml on the default branch too;
-# $SignOffRead fail:<code> refuses its read. $RulesetReadFail passes to New-Repo.
-function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '', [switch]$Crlf, $Rulesets = @(), [switch]$SignOff, $WebSignOff = $false, [string]$SignOffRead = '', [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null) {
+# $SignOffRead fail:<code> refuses its read. $RulesetReadFail and $Limit pass to New-Repo.
+function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '', [switch]$Crlf, $Rulesets = @(), [switch]$SignOff, $WebSignOff = $false, [string]$SignOffRead = '', [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '') {
     $text = "# Written by Copier; never edit by hand.`n_commit: v0.130.0`nauthor_name: NCode Group`n$(if ($Answer) { "contributions: $Answer`n" })stack: dotnet`n"
     if ($Crlf) { $text = $text.Replace("`n", "`r`n") }
     $files = @('.copier-answers.yml') + @(if ($SignOff) { '.github/workflows/sign-off.yml' })
     $texts = @{ '.copier-answers.yml' = $text }
     if ($SignOff) { $texts['.github/workflows/sign-off.yml'] = if ($SignOffRead) { $SignOffRead } else { Get-Content -Raw (Join-Path $repoRoot 'template/.github/workflows/sign-off.yml') } }
-    New-Repo -Workflows $files -WorkflowText $texts -Security @{ 'actions/permissions/fork-pr-contributor-approval' = $Fork } -Properties $Properties -WriteFails $WriteFails -OwnerType $OwnerType -Rulesets $Rulesets -WebSignOff $WebSignOff -RulesetReadFail $RulesetReadFail -HasIssues $HasIssues
+    New-Repo -Workflows $files -WorkflowText $texts -Security @{ 'actions/permissions/fork-pr-contributor-approval' = $Fork } -Properties $Properties -WriteFails $WriteFails -OwnerType $OwnerType -Rulesets $Rulesets -WebSignOff $WebSignOff -RulesetReadFail $RulesetReadFail -HasIssues $HasIssues -Limit $Limit
 }
 $allSecurityOn = @{ 'actions/permissions/workflow' = 'on'; 'vulnerability-alerts' = 'on'; 'automated-security-fixes' = 'on'; 'private-vulnerability-reporting' = 'on'; 'immutable-releases' = 'on' }
 function New-Pull([int]$Number, [string]$Sha, [string]$MergedAt) { @{ number = $Number; head = @{ sha = $Sha }; merged_at = if ($MergedAt) { $MergedAt } else { $null } } }
@@ -513,7 +528,9 @@ $approveYaml = "on:`n  pull_request_target:`njobs:`n  review:`n    steps:`n     
 $approverYaml = $approveYaml + "          approver-private-key: `${{ secrets.NCODE_REVIEW_APPROVER_PRIVATE_KEY }}`n"
 $codeqlYaml = "on:`n  push:`n    branches: [main]`n  pull_request:`njobs:`n  analyze:`n    steps:`n      - uses: github/codeql-action/analyze@x`n"
 $repos = @{
-    fresh = New-Repo
+    # Open by its property, so its fork approval policy and interaction limit are ADR-0039's and left alone, with
+    # web sign-off already on (ADR-0053); a repository without a policy is closed, as cpNoFile shows.
+    fresh = New-Repo -Properties 'open' -WebSignOff $true
     freshApprover = New-Repo -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml }
     freshNotApprover = New-Repo -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml.Replace('approve: true', 'approve: false') }
     extendedAlready = New-Repo -Suite 'extended'
@@ -616,8 +633,9 @@ $repos = @{
     tagsAll = New-Repo -Rulesets @((New-TagRuleset 'every tag' -Include '~ALL'))
     tagsInactive = New-Repo -Rulesets @((New-TagRuleset 'release-tags' -Enforcement 'evaluate'))
     # Security settings: every one on already; a private repository, where private vulnerability reporting can't be
-    # read; settings the API refuses to change; a workflow token setting it won't read; and some on, some off.
-    complete = New-Repo -Rulesets @((New-Ruleset 'Protect main'), (New-TagRuleset 'Protect release tags')) -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -AutoMerge $true
+    # read; settings the API refuses to change; a workflow token setting it won't read; and some on, some off. complete
+    # and partial are open by their property, with web sign-off on, so only the settings these tests name change.
+    complete = New-Repo -Properties 'open' -WebSignOff $true -Rulesets @((New-Ruleset 'Protect main'), (New-TagRuleset 'Protect release tags')) -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -AutoMerge $true
     private = New-Repo -Visibility 'private' -Security @{ 'private-vulnerability-reporting' = 'fail:422' }
     refused = New-Repo -WriteFails @{ 'actions/permissions/workflow' = 409; 'secret_scanning_push_protection' = 422; 'automated-security-fixes' = 422; 'allow_auto_merge' = 403 }
     workflowUnreadable = New-Repo -Security @{ 'actions/permissions/workflow' = 'fail:403' }
@@ -638,7 +656,7 @@ $repos = @{
     releaseAssetsImmutable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = "on:`n  release:`n    types: [published]`n" }
     immutableUnreadable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/big.yml') -WorkflowText @{ '.github/workflows/big.yml' = $null }
     immutableListUnreadable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('fail:500')
-    partial = New-Repo -SecretScanning 'enabled' -Security @{ 'actions/permissions/workflow' = 'readApproves'; 'vulnerability-alerts' = 'on'; 'private-vulnerability-reporting' = 'on' } -AutoMerge $true
+    partial = New-Repo -Properties 'open' -WebSignOff $true -SecretScanning 'enabled' -Security @{ 'actions/permissions/workflow' = 'readApproves'; 'vulnerability-alerts' = 'on'; 'private-vulnerability-reporting' = 'on' } -AutoMerge $true
     # Auto-merge: an answer that leaves allow_auto_merge out, as GitHub's does for someone who can't change it.
     autoMergeUnread = New-Repo -AutoMerge $null
     autoPaged = New-Repo -Pulls @((New-Pull 21 'sha21' '2026-10-01T10:00:00Z'), (New-Pull 22 'sha22' '2026-10-02T10:00:00Z'), (New-Pull 23 'sha23' ''), (New-Pull 24 'sha24' '2026-10-03T10:00:00Z'), (New-Pull 25 'sha25' '2026-10-04T10:00:00Z'), (New-Pull 26 'sha26' ''), (New-Pull 30 'sha30' '2026-10-25T10:00:00Z')) -CheckRuns @{ sha25 = @((New-CheckRun 1 'first-page-job')); sha30 = @((New-CheckRun 1 'paged-build')) } -WorkflowRuns @{ sha25 = $prWorkflowRuns; sha30 = $prWorkflowRuns }
@@ -665,14 +683,14 @@ $repos = @{
     reviewedRefused = New-Repo -Workflows $reviewWorkflows -WriteFails @{ 'actions/policies' = 403 }
     workflowsUnreadable = New-Repo -Workflows @('fail:500')
     # Fork pull request workflow approval: the policy to raise, the stricter one, one this script doesn't know, answers it
-    # can't read, and a refused change.
-    forkDrift = New-Repo -Security @{ 'actions/permissions/fork-pr-contributor-approval' = 'first_time_contributors' }
-    forkStrict = New-Repo -Security @{ 'actions/permissions/fork-pr-contributor-approval' = 'all_external_contributors' }
-    forkUnknown = New-Repo -Security @{ 'actions/permissions/fork-pr-contributor-approval' = 'brand_new_policy' }
-    forkUnreadable = New-Repo -Security @{ 'actions/permissions/fork-pr-contributor-approval' = 'fail:403' }
-    forkNotJson = New-Repo -Security @{ 'actions/permissions/fork-pr-contributor-approval' = 'notjson' }
-    forkNoPolicy = New-Repo -Security @{ 'actions/permissions/fork-pr-contributor-approval' = 'none' }
-    forkRefused = New-Repo -Security @{ 'actions/permissions/fork-pr-contributor-approval' = 'first_time_contributors' } -WriteFails @{ 'actions/permissions/fork-pr-contributor-approval' = 403 }
+    # can't read, and a refused change. Each is open by its property, since ADR-0039's policy is an open repository's.
+    forkDrift = New-Repo -Properties 'open' -Security @{ 'actions/permissions/fork-pr-contributor-approval' = 'first_time_contributors' }
+    forkStrict = New-Repo -Properties 'open' -Security @{ 'actions/permissions/fork-pr-contributor-approval' = 'all_external_contributors' }
+    forkUnknown = New-Repo -Properties 'open' -Security @{ 'actions/permissions/fork-pr-contributor-approval' = 'brand_new_policy' }
+    forkUnreadable = New-Repo -Properties 'open' -Security @{ 'actions/permissions/fork-pr-contributor-approval' = 'fail:403' }
+    forkNotJson = New-Repo -Properties 'open' -Security @{ 'actions/permissions/fork-pr-contributor-approval' = 'notjson' }
+    forkNoPolicy = New-Repo -Properties 'open' -Security @{ 'actions/permissions/fork-pr-contributor-approval' = 'none' }
+    forkRefused = New-Repo -Properties 'open' -Security @{ 'actions/permissions/fork-pr-contributor-approval' = 'first_time_contributors' } -WriteFails @{ 'actions/permissions/fork-pr-contributor-approval' = 403 }
     orgOwned = New-Repo -OwnerType 'Organization'
     userOwned = New-Repo -OwnerType 'User'
     # A workflow that runs CodeQL on pull requests (ADR-0044), beside a ruleset of ours, one of the owner's, and the setup's states.
@@ -708,8 +726,18 @@ $repos = @{
     cpLimitRefused = New-ContributionRepo 'maintainers' -WriteFails @{ 'interaction-limits' = 409 }
     cpForkUnknown = New-ContributionRepo 'curated' -Fork 'brand_new_policy'
     cpUserOwned = New-ContributionRepo 'curated' -OwnerType 'User'
-    cpNoAnswerLoose = New-ContributionRepo $null -Fork 'first_time_contributors'
+    cpUnreadLoose = New-Repo -Properties 'fail:403' -Security @{ 'actions/permissions/fork-pr-contributor-approval' = 'first_time_contributors' }
     cpNoAnswerProperty = New-ContributionRepo $null -Properties 'maintainers'
+    # An answers file without the answer is closed even where the property says open: the answer is the source of truth.
+    cpNoAnswerOpenProperty = New-ContributionRepo $null -Properties 'open'
+    cpUserNoFile = New-Repo -OwnerType 'User'
+    # A maintainers repository's interaction limit as -WhatIf reads it: in place, another limit, the organization's,
+    # an answer that is not JSON, and one it can't read.
+    cpMaintainersLimited = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'collaborators_only'
+    cpLimitOther = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'existing_users'
+    cpLimitOrg = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'organization'
+    cpLimitNotJson = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'notjson'
+    cpLimitUnread = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'fail:403'
     cpMiscased = New-ContributionRepo 'Maintainers'
     cpCrlf = New-ContributionRepo 'maintainers' -Crlf
     cpMaintainersNoIssues = New-ContributionRepo 'maintainers' -HasIssues $false
@@ -1308,7 +1336,8 @@ try {
 
     # 7. -All.
     $r = Invoke-Baseline @('-All')
-    Check 'all: skips archived repositories and forks' (($r.Output -notmatch 'old') -and ($r.Output -notmatch 'forked') -and ($r.Output -match 'done: fresh') -and ($r.Output -match 'owned: left alone')) $r.Output
+    # By repository name: an open repository's step names accounts "90 days old".
+    Check 'all: skips archived repositories and forks' (($r.Output -notmatch '\bold(:| \()') -and ($r.Output -notmatch '\bforked(:| \()') -and ($r.Output -match 'done: fresh') -and ($r.Output -match 'owned: left alone')) $r.Output
 
     # 7b. The release tags ruleset.
     $r = Invoke-Baseline @('-Repo', 'fresh')
@@ -1880,23 +1909,49 @@ try {
     $r = Invoke-Baseline @('-Repo', 'cpOpenDrift')
     Check 'contribution: an open answer rewrites a property that says otherwise, and raises first_time_contributors as ADR-0039 has it' ((& $sentTo $r (& $propertyPath 'cpOpenDrift'))[0].body.properties[0].value -eq 'open' -and (& $sentTo $r (& $forkPath 'cpOpenDrift'))[0].body.approval_policy -eq 'first_time_contributors_new_to_github' -and $r.Output.Contains('cpOpenDrift: contribution-policy property open: set')) "$($r.Changes -join '|') $($r.Output)"
 
+    # A repository without a policy is closed (ADR-0052, fourth decision): enforced as maintainers, with the interaction limit and strict
+    # fork approval, its property left as it is, and the line saying why.
     foreach ($case in @(
             @{ Name = 'cpNoAnswer'; Why = 'its .copier-answers.yml has no contributions answer' }
             @{ Name = 'cpUnknown'; Why = "its .copier-answers.yml answers contributions with 'everyone', which this script doesn't know" }
             @{ Name = 'cpNoFile'; Why = 'it has no .copier-answers.yml and no contribution-policy property' }
             @{ Name = 'cpPropertyUnknown'; Why = "it has no .copier-answers.yml, and its contribution-policy property is 'sometimes', which this script doesn't know" }
             @{ Name = 'cpNoAnswerProperty'; Why = 'its .copier-answers.yml has no contributions answer' }
+            @{ Name = 'cpNoAnswerOpenProperty'; Why = 'its .copier-answers.yml has no contributions answer' }
             @{ Name = 'cpMiscased'; Why = "its .copier-answers.yml answers contributions with 'Maintainers', which this script doesn't know" }
+            @{ Name = 'cpUserNoFile'; Why = 'it has no .copier-answers.yml, and a user owns it, so it has no custom property' })) {
+        $r = Invoke-Baseline @('-Repo', $case.Name)
+        $limit = & $sentTo $r (& $limitPath $case.Name)
+        $fork = & $sentTo $r (& $forkPath $case.Name)
+        Check "contribution: $($case.Name) has no policy, so it is enforced as maintainers, says why and writes no property" ($r.ExitCode -eq 0 -and $r.Output.Contains("$($case.Name): contribution policy: maintainers, as for every repository without one ($($case.Why)); its contribution-policy property is left as it is, and only an answer of open opens it (the template's ADR-0052)") -and (& $sentTo $r (& $propertyPath $case.Name)).Count -eq 0 -and $limit.Count -eq 1 -and $limit[0].body.limit -eq 'collaborators_only' -and $r.Output.Contains("$($case.Name): ${limitLabel}: set (expires 2027-05-28T12:00:00Z)") -and $fork.Count -eq 1 -and $fork[0].body.approval_policy -eq 'all_external_contributors' -and $r.Output.Contains("$($case.Name): $(& $strictLabel 'maintainers'): set") -and -not $r.Output.Contains('must keep all_external_contributors')) "$($r.Changes -join '|') $($r.Output)"
+    }
+
+    # A policy that can't be read is unknown: nothing about it is written, and ADR-0039 decides the fork approval.
+    foreach ($case in @(
             @{ Name = 'cpAnswersFailed'; Why = "couldn't read .copier-answers.yml: HTTP 500: Stand-in refused to read it" }
             @{ Name = 'cpAnswersNoText'; Why = "couldn't read .copier-answers.yml: the contents API sent no base64 UTF-8 text" }
             @{ Name = 'cpPropertyFailed'; Why = "it has no .copier-answers.yml, and its contribution-policy property couldn't be read: HTTP 403: Stand-in refused to read them" })) {
         $r = Invoke-Baseline @('-Repo', $case.Name)
-        Check "contribution: $($case.Name) has no policy, says why and writes no property, limit or fork approval" ($r.ExitCode -eq 0 -and $r.Output.Contains("$($case.Name): contribution policy: none ($($case.Why)); its contribution-policy property and interaction limit are left as they are, and its fork approval policy is ADR-0039's") -and (& $sentTo $r (& $propertyPath $case.Name)).Count -eq 0 -and (& $sentTo $r (& $limitPath $case.Name)).Count -eq 0 -and (& $sentTo $r (& $forkPath $case.Name)).Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
+        Check "contribution: $($case.Name)'s policy can't be read, so it says why and writes no property, limit or fork approval" ($r.ExitCode -eq 0 -and $r.Output.Contains("$($case.Name): contribution policy: unknown ($($case.Why)); its contribution-policy property and interaction limit are left as they are, and its fork approval policy is ADR-0039's") -and (& $sentTo $r (& $propertyPath $case.Name)).Count -eq 0 -and (& $sentTo $r (& $limitPath $case.Name)).Count -eq 0 -and (& $sentTo $r (& $forkPath $case.Name)).Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
     }
 
-    $r = Invoke-Baseline @('-Repo', 'cpNoAnswerLoose')
-    $fork = & $sentTo $r (& $forkPath 'cpNoAnswerLoose')
-    Check 'contribution: with no policy, ADR-0039 still raises first_time_contributors, with its notice' ($fork.Count -eq 1 -and $fork[0].body.approval_policy -eq 'first_time_contributors_new_to_github' -and $r.Output.Contains("cpNoAnswerLoose: ${forkLabel}: set") -and $r.Output.Contains('must keep all_external_contributors') -and (& $sentTo $r (& $propertyPath 'cpNoAnswerLoose')).Count -eq 0 -and (& $sentTo $r (& $limitPath 'cpNoAnswerLoose')).Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'cpUnreadLoose')
+    $fork = & $sentTo $r (& $forkPath 'cpUnreadLoose')
+    Check 'contribution: with a policy that can''t be read, ADR-0039 still raises first_time_contributors, with its notice' ($fork.Count -eq 1 -and $fork[0].body.approval_policy -eq 'first_time_contributors_new_to_github' -and $r.Output.Contains("cpUnreadLoose: ${forkLabel}: set") -and $r.Output.Contains('must keep all_external_contributors') -and (& $sentTo $r (& $propertyPath 'cpUnreadLoose')).Count -eq 0 -and (& $sentTo $r (& $limitPath 'cpUnreadLoose')).Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
+
+    $r = Invoke-Baseline @('-Repo', 'cpNoAnswer', '-WhatIf')
+    Check 'contribution: -WhatIf on a repository without a policy says it would set the limit and strict fork approval, and writes nothing' ($r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Output.Contains('cpNoAnswer: contribution policy: maintainers, as for every repository without one') -and $r.Output.Contains("cpNoAnswer: ${limitLabel}: would set (every run renews it)") -and $r.Output.Contains("cpNoAnswer: $(& $strictLabel 'maintainers'): would set")) "$($r.Changes -join '|') $($r.Output)"
+    # -WhatIf reads a maintainers repository's interaction limit and prints exactly one line for it.
+    foreach ($case in @(
+            @{ Name = 'cpMaintainersLimited'; Line = 'already set (expires 2027-05-28T12:00:00Z; every run renews it)'; Says = 'already set where the repository''s own limit is in place' }
+            @{ Name = 'cpLimitOther'; Line = 'would set (every run renews it)'; Says = 'would set where the repository has another limit' }
+            @{ Name = 'cpLimitOrg'; Line = 'would set (every run renews it)'; Says = 'would set where the limit is the organization''s' }
+            @{ Name = 'cpLimitNotJson'; Line = "not available (couldn't read it: an answer that is not JSON)"; Says = 'not available where the answer is not JSON' }
+            @{ Name = 'cpLimitUnread'; Line = "not available (couldn't read it: HTTP 403: Stand-in refused to read it)"; Says = 'not available, with the reason, where the limit can''t be read' })) {
+        $r = Invoke-Baseline @('-Repo', $case.Name, '-WhatIf')
+        $lines = @($r.Output -split "`n" | Where-Object { $_ -like "*$($case.Name): ${limitLabel}: *" } | ForEach-Object { $_.Trim() })
+        Check "contribution: -WhatIf reads the interaction limit and says $($case.Says)" ($r.ExitCode -eq 0 -and $r.Changes.Count -eq 0 -and $lines.Count -eq 1 -and $lines[0] -eq "$($case.Name): ${limitLabel}: $($case.Line)") "$($lines -join ' | ') OUTPUT: $($r.Output)"
+    }
     $r = Invoke-Baseline @('-Repo', 'cpCrlf')
     Check 'contribution: a CRLF answers file reads as maintainers, like an LF one' ($r.Output.Contains('cpCrlf: contribution policy: maintainers (from its .copier-answers.yml)') -and (& $sentTo $r (& $propertyPath 'cpCrlf'))[0].body.properties[0].value -eq 'maintainers' -and (& $sentTo $r (& $limitPath 'cpCrlf')).Count -eq 1) "$($r.Changes -join '|') $($r.Output)"
     foreach ($case in @(@{ Name = 'cpForkNotJson'; Says = "couldn't read it: an answer that is not JSON" }, @{ Name = 'cpForkNoPolicy'; Says = "couldn't read it: the answer has no approval_policy" })) {
@@ -1914,7 +1969,7 @@ try {
     $r = Invoke-Baseline @('-Repo', 'cpForkUnknown')
     Check 'contribution: an approval policy the script doesn''t know is reported and left as it is' ($r.Output.Contains("cpForkUnknown: $(& $strictLabel 'curated'): not available (couldn't read it: an approval policy this script doesn't know ('brand_new_policy'), left as it is)") -and (& $sentTo $r (& $forkPath 'cpForkUnknown')).Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'cpUserOwned')
-    Check 'contribution: a user''s repository has no property to set, and is still enforced' ($r.Output.Contains("cpUserOwned: contribution-policy property curated: not available (couldn't read it: a custom property belongs to an organization, and a user owns the repository)") -and -not @(Get-Content -LiteralPath $calls | Where-Object { $_ -like '*properties/values*' }).Count -and (& $sentTo $r (& $forkPath 'cpUserOwned'))[0].body.approval_policy -eq 'all_external_contributors') "$($r.Changes -join '|') $($r.Output)"
+    Check 'contribution: a user''s repository has no property to set, which is not reported as unreadable, and is still enforced' ($r.Output.Contains('cpUserOwned: contribution-policy property: none to set (a user owns it, so it has no custom property)') -and $r.Output -notmatch 'cpUserOwned: contribution-policy property[^\r\n]*: (not available|would set)' -and -not @(Get-Content -LiteralPath $calls | Where-Object { $_ -like '*properties/values*' }).Count -and (& $sentTo $r (& $forkPath 'cpUserOwned'))[0].body.approval_policy -eq 'all_external_contributors') "$($r.Changes -join '|') $($r.Output)"
 
     # An open repository's sign-off (ADR-0053): sign-off of web-based commits, and the sign-off workflow's job as a
     # required check in the baseline's own ruleset once the workflow is on the default branch.
@@ -1990,8 +2045,14 @@ try {
     }
     $r = Invoke-Baseline @('-Repo', 'cpMaintainersNoIssues')
     Check 'contribution settings with no API: maintainers with its issues off needs no issue step, and still gets the pull request step' ($r.Output.Contains("cpMaintainersNoIssues: issue creation restricted to collaborators: not needed (the repository's issues are off)") -and $r.Output.Contains("cpMaintainersNoIssues: $pullStep")) $r.Output
-    $r = Invoke-Baseline @('-Repo', 'cpNoAnswer')
-    Check 'contribution settings with no API: a repository with no policy gets none of the steps' ((& $stepsOf $r 'cpNoAnswer').Count -eq 0) $r.Output
+    # A repository without a policy is enforced as maintainers (ADR-0052's fourth decision), so it gets maintainers'
+    # steps, and never the sign-off of an open one; one whose policy can't be read gets none of the steps.
+    foreach ($name in 'cpNoAnswer', 'cpNoFile') {
+        $r = Invoke-Baseline @('-Repo', $name)
+        Check "contribution settings with no API: $name, without a policy, gets maintainers' steps and no sign-off" ($r.ExitCode -eq 0 -and $r.Output.Contains("${name}: $issueStep") -and $r.Output.Contains("${name}: $pullStep") -and (& $stepsOf $r $name).Count -eq 2 -and -not $r.Output.Contains("${name}: $webLabel") -and (& $webSent $r $name).Count -eq 0 -and -not $r.Output.Contains("'Check sign-off'")) $r.Output
+    }
+    $r = Invoke-Baseline @('-Repo', 'cpAnswersFailed')
+    Check 'contribution settings with no API: a repository whose policy can''t be read gets none of the steps' ((& $stepsOf $r 'cpAnswersFailed').Count -eq 0) $r.Output
 
     # The organization's contribution-policy property.
     $schemaPath = { param($org) "orgs/$org/properties/schema/contribution-policy" }

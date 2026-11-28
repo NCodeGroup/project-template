@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Update .NET libraries with their own .template\Update-Project.ps1: the license a NuGet package needs, a second
-    NuGet publisher and an assembly version to keep.
+    NuGet publisher, an assembly version to keep and the contributions answer a project from before the question gets.
 
 .DESCRIPTION
     Tests a committed, tagged (v0.1.0) snapshot of the current working tree in the work folder (-Work), without the
@@ -32,7 +32,13 @@
                      and prints no workflow_dispatch warning, and none for the release follow-ups, which that
                      publish.yml calls. It keeps release-provenance.yml and records no nuget_publisher.
                      Its AGENTS.md says release: tag+release, so it gets no release-line note. Without a CodeQL workflow
-                     of its own, it keeps codeql.yml.
+                     of its own, it keeps codeql.yml. Its answers lack the contributions question, so the update records
+                     curated, a library's default, never open, and says so; headerless-ordinary, which has the answer,
+                     gets no such note.
+      chosen-open    A library without the contributions answer, updated with -Data @{ contributions = 'open' }: the
+                     update records open and prints no contribution policy note.
+      not-library    A project that isn't a library, without the contributions answer: the update records maintainers
+                     and the note names it.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
@@ -178,6 +184,7 @@ foreach ($fixture in $headerless, $plain) {
         else {
             $ordinary = Invoke-Update $plain
             Check 'headerless-ordinary: an ordinary update prints no header note' ($ordinary.ExitCode -eq 0 -and -not $ordinary.Output.Contains('csharp_format is on')) $ordinary.Output
+            Check 'headerless-ordinary: a project that has a contributions answer keeps it, with no contribution policy note' ((Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions: curated$' -Quiet) -and -not $ordinary.Output.Contains('Contribution policy:')) $ordinary.Output
             Check 'headerless-ordinary: with release: none, the update names the change to release: tag+release' ($ordinary.Output.Contains("AGENTS.md's Landing section says release: none,") -and $ordinary.Output.Contains("`n  - release: tag+release")) $ordinary.Output
             # A second update finds nothing to change, and still names the change, as the license warning does.
             $again = Invoke-Update $plain
@@ -193,8 +200,13 @@ Push-Location $withTrigger
 try {
     $buildProps = Join-Path $withTrigger 'Directory.Build.props'
     [IO.File]::WriteAllText($buildProps, [IO.File]::ReadAllText($buildProps).Replace('</Project>', '<PropertyGroup><AssemblyVersion>1.2.0.0</AssemblyVersion></PropertyGroup><ItemGroup><PackageReference Include="Nerdbank.GitVersioning" PrivateAssets="all" /></ItemGroup></Project>'))
+    # A library from before the contributions question: its answers lack it, so the update records a default (ADR-0052, fourth decision).
+    $answersFile = Join-Path $withTrigger '.copier-answers.yml'
+    [IO.File]::WriteAllText($answersFile, ([IO.File]::ReadAllText($answersFile) -replace '(?m)^contributions:[^\n]*\n', ''))
     Invoke-Git init -q -b main; Invoke-Git add -A; Invoke-Git commit -q -m 'Create project'
+    Check 'fixture: with-trigger has no contributions answer' (-not (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions:' -Quiet))
     $result = Invoke-Update $withTrigger
+    Check 'with-trigger: a library without a contributions answer records curated, never open, and the update says which default it took and how to choose another' ($result.ExitCode -eq 0 -and (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions: curated$' -Quiet) -and $result.Output.Contains('Contribution policy: the project had no contributions answer, so the update recorded the default, curated (issues and discussion are welcome, code by invitation). The default is never open') -and $result.Output.Contains(".\.template\Update-Project.ps1 -Data @{ contributions = '<open|curated|maintainers>' }")) $result.Output
     Check 'with-trigger: a publish.yml with workflow_dispatch gets no warning' ($result.ExitCode -eq 0 -and (Test-Path -LiteralPath .github/workflows/publish.yml) -and (Test-Path -LiteralPath .github/workflows/tag-release.yml) -and -not $result.Output.Contains('has no workflow_dispatch trigger')) $result.Output
     Check 'with-trigger: the template''s publish.yml, which calls the release follow-ups, gets no such warning' ($result.ExitCode -eq 0 -and -not $result.Output.Contains('.github/workflows/publish.yml doesn''t call')) $result.Output
     Check 'with-trigger: a library with no stale file gets no stale NuGet logistics block' ($result.ExitCode -eq 0 -and -not $result.Output.Contains('Stale NuGet logistics')) $result.Output
@@ -205,6 +217,30 @@ try {
     Check 'with-trigger: without a CodeQL workflow of its own, the update keeps codeql.yml' ((Test-Path -LiteralPath .github/workflows/codeql.yml) -and -not $result.Output.Contains('Left out .github/workflows/codeql.yml')) $result.Output
 }
 finally { Pop-Location }
+
+# chosen-open, not-library: two more projects from before the contributions question. The update records the answer
+# -Data gives, open, without the note, and a project that isn't a library takes maintainers, which the note names.
+$chosenOpen = New-Library 'chosen-open' 'license=MIT'
+$notLibrary = Join-Path $Work 'not-library'
+Invoke-Copier copy --defaults --quiet --vcs-ref v0.1.0 --data 'project_name=Test not-library' --data stack=dotnet --data 'workflow_tools=[claude]' --data nuget_package=false --data license=MIT $tpl $notLibrary
+foreach ($fixture in $chosenOpen, $notLibrary) {
+    Push-Location $fixture
+    try {
+        $answersFile = Join-Path $fixture '.copier-answers.yml'
+        [IO.File]::WriteAllText($answersFile, ([IO.File]::ReadAllText($answersFile) -replace '(?m)^contributions:[^\n]*\n', ''))
+        Invoke-Git init -q -b main; Invoke-Git add -A; Invoke-Git commit -q -m 'Create project'
+        Check "fixture: $(Split-Path -Leaf $fixture) has no contributions answer" (-not (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions:' -Quiet))
+        if ($fixture -eq $chosenOpen) {
+            $result = Invoke-Update $chosenOpen @{ contributions = 'open' }
+            Check 'chosen-open: an answer -Data gives is recorded as it is, open, with no contribution policy note' ($result.ExitCode -eq 0 -and (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions: open$' -Quiet) -and -not $result.Output.Contains('Contribution policy:')) $result.Output
+        }
+        else {
+            $result = Invoke-Update $notLibrary
+            Check 'not-library: a project that isn''t a library records maintainers, and the note names it' ($result.ExitCode -eq 0 -and (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions: maintainers$' -Quiet) -and $result.Output.Contains('Contribution policy: the project had no contributions answer, so the update recorded the default, maintainers (public for transparency, no outside contributions). The default is never open')) $result.Output
+        }
+    }
+    finally { Pop-Location }
+}
 
 ''
 $env:COPIER_CACHE_DIR = $copierCache

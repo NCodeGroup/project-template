@@ -146,6 +146,7 @@ code_review: true
 nuget_package: true
 uses_node: true
 best_practices_project: '16752'
+contributions: curated
 "@
     '.template-version' = 'v0.111.3'
     'AGENTS.md' = "# Agents`n`n## Landing`n`n- release: tag+release`n"
@@ -271,6 +272,8 @@ New-GitHubVariant 'noversion' @{
     '.template-version' = $null
 }
 New-GitHubVariant 'nosourceanswer' @{ '.copier-answers.yml' = $answers -replace '(?m)^_src_path: .*\r?\n', '' }
+# No contributions answer, which the baseline enforces as maintainers until one is recorded (ADR-0052, fourth decision).
+New-GitHubVariant 'nocontributions' @{ '.copier-answers.yml' = $answers -replace '(?m)^contributions: .*\r?\n?', '' }
 
 New-Fixture (Join-Path $Work 'noorigin') @{ '.copier-answers.yml' = "git_host: github`n" } @('Initial commit')
 
@@ -406,6 +409,29 @@ try {
         Check "row $step ${want}: $label" ((Get-Status $run $step) -eq $want) "status=$(Get-Status $run $step) output=$($run.Output)"
     }
 
+    # Row 2.1 and the contribution policy (ADR-0052, fourth decision): a missing answer, a mismatch between the answer and the property or
+    # the settings, which the baseline's -WhatIf run prints as would set, and a policy it couldn't read.
+    $noContributions = Invoke-Checklist (Join-Path $Work 'nocontributions') $calls
+    Check 'row 2.1 not done: no contributions answer, which the baseline enforces as maintainers, with the command that records one' ((Get-Status $noContributions '2.1') -eq 'not done' -and $noContributions.Output.Contains('no contributions answer in .copier-answers.yml, so the baseline enforces maintainers') -and $noContributions.Output.Contains("-Data @{ contributions = '<open|curated|maintainers>' }")) "status=$(Get-Status $noContributions '2.1') output=$($noContributions.Output)"
+    Check 'row 2.1: a recorded contributions answer is not reported' (-not $gh.Output.Contains('no contributions answer')) $gh.Output
+    $mismatch = Invoke-Override (Join-Path $Work 'github') @{
+        'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf' = Answer @(
+            'sample: contribution policy: curated (from its .copier-answers.yml)'
+            'sample: contribution-policy property curated: would set'
+            'sample: fork pull request workflows approved for every outside contributor (the contribution policy is curated): would set')
+    }
+    Check 'row 2.1 not done: the answer and the property and fork approval differ, and each is named' ((Get-Status $mismatch '2.1') -eq 'not done' -and $mismatch.Output.Contains('2 to set: sample: contribution-policy property curated: would set; sample: fork pull request workflows approved for every outside contributor')) "status=$(Get-Status $mismatch '2.1') output=$($mismatch.Output)"
+    $policyUnknown = Invoke-Override (Join-Path $Work 'github') @{
+        'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf' = Answer "sample: contribution policy: unknown (couldn't read .copier-answers.yml: HTTP 500); its contribution-policy property and interaction limit are left as they are, and its fork approval policy is ADR-0039's"
+    }
+    Check 'row 2.1 unreadable: a contribution policy the baseline couldn''t read' ((Get-Status $policyUnknown '2.1') -eq 'unreadable' -and $policyUnknown.Output.Contains('contribution policy: unknown')) "status=$(Get-Status $policyUnknown '2.1') output=$($policyUnknown.Output)"
+    $limitUnread = Invoke-Override (Join-Path $Work 'github') @{
+        'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf' = Answer @(
+            'sample: contribution policy: maintainers (from its .copier-answers.yml)'
+            "sample: interaction limit collaborators_only for six months: not available (couldn't read it: HTTP 403: Must have admin rights)")
+    }
+    Check 'row 2.1 unreadable, not not done: an interaction limit the baseline couldn''t read' ((Get-Status $limitUnread '2.1') -eq 'unreadable' -and $limitUnread.Output.Contains('interaction limit collaborators_only for six months: not available')) "status=$(Get-Status $limitUnread '2.1') output=$($limitUnread.Output)"
+
     # Row 2.5: the contribution settings no REST API reads, from the baseline's lines for the repository's policy.
     $baselineKey = 'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf'
     $issueLine = 'sample: issue creation restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General > Features > Issues, choose "Restrict issue creation to collaborators only"'
@@ -419,8 +445,13 @@ try {
     $notNeededRun = Invoke-Override (Join-Path $Work 'github') @{
         $baselineKey = Answer @('sample: contribution policy: maintainers (from its .copier-answers.yml)', "sample: issue creation restricted to collaborators: not needed (the repository's issues are off)")
     }
+    # A repository without a policy is enforced as maintainers, with maintainers' steps (ADR-0052's fourth decision);
+    # one whose policy the baseline couldn't read gets none.
+    $defaultPolicyRun = Invoke-Override (Join-Path $Work 'github') @{
+        $baselineKey = Answer @("sample: contribution policy: maintainers, as for every repository without one (its .copier-answers.yml has no contributions answer); its contribution-policy property is left as it is, and only an answer of open opens it (the template's ADR-0052)", $issueLine, $pullLine)
+    }
     $nonePolicyRun = Invoke-Override (Join-Path $Work 'github') @{
-        $baselineKey = Answer @("sample: contribution policy: none (its .copier-answers.yml has no contributions answer); its contribution-policy property and interaction limit are left as they are, and its fork approval policy is ADR-0039's")
+        $baselineKey = Answer @("sample: contribution policy: unknown (couldn't read .copier-answers.yml: HTTP 500); its contribution-policy property and interaction limit are left as they are, and its fork approval policy is ADR-0039's")
     }
     $curatedRun = Invoke-Override (Join-Path $Work 'github') @{
         $baselineKey = Answer @('sample: contribution policy: curated (from its .copier-answers.yml)', $pullLine)
@@ -437,7 +468,8 @@ try {
             @('2.5', 'unreadable', 'maintainers, issues off', $issuesOffRun), @('2.5', 'done', 'only a setting not needed', $notNeededRun),
             @('2.5', 'unreadable', 'curated', $curatedRun), @('2.5', 'unreadable', 'open', $openRun),
             @('2.5', 'unreadable', 'a state it doesn''t know', $unknownRun),
-            @('2.5', 'unreadable', 'no policy', $nonePolicyRun), @('2.5', 'unreadable', 'broken', $broken))) {
+            @('2.5', 'unreadable', 'no policy, enforced as maintainers', $defaultPolicyRun),
+            @('2.5', 'unreadable', 'a policy the baseline couldn''t read', $nonePolicyRun), @('2.5', 'unreadable', 'broken', $broken))) {
         $step, $want, $label, $run = $row
         Check "row $step ${want}: $label" ((Get-Status $run $step) -eq $want) "status=$(Get-Status $run $step) output=$($run.Output)"
     }
@@ -446,7 +478,8 @@ try {
     Check 'row 2.5: open names the open pull request limit' ((& $row25 $openRun).Contains('open pull request limit: in Settings > Moderation > Interaction limits')) (& $row25 $openRun)
     Check 'row 2.5: a state it doesn''t know is reported as unknown' ((& $row25 $unknownRun).Contains('unknown open pull request limit state: something else')) (& $row25 $unknownRun)
     Check 'row 2.5: a baseline with no contribution policy line says so' ((& $row25 $gh).Contains('the baseline printed no contribution policy line')) (& $row25 $gh)
-    Check 'row 2.5: a repository with no policy says none of the settings applies yet' ((& $row25 $nonePolicyRun).Contains('found no contribution policy')) (& $row25 $nonePolicyRun)
+    Check 'row 2.5: a repository without a policy names maintainers'' two steps' ((& $row25 $defaultPolicyRun).Contains('Restrict issue creation to collaborators only') -and (& $row25 $defaultPolicyRun).Contains('Restrict pull requests to collaborators')) (& $row25 $defaultPolicyRun)
+    Check 'row 2.5: a policy the baseline couldn''t read says it printed none of the settings' ((& $row25 $nonePolicyRun).Contains('couldn''t read the contribution policy')) (& $row25 $nonePolicyRun)
 
     # Rows the approval, CodeQL and NCode Review secrets show: 2.2, 5.2, 2.3, 5.1, 0.3
     $nokey = Invoke-Override (Join-Path $Work 'github') @{
