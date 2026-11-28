@@ -60,8 +60,8 @@
         custom property, which an owner sets by hand. An answer is mirrored into that property where it differs. Where
         the policy is maintainers, every run sets the interaction limit collaborators_only for six months, which renews
         it, and prints its new expiry; an open or curated repository's limit is left as it is. A repository with no
-        policy, an answer this script doesn't know or an answers file it can't read is left as it is, and the line says
-        why;
+        policy, an answer this script doesn't know or an answers file it can't read keeps its property and interaction
+        limit as they are, takes the fork approval policy ADR-0039 gives every repository, and the line says why;
       - for a public repository that has .github/workflows/code-review.yml or code-review-auto-merge.yml on its default
         branch, creates the Actions event policy "Allow pull_request_target for code review", which allows
         pull_request_target, issue_comment and every other event the two files' top-level on: keys name, for those two
@@ -160,13 +160,13 @@
     place, keeping the other events it allows, when it isn't active, misses one of those events or doesn't cover both
     files on every repository, and leaves alone one that does, or an active one that already allows pull_request_target
     and issue_comment for both files on every repository; -WhatIf prints the body it would post. It exits 1 when it
-    can't read the policies or the API refuses a policy, the fork approval setting or the default token setting. It
-    also creates the organization's contribution-policy custom property, a single select of open, curated and
-    maintainers that each repository's run sets, or rewrites one whose type or values differ, and exits 1 when it can't
-    read or write it. It
-    needs GitHub Team or above, the plans GitHub offers organization event policies on: when GitHub refuses them for the
-    organization's plan, with an answer that asks to upgrade, such as "Upgrade to GitHub Team to enable this feature.",
-    it says so and to run it for each repository instead, with -Repo <name> or -All. It then reads the organization's
+    can't read the policies or the API refuses a policy, the fork approval setting or the default token setting. It also
+    creates the organization's contribution-policy custom property, a single select of open, curated and maintainers
+    that each repository's run sets, or rewrites one whose type or values differ, and exits 1 when it can't read or
+    write it. It needs GitHub Team or above, the plans GitHub offers organization event policies on: when GitHub refuses
+    them for the organization's plan, with an answer that asks to upgrade, such as "Upgrade to GitHub Team to enable
+    this feature.", it says so and to run it for each repository instead, with -Repo <name> or -All. It then reads the
+    organization's
     code security configurations and names each that enables CodeQL's default setup without allowing advanced setup,
     which refuses the turn-off of default setup that .github/workflows/codeql.yml needs (the template's ADR-0044), as a
     report that changes nothing and never fails the run.
@@ -990,24 +990,16 @@ function Get-EventPolicyGaps($Policy, [string[]]$Events) {
 $forkApprovalLabel = 'fork pull request workflows approved only for first-time contributors new to GitHub'
 $forkApprovalPolicy = 'first_time_contributors_new_to_github'
 $forkApprovalNotice = "notice: a repository with a self-hosted runner or a pull_request workflow that uses secrets must keep all_external_contributors, and this script checks for neither (the template's ADR-0039)"
-function Get-ForkApprovalState($Response) {
+# With -Strict, where the contribution policy isn't open, all_external_contributors is the only policy that counts as
+# set, and the two looser ones GitHub offers are raised to it.
+function Get-ForkApprovalState($Response, [switch]$Strict) {
     if ($Response.Status -ne 200) { return Get-SettingState $Response { $true } }
     try { $policy = "$(($Response.Body | ConvertFrom-Json -ErrorAction Stop).approval_policy)" }
     catch { return "couldn't read it: an answer that is not JSON" }
-    if ($policy -in $forkApprovalPolicy, 'all_external_contributors') { return $true }
-    if ($policy -eq 'first_time_contributors') { return $false }
-    if ($policy) { return "couldn't read it: an approval policy this script doesn't know ('$policy'), left as it is" }
-    "couldn't read it: the answer has no approval_policy"
-}
-
-# Where the contribution policy isn't open, all_external_contributors is the only policy that counts as set; the two
-# looser ones GitHub offers are raised to it, and one this script doesn't know is reported and left as it is.
-function Get-StrictForkApprovalState($Response) {
-    if ($Response.Status -ne 200) { return Get-SettingState $Response { $true } }
-    try { $policy = "$(($Response.Body | ConvertFrom-Json -ErrorAction Stop).approval_policy)" }
-    catch { return "couldn't read it: an answer that is not JSON" }
-    if ($policy -eq 'all_external_contributors') { return $true }
-    if ($policy -in $forkApprovalPolicy, 'first_time_contributors') { return $false }
+    $set = if ($Strict) { @('all_external_contributors') } else { @($forkApprovalPolicy, 'all_external_contributors') }
+    $raised = if ($Strict) { @($forkApprovalPolicy, 'first_time_contributors') } else { @('first_time_contributors') }
+    if ($policy -in $set) { return $true }
+    if ($policy -in $raised) { return $false }
     if ($policy) { return "couldn't read it: an approval policy this script doesn't know ('$policy'), left as it is" }
     "couldn't read it: the answer has no approval_policy"
 }
@@ -1043,7 +1035,7 @@ function Set-SecuritySettings([string]$Name, $Info, [string]$Policy = '') {
     # workflows wait for a maintainer (the template's ADR-0052, which amends ADR-0039 for it).
     if ($Policy -in $closedContributionPolicies) {
         $label = "fork pull request workflows approved for every outside contributor (the contribution policy is $Policy)"
-        $state = Get-StrictForkApprovalState (Invoke-HostApi gh "$base/actions/permissions/fork-pr-contributor-approval")
+        $state = Get-ForkApprovalState (Invoke-HostApi gh "$base/actions/permissions/fork-pr-contributor-approval") -Strict
         Set-SecuritySetting $Name $label $state PUT "$base/actions/permissions/fork-pr-contributor-approval" @{ approval_policy = 'all_external_contributors' }
     }
     else {
@@ -1094,20 +1086,23 @@ function Set-AutoMerge([string]$Name, $Info) {
     Set-SecuritySetting $Name 'allow auto-merge' $state PATCH "repos/$Owner/$Name" @{ allow_auto_merge = $true }
 }
 
+# The contribution policies ADR-0052 names, the two that take no outside pull request, and the custom property's name.
+$contributionPolicies = @('open', 'curated', 'maintainers')
+$closedContributionPolicies = @('curated', 'maintainers')
+$contributionProperty = 'contribution-policy'
+
 # The contribution policy (the template's ADR-0052): the contributions answer in the default branch's
 # .copier-answers.yml decides, and a repository with no answers file takes it from the organization's
 # contribution-policy custom property, which an owner sets by hand. Returns Policy, the answer or $null, Source, answer
 # or property, Why, the reason there is none, and Property, what Read-ContributionProperty read. It never guesses: a
-# repository whose answers file has no contributions answer, or one this script doesn't know, has none.
-$contributionPolicies = @('open', 'curated', 'maintainers')
-$closedContributionPolicies = @('curated', 'maintainers')
-$contributionProperty = 'contribution-policy'
+# repository whose answers file has no contributions answer, or one this script doesn't know, has none. Only the exact
+# values count, as Copier writes them.
 function Read-ContributionPolicy([string]$Name, $Info) {
     $property = Read-ContributionProperty $Name $Info
     $none = { param($why) [pscustomobject]@{ Policy = $null; Source = $null; Why = $why; Property = $property } }
     $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/.copier-answers.yml?ref=$($Info.default_branch)"
     if ($read.Status -eq 404) {
-        if ($property.Value -in $contributionPolicies) { return [pscustomobject]@{ Policy = $property.Value; Source = 'property'; Why = $null; Property = $property } }
+        if ($property.Value -cin $contributionPolicies) { return [pscustomobject]@{ Policy = $property.Value; Source = 'property'; Why = $null; Property = $property } }
         if ($property.Why) { return & $none "it has no .copier-answers.yml, and its $contributionProperty property couldn't be read: $($property.Why)" }
         if ($property.Value) { return & $none "it has no .copier-answers.yml, and its $contributionProperty property is '$($property.Value)', which this script doesn't know" }
         return & $none "it has no .copier-answers.yml and no $contributionProperty property"
@@ -1115,10 +1110,10 @@ function Read-ContributionPolicy([string]$Name, $Info) {
     if ($read.Status -ne 200) { return & $none "couldn't read .copier-answers.yml: $(Get-FailureReason $read)" }
     $text = Get-ContentText $read.Body
     if ($null -eq $text) { return & $none "couldn't read .copier-answers.yml: the contents API sent no base64 UTF-8 text" }
-    $line = [regex]::Match($text, '(?m)^contributions:[ \t]*(.*?)[ \t]*$')
+    $line = [regex]::Match($text, '(?m)^contributions:[ \t]*([^\r\n]*?)[ \t]*\r?$')
     if (-not $line.Success) { return & $none 'its .copier-answers.yml has no contributions answer' }
     $value = ($line.Groups[1].Value -replace '\s+#.*$', '').Trim().Trim('"', "'")
-    if ($value -notin $contributionPolicies) { return & $none "its .copier-answers.yml answers contributions with '$value', which this script doesn't know" }
+    if ($value -cnotin $contributionPolicies) { return & $none "its .copier-answers.yml answers contributions with '$value', which this script doesn't know" }
     [pscustomobject]@{ Policy = $value; Source = 'answer'; Why = $null; Property = $property }
 }
 
@@ -1138,13 +1133,13 @@ function Read-ContributionProperty([string]$Name, $Info) {
 # the policy is maintainers, sets the interaction limit collaborators_only for six months on every run, so each run
 # renews it, and prints its new expiry. An open or curated repository's limit is left as it is, since both welcome
 # issues and comments; the fork approval policy follows the policy in Set-SecuritySettings. A repository with no
-# policy is left as it is, and the line says why.
+# policy keeps its property and limit, takes ADR-0039's fork approval policy there, and the line says why.
 function Set-ContributionPolicy {
     [CmdletBinding(SupportsShouldProcess)]
     param([string]$Name, $Info, $Contribution)
     $policy = $Contribution.Policy
     if (-not $policy) {
-        Write-Host "${Name}: contribution policy: none ($($Contribution.Why)); its $contributionProperty property, interaction limit and fork approval policy are left as they are"
+        Write-Host "${Name}: contribution policy: none ($($Contribution.Why)); its $contributionProperty property and interaction limit are left as they are, and its fork approval policy is ADR-0039's"
         return
     }
     $from = if ($Contribution.Source -eq 'answer') { 'its .copier-answers.yml' } else { "its $contributionProperty property" }

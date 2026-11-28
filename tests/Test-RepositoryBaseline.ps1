@@ -82,8 +82,9 @@
     from the default branch's .copier-answers.yml, or, without one, from the contribution-policy property, mirrored into
     that property where it differs, enforced for maintainers with an interaction limit set on every run whose expiry is
     printed, and for maintainers and curated with fork approval for every outside contributor, while an open repository
-    keeps ADR-0039's approval and its limit, and a repository with no policy, an unknown answer or an unreadable property
-    is left as it is with the reason, a refused limit not failing the run, -WhatIf writing nothing; and that
+    keeps ADR-0039's approval and its limit, a CRLF answers file reads as an LF one, and a repository with no policy, an
+    unknown or mis-cased answer, an answers file that can't be read or an unreadable property keeps its property and
+    limit, with ADR-0039's approval and the reason, a refused limit not failing the run, -WhatIf writing nothing; and that
     -OrganizationPolicy creates or rewrites the organization's contribution-policy property, leaves a matching one
     alone, shows it with -WhatIf and fails the run on an unreadable or refused property. Prints PASS or FAIL per check
     and exits 1 on any failure.
@@ -389,8 +390,10 @@ function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$For
 }
 # A repository whose .copier-answers.yml answers contributions with $Answer ($null for an answers file without it), its
 # fork approval policy $Fork; the rest passes to New-Repo.
-function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '') {
+# $Crlf writes the file with CRLF line endings.
+function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '', [switch]$Crlf) {
     $text = "# Written by Copier; never edit by hand.`n_commit: v0.130.0`nauthor_name: NCode Group`n$(if ($Answer) { "contributions: $Answer`n" })stack: dotnet`n"
+    if ($Crlf) { $text = $text.Replace("`n", "`r`n") }
     New-Repo -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $text } -Security @{ 'actions/permissions/fork-pr-contributor-approval' = $Fork } -Properties $Properties -WriteFails $WriteFails -OwnerType $OwnerType
 }
 $allSecurityOn = @{ 'actions/permissions/workflow' = 'on'; 'vulnerability-alerts' = 'on'; 'automated-security-fixes' = 'on'; 'private-vulnerability-reporting' = 'on'; 'immutable-releases' = 'on' }
@@ -637,6 +640,15 @@ $repos = @{
     cpLimitRefused = New-ContributionRepo 'maintainers' -WriteFails @{ 'interaction-limits' = 409 }
     cpForkUnknown = New-ContributionRepo 'curated' -Fork 'brand_new_policy'
     cpUserOwned = New-ContributionRepo 'curated' -OwnerType 'User'
+    cpNoAnswerLoose = New-ContributionRepo $null -Fork 'first_time_contributors'
+    cpNoAnswerProperty = New-ContributionRepo $null -Properties 'maintainers'
+    cpMiscased = New-ContributionRepo 'Maintainers'
+    cpCrlf = New-ContributionRepo 'maintainers' -Crlf
+    cpAnswersFailed = New-Repo -Workflows @('fail:500')
+    cpAnswersNoText = New-Repo -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $null }
+    cpPropertyFailed = New-Repo -Properties 'fail:403'
+    cpForkNotJson = New-ContributionRepo 'curated' -Fork 'notjson'
+    cpForkNoPolicy = New-ContributionRepo 'curated' -Fork 'none'
 }
 $orgs = @{
     orgEmpty = @{ policies = @() }
@@ -1647,9 +1659,24 @@ try {
             @{ Name = 'cpNoAnswer'; Why = 'its .copier-answers.yml has no contributions answer' }
             @{ Name = 'cpUnknown'; Why = "its .copier-answers.yml answers contributions with 'everyone', which this script doesn't know" }
             @{ Name = 'cpNoFile'; Why = 'it has no .copier-answers.yml and no contribution-policy property' }
-            @{ Name = 'cpPropertyUnknown'; Why = "it has no .copier-answers.yml, and its contribution-policy property is 'sometimes', which this script doesn't know" })) {
+            @{ Name = 'cpPropertyUnknown'; Why = "it has no .copier-answers.yml, and its contribution-policy property is 'sometimes', which this script doesn't know" }
+            @{ Name = 'cpNoAnswerProperty'; Why = 'its .copier-answers.yml has no contributions answer' }
+            @{ Name = 'cpMiscased'; Why = "its .copier-answers.yml answers contributions with 'Maintainers', which this script doesn't know" }
+            @{ Name = 'cpAnswersFailed'; Why = "couldn't read .copier-answers.yml: HTTP 500: Stand-in refused to read it" }
+            @{ Name = 'cpAnswersNoText'; Why = "couldn't read .copier-answers.yml: the contents API sent no base64 UTF-8 text" }
+            @{ Name = 'cpPropertyFailed'; Why = "it has no .copier-answers.yml, and its contribution-policy property couldn't be read: HTTP 403: Stand-in refused to read them" })) {
         $r = Invoke-Baseline @('-Repo', $case.Name)
-        Check "contribution: $($case.Name) has no policy, says why and changes none of the three" ($r.ExitCode -eq 0 -and $r.Output.Contains("$($case.Name): contribution policy: none ($($case.Why)); its contribution-policy property, interaction limit and fork approval policy are left as they are") -and (& $sentTo $r (& $propertyPath $case.Name)).Count -eq 0 -and (& $sentTo $r (& $limitPath $case.Name)).Count -eq 0 -and (& $sentTo $r (& $forkPath $case.Name)).Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
+        Check "contribution: $($case.Name) has no policy, says why and writes no property, limit or fork approval" ($r.ExitCode -eq 0 -and $r.Output.Contains("$($case.Name): contribution policy: none ($($case.Why)); its contribution-policy property and interaction limit are left as they are, and its fork approval policy is ADR-0039's") -and (& $sentTo $r (& $propertyPath $case.Name)).Count -eq 0 -and (& $sentTo $r (& $limitPath $case.Name)).Count -eq 0 -and (& $sentTo $r (& $forkPath $case.Name)).Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
+    }
+
+    $r = Invoke-Baseline @('-Repo', 'cpNoAnswerLoose')
+    $fork = & $sentTo $r (& $forkPath 'cpNoAnswerLoose')
+    Check 'contribution: with no policy, ADR-0039 still raises first_time_contributors, with its notice' ($fork.Count -eq 1 -and $fork[0].body.approval_policy -eq 'first_time_contributors_new_to_github' -and $r.Output.Contains("cpNoAnswerLoose: ${forkLabel}: set") -and $r.Output.Contains('must keep all_external_contributors') -and (& $sentTo $r (& $propertyPath 'cpNoAnswerLoose')).Count -eq 0 -and (& $sentTo $r (& $limitPath 'cpNoAnswerLoose')).Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'cpCrlf')
+    Check 'contribution: a CRLF answers file reads as maintainers, like an LF one' ($r.Output.Contains('cpCrlf: contribution policy: maintainers (from its .copier-answers.yml)') -and (& $sentTo $r (& $propertyPath 'cpCrlf'))[0].body.properties[0].value -eq 'maintainers' -and (& $sentTo $r (& $limitPath 'cpCrlf')).Count -eq 1) "$($r.Changes -join '|') $($r.Output)"
+    foreach ($case in @(@{ Name = 'cpForkNotJson'; Says = "couldn't read it: an answer that is not JSON" }, @{ Name = 'cpForkNoPolicy'; Says = "couldn't read it: the answer has no approval_policy" })) {
+        $r = Invoke-Baseline @('-Repo', $case.Name)
+        Check "contribution: a fork approval answer that can't be read ($($case.Name)) is reported and not written" ($r.ExitCode -eq 0 -and $r.Output.Contains("$($case.Name): $(& $strictLabel 'curated'): not available ($($case.Says))") -and (& $sentTo $r (& $forkPath $case.Name)).Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
     }
 
     $r = Invoke-Baseline @('-Repo', 'cpFromProperty')
