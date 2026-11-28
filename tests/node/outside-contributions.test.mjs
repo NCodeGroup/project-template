@@ -11,32 +11,36 @@ const at = (ms) => new Date(NOW - ms).toISOString();
 const base64 = (text) => Buffer.from(text, 'utf8').toString('base64');
 const answers = (text) => ({ encoding: 'base64', content: base64(text) });
 
-// A stand-in gh: records every call, answers auth from routes.auth, and each api call from routes, keyed by the path
-// without per_page and page. A list is served page by page; { status, stderr } fails as gh does; { raw } is the stdout.
+// A stand-in gh: records every call, answers auth from routes.auth, and each api --include call from routes, keyed by
+// the path without per_page and page, with the status line and headers gh prints before the body, a failure's too. A
+// list is served page by page; { status, stderr } fails as gh does; { raw } is the body; { noRequest } fails as gh does
+// when it sends no request; a path routes doesn't name answers 404.
+const response = (status, body) => `HTTP/2.0 ${status} ${status === 200 ? 'OK' : 'Error'}\r\nContent-Type: application/json\r\n\r\n${body}`;
 function stand(routes = {}) {
   const calls = [];
   const lines = [];
   const gh = (args) => {
     calls.push(args);
     if (args[0] === 'auth') return routes.auth ?? { code: 0, stdout: '', stderr: '' };
-    const [path, query = ''] = args[1].split('?');
+    assert.equal(args[1], '--include');
+    const [path, query = ''] = args[2].split('?');
     const params = query.split('&').filter(Boolean);
     const param = (name) => params.find((pair) => pair.startsWith(`${name}=`))?.slice(name.length + 1);
     const page = Number(param('page') ?? 1);
     const size = Number(param('per_page') ?? 30);
     const kept = params.filter((pair) => !/^(page|per_page)=/.test(pair));
     const key = decodeURIComponent(kept.length > 0 ? `${path}?${kept.join('&')}` : path);
-    const answer = routes[key];
-    if (answer === undefined) return { code: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' };
-    if (answer.status) return { code: 1, stdout: '', stderr: answer.stderr ?? `gh: failed (HTTP ${answer.status})` };
-    if (answer.raw !== undefined) return { code: 0, stdout: answer.raw, stderr: '' };
+    const answer = routes[key] ?? { status: 404, stderr: 'gh: Not Found (HTTP 404)' };
+    if (answer.noRequest) return { code: 1, stdout: '', stderr: answer.stderr };
+    if (answer.status) return { code: 1, stdout: response(answer.status, JSON.stringify({ message: 'Error', status: String(answer.status) })), stderr: answer.stderr ?? '' };
+    if (answer.raw !== undefined) return { code: 0, stdout: response(200, answer.raw), stderr: '' };
     const body = Array.isArray(answer) ? answer.slice((page - 1) * size, page * size) : answer;
-    return { code: 0, stdout: JSON.stringify(body), stderr: '' };
+    return { code: 0, stdout: response(200, JSON.stringify(body)), stderr: '' };
   };
   return { gh, calls, lines, log: (line) => lines.push(line), now: () => NOW };
 }
 
-const apiPaths = (calls) => calls.filter((call) => call[0] === 'api').map((call) => call[1]);
+const apiPaths = (calls) => calls.filter((call) => call[0] === 'api').map((call) => call[2]);
 
 test('--help returns 0, makes no call and logs the usage', async () => {
   const s = stand();
@@ -202,6 +206,60 @@ test('--days sets the period', async () => {
   assert.equal(await main(['--repo', 'Org/a', '--days', '7'], s), 0);
   assert.match(s.lines[0], /in the last 7 days, since 2026-11-21/);
   assert.ok(s.lines.some((line) => line.includes('0 opened; 0 merged, 0 closed without merging, 0 open')));
+});
+
+test('--days 1 and --days 365 are accepted, and a pull request opened exactly at the cutoff counts', async () => {
+  for (const days of ['1', '365']) {
+    const s = stand({
+      'repos/Org/a/contents/.copier-answers.yml': answers('contributions: open\n'),
+      'repos/Org/a/pulls?state=all&sort=created&direction=desc': [],
+      'repos/Org/a/issues?state=open&labels=good first issue': [],
+    });
+    assert.equal(await main(['--repo', 'Org/a', '--days', days], s), 0, days);
+    assert.match(s.lines[0], new RegExp(`in the last ${days} days`));
+  }
+  const s = stand({
+    'repos/Org/a/contents/.copier-answers.yml': answers('contributions: open\n'),
+    'repos/Org/a/pulls?state=all&sort=created&direction=desc': [{ number: 1, user: { login: 'x' }, author_association: 'NONE', created_at: at(7 * DAY), state: 'open', merged_at: null }],
+    'repos/Org/a/issues/1/comments': [],
+    'repos/Org/a/pulls/1/reviews': [],
+    'repos/Org/a/pulls/1/comments': [],
+    'repos/Org/a/issues?state=open&labels=good first issue': [],
+  });
+  assert.equal(await main(['--repo', 'Org/a', '--days', '7'], s), 0);
+  assert.ok(s.lines.some((line) => line.includes('1 opened; 0 merged, 0 closed without merging, 1 open')));
+});
+
+test("the status comes from the response's status line: a 404 gh words otherwise still falls back to the property, and a failure with no request doesn't", async () => {
+  const s = stand({
+    'repos/Org/a/contents/.copier-answers.yml': { status: 404, stderr: 'gh: something else' },
+    'repos/Org/a/properties/values': [{ property_name: 'contribution-policy', value: 'curated' }],
+    'repos/Org/b/contents/.copier-answers.yml': { noRequest: true, stderr: 'error connecting to api.github.com' },
+  });
+  assert.equal(await main(['--repo', 'Org/a', '--repo', 'Org/b'], s), 0);
+  const text = s.lines.join('\n');
+  assert.match(text, /Org\/a: curated, from its contribution-policy property, not reported/);
+  assert.match(text, /Org\/b: no policy \(couldn't read \.copier-answers\.yml: error connecting to api\.github\.com\)/);
+  assert.ok(!apiPaths(s.calls).includes('repos/Org/b/properties/values'));
+});
+
+test("a property value the tool doesn't know, or a property answer that isn't a list, gives no policy", async () => {
+  const s = stand({
+    'repos/Org/a/properties/values': [{ property_name: 'contribution-policy', value: 'Open' }],
+    'repos/Org/b/properties/values': { names: [] },
+  });
+  assert.equal(await main(['--repo', 'Org/a', '--repo', 'Org/b'], s), 0);
+  const text = s.lines.join('\n');
+  assert.match(text, /Org\/a: no policy \(it has no \.copier-answers\.yml, and its contribution-policy property is 'Open', which this tool doesn't know\), not reported/);
+  assert.match(text, /Org\/b: no policy \(it has no \.copier-answers\.yml, and its contribution-policy property couldn't be read: the answer is not a list\), not reported/);
+});
+
+test("an answers file that isn't valid UTF-8 can't be read", async () => {
+  const s = stand({
+    'repos/Org/a/contents/.copier-answers.yml': { encoding: 'base64', content: Buffer.from([0x63, 0x3a, 0xff, 0xfe]).toString('base64') },
+  });
+  assert.equal(await main(['--repo', 'Org/a'], s), 0);
+  assert.ok(s.lines.some((line) => line.includes("Org/a: no policy (couldn't read .copier-answers.yml: its text isn't valid UTF-8), not reported")));
 });
 
 test('answerPolicy takes only the exact values, from LF or CRLF text, without quotes or a trailing comment', () => {

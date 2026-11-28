@@ -13,8 +13,9 @@
  * open; the time to a maintainer's first comment or review; the authors with two or more of them merged; and the open
  * good first issues with their age. Any other repository gets one line naming its policy, or why it has none.
  *
- * It only reads, through gh api with the documented REST endpoints, page by page; what it can't read it reports as not
- * readable with the reason. It needs gh signed in to github.com and Node.js alone, the release .node-version names: no
+ * It only reads, through gh api with the documented REST endpoints, every page of each list but the pull requests, which
+ * it reads newest first and stops reading at the first page that reaches back before the period. What it can't read it
+ * reports as not readable with the reason. It needs gh signed in to github.com and Node.js alone, the release .node-version names: no
  * packages. It changes no policy: that stays the maintainer's decision.
  */
 import { spawnSync } from 'node:child_process';
@@ -102,19 +103,23 @@ export async function main(argv, { gh, log, now = () => Date.now() }) {
     return 1;
   }
 
-  // One GET through gh api: { status: 200, body } with the parsed JSON, or { status, why } when gh failed, with the
-  // HTTP status gh names (0 when it names none), or when the answer isn't JSON.
+  // One GET through gh api --include, which prints the response's status line and headers before its body, a failed
+  // response's too: { status: 200, body } with the parsed JSON, or { status, why } when the request failed, with the
+  // status from that line (0 when gh sent no request), or when the answer isn't JSON.
   const get = (path) => {
-    const result = gh(['api', path]);
-    if (result.code !== 0) {
-      const detail = (result.stderr ?? '').trim() || (result.stdout ?? '').trim() || `gh exited with code ${result.code}`;
-      const status = Number(/HTTP (\d{3})/.exec(detail)?.[1] ?? 0);
+    const result = gh(['api', '--include', path]);
+    const stdout = result.stdout ?? '';
+    const status = Number(/^HTTP\/[\d.]+ (\d{3})/.exec(stdout)?.[1] ?? 0);
+    const end = /\r?\n\r?\n/.exec(stdout);
+    const body = end ? stdout.slice(end.index + end[0].length) : '';
+    if (result.code !== 0 || status !== 200) {
+      const detail = (result.stderr ?? '').trim() || (status ? `HTTP ${status}` : `gh exited with code ${result.code}`);
       return { status, why: detail };
     }
     try {
-      return { status: 200, body: JSON.parse(result.stdout) };
+      return { status, body: JSON.parse(body) };
     } catch {
-      return { status: 200, why: 'an answer that is not JSON' };
+      return { status, why: 'an answer that is not JSON' };
     }
   };
 
@@ -136,8 +141,9 @@ export async function main(argv, { gh, log, now = () => Date.now() }) {
     const answers = get(`repos/${name}/contents/.copier-answers.yml`);
     if (answers.status === 404) {
       const property = get(`repos/${name}/properties/values`);
-      if (property.why) return { why: `it has no .copier-answers.yml, and its ${PROPERTY} property couldn't be read: ${property.why}` };
-      if (!Array.isArray(property.body)) return { why: `it has no .copier-answers.yml, and its ${PROPERTY} property couldn't be read: the answer is not a list` };
+      const unreadable = (reason) => ({ why: `it has no .copier-answers.yml, and its ${PROPERTY} property couldn't be read: ${reason}` });
+      if (property.why) return unreadable(property.why);
+      if (!Array.isArray(property.body)) return unreadable('the answer is not a list');
       const value = property.body.find((entry) => entry?.property_name === PROPERTY)?.value;
       if (POLICIES.includes(value)) return { policy: value, source: `its ${PROPERTY} property` };
       if (value) return { why: `it has no .copier-answers.yml, and its ${PROPERTY} property is '${value}', which this tool doesn't know` };
@@ -147,7 +153,13 @@ export async function main(argv, { gh, log, now = () => Date.now() }) {
     if (answers.body?.encoding !== 'base64' || typeof answers.body?.content !== 'string') {
       return { why: "couldn't read .copier-answers.yml: the contents API sent no base64 text" };
     }
-    const answer = answerPolicy(Buffer.from(answers.body.content, 'base64').toString('utf8'));
+    let text;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(answers.body.content, 'base64'));
+    } catch {
+      return { why: "couldn't read .copier-answers.yml: its text isn't valid UTF-8" };
+    }
+    const answer = answerPolicy(text);
     return answer.policy ? { policy: answer.policy, source: 'its .copier-answers.yml' } : answer;
   };
 
