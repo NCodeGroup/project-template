@@ -429,7 +429,7 @@ function Set-Baseline([string]$Name) {
     $contribution = Read-ContributionPolicy $Name $info
     Set-SecuritySettings $Name $info $contribution.Policy
     Set-AutoMerge $Name $info
-    Set-ContributionPolicy $Name $info $contribution
+    Set-ContributionPolicy $Name $contribution
     Set-EventPolicy $Name $info
     Write-OrganizationTwoFactor $Name $info
     if ($soleWriter) { Write-ScorecardNotice $Name $info }
@@ -1149,7 +1149,7 @@ function Read-ContributionProperty([string]$Name, $Info) {
 # policy keeps its property and limit, takes ADR-0039's fork approval policy there, and the line says why.
 function Set-ContributionPolicy {
     [CmdletBinding(SupportsShouldProcess)]
-    param([string]$Name, $Info, $Contribution)
+    param([string]$Name, $Contribution)
     $policy = $Contribution.Policy
     if (-not $policy) {
         Write-Host "${Name}: contribution policy: none ($($Contribution.Why)); its $contributionProperty property and interaction limit are left as they are, and its fork approval policy is ADR-0039's"
