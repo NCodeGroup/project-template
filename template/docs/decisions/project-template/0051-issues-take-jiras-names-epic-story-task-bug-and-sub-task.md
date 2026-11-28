@@ -46,8 +46,9 @@ step" without a glossary only with effort
 - A person coming from Jira, or from GitHub's sub-issues, reads the hierarchy without a glossary.
 - The organization's owner renames the type once; issues follow, and a project takes the new names through its next
   template update.
-- Until a project updates, its commands may set the type Feature, which the organization no longer has: the issue is
-  filed without a type and the run warns.
+- A command that sets a type the organization doesn't have, such as one from a project not yet on this version, is
+  refused it, as [ADR-0049](0049-an-issue-that-waits-on-other-work-is-filed-blocked-by-that-works-issue.md) has it:
+  the issue is filed without a type and the run warns.
 
 ## References
 
