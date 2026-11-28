@@ -9,10 +9,12 @@
       render       Three libraries, one with every answer the header reads and a description PyYAML folds, one
                    without repository or description, and one without an icon and with a license expression the
                    template writes no LICENSE.txt for, each pass the check, so template/README.md.jinja and the
-                   script render the same header; the first has every badge and the second only the two NuGet ones.
+                   script render the same header; the first has every badge and the second only the two NuGet ones,
+                   and under GitHub Actions the second's blank repository is an ::error:: annotation.
       gaps         A README.md without the block, one with an edited block, a blank repository answer, a missing
                    section, sections out of order and a heading inside a ``` fence are each named, with exit code 1.
-      warn         -WarnOnly prints the gaps as warnings and exits 0.
+      warn         -WarnOnly prints the gaps as warnings and exits 0, and as ::warning:: annotations under GitHub
+                   Actions. Every other check runs without GITHUB_ACTIONS, so it sees the plain form.
       fix          -Fix renders an edited block again, keeping every other line and CRLF line endings, adds the block
                    at the top of a README.md without one, and a second run finds no gap in the block.
       not-library  A project that isn't a .NET library has nothing to check.
@@ -48,9 +50,16 @@ function Write-Fixture([string]$Path, [string]$Text) {
     New-Item -ItemType Directory -Force (Split-Path -Parent $Path) | Out-Null
     [IO.File]::WriteAllText($Path, $Text)
 }
-function Invoke-Readme([string]$Root, [string[]]$Extra = @()) {
-    $out = & pwsh -NoProfile -File $script -Root $Root @Extra 2>&1 | Out-String
-    [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $out }
+# Runs the check in a child PowerShell. -Actions runs it as under GitHub Actions, with GITHUB_ACTIONS set to true, which
+# prefixes each gap with a workflow command; without it the variable is removed, for the plain form.
+function Invoke-Readme([string]$Root, [string[]]$Extra = @(), [switch]$Actions) {
+    $before = $env:GITHUB_ACTIONS
+    try {
+        if ($Actions) { $env:GITHUB_ACTIONS = 'true' } else { Remove-Item Env:GITHUB_ACTIONS -ErrorAction SilentlyContinue }
+        $out = & pwsh -NoProfile -File $script -Root $Root @Extra 2>&1 | Out-String
+        [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $out }
+    }
+    finally { $env:GITHUB_ACTIONS = $before }
 }
 function Read-Text([string]$Root) { [IO.File]::ReadAllText((Join-Path $Root 'README.md')) }
 
@@ -85,6 +94,8 @@ Check 'render: it has every badge, in order, with the description and the icon' 
 $r = Invoke-Readme $bare
 $text = Read-Text $bare
 Check 'render: a library without repository or description renders only the NuGet badges, and the check names the blank repository alone' ($r.ExitCode -eq 1 -and $r.Output.Trim() -match '^README\.md: the repository answer is blank' -and @([regex]::Matches($r.Output, '(?m)^README\.md: ')).Count -eq 1 -and @([regex]::Matches($text, '<img alt=')).Count -eq 2 -and -not $text.Contains('<p align="center">' + "`n  `n")) $r.Output
+$r = Invoke-Readme $bare -Actions
+Check 'render: under GitHub Actions, the blank repository is an error annotation, with exit code 1' ($r.ExitCode -eq 1 -and $r.Output.Contains('::error::README.md: the repository answer is blank')) $r.Output
 $r = Invoke-Readme $noIcon
 $text = Read-Text $noIcon
 Check 'render: a library without an icon and with a license the template writes no LICENSE.txt for passes the check, with no icon or license badge' ($r.ExitCode -eq 0 -and -not $text.Contains('<img src=') -and -not $text.Contains('alt="License"') -and $text.Contains('alt="OpenSSF Scorecard"')) $r.Output
@@ -122,8 +133,11 @@ foreach ($case in $cases.Keys) {
 }
 
 # warn: the same gaps as warnings, exit code 0.
-$r = Invoke-Readme (New-Fixture 'warn' ("# NCode.Demo`n" + $body)) @('-WarnOnly')
+$warnFolder = New-Fixture 'warn' ("# NCode.Demo`n" + $body)
+$r = Invoke-Readme $warnFolder @('-WarnOnly')
 Check 'warn: -WarnOnly prints each gap as a warning and exits 0' ($r.ExitCode -eq 0 -and $r.Output.Contains('Warning: README.md: has no template header block')) $r.Output
+$r = Invoke-Readme $warnFolder @('-WarnOnly') -Actions
+Check 'warn: under GitHub Actions, -WarnOnly prints each gap as a warning annotation and exits 0' ($r.ExitCode -eq 0 -and $r.Output.Contains('::warning::README.md: has no template header block') -and -not $r.Output.Contains('::error::')) $r.Output
 
 # fix: an edited block in a CRLF file, and a README.md without a block.
 $edited = $good.Replace('alt="CI"', 'alt="Build"').Replace("## Usage`n", "## Usage`n`nThe project's own paragraph.`n").Replace("`n", "`r`n")
