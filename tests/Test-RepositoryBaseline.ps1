@@ -812,6 +812,13 @@ $repos = @{
     cpLimitOrg = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'organization'
     cpLimitNotJson = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'notjson'
     cpLimitUnread = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'fail:403'
+    # A curated or open repository's interaction limit, which the baseline never lifts (#614): its own collaborators_only
+    # limit, the organization's, another limit and one it can't read.
+    cpCuratedLimited = New-ContributionRepo 'curated' -Limit 'collaborators_only'
+    cpOpenLimited = New-ContributionRepo 'open' -Limit 'collaborators_only'
+    cpCuratedOrgLimit = New-ContributionRepo 'curated' -Limit 'organization'
+    cpCuratedOtherLimit = New-ContributionRepo 'curated' -Limit 'existing_users'
+    cpCuratedLimitUnread = New-ContributionRepo 'curated' -Limit 'fail:403'
     cpMiscased = New-ContributionRepo 'Maintainers'
     cpCrlf = New-ContributionRepo 'maintainers' -Crlf
     cpMaintainersNoIssues = New-ContributionRepo 'maintainers' -HasIssues $false
@@ -2008,6 +2015,27 @@ try {
     Check 'contribution: open is mirrored into the property, gets no interaction limit, and keeps ADR-0039''s approval' ((& $sentTo $r (& $propertyPath 'cpOpen'))[0].body.properties[0].value -eq 'open' -and (& $sentTo $r (& $limitPath 'cpOpen')).Count -eq 0 -and (& $sentTo $r (& $forkPath 'cpOpen')).Count -eq 0 -and $r.Output.Contains('cpOpen: interaction limit: left as it is (the contribution policy is open, which takes outside contributions)') -and $r.Output.Contains("cpOpen: ${forkLabel}: already set")) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'cpOpenDrift')
     Check 'contribution: an open answer rewrites a property that says otherwise, and raises first_time_contributors as ADR-0039 has it' ((& $sentTo $r (& $propertyPath 'cpOpenDrift'))[0].body.properties[0].value -eq 'open' -and (& $sentTo $r (& $forkPath 'cpOpenDrift'))[0].body.approval_policy -eq 'first_time_contributors_new_to_github' -and $r.Output.Contains('cpOpenDrift: contribution-policy property open: set')) "$($r.Changes -join '|') $($r.Output)"
+
+    # A curated or open repository's own collaborators_only limit blocks the issues and comments its policy welcomes
+    # (#614): the baseline lifts nothing, but prints a notice with the command that does, -WhatIf too; no limit, the
+    # organization's or another limit gets no notice, and a limit it can't read is reported.
+    $liftNotice = { param($name, $policy) "${name}: notice: the interaction limit collaborators_only (until 2027-05-28) blocks the issues and comments its $policy policy welcomes; to lift it, run: gh api -X DELETE repos/NCodeGroup/$name/interaction-limits" }
+    foreach ($whatIf in $false, $true) {
+        foreach ($case in @(
+                @{ Name = 'cpCuratedLimited'; Policy = 'curated'; Notice = $true; Says = 'gets the notice with the command that lifts its own collaborators_only limit' }
+                @{ Name = 'cpOpenLimited'; Policy = 'open'; Notice = $true; Says = 'gets the notice with the command that lifts its own collaborators_only limit' }
+                @{ Name = 'cpCurated'; Policy = 'curated'; Notice = $false; Says = 'with no limit gets no notice' }
+                @{ Name = 'cpCuratedOrgLimit'; Policy = 'curated'; Notice = $false; Says = 'with the organization''s limit gets no notice' }
+                @{ Name = 'cpCuratedOtherLimit'; Policy = 'curated'; Notice = $false; Says = 'with another limit gets no notice' }
+                @{ Name = 'cpCuratedLimitUnread'; Policy = 'curated'; Notice = $false; Unread = $true; Says = 'with a limit it can''t read says so and gets no notice' })) {
+            $r = Invoke-Baseline (@('-Repo', $case.Name) + @(if ($whatIf) { '-WhatIf' }))
+            $why = if ($case.Policy -eq 'open') { 'which takes outside contributions' } else { 'which welcomes issues and comments' }
+            $kept = $r.Output.Contains("$($case.Name): interaction limit: left as it is (the contribution policy is $($case.Policy), $why)")
+            $noticed = if ($case.Notice) { $r.Output.Contains((& $liftNotice $case.Name $case.Policy)) } else { -not $r.Output.Contains("$($case.Name): notice: the interaction limit") }
+            $unread = if ($case.Unread) { $r.Output.Contains("$($case.Name): interaction limit: not available (couldn't read it: HTTP 403: Stand-in refused to read it)") } else { -not $r.Output.Contains("$($case.Name): interaction limit: not available") }
+            Check "contribution: $($case.Name)$(if ($whatIf) { ' -WhatIf' }) $($case.Says), and writes no limit" ($r.ExitCode -eq 0 -and $kept -and $noticed -and $unread -and (& $sentTo $r (& $limitPath $case.Name)).Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
+        }
+    }
 
     # A repository without a policy is closed (ADR-0052, fourth decision): enforced as maintainers, with the interaction limit and strict
     # fork approval, its property left as it is, and the line saying why.
