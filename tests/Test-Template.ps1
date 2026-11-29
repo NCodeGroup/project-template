@@ -1991,11 +1991,11 @@ $m += @(Get-MissingText 'template\AGENTS.md.jinja' ('- board: none', '`board`: `
 Check 'workflow: with a board, triage moves ready issues to Ready, a plan snapshot to In progress and a pull request to In review, and AGENTS.md documents board' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText 'template\AGENTS.md.jinja' ('- planning: none', '`planning`: `none`; `<owner/repo>`', 'as ADR-0057 in `docs/decisions/project-template/` says'))
 Check 'workflow: AGENTS.md documents the planning line, none by default, which names the private planning repository (ADR-0057)' (-not $m) ($m -join '; ')
-# An epic in the planning repository gets public stories that stand on their own, and a plan snapshot never reaches a private epic (#623).
+# An epic in the planning repository gets public stories that stand on their own, and a plan snapshot never reaches a private epic.
 $decomposeAll = $decomposeFiles + @('.github\prompts\decompose-issue.prompt.md', '.github\skills\decompose-issue\SKILL.md')
 $m = @(Get-MissingText $decomposeAll ('`<owner/repo>#<number>` for an epic in the planning repository', 'stands on its own, as ADR-0057 in `docs/decisions/project-template/` says', 'names the epic only through its sub-issue link', 'beyond what the story needs to stand on its own', 'check each body against the visibility rule', ': holds its epic', '/run-issues epic:<owner/repo>#<epic>'))
 $snapshotFiles = $planBoardFiles + $issuePlanFiles + @('.claude\commands\plan-issue.md', '.github\prompts\plan-issue.prompt.md', '.github\skills\plan-issue\SKILL.md', 'template\.github\agents\copilot-planner.agent.md', 'template\.github\agents\hybrid-planner.agent.md')
-$m += @(Get-MissingText $snapshotFiles ('The snapshot goes on the story alone.', 'post nothing to that epic beyond a one-line link back', 'quoting and summarizing none of a private epic''s security, direction, priority or timing text'))
+$m += @(Get-MissingText $snapshotFiles ('The snapshot goes on the story alone.', 'post nothing to that epic, no snapshot, no plan text and no comment', 'quoting and summarizing none of a private epic''s security, direction, priority or timing text'))
 $m += @(Get-MissingText $rulesJinja '`/decompose-issue <owner/repo>#12`')
 $m += @(Get-MissingText 'template\AGENTS.md.jinja' 'as `planning=invalid`')
 Check 'workflow: decompose-issue in both tools files an epic''s stories in the planning repository where their files are, each standing on its own, and every planning command posts its snapshot on the story alone (ADR-0057)' (-not $m) ($m -join '; ')
