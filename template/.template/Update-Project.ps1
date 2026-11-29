@@ -111,6 +111,11 @@
     maintainers otherwise, never open, and the update says which it recorded and prints the
     -Data @{ contributions = '<open|curated|maintainers>' } that chooses another; an answer -Data gives says nothing
     (the template's ADR-0052).
+    For a maintainers project, when the update writes README.md, CONTRIBUTING.md or docs/replies.md, which the
+    project lacks, it reads whether the repository is private from GitHub, gh api repos/<owner>/<repo> --jq .private
+    for the repository the origin remote names, so a private one says it is private, not public for transparency;
+    -Data @{ private_repository = $true } answers it instead. When GitHub can't say, the files keep the public wording,
+    and the update names them and says why (the template's ADR-0052).
     When best_practices_project is set and README.md doesn't show the project's OpenSSF Best Practices badge, it prints
     the line to add, also when the project is already up to date.
     For a .NET library, it renders the header block of README.md again, the lines between <!-- template:readme-header -->
@@ -244,7 +249,7 @@ function Get-ContributionsNote([string]$Before) {
     if ("$Before".Trim() -or $Data.ContainsKey('contributions')) { return }
     $recorded = "$(Get-Answer 'contributions')".Trim()
     if (-not $recorded) { return }
-    $meaning = @{ curated = 'issues and discussion are welcome, code by invitation'; maintainers = 'public for transparency, no outside contributions'; open = 'outside issues and pull requests are welcome' }[$recorded]
+    $meaning = @{ curated = 'issues and discussion are welcome, code by invitation'; maintainers = 'no outside contributions'; open = 'outside issues and pull requests are welcome' }[$recorded]
     ''
     "Contribution policy: the project had no contributions answer, so the update recorded the default, $recorded ($meaning). The default is never open: tools/Set-RepositoryBaseline.ps1 enforces it on the repository, and opens it only for an answer of open. To choose another policy, run the command below in the repository, then edit the policy's lines in CONTRIBUTING.md, README.md and AGENTS.md, which are the project's (the template's ADR-0052):"
     "  .\.template\Update-Project.ps1 -Data @{ contributions = '<open|curated|maintainers>' }"
@@ -1366,6 +1371,18 @@ try {
     }
     $releasePolicy = Get-ReleasePolicyAnswer
     if ($releasePolicy -and -not $Data.ContainsKey('release_policy')) { $Data['release_policy'] = $releasePolicy }
+    # README.md, CONTRIBUTING.md and docs/replies.md word the maintainers policy by whether the repository is private (the template's ADR-0052).
+    # Copier writes one only when the project lacks it and never deleted it, and then the private_repository answer comes from GitHub, unless -Data gives it.
+    $visibility = $null
+    $visibilityFiles = @()
+    $policyAnswer = if ($Data.ContainsKey('contributions')) { "$($Data['contributions'])" } elseif ("$contributionsBefore".Trim()) { "$contributionsBefore".Trim() } elseif ($nugetAnswer -eq 'true') { 'curated' } else { 'maintainers' }
+    if ($policyAnswer -eq 'maintainers' -and -not $Data.ContainsKey('private_repository')) {
+        $visibilityFiles = @('README.md', 'CONTRIBUTING.md', 'docs/replies.md' | Where-Object { -not (Test-Path -LiteralPath $_) -and -not (git log --diff-filter=D --format=%h -1 -- $_) })
+        if ($visibilityFiles) {
+            $visibility = Get-RepositoryVisibility (Get-RepositoryAnswer)
+            if ($null -ne $visibility.Private) { $Data['private_repository'] = $visibility.Private }
+        }
+    }
     # A merged file the project rewrote shares few lines with the template's render of it, so the template's changes to it conflict in unrelated places (copier-org/copier#2759): suggest the project_owned_files answer. Only a file the template changed can conflict.
     $rewritten = @()
     $fromRendered = $null
@@ -1745,6 +1762,7 @@ try {
     Get-AttributionCheckNote $changes
     Get-CodeQLWorkflowNote $changes (Get-RepositoryAnswer)
     Get-ContributionsNote $contributionsBefore
+    if ($visibility -and $null -eq $visibility.Private) { $written = @($visibilityFiles | Where-Object { Test-Path -LiteralPath $_ }); if ($written) { Get-VisibilityNote $visibility.Reason $written } }
     Get-LicenseWarning
     Get-BadgeReminder
     Get-ReadmeNote

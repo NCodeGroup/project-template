@@ -37,8 +37,12 @@
                      gets no such note.
       chosen-open    A library without the contributions answer, updated with -Data @{ contributions = 'open' }: the
                      update records open and prints no contribution policy note.
-      not-library    A project that isn't a library, without the contributions answer: the update records maintainers
-                     and the note names it.
+      not-library    Three projects that aren't libraries, without the contributions answer or docs/replies.md, and with a
+                     GitHub origin: the update records maintainers, the note names it, and, with a stand-in for gh, it asks
+                     GitHub whether each is private and writes docs/replies.md: public for transparency when it answers
+                     false, private when it answers true (not-library-private), and public with a Visibility: note naming
+                     the file and gh's failure when it fails (not-library-unknown). It records no private_repository answer,
+                     and chosen-open, whose policy is open, asks GitHub nothing.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
@@ -218,28 +222,71 @@ try {
 }
 finally { Pop-Location }
 
-# chosen-open, not-library: two more projects from before the contributions question. The update records the answer
+# chosen-open, not-library: more projects from before the contributions question. The update records the answer
 # -Data gives, open, without the note, and a project that isn't a library takes maintainers, which the note names.
+# The three that aren't libraries lack docs/replies.md, which the update writes, so it asks GitHub, here a stand-in
+# for gh, whether the repository is private: not-library answers false, not-library-private true, and
+# not-library-unknown fails (the template's ADR-0052).
 $chosenOpen = New-Library 'chosen-open' 'license=MIT'
-$notLibrary = Join-Path $Work 'not-library'
-Invoke-Copier copy --defaults --quiet --vcs-ref v0.1.0 --data 'project_name=Test not-library' --data stack=dotnet --data 'workflow_tools=[claude]' --data nuget_package=false --data license=MIT $tpl $notLibrary
-foreach ($fixture in $chosenOpen, $notLibrary) {
-    Push-Location $fixture
-    try {
-        $answersFile = Join-Path $fixture '.copier-answers.yml'
-        [IO.File]::WriteAllText($answersFile, ([IO.File]::ReadAllText($answersFile) -replace '(?m)^contributions:[^\n]*\n', ''))
-        Invoke-Git init -q -b main; Invoke-Git add -A; Invoke-Git commit -q -m 'Create project'
-        Check "fixture: $(Split-Path -Leaf $fixture) has no contributions answer" (-not (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions:' -Quiet))
-        if ($fixture -eq $chosenOpen) {
-            $result = Invoke-Update $chosenOpen @{ contributions = 'open' }
-            Check 'chosen-open: an answer -Data gives is recorded as it is, open, with no contribution policy note' ($result.ExitCode -eq 0 -and (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions: open$' -Quiet) -and -not $result.Output.Contains('Contribution policy:')) $result.Output
+$notLibraries = foreach ($name in 'not-library', 'not-library-private', 'not-library-unknown') {
+    $folder = Join-Path $Work $name
+    Invoke-Copier copy --defaults --quiet --vcs-ref v0.1.0 --data "project_name=Test $name" --data stack=dotnet --data 'workflow_tools=[claude]' --data nuget_package=false --data license=MIT $tpl $folder
+    $folder
+}
+$ghBin = Join-Path $Work 'gh-bin'
+$ghCalls = Join-Path $Work 'gh-calls.log'
+New-Item -ItemType Directory -Force $ghBin | Out-Null
+[IO.File]::WriteAllText((Join-Path $ghBin 'gh.ps1'), @'
+Add-Content -LiteralPath $env:UPDATE_LIBRARY_GH_CALLS -Value ($args -join ' ')
+if ($env:UPDATE_LIBRARY_GH -eq 'fail') { [Console]::Error.WriteLine('gh: Not Found (HTTP 404)'); exit 1 }
+$env:UPDATE_LIBRARY_GH
+exit 0
+'@)
+$ghSaved = @{}
+foreach ($savedName in 'PATH', 'UPDATE_LIBRARY_GH', 'UPDATE_LIBRARY_GH_CALLS') { $ghSaved[$savedName] = [Environment]::GetEnvironmentVariable($savedName) }
+$env:PATH = $ghBin + [IO.Path]::PathSeparator + $env:PATH
+$env:UPDATE_LIBRARY_GH_CALLS = $ghCalls
+$ghAnswers = @{ 'not-library' = 'false'; 'not-library-private' = 'true'; 'not-library-unknown' = 'fail' }
+try {
+    foreach ($fixture in @($chosenOpen) + $notLibraries) {
+        $fixtureName = Split-Path -Leaf $fixture
+        Push-Location $fixture
+        try {
+            $answersFile = Join-Path $fixture '.copier-answers.yml'
+            [IO.File]::WriteAllText($answersFile, ([IO.File]::ReadAllText($answersFile) -replace '(?m)^contributions:[^\n]*\n', ''))
+            if ($fixture -ne $chosenOpen) { Remove-Item -LiteralPath (Join-Path $fixture 'docs/replies.md') }
+            Invoke-Git init -q -b main; Invoke-Git add -A; Invoke-Git commit -q -m 'Create project'
+            if ($fixture -ne $chosenOpen) { Invoke-Git remote add origin "https://github.com/example/$fixtureName.git" }
+            Check "fixture: $fixtureName has no contributions answer" (-not (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions:' -Quiet))
+            if ($fixture -eq $chosenOpen) {
+                $result = Invoke-Update $chosenOpen @{ contributions = 'open' }
+                Check 'chosen-open: an answer -Data gives is recorded as it is, open, with no contribution policy note' ($result.ExitCode -eq 0 -and (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions: open$' -Quiet) -and -not $result.Output.Contains('Contribution policy:')) $result.Output
+                Check 'chosen-open: an open project asks GitHub nothing' (-not (Test-Path -LiteralPath $ghCalls)) "$(if (Test-Path -LiteralPath $ghCalls) { Get-Content -Raw -LiteralPath $ghCalls })"
+                continue
+            }
+            $env:UPDATE_LIBRARY_GH = $ghAnswers[$fixtureName]
+            if (Test-Path -LiteralPath $ghCalls) { Remove-Item -LiteralPath $ghCalls -Force }
+            $result = Invoke-Update $fixture
+            $replies = if (Test-Path -LiteralPath docs/replies.md) { Get-Content -Raw -LiteralPath docs/replies.md } else { '' }
+            $calls = if (Test-Path -LiteralPath $ghCalls) { (Get-Content -Raw -LiteralPath $ghCalls).Trim() } else { '' }
+            $flat = $result.Output -replace '\s+', ' '
+            Check "${fixtureName}: a project that isn't a library records maintainers, and the note names it" ($result.ExitCode -eq 0 -and (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions: maintainers$' -Quiet) -and $flat.Contains('Contribution policy: the project had no contributions answer, so the update recorded the default, maintainers (no outside contributions). The default is never open')) $result.Output
+            Check "${fixtureName}: the update asks GitHub whether the repository is private, since it writes docs/replies.md, and records no private_repository answer" ($calls -ceq "api repos/example/$fixtureName --jq .private" -and -not (Select-String -LiteralPath .copier-answers.yml -Pattern '^private_repository:' -Quiet)) "calls=$calls"
+            if ($fixtureName -eq 'not-library-private') {
+                Check 'not-library-private: GitHub answers private, so docs/replies.md says the repository is private' ($replies.Contains('This repository is private and') -and -not $replies.Contains('public for transparency') -and -not $flat.Contains('Visibility:')) "$replies | $($result.Output)"
+            }
+            elseif ($fixtureName -eq 'not-library') {
+                Check 'not-library: GitHub answers public, so docs/replies.md says the repository is public for transparency, with no note' ($replies.Contains('This repository is public for transparency and') -and -not $flat.Contains('Visibility:')) "$replies | $($result.Output)"
+            }
+            else {
+                Check 'not-library-unknown: GitHub can''t say, so docs/replies.md keeps the public wording, and the note names it and gh''s failure' ($replies.Contains('This repository is public for transparency and') -and $flat.Contains('Visibility: GitHub couldn''t say whether this repository is private (gh api repos/example/not-library-unknown --jq .private failed') -and $flat.Contains('so docs/replies.md say it is "public for transparency"')) "$replies | $($result.Output)"
+            }
         }
-        else {
-            $result = Invoke-Update $notLibrary
-            Check 'not-library: a project that isn''t a library records maintainers, and the note names it' ($result.ExitCode -eq 0 -and (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions: maintainers$' -Quiet) -and $result.Output.Contains('Contribution policy: the project had no contributions answer, so the update recorded the default, maintainers (public for transparency, no outside contributions). The default is never open')) $result.Output
-        }
+        finally { Pop-Location }
     }
-    finally { Pop-Location }
+}
+finally {
+    foreach ($savedName in $ghSaved.Keys) { [Environment]::SetEnvironmentVariable($savedName, $ghSaved[$savedName]) }
 }
 
 ''
