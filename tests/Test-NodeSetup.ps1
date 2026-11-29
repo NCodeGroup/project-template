@@ -5,10 +5,12 @@
 .DESCRIPTION
     The suite copies the template's four Node.js scripts into fixture project folders under -Work, and tests
     .template\Initialize-Nvs.ps1, Use-Node.ps1, use-node.sh and install-nvs.sh. Checks that Initialize-Nvs.ps1 writes
-    the bash and PowerShell profile blocks once and not twice and leaves a profile that already names nvs.ps1 alone;
+    the bash and PowerShell profile blocks once and not twice and leaves a profile that already names nvs.ps1 alone,
+    replaces an earlier PowerShell block that dot-sourced nvs.ps1, once, and installs the .node-version release by
+    running nvs.ps1 as the nvs command with add and then link, never without arguments, which opens nvs's menu;
     that, when nvs.ps1 is missing, it throws the pinned winget text on Windows, and elsewhere installs nvs through
     install-nvs.sh (a stub here) or throws when that fails. Then checks, with a stub nvs that puts a stub node on PATH,
-    that Use-Node.ps1 and use-node.sh put that node on PATH, and, with a stub nvs that does nothing and a PATH holding
+    that Use-Node.ps1 and use-node.sh put that node on PATH, Use-Node.ps1 by running the stub nvs.ps1 once, with use 26, and, with a stub nvs that does nothing and a PATH holding
     no node, that both fail with a message naming Initialize-Nvs.ps1. Both selectors accept a node on PATH that is the
     release .node-version names without calling nvs, select it through a stub nvs otherwise, and fail naming
     Initialize-Nvs.ps1 when neither works, with the same rule: the major version, an exact version, 26.1 refusing
@@ -102,6 +104,23 @@ $initArgs = @{ NvsHome = (Join-Path $root 'nvs'); HomeDirectory = (Join-Path $ro
 Invoke-WithEnv @{ NVS_HOME = (Join-Path $root 'nvs') } { & $init @initArgs | Out-Null }
 Check 'Initialize-Nvs skips a profile that already names nvs.ps1' (-not (Select-String $profilePs1 -Pattern '>>> nvs' -SimpleMatch -Quiet))
 
+# An earlier version's PowerShell block, which dot-sourced nvs.ps1, gets the current lines, once, and the profile's own lines stay.
+$root = New-Fixture 'init-old-block' 'function nvs {}' ''
+$init = Join-Path $root '.template/Initialize-Nvs.ps1'
+$profilePs1 = Join-Path $root 'home/profile.ps1'
+Set-Content $profilePs1 'Set-Location ~', '# >>> nvs (project-template) >>>', "`$env:NVS_HOME = '$(Join-Path $root 'nvs')'", 'if (Test-Path "$env:NVS_HOME/nvs.ps1") { . "$env:NVS_HOME/nvs.ps1" }', '# <<< nvs (project-template) <<<', 'Write-Output kept'
+$initArgs = @{ NvsHome = (Join-Path $root 'nvs'); HomeDirectory = (Join-Path $root 'home'); ProfilePath = $profilePs1; SkipNode = $true }
+$out = Invoke-WithEnv @{ NVS_HOME = (Join-Path $root 'nvs') } { (& $init @initArgs | Out-String) + (& $init @initArgs | Out-String) }
+$profileText = Get-Content -LiteralPath $profilePs1 -Raw
+Check 'Initialize-Nvs replaces an earlier PowerShell block that dot-sourced nvs.ps1 with one that makes it the nvs command, once' ((Select-String $profilePs1 -Pattern '>>> nvs' -SimpleMatch).Count -eq 1 -and $profileText.Contains('{ Set-Alias nvs "$env:NVS_HOME/nvs.ps1" }') -and -not $profileText.Contains('{ . "$env:NVS_HOME/nvs.ps1" }') -and $profileText.StartsWith('Set-Location ~') -and $profileText.TrimEnd().EndsWith('Write-Output kept') -and ([regex]::Matches($out, 'Updated the nvs block in').Count -eq 1)) "$out`n$profileText"
+
+# It installs the .node-version release through nvs.ps1 as the nvs command: add, then link, and never a call without arguments.
+$root = New-Fixture 'init-node' 'Add-Content (Join-Path $env:NVS_HOME ''calls'') "[$args]"' ''
+$init = Join-Path $root '.template/Initialize-Nvs.ps1'
+$initArgs = @{ NvsHome = (Join-Path $root 'nvs'); HomeDirectory = (Join-Path $root 'home'); ProfilePath = (Join-Path $root 'home/profile.ps1') }
+$out = Invoke-WithEnv @{ NVS_HOME = (Join-Path $root 'nvs') } { & $init @initArgs | Out-String }
+$initCalls = @(Get-Content -LiteralPath (Join-Path $root 'nvs/calls') -ErrorAction Ignore)
+Check 'Initialize-Nvs runs nvs.ps1 as the nvs command, with add 26 and then link 26 only' (($initCalls -join '|') -eq '[add 26]|[link 26]' -and $out.Contains('Installed Node.js 26 with nvs')) "$($initCalls -join '|') $out"
 if ($IsWindows) {
     $root = New-Fixture 'init-missing' '' ''
     $init = Join-Path $root '.template/Initialize-Nvs.ps1'
@@ -137,7 +156,8 @@ else {
 }
 
 # --- Use-Node.ps1 and use-node.sh put the stub node on PATH ---
-$stubNvsPs1 = 'function nvs { $env:PATH = "$env:NVS_STUB$([IO.Path]::PathSeparator)$env:PATH" }'
+# A stub nvs.ps1 is a script that acts on its arguments, as nvs's own does; it also records each call.
+$stubNvsPs1 = 'Add-Content (Join-Path $env:NVS_HOME ''calls'') "[$args]"; $env:PATH = "$env:NVS_STUB$([IO.Path]::PathSeparator)$env:PATH"'
 $root = New-Fixture 'use' $stubNvsPs1 'nvs() { PATH="$NVS_STUB:$PATH"; }'
 $stubDir = Join-Path $root 'stub'
 $stubNode = Join-Path $stubDir $(if ($IsWindows) { 'node.cmd' } else { 'node' })
@@ -146,6 +166,8 @@ $out = Invoke-WithEnv $useEnv {
     Invoke-Child $pwshPath -NoProfile -NonInteractive -Command ". '$(Join-Path $root '.template/Use-Node.ps1')'; (Get-Command node -ErrorAction Ignore).Source"
 }
 Check 'Use-Node.ps1 puts the stub node on PATH' ($LASTEXITCODE -eq 0 -and $out.Trim() -eq $stubNode) $out
+$useCalls = @(Get-Content -LiteralPath (Join-Path $root 'nvs/calls') -ErrorAction Ignore)
+Check 'Use-Node.ps1 runs nvs.ps1 as the nvs command, once, with use 26, never dot-sourced without arguments' (($useCalls -join '|') -eq '[use 26]') ($useCalls -join '|')
 if ($bash) {
     $out = Invoke-WithEnv $useEnv {
         Invoke-Child $bash.Source -c ". '$(Join-Path $root '.template/use-node.sh')' && command -v node"
@@ -176,7 +198,7 @@ else {
 }
 
 # --- With nvs, both leave a matching node on PATH alone and fix a wrong one ---
-$root = New-Fixture 'skip' 'function nvs { Add-Content (Join-Path $env:NVS_HOME ''calls'') "$args" }' 'nvs() { echo "$*" >> "$NVS_HOME/calls"; }'
+$root = New-Fixture 'skip' 'Add-Content (Join-Path $env:NVS_HOME ''calls'') "$args"' 'nvs() { echo "$*" >> "$NVS_HOME/calls"; }'
 $stubDir = Join-Path $root 'stub'
 $stubNode = Join-Path $stubDir $(if ($IsWindows) { 'node.cmd' } else { 'node' })
 $calls = Join-Path $root 'nvs/calls'
@@ -192,7 +214,7 @@ else { Skip 'use-node.sh accepts a matching node on PATH without calling nvs' $n
 
 foreach ($variant in 'fix', 'stays-wrong') {
     $fixes = $variant -eq 'fix'
-    $root = New-Fixture $variant $(if ($fixes) { 'function nvs { $env:PATH = "$env:NVS_STUB$([IO.Path]::PathSeparator)$env:PATH" }' } else { 'function nvs {}' }) $(if ($fixes) { 'nvs() { PATH="$NVS_STUB:$PATH"; }' } else { 'nvs() { :; }' })
+    $root = New-Fixture $variant $(if ($fixes) { '$env:PATH = "$env:NVS_STUB$([IO.Path]::PathSeparator)$env:PATH"' } else { 'function nvs {}' }) $(if ($fixes) { 'nvs() { PATH="$NVS_STUB:$PATH"; }' } else { 'nvs() { :; }' })
     $stubDir = Join-Path $root 'stub'
     $stub26 = Join-Path $root 'stub26'
     New-Item -ItemType Directory -Force $stub26 | Out-Null
