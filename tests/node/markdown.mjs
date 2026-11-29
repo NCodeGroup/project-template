@@ -14,7 +14,7 @@
 // Each row becomes "- <first cell>" with a "  - **<header>:** <cell>" line for each other non-empty cell, or with
 // --inline (two columns only) "- <first cell>: <second cell>".
 // tests/Test-Markdown.ps1 runs tests/node/markdown.test.mjs, which covers all four subcommands, and runs check on
-// README.md and its docs pages; people run compare, facts and list by hand.
+// README.md, USAGE.md, CONTRIBUTING.md and the docs pages; people run compare, facts and list by hand.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, posix, resolve } from 'node:path';
