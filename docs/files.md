@@ -199,7 +199,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - It refuses to tag a commit whose `version.json`, when it has one, holds another version
 - `.github/workflows/scorecard.yml`: Runs OpenSSF Scorecard on each push to the default branch and weekly, publishes the score and uploads the findings to code scanning (ADR-0020); it runs only in a public repository (ADR-0056)
 - `.github/workflows/claim-replies.yml`, `.template/answer-claim.mjs` (`contributions` `open` and `claim_replies` on): The Claim replies workflow
-  - On each new comment on an issue, not a pull request, it answers the comment when:
+  - On each new comment on an issue, not a pull request, it answers the comment when all of these hold:
     - the author's association is `NONE`, `FIRST_TIMER` or `FIRST_TIME_CONTRIBUTOR`
     - the author isn't a bot
     - the comment is at most 200 characters, with no code block and no link
@@ -216,7 +216,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
 - `.github/workflows/sign-off.yml`, `.template/check-sign-off.mjs` (`contributions` `open`): The `Check sign-off` job
   - It runs on each pull request, and on `merge_group`, where it passes at once since each queued pull request was checked
   - It has a read-only token and no checkout but the script
-  - It fails a pull request when:
+  - It fails a pull request when all of these hold:
     - the author's association isn't OWNER, MEMBER or COLLABORATOR, and the author isn't a bot
     - a commit other than a merge lacks a `Signed-off-by:` line whose email is its author's
   - It names each such commit and `git rebase --signoff origin/<base>`
@@ -253,7 +253,7 @@ The project edits them freely, and later template changes merge in: an update ke
   - For .NET:
     - A NuGet package cache keyed on the restore's inputs
     - The SDK `global.json` selects and the runtimes `build/Get-TestRuntimes.ps1` names installed before the build by the `.github/actions/install-dotnet` action
-  - Then `build/Test-DotnetSupport.ps1`, which fails unless the SDK and every target framework are LTS releases Microsoft supports
+    - Then `build/Test-DotnetSupport.ps1`, which fails unless the SDK and every target framework are LTS releases Microsoft supports
   - It also runs in a merge queue
   - `tag-release.yml` calls it, through its `workflow_call` trigger, before it tags a release, granting it only `contents: read`, so no job of it may ask for more
   - A newer push to a pull request or topic branch cancels the run it supersedes, but a default-branch commit's run and a merge queue entry's are never cancelled
