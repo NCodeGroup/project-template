@@ -49,3 +49,56 @@ board over every repository, and public product repositories for the stories, ta
 5. An unfixed vulnerability is reported in the affected repository's private security advisory, as that repository's
    `SECURITY.md` says, never as an issue in the planning repository. An issue there may link the advisory, without its
    details. A secret goes in no issue anywhere: only the schedule that rotates it may.
+6. What crosses from a private epic to a public story: the story's body stands on its own, with its outcome, scope and
+   acceptance written as if the epic weren't there. It names its epic only through its sub-issue link, and never quotes
+   or summarizes the epic's security, direction, priority or timing text. A plan snapshot goes on the public story, and
+   the epic gets at most a one-line link back. An epic in the planning repository names, in its Repositories callout
+   ([ADR-0050](0050-an-issue-names-the-repositories-its-work-needs.md)), each product repository its stories land in.
+7. Transfers go public to private only: GitHub transfers an issue from a public repository to a private one, never
+   back, with `gh issue transfer <number> <planning repo> --repo <owner/repo>`. So when it's unclear where something
+   belongs, it starts in the planning repository, and its public stories are filed from it.
+8. A decision record lives in the repository whose code it governs, and is public once the decision is made. The
+   deliberation, the alternatives and the risks may stay in a design doc in the planning repository, and a record there
+   records only how planning works. Each product repository's `ROADMAP.md` is its public statement of direction: it
+   links its epics, and never copies their stories, priorities or timing.
+9. Jira's concepts on GitHub: issue types and sub-issues for the hierarchy
+   ([ADR-0051](0051-issues-take-jiras-names-epic-story-task-bug-and-sub-task.md)), "blocked by" dependencies for blocks
+   ([ADR-0049](0049-an-issue-that-waits-on-other-work-is-filed-blocked-by-that-works-issue.md)), the organization
+   Project's Status field for the flow, a Project field for a release that spans repositories, since a milestone belongs
+   to one repository, the Iteration field for sprints, and Priority and Target date fields, with board, table and
+   roadmap views. ADR-0042's flow has no sprints: the Iteration field is there for a team that wants them, as that
+   record's rejected option on sprints says.
+
+## Options considered
+
+- Epics in the organization's `.github` repository. Rejected: a name that starts with a dot can't be attached to a
+  Claude Code cloud session, and the repository holds the organization's defaults.
+- Everything public. Rejected: the order security gaps get closed in, product direction, OKRs and dropped work would be
+  public before they are announced.
+- Everything private. Rejected: execution stays public, so outside contributors can follow it and each repository's
+  contribution policy applies (ADR-0052), and a private repository on GitHub Free has no rulesets (ADR-0056).
+- A Copier answer for the setting. Rejected: an update could carry it, but nothing needs carrying, and the Landing
+  section is the project's own.
+- A public curated roadmap repository, like `github/roadmap`. Left out until outsiders need the big picture.
+
+## Consequences
+
+- An outsider sees a public story alone, since its epic link leads to a private issue: that is why the story stands on
+  its own.
+- A session that follows an epic in the planning repository needs that repository attached, so the Claude GitHub App's
+  selected repositories include it.
+- The planning repository's `main` is protected only by the hook, in the clones that run it (ADR-0056).
+- A decision is public once it is made, while its deliberation may stay private.
+- The commands that read the setting, the `epic:<owner/repo>#<number>` filters and the setup docs follow in the later
+  stories of [NCodeGroup/project-template#617](https://github.com/NCodeGroup/project-template/issues/617).
+
+## References
+
+- [ADR-0042](0042-work-is-planned-as-epics-stories-and-plan-steps-on-a-kanban-flow.md)
+- [ADR-0049](0049-an-issue-that-waits-on-other-work-is-filed-blocked-by-that-works-issue.md)
+- [ADR-0050](0050-an-issue-names-the-repositories-its-work-needs.md)
+- [ADR-0051](0051-issues-take-jiras-names-epic-story-task-bug-and-sub-task.md)
+- [ADR-0052](0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)
+- [ADR-0056](0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)
+- [NCodeGroup/project-template#617](https://github.com/NCodeGroup/project-template/issues/617)
+- [#621](https://github.com/NCodeGroup/project-template/issues/621)
