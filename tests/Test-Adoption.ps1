@@ -513,8 +513,8 @@ exit 0
     Check 'scaffold: enables the template hooks' (((git -C $scaffoldRepo config core.hooksPath) -join '') -eq '.githooks') ''
     Check 'scaffold: a library without a license of its own gets the template''s LICENSE.txt and COPYRIGHT.txt' ((Test-Path -LiteralPath (Join-Path $scaffoldRepo 'LICENSE.txt')) -and (Test-Path -LiteralPath (Join-Path $scaffoldRepo 'COPYRIGHT.txt')) -and -not $out.Contains('Skipped LICENSE.txt')) $out
 
-    # A library whose README.md follows the layout but whose package has no readme of its own: the check only warns and
-    # exits 0, and the follow-up still names the package readme by its path (the template's ADR-0061). Its README.md is
+    # A library whose README.md follows the layout but whose package has no readme of its own: the check fails naming
+    # only the package readme, and the follow-up names it by its path (the template's ADR-0061). Its README.md is
     # rendered from the answers the adoption records, with the check's own -Fix.
     $warnReadme = Join-Path $Work 'readme-warn-render'
     New-Item -ItemType Directory -Force $warnReadme | Out-Null

@@ -913,7 +913,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - Each gap is named with exit code 1 and a last line that names the fix
   - `-WarnOnly` exits 0
   - `-Fix` renders an edited block again and adds a missing one, keeping CRLF endings and a library's own badges below the header
-  - A package readme's and the `## Project` block's gaps are warnings
+  - A package readme's and the `## Project` block's gaps also exit 1
   - `-Render` adds no block
   - Only a library's CI runs the check, without `-WarnOnly`
   - **For:** Always

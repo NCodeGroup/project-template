@@ -98,7 +98,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - It names each gap and exits 1, ending with a line that names the fix, and CI runs it so
   - It also checks the `## Project` block between `<!-- template:readme-project -->` and `<!-- /template:readme-project -->`
   - It also checks that each package's own `README.md`, the readme nuget.org shows, opens with the package header block between `<!-- template:package-header -->` and `<!-- /template:package-header -->`, the package id and Markdown badges
-  - Those gaps are warnings for one template release
+  - A gap there fails it too
   - `-WarnOnly` prints every gap as a warning and exits 0
   - `-Fix` renders each block again, or adds the header blocks at the top of a README without one and the `## Project` block below its heading, keeping every other line
   - `-Render`, which each update runs, renders each block again and adds none
