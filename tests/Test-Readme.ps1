@@ -23,7 +23,7 @@
                    with exit code 0, and a test project, one that sets IsPackable to false and one in a dot-folder
                    aren't packages; -Fix puts the block, the PackageId and Markdown badges with absolute links, at the
                    top of each readme, keeping CRLF line endings, -Render renders an edited block again, both keep a
-                   package's own badge line below the block,
+                   package's own badge line below the block, the block is the title alone without a repository answer,
                    and a lone marker is named and left as it was (ADR-0059).
       project      A ## Project section without the template's list block, a block edited by hand, and a block outside
                    the section are each a warning with exit code 0; -Fix adds the block right below ## Project, keeping
@@ -212,6 +212,13 @@ $r = Invoke-Readme $packages @('-Render')
 $rendered = [IO.File]::ReadAllText($contractsReadme)
 $again = Invoke-Readme $packages @('-Fix')
 Check 'package: -Render and -Fix keep the package''s own badge line right below the block, which the check accepts' ($r.ExitCode -eq 0 -and $rendered -ceq $withOwn -and $again.ExitCode -eq 0 -and [IO.File]::ReadAllText($contractsReadme) -ceq $withOwn -and -not $again.Output.Contains('Warning')) "$($r.Output)`n$($again.Output)`n$rendered"
+$bareAnswers = [IO.File]::ReadAllText((Join-Path $bare '.copier-answers.yml'))
+$barePackages = New-Fixture 'package-bare' (Read-Text $bare) $bareAnswers
+Write-Fixture (Join-Path $barePackages 'src/NCode.Demo/NCode.Demo.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`" />`n"
+Write-Fixture (Join-Path $barePackages 'src/NCode.Demo/README.md') "The package's own text.`n"
+$r = Invoke-Readme $barePackages @('-Fix')
+$bareReadme = [IO.File]::ReadAllText((Join-Path $barePackages 'src/NCode.Demo/README.md'))
+Check 'package: without a repository answer, the block is the title alone, with no badge line' ($r.ExitCode -eq 0 -and $bareReadme -ceq "<!-- template:package-header -->`n# NCode.Demo`n<!-- /template:package-header -->`n`nThe package's own text.`n" -and -not $r.Output.Contains('Warning')) "$($r.Output)`n$bareReadme"
 $lone = $demo.Replace("<!-- /template:package-header -->`r`n", '')
 [IO.File]::WriteAllText($demoReadme, $lone)
 $r = Invoke-Readme $packages @('-Fix')
