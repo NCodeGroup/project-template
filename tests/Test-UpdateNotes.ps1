@@ -58,6 +58,9 @@
                 Owner/Name for the same addresses, https with or without credentials or .git, scp-style SSH and ssh://, and
                 nothing for another host, a host in other letter case, a name with a space, a deeper path or a second line;
                 the two functions are character for character the same.
+      default-branch Get-DefaultBranch in Update-Project.ps1 and tools\adopt\Adoption.psm1's copy give master and main for
+                clones whose origin's HEAD is master or main, and nothing without origin/HEAD or for a branch name with
+                a /; the two functions are character for character the same.
       visibility Get-RepositoryVisibility in Update-Project.ps1 and tools\adopt\Adoption.psm1's copy, against a stand-in
                 for gh, read true as private and false as public, also when gh warns on stderr, and give no answer, with
                 the reason, for another answer, a failed gh, with its stderr line, a blank repository and no gh; Get-VisibilityNote names the files and the reason, and
@@ -185,6 +188,37 @@ $githubRepository = & {
 }
 $githubRepository
 
+# default-branch: Get-DefaultBranch and its copy in tools/adopt/Adoption.psm1 read origin/HEAD of the same clones the same way.
+$defaultBranch = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-DefaultBranch' }, $true)
+    $adoptAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'tools\adopt\Adoption.psm1'), [ref]$null, [ref]$null)
+    $adoptFn = $adoptAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-DefaultBranch' }, $true)
+    Check 'default-branch: the two copies of Get-DefaultBranch are character for character the same' ($fn -and $adoptFn -and $fn.Extent.Text -ceq $adoptFn.Extent.Text) ''
+    . ([scriptblock]::Create($fn.Extent.Text))
+    $cases = [ordered]@{ master = 'master'; main = 'main'; 'release/1' = ''; none = '' }
+    foreach ($branchName in $cases.Keys) {
+        $source = Join-Path $Work "default-branch-source-$($branchName.Replace('/', '-'))"
+        $clone = Join-Path $Work "default-branch-clone-$($branchName.Replace('/', '-'))"
+        if ($branchName -eq 'none') {
+            git init -q -b main $clone
+        }
+        else {
+            git init -q -b $branchName $source
+            git -C $source -c user.name=Test -c user.email=test@example.com commit -q --allow-empty -m 'Create'
+            git clone -q $source $clone 2>$null
+        }
+        Push-Location -LiteralPath $clone
+        try {
+            $got = "$(Get-DefaultBranch)"
+            $adoptGot = "$(Adoption\Get-DefaultBranch)"
+        }
+        finally { Pop-Location }
+        $want = $cases[$branchName]
+        Check "default-branch: a clone whose origin's HEAD is $branchName gives '$want' in both copies" ($got -ceq $want -and $adoptGot -ceq $want) "update=$got adopt=$adoptGot"
+    }
+}
+$defaultBranch
 # visibility: Get-RepositoryVisibility and Get-VisibilityNote, and their copies in tools/adopt/Adoption.psm1, against a stand-in for gh.
 $visibility = & {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)

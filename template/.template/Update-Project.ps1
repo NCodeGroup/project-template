@@ -126,6 +126,8 @@
     still finds a gap, such as no block or a section missing, it names each and says that /plan-template-update plans the
     step that brings README.md to the layout, also when the project is already up to date. A library without a
     repository answer gets the GitHub repository its origin remote names.
+    A project without a default_branch answer gets the branch origin/HEAD names, recorded only when it isn't main, so
+    the workflows run on it and a library's README badges read it (the template's ADR-0060).
     When SECURITY.md, or the template's change to it that the update shows, says releases are immutable and a workflow
     in .github/workflows runs on a release event or uploads release assets, whose releases the template's
     tools/Set-RepositoryBaseline.ps1 leaves mutable, it says to delete or leave out that paragraph, also when the
@@ -283,6 +285,14 @@ function Get-RepositoryAnswer {
     Get-GitHubRepository "$(git remote get-url origin 2>$null)"
 }
 
+# The default branch the clone's origin/HEAD names, such as main or master, else nothing: the default_branch answer the
+# release, CI, CodeQL, Scorecard and Copilot setup workflows run on and a library's README badges read (the template's
+# ADR-0060). git clone sets origin/HEAD; git remote set-head origin --auto sets it in a clone that lacks it. A name of
+# anything but letters, digits, ., _ and -, such as one with a /, gives nothing, so the answer stays main.# tools/adopt/Adoption.psm1 in the template has a deliberate copy, not shared code: this script runs on its own, from an older template's copy. Change both together; tests/Test-UpdateNotes.ps1 runs both copies on the same clones.
+function Get-DefaultBranch {
+    $branch = "$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>$null)".Trim() -replace '^origin/', ''
+    if ($branch -cmatch '^[A-Za-z0-9][A-Za-z0-9._-]*\z') { $branch }
+}
 # Whether the GitHub repository Owner/Name is private, as GitHub's REST API answers it, gh api repos/<Owner/Name> --jq .private, which is true for an internal repository too: Private is $true or $false, or $null when GitHub can't say, with Reason saying why. README.md, CONTRIBUTING.md and docs/replies.md word the maintainers policy by it (the template's ADR-0052).
 # tools/adopt/Adoption.psm1 has a deliberate copy of this function and the next for the template's Adopt-Project.ps1. Change both together; tests/Test-UpdateNotes.ps1 runs both copies through the same cases.
 function Get-RepositoryVisibility([string]$Repository) {
@@ -1379,6 +1389,11 @@ try {
     # A library's README header links its badges to the repository (the template's ADR-0055): take it from the origin remote when the answers and -Data have none.
     if ((Get-Answer 'nuget_package') -eq 'true' -and -not "$(Get-Answer 'repository')".Trim() -and -not $Data.ContainsKey('repository')) {
         if ($originRepository) { $Data['repository'] = $originRepository }
+    }
+    # The workflows and a library's README badges name the default branch (the template's ADR-0060): take it from origin/HEAD when the answers and -Data have none. Main is copier.yml's default, which the answers don't record.
+    if (-not "$(Get-Answer 'default_branch')".Trim() -and -not $Data.ContainsKey('default_branch')) {
+        $defaultBranch = Get-DefaultBranch
+        if ($defaultBranch -and $defaultBranch -cne 'main') { $Data['default_branch'] = $defaultBranch }
     }
     $releasePolicy = Get-ReleasePolicyAnswer
     if ($releasePolicy -and -not $Data.ContainsKey('release_policy')) { $Data['release_policy'] = $releasePolicy }
