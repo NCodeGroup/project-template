@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [{{ default_branch | default('main') }}]
   pull_request:
     types: [opened, synchronize, reopened]
   # A required check must also report in a merge queue.

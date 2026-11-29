@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Render the template for every stack and check the result: expected files, LF line endings, valid JSON, no leftover Jinja, no Markdown line that joins two list items and no citation of a template decision record the project doesn't have. tests\Test-TemplateDotnet.ps1 builds the .NET layer. tests\Test-ProjectUpdate.ps1 and tests\Test-ProjectUpdateHooks.ps1 test a rendered project's update.
+    Render the template for every stack and check the result: expected files, LF line endings, valid JSON, no leftover Jinja, no Markdown line that joins two list items, no citation of a template decision record the project doesn't have, and no line past 120 columns in CODE_OF_CONDUCT.md, docs/README.md, docs/assurance-case.md or a comment of .editorconfig, apart from a line that is one unbreakable token, such as a long link. tests\Test-TemplateDotnet.ps1 builds the .NET layer. tests\Test-ProjectUpdate.ps1 and tests\Test-ProjectUpdateHooks.ps1 test a rendered project's update.
 
 .DESCRIPTION
     Tests a committed, tagged (v0.1.0) snapshot of the current working tree in the work folder (-Work), so
@@ -249,6 +249,7 @@ $cases = @(
     @{ Name = 'other-node'; Stack = 'other'; Data = @{ uses_node = 'true' } }
     @{ Name = 'dotnet-library'; Stack = 'dotnet'; Tools = 'claude', 'copilot'; Data = @{ nuget_package = 'true'; license = 'MIT'; package_icon = 'icon.png' } }
     @{ Name = 'dotnet-library-apache'; Stack = 'dotnet'; Tools = 'claude', 'copilot'; Data = @{ nuget_package = 'true'; license = 'Apache-2.0' } }
+    @{ Name = 'dotnet-library-master'; Stack = 'dotnet'; Tools = 'claude', 'copilot'; Data = @{ nuget_package = 'true'; license = 'MIT'; repository = 'NCodeGroup/Demo'; default_branch = 'master' } }
     @{ Name = 'dotnet-library-own-publisher'; Stack = 'dotnet'; Tools = 'claude', 'copilot'; Data = @{ nuget_package = 'true'; license = 'MIT'; nuget_publisher = '.github/workflows/main.yml'; release_policy = 'none' } }
     @{ Name = 'dotnet-library-unlicensed'; Stack = 'dotnet'; Tools = 'claude', 'copilot'; Data = @{ nuget_package = 'true'; license = '' }; Refused = 'Required for a NuGet package' }
     @{ Name = 'python-copilot'; Stack = 'python'; Tools = @('copilot') }
@@ -337,10 +338,10 @@ function Get-VisibilityStepBody([string]$Path) {
     $indent = ($body | Where-Object { $_.Trim() } | ForEach-Object { $_.Length - $_.TrimStart().Length } | Measure-Object -Minimum).Minimum
     (($body | ForEach-Object { if ($_.Length -ge $indent) { $_.Substring($indent) } else { $_.TrimStart() } }) -join "`n").TrimEnd()
 }
-$codeqlBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/codeql.yml')
-$scorecardBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/scorecard.yml')
+$codeqlBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/codeql.yml.jinja')
+$scorecardBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/scorecard.yml.jinja')
 Check 'visibility step: codeql.yml and scorecard.yml run the same body' ($codeqlBody -and $codeqlBody -ceq $scorecardBody) "codeql.yml: $codeqlBody`nscorecard.yml: $scorecardBody"
-$m = @('codeql.yml', 'scorecard.yml' | Where-Object { -not [IO.File]::ReadAllText((Join-Path $repoRoot "template/.github/workflows/$_")).Contains('(the template''s tests/Test-Template.ps1 checks it).') })
+$m = @('codeql.yml', 'scorecard.yml' | Where-Object { -not [IO.File]::ReadAllText((Join-Path $repoRoot "template/.github/workflows/$_.jinja")).Contains('(the template''s tests/Test-Template.ps1 checks it).') })
 Check 'visibility step: codeql.yml and scorecard.yml cite the template''s test, which a project doesn''t have (#636)' (-not $m) ($m -join ', ')
 $visibilityFolder = Join-Path $Work 'visibility-step'
 New-Item -ItemType Directory -Force $visibilityFolder | Out-Null
@@ -373,6 +374,28 @@ foreach ($visibilityCase in $visibilityCases) {
     Check "visibility step: $($visibilityCase.Name)" ($wantExit -and $wantOutput) "exit $visibilityExit; output: $($outputLines -join ' | '); $visibilityRun"
     Remove-Item -LiteralPath $bodyFile, $caseFile, $outputFile -Force -ErrorAction SilentlyContinue
 }
+# The lines past 120 columns in a render's CODE_OF_CONDUCT.md, docs/README.md, docs/assurance-case.md and .editorconfig's
+# comments, as <file>:<line> (<n> columns). Prose and comments wrap at 120 columns; a longer line is allowed only when it
+# holds no space after its indentation, such as one long link.
+function Get-WideLine([string]$Root) {
+    foreach ($wrapped in 'CODE_OF_CONDUCT.md', 'docs/README.md', 'docs/assurance-case.md', '.editorconfig') {
+        $wrappedPath = Join-Path $Root $wrapped
+        if (-not (Test-Path -LiteralPath $wrappedPath)) { continue }
+        $wrappedLines = @(Get-Content -LiteralPath $wrappedPath)
+        for ($i = 0; $i -lt $wrappedLines.Count; $i++) {
+            $line = $wrappedLines[$i]
+            if ($wrapped -eq '.editorconfig' -and -not $line.StartsWith('#')) { continue }
+            if ($line.Length -gt 120 -and $line.Trim().Contains(' ')) { "${wrapped}:$($i + 1) ($($line.Length) columns)" }
+        }
+    }
+}
+# The scan on a fixture: a long line with spaces and a long comment are named; a long link, a long setting and a short line aren't.
+$wideFixture = Join-Path $Work 'wide-lines'
+New-Item -ItemType Directory -Force (Join-Path $wideFixture 'docs') | Out-Null
+[IO.File]::WriteAllText((Join-Path $wideFixture 'docs/README.md'), (('word ' * 26).TrimEnd() + "`n" + '[link](' + ('a' * 122) + ")`nshort`n"))
+[IO.File]::WriteAllText((Join-Path $wideFixture '.editorconfig'), ('# ' + ('word ' * 26).TrimEnd() + "`n" + 'key = ' + ('value ' * 22).TrimEnd() + "`n"))
+$wideNamed = @(Get-WideLine $wideFixture)
+Check 'wrap check: it names a long line with spaces and a long .editorconfig comment, and neither a long unbreakable link nor a long setting' (($wideNamed -join ', ') -ceq 'docs/README.md:1 (129 columns), .editorconfig:1 (131 columns)') ($wideNamed -join ', ')
 $copierCommand = @(if (Get-Command copier -ErrorAction SilentlyContinue) { 'copier' } elseif (Get-Command uvx -ErrorAction SilentlyContinue) { 'uvx', '--from', 'copier', 'copier' } else { throw 'Copier not found. Install it with: uv tool install copier' })
 # Render every case at once, then check each: the renders don't depend on each other, and each takes seconds.
 $renders = @($cases | ForEach-Object -ThrottleLimit ([Environment]::ProcessorCount) -Parallel {
@@ -415,8 +438,25 @@ foreach ($case in $cases) {
     $missing = $common | Where-Object { -not (Test-Path (Join-Path $dest $_)) }
     Check "${name}: common files" (-not $missing) ($missing -join ', ')
     $conduct = [IO.File]::ReadAllText((Join-Path $dest 'CODE_OF_CONDUCT.md'))
-    $conductWant = if ($case.Data.conduct_contact) { 'lists, at ' + $case.Data.conduct_contact + '. All complaints' } else { 'choose **Report a vulnerability** and start the title with' }
+    $conductWant = if ($case.Data.conduct_contact) { 'lists, at ' + $case.Data.conduct_contact + ".`nAll complaints" } else { 'choose **Report a vulnerability** and start the title with' }
     Check "${name}: CODE_OF_CONDUCT.md sends a report to the conduct contact, or else to the host's private form" ($conduct.Contains($conductWant) -and $conduct.Contains('version 2.1')) $conductWant
+    $wide = @(Get-WideLine $dest)
+
+    Check "${name}: CODE_OF_CONDUCT.md, docs/README.md, docs/assurance-case.md and .editorconfig's comments wrap at 120 columns, apart from a line that is one unbreakable token" (-not $wide) ($wide -join ', ')
+    # The default_branch answer: the workflows run on it, SECURITY.md's tag identity and a library's README badges name it, and the answers record it only when it isn't main (ADR-0060).
+    $wantBranch = if ($case.Data -and $case.Data.Contains('default_branch')) { $case.Data.default_branch } else { 'main' }
+    $branchMisses = @(foreach ($workflow in 'ci.yml', 'tag-release.yml', 'codeql.yml', 'scorecard.yml', 'copilot-setup-steps.yml') {
+        $workflowPath = Join-Path $dest ".github/workflows/$workflow"
+        if (-not (Test-Path -LiteralPath $workflowPath)) { continue }
+        $workflowText = [IO.File]::ReadAllText($workflowPath)
+        if (-not $workflowText.Contains("    branches: [$wantBranch]`n")) { $workflow }
+        if ($workflow -eq 'tag-release.yml' -and -not $workflowText.Contains("    if: github.ref == 'refs/heads/$wantBranch'`n")) { "$workflow's policy job" }
+    })
+    $securityText = [IO.File]::ReadAllText((Join-Path $dest 'SECURITY.md'))
+    if ($securityText.Contains('tag-release.yml@refs/heads/') -and -not $securityText.Contains("tag-release.yml@refs/heads/$wantBranch ")) { $branchMisses += 'SECURITY.md' }
+    if ($name -eq 'dotnet-library-master' -and -not ($securityText.Contains('tag-release.yml@refs/heads/master ') -and [IO.File]::ReadAllText((Join-Path $dest 'README.md')).Contains('badge.svg?branch=master'))) { $branchMisses += 'the master case''s SECURITY.md or README.md' }
+    $recordsBranch = Select-String -LiteralPath (Join-Path $dest '.copier-answers.yml') -Pattern '^default_branch:' -Quiet
+    Check "${name}: the workflows, SECURITY.md and a library's README follow the default branch, $wantBranch, which the answers record only when it isn't main" (-not $branchMisses -and $recordsBranch -eq ($wantBranch -ne 'main')) ($branchMisses -join ', ')
     $governance = [IO.File]::ReadAllText((Join-Path $dest 'GOVERNANCE.md'))
     $governanceHeadings = '## Roles', '## Decisions', '## Releases', '## Continuity', '## Changing This Document'
     $governanceWantsBot = $case.Data.code_review -eq 'true'

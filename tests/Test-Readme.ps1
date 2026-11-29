@@ -7,10 +7,11 @@
     runs the script with pwsh -NoProfile -File and -Root set to those and to hand-written fixtures. Prints PASS or FAIL
     per check and exits 1 on any failure (the template's ADR-0055). Needs Copier, on PATH or through uvx, and Git.
       render       Three libraries, one with every answer the header reads and a description PyYAML folds, one
-                   without repository or description, and one without an icon and with a license expression the
-                   template writes no LICENSE.txt for, each pass the check, so template/README.md.jinja and the
-                   script render the same header; the first has every badge and the second only the two NuGet ones,
-                   and under GitHub Actions the second's blank repository is an ::error:: annotation.
+                   without repository or description, and one without an icon, with a license expression the
+                   template writes no LICENSE.txt for and default_branch master, each pass the check, so
+                   template/README.md.jinja and the script render the same header; the first has every badge and the
+                   second only the two NuGet ones, the third's CI and target framework badges read master, and under
+                   GitHub Actions the second's blank repository is an ::error:: annotation.
       gaps         A README.md without the block, one with an edited block, a blank repository answer, a missing
                    section, sections out of order and a lone or doubled marker, a heading inside a ``` fence, also a four-backtick fence around a ``` sample, are each named, with exit code 1 and a last line that names the fix.
       warn         -WarnOnly prints the gaps as warnings, without the line that names the fix, and exits 0, and as
@@ -95,7 +96,7 @@ function New-Library([string]$Name, [string[]]$Data) {
 $long = 'A demo library whose description is long enough that PyYAML folds it over two lines of the answers file.'
 $full = New-Library 'full' @('--data', 'repository=NCodeGroup/Demo', '--data', 'docs_url=https://demo-site.ncode.io/', '--data', 'best_practices_project=12345', '--data', 'license=MIT', '--data', "project_description=$long")
 $bare = New-Library 'bare' @()
-$noIcon = New-Library 'no-icon' @('--data', 'package_icon=', '--data', 'license=MIT OR Apache-2.0', '--data', 'repository=NCodeGroup/Demo')
+$noIcon = New-Library 'no-icon' @('--data', 'package_icon=', '--data', 'license=MIT OR Apache-2.0', '--data', 'repository=NCodeGroup/Demo', '--data', 'default_branch=master')
 $answers = [IO.File]::ReadAllText((Join-Path $full '.copier-answers.yml'))
 Check 'render: the full case''s description is folded in the answers file, so the check reads a folded value' ($answers -match '(?m)^project_description: .+\r?\n\s+\S') $answers
 $r = Invoke-Readme $full
@@ -112,6 +113,7 @@ Check 'render: under GitHub Actions, the blank repository is an error annotation
 $r = Invoke-Readme $noIcon
 $text = Read-Text $noIcon
 Check 'render: a library without an icon and with a license the template writes no LICENSE.txt for passes the check, with no icon or license badge' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('Warning') -and -not $text.Contains('<img src=') -and -not $text.Contains('alt="License"') -and $text.Contains('alt="OpenSSF Scorecard"')) $r.Output
+Check 'render: a library whose default_branch is master records it, and its CI and target framework badges read master, as the check renders them' ($r.ExitCode -eq 0 -and $text.Contains('ci.yml?query=branch%3Amaster') -and $text.Contains('badge.svg?branch=master') -and $text.Contains('NCodeGroup%2FDemo%2Fmaster%2Fsrc') -and -not $text.Contains('branch=main') -and (Select-String -LiteralPath (Join-Path $noIcon '.copier-answers.yml') -Pattern '^default_branch: master$' -Quiet) -and -not (Select-String -LiteralPath (Join-Path $full '.copier-answers.yml') -Pattern '^default_branch:' -Quiet) -and (Read-Text $full).Contains('badge.svg?branch=main')) $text
 
 # ci: the CI step and the script, a library's only.
 $ci = [IO.File]::ReadAllText((Join-Path $full '.github/workflows/ci.yml'))

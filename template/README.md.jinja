@@ -2,6 +2,7 @@
 {%- set library = stack == 'dotnet' and (nuget_package | default(false)) -%}
 {%- set package_id = (main_project | default('')) | regex_replace('^.*/|\\.csproj$', '') -%}
 {%- set repo = repository | default('') -%}
+{%- set branch = default_branch | default('main') -%}
 {%- set docs = docs_url | default('') -%}
 {%- if library -%}
 {#- The header block is the template's (ADR-0055): every update renders it again from the answers with .template/Test-Readme.ps1 -Fix, which renders the same lines. Change both together; tests/Test-Readme.ps1 checks they agree. -#}
@@ -22,8 +23,8 @@
   <a href="https://www.nuget.org/packages/{{ package_id }}/"><img alt="NuGet version" src="https://img.shields.io/nuget/v/{{ package_id }}?logo=nuget"></a>
   <a href="https://www.nuget.org/packages/{{ package_id }}/"><img alt="NuGet downloads" src="https://img.shields.io/nuget/dt/{{ package_id }}?logo=nuget"></a>
 {%- if repo %}
-  <a href="https://github.com/{{ repo }}/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI" src="https://github.com/{{ repo }}/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://www.nuget.org/packages/{{ package_id }}#supportedframeworks-body-tab"><img alt="Target framework" src="https://img.shields.io/badge/dynamic/xml?url={{ (('https://raw.githubusercontent.com/' ~ repo ~ '/main/' ~ main_project) | urlencode) | replace('/', '%2F') }}&query=%2F%2FTargetFramework%20%7C%20%2F%2FTargetFrameworks&label=target&logo=dotnet&color=512BD4"></a>
+  <a href="https://github.com/{{ repo }}/actions/workflows/ci.yml?query=branch%3A{{ branch }}"><img alt="CI" src="https://github.com/{{ repo }}/actions/workflows/ci.yml/badge.svg?branch={{ branch }}"></a>
+  <a href="https://www.nuget.org/packages/{{ package_id }}#supportedframeworks-body-tab"><img alt="Target framework" src="https://img.shields.io/badge/dynamic/xml?url={{ (('https://raw.githubusercontent.com/' ~ repo ~ '/' ~ branch ~ '/' ~ main_project) | urlencode) | replace('/', '%2F') }}&query=%2F%2FTargetFramework%20%7C%20%2F%2FTargetFrameworks&label=target&logo=dotnet&color=512BD4"></a>
 {%- endif %}
 {%- if docs %}
   <a href="{{ docs }}"><img alt="Documentation" src="https://img.shields.io/badge/docs-{{ docs | regex_replace('^https?://|/.*$', '') | replace('-', '--') | replace('_', '__') }}-512BD4"></a>

@@ -328,6 +328,17 @@ main_project:
   default: "src/{{ project_name }}/{{ project_name }}.csproj"
   when: "{{ stack == 'dotnet' and nuget_package }}"
 
+# Never asked: the repository's default branch, which tag-release.yml, ci.yml, codeql.yml, scorecard.yml and
+# copilot-setup-steps.yml run on, SECURITY.md's release tag identity names and a library's README badges read
+# (ADR-0060). .template/Update-Project.ps1 and Adopt-Project.ps1 read it from the origin remote's HEAD when the answers
+# have none. Recorded only while it isn't main, so a main project's answers and files stay as they were.
+default_branch:
+  type: str
+  help: "The repository's default branch, such as master: the release, CI, CodeQL, Scorecard and Copilot setup workflows run on it, and a library's README badges read it"
+  default: main
+  when: "{{ (default_branch | default('main')) != 'main' }}"
+  validator: "{% if not default_branch or default_branch != (default_branch | trim) or (default_branch | regex_replace('^[A-Za-z0-9][A-Za-z0-9._-]*$', '')) %}A branch name of letters, digits, ., _ and -, such as main or master{% endif %}"
+
 # Whether the repository takes outside contributions (ADR-0052). A library defaults to curated and every other project to
 # maintainers; open is always a person's choice, never a default, and no default reads the version. CONTRIBUTING.md and
 # README.md state the answer. tools/Set-RepositoryBaseline.ps1 mirrors it into the organization's contribution-policy

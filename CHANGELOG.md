@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.146.0] - 2026-11-29
+## [0.147.0] - 2026-11-29
 
 ### Added
 
@@ -14,12 +14,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A library's `## Project` list opens with a block the template owns, between `<!-- template:readme-project -->` and `<!-- /template:readme-project -->`, a link to each file the template writes and to the documentation site and the issues when their answers are set, which each update renders again; the project's own links go below it. `.template/Test-Readme.ps1` names a `## Project` section without it as a warning for this release, and `-Fix` adds it right below the heading, after which the plan deletes the links it repeats ([#612](https://github.com/NCodeGroup/project-template/issues/612), [ADR-0059](template/docs/decisions/project-template/0059-a-librarys-package-readmes-and-project-list-are-template-owned-blocks.md)).
 - A library's own badges, such as NCodeGroup/Buffers' Codecov badge, have a place: a centred `<p align="center">` paragraph right below `<!-- /template:readme-header -->`, and in a package readme a line of Markdown badges right below `<!-- /template:package-header -->`. The check accepts both, and `-Fix` and each update keep them ([#637](https://github.com/NCodeGroup/project-template/issues/637), [ADR-0059](template/docs/decisions/project-template/0059-a-librarys-package-readmes-and-project-list-are-template-owned-blocks.md)).
 - `.template/Test-Readme.ps1 -Render` renders each block the template owns again and adds none; `.template/Update-Project.ps1` runs it on every update, so an update never adds a block to a README, and its note names each gap the check finds, its warnings included ([#610](https://github.com/NCodeGroup/project-template/issues/610), [ADR-0059](template/docs/decisions/project-template/0059-a-librarys-package-readmes-and-project-list-are-template-owned-blocks.md)).
-- `docs/planning.md` says how to set up private planning: create the planning repository from the template, private, with `contributions: maintainers`, name it with `- planning: <owner/repo>` in each product repository's Landing section, add it to the Claude GitHub App's selected repositories, move an existing epic there with `gh issue transfer`, set up the private organization Project's fields and views, and decompose and run an epic from it. `README.md` and `USAGE.md` link it ([#624](https://github.com/NCodeGroup/project-template/issues/624), [ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)).
 
 ### Changed
 
 - **Breaking:** A .NET library's CI fails on a gap in `README.md`'s layout: the `Check the README layout` step runs `./.template/Test-Readme.ps1` without `-WarnOnly`, so a README without the template's header block, with a block edited by hand, a blank `repository` answer, or without `## Installation`, `## Quick start`, `## Usage` and `## Project` in that order fails it, each gap an `::error::` annotation, and the check ends with a line that names the fix. Every NCodeGroup library on v0.145 follows the layout. A library that doesn't: run `./.template/Test-Readme.ps1`, which names each gap, then `./.template/Test-Readme.ps1 -Fix` for the header block, and `/plan-template-update` plans the step that moves the old title, description and badges into it and adds or reorders the sections. The package header and `## Project` blocks stay warnings for this release, until [#647](https://github.com/NCodeGroup/project-template/issues/647) makes them fail in a later one ([#611](https://github.com/NCodeGroup/project-template/issues/611), [ADR-0059](template/docs/decisions/project-template/0059-a-librarys-package-readmes-and-project-list-are-template-owned-blocks.md)).
 - `/plan-template-update` and `/plan-issue`'s template-update plan bring a library's package readmes and `## Project` list to the layout in the same README step, keep the library's own badges below the header block, and fail that step's check on a warning too ([#610](https://github.com/NCodeGroup/project-template/issues/610), [#612](https://github.com/NCodeGroup/project-template/issues/612), [#637](https://github.com/NCodeGroup/project-template/issues/637), [ADR-0059](template/docs/decisions/project-template/0059-a-librarys-package-readmes-and-project-list-are-template-owned-blocks.md)).
+
+## [0.146.0] - 2026-11-29
+
+### Added
+
+- `docs/planning.md` says how to set up private planning: create the planning repository from the template, private, with `contributions: maintainers`, name it with `- planning: <owner/repo>` in each product repository's Landing section, add it to the Claude GitHub App's selected repositories, move an existing epic there with `gh issue transfer`, set up the private organization Project's fields and views, and decompose and run an epic from it. `README.md` and `USAGE.md` link it ([#624](https://github.com/NCodeGroup/project-template/issues/624), [ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)).
+- A `default_branch` answer names the repository's default branch, `main` unless the origin's HEAD names another: `tag-release.yml`, `ci.yml`, `codeql.yml`, `scorecard.yml` and `copilot-setup-steps.yml` run their push runs on it, `tag-release.yml`'s policy job checks it, `SECURITY.md`'s tag check names `tag-release.yml@refs/heads/<branch>`, and a library's README header reads its CI and target framework badges from it, so a `master` repository gets its releases and working badges. `.\.template\Update-Project.ps1` and `Adopt-Project.ps1` take it from the clone's `origin/HEAD` when the answers have none, and `.copier-answers.yml` records it only while it isn't `main`, so a `main` project's answers stay as they are; `-Data @{ default_branch = '<branch>' }` sets it ([#643](https://github.com/NCodeGroup/project-template/issues/643), [ADR-0060](template/docs/decisions/project-template/0060-a-projects-default-branch-is-an-answer-main-unless-its-origin-names-another.md)).
+
+### Changed
+
+- Only an `open` project labels issues `good first issue` or `help wanted`: a `curated` maintainer invites a pull request in a comment on its issue, never with a label, so `docs/best-practices-criteria.md` still answers `small_tasks` Unmet for a `curated` project and says how it invites, and `/triage-issues` keeps flagging the labels. An update that records a project's first `contributions` answer other than `open` says to remove those labels or choose `open` ([#638](https://github.com/NCodeGroup/project-template/issues/638), [ADR-0059](template/docs/decisions/project-template/0059-a-curated-project-invites-a-pull-request-on-its-issue-never-with-a-label.md)).
+
+### Fixed
+
+- `code-review.yml` carries ADR-0009's commented exception for NCode Review v1.7.0 again, which v0.125.0 removed before the version's three days had passed: v1.7.0 was published on 2026-11-27T21:24Z, so the sentence stays until 2026-11-30T21:24Z, and [#644](https://github.com/NCodeGroup/project-template/issues/644) removes it after that. The file is the project's, so an update shows the change ([#602](https://github.com/NCodeGroup/project-template/issues/602)).
+- `CODE_OF_CONDUCT.md`'s Enforcement paragraph and FAQ line, `docs/README.md`'s introduction and `api-compatibility.md` entry, and `docs/assurance-case.md`'s introduction, Evidence bullets and security review prompt wrap at 120 columns, apart from a line that is one long link; the template's tests check every render. These files are the project's, so an update shows the change ([#640](https://github.com/NCodeGroup/project-template/issues/640)).
+- `.editorconfig`'s comments above the C# file header and the xunit.v3 entry point section wrap at 120 columns; the file is merged, so an update brings the change ([#641](https://github.com/NCodeGroup/project-template/issues/641)).
 
 ## [0.145.2] - 2026-11-29
 
@@ -2407,7 +2423,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.146.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.147.0...HEAD
+[0.147.0]: https://github.com/NCodeGroup/project-template/compare/v0.146.0...v0.147.0
 [0.146.0]: https://github.com/NCodeGroup/project-template/compare/v0.145.2...v0.146.0
 [0.145.2]: https://github.com/NCodeGroup/project-template/compare/v0.145.1...v0.145.2
 [0.145.1]: https://github.com/NCodeGroup/project-template/compare/v0.145.0...v0.145.1

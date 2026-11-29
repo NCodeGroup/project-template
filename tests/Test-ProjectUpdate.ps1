@@ -139,7 +139,7 @@ try {
     Edit-File .claude/commands/plan-feature.md 'description: "Plan a new feature for the executor model to build"' 'description: "Plan a new feature, updated in v0.2.0"'
     Edit-File .claude/commands/plan-tests.md 'description: "Plan tests for risky or untested code"' 'description: "Plan tests, updated in v0.2.0"'
     Edit-File .claude/commands/plan-tests.md 'argument-hint: "[Module, feature or folder to cover]"' 'argument-hint: "[Module, feature or folder to cover, in v0.2.0]"'
-    Edit-File .github/workflows/scorecard.yml 'timeout-minutes: 15' 'timeout-minutes: 20'
+    Edit-File .github/workflows/scorecard.yml.jinja 'timeout-minutes: 15' 'timeout-minutes: 20'
     Remove-Item -LiteralPath .claude/commands/analyze-decision.md
     Set-Content -LiteralPath $added 'Added in v0.2.0.' -NoNewline
     # A new version of the update script, which the project's v0.1.0 copy must hand the update over to.

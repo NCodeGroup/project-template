@@ -1,4 +1,4 @@
-# 0059. A library's package readmes and Project list are template-owned blocks
+# 0061. A library's package readmes and Project list are template-owned blocks
 
 - **Status:** Accepted
 - **Date:** 2026-11-29
