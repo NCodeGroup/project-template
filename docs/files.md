@@ -238,6 +238,7 @@ The project edits them freely, and later template changes merge in: an update ke
     - A command that mentions `.env` or `secrets/` runs without asking too, since an ask rule would override the allow even in Auto mode and prompt for every command whose text names them
   - `.env` files and the root `secrets/` folder can't be read with the Read tool
   - Entering a plan's worktree doesn't ask
+  - A cloud session attaches another repository (`mcp__claude-code-remote__add_repo`) without asking, so an epic started in one repository can reach the others its stories land in
   - A `SessionStart` hook that runs `.claude/hooks/session-start.sh`
 - `.vscode/settings.json`, `.vscode/extensions.json`: LF and final newlines, `git.addAICoAuthor` off, the Ollama timeout (only with the local model); recommended extensions (Claude Code, GitHub Copilot Chat, Ollama, EditorConfig, and the stack's language extension; the Ollama extension only with the local model)
 - `.editorconfig`, `.gitattributes`, `.gitignore`: UTF-8 and LF everywhere, binary types, and ignores for Claude Code's local files and worktrees, the plan in progress (`PLAN.md`), secrets and build output.
