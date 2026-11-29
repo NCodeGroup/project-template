@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `docs/planning.md` says how to set up private planning: create the planning repository from the template, private, with `contributions: maintainers`, name it with `- planning: <owner/repo>` in each product repository's Landing section, add it to the Claude GitHub App's selected repositories, move an existing epic there with `gh issue transfer`, set up the private organization Project's fields and views, and decompose and run an epic from it. `README.md` and `USAGE.md` link it ([#624](https://github.com/NCodeGroup/project-template/issues/624), [ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)).
+
 ## [0.145.2] - 2026-11-29
 
 ### Fixed
