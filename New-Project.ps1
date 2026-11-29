@@ -31,6 +31,8 @@
     user can't be read, the repository stays and a warning gives the command to run it again.
     With -CreateRemote and -Owner it answers repository with <Owner>/<folder name>, unless -Data answers it: a .NET
     library's README header links its CI, target framework, license and Scorecard badges to it (ADR-0055).
+    -Visibility private or internal answers private_repository, so README.md, CONTRIBUTING.md and docs/replies.md say
+    the repository is private, not public for transparency (the template's ADR-0052); -Data can answer it instead.
 
 .EXAMPLE
     .\New-Project.ps1 -Path C:\src\qso-viewer                                    # local only
@@ -116,6 +118,8 @@ if ($Defaults) { $copierArgs += '--defaults' }
 foreach ($k in $Data.Keys) { $copierArgs += '--data', "$k=$(ConvertTo-CopierValue $Data[$k])" }
 # A library's README header links its badges to the repository -CreateRemote makes (ADR-0055).
 if ($CreateRemote -and $Owner -and -not $Data.ContainsKey('repository')) { $copierArgs += '--data', "repository=$Owner/$repositoryName" }
+# A private repository's README.md, CONTRIBUTING.md and docs/replies.md say it is private, not public for transparency (the template's ADR-0052); GitHub reports an internal one as private too.
+if ($Visibility -ne 'public' -and -not $Data.ContainsKey('private_repository')) { $copierArgs += '--data', 'private_repository=true' }
 $copierArgs += $Template, $Path
 Invoke-Copier @copierArgs
 if ($CreateRemote) {

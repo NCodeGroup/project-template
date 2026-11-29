@@ -10,6 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - ADR-0050, ADR-0052, ADR-0053 and ADR-0057 and `tools/Set-RepositoryBaseline.ps1` no longer link the contribution-policy epic, which moves to the private planning repository: ADR-0052's tenth decision lists the organization controls the baseline's `-OrganizationPolicy` run reports, which it took from that epic's design ([ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)).
 
+## [0.144.1] - 2026-11-29
+
+### Fixed
+
+- A private repository made, adopted or updated from the template with `contributions: maintainers` says it is private: its `README.md`, `CONTRIBUTING.md` and `docs/replies.md` say "This repository is private and doesn't take outside contributions" instead of "public for transparency". The `private_repository` answer, never asked or recorded, words them: `New-Project.ps1` answers it for `-Visibility private` or `internal`, and `.\.template\Update-Project.ps1` and `Adopt-Project.ps1` read it from GitHub, `gh api repos/<owner>/<repo> --jq .private`, when they write one of those files; when GitHub can't say, the files keep the public wording, and the run names them and says why. `copier.yml`'s help, the update's contribution policy note and ADR-0052 describe `maintainers` for a public and a private repository alike ([#625](https://github.com/NCodeGroup/project-template/issues/625), [ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+
 ## [0.144.0] - 2026-11-29
 
 ### Added
@@ -2362,7 +2368,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.144.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.144.1...HEAD
+[0.144.1]: https://github.com/NCodeGroup/project-template/compare/v0.144.0...v0.144.1
 [0.144.0]: https://github.com/NCodeGroup/project-template/compare/v0.143.1...v0.144.0
 [0.143.1]: https://github.com/NCodeGroup/project-template/compare/v0.143.0...v0.143.1
 [0.143.0]: https://github.com/NCodeGroup/project-template/compare/v0.142.2...v0.143.0
