@@ -50,13 +50,85 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** .NET, and .NET libraries under MIT with their own icon and under Apache-2.0 with the template's, and .NET with the author `C# Tools; Inc.`
 - The null-forgiving operator banned outside test projects, the public API tracked, `AssemblyVersion` pinned and `version.json` read through Nerdbank.GitVersioning only for a library, a library's builds fetching the full history, `AGENTS.md` naming the Definition of Done as the gate, CI running `build/dod.ps1` for the default commands, and CI checking the decision index
   - **For:** .NET; the decision index for every stack
-- A fresh render of each case passes `dotnet csharpier check .` before anything formats it (`-FormatOnly` runs only this, after the offline installer checks). A probe that calls every banned method and property overload fails the build with RS0030 on each call, and every banned entry is a documentation ID with a message; `!` fails the build with NX000x; `build/dod.ps1` passes on the root solution, which also holds an xUnit v3 test project on `xunit.v3.mtp-off` with `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk`; `build/Get-TestRuntimes.ps1` names an older LTS's channel for a test project that also targets it; `build/Test-DotnetSupport.ps1` fails on that older LTS once a stand-in releases index says its support ended, and only warns with `-WarnOnly`; a target framework on a Standard Term Support release fails the build with PT0155 and builds with `ProjectTemplateLtsCheck` set to `false`, and PT0155's target, run alone, fails an odd major with a platform suffix, such as `-windows`, and leaves an even major, with or without one, and a .NET Core target below the even/odd cadence alone; `build/Install-Dotnet.ps1 -SkipSdk` installs nothing without one, and `build/Install-Dotnet.ps1` installs the SDK `global.json` selects, which the installation's `dotnet` runs, and that runtime into a scratch folder, and skips both once they are there. Before that, offline, with stand-ins for Microsoft's release metadata and downloads (`-InstallerOnly` runs only these), `build/Install-Dotnet.ps1` refuses an archive whose SHA-512 differs from the metadata's and leaves nothing behind; selects the exact version with no `rollForward`, with `disable` and for a prerelease version, and the newest release under `latestPatch`, `latestFeature`, `latestMinor` and `latestMajor`; stops with its own error for an incomplete version, an unlisted SDK and a missing SDK or runtime archive; adds a verified SDK archive's files without replacing one already there; gives every request its 30- and 60-second timeouts, tries a 503, a 408, a 429 and a stalled download again, 5 and then 10 seconds later, waits out a 429's `Retry-After` of 20 seconds, waits 60 seconds for a 503's `Retry-After` date an hour away, adds up to a second at random to each wait, gives up after three tries and fails at once on a 404; and, without `-InstallDir`, adds to the installation `dotnet --list-runtimes` shows for `Microsoft.NETCore.App`, stopping when it shows none. `build/Test-DotnetSupport.ps1`, offline against a stand-in releases index, passes an active LTS SDK, warns for one in maintenance, fails a Standard Term Support SDK, one past its end of support, one in a phase other than active or maintenance, such as preview, and one the index doesn't list, writes GitHub annotations under GitHub Actions, turns every failure into a warning with `-WarnOnly`, and passes without `global.json`; with the local `dotnet` reading a fixture solution, it reports only the net channel of a project that also targets `netstandard2.0` and `net48`, and reads a project MSBuild warns about, as `build/Get-TestRuntimes.ps1` does for a test project, naming its channel. For an Apache-2.0 library: the package's project page is the site `docs/site/site.config.json` names, with one trailing `/`, else the repository, also for a config without `site.url`, and a project file's own wins; `build/Update-PublicApi.ps1` records a new project's API, `build/dod.ps1` packs it at `version.json`'s version with its symbols, an unrecorded public type fails with RS0016, IDE0073 raised to a warning matches a file that starts with the header `.editorconfig` sets and fails one without it, a `version.json` at 2.5.0-rc.1 packs `2.5.0-rc.1` with `-p:PublicRelease=true` and `AssemblyVersion` 2.0.0.0, and without `version.json`, version 2.5.0-rc.1 builds as `AssemblyVersion` 2.0.0.0 with `FileVersion` 2.5.0
+- A fresh render of each case passes `dotnet csharpier check .` before anything formats it (`-FormatOnly` runs only this, after the offline installer checks)
+  - A probe that calls every banned method and property overload fails the build with RS0030 on each call
+  - Every banned entry is a documentation ID with a message
+  - `!` fails the build with NX000x
+  - `build/dod.ps1` passes on the root solution
+    - The solution also holds an xUnit v3 test project on `xunit.v3.mtp-off` with `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk`
+  - `build/Get-TestRuntimes.ps1` names an older LTS's channel for a test project that also targets it
+  - `build/Test-DotnetSupport.ps1` fails on that older LTS once a stand-in releases index says its support ended
+    - It only warns with `-WarnOnly`
+  - A target framework on a Standard Term Support release fails the build with PT0155 and builds with `ProjectTemplateLtsCheck` set to `false`
+    - PT0155's target, run alone, fails an odd major with a platform suffix, such as `-windows`
+    - It leaves an even major, with or without one, and a .NET Core target below the even/odd cadence alone
+  - `build/Install-Dotnet.ps1 -SkipSdk` installs nothing without one
+  - `build/Install-Dotnet.ps1` installs the SDK `global.json` selects, which the installation's `dotnet` runs, and that runtime into a scratch folder
+    - It skips both once they are there
+  - Before that, offline, with stand-ins for Microsoft's release metadata and downloads (`-InstallerOnly` runs only these), `build/Install-Dotnet.ps1`:
+    - refuses an archive whose SHA-512 differs from the metadata's and leaves nothing behind
+    - selects the exact version with no `rollForward`, with `disable` and for a prerelease version
+    - selects the newest release under `latestPatch`, `latestFeature`, `latestMinor` and `latestMajor`
+    - stops with its own error for an incomplete version, an unlisted SDK and a missing SDK or runtime archive
+    - adds a verified SDK archive's files without replacing one already there
+    - gives every request its 30- and 60-second timeouts
+    - tries a 503, a 408, a 429 and a stalled download again, 5 and then 10 seconds later
+    - waits out a 429's `Retry-After` of 20 seconds
+    - waits 60 seconds for a 503's `Retry-After` date an hour away
+    - adds up to a second at random to each wait
+    - gives up after three tries and fails at once on a 404
+    - without `-InstallDir`, adds to the installation `dotnet --list-runtimes` shows for `Microsoft.NETCore.App`, stopping when it shows none
+  - `build/Test-DotnetSupport.ps1`, offline against a stand-in releases index:
+    - passes an active LTS SDK
+    - warns for one in maintenance
+    - fails a Standard Term Support SDK, one past its end of support, one in a phase other than active or maintenance, such as preview, and one the index doesn't list
+    - writes GitHub annotations under GitHub Actions
+    - turns every failure into a warning with `-WarnOnly`
+    - passes without `global.json`
+  - `build/Test-DotnetSupport.ps1`, with the local `dotnet` reading a fixture solution:
+    - reports only the net channel of a project that also targets `netstandard2.0` and `net48`
+    - reads a project MSBuild warns about, as `build/Get-TestRuntimes.ps1` does for a test project, naming its channel
+  - For an Apache-2.0 library:
+    - the package's project page is the site `docs/site/site.config.json` names, with one trailing `/`, else the repository, also for a config without `site.url`, and a project file's own wins
+    - `build/Update-PublicApi.ps1` records a new project's API
+    - `build/dod.ps1` packs it at `version.json`'s version with its symbols
+    - an unrecorded public type fails with RS0016
+    - IDE0073 raised to a warning matches a file that starts with the header `.editorconfig` sets and fails one without it
+    - a `version.json` at 2.5.0-rc.1 packs `2.5.0-rc.1` with `-p:PublicRelease=true` and `AssemblyVersion` 2.0.0.0
+    - without `version.json`, version 2.5.0-rc.1 builds as `AssemblyVersion` 2.0.0.0 with `FileVersion` 2.5.0
   - **For:** .NET, in `tests/Test-TemplateDotnet.ps1` (skip with `-SkipDotnetBuild`)
-- `.github/workflows/ci.yml`, with no commit attribution job, a concurrency group that never cancels a default-branch commit's run, a timeout on every job and every action pinned to a full commit SHA, and `.github/dependabot.yml` (grouped, with a security-update group per ecosystem, NCode Review's bump in a group of its own ahead of the catch-all actions group, only the majors of the .NET SDK and the dev container's image ignored, and, for .NET, the actions under `.github/actions/*` read beside the workflows), `.github/workflows/copilot-setup-steps.yml` only on GitHub with Copilot, with its one `copilot-setup-steps` job, a 59-minute timeout and only `contents: read`, and `.github/workflows/template-update.yml` on GitHub only; the update notice workflow runs weekly and on demand with only `contents: read` and `issues: write`, and pins each action to a full commit SHA with its tag in a comment; and `.github/workflows/code-review-auto-merge.yml` on GitHub only, which runs on `pull_request_target` for Dependabot's pull requests from the repository itself, holds no permission but its job's `contents: write` and `pull-requests: write`, checks nothing out, pins `dependabot/fetch-metadata` to a full commit SHA with its tag in a comment, turns on auto-merge, by a method the repository allows, only for a minor or patch bump of `NCodeGroup/code-review` alone whose every changed line is its pin, and passes the event's values to its commands through `env` only; its diff check, run as the runner runs it against a stand-in for `gh` that answers with fixture pages of changed files, passes a clean pin bump, on one page or two, and refuses a bump with any other changed line, a file outside `.github/workflows` or in a folder below it, an added, removed or renamed workflow, an empty or missing patch, unbalanced removed and added pins, and a pull request with no file; and its merge-method choice, run the same way against a stand-in for `gh` that answers with fixture repository settings and branch rules, picks a merge commit where everything allows one, a rebase where the settings turn merge commits off or a ruleset requires linear history, a squash in a squash-only repository or where a ruleset allows only squash, with rules on one page or two, and turns on nothing, failing with its reason, where no method is left
+- `.github/workflows/ci.yml`, with no commit attribution job, a concurrency group that never cancels a default-branch commit's run, a timeout on every job and every action pinned to a full commit SHA
+  - `.github/dependabot.yml`:
+    - grouped, with a security-update group per ecosystem
+    - NCode Review's bump in a group of its own ahead of the catch-all actions group
+    - only the majors of the .NET SDK and the dev container's image ignored
+    - for .NET, the actions under `.github/actions/*` read beside the workflows
+  - `.github/workflows/copilot-setup-steps.yml` only on GitHub with Copilot, with its one `copilot-setup-steps` job, a 59-minute timeout and only `contents: read`
+  - `.github/workflows/template-update.yml` on GitHub only
+    - The update notice workflow runs weekly and on demand with only `contents: read` and `issues: write`
+    - It pins each action to a full commit SHA with its tag in a comment
+  - `.github/workflows/code-review-auto-merge.yml` on GitHub only:
+    - It runs on `pull_request_target` for Dependabot's pull requests from the repository itself
+    - It holds no permission but its job's `contents: write` and `pull-requests: write`
+    - It checks nothing out
+    - It pins `dependabot/fetch-metadata` to a full commit SHA with its tag in a comment
+    - It turns on auto-merge, by a method the repository allows, only for a minor or patch bump of `NCodeGroup/code-review` alone whose every changed line is its pin
+    - It passes the event's values to its commands through `env` only
+    - Its diff check, run as the runner runs it against a stand-in for `gh` that answers with fixture pages of changed files, passes a clean pin bump, on one page or two
+    - That diff check refuses a bump with any other changed line, a file outside `.github/workflows` or in a folder below it, an added, removed or renamed workflow, an empty or missing patch, unbalanced removed and added pins, and a pull request with no file
+    - Its merge-method choice, run the same way against a stand-in for `gh` that answers with fixture repository settings and branch rules, picks a merge commit where everything allows one
+    - That choice picks a rebase where the settings turn merge commits off or a ruleset requires linear history
+    - It picks a squash in a squash-only repository or where a ruleset allows only squash, with rules on one page or two
+    - It turns on nothing, failing with its reason, where no method is left
   - **For:** Every render
 - CI sets up and installs with the `package_manager` answer, the default commands run it and no other manager, and Dependabot uses its ecosystem
   - **For:** Node.js with npm, pnpm, Yarn and Bun
-- The dev container: the Dockerfile's one `FROM` names the stack's image by tag and digest, `devcontainer.json` pins each Feature to a version and runs `.template/Initialize-DevContainer.ps1`, which parses, Dependabot's docker and devcontainers entries, the pointers in `README.md` and `CONTRIBUTING.md`, and every step of `copilot-setup-steps.yml` mirrored in the setup, which `tests/node/check-devcontainer.mjs` checks, on fixtures first
+- The dev container:
+  - the Dockerfile's one `FROM` names the stack's image by tag and digest
+  - `devcontainer.json` pins each Feature to a version and runs `.template/Initialize-DevContainer.ps1`, which parses
+  - Dependabot's docker and devcontainers entries
+  - the pointers in `README.md` and `CONTRIBUTING.md`
+  - every step of `copilot-setup-steps.yml` mirrored in the setup, which `tests/node/check-devcontainer.mjs` checks, on fixtures first
   - **For:** Every stack; the mirror where Copilot is in `workflow_tools`
 - LF line endings, no leftover Jinja, valid JSON, valid YAML
   - **For:** Every rendered file
@@ -80,7 +152,13 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Always
 - `tests/requirements.txt` pins only the Python programs the tests run, Copier and pre-commit, and the repository has no Python file outside `template/`, as ADR-0021 says
   - **For:** Always
-- `tests/node/check-yaml.mjs` fails an invalid YAML file and one with a tag it doesn't know, such as `!custom`; `check-exclude.mjs` fails an `_exclude` pattern that renders without answers, one that looks up an attribute of an unanswered question, as Jinja2 does, and a `copier.yml` without `_exclude`, and passes a pattern guarded by `is defined`; and `pwsh-steps.mjs` lists a workflow's `pwsh` steps and not its `bash` ones
+- `tests/node/check-yaml.mjs` fails an invalid YAML file and one with a tag it doesn't know, such as `!custom`
+  - `check-exclude.mjs` fails:
+    - an `_exclude` pattern that renders without answers
+    - one that looks up an attribute of an unanswered question, as Jinja2 does
+    - a `copier.yml` without `_exclude`
+  - `check-exclude.mjs` passes a pattern guarded by `is defined`
+  - `pwsh-steps.mjs` lists a workflow's `pwsh` steps and not its `bash` ones
   - **For:** Always
 - Every entry in this repository's `.github/dependabot.yml` waits a three-day cooldown and gives security updates a group of its own
   - **For:** Always
@@ -104,7 +182,15 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Always
 - `ship-plan` and `run-issues` delete agent attribution lines from a pull request's title and description before `gh pr create` or `gh pr edit` sends them, through `workflow/templates/_pr-attribution.md`
   - **For:** Always
-- `ship-plan`, before it opens a plan's pull request, each time it pushes to an open one and before it pushes to the default branch with `integrate: direct`, `run-issues` when it refreshes the description and `run-feedback` after each push find the open follow-up issues created since the branch left the default branch that the branch's work completes, through `workflow/templates/_follow-up-check.md`, and close them with `Closes` lines, or, with `integrate: direct`, a comment and a close once the commits land; one only partly completed gets a comment and a rewritten body once the work lands; the project rules say the same for a push made without `/ship-plan`
+- `ship-plan`, `run-issues` and `run-feedback` find the open follow-up issues that the branch's work completes, through `workflow/templates/_follow-up-check.md`
+  - They look at the open follow-up issues created since the branch left the default branch
+  - When each looks:
+    - `ship-plan`: before it opens a plan's pull request, each time it pushes to an open one and before it pushes to the default branch with `integrate: direct`
+    - `run-issues`: when it refreshes the description
+    - `run-feedback`: after each push
+  - They close those issues with `Closes` lines, or, with `integrate: direct`, a comment and a close once the commits land
+  - One only partly completed gets a comment and a rewritten body once the work lands
+  - The project rules say the same for a push made without `/ship-plan`
   - **For:** Always
 - `_review-request.md` posts a `/review` comment after each push of fix steps and leaves it as posted, footer and all, which each generated copy of `run-issues` and `run-feedback` keeps, and no generated copy reads back, edits or deletes a `/review` comment, or asks for one in an `Autopilot:` comment
   - **For:** Always
@@ -122,7 +208,17 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Always; the update check in `tests/Test-ProjectUpdateHooks.ps1`
 - `dotnet new classlib` and `xunit`, added to a root solution, pass the default `dotnet build` and `dotnet test` under `Directory.Build.props` and `global.json`
   - **For:** .NET, in `tests/Test-TemplateDotnet.ps1` (skip with `-SkipDotnetBuild`)
-- A project's own `.template\Update-Project.ps1` hands the update over to the new version's script; it replaces template-owned files, discards and reports an edit to one, and restores a deleted one, but lists neither an edit the new version also makes, alone or beside changes of its own to the file, nor a deleted file it also deletes; keeps an action pin the project moved past the new version's and lists it as kept; merges a merged file, keeping the project's edit, and keeps a deleted one deleted; leaves project-owned files untouched and shows the template's changes to them, leaving out those the project already has; deletes and adds files as the template did; makes one commit, and changes nothing on a second run. On a same-line change to a merged file it stops with exit code 1, commits nothing, still replaces the template-owned files, and finishes once the conflict is resolved. The root wrapper updates another project by `-Path`
+- A project's own `.template\Update-Project.ps1` hands the update over to the new version's script
+  - It replaces template-owned files:
+    - it discards and reports an edit to one, and restores a deleted one
+    - it lists neither an edit the new version also makes, alone or beside changes of its own to the file, nor a deleted file it also deletes
+    - it keeps an action pin the project moved past the new version's and lists it as kept
+  - It merges a merged file, keeping the project's edit, and keeps a deleted one deleted
+  - It leaves project-owned files untouched and shows the template's changes to them, leaving out those the project already has
+  - It deletes and adds files as the template did
+  - It makes one commit, and changes nothing on a second run
+  - On a same-line change to a merged file it stops with exit code 1, commits nothing, still replaces the template-owned files, and finishes once the conflict is resolved
+  - The root wrapper updates another project by `-Path`
   - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`; the root wrapper on a Node.js project, in `tests/Test-ProjectUpdateHooks.ps1`
 
 ## The Other Suites
