@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Render the template for every stack and check the result: expected files, LF line endings, valid JSON, no leftover Jinja, no Markdown line that joins two list items and no citation of a template decision record the project doesn't have. tests\Test-TemplateDotnet.ps1 builds the .NET layer. tests\Test-ProjectUpdate.ps1 and tests\Test-ProjectUpdateHooks.ps1 test a rendered project's update.
+    Render the template for every stack and check the result: expected files, LF line endings, valid JSON, no leftover Jinja, no Markdown line that joins two list items, no citation of a template decision record the project doesn't have, and no line past 120 columns in CODE_OF_CONDUCT.md, docs/README.md, docs/assurance-case.md or a comment of .editorconfig, apart from a line that is one unbreakable token, such as a long link. tests\Test-TemplateDotnet.ps1 builds the .NET layer. tests\Test-ProjectUpdate.ps1 and tests\Test-ProjectUpdateHooks.ps1 test a rendered project's update.
 
 .DESCRIPTION
     Tests a committed, tagged (v0.1.0) snapshot of the current working tree in the work folder (-Work), so
@@ -415,8 +415,20 @@ foreach ($case in $cases) {
     $missing = $common | Where-Object { -not (Test-Path (Join-Path $dest $_)) }
     Check "${name}: common files" (-not $missing) ($missing -join ', ')
     $conduct = [IO.File]::ReadAllText((Join-Path $dest 'CODE_OF_CONDUCT.md'))
-    $conductWant = if ($case.Data.conduct_contact) { 'lists, at ' + $case.Data.conduct_contact + '. All complaints' } else { 'choose **Report a vulnerability** and start the title with' }
+    $conductWant = if ($case.Data.conduct_contact) { 'lists, at ' + $case.Data.conduct_contact + ".`nAll complaints" } else { 'choose **Report a vulnerability** and start the title with' }
     Check "${name}: CODE_OF_CONDUCT.md sends a report to the conduct contact, or else to the host's private form" ($conduct.Contains($conductWant) -and $conduct.Contains('version 2.1')) $conductWant
+    # Prose and comments wrap at 120 columns; a longer line is allowed only when it holds no space after its indentation, such as one long link.
+    $wide = @(foreach ($wrapped in 'CODE_OF_CONDUCT.md', 'docs/README.md', 'docs/assurance-case.md', '.editorconfig') {
+        $wrappedPath = Join-Path $dest $wrapped
+        if (-not (Test-Path -LiteralPath $wrappedPath)) { continue }
+        $wrappedLines = @(Get-Content -LiteralPath $wrappedPath)
+        for ($i = 0; $i -lt $wrappedLines.Count; $i++) {
+            $line = $wrappedLines[$i]
+            if ($wrapped -eq '.editorconfig' -and -not $line.StartsWith('#')) { continue }
+            if ($line.Length -gt 120 -and $line.Trim().Contains(' ')) { "${wrapped}:$($i + 1) ($($line.Length) columns)" }
+        }
+    })
+    Check "${name}: CODE_OF_CONDUCT.md, docs/README.md, docs/assurance-case.md and .editorconfig's comments wrap at 120 columns, apart from a line that is one unbreakable token" (-not $wide) ($wide -join ', ')
     $governance = [IO.File]::ReadAllText((Join-Path $dest 'GOVERNANCE.md'))
     $governanceHeadings = '## Roles', '## Decisions', '## Releases', '## Continuity', '## Changing This Document'
     $governanceWantsBot = $case.Data.code_review -eq 'true'
