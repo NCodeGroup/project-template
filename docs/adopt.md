@@ -170,7 +170,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 
   A repository without a contribution policy is enforced as `maintainers`, so it gets `maintainers`' lines. A repository whose policy the baseline can't read gets none of these lines. Each dropdown saves as soon as a choice is selected; the page has no Save button.
 - **Check:** the repository's Settings pages show each setting its policy's lines name; the checklist reports the row as `unreadable` and names the steps, since no API shows them.
-- **Goes wrong:** a setting changed by hand stays as it is: the baseline never reads it, so moving a repository to `open` means turning the restrictions off by hand.
+- **Goes wrong:** a setting changed by hand stays as it is: the baseline never reads it, so moving a repository to `open` means turning the restrictions off by hand. A `curated` or `open` repository keeps a `collaborators_only` interaction limit an earlier run set while it had no answer: the baseline prints a notice with `gh api -X DELETE repos/<owner>/<name>/interaction-limits`, and [2.1](#21-run-the-baseline) is not done until it is lifted.
 
 ## 3. Releases
 
