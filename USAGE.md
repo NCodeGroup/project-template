@@ -317,21 +317,110 @@ When you ask for the push, the pull request description gets a short summary of 
 
 Only the planning session posts; the executor never calls `gh`.
 
-`/run-issues-all-in #42 #43` runs `/run-issues` with its answers given and its caps lifted, in Claude Code, Copilot Chat and Copilot CLI alike, and takes no switches. Every issue the request names, or every ready issue a filter finds, goes into one plan, one worktree and one draft pull request. It asks nothing. It fixes every follow-up and every NCode Review finding that holds in that pull request, out of scope included, and protected paths too when you name the issues by number rather than give a filter, and lists each protected path it changes in the pull request description. It asks NCode Review for a review after every push, and sets no limit on reviews or replies: it stops a loop only when two reviews in a row add fix steps while the commits between them changed nothing. It ends once the pull request is clean and the merge is recommended, without waiting for the merge: merge it, then run `/finish-plan issue-<number>`. A comment after the recommendation is `/run-feedback`'s to take. [ADR-0033](template/docs/decisions/project-template/0033-an-all-in-run-lifts-the-autopilots-limits-on-the-maintainers-word.md) records why.
+`/run-issues-all-in #42 #43` runs `/run-issues` with its answers given and its caps lifted, in Claude Code, Copilot Chat and Copilot CLI alike, and takes no switches.
 
-In Copilot Chat and Copilot CLI, `/run-issues` takes the same requests and runs the same stages and review loop, each entry in a worktree of its own, `.claude/worktrees/issue-<number>`, made from the default branch. The main checkout may hold other work, and it is never switched. Like Claude Code's, it lands the entries one at a time and runs the next one ahead in its own worktree while a draft pull request waits. It plans and triages in a subagent on the session's model, reviews in the Copilot Reviewer or Hybrid Reviewer in Copilot Chat or a general-purpose subagent in Copilot CLI, and executes through `/orchestrate-plan` in its own session. A stop after an entry's `PLAN.md` is written leaves that worktree for `/continue-plan issue-<number>`, and the run goes on with the next entry. It checks a waiting draft pull request every five minutes with a foreground sleep while no entry runs ahead, and each check bills the Copilot plan. Run it without approval prompts: Bypass Approvals or Autopilot in Copilot Chat, `/allow-all` or `--allow-all` in Copilot CLI.
+- Every issue the request names, or every ready issue a filter finds, goes into one plan, one worktree and one draft pull request.
+- It asks nothing.
+- It fixes every follow-up and every NCode Review finding that holds in that pull request:
+  - Out of scope included.
+  - Protected paths too, when you name the issues by number rather than give a filter.
+  - It lists each protected path it changes in the pull request description.
+- It asks NCode Review for a review after every push, and sets no limit on reviews or replies.
+  - It stops a loop only when two reviews in a row add fix steps while the commits between them changed nothing.
+- It ends once the pull request is clean and the merge is recommended, without waiting for the merge:
+  - Merge it, then run `/finish-plan issue-<number>`.
+  - A comment after the recommendation is `/run-feedback`'s to take.
+
+[ADR-0033](template/docs/decisions/project-template/0033-an-all-in-run-lifts-the-autopilots-limits-on-the-maintainers-word.md) records why.
+
+In Copilot Chat and Copilot CLI, `/run-issues` takes the same requests and runs the same stages and review loop, each entry in a worktree of its own, `.claude/worktrees/issue-<number>`, made from the default branch.
+
+- The main checkout may hold other work, and it is never switched.
+- Like Claude Code's, it lands the entries one at a time and runs the next one ahead in its own worktree while a draft pull request waits.
+- It plans and triages in a subagent on the session's model.
+- It reviews in the Copilot Reviewer or Hybrid Reviewer in Copilot Chat or a general-purpose subagent in Copilot CLI.
+- It executes through `/orchestrate-plan` in its own session.
+- A stop after an entry's `PLAN.md` is written leaves that worktree for `/continue-plan issue-<number>`, and the run goes on with the next entry.
+- It checks a waiting draft pull request every five minutes with a foreground sleep while no entry runs ahead, and each check bills the Copilot plan.
+- Run it without approval prompts:
+  - Bypass Approvals or Autopilot in Copilot Chat.
+  - `/allow-all` or `--allow-all` in Copilot CLI.
 
 ### Epics and Stories
 
-The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](template/docs/decisions/project-template/0051-issues-take-jiras-names-epic-story-task-bug-and-sub-task.md)). A Story, a Task or a Bug is a story in the sense below, one plan each, and a sub-task is a step of its `PLAN.md`, never an issue. Work larger than one plan is an epic: an issue of type Epic, often with a design in `docs/designs/`, whose stories are its sub-issues, one plan each, in the order their "blocked by" links give ([ADR-0042](template/docs/decisions/project-template/0042-work-is-planned-as-epics-stories-and-plan-steps-on-a-kanban-flow.md)). `/decompose-issue #12` reads the epic, its design and its decisions, files a `Record decisions` story first when the stories need decisions no record makes, shows the split and asks before it files anything, then files each story with its type, as a sub-issue of the epic, with its "blocked by" links, through GitHub's REST API, so it works in a Claude Code cloud session too. `/triage-issues epic:#12` lists the epic's open stories in that order, judges each against the Definition of Ready, names the open issue that blocks one, and reports a "Part of" or "Depends on" line without its link; `/run-issues epic:#12` runs the ready ones and holds a story until the one it is blocked by has landed. For an epic in another repository, such as a private planning repository ([ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)), `/triage-issues epic:<owner/repo>#12` and `/run-issues epic:<owner/repo>#12` take its open stories in this repository the same way, and name the ones in other repositories with the command that takes them there. With `- planning: <owner/repo>` in the Landing section, `/decompose-issue <owner/repo>#12` splits an epic in that planning repository: it files each story in the repository whose files it changes, as a sub-issue of the epic, standing on its own, with no `Part of` line and none of the epic's private text, and a plan snapshot goes on that public story alone, never on the epic. [docs/planning.md](docs/planning.md) says how to set up the planning repository, the setting and the organization Project. `/plan-issue` refuses an epic, and `/ship-plan` files a story's follow-ups as sub-issues of its epic and says when the epic's last story closes, with a prompt for its retrospective. Issue forms come from NCodeGroup's `.github` repository, which supplies every repository's defaults, so a project has no `.github/ISSUE_TEMPLATE/` of its own. With a `board: <owner>/<number>` line in the Landing section, the commands also move each story across a GitHub Project's columns; [kanban-board.mjs](docs/kanban-board.md) says how to set one up.
+The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](template/docs/decisions/project-template/0051-issues-take-jiras-names-epic-story-task-bug-and-sub-task.md)).
+
+- A Story, a Task or a Bug is a story in the sense below, one plan each, and a sub-task is a step of its `PLAN.md`, never an issue.
+- Work larger than one plan is an epic: an issue of type Epic, often with a design in `docs/designs/`.
+  - Its stories are its sub-issues, one plan each, in the order their "blocked by" links give ([ADR-0042](template/docs/decisions/project-template/0042-work-is-planned-as-epics-stories-and-plan-steps-on-a-kanban-flow.md)).
+- `/decompose-issue #12` reads the epic, its design and its decisions.
+  - It files a `Record decisions` story first when the stories need decisions no record makes.
+  - It shows the split and asks before it files anything.
+  - Then it files each story with its type, as a sub-issue of the epic, with its "blocked by" links, through GitHub's REST API, so it works in a Claude Code cloud session too.
+- `/triage-issues epic:#12` lists the epic's open stories in that order.
+  - It judges each against the Definition of Ready, names the open issue that blocks one, and reports a "Part of" or "Depends on" line without its link.
+- `/run-issues epic:#12` runs the ready ones and holds a story until the one it is blocked by has landed.
+- For an epic in another repository, such as a private planning repository ([ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)):
+  - `/triage-issues epic:<owner/repo>#12` and `/run-issues epic:<owner/repo>#12` take its open stories in this repository the same way.
+  - They name the ones in other repositories with the command that takes them there.
+- With `- planning: <owner/repo>` in the Landing section, `/decompose-issue <owner/repo>#12` splits an epic in that planning repository:
+  - It files each story in the repository whose files it changes, as a sub-issue of the epic, standing on its own, with no `Part of` line and none of the epic's private text.
+  - A plan snapshot goes on that public story alone, never on the epic.
+- [docs/planning.md](docs/planning.md) says how to set up the planning repository, the setting and the organization Project.
+- `/plan-issue` refuses an epic.
+- `/ship-plan` files a story's follow-ups as sub-issues of its epic and says when the epic's last story closes, with a prompt for its retrospective.
+- Issue forms come from NCodeGroup's `.github` repository, which supplies every repository's defaults, so a project has no `.github/ISSUE_TEMPLATE/` of its own.
+- With a `board: <owner>/<number>` line in the Landing section, the commands also move each story across a GitHub Project's columns.
+  - [kanban-board.mjs](docs/kanban-board.md) says how to set one up.
 
 ### Address Pull Request Feedback
 
-`/address-feedback #42` takes one pass over any open pull request in this repository: it judges each open review thread, top-level comment and review summary against the code, fixes what holds, pushes the fixes to the pull request's branch, never forced, and replies to each item starting with `Autopilot:`. `/run-feedback #42` repeats that pass every five minutes until the pull request merges or closes. After each push, when the project runs NCode Review, it comments `/review`, because NCode Review reviews again only when someone who can write to the repository asks, and waits up to an hour for that review. NCode Review reads the command from the comment's first line and sets aside everything from a `---` line on, so the run leaves the comment as it posted it, with whatever footer the session's tooling appends, such as a Claude Code cloud session's or another agent's. It judges every one of the bot's findings, whatever its severity, nits included, also one a review summary lists without a thread of its own, which it answers in a top-level `Autopilot:` comment naming the finding, such as `F2`; it fixes each that holds and replies at most twice on each of the bot's threads. After the Landing section's `max-review-rounds` rounds it comments no further `/review` but still fixes and replies, except after a push that only merges the default branch in, which counts as no round and always gets `/review`. After a pass that leaves every item fixed, declined, answered or put to you, once the bot's review of the last push it asked for is in, it recommends the merge in an `Autopilot:` comment, and again only after a later round. A finding on a protected path, such as a CI workflow, is listed in its start question with the change it proposes, and it makes that change only when you approve it there, such as by answering `yes, all`. It asks once, at the start, and ends after 24 hours with nothing to answer; `wait:<hours>` changes that, such as `/run-feedback #42 wait:72`. When the Landing section sets `gate`, each pass runs it before it pushes, after the Landing section's `prelude`, as `/ship-plan` does, and stops when it fails or changes a file. Neither command merges, marks a pull request ready, resolves a thread or force-pushes: every discussion ends remediated and replied to, fixed in a commit or answered with why nothing changed, nits and findings on protected paths included, and you resolve it, as the ruleset's conversation resolution requires before a merge (ADR-0014).
+`/address-feedback #42` takes one pass over any open pull request in this repository: it judges each open review thread, top-level comment and review summary against the code, fixes what holds, pushes the fixes to the pull request's branch, never forced, and replies to each item starting with `Autopilot:`.
 
-In Claude Code each pass works in a worktree of its own, `.claude/worktrees/feedback-<number>`, and removes it once its fixes are pushed. In Copilot Chat and Copilot CLI, `/address-feedback` and `/run-feedback` take the same requests and run the same passes the same way: the run's worktree is `.claude/worktrees/feedback-<number>`, on `worktree-feedback-<number>`, made from the pull request's branch, and the pass removes it once its fixes are pushed, without switching the main checkout; a stop after its `PLAN.md` is written leaves that worktree for `/continue-plan`. It plans in a subagent on the session's model, reviews in the Copilot Reviewer or Hybrid Reviewer in Copilot Chat or a general-purpose subagent in Copilot CLI, and executes through `/orchestrate-plan` in its own session. `/run-feedback` waits between passes with a foreground sleep, and each check bills the Copilot plan. Run them without approval prompts: Bypass Approvals or Autopilot in Copilot Chat, `/allow-all` or `--allow-all` in Copilot CLI.
+- `/run-feedback #42` repeats that pass every five minutes until the pull request merges or closes.
+- After each push, when the project runs NCode Review, it comments `/review`, because NCode Review reviews again only when someone who can write to the repository asks, and waits up to an hour for that review.
+  - NCode Review reads the command from the comment's first line and sets aside everything from a `---` line on.
+  - So the run leaves the comment as it posted it, with whatever footer the session's tooling appends, such as a Claude Code cloud session's or another agent's.
+- It judges every one of the bot's findings, whatever its severity, nits included.
+  - It also judges one a review summary lists without a thread of its own, which it answers in a top-level `Autopilot:` comment naming the finding, such as `F2`.
+  - It fixes each that holds and replies at most twice on each of the bot's threads.
+- After the Landing section's `max-review-rounds` rounds it comments no further `/review` but still fixes and replies.
+  - The exception is a push that only merges the default branch in, which counts as no round and always gets `/review`.
+- After a pass that leaves every item fixed, declined, answered or put to you, once the bot's review of the last push it asked for is in, it recommends the merge in an `Autopilot:` comment, and again only after a later round.
+- A finding on a protected path, such as a CI workflow, is listed in its start question with the change it proposes.
+  - It makes that change only when you approve it there, such as by answering `yes, all`.
+- It asks once, at the start, and ends after 24 hours with nothing to answer.
+  - `wait:<hours>` changes that, such as `/run-feedback #42 wait:72`.
+- When the Landing section sets `gate`, each pass runs it before it pushes, after the Landing section's `prelude`, as `/ship-plan` does, and stops when it fails or changes a file.
+- Neither command merges, marks a pull request ready, resolves a thread or force-pushes.
+  - Every discussion ends remediated and replied to, fixed in a commit or answered with why nothing changed, nits and findings on protected paths included.
+  - You resolve it, as the ruleset's conversation resolution requires before a merge (ADR-0014).
 
-A pass that stops, such as on a question for you or a step that needs re-planning, leaves its worktree or branch with its commits and `PLAN.md`, whose `Pull request:` line names the pull request. `/continue-plan` shows it, and `/address-feedback #42` again finishes it: it carries on from the stage where the run stopped, pushes to the pull request's branch and replies to the items the plan answers, or, once the pull request is merged or closed, offers to discard the run. `/run-feedback #42` resumes it the same way. `/ship-plan` and `/finish-plan` never land such a plan, whose fixes belong on the reviewed pull request's branch. Either tool finishes the other's run in place, in the worktree `.claude/worktrees/feedback-<number>`. A `feedback-<number>` branch that an earlier Copilot version left in the main checkout, with its `PLAN.md`, moves into that worktree first, and the main checkout goes back to the default branch. Each stops when the run's checkout has uncommitted changes or holds another pull request's plan, and the move changes none of the run's commits and no line of its plan.
+In Claude Code each pass works in a worktree of its own, `.claude/worktrees/feedback-<number>`, and removes it once its fixes are pushed.
+
+- In Copilot Chat and Copilot CLI, `/address-feedback` and `/run-feedback` take the same requests and run the same passes the same way:
+  - The run's worktree is `.claude/worktrees/feedback-<number>`, on `worktree-feedback-<number>`, made from the pull request's branch.
+  - The pass removes it once its fixes are pushed, without switching the main checkout.
+  - A stop after its `PLAN.md` is written leaves that worktree for `/continue-plan`.
+- It plans in a subagent on the session's model.
+- It reviews in the Copilot Reviewer or Hybrid Reviewer in Copilot Chat or a general-purpose subagent in Copilot CLI.
+- It executes through `/orchestrate-plan` in its own session.
+- `/run-feedback` waits between passes with a foreground sleep, and each check bills the Copilot plan.
+- Run them without approval prompts:
+  - Bypass Approvals or Autopilot in Copilot Chat.
+  - `/allow-all` or `--allow-all` in Copilot CLI.
+
+A pass that stops, such as on a question for you or a step that needs re-planning, leaves its worktree or branch with its commits and `PLAN.md`, whose `Pull request:` line names the pull request.
+
+- `/continue-plan` shows it, and `/address-feedback #42` again finishes it.
+  - It carries on from the stage where the run stopped, pushes to the pull request's branch and replies to the items the plan answers.
+  - Or, once the pull request is merged or closed, it offers to discard the run.
+- `/run-feedback #42` resumes it the same way.
+- `/ship-plan` and `/finish-plan` never land such a plan, whose fixes belong on the reviewed pull request's branch.
+- Either tool finishes the other's run in place, in the worktree `.claude/worktrees/feedback-<number>`.
+- A `feedback-<number>` branch that an earlier Copilot version left in the main checkout, with its `PLAN.md`, moves into that worktree first, and the main checkout goes back to the default branch.
+- Each stops when the run's checkout has uncommitted changes or holds another pull request's plan.
+- The move changes none of the run's commits and no line of its plan.
 
 ### Land a Plan
 
