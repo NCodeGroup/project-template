@@ -13,10 +13,10 @@
     "# >>> nvs (project-template) >>>" and "# <<< nvs (project-template) <<<", to ~/.bashrc (bash, including Git Bash)
     and to the PowerShell profile for all hosts. The bash block loads nvs.sh; the PowerShell block makes nvs.ps1 the nvs
     command, never dot-sourcing it, since nvs.ps1 takes nvs's arguments and, run without any, opens nvs's interactive
-    menu. A file that already holds the markers keeps them, and gets the block's lines between them when an earlier
-    version wrote others; a PowerShell profile that already names nvs.ps1 outside them (the Windows installer's own line)
-    is left alone, so running it again changes nothing. Last, it installs the Node.js version named in the project's
-    .node-version, through nvs.ps1 as the nvs command, and links it as the default.
+    menu. In a file that holds both markers, it replaces the lines between them with the block's when they differ; a
+    file that holds only the first marker, and a PowerShell profile that names nvs.ps1 outside the markers (the Windows
+    installer's own line), are left alone, so running it again changes nothing. Last, it installs the Node.js version
+    named in the project's .node-version, through nvs.ps1 as the nvs command, and links it as the default.
     Each step prints one line saying what it did or that it was already set up.
     Use-Node.ps1, use-node.sh and install-nvs.sh in this folder share the nvs home lookup, because each script runs on
     its own; change them together. The winget --version and install-nvs.sh's NVS_TAG name the same nvs release.
@@ -74,8 +74,8 @@ if (-not (Test-Path -LiteralPath $nvsScript)) {
     "Installed nvs in $NvsHome."
 }
 
-# 2. Appends a block to a file, or, when the file already holds the markers, writes the block's lines between them in
-# place of others an earlier version wrote; says which.
+# 2. Appends a block to a file; in a file that holds both markers, replaces the lines between them with the block's when
+# they differ, and leaves a file that holds only the first marker alone; says which.
 function Add-Block {
     param([string]$Path, [string]$Text)
     $current = if (Test-Path -LiteralPath $Path) { [IO.File]::ReadAllText($Path) } else { '' }
