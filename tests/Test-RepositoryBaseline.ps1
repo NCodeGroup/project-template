@@ -420,11 +420,13 @@ if ($path -match '^orgs/([^/]+)$') {
     if ($org.settings) { foreach ($name in $org.settings.Keys) { $answer[$name] = $org.settings[$name] } }
     Out-Answer 200 (ConvertTo-Json -Compress -InputObject $answer)
 }
-# A repository: with --include, as Invoke-HostApi reads, its status too, and 404 for one not in repos.
+# A repository: with --include, as Invoke-HostApi reads, its status too, 404 for one not in repos, and infoReadFail, a
+# status, refuses such a read.
 if ($path -match '^repos/[^/]+/([^/]+)$') {
     $repo = $data.repos[$Matches[1]]
     if ($include) {
         if (-not $repo) { Out-Answer 404 '{"message":"Not Found"}' }
+        if ($repo.infoReadFail) { Out-Answer ([int]$repo.infoReadFail) '{"message":"Stand-in refused to read it"}' }
         Out-Answer 200 (ConvertTo-Json -Compress -Depth 5 -InputObject $repo.info)
     }
     ConvertTo-Json -InputObject $repo.info -Depth 5; exit 0
@@ -843,6 +845,9 @@ $repos = @{
     'Buffers-ghsa-7mw4-65fw-m3xr' = New-Repo -Visibility 'private'
     'Lookalike-ghsa-7mw4-65fw-m3xr' = New-Repo
     'Orphan-ghsa-7mw4-65fw-m3xr' = New-Repo -Visibility 'private'
+    # A private one whose parent can't be read.
+    Flaky = & { $repo = New-Repo; $repo.infoReadFail = 500; $repo }
+    'Flaky-ghsa-7mw4-65fw-m3xr' = New-Repo -Visibility 'private'
     # NCodeGroup/.github on 2026-11-28: an answers file that says maintainers, and no custom property values yet.
     rrAnswerEmptyProperties = New-ContributionRepo 'maintainers' -Properties 'empty'
     # Immutable releases beside brand's publish.yml, off and on; an upload after publishing, and a release: published
@@ -2188,6 +2193,9 @@ try {
         $r = Invoke-Baseline @('-Repo', $name, '-WhatIf')
         Check "real run: $name, public or without its parent repository, is not taken for an advisory's fork" (-not $r.Output.Contains('left alone (a security advisory') -and $r.Output.Contains("would: $name (main): create 'Protect main'")) $r.Output
     }
+    $r = Invoke-Baseline @('-Repo', 'Flaky-ghsa-7mw4-65fw-m3xr')
+    $flakyCalls = @(Get-Content -LiteralPath $calls | Where-Object { $_ -like '*repos/NCodeGroup/Flaky-ghsa-7mw4-65fw-m3xr/*' })
+    Check 'real run: an advisory''s fork whose parent can''t be read is left alone, with the reason' ($r.Output.Contains("Flaky-ghsa-7mw4-65fw-m3xr: left alone (named like a security advisory's temporary private fork, and its parent Flaky couldn't be read to tell: HTTP 500: Stand-in refused to read it)") -and $r.Output -notmatch 'FAILED' -and $r.Changes.Count -eq 0 -and $flakyCalls.Count -eq 0) "$($r.Changes -join '|') $($flakyCalls -join '|') $($r.Output)"
 
     $r = Invoke-Baseline @('-Repo', 'rrAnswerEmptyProperties')
     $sent = @($r.Bodies | Where-Object { $_.path -eq 'repos/NCodeGroup/rrAnswerEmptyProperties/properties/values' })

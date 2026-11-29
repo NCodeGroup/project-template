@@ -425,16 +425,23 @@ function Read-Writers([string]$Name) {
 # A security advisory's temporary private fork, which GitHub makes for a repository security advisory, owns and deletes
 # once the advisory is published, isn't the baseline's to manage. GitHub's repository answer doesn't mark it, and its
 # fork is false, so it is told by its shape: a private repository named <parent>-ghsa-xxxx-xxxx-xxxx, in a GHSA ID's
-# alphabet, whose <parent> is a repository of the same owner.
-function Test-AdvisoryFork([string]$Name, $Info) {
-    if (-not $Info.private -or $Name -notmatch '^(.+)-ghsa(-[23456789cfghjmpqrvwx]{4}){3}$') { return $false }
-    (Invoke-HostApi gh "repos/$Owner/$($Matches[1])").Status -eq 200
+# alphabet, whose <parent> is a repository of the same owner. A parent that can't be read leaves the repository alone
+# too, with the reason, since only a 404 says there is none. Returns the reason for the line, or $null for a repository
+# of another kind.
+function Get-AdvisoryForkReason([string]$Name, $Info) {
+    if (-not $Info.private -or $Name -cnotmatch '^(.+)-ghsa(-[23456789cfghjmpqrvwx]{4}){3}\z') { return $null }
+    $parent = $Matches[1]
+    $read = Invoke-HostApi gh "repos/$Owner/$parent"
+    if ($read.Status -eq 200) { return "a security advisory's temporary private fork" }
+    if ($read.Status -eq 404) { return $null }
+    "named like a security advisory's temporary private fork, and its parent $parent couldn't be read to tell: $(Get-FailureReason $read)"
 }
 
 function Set-Baseline([string]$Name) {
     $info = Invoke-GhJson @('api', "repos/$Owner/$Name")
     if ($info.archived -or $info.fork) { Write-Host "${Name}: skipped (archived or fork)"; return }
-    if (Test-AdvisoryFork $Name $info) { Write-Host "${Name}: left alone (a security advisory's temporary private fork)"; return }
+    $advisory = Get-AdvisoryForkReason $Name $info
+    if ($advisory) { Write-Host "${Name}: left alone ($advisory)"; return }
     $rulesets = @(foreach ($summary in @(Invoke-GhJson @('api', "repos/$Owner/$Name/rulesets"))) {
         Invoke-GhJson @('api', "repos/$Owner/$Name/rulesets/$($summary.id)")
     })
