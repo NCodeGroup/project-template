@@ -125,7 +125,12 @@ test('check: headings gives slugs, skips fenced blocks and numbers repeats', () 
 });
 
 test('fences: headings skips a fence line inside a longer fence, a tilde fence and a fence line with text after it', () => {
-  const text = ['# Top', '````', '```', '## Hidden one', '```', '````', '~~~', '```', '## Hidden two', '~~~', '```', '```text', '## Hidden three', '```', '## Shown'].join('\n');
+  const text = [
+    '# Top', '````', '```', '## Hidden one', '```', '````',
+    '~~~', '```', '## Hidden two', '~~~',
+    '```', '```text', '## Hidden three', '```',
+    '## Shown',
+  ].join('\n');
   assert.deepEqual(headings(text), [
     { line: 1, level: 1, text: 'Top', slug: 'top' },
     { line: 15, level: 2, text: 'Shown', slug: 'shown' },
@@ -155,7 +160,8 @@ test('fences: tableToList counts no table inside a longer fence', () => {
 });
 
 test('fences: words keeps a heading-like line inside a fenced block', () => {
-  assert.deepEqual(words(['```powershell', '# comment', '```', '# Title', 'text'].join('\n')), ['powershell', 'comment', 'text']);
+  const text = ['```powershell', '# comment', '```', '# Title', 'text'].join('\n');
+  assert.deepEqual(words(text), ['powershell', 'comment', 'text']);
 });
 
 test('check: a 301-character row is reported and a 300-character one is not', () => {
