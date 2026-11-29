@@ -9,10 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - `tests/Test-Markdown.ps1` and `tests/node/markdown.mjs` fail when a table row in `README.md` or its `docs/` pages is over 300 characters or a relative link there names a missing file or heading; `node tests/node/markdown.mjs list <file> "<heading>" <n>` rewrites a table as a list.
+- `node tests/node/markdown.mjs check --max-line <n>` fails a line outside tables and code that is over n characters, and `tests/Test-Markdown.ps1` holds `README.md` and its reference pages to 400; `node tests/node/markdown.mjs facts --base <commit> --old <spec>... --new <path>...` fails when a rewrite drops an inline code span, a fenced code line or a link target.
 
 ### Changed
 
 - `README.md` reads at full width: its long tables are lists, and the file lists, the questions, the test suites' checks and the repository layout are on their own pages, `docs/files.md`, `docs/questions.md`, `docs/tests.md` and `docs/layout.md`. The README keeps each of their headings with a link to its page, so existing links still land.
+- `README.md` is a short overview: a Quick Start at the top, and each script's section a summary with a link to its reference page, `docs/new-project.md`, `docs/adopt-project.md`, `docs/repository-baseline.md`, `docs/kanban-board.md`, `docs/outside-contributions.md`, `docs/update-project.md`, `docs/stay-current.md` and `docs/change-template.md`, written as short sentences and lists under topic headings. Every README heading stays, so existing links still land, and the links in `docs/` and `USAGE.md` point to the pages.
 
 ## [0.148.0] - 2026-11-29
 
