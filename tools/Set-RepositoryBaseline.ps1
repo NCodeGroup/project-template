@@ -1325,8 +1325,8 @@ function Set-SignOffCheck {
 # row 2.5 matches the lines by these labels.
 $issueCreationSetting = 'issue creation restricted to collaborators'
 $contributionSettings = [ordered]@{
-    $issueCreationSetting                       = @{ Policies = @('maintainers'); Step = 'in Settings > General > Features > Issues, choose "Restrict issue creation to collaborators only"' }
-    'pull requests restricted to collaborators' = @{ Policies = @('curated', 'maintainers'); Step = 'in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators"' }
+    $issueCreationSetting                       = @{ Policies = @('maintainers'); Step = 'in Settings > General, under "Issue permissions", set "Creation allowed by" to "Collaborators only"' }
+    'pull requests restricted to collaborators' = @{ Policies = @('curated', 'maintainers'); Step = 'in Settings > General, under "Pull request permissions", set "Creation allowed by" to "Collaborators only"' }
     'open pull request limit'                   = @{ Policies = @('open'); Step = 'in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository' }
 }
 function Write-ContributionSettingSteps([string]$Name, $Info, [string]$Policy) {
