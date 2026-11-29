@@ -134,7 +134,8 @@ No license: the license answer is blank and the repository has no LICENSE or COP
   - It says to store the approver's key with NCodeGroup/code-review's `tools/Enable-CodeReview.ps1 -ApproverPrivateKeyPath`.
   - It says to run `tools/Set-RepositoryBaseline.ps1` again.
   - The default branch then requires one approval, of the last push, once NCode Review's approver is set up or a second person has write access ([ADR-0022](../template/docs/decisions/project-template/0022-ncode-reviews-approval-gates-the-merge.md.jinja), [ADR-0034](../template/docs/decisions/project-template/0034-with-one-writer-the-baseline-requires-no-approval.md)).
-  - It requires none with one writer otherwise, since GitHub counts no approval from NCode Review's own app ([ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)).  - Both files are the project's, so the update changes neither.
+  - It requires none with one writer otherwise, since GitHub counts no approval from NCode Review's own app ([ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)).
+  - Both files are the project's, so the update changes neither.
 - **Changelog backfill:** When the project has version tags merged into the current branch that its changelog has no section for, such as releases from before it had a changelog, the update ends with a request to backfill them:
 
 ```text
@@ -187,3 +188,73 @@ To plan an update instead of running it, run `/plan-template-update` in the proj
 - A project on v0.13.0 or earlier doesn't have the command yet.
   - Compose it from this repository's clone with `.\workflow\New-PlanPrompt.ps1 plan-template-update`.
   - Or install the commands for your user with `.\workflow\Install-HybridWorkflow.ps1 -User`.
+
+## The Update Notice
+
+A GitHub project gets `.github/workflows/template-update.yml`, which runs `.template/Get-TemplateUpdate.ps1` every Monday at 07:00 UTC, and on demand from the Actions tab or with `gh workflow run template-update.yml`.
+
+- It needs only the workflow's own `GITHUB_TOKEN`, with `contents: read` and `issues: write`.
+- The script reads the project's version from `.template-version`.
+- It lists the template's tags at `_src_path` in `.copier-answers.yml` with `git ls-remote`, and takes the newest `vX.Y.Z`, as `Update-Project.ps1` does.
+- While the project is behind, it keeps one open issue labeled `template-update`; it creates the label the first time.
+  - It opens "Update to project-template v0.42.0" with the `CHANGELOG.md` sections after the project's version up to that tag, read at that tag.
+  - A later run edits that same issue, retitling it and rewriting its text when a newer version comes out, and leaves it alone when nothing changed.
+  - A section that doesn't fit in an issue is left out, with a link to the changelog.
+- Once the project is on the newest version, the next run closes the open issue with a comment; with no open issue it does nothing.
+- `/plan-issue` on that issue plans the update with `/plan-template-update`'s instructions, so `/triage-issues` and `/run-issues` send it there too.
+- The script rewrites the issue's text, so put notes in comments.
+- To stop the notices, disable the workflow: `gh workflow disable template-update.yml`.
+  - The file is template-owned, so deleting or editing it lasts only until the next update.
+- A template that the workflow's token can't read, such as a private one, fails the run.
+
+## The Template's Address
+
+A project records where its template came from in `.copier-answers.yml` (`_src_path`).
+
+- The template moved from `polewskm/project-template` to `NCodeGroup/project-template`.
+  - GitHub redirects the old address, but only while nobody creates a repository at it, so the update script moves a project over.
+  - When `_src_path` is `https://github.com/polewskm/project-template.git`, it changes that one line to `https://github.com/NCodeGroup/project-template.git`, clones from there, and commits the change with the update, even when the project is already at the newest version.
+  - A project on an older script gets this with the update that hands over to the newer one ([Update a Project](../README.md#update-a-project)).
+- A project created or adopted from a local clone of the template, with `-Template .` or a clone's folder, records the clone's `origin` remote, such as `https://github.com/NCodeGroup/project-template.git`, rather than the folder, which no other PC has.
+  - It leaves out a user name or token.
+  - It records an SSH address on github.com as its `https://` address, which CI and every PC can read.
+  - A clone without an `origin` address leaves the folder, and `New-Project.ps1` and `Adopt-Project.ps1` warn.
+- When `_src_path` names a folder that isn't on the PC the update runs on, the update moves the project to the template's address and commits that line with the update.
+  - The address is the `origin` remote of `-TemplateClone`, a clone of the template to read instead of cloning one, when that is an address, or else `https://github.com/NCodeGroup/project-template.git`.
+  - The update notice reads such a project's template at `https://github.com/NCodeGroup/project-template.git`.
+  - A project whose own `Update-Project.ps1` is older fails to clone that folder: run `.\.template\Update-Project.ps1 -TemplateClone <a clone of the template>`, which hands the update over to the newer script.
+
+## Resolve a Conflict
+
+When the template and the project changed the same lines of a merged file, the script commits nothing, exits 1, and says how to finish:
+
+```text
+Template v0.2.0 -> v0.3.0:
+  conflict  .gitignore
+  modified  .template-version
+  modified  CLAUDE.md
+
+1 file(s) conflict: the template and this project changed the same lines. In each, keep the right lines and delete the <<<<<<<, ======= and >>>>>>> marker lines. Then:
+  git add -u
+  git diff --cached --check     # prints any marker you missed
+  git commit -m "Update from project-template v0.3.0"
+To abandon the update instead: git reset --hard; git clean -fd
+```
+
+The rest of the update is already in place and staged, deletions included; only the conflicting lines wait for you, so once you resolve them, `git add -u` stages the whole update.
+
+In the file, the top half is the project's version and the bottom half the template's:
+
+```text
+<<<<<<< before updating
+Thumbs.db # project
+=======
+Thumbs.db # template
+>>>>>>> after updating
+```
+
+- VS Code lists the file under Merge Changes in Source Control and calls the halves Current and Incoming, with Accept buttons above each block.
+- Git won't commit while a file is still unmerged, but `git add` marks it resolved even with markers left in it, so run `git diff --cached --check` before committing.
+- A conflict in a template-owned file comes from a copy of the project's own, such as a `build/dod.ps1` the template now adds.
+  - The script then also names the file and prints the `.\.template\Update-Project.ps1 -Data @{ project_owned_files = ... }` that makes it project-owned, so the project keeps its copy.
+  - Abandon the update and run that instead ([Project-Owned Files](files.md#project-owned-files)).
