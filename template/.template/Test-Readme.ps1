@@ -16,12 +16,13 @@
     ## Project.
 
     Each package ships the README.md beside its project file as the readme nuget.org shows. A package is a .csproj
-    outside a folder whose name starts with a dot and outside bin, obj and node_modules, whose name doesn't end in .Tests
-    and that doesn't set IsPackable to false; its id is its PackageId, or else the file's name. Its readme opens with the
-    package header block, between <!-- template:package-header --> and <!-- /template:package-header -->: the package id
-    as a # title and one Markdown line of badges, CI, the package's own target framework, documentation and license,
-    each only when its answer is set. It is plain Markdown, because nuget.org renders only part of README.md's HTML and
-    shows images only from the hosts it allows. Below it come what the package is for, how to install it and an example.
+    outside a folder whose name starts with a dot and outside bin, obj and node_modules, whose name doesn't end
+    in .Tests and that doesn't set IsPackable to false; its id is its PackageId, or else the file's name. Its readme
+    opens with the package header block, between <!-- template:package-header --> and <!-- /template:package-header -->:
+    the package id as a # title and one Markdown line of badges, CI, the package's own target framework, documentation
+    and license, each only when its answer is set, linking to the default_branch answer's branch, main without one. It
+    is plain Markdown, because nuget.org renders only part of README.md's HTML and shows images only from the hosts it
+    allows. Below it come what the package is for, how to install it and an example.
 
     Each block is the template's, and every update renders it again; every other line is the project's. A library's own
     badges, such as a coverage badge, go in a centred paragraph of their own, <p align="center"> … </p>, right below
@@ -192,19 +193,21 @@ function Get-ReadmeProject {
 }
 
 # A package readme's header lines: the package id and one Markdown line of the badges nuget.org shows, from hosts it
-# allows, each linking to an absolute address, since nuget.org resolves no relative link.
+# allows, each linking to an absolute address on the default branch, since nuget.org resolves no relative link.
 function Get-PackageHeader([pscustomobject]$Package) {
     $repository = Get-Answer 'repository'
+    $branch = Get-Answer 'default_branch'
+    if (-not $branch) { $branch = 'main' }
     $docs = Get-Answer 'docs_url'
     $license = Get-Answer 'license'
     $badges = @(
         if ($repository) {
-            "[![CI](https://github.com/$repository/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/$repository/actions/workflows/ci.yml?query=branch%3Amain)"
-            "[![Target framework]($(Get-TargetFrameworkImage $repository 'main' $Package.Project))](https://www.nuget.org/packages/$($Package.Id)#supportedframeworks-body-tab)"
+            "[![CI](https://github.com/$repository/actions/workflows/ci.yml/badge.svg?branch=$branch)](https://github.com/$repository/actions/workflows/ci.yml?query=branch%3A$branch)"
+            "[![Target framework]($(Get-TargetFrameworkImage $repository $branch $Package.Project))](https://www.nuget.org/packages/$($Package.Id)#supportedframeworks-body-tab)"
         }
         if ($docs) { "[![Documentation]($(Get-DocsImage $docs))]($docs)" }
         if ($repository -and $license -cin 'Apache-2.0', 'MIT', 'Proprietary') {
-            "[![License](https://img.shields.io/github/license/$repository)](https://github.com/$repository/blob/main/LICENSE.txt)"
+            "[![License](https://img.shields.io/github/license/$repository)](https://github.com/$repository/blob/$branch/LICENSE.txt)"
         }
     )
     $packageBegin

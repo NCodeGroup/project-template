@@ -25,7 +25,8 @@
                    aren't packages; -Fix puts the block, the PackageId and Markdown badges with absolute links, at the
                    top of each readme, keeping CRLF line endings, -Render renders an edited block again, both keep a
                    package's own badge line below the block, the block is the title alone without a repository answer,
-                   and a lone marker is named and left as it was (ADR-0061).
+                   its badges read default_branch master when the answers name it, and a lone marker is named and left
+                   as it was (ADR-0061).
       project      A ## Project section without the template's list block, a block edited by hand, and a block outside
                    the section are each a warning with exit code 0; -Fix adds the block right below ## Project, keeping
                    the old links below it, and -Render renders an edited block again (ADR-0061).
@@ -221,6 +222,12 @@ Write-Fixture (Join-Path $barePackages 'src/NCode.Demo/README.md') "The package'
 $r = Invoke-Readme $barePackages @('-Fix')
 $bareReadme = [IO.File]::ReadAllText((Join-Path $barePackages 'src/NCode.Demo/README.md'))
 Check 'package: without a repository answer, the block is the title alone, with no badge line' ($r.ExitCode -eq 0 -and $bareReadme -ceq "<!-- template:package-header -->`n# NCode.Demo`n<!-- /template:package-header -->`n`nThe package's own text.`n" -and -not $r.Output.Contains('Warning')) "$($r.Output)`n$bareReadme"
+$masterPackages = New-Fixture 'package-master' $good ($answers.TrimEnd() + "`ndefault_branch: master`n")
+Write-Fixture (Join-Path $masterPackages 'src/NCode.Demo/NCode.Demo.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`" />`n"
+Write-Fixture (Join-Path $masterPackages 'src/NCode.Demo/README.md') "The package's own text.`n"
+$r = Invoke-Readme $masterPackages @('-Fix')
+$masterReadme = [IO.File]::ReadAllText((Join-Path $masterPackages 'src/NCode.Demo/README.md'))
+Check 'package: with default_branch master, the CI, target framework and license badges read master (ADR-0060)' ($r.ExitCode -eq 0 -and $masterReadme.Contains('badge.svg?branch=master)') -and $masterReadme.Contains('ci.yml?query=branch%3Amaster)') -and $masterReadme.Contains('NCodeGroup%2FDemo%2Fmaster%2Fsrc') -and $masterReadme.Contains('/blob/master/LICENSE.txt)') -and -not $masterReadme.Contains('main')) "$($r.Output)`n$masterReadme"
 $lone = $demo.Replace("<!-- /template:package-header -->`r`n", '')
 [IO.File]::WriteAllText($demoReadme, $lone)
 $r = Invoke-Readme $packages @('-Fix')
