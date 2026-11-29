@@ -333,12 +333,21 @@ main_project:
 # custom property and enforces it; the settings that have no API are #573's.
 contributions:
   type: str
-  help: "Whether the repository takes outside contributions: open welcomes outside issues and pull requests; curated welcomes issues and discussion, with code by invitation while the design settles; maintainers is public for transparency, and only collaborators file issues or open pull requests"
+  help: "Whether the repository takes outside contributions: open welcomes outside issues and pull requests; curated welcomes issues and discussion, with code by invitation while the design settles; maintainers takes none, and only collaborators file issues or open pull requests, in a public repository or a private one"
   choices:
     "open: outside issues and pull requests are welcome": open
     "curated: issues and discussion are welcome, code by invitation": curated
-    "maintainers: public for transparency, no outside contributions": maintainers
+    "maintainers: no outside contributions": maintainers
   default: "{% if stack == 'dotnet' and (nuget_package | default(false)) %}curated{% else %}maintainers{% endif %}"
+
+# Never asked or recorded: whether the repository is private, which words the maintainers policy in README.md,
+# CONTRIBUTING.md and docs/replies.md: a public repository is public for transparency, and a private one says it is
+# private (the template's ADR-0052). New-Project.ps1 answers it from -Visibility; .template/Update-Project.ps1 and
+# Adopt-Project.ps1 read it from GitHub, gh api repos/<owner>/<repo> --jq .private, when they write one of those files.
+private_repository:
+  type: bool
+  when: false
+  default: false
 
 # Whether an open repository answers a comment that only claims an issue, once per author and issue, with the standard
 # reply in docs/replies.md (ADR-0052, decision 8): .github/workflows/claim-replies.yml and .template/answer-claim.mjs.
