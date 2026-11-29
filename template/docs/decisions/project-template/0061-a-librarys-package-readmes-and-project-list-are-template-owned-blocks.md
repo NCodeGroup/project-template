@@ -6,18 +6,22 @@
 
 ## Context
 
-[ADR-0055](0055-a-librarys-readme-header-is-a-template-owned-block.md) gives a .NET library's `README.md` a header
-block the template renders, and leaves out three things. The package readme, the `README.md` beside each package's
-project file, which `build/ProjectTemplate.props` packs and nuget.org shows, has no layout: without one, a package
-ships the repository's `README.md`, and nuget.org renders only part of its header's HTML. nuget.org shows images only
-from the hosts it allows, such as `img.shields.io`, `github.com`'s workflow badges and `codecov.io`, and neither
+A .NET library ships a readme in each package: the `README.md` beside the package's project file, which
+`build/ProjectTemplate.props` packs and nuget.org shows, or the repository's `README.md` when the package has none.
+nuget.org renders only part of the HTML in the repository README's header block, which
+[ADR-0055](0055-a-librarys-readme-header-is-a-template-owned-block.md) gives a library, and shows images only from the
+hosts it allows, such as `img.shields.io`, `github.com`'s workflow badges and `codecov.io`, and neither
 `api.scorecard.dev` nor `bestpractices.dev` (learn.microsoft.com, "Package readme on NuGet.org", read on
 2026-11-29); it shows no HTML comment, as NCode.Randomness 1.0.0's readme, which holds `<!-- snippet: … -->` lines,
-shows. Every link in the `## Project` list points to a file the template writes, yet the list is each project's own
-text and drifts. And a library that shows a badge of its own, such as NCodeGroup/Buffers' Codecov badge, has no place
-for it: a line added inside the header block is undone by the next update
-([NCodeGroup/project-template#637](https://github.com/NCodeGroup/project-template/issues/637)). ADR-0055 has CI warn
-about a gap for one template release, so that every library has one update to adopt the layout before a gap fails.
+shows. Every link in the template's `## Project` list points to a file the template writes, and a list each project
+keeps by hand drifts from those files. A library may show badges of its own, such as NCodeGroup/Buffers' Codecov
+badge, and a line added inside the header block is undone by the next update
+([NCodeGroup/project-template#637](https://github.com/NCodeGroup/project-template/issues/637)).
+
+This record amends ADR-0055 in two places: its consequence that the package readme needs a layout of its own, which
+that decision doesn't cover, and its option that keeps the `## Project` list the project's own text. Decision 5 below
+carries out ADR-0055's fourth decision, which has CI warn about a gap for one template release before a gap fails it,
+and applies the same rule to the package header and Project blocks.
 
 ## Decision
 
