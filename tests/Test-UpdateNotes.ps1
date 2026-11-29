@@ -48,7 +48,8 @@
                 allowed' when the update adds codeql.yml, and says nothing when it modifies it or adds another file.
       immutable Get-ImmutableReleaseNote says to delete or leave out SECURITY.md's "Releases are immutable" paragraph
                 when a workflow runs on a release event or uploads release assets, and nothing otherwise, such as
-                for an upload named only in a comment line.
+                for an upload named only in a comment line or a workflow that attaches files to a draft release
+                before it publishes it.
       github-repository Get-GitHubRepository in Update-Project.ps1 and tools\adopt\Adoption.psm1's copy give the same
                 Owner/Name for the same addresses, https with or without credentials or .git, scp-style SSH and ssh://, and
                 nothing for another host, a host in other letter case, a name with a space, a deeper path or a second line;
@@ -631,12 +632,14 @@ $immutableNote = & {
     }
     $paragraph = "## Verify a Release`n`nReleases are immutable: once one is published.`n"
     $releaseEvent = "on:`n  release:`n    types: [published]`n"
+    $draftPublish = "on:`n  workflow_dispatch:`njobs:`n  attach:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft --verify-tag`n          if (`$LASTEXITCODE) { throw `"gh release create failed.`" }`n          gh release upload v1.0.0 dist/app.tgz --clobber`n          gh release edit v1.0.0 --draft=false`n"
     $immutableCases = [ordered]@{
         'paragraph, release workflow'    = @{ Security = $paragraph; File = 'publish.yml'; Workflow = $releaseEvent; Offered = $false; Want = @('SECURITY.md says', '.github/workflows/publish.yml', 'Delete the paragraph') }
         'offered, upload workflow'       = @{ Security = "# Security`n"; File = 'attach.yml'; Workflow = "on: workflow_dispatch`njobs:`n  a:`n    steps:`n      - run: gh release upload v1.0.0 dist/app.tgz`n"; Offered = $true; Want = @('The template''s change to SECURITY.md above', 'Leave out the paragraph') }
         'paragraph, no release workflow' = @{ Security = $paragraph; File = 'tag-release.yml'; Workflow = "on:`n  push:`njobs:`n  release:`n    runs-on: x`n"; Offered = $false; Want = @() }
         'no paragraph'                   = @{ Security = "# Security`n"; File = 'publish.yml'; Workflow = $releaseEvent; Offered = $false; Want = @() }
         'paragraph, upload in a comment' = @{ Security = $paragraph; File = 'notes.yml'; Workflow = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      # gh release upload runs in attach.yml`n      - run: echo hi`n"; Offered = $false; Want = @() }
+        'paragraph, draft-then-publish workflow' = @{ Security = $paragraph; File = 'publish.yml'; Workflow = $draftPublish; Offered = $false; Want = @() }
     }
     foreach ($name in $immutableCases.Keys) {
         $case = $immutableCases[$name]

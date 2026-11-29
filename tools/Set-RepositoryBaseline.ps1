@@ -42,8 +42,9 @@
         vulnerability reporting; and immutable releases, except where a .yml or .yaml file in the default branch's
         .github/workflows runs on a release event or uploads release assets (gh release upload,
         actions/upload-release-asset, softprops/action-gh-release or uploadReleaseAsset), such as
-        release-provenance.yml, since an immutable release refuses a file attached after it is published, or where a
-        workflow can't be read; the line names the files;
+        release-provenance.yml, since an immutable release refuses a file attached after it is published, but not one
+        that attaches files with gh release upload only to a draft it made with gh release create --draft and publishes
+        after with gh release edit --draft=false, or where a workflow can't be read; the line names the files;
       - sets the repository's fork pull request approval policy to first_time_contributors_new_to_github, so only
         contributors who are new to GitHub need approval. The stricter all_external_contributors policy is left as it
         is. Projects with self-hosted runners or pull_request workflows that use secrets must keep that stricter policy
@@ -129,16 +130,17 @@
     in place. Either way the repository still gets the tag ruleset and the security settings, so a second run
     brings a repository protected by an older version of this script up to date. A ruleset named "Protect release tags",
     whatever its state, is left alone, and so is an active tag ruleset on v* tags that already refuses both deletion and
-    update. An archived repository and a fork are skipped, and so is a repository whose default branch it skips with a
-    reason (CodeQL's default setup can't be read, or -RequireChecks auto finds nothing to require): it changes nothing
-    there. A "Protect main" ruleset that already has a code-scanning rule, such as one an older version of this script
-    made, keeps that rule and its alert thresholds, and its repository's CodeQL suite is never switched: the script
-    reads the default setup and, when it runs a suite other than extended, prints a notice with the command that
-    switches it by hand, which can start blocking merges on new alerts. When the setup is configured but analyzes no
-    language and the rule requires CodeQL, it warns instead that every pull request stays blocked, since the rule waits
-    for CodeQL results that never come, and names the fix: set up CodeQL's languages in the repository's settings, or
-    remove the rule, which the script never removes. It does both also when the ruleset sits beside one of the owner's.
-    A setup it can't read is reported, and the run goes on.
+    update. An archived repository, a fork and a security advisory's temporary private fork (a private repository named
+    <parent>-ghsa-xxxx-xxxx-xxxx beside its <parent>, which GitHub owns) are skipped, and so is a repository whose
+    default branch it skips with a reason (CodeQL's default setup can't be read, or -RequireChecks auto finds nothing to
+    require): it changes nothing there. A "Protect main" ruleset that already has a code-scanning rule, such as one an
+    older version of this script made, keeps that rule and its alert thresholds, and its repository's CodeQL suite is
+    never switched: the script reads the default setup and, when it runs a suite other than extended, prints a notice
+    with the command that switches it by hand, which can start blocking merges on new alerts. When the setup is
+    configured but analyzes no language and the rule requires CodeQL, it warns instead that every pull request stays
+    blocked, since the rule waits for CodeQL results that never come, and names the fix: set up CodeQL's languages in
+    the repository's settings, or remove the rule, which the script never removes. It does both also when the ruleset
+    sits beside one of the owner's. A setup it can't read is reported, and the run goes on.
 
     Each security setting, and auto-merge, is read first and printed as set, already set, would set (-WhatIf) or not
     available, with the reason, and none costs money. Secret scanning and its push protection are left out of a
@@ -420,9 +422,26 @@ function Read-Writers([string]$Name) {
     else { [pscustomobject]@{ Count = @($answer | Where-Object { $_.type -eq 'User' }).Count; Why = $null } }
 }
 
+# A security advisory's temporary private fork, which GitHub makes for a repository security advisory, owns and deletes
+# once the advisory is published, isn't the baseline's to manage. GitHub's repository answer doesn't mark it, and its
+# fork is false, so it is told by its shape: a private repository named <parent>-ghsa-xxxx-xxxx-xxxx, in a GHSA ID's
+# alphabet, whose <parent> is a repository of the same owner. A parent that can't be read leaves the repository alone
+# too, with the reason, since only a 404 says there is none. Returns the reason for the line, or $null for a repository
+# of another kind.
+function Get-AdvisoryForkReason([string]$Name, $Info) {
+    if (-not $Info.private -or $Name -cnotmatch '^(.+)-ghsa(-[23456789cfghjmpqrvwx]{4}){3}\z') { return $null }
+    $parent = $Matches[1]
+    $read = Invoke-HostApi gh "repos/$Owner/$parent"
+    if ($read.Status -eq 200) { return "a security advisory's temporary private fork" }
+    if ($read.Status -eq 404) { return $null }
+    "named like a security advisory's temporary private fork, and its parent $parent couldn't be read to tell: $(Get-FailureReason $read)"
+}
+
 function Set-Baseline([string]$Name) {
     $info = Invoke-GhJson @('api', "repos/$Owner/$Name")
     if ($info.archived -or $info.fork) { Write-Host "${Name}: skipped (archived or fork)"; return }
+    $advisory = Get-AdvisoryForkReason $Name $info
+    if ($advisory) { Write-Host "${Name}: left alone ($advisory)"; return }
     $rulesets = @(foreach ($summary in @(Invoke-GhJson @('api', "repos/$Owner/$Name/rulesets"))) {
         Invoke-GhJson @('api', "repos/$Owner/$Name/rulesets/$($summary.id)")
     })
@@ -892,10 +911,28 @@ function Get-WorkflowEvents([string]$Text) {
 }
 
 # Whether a workflow's text runs on a release event, or uploads release assets with gh, an upload action or the API
-# on a line that isn't a comment.
+# on a line that isn't a comment. A gh release upload doesn't count when it attaches files to a draft the workflow
+# made and publishes after: the last gh release create or publishing gh release edit command before it is a
+# gh release create with --draft, and a later gh release edit command passes --draft=false. An immutable release is
+# locked only once it is published.
 function Test-ReleaseAssetWorkflow([string]$Text) {
     $code = $Text -replace '(?m)^\s*#.*$', ''
-    [bool](((Get-WorkflowEvents $Text) -contains 'release') -or ($code -match 'gh\s+release\s+upload|upload-release-asset|uploadReleaseAsset|action-gh-release'))
+    if ((Get-WorkflowEvents $Text) -contains 'release' -or $code -match 'upload-release-asset|uploadReleaseAsset|action-gh-release') { return $true }
+    $command = '^[ \t]*(-[ \t]+)?(run:[ \t]*)?gh[ \t]+release[ \t]+'
+    $publish = $command + 'edit\b.*[ \t]--draft=false([ \t]|$)'
+    $state = 'none'
+    $lines = @($code -split '\r?\n')
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match ($command + 'create\b')) { $state = if ($lines[$i] -match '[ \t]--draft(=true)?([ \t]|$)') { 'draft' } else { 'published' } }
+        elseif ($lines[$i] -match $publish) { $state = 'published' }
+        elseif ($lines[$i] -match 'gh\s+release\s+upload') {
+            if ($state -ne 'draft') { return $true }
+            $published = $false
+            for ($j = $i + 1; $j -lt $lines.Count; $j++) { if ($lines[$j] -match $publish) { $published = $true; break } }
+            if (-not $published) { return $true }
+        }
+    }
+    $false
 }
 
 # A workflow runs CodeQL on pull requests when its top-level on: names pull_request and a line that isn't a comment uses
@@ -1165,7 +1202,8 @@ function Read-ContributionProperty([string]$Name, $Info) {
     if ("$($Info.owner.type)" -eq 'User') { return [pscustomobject]@{ Value = $null; Why = $null; Absent = 'a user owns it, so it has no custom property' } }
     $read = Invoke-HostApi gh "repos/$Owner/$Name/properties/values"
     if ($read.Status -ne 200) { return [pscustomobject]@{ Value = $null; Why = Get-FailureReason $read; Absent = $null } }
-    $answer = try { @($read.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $null }
+    # Assigned inside the try: a try statement's output is enumerated, so @() from an empty list would come back as $null.
+    try { $answer = @($read.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $answer = $null }
     if ($null -eq $answer) { return [pscustomobject]@{ Value = $null; Why = 'an answer that is not JSON'; Absent = $null } }
     $value = @($answer | Where-Object { $_.property_name -eq $contributionProperty } | ForEach-Object { $_.value }) | Select-Object -First 1
     [pscustomobject]@{ Value = if ($value) { "$value" } else { $null }; Why = $null; Absent = $null }
@@ -1252,7 +1290,8 @@ function Set-SignOffCheck {
     # Read again, since this run may have just made the ruleset; a read that fails is reported, and the run goes on.
     $own = $null
     $list = Invoke-HostApi gh "repos/$Owner/$Name/rulesets"
-    $summaries = if ($list.Status -eq 200) { try { @($list.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $null } }
+    $summaries = $null
+    if ($list.Status -eq 200) { try { $summaries = @($list.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $summaries = $null } }
     if ($null -eq $summaries) { Write-Host "${Name}: ${label}: not available (couldn't read the rulesets: $(if ($list.Status -eq 200) { 'an answer that is not JSON' } else { Get-FailureReason $list }))"; return }
     foreach ($summary in $summaries) {
         if ($summary.name -ne $rulesetName) { continue }

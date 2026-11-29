@@ -91,8 +91,14 @@
     property that can't be read keeps its property and limit, with ADR-0039's approval and the reason, a refused limit
     not failing the run, -WhatIf writing nothing and reading the limit; and that
     -OrganizationPolicy creates or rewrites the organization's contribution-policy property, leaves a matching one
-    alone, shows it with -WhatIf and fails the run on an unreadable or refused property. Prints PASS or FAIL per check
-    and exits 1 on any failure.
+    alone, shows it with -WhatIf and fails the run on an unreadable or refused property. Section 12 pins the answers a
+    real -All -Owner NCodeGroup run met on 2026-11-28: an empty custom property list, with no answers file, is enforced
+    as maintainers, and with one an answer is mirrored into the property, also with -WhatIf, and an empty rulesets list
+    is read as none, while answers that are not JSON are still reported as such; a security advisory's temporary private
+    fork, private and named <parent>-ghsa-xxxx-xxxx-xxxx beside its <parent>, is left alone with one line by -All and
+    -Repo, and a public or parentless lookalike isn't; and NCodeGroup/brand's publish.yml, which attaches files to a
+    draft release before publishing it, gets immutable releases and no notice, while an upload after publishing or a
+    release: published trigger still gets the notice. Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-baseline-test-<process ID> in the
@@ -108,11 +114,14 @@
 .PARAMETER ContributionPolicyOnly
     Runs only the contribution policy checks (section 11), an open repository's sign-off among them, which take seconds where the whole suite takes minutes.
 
+.PARAMETER RealRunOnly
+    Runs only section 12, the checks built from the answers a real -All -Owner NCodeGroup run met on 2026-11-28, which take seconds where the whole suite takes minutes.
+
 .EXAMPLE
     .\tests\Test-RepositoryBaseline.ps1
 #>
 [CmdletBinding()]
-param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-baseline-test-$PID"), [switch]$ForkApprovalOnly, [switch]$CodeQLWorkflowOnly, [switch]$ContributionPolicyOnly)
+param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-baseline-test-$PID"), [switch]$ForkApprovalOnly, [switch]$CodeQLWorkflowOnly, [switch]$ContributionPolicyOnly, [switch]$RealRunOnly)
 $ErrorActionPreference = 'Stop'
 $ownWork = -not $PSBoundParameters.ContainsKey('Work')
 trap { "Kept the work folder: $Work"; break }
@@ -235,10 +244,13 @@ if ($path -match '^repos/[^/]+/([^/]+)/interaction-limits$') {
     }
 }
 # A repository's custom property values: properties is the contribution-policy value it answers ($null for none) or
-# fail:<code>.
+# fail:<code>; empty answers an empty list, as GitHub does for a repository with no values set, and notjson a 200 whose
+# body is not JSON.
 if ($path -match '^repos/[^/]+/([^/]+)/properties/values$') {
     $value = $data.repos[$Matches[1]].properties
     if ($value -is [string] -and $value.StartsWith('fail:')) { Out-Answer ([int]$value.Substring(5)) '{"message":"Stand-in refused to read them"}' }
+    if ($value -eq 'empty') { Out-Answer 200 '[]' }
+    if ($value -eq 'notjson') { Out-Answer 200 'not json' }
     $answer = @(if ($value) { @{ property_name = 'contribution-policy'; value = $value } }; @{ property_name = 'team'; value = 'core' })
     Out-Answer 200 (ConvertTo-Json -Compress -InputObject $answer)
 }
@@ -339,11 +351,13 @@ if ($path -match '^repos/[^/]+/([^/]+)/environments/code-review/secrets/NCODE_RE
     Out-Answer 404 '{"message":"Not Found"}'
 }
 # rulesetReadFail (list:<code> or detail:<code>) refuses a read made with --include, as Invoke-HostApi reads, and answers the
-# script's first reads, which go through Invoke-GhJson without it.
+# script's first reads, which go through Invoke-GhJson without it; list:notjson answers such a read of the list with a 200
+# whose body is not JSON.
 if ($path -match '^repos/[^/]+/([^/]+)/rulesets(/(\d+))?$') {
     $repo = $data.repos[$Matches[1]]; $id = $Matches[3]
     $fail = "$($repo.rulesetReadFail)"
     if ($include -and $fail -match "^$(if ($id) { 'detail' } else { 'list' }):(\d+)$") { Out-Answer ([int]$Matches[1]) '{"message":"Stand-in refused to read them"}' }
+    if ($include -and -not $id -and $fail -eq 'list:notjson') { Out-Answer 200 'not json' }
     if ($id) { Out-Answer 200 (ConvertTo-Json -InputObject $repo.full["$id"] -Depth 10) }
     Out-Answer 200 (ConvertTo-Json -InputObject @($repo.rulesets) -Depth 5)
 }
@@ -406,7 +420,17 @@ if ($path -match '^orgs/([^/]+)$') {
     if ($org.settings) { foreach ($name in $org.settings.Keys) { $answer[$name] = $org.settings[$name] } }
     Out-Answer 200 (ConvertTo-Json -Compress -InputObject $answer)
 }
-if ($path -match '^repos/[^/]+/([^/]+)$') { ConvertTo-Json -InputObject $data.repos[$Matches[1]].info -Depth 5; exit 0 }
+# A repository: with --include, as Invoke-HostApi reads, its status too, 404 for one not in repos, and infoReadFail, a
+# status, refuses such a read.
+if ($path -match '^repos/[^/]+/([^/]+)$') {
+    $repo = $data.repos[$Matches[1]]
+    if ($include) {
+        if (-not $repo) { Out-Answer 404 '{"message":"Not Found"}' }
+        if ($repo.infoReadFail) { Out-Answer ([int]$repo.infoReadFail) '{"message":"Stand-in refused to read it"}' }
+        Out-Answer 200 (ConvertTo-Json -Compress -Depth 5 -InputObject $repo.info)
+    }
+    ConvertTo-Json -InputObject $repo.info -Depth 5; exit 0
+}
 exit 1
 '@
 
@@ -527,6 +551,56 @@ $dispatchYaml = "name: Code review`n`non:`n  pull_request_target:`n    types: [o
 $approveYaml = "on:`n  pull_request_target:`njobs:`n  review:`n    steps:`n      - uses: NCodeGroup/code-review@x`n        with:`n          approve: true`n"
 $approverYaml = $approveYaml + "          approver-private-key: `${{ secrets.NCODE_REVIEW_APPROVER_PRIVATE_KEY }}`n"
 $codeqlYaml = "on:`n  push:`n    branches: [main]`n  pull_request:`njobs:`n  analyze:`n    steps:`n      - uses: github/codeql-action/analyze@x`n"
+# NCodeGroup/brand's .github/workflows/publish.yml at 7857f431 (2026-11-16), trimmed to its trigger and the step that
+# creates the release as a draft, attaches its files and only then publishes it, which the real run flagged.
+$brandPublishYaml = @'
+name: Publish release archive
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag to publish, such as v1.2.3
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  attach:
+    name: Attest and attach
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Create the draft release, attach the archive and its attestation, and publish it
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.pack.outputs.tag }}
+          VERSION: ${{ needs.pack.outputs.version }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          Copy-Item -LiteralPath $env:BUNDLE -Destination "$env:TAG.intoto.jsonl"
+          $releases = gh release list --limit 1000 --json tagName,isDraft | ConvertFrom-Json
+          if ($LASTEXITCODE) { throw "gh release list failed with exit code $LASTEXITCODE." }
+          $existing = $releases | Where-Object tagName -eq $env:TAG
+          if ($existing -and -not $existing.isDraft) { throw "The release $env:TAG is published, and an immutable release takes no asset: tag a new version." }
+          if (-not $existing) {
+            gh release create $env:TAG --draft --verify-tag --title $env:TAG --notes-file dist/release-notes.md
+            if ($LASTEXITCODE) { throw "gh release create failed with exit code $LASTEXITCODE." }
+          }
+          gh release upload $env:TAG "dist/brand-$env:VERSION.tar.gz" "$env:TAG.intoto.jsonl" --clobber
+          if ($LASTEXITCODE) { throw "gh release upload failed with exit code $LASTEXITCODE." }
+          gh release edit $env:TAG --draft=false
+          if ($LASTEXITCODE) { throw "gh release edit failed with exit code $LASTEXITCODE." }
+'@
+$uploadAfterPublish = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft`n          gh release edit v1.0.0 --draft=false`n          gh release upload v1.0.0 dist/app.tgz`n"
+$draftOnPublished = "on:`n  release:`n    types: [published]`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft`n          gh release upload v1.0.0 dist/app.tgz`n          gh release edit v1.0.0 --draft=false`n"
+$draftNeverPublished = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft`n          gh release upload v1.0.0 dist/app.tgz`n"
+$publishedThenUpload = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --title v1.0.0`n          gh release upload v1.0.0 dist/app.tgz`n          gh release edit v1.0.0 --draft=false`n"
 $repos = @{
     # Open by its property, so its fork approval policy and interaction limit are ADR-0039's and left alone, with
     # web sign-off already on (ADR-0053); a repository without a policy is closed, as cpNoFile shows.
@@ -760,6 +834,32 @@ $repos = @{
     soBareChecks = New-ContributionRepo 'open' -SignOff -Rulesets @((New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'bare_required_status_checks'))
     soCurated = New-ContributionRepo 'curated' -SignOff -Rulesets @((New-Ruleset 'Protect main'))
     soMaintainers = New-ContributionRepo 'maintainers' -SignOff -Rulesets @((New-Ruleset 'Protect main'))
+    # Section 12: the answers of the real run of 2026-11-28.
+    rrEmptyProperties = New-Repo -Properties 'empty'
+    rrNotJsonProperties = New-Repo -Properties 'notjson'
+    rrNoRulesets = New-ContributionRepo 'open' -SignOff
+    rrRulesetsNotJson = New-ContributionRepo 'open' -SignOff -RulesetReadFail 'list:notjson' -Rulesets @((New-Ruleset 'Protect main'))
+    # The temporary private fork GitHub made for a Buffers security advisory, private with fork false, as GitHub answers it,
+    # beside its parent; a public lookalike, and a private one without a parent repository.
+    Buffers = New-Repo
+    'Buffers-ghsa-7mw4-65fw-m3xr' = New-Repo -Visibility 'private'
+    'Lookalike-ghsa-7mw4-65fw-m3xr' = New-Repo
+    'Orphan-ghsa-7mw4-65fw-m3xr' = New-Repo -Visibility 'private'
+    # A private one whose parent can't be read.
+    Flaky = & { $repo = New-Repo; $repo.infoReadFail = 500; $repo }
+    'Flaky-ghsa-7mw4-65fw-m3xr' = New-Repo -Visibility 'private'
+    # NCodeGroup/.github on 2026-11-28: an answers file that says maintainers, and no custom property values yet.
+    rrAnswerEmptyProperties = New-ContributionRepo 'maintainers' -Properties 'empty'
+    # Immutable releases beside brand's publish.yml, off and on; an upload after publishing, and a release: published
+    # trigger in the draft order.
+    rrDraftUpload = New-Repo -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = $brandPublishYaml }
+    rrDraftUploadImmutable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = $brandPublishYaml }
+    rrDraftUploadCrlf = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = $brandPublishYaml.Replace("`n", "`r`n") }
+    rrUploadAfterPublish = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $uploadAfterPublish }
+    rrDraftOnPublished = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = $draftOnPublished }
+    # A draft that is never published, and an upload to a release created without --draft.
+    rrDraftNeverPublished = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftNeverPublished }
+    rrPublishedThenUpload = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $publishedThenUpload }
 }
 $orgs = @{
     orgEmpty = @{ policies = @() }
@@ -848,7 +948,7 @@ Write-Text (Join-Path $bin 'repos.json') (ConvertTo-Json -Depth 12 -InputObject 
     repos = $repos
     orgs = $orgs
     list = @(
-        foreach ($name in 'fresh', 'old', 'forked', 'owned', 'autoChecks', 'autoOther') {
+        foreach ($name in 'fresh', 'old', 'forked', 'owned', 'autoChecks', 'autoOther', 'Buffers-ghsa-7mw4-65fw-m3xr') {
             @{ name = $name; isArchived = $repos[$name].info.archived; isFork = $repos[$name].info.fork }
         })
 })
@@ -889,7 +989,7 @@ function Read-PrintedCommand([string]$Output) {
 $savedPath = $env:PATH
 $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
 try {
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly) {
     # 1. -WhatIf.
     $r = Invoke-Baseline @('-Repo', 'fresh', '-WhatIf')
     Check 'whatif: changes nothing' ($r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Output -match "would: fresh \(main\): create 'Protect main'") "changes=$($r.Changes -join '|') output=$($r.Output)"
@@ -1762,7 +1862,7 @@ try {
     }
   }
 
-  if (-not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly) {
+  if (-not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly) {
     # 9. The approval policy for fork pull request workflows, on a repository and, with -OrganizationPolicy, the organization.
     $forkLabel = 'fork pull request workflows approved only for first-time contributors new to GitHub'
     $forkSegment = 'actions/permissions/fork-pr-contributor-approval'
@@ -1822,7 +1922,7 @@ try {
     Check 'fork approval: a refused organization write fails the run, and the event policy is still created' ($r.ExitCode -eq 1 -and $r.Output -match [regex]::Escape("organization orgForkRefused: ${orgForkLabel}: not available (HTTP 403") -and ($r.Changes -join '|') -eq "BODY PUT orgs/orgForkRefused/$forkSegment|BODY POST orgs/orgForkRefused/actions/policies") "$($r.Changes -join '|') $($r.Output)"
   }
 
-  if (-not $ForkApprovalOnly -and -not $ContributionPolicyOnly) {
+  if (-not $ForkApprovalOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly) {
     # 10. A workflow that runs CodeQL on pull requests (ADR-0044). Where the ruleset is left alone, CodeQL's default setup
     # is turned off and reported like a security setting; a refusal never fails the run.
     $codeqlLabel = "CodeQL's default setup off, so .github/workflows/codeql.yml analyzes every pull request, a fork's too"
@@ -1872,7 +1972,7 @@ try {
     Check 'codeql workflow: a default setup that can''t be read, with no ruleset, skips the repository with the reason and writes nothing' ($r.Output.Contains("codeqlFreshUnreadable: skipped (couldn't read CodeQL's default setup: HTTP 403") -and $r.Output -notmatch 'FAILED' -and $r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
   }
 
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $RealRunOnly) {
     # 11. The contribution policy (ADR-0052): the property, the interaction limit and the fork approval policy.
     $propertyPath = { param($name) "repos/NCodeGroup/$name/properties/values" }
     $limitPath = { param($name) "repos/NCodeGroup/$name/interaction-limits" }
@@ -2069,6 +2169,55 @@ try {
     foreach ($case in @(@{ Owner = 'orgPropertyUnreadable'; Says = "not available (couldn't read it: HTTP 403" }, @{ Owner = 'orgPropertyRefused'; Says = 'not available (HTTP 403' })) {
         $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', $case.Owner)
         Check "contribution: -OrganizationPolicy fails the run on $($case.Owner), and says why" ($r.ExitCode -eq 1 -and $r.Output.Contains("organization $($case.Owner): ${propertyLabel}: $($case.Says)")) "$($r.ExitCode) $($r.Output)"
+    }
+  }
+
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly) {
+    # 12. The answers a real -All -Owner NCodeGroup run met on 2026-11-28.
+    $r = Invoke-Baseline @('-Repo', 'rrEmptyProperties')
+    Check 'real run: an empty property list with no answers file is enforced as maintainers' ($r.Output.Contains('rrEmptyProperties: contribution policy: maintainers, as for every repository without one (it has no .copier-answers.yml and no contribution-policy property)') -and $r.Changes -contains 'BODY PUT repos/NCodeGroup/rrEmptyProperties/interaction-limits') $r.Output
+    $r = Invoke-Baseline @('-Repo', 'rrNotJsonProperties')
+    Check 'real run: a property answer that is not JSON is still reported as one' ($r.Output.Contains("rrNotJsonProperties: contribution policy: unknown (it has no .copier-answers.yml, and its contribution-policy property couldn't be read: an answer that is not JSON)")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'rrNoRulesets')
+    Check 'real run: an empty rulesets list is read as none' ($r.Output.Contains("rrNoRulesets: required check 'Check sign-off': not set (no 'Protect main' ruleset; add the 'Check sign-off' job of .github/workflows/sign-off.yml to the ruleset that protects main)") -and -not $r.Output.Contains("couldn't read the rulesets")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'rrRulesetsNotJson')
+    Check 'real run: a rulesets answer that is not JSON is still reported as one' ($r.Output.Contains("rrRulesetsNotJson: required check 'Check sign-off': not available (couldn't read the rulesets: an answer that is not JSON)")) $r.Output
+
+    $forkLine = "Buffers-ghsa-7mw4-65fw-m3xr: left alone (a security advisory's temporary private fork)"
+    $r = Invoke-Baseline @('-All')
+    $forkCalls = @(Get-Content -LiteralPath $calls | Where-Object { $_ -like '*repos/NCodeGroup/Buffers-ghsa-7mw4-65fw-m3xr/*' })
+    Check 'real run: -All leaves a security advisory''s temporary private fork alone, and names it' ($r.ExitCode -eq 0 -and $r.Output.Contains($forkLine) -and $r.Output -notmatch 'Buffers-ghsa-7mw4-65fw-m3xr: FAILED' -and $forkCalls.Count -eq 0) "$($forkCalls -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'Buffers-ghsa-7mw4-65fw-m3xr')
+    $forkCalls = @(Get-Content -LiteralPath $calls | Where-Object { $_ -like '*repos/NCodeGroup/Buffers-ghsa-7mw4-65fw-m3xr/*' })
+    Check 'real run: -Repo naming an advisory''s fork says the same line and changes nothing' ($r.Output.Contains($forkLine) -and $r.Changes.Count -eq 0 -and $forkCalls.Count -eq 0) "$($r.Changes -join '|') $($forkCalls -join '|') $($r.Output)"
+    foreach ($name in 'Lookalike-ghsa-7mw4-65fw-m3xr', 'Orphan-ghsa-7mw4-65fw-m3xr') {
+        $r = Invoke-Baseline @('-Repo', $name, '-WhatIf')
+        Check "real run: $name, public or without its parent repository, is not taken for an advisory's fork" (-not $r.Output.Contains('left alone (a security advisory') -and $r.Output.Contains("would: $name (main): create 'Protect main'")) $r.Output
+    }
+    $r = Invoke-Baseline @('-Repo', 'Flaky-ghsa-7mw4-65fw-m3xr')
+    $flakyCalls = @(Get-Content -LiteralPath $calls | Where-Object { $_ -like '*repos/NCodeGroup/Flaky-ghsa-7mw4-65fw-m3xr/*' })
+    Check 'real run: an advisory''s fork whose parent can''t be read is left alone, with the reason' ($r.Output.Contains("Flaky-ghsa-7mw4-65fw-m3xr: left alone (named like a security advisory's temporary private fork, and its parent Flaky couldn't be read to tell: HTTP 500: Stand-in refused to read it)") -and $r.Output -notmatch 'FAILED' -and $r.Changes.Count -eq 0 -and $flakyCalls.Count -eq 0) "$($r.Changes -join '|') $($flakyCalls -join '|') $($r.Output)"
+
+    $r = Invoke-Baseline @('-Repo', 'rrAnswerEmptyProperties')
+    $sent = @($r.Bodies | Where-Object { $_.path -eq 'repos/NCodeGroup/rrAnswerEmptyProperties/properties/values' })
+    Check 'real run: an answer over an empty property list is mirrored into the property' ($r.Output.Contains('rrAnswerEmptyProperties: contribution policy: maintainers (from its .copier-answers.yml)') -and $r.Output.Contains('rrAnswerEmptyProperties: contribution-policy property maintainers: set') -and -not $r.Output.Contains('an answer that is not JSON') -and $sent.Count -eq 1 -and $sent[0].method -eq 'PATCH' -and $sent[0].body.properties[0].value -eq 'maintainers') "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'rrAnswerEmptyProperties', '-WhatIf')
+    Check 'real run: -WhatIf says it would mirror an answer over an empty property list' ($r.Output.Contains('rrAnswerEmptyProperties: contribution-policy property maintainers: would set') -and $r.Bodies.Count -eq 0) $r.Output
+
+    $immutableNotice = 'notice: immutable releases are on, but these workflows run on a release event or upload release assets, which an immutable release refuses once it is published: '
+    $r = Invoke-Baseline @('-Repo', 'rrDraftUpload')
+    Check 'real run: brand''s publish.yml, which attaches files to a draft before publishing it, gets immutable releases' ($r.Changes -contains 'api -X PUT repos/NCodeGroup/rrDraftUpload/immutable-releases' -and $r.Output.Contains('rrDraftUpload: immutable releases: set')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'rrDraftUploadImmutable')
+    Check 'real run: brand''s publish.yml gets no notice where immutable releases are on' ($r.Output.Contains('rrDraftUploadImmutable: immutable releases: already set') -and -not $r.Output.Contains('rrDraftUploadImmutable: notice: immutable releases')) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'rrDraftUploadCrlf')
+    Check 'real run: brand''s publish.yml with CRLF line endings gets no notice either' ($r.Output.Contains('rrDraftUploadCrlf: immutable releases: already set') -and -not $r.Output.Contains('rrDraftUploadCrlf: notice: immutable releases')) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'rrUploadAfterPublish')
+    Check 'real run: an upload after the release is published still gets the notice' ($r.Output.Contains("rrUploadAfterPublish: $immutableNotice.github/workflows/attach.yml")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'rrDraftOnPublished')
+    Check 'real run: a release: published trigger still gets the notice, even in the draft order' ($r.Output.Contains("rrDraftOnPublished: $immutableNotice.github/workflows/publish.yml")) $r.Output
+    foreach ($case in @(@{ Name = 'rrDraftNeverPublished'; Says = 'a draft that is never published' }, @{ Name = 'rrPublishedThenUpload'; Says = 'an upload to a release created without --draft' })) {
+        $r = Invoke-Baseline @('-Repo', $case.Name)
+        Check "real run: $($case.Says) still gets the notice" ($r.Output.Contains("$($case.Name): $immutableNotice.github/workflows/attach.yml")) $r.Output
     }
   }
 }
