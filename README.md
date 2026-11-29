@@ -68,13 +68,21 @@ A project never edits a template-owned file. It adds to the template and overrid
 - @docs/agents/releases.md — how to cut a release
 ```
 
-| To | Add | Picked up by |
-|---|---|---|
-| Add an instruction, or override one of the template's, for every agent | A line under Conventions in `AGENTS.md`, or a file listed in its index as `@<path> — what it covers`. A `.github/instructions/<name>.instructions.md` file with an `applyTo` glob also reaches Copilot automatically | Claude Code imports each `@` entry; Copilot reads `AGENTS.md` and loads every `.github/instructions/` file; other agents follow the index |
-| Add a command, skill or agent | A file with a new name in `.claude/commands/`, `.github/prompts/`, `.github/skills/<name>/` or `.github/agents/` | The tool; updates leave it alone |
-| Add an instruction for Claude Code only | `.claude/rules/<name>.md` | Claude Code loads every file there |
-| Override a .NET build setting | A property in `Directory.Build.props`, after its import of `build/ProjectTemplate.props` | MSBuild: the later value wins |
-| Change a merged file — `.gitignore`, CI, editor settings, permissions | Edit the file; later template changes merge into it | — |
+- Add an instruction, or override one of the template's, for every agent
+  - **Add:** A line under Conventions in `AGENTS.md`, or a file listed in its index as `@<path> — what it covers`. A `.github/instructions/<name>.instructions.md` file with an `applyTo` glob also reaches Copilot automatically
+  - **Picked up by:** Claude Code imports each `@` entry; Copilot reads `AGENTS.md` and loads every `.github/instructions/` file; other agents follow the index
+- Add a command, skill or agent
+  - **Add:** A file with a new name in `.claude/commands/`, `.github/prompts/`, `.github/skills/<name>/` or `.github/agents/`
+  - **Picked up by:** The tool; updates leave it alone
+- Add an instruction for Claude Code only
+  - **Add:** `.claude/rules/<name>.md`
+  - **Picked up by:** Claude Code loads every file there
+- Override a .NET build setting
+  - **Add:** A property in `Directory.Build.props`, after its import of `build/ProjectTemplate.props`
+  - **Picked up by:** MSBuild: the later value wins
+- Change a merged file — `.gitignore`, CI, editor settings, permissions
+  - **Add:** Edit the file; later template changes merge into it
+  - **Picked up by:** —
 
 An instruction override is the project's word against the template's, so say it plainly — "Ignore the template's rule on X; here, do Y" — and the agents follow the project.
 
@@ -95,16 +103,30 @@ An instruction override is the project's word against the template's, so say it 
 .\New-Project.ps1 -Path C:\src\qso-viewer -CreateRemote -Defaults -Data @{ project_name = 'QSO Viewer'; stack = 'python' }   # asks nothing: GitHub, public
 ```
 
-| Parameter | Default | Purpose |
-|---|---|---|
-| `-Path` | — | New, empty project folder; its name becomes the repository name, so with `-CreateRemote` it follows NCodeGroup's rule ([ADR-0045](template/docs/decisions/project-template/0045-new-project-names-a-repository-by-ncodegroups-rule-and-refuses-a-name-that-doesnt-fit.md)): for `stack` `dotnet`, the root namespace without `NCode.`, such as `Buffers` for `NCode.Buffers`, or `Collections.Providers`; for every other stack, lowercase kebab case, such as `qso-viewer` |
-| `-Template` | `https://github.com/NCodeGroup/project-template.git` | Template source; `.` uses this clone, and a clone's `origin` remote becomes the address the project records ([The Template's Address](#the-templates-address)) |
-| `-Ref` | The newest tag | Template version to use |
-| `-CreateRemote`, `-Owner` | Off, your account | Create the repository on GitHub with `gh repo create`, and push `main` |
-| `-NoBaseline` | Off | Skip protecting the new repository with `tools/Set-RepositoryBaseline.ps1` after `-CreateRemote` creates it |
-| `-Visibility` | `public` | The new repository's visibility: `public`, `private`, or `internal` (organizations under an enterprise account only); with private, it writes - protect: hook into the new project's AGENTS.md before the first commit (ADR-0056), and with private or internal it answers `private_repository`, so the new project's files say it is private (ADR-0052) |
-| `-Data` | None | Answers given in advance, so those questions aren't asked: `-Data @{ project_name = 'Demo'; stack = 'python' }`. A `git_host` other than `github` stops the script: the template is for NCodeGroup's GitHub repositories only ([ADR-0040](template/docs/decisions/project-template/0040-the-template-serves-ncodegroups-repositories-on-github-only.md)) |
-| `-Defaults` | Off | Ask nothing: every question not in `-Data` takes its default |
+- `-Path`
+  - **Default:** —
+  - **Purpose:** New, empty project folder; its name becomes the repository name, so with `-CreateRemote` it follows NCodeGroup's rule ([ADR-0045](template/docs/decisions/project-template/0045-new-project-names-a-repository-by-ncodegroups-rule-and-refuses-a-name-that-doesnt-fit.md)): for `stack` `dotnet`, the root namespace without `NCode.`, such as `Buffers` for `NCode.Buffers`, or `Collections.Providers`; for every other stack, lowercase kebab case, such as `qso-viewer`
+- `-Template`
+  - **Default:** `https://github.com/NCodeGroup/project-template.git`
+  - **Purpose:** Template source; `.` uses this clone, and a clone's `origin` remote becomes the address the project records ([The Template's Address](#the-templates-address))
+- `-Ref`
+  - **Default:** The newest tag
+  - **Purpose:** Template version to use
+- `-CreateRemote`, `-Owner`
+  - **Default:** Off, your account
+  - **Purpose:** Create the repository on GitHub with `gh repo create`, and push `main`
+- `-NoBaseline`
+  - **Default:** Off
+  - **Purpose:** Skip protecting the new repository with `tools/Set-RepositoryBaseline.ps1` after `-CreateRemote` creates it
+- `-Visibility`
+  - **Default:** `public`
+  - **Purpose:** The new repository's visibility: `public`, `private`, or `internal` (organizations under an enterprise account only); with private, it writes - protect: hook into the new project's AGENTS.md before the first commit (ADR-0056), and with private or internal it answers `private_repository`, so the new project's files say it is private (ADR-0052)
+- `-Data`
+  - **Default:** None
+  - **Purpose:** Answers given in advance, so those questions aren't asked: `-Data @{ project_name = 'Demo'; stack = 'python' }`. A `git_host` other than `github` stops the script: the template is for NCodeGroup's GitHub repositories only ([ADR-0040](template/docs/decisions/project-template/0040-the-template-serves-ncodegroups-repositories-on-github-only.md))
+- `-Defaults`
+  - **Default:** Off
+  - **Purpose:** Ask nothing: every question not in `-Data` takes its default
 
 The script runs `copier copy`, which asks the [questions](docs/questions.md) and writes the files and the answers (`.copier-answers.yml`), then `git init -b main`, enables the template's Git hooks (`git config core.hooksPath .githooks`) unless Git already has a hooks path for the new repository, such as a global one, which it keeps and warns about, and makes the first commit, `Create project from project-template v0.1.0`. With `-CreateRemote` it first checks `<name>`, the folder's name, against the `stack` answer by that rule: a name that doesn't fit stops the script with an error that names the one that fits, deletes the files Copier wrote and creates nothing on GitHub, and with `stack` in `-Data` it stops before Copier asks anything. For a name that fits, it runs `gh repo create <name> --public --source . --push`; `-Visibility` replaces `--public` with `--private` or `--internal`. It then runs `tools/Set-RepositoryBaseline.ps1` ([Protect the Default Branch](#protect-the-default-branch)), unless `-NoBaseline` says not to.
 
@@ -125,14 +147,24 @@ To bring an existing repository under the template, use [Adopt-Project.ps1](#ado
 .\Adopt-Project.ps1 -Path C:\src\Buffers -NoCommit                                          # stages the result for review instead
 ```
 
-| Parameter | Default | Purpose |
-|---|---|---|
-| `-Path` | — | The repository's root folder |
-| `-Template` | `https://github.com/NCodeGroup/project-template.git` | Template source; `.` uses this clone, and a clone's `origin` remote becomes the address the project records ([The Template's Address](#the-templates-address)) |
-| `-Ref` | The newest tag | Template version to use |
-| `-Data` | None | Answers that win over everything the script works out: `-Data @{ stack = 'node' }` |
-| `-NoVerify` | Off | Skip the build and test commands before the commit |
-| `-NoCommit` | Off | Stage the result instead of committing it; it still verifies unless `-NoVerify` is also given |
+- `-Path`
+  - **Default:** —
+  - **Purpose:** The repository's root folder
+- `-Template`
+  - **Default:** `https://github.com/NCodeGroup/project-template.git`
+  - **Purpose:** Template source; `.` uses this clone, and a clone's `origin` remote becomes the address the project records ([The Template's Address](#the-templates-address))
+- `-Ref`
+  - **Default:** The newest tag
+  - **Purpose:** Template version to use
+- `-Data`
+  - **Default:** None
+  - **Purpose:** Answers that win over everything the script works out: `-Data @{ stack = 'node' }`
+- `-NoVerify`
+  - **Default:** Off
+  - **Purpose:** Skip the build and test commands before the commit
+- `-NoCommit`
+  - **Default:** Off
+  - **Purpose:** Stage the result instead of committing it; it still verifies unless `-NoVerify` is also given
 
 The script refuses a folder that isn't the root of a Git repository, has uncommitted changes, has no commits yet, already has `.copier-answers.yml` (use `Update-Project.ps1` instead), or has no Git `user.name` or `user.email`. It also refuses a repository whose `origin` remote isn't on GitHub, and a `-Data` `git_host` other than `github`, saying the template is for NCodeGroup's GitHub repositories only ([ADR-0040](template/docs/decisions/project-template/0040-the-template-serves-ncodegroups-repositories-on-github-only.md)).
 
@@ -147,37 +179,31 @@ It never asks a question. Each answer comes from the first of these that has it:
 
 The script works out these answers:
 
-| Answer | Worked out from |
-|---|---|
-| `stack` | `dotnet` if there is a solution or a C#, F# or VB project within two folders of the root; else `node` if `package.json` is at the root; else `python` if `pyproject.toml`, `requirements.txt` or `setup.py` is; else `other` if there is an OpenTofu or Terraform file (`.tf`, `.tofu` or `.tftest.hcl`) within two folders of the root; else `powershell` if there is a `.ps1`, `.psm1` or `.psd1` file outside the `build`, `eng`, `scripts`, `tools` and `.github` folders at the root; else `other` |
-| `project_name` | The only solution's name, else the `origin` remote's repository name, else the main checkout's folder name, so a Claude Code worktree doesn't name the project after itself |
-| `author_name` (.NET) | `Authors`, else `Company`, in the root `Directory.Build.props` |
-| `license` | `PackageLicenseExpression` in the root `Directory.Build.props` (.NET); else `Apache-2.0` or `MIT` when the root `LICENSE`, `LICENSE.txt`, `LICENSE.md` or `COPYING` holds that license's text; else blank, never the template's `Apache-2.0` default, and the adoption warns when the repository has no license file ([ADR-0024](template/docs/decisions/project-template/0024-a-project-is-licensed-under-apache-2-0-unless-it-answers-otherwise.md)) |
-| `build_command`, `test_command` (.NET) | `dotnet build <solution>` and `dotnet test <solution>`, when the only solution isn't at the root |
-| `package_manager` (Node.js) | The one the `packageManager` field in `package.json` names, else the one whose lockfile is at the root (`pnpm-lock.yaml`, `yarn.lock`, `bun.lock` or `bun.lockb`), else npm |
-| `uses_node` (not Node.js) | Yes when a `package.json` is within two folders of the root, outside `bin`, `obj`, `node_modules`, `.git` and `.claude`, or a `.nvmrc` or `.node-version` is at the root; a Node.js repository takes the default, yes |
-| `build_command`, `test_command` (Node.js) | `<package_manager> run build` and `<package_manager> run test`, each only when `package.json` has that script and the `test` script isn't the failing placeholder `npm init` writes; else blank |
-| `workflow_tools` | `claude`, plus `copilot` if `.github/agents/copilot-*.agent.md`, `.github/skills/` or `.github/prompts/` exists, plus `local` if `.github/agents/hybrid-*.agent.md` exists; with none of these, the template's default (`claude` and `copilot`), and the script prints a line saying so and how to add `local` |
+- `stack`: `dotnet` if there is a solution or a C#, F# or VB project within two folders of the root; else `node` if `package.json` is at the root; else `python` if `pyproject.toml`, `requirements.txt` or `setup.py` is; else `other` if there is an OpenTofu or Terraform file (`.tf`, `.tofu` or `.tftest.hcl`) within two folders of the root; else `powershell` if there is a `.ps1`, `.psm1` or `.psd1` file outside the `build`, `eng`, `scripts`, `tools` and `.github` folders at the root; else `other`
+- `project_name`: The only solution's name, else the `origin` remote's repository name, else the main checkout's folder name, so a Claude Code worktree doesn't name the project after itself
+- `author_name` (.NET): `Authors`, else `Company`, in the root `Directory.Build.props`
+- `license`: `PackageLicenseExpression` in the root `Directory.Build.props` (.NET); else `Apache-2.0` or `MIT` when the root `LICENSE`, `LICENSE.txt`, `LICENSE.md` or `COPYING` holds that license's text; else blank, never the template's `Apache-2.0` default, and the adoption warns when the repository has no license file ([ADR-0024](template/docs/decisions/project-template/0024-a-project-is-licensed-under-apache-2-0-unless-it-answers-otherwise.md))
+- `build_command`, `test_command` (.NET): `dotnet build <solution>` and `dotnet test <solution>`, when the only solution isn't at the root
+- `package_manager` (Node.js): The one the `packageManager` field in `package.json` names, else the one whose lockfile is at the root (`pnpm-lock.yaml`, `yarn.lock`, `bun.lock` or `bun.lockb`), else npm
+- `uses_node` (not Node.js): Yes when a `package.json` is within two folders of the root, outside `bin`, `obj`, `node_modules`, `.git` and `.claude`, or a `.nvmrc` or `.node-version` is at the root; a Node.js repository takes the default, yes
+- `build_command`, `test_command` (Node.js): `<package_manager> run build` and `<package_manager> run test`, each only when `package.json` has that script and the `test` script isn't the failing placeholder `npm init` writes; else blank
+- `workflow_tools`: `claude`, plus `copilot` if `.github/agents/copilot-*.agent.md`, `.github/skills/` or `.github/prompts/` exists, plus `local` if `.github/agents/hybrid-*.agent.md` exists; with none of these, the template's default (`claude` and `copilot`), and the script prints a line saying so and how to add `local`
 
 Everything else takes the template's default. The script prints the answers, runs `copier copy --overwrite`, and enables the template's Git hooks (`git config core.hooksPath .githooks`) unless the repository already sets its own, has hooks in `.git/hooks`, which a hooks path would turn off, or uses pre-commit, which won't install while a hooks path is set; then it warns, naming the command that runs them.
 
 What it does with a file the repository already has depends on the file's owner ([What a Project Gets](#what-a-project-gets)):
 
-| Owner | What happens |
-|---|---|
-| Template | Replaced by the template's file; the repository's copy is discarded, unless the `project_owned_files` answer names it: then the repository's copy is kept exactly as it is, and later updates show the template's changes to it |
-| Merged | Rebuilt as the template's file plus the repository's own content, so a later update merges the repository's content like any project's edits (below) |
-| Project | Kept. `AGENTS.md` gains the template's rules as an index entry: first under its `## Instructions` heading, else in a new `## Project Template` section before its first section, else at the end. `Directory.Build.props` gains the import of `build/ProjectTemplate.props` as its first element, so its own settings override the template's. An `AGENTS.md` the template writes, for a repository that had none, says `pre-release: tracked` in its Landing section, since the repository has a history (ADR-0015). A `.node-version` the repository has is kept; with only a `.nvmrc` that names a version number, such as `v22`, `.node-version` gets that version, and any other `.nvmrc` value is a follow-up. |
+- Template: Replaced by the template's file; the repository's copy is discarded, unless the `project_owned_files` answer names it: then the repository's copy is kept exactly as it is, and later updates show the template's changes to it
+- Merged: Rebuilt as the template's file plus the repository's own content, so a later update merges the repository's content like any project's edits (below)
+- Project: Kept. `AGENTS.md` gains the template's rules as an index entry: first under its `## Instructions` heading, else in a new `## Project Template` section before its first section, else at the end. `Directory.Build.props` gains the import of `build/ProjectTemplate.props` as its first element, so its own settings override the template's. An `AGENTS.md` the template writes, for a repository that had none, says `pre-release: tracked` in its Landing section, since the repository has a history (ADR-0015). A `.node-version` the repository has is kept; with only a `.nvmrc` that names a version number, such as `v22`, `.node-version` gets that version, and any other `.nvmrc` value is a follow-up.
 
 A merged file is rebuilt by type:
 
-| File | Rebuilt as |
-|---|---|
-| A file the `project_owned_files` answer names, such as `-Data @{ project_owned_files = '.github/workflows/ci.yml' }` | The repository's file, exactly as it is; Copier doesn't touch it, and a file the repository lacks isn't created. Later updates leave it alone and show the template's changes to it ([Merged Files](docs/files.md#merged-files)). A template-owned file can be named too; a file the template doesn't render, or one of the update's own files (`.copier-answers.yml`, `.template-version`, `.template/`), stops the adoption before it changes anything |
-| `.gitignore`, `.gitattributes`, `.editorconfig` | The template's file, then the repository's lines under a comment (`.editorconfig` drops its `root =` lines; `.gitattributes` drops a catch-all text rule such as `* text eol=lf`, because Git uses the last rule that matches and the repository's lines come after the template's, so it would override the template's binary rules and corrupt an image). An update sets those lines aside while Copier merges and puts them back at the end, so a template change never conflicts with them |
-| `*.json` | The two merged key by key in the template's order; the repository's values win and lists are combined. Comments are dropped, and the report says so. The exception is `global.json` with a partial SDK version, such as `10.0.0`, and a `rollForward` policy: the template's CI reads it with `actions/setup-dotnet`, which rejects that, so the template's file is used and the report says so |
-| `*.props` | The template's file with the repository's elements added before `</Project>` |
-| Anything else, such as YAML CI and Dependabot files | The repository's file, kept. A template change to it conflicts on update: keep your side; or name it in `project_owned_files` when adopting |
+- A file the `project_owned_files` answer names, such as `-Data @{ project_owned_files = '.github/workflows/ci.yml' }`: The repository's file, exactly as it is; Copier doesn't touch it, and a file the repository lacks isn't created. Later updates leave it alone and show the template's changes to it ([Merged Files](docs/files.md#merged-files)). A template-owned file can be named too; a file the template doesn't render, or one of the update's own files (`.copier-answers.yml`, `.template-version`, `.template/`), stops the adoption before it changes anything
+- `.gitignore`, `.gitattributes`, `.editorconfig`: The template's file, then the repository's lines under a comment (`.editorconfig` drops its `root =` lines; `.gitattributes` drops a catch-all text rule such as `* text eol=lf`, because Git uses the last rule that matches and the repository's lines come after the template's, so it would override the template's binary rules and corrupt an image). An update sets those lines aside while Copier merges and puts them back at the end, so a template change never conflicts with them
+- `*.json`: The two merged key by key in the template's order; the repository's values win and lists are combined. Comments are dropped, and the report says so. The exception is `global.json` with a partial SDK version, such as `10.0.0`, and a `rollForward` policy: the template's CI reads it with `actions/setup-dotnet`, which rejects that, so the template's file is used and the report says so
+- `*.props`: The template's file with the repository's elements added before `</Project>`
+- Anything else, such as YAML CI and Dependabot files: The repository's file, kept. A template change to it conflicts on update: keep your side; or name it in `project_owned_files` when adopting
 
 A .NET repository without `Directory.Packages.props` moves to central package management: each `Version` goes from the project files into `Directory.Packages.props`. When projects disagree on a version, the highest wins and the report says so.
 
@@ -210,10 +236,12 @@ A legacy adapter removes one old setup that the template replaces. Each is a scr
 
 To handle another setup, add a script to `tools/adopt/legacy/`; nothing else changes.
 
-| Adapter | Detects | Does |
-|---|---|---|
-| `NCode.ProjectSettings.Scaffold.ps1` | A project file referencing the `NCode.ProjectSettings.Scaffold` NuGet package | Answers `nuget_package`, `license` (`Apache-2.0`), `author_name` (`NCode Group`) and, when `NCodeGroup.png` is at the root, `package_icon`. Removes the package reference, whose settings `build/ProjectTemplate.props` now provides, and reports that its `GlobalAssemblyInfo.cs`, its license and copyright copies and its build-time release notes are gone. Lists any file still using a property the package defined |
-| `HybridWorkflowInstall.ps1` | `.github/prompts/execute-step-copilot.prompt.md`, the name an older `Install-HybridWorkflow.ps1` used | Deletes it; the template's Copilot prompt is `execute-step.prompt.md` |
+- `NCode.ProjectSettings.Scaffold.ps1`
+  - **Detects:** A project file referencing the `NCode.ProjectSettings.Scaffold` NuGet package
+  - **Does:** Answers `nuget_package`, `license` (`Apache-2.0`), `author_name` (`NCode Group`) and, when `NCodeGroup.png` is at the root, `package_icon`. Removes the package reference, whose settings `build/ProjectTemplate.props` now provides, and reports that its `GlobalAssemblyInfo.cs`, its license and copyright copies and its build-time release notes are gone. Lists any file still using a property the package defined
+- `HybridWorkflowInstall.ps1`
+  - **Detects:** `.github/prompts/execute-step-copilot.prompt.md`, the name an older `Install-HybridWorkflow.ps1` used
+  - **Does:** Deletes it; the template's Copilot prompt is `execute-step.prompt.md`
 
 ## Protect the Default Branch
 
@@ -271,13 +299,21 @@ From this repository's clone, `.\Update-Project.ps1 -Path C:\src\qso-viewer` doe
 
 In a .NET library, the update renders each block the template owns again from the answers, the header block of `README.md` between `<!-- template:readme-header -->` and `<!-- /template:readme-header -->`, its `## Project` block between `<!-- template:readme-project -->` and `<!-- /template:readme-project -->`, and each package readme's block between `<!-- template:package-header -->` and `<!-- /template:package-header -->`, adding none, and names each gap `.template/Test-Readme.ps1` still finds, such as a README without a block, which `/plan-template-update` plans the step for ([ADR-0055](template/docs/decisions/project-template/0055-a-librarys-readme-header-is-a-template-owned-block.md), [ADR-0061](template/docs/decisions/project-template/0061-a-librarys-package-readmes-and-project-list-are-template-owned-blocks.md)).
 
-| Parameter | Default | Purpose |
-|---|---|---|
-| `-Path` | The project the script sits in | The project; it must have no uncommitted changes |
-| `-Ref` | The newest tag | Template version to update to |
-| `-Data` | None | Answers to change: `-Data @{ author_name = 'K0MTP' }`. Template-owned and merged files follow the new answer; project-owned files don't |
-| `-NoCommit` | Off | Stage the update instead of committing it |
-| `-TemplateClone` | None: the script clones the template | A clone of the template to read instead of cloning one; when `_src_path` names a folder that isn't on this PC, its `origin` remote becomes the project's template address ([The Template's Address](#the-templates-address)) |
+- `-Path`
+  - **Default:** The project the script sits in
+  - **Purpose:** The project; it must have no uncommitted changes
+- `-Ref`
+  - **Default:** The newest tag
+  - **Purpose:** Template version to update to
+- `-Data`
+  - **Default:** None
+  - **Purpose:** Answers to change: `-Data @{ author_name = 'K0MTP' }`. Template-owned and merged files follow the new answer; project-owned files don't
+- `-NoCommit`
+  - **Default:** Off
+  - **Purpose:** Stage the update instead of committing it
+- `-TemplateClone`
+  - **Default:** None: the script clones the template
+  - **Purpose:** A clone of the template to read instead of cloning one; when `_src_path` names a folder that isn't on this PC, its `origin` remote becomes the project's template address ([The Template's Address](#the-templates-address))
 
 The script needs no template clone: it clones the template from the address in `.copier-answers.yml` into a temporary folder, with the Git access Copier needs anyway, and deletes it afterwards. The script is template-owned, so it updates itself: when the target version's copy differs from the running one, it hands the update over to that copy, and the newest update logic always does the update. Every version accepts the same parameters, so any version can hand over to any later one. It refuses to run on the default branch (the branch `origin/HEAD` names), because it commits: run it on a branch of its own, such as `git switch -c build/project-template-v0.2.0`, or pass `-NoCommit`.
 
@@ -285,12 +321,10 @@ A project on v0.8.0 or earlier doesn't hand over: its script can't read the newe
 
 On Windows, a project on v0.69.0 to v0.75.0 can't update: the update starts with `copier recopy` at the project's own version, and Git for Windows refuses to check those versions out, because their `uses_node` file names hold a `|`. The script stops before it changes anything when the project's version has a path Git for Windows refuses, names the path, and says to update once from Linux, macOS or WSL, such as with `pwsh ./.template/Update-Project.ps1` in WSL; later updates run on Windows again.
 
-| File | On update |
-|---|---|
-| Template-owned | Replaced by the new version; files the template added are created, and files it removed are deleted. A local edit is discarded and a deleted file restored, and the script lists both, so the change can move into a project file; a file the update leaves as the project had it, such as an edit the new version also makes or a deleted file it also deletes, is listed under neither, and an edited file is left out of the discarded edits when the update keeps every line the edit changed, such as a pin bump the new version also makes beside changes of its own. An action pin, a `uses: <action>@<sha> # <version>` line, that the project moved past the new version's pin of that action in the same file, such as a Dependabot bump the template hasn't made yet, is kept and listed under Kept, so an update never downgrades it; a pin the new version moves as far or further replaces it. A template-owned file that an earlier template version never updated, such as `docs/decisions/project-template/README.md` before 0.59.1, is first reset to the project's version, discarding a local edit, and listed under Refreshed |
-| Merged | The template's changes since the project's version merge with the project's edits. Only the same lines changed on both sides conflict. A merged file the project deleted stays deleted. An adopted project's `.gitattributes` loses a catch-all text rule, such as `* text eol=lf`, from the lines it kept at adoption, and the script says so: those lines come after the template's, and Git uses the last rule that matches, so the rule overrode the template's binary rules. A merged file the project seems to have replaced, sharing less than half its lines with the template's, gets a suggestion to make it project-owned. |
-| Project-owned | Including each file, merged or template-owned, that the `project_owned_files` answer names. Never touched, even if the project deleted it. When the template changed one since the project's version, the script shows the template's change, rendered with the project's answers, with `pre-release: untracked` only when `AGENTS.md`'s Landing section says so and with that section's `release` line, leaving out what the project's file already has; copy over what you want |
-| `.copier-answers.yml`, `.template-version` | Record the new version |
+- Template-owned: Replaced by the new version; files the template added are created, and files it removed are deleted. A local edit is discarded and a deleted file restored, and the script lists both, so the change can move into a project file; a file the update leaves as the project had it, such as an edit the new version also makes or a deleted file it also deletes, is listed under neither, and an edited file is left out of the discarded edits when the update keeps every line the edit changed, such as a pin bump the new version also makes beside changes of its own. An action pin, a `uses: <action>@<sha> # <version>` line, that the project moved past the new version's pin of that action in the same file, such as a Dependabot bump the template hasn't made yet, is kept and listed under Kept, so an update never downgrades it; a pin the new version moves as far or further replaces it. A template-owned file that an earlier template version never updated, such as `docs/decisions/project-template/README.md` before 0.59.1, is first reset to the project's version, discarding a local edit, and listed under Refreshed
+- Merged: The template's changes since the project's version merge with the project's edits. Only the same lines changed on both sides conflict. A merged file the project deleted stays deleted. An adopted project's `.gitattributes` loses a catch-all text rule, such as `* text eol=lf`, from the lines it kept at adoption, and the script says so: those lines come after the template's, and Git uses the last rule that matches, so the rule overrode the template's binary rules. A merged file the project seems to have replaced, sharing less than half its lines with the template's, gets a suggestion to make it project-owned.
+- Project-owned: Including each file, merged or template-owned, that the `project_owned_files` answer names. Never touched, even if the project deleted it. When the template changed one since the project's version, the script shows the template's change, rendered with the project's answers, with `pre-release: untracked` only when `AGENTS.md`'s Landing section says so and with that section's `release` line, leaving out what the project's file already has; copy over what you want
+- `.copier-answers.yml`, `.template-version`: Record the new version
 
 Without a conflict the result is one commit, `Update from project-template v0.2.0`:
 
@@ -401,13 +435,11 @@ Nothing checks for attribution or fails over it: no hook rewrites or refuses a c
 
 A project pins exact versions so that a build today matches a build next month: each package, each CI action (by commit SHA), the .NET SDK in `global.json`, and the template version in `.template-version` (from `_commit` in `.copier-answers.yml`). Pinned versions never update themselves; something has to notice each new upstream release and change the pin.
 
-| What goes stale | How it's kept current |
-|---|---|
-| A GitHub project's CI actions, packages and .NET SDK | Dependabot, built into GitHub: `.github/dependabot.yml` turns it on, with nothing to install or sign up for. Each week it opens a pull request for newer versions that are at least three days old (its cooldown) — every update of one kind together, except a new release of the NCode Review action, which comes alone, and security updates in a pull request of their own per ecosystem — which CI tests and you merge. Dependabot doesn't offer a new .NET SDK major: moving the target frameworks to a new .NET major version is a planned migration, `/plan-migration` |
-| A project's template-owned files | [`.template\Update-Project.ps1`](#update-a-project), run in the project. `copier check-update`, run there too, tells whether a newer tag exists. On GitHub, the weekly `template-update` workflow opens an issue when one does ([The Update Notice](#the-update-notice)) |
-| A repository or user profile with only the workflow installed (`workflow\Install-HybridWorkflow.ps1 -Repo` or `-User`) | By hand: re-run the installer from a clone at the newest tag. The version it has is in `.template-version` — at the repository root, or in `~\.claude\` and `~\.copilot\` for the profile |
-| This template's generated workflow files | `tools/Update-Template.ps1` regenerates them from `workflow/templates`; `tests/Test-Template.ps1` fails when they're behind |
-| This template's own CI actions, in `.github/workflows/test-template.yml`; the Node.js packages its tests use, the yaml and nunjucks packages `tests/Test-Template.ps1` runs for its YAML and `_exclude` checks, pinned in `tests/node/package.json` and its lock file; and the Python programs its tests run, the Copier CI installs and the pre-commit `tests/Test-GitHooks.ps1` runs through uvx, pinned in `tests/requirements.txt` | Dependabot in this repository |
+- A GitHub project's CI actions, packages and .NET SDK: Dependabot, built into GitHub: `.github/dependabot.yml` turns it on, with nothing to install or sign up for. Each week it opens a pull request for newer versions that are at least three days old (its cooldown) — every update of one kind together, except a new release of the NCode Review action, which comes alone, and security updates in a pull request of their own per ecosystem — which CI tests and you merge. Dependabot doesn't offer a new .NET SDK major: moving the target frameworks to a new .NET major version is a planned migration, `/plan-migration`
+- A project's template-owned files: [`.template\Update-Project.ps1`](#update-a-project), run in the project. `copier check-update`, run there too, tells whether a newer tag exists. On GitHub, the weekly `template-update` workflow opens an issue when one does ([The Update Notice](#the-update-notice))
+- A repository or user profile with only the workflow installed (`workflow\Install-HybridWorkflow.ps1 -Repo` or `-User`): By hand: re-run the installer from a clone at the newest tag. The version it has is in `.template-version` — at the repository root, or in `~\.claude\` and `~\.copilot\` for the profile
+- This template's generated workflow files: `tools/Update-Template.ps1` regenerates them from `workflow/templates`; `tests/Test-Template.ps1` fails when they're behind
+- This template's own CI actions, in `.github/workflows/test-template.yml`; the Node.js packages its tests use, the yaml and nunjucks packages `tests/Test-Template.ps1` runs for its YAML and `_exclude` checks, pinned in `tests/node/package.json` and its lock file; and the Python programs its tests run, the Copier CI installs and the pre-commit `tests/Test-GitHooks.ps1` runs through uvx, pinned in `tests/requirements.txt`: Dependabot in this repository
 
 The pins inside `template/` — the actions in `ci.yml.jinja` and in the `.github/actions/install-dotnet` action, and the SDK in `global.json` — are in merged files, which each project's Dependabot keeps current on its own. A template release that moves the same pin to a different version conflicts on that line (keep the newer version), so change a pin in the template only when you change that step anyway, or to keep new projects from starting far behind. The pins in the template-owned workflows, such as `scorecard.yml`, `tag-release.yml`, `template-update.yml` and `code-review-auto-merge.yml`, are replaced by each update instead, except that when a project's Dependabot moved one past the template's, the update keeps the project's newer pin and lists it under Kept. Keep those pins current here too, so a new project doesn't start behind.
 
