@@ -183,6 +183,45 @@ test('check: maxRow 0 turns the row check off', () => {
   });
 });
 
+test('check: max-line reports a 401-character line and not a 400-character one', () => {
+  inTempDir((dir) => {
+    const file = join(dir, 'a.md');
+    writeFileSync(file, `${'x'.repeat(400)}\n${'x'.repeat(401)}\n`);
+    assert.deepEqual(checkFiles([file], { maxLine: 400 }), [
+      `${file}:2: line is 401 characters, over 400: split it into shorter sentences or list items`,
+    ]);
+  });
+});
+
+test('check: max-line skips table rows and fenced lines, and is off by default', () => {
+  inTempDir((dir) => {
+    const file = join(dir, 'a.md');
+    writeFileSync(file, `| ${'x'.repeat(30)} |\n\`\`\`\n${'y'.repeat(50)}\n\`\`\`\n${'z'.repeat(50)}\n`);
+    assert.deepEqual(checkFiles([file], { maxLine: 20 }), [
+      `${file}:5: line is 50 characters, over 20: split it into shorter sentences or list items`,
+    ]);
+    assert.deepEqual(checkFiles([file]), []);
+  });
+});
+
+test('check: main passes --max-line and returns 2 for a bad value', () => {
+  inTempDir((dir) => {
+    const file = join(dir, 'a.md');
+    const run = (argv) => {
+      const lines = [];
+      const code = main(argv, { log: (line) => lines.push(line), git: () => '' });
+      return { code, lines };
+    };
+    writeFileSync(file, `${'x'.repeat(50)}\n`);
+    assert.deepEqual(run(['check', file]), { code: 0, lines: ['ok: 1 files'] });
+    assert.deepEqual(run(['check', '--max-line', '20', file]), {
+      code: 1,
+      lines: [`${file}:1: line is 50 characters, over 20: split it into shorter sentences or list items`],
+    });
+    assert.equal(run(['check', '--max-line', 'x', file]).code, 2);
+  });
+});
+
 test('check: a missing file and a missing heading are reported', () => {
   inTempDir((dir) => {
     const file = join(dir, 'a.md');

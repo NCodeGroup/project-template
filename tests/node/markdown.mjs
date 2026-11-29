@@ -3,8 +3,9 @@
 // People run it while rewriting a Markdown file:
 //   node tests/node/markdown.mjs compare --base <commit> --old <spec>... --new <path>... [--label <text>]...
 // A <spec> is a base file's <path>, or <path>:<a>-<b> for its lines a to b (1-based, inclusive).
-// The check subcommand reports table rows that are too long and relative links that point nowhere, and exits 1 if any:
-//   node tests/node/markdown.mjs check [--max-row <n>] <file>...
+// The check subcommand reports table rows that are too long, with --max-line <n> other lines over n characters, and
+// relative links that point nowhere, and exits 1 if any:
+//   node tests/node/markdown.mjs check [--max-row <n>] [--max-line <n>] <file>...
 // The list subcommand rewrites the <index>-th table (1-based) under the heading <section> as a list, in place:
 //   node tests/node/markdown.mjs list <file> <section> <index> [--inline]
 // Each row becomes "- <first cell>" with a "  - **<header>:** <cell>" line for each other non-empty cell, or with
@@ -25,7 +26,7 @@ const INLINE_CODE = /`[^`]*`/g;
 const MAX_ROW = 300;
 
 const USAGE = 'usage: markdown.mjs compare --base <commit> --old <spec>... --new <path>... [--label <text>]...';
-const CHECK_USAGE = 'usage: markdown.mjs check [--max-row <n>] <file>...';
+const CHECK_USAGE = 'usage: markdown.mjs check [--max-row <n>] [--max-line <n>] <file>...';
 const LIST_USAGE = 'usage: markdown.mjs list <file> <section> <index> [--inline]';
 
 /**
@@ -165,10 +166,11 @@ function decodePath(path) {
 }
 
 /**
- * Returns a problem string for each table row longer than maxRow characters (when maxRow > 0) and each relative link
- * in the files whose file or heading does not exist. Fenced code blocks and inline code are skipped.
+ * Returns a problem string for each table row longer than maxRow characters (when maxRow > 0), each other line longer
+ * than maxLine characters (when maxLine > 0) and each relative link in the files whose file or heading does not exist.
+ * Fenced code blocks and inline code are skipped.
  */
-export function checkFiles(files, { maxRow = MAX_ROW } = {}) {
+export function checkFiles(files, { maxRow = MAX_ROW, maxLine = 0 } = {}) {
   const problems = [];
   const slugs = new Map();
   const slugsOf = (path) => {
@@ -182,6 +184,9 @@ export function checkFiles(files, { maxRow = MAX_ROW } = {}) {
       const where = `${file}:${index + 1}`;
       if (maxRow > 0 && raw.startsWith('|') && raw.length > maxRow) {
         problems.push(`${where}: table row is ${raw.length} characters, over ${maxRow}: rewrite the table as a list with node tests/node/markdown.mjs list`);
+      }
+      if (maxLine > 0 && !raw.startsWith('|') && raw.length > maxLine) {
+        problems.push(`${where}: line is ${raw.length} characters, over ${maxLine}: split it into shorter sentences or list items`);
       }
       for (const [, target] of raw.replace(INLINE_CODE, '').matchAll(/\]\(([^)\s]+)\)/g)) {
         if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
@@ -201,9 +206,11 @@ export function checkFiles(files, { maxRow = MAX_ROW } = {}) {
 
 function check(argv, { log }) {
   let maxRow = MAX_ROW;
+  let maxLine = 0;
   const files = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--max-row' && /^\d+$/.test(argv[i + 1] ?? '')) maxRow = Number(argv[++i]);
+    else if (argv[i] === '--max-line' && /^\d+$/.test(argv[i + 1] ?? '')) maxLine = Number(argv[++i]);
     else if (argv[i].startsWith('--')) files.push(undefined);
     else files.push(argv[i]);
   }
@@ -211,7 +218,7 @@ function check(argv, { log }) {
     log(CHECK_USAGE);
     return 2;
   }
-  const problems = checkFiles(files, { maxRow });
+  const problems = checkFiles(files, { maxRow, maxLine });
   if (problems.length === 0) {
     log(`ok: ${files.length} files`);
     return 0;
