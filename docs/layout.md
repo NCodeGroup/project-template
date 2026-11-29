@@ -76,17 +76,21 @@
 - `tests/Test-UpdateOwnedTemplateFiles.ps1`: Update a project that owns template-owned files
 - `tests/Test-UpdateSkipPatterns.ps1`: Update a nested file that an unanchored `_skip_if_exists` entry kept from updates
 - `tests/Test-UpdatePackageIcon.ps1`: Update .NET libraries from a version that kept `NCodeGroup.png` project-owned: an older icon and one of the library's own are each replaced by the template's, and one `project_owned_files` names is kept
+- `tests/Test-BrandIcon.ps1`: Test that the package icon is the one a release of NCodeGroup/brand ships
 - `tests/Test-UpdateReadme.ps1`: Update .NET libraries and check the README header block: rendered again in place, never added, and the README's gaps named
 - `tests/Test-UpdateTemplateOwnedConflicts.ps1`: Update a project whose own copy of a template-owned file conflicts
 - `tests/Test-UpdateRewrittenFiles.ps1`: Update a project that replaced a merged file without owning it
 - `tests/Test-PlanState.ps1`: Test the plan state script `/ship-plan` and `/continue-plan` run
 - `tests/Test-PlanStateConcurrency.ps1`: Test that the plan state script makes its network calls at the same time and stops the ones it never received when it fails
 - `tests/Test-ChangelogBackfill.ps1`: Test the check that names the version tags the changelog has no section for
+- `tests/Test-ChangelogHeadings.ps1`: Test the check behind the plan state script's `changelog-duplicates` line, and check this repository's `CHANGELOG.md` with it
 - `tests/Test-Coverage.ps1`: Test the coverage check every project gets
 - `tests/Test-FileHeaders.ps1`: Test the file header check every project gets
 - `tests/Test-Readme.ps1`: Test the README layout check a .NET library gets
+- `tests/Test-DecisionIndex.ps1`: Test the decision index check every project gets as `.template/Test-AdrIndex.ps1`
 - `tests/Test-DotnetVersionProse.ps1`: Check that no Markdown file names a .NET version
 - `tests/Test-LibraryRelease.ps1`: Test the checks that name an assembly version to keep and a second NuGet publisher, `Get-PublishedPackageVersion`, the baseline check and the file header check and the package metadata comparison with the newest published package
+- `tests/Test-PublishRelease.ps1`: Test `template/.template/Publish-Release.ps1`, which this repository's `.github/workflows/release.yml` and a project's `.github/workflows/tag-release.yml` run to tag and publish a release when it merges
 - `tests/Test-NuGetLogistics.ps1`: both copies of Get-NuGetLogistics, in .template/Update-Project.ps1 and tools/adopt/Adoption.psm1, name an unimported .props file, GeneratePackageOnBuild, repeated template settings, a .sln, a byte order mark and a project at the root, and nothing for a clean library
 - `tests/Test-UpdateBaseline.ps1`: Test `build/Update-Baseline.ps1` offline: the baseline raise, its changelog entry, the suppressions it removes and the nuget.org wait, against stand-ins for nuget.org and `Start-Sleep`, and the lines of `raise-baseline.yml` that name the suppression files in its pull request description
 - `tests/Test-ReproducibleBuild.ps1`: Test `.template/Test-ReproducibleBuild.ps1` on a generated class library: two packs that match, delete the project's `bin` and `obj` folders and leave those under its `.claude`, `artifacts` and `node_modules` folders in place, a build that takes a value from the clock, and a project with no package
@@ -95,6 +99,9 @@
 - `tests/Test-GitVersioningReference.ps1`: Remove-GitVersioningReference in tools/adopt/Adoption.psm1 drops a repository's own Nerdbank.GitVersioning reference and a second PackageVersion when build/ProjectTemplate.props references it, and leaves build/ProjectTemplate.props, a repository without one, and a repository whose build/ProjectTemplate.props doesn't reference it or that has none, alone
 - `tests/Test-TemplateUpdate.ps1`: Test the weekly template update notice every GitHub project runs
 - `tests/Test-GitHooks.ps1`: Test the pre-push hook, the note on enabling the hooks, and the update's note on the removed Commit attribution check
+- `tests/Test-EnsurePwsh.ps1`: Test the `SessionStart` hook that makes `pwsh` available in a Claude Code cloud session
+- `tests/Test-EnsureTools.ps1`: Test the `SessionStart` hooks that bootstrap a Claude Code cloud session's tools
+- `tests/Test-NodeSetup.ps1`: Test the template's Node.js setup scripts: `.template/Initialize-Nvs.ps1`, `.template/Use-Node.ps1` and `.template/use-node.sh`
 - `tests/Test-RepositoryBaseline.ps1`: Test the repository baseline script against a stand-in for `gh`
   - CodeQL:
     - A code-scanning rule only where CodeQL's default setup analyzes a language, and no suite switch where it analyzes none.
@@ -128,6 +135,10 @@
 - `tests/Compare-Renders.ps1`: Render the template at a base commit and from the working tree with six answer sets, update each base render to the working tree's, and fail on any difference: the check for a change that must not alter what projects get
 - `tests/Test-InvokeAllTests.ps1`: Test the runner that runs every test suite
 - `tests/Test-AgentRunner.ps1`: Test the end-to-end tests' runner against stand-ins for `claude` and `copilot`
+- `tests/Test-SignOff.ps1`: Test the sign-off check an open repository gets, `template/.template/check-sign-off.mjs`
+- `tests/Test-ClaimReplies.ps1`: Test the claim reply an open repository can turn on, `template/.template/answer-claim.mjs`
+- `tests/Test-KanbanBoard.ps1`: Test the Kanban board tool, `tools/kanban-board.mjs`
+- `tests/Test-OutsideContributions.ps1`: Test the outside contributions report, `tools/outside-contributions.mjs`
 - `tests/Remove-TestWork.ps1`: Delete a passing run's own work folder, or say it couldn't
 - `tests/New-TemplateSnapshot.ps1`: Build the tagged snapshot of the working tree that these render from and adopt from
   - Render from it:
