@@ -1946,6 +1946,8 @@ Check 'workflow: Invoke-PlanSteps re-checks a step the planner completed after t
 ''
 $m = @(Get-MissingText $rulesJinja ('## Backlog', 'as ADR-0042 and ADR-0051 in `docs/decisions/project-template/` say', 'Epic › Story, Task or Bug › Sub-task', 'an issue of type Story, Task or Bug', 'takes `sub_issue_id`', 'takes `issue_id`', 'never pipe it into a shell variable'))
 Check 'rules: the Backlog section records epics, stories with Jira''s types and sub-tasks, the Definition of Ready, links, the REST forms and the board (ADR-0042, ADR-0051)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $rulesJinja ('as ADR-0057 in `docs/decisions/project-template/` says', 'Does it change files?', 'Does it span repositories?', 'private security advisory', 'only the schedule that rotates it may', 'names its epic only through its sub-issue link', 'gh issue transfer <number>'))
+Check 'rules: the Backlog section decides where an issue is filed, keeps vulnerabilities and secrets out of issues and says what crosses from a private epic to a public story (ADR-0057)' (-not $m) ($m -join '; ')
 $forms = @('template/.github/ISSUE_TEMPLATE', '.github/ISSUE_TEMPLATE', 'template/.github/ISSUE_TEMPLATE.md', '.github/ISSUE_TEMPLATE.md' | Where-Object { Test-Path -LiteralPath (Join-Path $repoRoot $_) })
 Check 'template: ships no issue forms, so every project and this repository take the NCodeGroup organization''s default forms (ADR-0042)' (-not $forms) ($forms -join ', ')
 $decomposeFiles = 'template\.claude\commands\decompose-issue.md', 'template\.github\prompts\decompose-issue.prompt.md', 'template\.github\skills\decompose-issue\SKILL.md', '.claude\commands\decompose-issue.md'
