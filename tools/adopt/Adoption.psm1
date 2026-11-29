@@ -1009,6 +1009,26 @@ function Get-GitHubRepository([string]$Url) {
     if ($Url -cmatch '^(?:https://(?:[^@/]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?\z') { "$($Matches[1])/$($Matches[2])" }
 }
 
+# Whether the GitHub repository Owner/Name is private, as GitHub's REST API answers it, gh api repos/<Owner/Name> --jq .private, which is true for an internal repository too: Private is $true or $false, or $null when GitHub can't say, with Reason saying why. README.md, CONTRIBUTING.md and docs/replies.md word the maintainers policy by it (the template's ADR-0052).
+# template/.template/Update-Project.ps1 has a deliberate copy of this function and the next, since it runs on its own. Change both together; tests/Test-UpdateNotes.ps1 runs both copies through the same cases.
+function Get-RepositoryVisibility([string]$Repository) {
+    if (-not $Repository) { return [pscustomobject]@{ Private = $null; Reason = 'the origin remote names no GitHub repository' } }
+    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { return [pscustomobject]@{ Private = $null; Reason = 'gh, the GitHub CLI, isn''t installed' } }
+    $code = -1
+    $lines = @()
+    try { $lines = @(gh api "repos/$Repository" --jq .private 2>&1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ }); $code = $LASTEXITCODE }
+    catch { $lines = @("$_") }
+    if (-not $code -and $lines.Count -eq 1 -and $lines[0] -cin 'true', 'false') { return [pscustomobject]@{ Private = $lines[0] -ceq 'true'; Reason = '' } }
+    $said = if ($lines.Count) { $lines[0] } else { 'nothing' }
+    [pscustomobject]@{ Private = $null; Reason = "gh api repos/$Repository --jq .private $(if ($code) { 'failed' } else { 'answered' }): $said" }
+}
+
+# The note for a maintainers repository whose visibility GitHub couldn't give (Get-RepositoryVisibility): the files the run wrote say it is public for transparency.
+function Get-VisibilityNote([string]$Reason, [string[]]$Files) {
+    ''
+    "Visibility: GitHub couldn't say whether this repository is private ($Reason), so $($Files -join ', ') say it is `"public for transparency`", the maintainers policy's wording for a public repository (the template's ADR-0052). If the repository is private, change those words to `"private`" in each; they are the project's."
+}
+
 # Whether a GitHub repository named $Name fits NCodeGroup's rule for a project whose stack answer is $Stack
 # (NCodeGroup/.github ADR-1001, ADR-0045): nothing when it fits, else the rule it breaks and the name that fits, worked
 # out from $Name, or a $null Suggestion when that name doesn't fit the rule either.
@@ -1050,4 +1070,4 @@ function Get-RepositoryNameWarning([string]$Name, [string]$Stack) {
     "$message The adoption renames nothing. A rename goes through an issue in the repository that lists what it touches, as ADR-1001's Consequences say: badges and services keyed by the name, such as OpenSSF Scorecard and Codecov; federated-identity conditions; workflow conditions on github.repository; the name in the repository's own files, except released changelog sections; and, for more than a change of case, the nuget.org trusted publishing policy, links to the GitHub Pages default URL and the clone's folder. https://github.com/NCodeGroup/.github/blob/main/docs/decisions/1001-a-dotnet-repository-is-named-for-its-root-namespace-and-every-other-repository-in-lowercase.md"
 }
 
-Export-ModuleMember -Function Test-KeepAChangelog, Get-ChangelogBackfill, Get-NuGetPublisher, Get-NuGetPublisherAnswer, Get-AssemblyVersionFloor, Get-PublishedPackageVersion, Get-PackageMetadataDrift, Test-PackageValidationBaseline, Get-CSharpFileWithoutHeader, Get-NuGetLogistics, Get-CSharpierWrapper, Update-VersionFile, Get-CopierList, Get-OwnableFile, Get-OwnedFile, Get-MSBuildFile, Get-AdoptionAnswers, Get-NodeVersionFile, Merge-AdoptedFile, Add-TemplateIndexEntry, Add-ProjectTemplateImport, Move-PackageVersionsToCentral, Remove-GitVersioningReference, Get-BuildFileList, Get-GitHooksSetup, Get-CiCallNote, Get-CiPermissionNote, Get-GitVersioningWorkflowNote, Get-ReleasePolicyAnswer, Set-TemplateSource, Get-GitHubOnlyMessage, Test-GitHubRemote, Get-GitHubRepository, Get-RepositoryNameRefusal, Get-RepositoryNameWarning, Get-CodeQLWorkflow
+Export-ModuleMember -Function Test-KeepAChangelog, Get-ChangelogBackfill, Get-NuGetPublisher, Get-NuGetPublisherAnswer, Get-AssemblyVersionFloor, Get-PublishedPackageVersion, Get-PackageMetadataDrift, Test-PackageValidationBaseline, Get-CSharpFileWithoutHeader, Get-NuGetLogistics, Get-CSharpierWrapper, Update-VersionFile, Get-CopierList, Get-OwnableFile, Get-OwnedFile, Get-MSBuildFile, Get-AdoptionAnswers, Get-NodeVersionFile, Merge-AdoptedFile, Add-TemplateIndexEntry, Add-ProjectTemplateImport, Move-PackageVersionsToCentral, Remove-GitVersioningReference, Get-BuildFileList, Get-GitHooksSetup, Get-CiCallNote, Get-CiPermissionNote, Get-GitVersioningWorkflowNote, Get-ReleasePolicyAnswer, Set-TemplateSource, Get-GitHubOnlyMessage, Test-GitHubRemote, Get-GitHubRepository, Get-RepositoryNameRefusal, Get-RepositoryNameWarning, Get-CodeQLWorkflow, Get-RepositoryVisibility, Get-VisibilityNote

@@ -275,6 +275,26 @@ function Get-RepositoryAnswer {
     Get-GitHubRepository "$(git remote get-url origin 2>$null)"
 }
 
+# Whether the GitHub repository Owner/Name is private, as GitHub's REST API answers it, gh api repos/<Owner/Name> --jq .private, which is true for an internal repository too: Private is $true or $false, or $null when GitHub can't say, with Reason saying why. README.md, CONTRIBUTING.md and docs/replies.md word the maintainers policy by it (the template's ADR-0052).
+# tools/adopt/Adoption.psm1 has a deliberate copy of this function and the next for the template's Adopt-Project.ps1. Change both together; tests/Test-UpdateNotes.ps1 runs both copies through the same cases.
+function Get-RepositoryVisibility([string]$Repository) {
+    if (-not $Repository) { return [pscustomobject]@{ Private = $null; Reason = 'the origin remote names no GitHub repository' } }
+    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { return [pscustomobject]@{ Private = $null; Reason = 'gh, the GitHub CLI, isn''t installed' } }
+    $code = -1
+    $lines = @()
+    try { $lines = @(gh api "repos/$Repository" --jq .private 2>&1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ }); $code = $LASTEXITCODE }
+    catch { $lines = @("$_") }
+    if (-not $code -and $lines.Count -eq 1 -and $lines[0] -cin 'true', 'false') { return [pscustomobject]@{ Private = $lines[0] -ceq 'true'; Reason = '' } }
+    $said = if ($lines.Count) { $lines[0] } else { 'nothing' }
+    [pscustomobject]@{ Private = $null; Reason = "gh api repos/$Repository --jq .private $(if ($code) { 'failed' } else { 'answered' }): $said" }
+}
+
+# The note for a maintainers repository whose visibility GitHub couldn't give (Get-RepositoryVisibility): the files the run wrote say it is public for transparency.
+function Get-VisibilityNote([string]$Reason, [string[]]$Files) {
+    ''
+    "Visibility: GitHub couldn't say whether this repository is private ($Reason), so $($Files -join ', ') say it is `"public for transparency`", the maintainers policy's wording for a public repository (the template's ADR-0052). If the repository is private, change those words to `"private`" in each; they are the project's."
+}
+
 # A .NET library's README.md opens with the template's header block and follows its section layout (the template's
 # ADR-0055): the gaps .template/Test-Readme.ps1 names, and how to close them. Nothing when it finds none.
 function Get-ReadmeNote {
