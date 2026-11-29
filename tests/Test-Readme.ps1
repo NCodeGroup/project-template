@@ -25,12 +25,12 @@
                    aren't packages; -Fix puts the block, the PackageId and Markdown badges with absolute links, at the
                    top of each readme, keeping CRLF line endings, -Render renders an edited block again, both keep a
                    package's own badge line below the block, the block is the title alone without a repository answer,
-                   and a lone marker is named and left as it was (ADR-0059).
+                   and a lone marker is named and left as it was (ADR-0061).
       project      A ## Project section without the template's list block, a block edited by hand, and a block outside
                    the section are each a warning with exit code 0; -Fix adds the block right below ## Project, keeping
-                   the old links below it, and -Render renders an edited block again (ADR-0059).
+                   the old links below it, and -Render renders an edited block again (ADR-0061).
       badges       A library's own badges in a centred paragraph right below the header block pass the check, and -Fix
-                   on an edited block keeps them (ADR-0059).
+                   on an edited block keeps them (ADR-0061).
       not-library  A project that isn't a .NET library has nothing to check.
       ci           A library's CI runs ./.template/Test-Readme.ps1, without -WarnOnly, and gets the script; a Python project's
                    does neither.
@@ -176,7 +176,7 @@ $lone = Read-Text $loneFolder
 $r = Invoke-Readme $loneFolder @('-Fix')
 Check 'fix: -Fix leaves a README.md whose closing marker is gone byte for byte as it was, names the gap and exits 0' ($r.ExitCode -eq 0 -and (Read-Text $loneFolder) -ceq $lone -and $r.Output.Contains("its header markers aren't one")) $r.Output
 
-# package: each package's own readme, which nuget.org shows, opens with the package header block (ADR-0059).
+# package: each package's own readme, which nuget.org shows, opens with the package header block (ADR-0061).
 $packages = New-Fixture 'package' $good
 Write-Fixture (Join-Path $packages 'src/NCode.Demo/NCode.Demo.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`" />`n"
 Write-Fixture (Join-Path $packages 'src/NCode.Demo.Abstractions/NCode.Demo.Abstractions.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`">`n  <PropertyGroup>`n    <PackageId>NCode.Demo.Contracts</PackageId>`n  </PropertyGroup>`n</Project>`n"
@@ -226,7 +226,7 @@ $lone = $demo.Replace("<!-- /template:package-header -->`r`n", '')
 $r = Invoke-Readme $packages @('-Fix')
 Check 'package: -Fix leaves a package readme whose closing marker is gone as it was, naming the gap' ($r.ExitCode -eq 0 -and [IO.File]::ReadAllText($demoReadme) -ceq $lone -and $r.Output.Contains("Warning: src/NCode.Demo/README.md: its package header markers aren't one")) $r.Output
 
-# project: the ## Project list's block, which warns for one template release (ADR-0059).
+# project: the ## Project list's block, which warns for one template release (ADR-0061).
 $projectStart = $good.IndexOf('<!-- template:readme-project -->')
 $projectStop = $good.IndexOf('<!-- /template:readme-project -->') + '<!-- /template:readme-project -->'.Length
 $projectBlock = $good.Substring($projectStart, $projectStop - $projectStart)
@@ -248,7 +248,7 @@ $r = Invoke-Readme $projectFolder
 Check 'project: a block outside ## Project is a warning' ($r.ExitCode -eq 0 -and $r.Output.Contains("Warning: README.md: its project list block isn't in its ## Project section")) $r.Output
 
 # badges: a library's own badges in a centred paragraph right below the header block pass the check and survive -Fix
-# (ADR-0059).
+# (ADR-0061).
 $ownBadges = "<p align=`"center`">`n  <a href=`"https://codecov.io/gh/NCodeGroup/Demo`"><img alt=`"Coverage`" src=`"https://codecov.io/gh/NCodeGroup/Demo/branch/main/graph/badge.svg`"></a>`n</p>"
 $withBadges = $good.Replace("<!-- /template:readme-header -->`n", "<!-- /template:readme-header -->`n`n$ownBadges`n")
 $badgeFolder = New-Fixture 'own-badges' $withBadges.Replace('alt="CI"', 'alt="Build"')

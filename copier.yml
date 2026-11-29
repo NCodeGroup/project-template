@@ -307,7 +307,7 @@ package_icon:
 
 # A .NET library's README.md opens with the header the template renders between <!-- template:readme-header --> markers
 # from these answers, and its ## Project list and each package's readme with blocks of their own, which every update
-# renders again (ADR-0055, ADR-0059); .template/Test-Readme.ps1 checks them.
+# renders again (ADR-0055, ADR-0061); .template/Test-Readme.ps1 checks them.
 repository:
   type: str
   help: "The GitHub repository as Owner/Name, such as NCodeGroup/Randomness, for the README's CI, target framework, license and Scorecard badges; .\\.template\\Update-Project.ps1 and Adopt-Project.ps1 take it from the origin remote"

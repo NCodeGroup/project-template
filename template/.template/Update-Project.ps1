@@ -123,7 +123,7 @@
     For a .NET library, it renders each block the template owns in README.md and in each package's readme again, such
     as README.md's header between <!-- template:readme-header --> and <!-- /template:readme-header -->, from the answers
     with .template/Test-Readme.ps1 -Render, leaving every other line as it is, and never adds a block to a file without
-    it (the template's ADR-0055 and ADR-0059). When .template/Test-Readme.ps1 still finds a gap, such as no block or a
+    it (the template's ADR-0055 and ADR-0061). When .template/Test-Readme.ps1 still finds a gap, such as no block or a
     section missing, it names each and says that /plan-template-update plans the step that brings the READMEs to the
     layout, also when the project is already up to date. A library without a repository answer gets the GitHub
     repository its origin remote names.
@@ -325,7 +325,7 @@ function Get-VisibilityNote([string]$Reason, [string[]]$Files) {
 }
 
 # A .NET library's README.md opens with the template's header block and follows its section layout, and each package's
-# readme opens with the package header block (the template's ADR-0055 and ADR-0059): the gaps .template/Test-Readme.ps1
+# readme opens with the package header block (the template's ADR-0055 and ADR-0061): the gaps .template/Test-Readme.ps1
 # names, and how to close them. Nothing when it finds none.
 function Get-ReadmeNote {
     $check = Join-Path $project '.template/Test-Readme.ps1'
@@ -342,7 +342,7 @@ function Get-ReadmeNote {
     $gaps = @($output | Where-Object { $_ -match '^(Warning: )?(\S+/)?README\.md: ' })
     if (-not $code -and -not $gaps.Count) { return }
     ''
-    "README.md doesn't follow the .NET library layout yet (the template's ADR-0055 and ADR-0059, in docs/decisions/project-template/):"
+    "README.md doesn't follow the .NET library layout yet (the template's ADR-0055 and ADR-0061, in docs/decisions/project-template/):"
     $(if ($gaps.Count) { $gaps } else { $output }) | ForEach-Object { "  $_" }
     'The template renders each of its blocks between their markers on every update. CI fails on a gap in README.md and warns about each one marked Warning, which fails CI from a later template release. /plan-template-update plans the step that brings the READMEs to the layout; ./.template/Test-Readme.ps1 names what is left.'
 }
@@ -1548,7 +1548,7 @@ try {
         }
 
         # Each block the template owns in a library's README.md and package readmes is the template's, and every other line
-        # the project's (the template's ADR-0055 and ADR-0059): render each again from the answers. -Render adds no block: a
+        # the project's (the template's ADR-0055 and ADR-0061): render each again from the answers. -Render adds no block: a
         # file without the markers is left as it is, and so is one with only one of them; Get-ReadmeNote names what it lacks.
         $readmeCheck = Join-Path $project '.template/Test-Readme.ps1'
         if (Test-Path -LiteralPath $readmeCheck) {

@@ -21,7 +21,7 @@
       clean       An untouched library's update prints no README note.
       package     A library whose package readme's header block was edited by hand gets it rendered again, keeping the
                   readme's own lines; a package readme without the block is left as it was, and the note names it as
-                  a warning (the template's ADR-0059).
+                  a warning (the template's ADR-0061).
       fix-fails   A v0.3.0 whose .template/Test-Readme.ps1 only exits 3 makes the block render fail: the update exits 1,
                   names the failure and leaves the library at its commit, with a clean status.
 
@@ -146,7 +146,7 @@ $r = Invoke-Update $clean
 $detail = "exit $($r.ExitCode)`n$($r.Output.Trim())"
 Check 'clean: an untouched library commits the update with no README note and no change to README.md' ($r.ExitCode -eq 0 -and $r.Output.Contains($committed) -and -not $r.Output.Contains($note) -and $r.Output -notmatch '(?m)^  modified  README\.md\r?$') $detail
 
-# package: a package readme's block is rendered again, and one without it is left as it was and named (ADR-0059).
+# package: a package readme's block is rendered again, and one without it is left as it was and named (ADR-0061).
 $withPackages = New-Library 'package' @('--data', 'repository=NCodeGroup/Demo') {
     param($Folder)
     foreach ($name in 'NCode.Demo', 'NCode.Demo.Extras') {

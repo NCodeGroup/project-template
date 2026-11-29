@@ -114,7 +114,7 @@ jobs:
         run: ./.template/Test-AdrIndex.ps1
 {%- if stack == 'dotnet' and nuget_package %}
       # A library's README opens with the header the template renders and follows its section layout (ADR-0055): a gap
-      # fails. A package readme's header block and the ## Project block warn for one template release first (ADR-0059).
+      # fails. A package readme's header block and the ## Project block warn for one template release first (ADR-0061).
       - name: Check the README layout
         run: ./.template/Test-Readme.ps1
 {%- endif %}

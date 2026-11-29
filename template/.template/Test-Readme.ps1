@@ -6,7 +6,7 @@
     Check that a .NET library's README.md and its packages' readmes follow the template's layout.
 
 .DESCRIPTION
-    From the project template; template updates replace this file (the template's ADR-0055 and ADR-0059). A .NET
+    From the project template; template updates replace this file (the template's ADR-0055 and ADR-0061). A .NET
     library's README.md (stack dotnet, nuget_package true in .copier-answers.yml) opens with a header the template
     renders from the answers between the lines <!-- template:readme-header --> and <!-- /template:readme-header -->: the
     package icon, the title, the description and one row of badges, NuGet version and downloads, CI, target framework,
@@ -39,7 +39,7 @@
     list block, a block that differs, or a block outside the section. In a package readme: no readme, so the package
     ships README.md and its HTML header, no block, or a block that differs. Markers that aren't one opening line
     followed by one closing line are a gap too. The ## Project block's gaps and a package readme's are warnings,
-    "Warning: <file>: <gap>", for one template release before they fail CI (the template's ADR-0059). Under GitHub
+    "Warning: <file>: <gap>", for one template release before they fail CI (the template's ADR-0061). Under GitHub
     Actions each gap is an ::error:: or ::warning:: annotation. It exits 1 when README.md has a gap, ending with a line
     that names the fix, ./.template/Test-Readme.ps1 -Fix for the header block and /plan-template-update for the rest,
     else 0; with -WarnOnly it prints every gap as a warning and exits 0. Outside a .NET library there is nothing to
@@ -351,7 +351,7 @@ if ((Get-Answer 'stack') -ne 'dotnet' -or (Get-Answer 'nuget_package') -ne 'true
     exit 0
 }
 
-# Each gap: the file it is in, relative to the root, the phrase, and whether it is a warning for now (ADR-0059).
+# Each gap: the file it is in, relative to the root, the phrase, and whether it is a warning for now (ADR-0061).
 $gaps = [Collections.Generic.List[object]]::new()
 function Add-Gap([string]$Path, [string[]]$Text, [switch]$Warn) {
     foreach ($phrase in $Text) { if ($phrase) { $gaps.Add([pscustomobject]@{ Path = $Path; Text = $phrase; Warn = [bool]$Warn }) } }
@@ -376,7 +376,7 @@ else {
         Write-Doc $doc $lines -FinalNewline:$added
     }
     Add-Gap 'README.md' @(Get-ReadmeGap $lines $header)
-    # The ## Project block warns for one template release before it fails CI (ADR-0059).
+    # The ## Project block warns for one template release before it fails CI (ADR-0061).
     Add-Gap 'README.md' @(Get-ProjectGap $lines $projectList) -Warn
 }
 
