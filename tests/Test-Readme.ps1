@@ -13,7 +13,9 @@
                    second only the two NuGet ones, the third's CI and target framework badges read master, and under
                    GitHub Actions the second's blank repository is an ::error:: annotation.
       gaps         A README.md without the block, one with an edited block, a blank repository answer, a missing
-                   section, sections out of order and a lone or doubled marker, a heading inside a ``` fence, also a four-backtick fence around a ``` sample, are each named, with exit code 1 and a last line that names the fix.
+                   section, sections out of order and a lone or doubled marker, a heading inside a ``` fence, also a
+                   four-backtick fence around a ``` sample, are each named, with exit code 1 and a last line that names
+                   the fix.
       warn         -WarnOnly prints the gaps as warnings, without the line that names the fix, and exits 0, and as
                    ::warning:: annotations under GitHub Actions. Every other check runs without GITHUB_ACTIONS, so it
                    sees the plain form.
@@ -34,8 +36,8 @@
       badges       A library's own badges in a centred paragraph right below the header block pass the check, and -Fix
                    on an edited block keeps them (ADR-0061).
       not-library  A project that isn't a .NET library has nothing to check.
-      ci           A library's CI runs ./.template/Test-Readme.ps1, without -WarnOnly, and gets the script; a Python project's
-                   does neither.
+      ci           A library's CI runs ./.template/Test-Readme.ps1, without -WarnOnly, and gets the script; a Python
+                   project's does neither.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-readme-test-<process ID> in the temp folder,
