@@ -8,7 +8,7 @@
 
 Epics that span repositories need a home.
 [ADR-0042](0042-work-is-planned-as-epics-stories-and-plan-steps-on-a-kanban-flow.md) files an epic in the project's own
-repository, which holds only an epic that stays within it. The organization's `.github` repository is the wrong home for
+repository, which suits only an epic that stays within it. The organization's `.github` repository is the wrong home for
 the rest. Its name starts with a dot, so it can't be attached to a Claude Code cloud session, and it is GitHub's special
 repository for the organization's defaults:
 [NCodeGroup/.github#4](https://github.com/NCodeGroup/.github/issues/4) is an epic filed there that no cloud session can
@@ -51,9 +51,11 @@ board over every repository, and public product repositories for the stories, ta
    details. A secret goes in no issue anywhere: only the schedule that rotates it may.
 6. What crosses from a private epic to a public story: the story's body stands on its own, with its outcome, scope and
    acceptance written as if the epic weren't there. It names its epic only through its sub-issue link, and never quotes
-   or summarizes the epic's security, direction, priority or timing text. A plan snapshot goes on the public story, and
-   the epic gets at most a one-line link back. An epic in the planning repository names, in its Repositories callout
-   ([ADR-0050](0050-an-issue-names-the-repositories-its-work-needs.md)), each product repository its stories land in.
+   or summarizes the epic's security, direction, priority or timing text. So it has no `Part of` line naming the epic,
+   which amends ADR-0042's sixth decision for an epic in the planning repository. A plan snapshot goes on the public
+   story, and the epic gets at most a one-line link back. An epic in the planning repository names, in its Repositories
+   callout ([ADR-0050](0050-an-issue-names-the-repositories-its-work-needs.md)), each product repository its stories
+   land in.
 7. Transfers go public to private only: GitHub transfers an issue from a public repository to a private one, never
    back, with `gh issue transfer <number> <planning repo> --repo <owner/repo>`. So when it's unclear where something
    belongs, it starts in the planning repository, and its public stories are filed from it.
