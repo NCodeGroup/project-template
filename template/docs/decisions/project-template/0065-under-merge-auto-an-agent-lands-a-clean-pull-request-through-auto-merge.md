@@ -17,6 +17,8 @@ change.
 1. The `## Landing` section of `AGENTS.md` takes a `merge` key: `person`, the default and what a missing line means, or
    `auto`. A template update never writes it, because a template update never changes how a project lands, so each
    repository opts in by writing `merge: auto`.
+   [#655](https://github.com/NCodeGroup/project-template/issues/655) adds the key to the template's Landing section
+   and to the commands that read it.
 2. Under `merge: person`,
    [ADR-0006](0006-a-person-merges-every-pull-request.md) holds as written.
 3. Under `merge: auto`, once a pull request is clean, the landing agent resolves the threads
