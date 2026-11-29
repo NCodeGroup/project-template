@@ -171,7 +171,7 @@ function Set-Pulls([string]$Sha, [string]$Body) {
 
 function Get-OriginTag([string]$Work) { @(& git -C $Work ls-remote --tags --refs origin | ForEach-Object { ($_ -split "`t")[1] -replace '^refs/tags/' }) }
 function Get-Calls { $log = Join-Path $releases 'calls.log'; if (Test-Path -LiteralPath $log) { @(Get-Content -LiteralPath $log) } else { @() } }
-function Get-Flat([string]$Text) { $Text -replace '[\s|]', '' }
+function Get-Flat([string]$Text) { $Text -replace '\x1b\[[0-9;]*m|[\s|]', '' }
 # A pre-receive hook in the bare origin stands in for GitHub refusing the tag push (#653).
 function Set-PushRefusal([string]$Name, [string]$Message) {
     $hook = Join-Path $temp "$Name.git/hooks/pre-receive"
