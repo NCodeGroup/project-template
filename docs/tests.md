@@ -30,7 +30,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Every stack
 - Release follow-ups
   - **For:** `provenance` and `baseline` call the follow-ups, which run on `workflow_call` and never `workflow_run`, with ADR-0151; a .NET library on GitHub
-- The template rules' Releases bullet: `publish.yml` publishing through trusted publishing once the `nuget` environment is approved, `tag-release.yml` with `release: tag+release`, and `raise-baseline.yml` raising the validation baseline; the library's own publishing workflow in their place with `nuget_publisher`; no Releases bullet elsewhere
+- The template rules' Releases bullet: `publish.yml` publishing through trusted publishing in the `nuget` environment, `tag-release.yml` with `release: tag+release`, and `raise-baseline.yml` raising the validation baseline; the library's own publishing workflow in their place with `nuget_publisher`; no Releases bullet elsewhere
   - **For:** A .NET library on GitHub, with and without `nuget_publisher`; every other render
 - NCode Review approval
   - **For:** `approve: true` in the review job alone, an automatic review of a pull request Dependabot opened from the repository when it opens and after each push Dependabot makes and of no other bot's, `draft: yes` and CONTRIBUTING's `/review`; GitHub with `code_review`

@@ -375,7 +375,7 @@ Any other name, such as a file that version no longer renders, stops the update 
 - `.github/workflows/publish.yml` (.NET, `nuget_package`): Publishes the packages to nuget.org when a GitHub release is published, or when `tag-release.yml` starts it for the release it published
   - It refuses a tag whose commit the default branch doesn't hold, so a tag on an unreviewed commit publishes nothing
   - It packs in Release as a public release, with the version `version.json` holds, which must be the tag's
-  - It then pushes through nuget.org trusted publishing (OIDC, no stored API key) in the protected `nuget` environment
+  - It then pushes through nuget.org trusted publishing (OIDC, no stored API key) in the `nuget` environment, which takes release tags only and waits for no approval
   - Every action is pinned to a full commit SHA
   - Before testing it installs the SDK `global.json` selects and the runtimes `build/Get-TestRuntimes.ps1` names, with the `.github/actions/install-dotnet` action
   - It counts only a 404 from nuget.org as a package not published yet, and stops on any other failed lookup
