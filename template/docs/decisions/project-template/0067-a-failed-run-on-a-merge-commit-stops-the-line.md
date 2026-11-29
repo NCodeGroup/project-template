@@ -5,7 +5,8 @@
 
 ## Context
 
-A merge is released and published with nothing after it
+A merge is released and published by its workflows
+([ADR-0016](0016-releases-are-tagged-and-published-when-their-pull-request-merges.md)) with nothing after it
 ([ADR-0063](0063-the-default-branch-is-always-deployable-and-the-merge-gate-is-the-only-gate.md)). A failure on the
 default branch, such as a broken build, a failed release or a failed publication, means the branch isn't deployable. A
 further merge on top of it hides the cause and ships on a broken base.
@@ -15,7 +16,8 @@ further merge on top of it hides the cause and ships on a broken base.
 1. The default branch is broken while any Actions run on its newest merge commit has failed: CI, the release, a
    publication or a deployment. The newest merge commit is the merge commit, or the last commit a rebase merge added.
 2. While it is broken, an agent merges nothing more in that repository. It turns on no auto-merge, turns off the
-   auto-merge it turned on for its other pull requests there, and recommends no merge, under either `merge` value.
+   auto-merge it turned on for its other pull requests there, and recommends no merge, under either `merge` value
+   ([ADR-0065](0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md)).
 3. A failed run is re-run once, to rule out a transient failure such as a registry outage. A second failure is real
    ([ADR-0064](0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)'s decision
    6).
