@@ -37,7 +37,7 @@ Thank you for the pull request. Code here is by invitation while the design sett
 Post it when a pull request comes from outside {{ owner }}, then close the pull request.
 
 ```text
-Thank you for the pull request. This repository is public for transparency and doesn't take outside contributions, as CONTRIBUTING.md says, so we're closing it without review.
+Thank you for the pull request. This repository is {% if private_repository | default(false) %}private{% else %}public for transparency{% endif %} and doesn't take outside contributions, as CONTRIBUTING.md says, so we're closing it without review.
 ```
 {%- endif %}
 

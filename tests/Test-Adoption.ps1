@@ -5,7 +5,11 @@
 .DESCRIPTION
     Unit-tests the adoption functions and legacy adapters on small inputs and, unless -UnitOnly is given, adopts a
     Python repository on GitHub and a .NET repository built on the NCodeGroup scaffold from a tagged snapshot of the
-    working tree, then updates the first to a later template version. tests/Test-AdoptEdgeCases.ps1 adopts the other
+    working tree, then updates the first to a later template version. With a stand-in for gh, it checks that the Python
+    repository, which GitHub calls private, gets a CONTRIBUTING.md and docs/replies.md that say so, and that two more
+    Python repositories keep the public wording when GitHub calls one public (plain-public) and when gh fails, with a
+    Visibility: note naming the files and the failure (plain-unknown), and that -Data's private_repository answer wins and
+    asks GitHub nothing (plain-data). tests/Test-AdoptEdgeCases.ps1 adopts the other
     fixture repositories. Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER UnitOnly
@@ -396,6 +400,22 @@ if (-not $UnitOnly) {
     } 'https://github.com/example/plain.git'
     Invoke-Git -C $plain tag v1.0.0
     $adopt = Join-Path $repoRoot 'Adopt-Project.ps1'
+    # A stand-in for gh answers whether each repository is private: the adoption asks GitHub when it writes CONTRIBUTING.md,
+    # README.md or docs/replies.md for a maintainers repository (the template's ADR-0052). PATH is restored after plain-unknown.
+    $ghBin = Join-Path $Work 'gh-bin'
+    $ghCalls = Join-Path $Work 'gh-calls.log'
+    New-Item -ItemType Directory -Force $ghBin | Out-Null
+    [IO.File]::WriteAllText((Join-Path $ghBin 'gh.ps1'), @'
+Add-Content -LiteralPath $env:ADOPT_TEST_GH_CALLS -Value ($args -join ' ')
+if ($env:ADOPT_TEST_GH -eq 'fail') { [Console]::Error.WriteLine('gh: Not Found (HTTP 404)'); exit 1 }
+$env:ADOPT_TEST_GH
+exit 0
+'@)
+    $ghSaved = @{}
+    foreach ($savedName in 'PATH', 'ADOPT_TEST_GH', 'ADOPT_TEST_GH_CALLS') { $ghSaved[$savedName] = [Environment]::GetEnvironmentVariable($savedName) }
+    $env:PATH = $ghBin + [IO.Path]::PathSeparator + $env:PATH
+    $env:ADOPT_TEST_GH_CALLS = $ghCalls
+    $env:ADOPT_TEST_GH = 'true'
     [IO.File]::WriteAllText((Join-Path $plain '.git\hooks\pre-commit'), "#!/bin/sh`n")
     $out = & $adopt -Path $plain -Template $tpl -Ref v0.1.0 -Data @{ workflow_tools = 'claude', 'copilot' } -NoVerify 3>&1 | Out-String
     $answersText = Get-Content -Raw -LiteralPath (Join-Path $plain '.copier-answers.yml')
@@ -422,6 +442,35 @@ if (-not $UnitOnly) {
     $iEntry = $agents.IndexOf('@.github/instructions/project-template.instructions.md')
     Check 'plain: AGENTS.md gains the template rules' ($iEntry -ge 0 -and $iEntry -lt $agents.IndexOf('## Conventions') -and $agents.Contains('Own rules.')) $agents
     Check 'plain: CI file kept' ((Get-Content -Raw -LiteralPath (Join-Path $plain '.circleci/config.yml')) -eq "jobs:`n  test:`n    steps:`n      - run: echo hi`n") ''
+    $plainContributing = Get-Content -Raw -LiteralPath (Join-Path $plain 'CONTRIBUTING.md')
+    $plainReplies = Get-Content -Raw -LiteralPath (Join-Path $plain 'docs/replies.md')
+    $plainCalls = if (Test-Path -LiteralPath $ghCalls) { (Get-Content -Raw -LiteralPath $ghCalls).Trim() } else { '' }
+    Check 'plain: GitHub answers private, so the CONTRIBUTING.md and docs/replies.md the adoption writes say so, README.md stays, and no private_repository answer is recorded' ($plainContributing.Contains('This repository is private and') -and $plainReplies.Contains('This repository is private and') -and -not ($plainContributing + $plainReplies).Contains('public for transparency') -and (Get-Content -Raw -LiteralPath (Join-Path $plain 'README.md')) -eq "# Plain`n" -and $answersText -notmatch '(?m)^private_repository:' -and $plainCalls -ceq 'api repos/example/plain --jq .private') "calls=$plainCalls | $plainContributing"
+    # plain-public and plain-unknown: GitHub answers public, or gh fails, and the files keep the public wording; the failure is named.
+    try {
+        foreach ($visibilityCase in @(@{ Name = 'plain-public'; Gh = 'false'; Data = @{} }, @{ Name = 'plain-unknown'; Gh = 'fail'; Data = @{} }, @{ Name = 'plain-data'; Gh = 'false'; Data = @{ private_repository = $true } })) {
+            $name = $visibilityCase.Name
+            $repo = New-Fixture $name @{ 'README.md' = "# $name`n"; 'pyproject.toml' = "[project]`nname = ""$name""`n" } "https://github.com/example/$name.git"
+            $env:ADOPT_TEST_GH = $visibilityCase.Gh
+            if (Test-Path -LiteralPath $ghCalls) { Remove-Item -LiteralPath $ghCalls -Force }
+            $visibilityData = @{ workflow_tools = @('claude') } + $visibilityCase.Data
+            $visibilityOut = & $adopt -Path $repo -Template $tpl -Ref v0.1.0 -Data $visibilityData -NoVerify 3>&1 | Out-String
+            $flat = $visibilityOut -replace '\s+', ' '
+            $contributing = Get-Content -Raw -LiteralPath (Join-Path $repo 'CONTRIBUTING.md')
+            if ($name -eq 'plain-data') {
+                Check 'plain-data: -Data answers private_repository, so CONTRIBUTING.md says the repository is private, GitHub is asked nothing and no note is printed' ($contributing.Contains('This repository is private and') -and -not (Test-Path -LiteralPath $ghCalls) -and -not $flat.Contains('Visibility:')) "$contributing | $visibilityOut"
+            }
+            elseif ($name -eq 'plain-public') {
+                Check 'plain-public: GitHub answers public, so CONTRIBUTING.md says the repository is public for transparency, with no note' ($contributing.Contains('This repository is public for transparency and') -and -not $flat.Contains('Visibility:')) "$contributing | $visibilityOut"
+            }
+            else {
+                Check 'plain-unknown: GitHub can''t say, so CONTRIBUTING.md keeps the public wording, and the note names the files and gh''s failure' ($contributing.Contains('This repository is public for transparency and') -and $flat.Contains('Visibility: GitHub couldn''t say whether this repository is private (gh api repos/example/plain-unknown --jq .private failed') -and $flat.Contains('"public for transparency": CONTRIBUTING.md, docs/replies.md.')) "$contributing | $visibilityOut"
+            }
+        }
+    }
+    finally {
+        foreach ($savedName in $ghSaved.Keys) { [Environment]::SetEnvironmentVariable($savedName, $ghSaved[$savedName]) }
+    }
 
     $scaffoldRepo = New-Fixture 'scaffold' @{
         'NCode.Demo.slnx'                   = "<Solution>`n  <Project Path=""src/NCode.Demo/NCode.Demo.csproj"" />`n</Solution>`n"
