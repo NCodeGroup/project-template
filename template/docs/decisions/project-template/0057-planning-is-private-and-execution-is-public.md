@@ -14,12 +14,11 @@ repository for the organization's defaults:
 [NCodeGroup/.github#4](https://github.com/NCodeGroup/.github/issues/4) is an epic filed there that no cloud session can
 plan.
 
-Epics also hold what shouldn't be public before it is announced: security posture and the order gaps get closed in, as
-in [#560](https://github.com/NCodeGroup/project-template/issues/560), product direction and timing, OKRs and priorities,
-and work that stalled or was dropped. The common shape on GitHub alone keeps execution public and planning private: a
-private planning repository for initiatives, epics, OKRs and design docs, a private organization Project as the one
-board over every repository, and public product repositories for the stories, tasks and bugs. Each product repository's
-`ROADMAP.md` stays the public statement of direction
+Epics also hold what shouldn't be public before it is announced: security posture and the order gaps get closed in,
+product direction and timing, OKRs and priorities, and work that stalled or was dropped. The common shape on GitHub
+alone keeps execution public and planning private: a private planning repository for initiatives, epics, OKRs and design
+docs, a private organization Project as the one board over every repository, and public product repositories for the
+stories, tasks and bugs. Each product repository's `ROADMAP.md` stays the public statement of direction
 ([#617](https://github.com/NCodeGroup/project-template/issues/617)).
 
 ## Decision

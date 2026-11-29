@@ -12,8 +12,8 @@ changes files in another repository, files issues there, or waits on an issue th
 [ADR-0049](0049-an-issue-that-waits-on-other-work-is-filed-blocked-by-that-works-issue.md) records a wait on another
 repository's issue as a "blocked by" link and a callout. Nothing tells the person or the agent who takes the issue up
 which repositories the session must have, so a run in a session without one fails partway through.
-[NCodeGroup/project-template#560](https://github.com/NCodeGroup/project-template/issues/560)'s stories reach
-NCodeGroup/.github, NCodeGroup/brand and NCodeGroup/docs. A run of the epic in a session with project-template alone
+The stories of the epic that set each repository's contribution policy reach NCodeGroup/.github, NCodeGroup/brand and
+NCodeGroup/docs. A run of the epic in a session with project-template alone
 would stop at the first of them. Decomposing it showed the gaps this record closes
 ([NCodeGroup/project-template#577](https://github.com/NCodeGroup/project-template/issues/577)).
 
@@ -72,4 +72,3 @@ read blockers across repositories, see the story alone.
 - [ADR-0042](0042-work-is-planned-as-epics-stories-and-plan-steps-on-a-kanban-flow.md)
 - [ADR-0049](0049-an-issue-that-waits-on-other-work-is-filed-blocked-by-that-works-issue.md)
 - [NCodeGroup/project-template#577](https://github.com/NCodeGroup/project-template/issues/577)
-- [NCodeGroup/project-template#560](https://github.com/NCodeGroup/project-template/issues/560)
