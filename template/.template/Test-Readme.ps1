@@ -3,39 +3,57 @@
 
 <#
 .SYNOPSIS
-    Check that a .NET library's README.md opens with the template's header block and follows its section layout.
+    Check that a .NET library's README.md and its packages' readmes follow the template's layout.
 
 .DESCRIPTION
-    From the project template; template updates replace this file (the template's ADR-0055). A .NET library's README.md
-    (stack dotnet, nuget_package true in .copier-answers.yml) opens with a header the template renders from the answers
-    between the lines <!-- template:readme-header --> and <!-- /template:readme-header -->: the package icon, the title,
-    the description and one row of badges, NuGet version and downloads, CI, target framework, documentation, license,
-    OpenSSF Scorecard and OpenSSF Best Practices, each only when its answer is set. The block is the template's, and
-    every update renders it again; every other line of README.md is the project's. Below it come a few paragraphs on
-    what the library is for, then ## Installation, ## Quick start and ## Usage, the project's own sections, and
-    ## Project.
+    From the project template; template updates replace this file (the template's ADR-0055 and ADR-0059). A .NET
+    library's README.md (stack dotnet, nuget_package true in .copier-answers.yml) opens with a header the template
+    renders from the answers between the lines <!-- template:readme-header --> and <!-- /template:readme-header -->: the
+    package icon, the title, the description and one row of badges, NuGet version and downloads, CI, target framework,
+    documentation, license, OpenSSF Scorecard and OpenSSF Best Practices, each only when its answer is set. Below it come
+    a few paragraphs on what the library is for, then ## Installation, ## Quick start and ## Usage, the project's own
+    sections, and ## Project.
 
-    The check names each gap on a line of its own, "README.md: <gap>": no README.md, no block, a block that differs
-    from what the answers render, a blank repository answer, which leaves the header without its CI, target framework,
-    license and Scorecard badges, a missing section, and sections out of order. A heading inside a ``` or ~~~ fence
-    doesn't count: a fence closes only on a line that holds a run of its character at least as long as the one that
-    opened it, and one that never closes runs to the end of the file. It exits 1 when there is a gap, else 0; with -WarnOnly it prints each gap as a warning and exits 0.
+    Each package ships the README.md beside its project file as the readme nuget.org shows. A package is a .csproj
+    outside a folder whose name starts with a dot and outside bin, obj and node_modules, whose name doesn't end in .Tests
+    and that doesn't set IsPackable to false; its id is its PackageId, or else the file's name. Its readme opens with the
+    package header block, between <!-- template:package-header --> and <!-- /template:package-header -->: the package id
+    as a # title and one Markdown line of badges, CI, the package's own target framework, documentation and license,
+    each only when its answer is set. It is plain Markdown, because nuget.org renders only part of README.md's HTML and
+    shows images only from the hosts it allows. Below it come what the package is for, how to install it and an example.
+
+    Each block is the template's, and every update renders it again; every other line is the project's.
+
+    The check names each gap on a line of its own, "<file>: <gap>". In README.md: no README.md, no block, a block that
+    differs from what the answers render, a blank repository answer, which leaves the header without its CI, target
+    framework, license and Scorecard badges, a missing section, and sections out of order. A heading inside a ``` or ~~~
+    fence doesn't count: a fence closes only on a line that holds a run of its character at least as long as the one that
+    opened it, and one that never closes runs to the end of the file. In a package readme: no readme, so the package
+    ships README.md and its HTML header, no block, or a block that differs. Markers that aren't one opening line followed
+    by one closing line are a gap too. A package readme's gaps are warnings, "Warning: <file>: <gap>", for one template
+    release before they fail CI (the template's ADR-0059). Under GitHub Actions each gap is an ::error:: or ::warning::
+    annotation. It exits 1 when README.md has a gap, else 0; with -WarnOnly it prints every gap as a warning and exits 0.
     Outside a .NET library there is nothing to check.
 
-    With -Fix, it renders the block again between its markers, or puts it at the top of a README.md that has none,
-    and leaves a README.md alone whose markers aren't one opening line followed by one closing line, naming that gap,
-    keeping every other line, the file's line endings and its final newline, then prints the gaps left and exits 0.
-    template/README.md.jinja renders the same lines for a new library; the template's tests/Test-Readme.ps1 checks that
-    the two agree.
+    With -Fix, it renders each block again between its markers, puts the header block at the top of a README.md that
+    has none and the package header block at the top of a package readme that has none, and leaves a file alone whose
+    markers aren't a pair, naming that gap, keeping every other line, the file's line endings and its final newline; then
+    it prints the gaps left and exits 0. It writes no missing readme, which needs the project's own words. With -Render,
+    which .template/Update-Project.ps1 runs on every update, it only renders each block again between its markers, adds
+    none, and exits 0. template/README.md.jinja renders the same README.md header for a new library; the template's
+    tests/Test-Readme.ps1 checks that the two agree.
 
 .PARAMETER Root
     The repository root. Defaults to the folder above this script's.
 
 .PARAMETER Fix
-    Render the header block again, or add it at the top of README.md.
+    Render each block again, and add the header blocks a README.md or a package readme lacks.
+
+.PARAMETER Render
+    Render each block again between its markers, adding none, as each update does.
 
 .PARAMETER WarnOnly
-    Print each gap as a warning and exit 0, as CI does for one template release before a gap fails it.
+    Print each gap as a warning and exit 0.
 
 .EXAMPLE
     ./.template/Test-Readme.ps1
@@ -47,12 +65,15 @@
 param(
     [string]$Root = (Split-Path -Parent $PSScriptRoot),
     [switch]$Fix,
+    [switch]$Render,
     [switch]$WarnOnly
 )
 $ErrorActionPreference = 'Stop'
 $Root = [IO.Path]::GetFullPath($Root)
 $begin = '<!-- template:readme-header -->'
 $end = '<!-- /template:readme-header -->'
+$packageBegin = '<!-- template:package-header -->'
+$packageEnd = '<!-- /template:package-header -->'
 $sections = 'Installation', 'Quick start', 'Usage', 'Project'
 
 # An answer from .copier-answers.yml. PyYAML, which writes the file, folds a long value over several lines, each
@@ -70,6 +91,18 @@ function Get-Answer([string]$Key) {
         if ($value.Length -ge 2 -and $value.StartsWith('"') -and $value.EndsWith('"')) { return $value.Substring(1, $value.Length - 2).Replace('\"', '"').Replace('\\', '\') }
         return $value
     }
+}
+
+# The target framework badge's image: shields.io reads the TargetFramework or TargetFrameworks of the project file.
+function Get-TargetFrameworkImage([string]$Repository, [string]$Project) {
+    $raw = [uri]::EscapeDataString("https://raw.githubusercontent.com/$Repository/main/$Project")
+    "https://img.shields.io/badge/dynamic/xml?url=$raw&query=%2F%2FTargetFramework%20%7C%20%2F%2FTargetFrameworks&label=target&logo=dotnet&color=512BD4"
+}
+
+# The documentation badge's image: shields.io reads - and _ as separators, so a host's own are doubled.
+function Get-DocsImage([string]$Docs) {
+    $host_ = ($Docs -replace '^https?://|/.*$', '').Replace('-', '--').Replace('_', '__')
+    "https://img.shields.io/badge/docs-$host_-512BD4"
 }
 
 # The header's lines, as template/README.md.jinja renders them: change both together.
@@ -104,13 +137,10 @@ function Get-ReadmeHeader {
     "  <a href=`"https://www.nuget.org/packages/$id/`"><img alt=`"NuGet downloads`" src=`"https://img.shields.io/nuget/dt/${id}?logo=nuget`"></a>"
     if ($repository) {
         "  <a href=`"https://github.com/$repository/actions/workflows/ci.yml?query=branch%3Amain`"><img alt=`"CI`" src=`"https://github.com/$repository/actions/workflows/ci.yml/badge.svg?branch=main`"></a>"
-        $raw = [uri]::EscapeDataString("https://raw.githubusercontent.com/$repository/main/$mainProject")
-        "  <a href=`"https://www.nuget.org/packages/$id#supportedframeworks-body-tab`"><img alt=`"Target framework`" src=`"https://img.shields.io/badge/dynamic/xml?url=$raw&query=%2F%2FTargetFramework%20%7C%20%2F%2FTargetFrameworks&label=target&logo=dotnet&color=512BD4`"></a>"
+        "  <a href=`"https://www.nuget.org/packages/$id#supportedframeworks-body-tab`"><img alt=`"Target framework`" src=`"$(Get-TargetFrameworkImage $repository $mainProject)`"></a>"
     }
     if ($docs) {
-        # shields.io reads - and _ as separators, so a host's own are doubled.
-        $host_ = ($docs -replace '^https?://|/.*$', '').Replace('-', '--').Replace('_', '__')
-        "  <a href=`"$docs`"><img alt=`"Documentation`" src=`"https://img.shields.io/badge/docs-$host_-512BD4`"></a>"
+        "  <a href=`"$docs`"><img alt=`"Documentation`" src=`"$(Get-DocsImage $docs)`"></a>"
     }
     if ($repository -and $license -cin 'Apache-2.0', 'MIT', 'Proprietary') {
         "  <a href=`"LICENSE.txt`"><img alt=`"License`" src=`"https://img.shields.io/github/license/$repository`"></a>"
@@ -125,30 +155,109 @@ function Get-ReadmeHeader {
     $end
 }
 
-# Where README.md's header markers are: State none without either marker, pair for one opening marker line and one
-# closing marker line after it, with their indexes, and broken for anything else, such as a lone or a doubled marker.
-function Get-MarkerState([string[]]$Lines) {
-    $opening = @(for ($i = 0; $i -lt $Lines.Count; $i++) { if ($Lines[$i] -ceq $begin) { $i } })
-    $closing = @(for ($i = 0; $i -lt $Lines.Count; $i++) { if ($Lines[$i] -ceq $end) { $i } })
+# A package readme's header lines: the package id and one Markdown line of the badges nuget.org shows, from hosts it
+# allows, each linking to an absolute address, since nuget.org resolves no relative link.
+function Get-PackageHeader([pscustomobject]$Package) {
+    $repository = Get-Answer 'repository'
+    $docs = Get-Answer 'docs_url'
+    $license = Get-Answer 'license'
+    $badges = @(
+        if ($repository) {
+            "[![CI](https://github.com/$repository/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/$repository/actions/workflows/ci.yml?query=branch%3Amain)"
+            "[![Target framework]($(Get-TargetFrameworkImage $repository $Package.Project))](https://www.nuget.org/packages/$($Package.Id)#supportedframeworks-body-tab)"
+        }
+        if ($docs) { "[![Documentation]($(Get-DocsImage $docs))]($docs)" }
+        if ($repository -and $license -cin 'Apache-2.0', 'MIT', 'Proprietary') {
+            "[![License](https://img.shields.io/github/license/$repository)](https://github.com/$repository/blob/main/LICENSE.txt)"
+        }
+    )
+    $packageBegin
+    "# $($Package.Id)"
+    if ($badges.Count) {
+        ''
+        $badges -join ' '
+    }
+    $packageEnd
+}
+
+# Each package: its id, its project file and its readme, relative to the root with / separators, and the readme's full
+# path. A project file at the root shares README.md, which the check reads as README.md, so it is left out.
+function Get-PackageProject {
+    $folders = [Collections.Generic.Queue[string]]::new()
+    $folders.Enqueue($Root)
+    $packages = [Collections.Generic.List[object]]::new()
+    while ($folders.Count) {
+        foreach ($item in @(Get-ChildItem -LiteralPath $folders.Dequeue() -Force)) {
+            if ($item.PSIsContainer) {
+                if (-not $item.LinkType -and -not $item.Name.StartsWith('.') -and $item.Name -notin 'bin', 'obj', 'node_modules') { $folders.Enqueue($item.FullName) }
+                continue
+            }
+            if ($item.Extension -ne '.csproj' -or $item.BaseName.EndsWith('.Tests')) { continue }
+            $project = Get-Content -LiteralPath $item.FullName -Raw
+            if ($project -match '<IsPackable>\s*false\s*</IsPackable>') { continue }
+            $relative = [IO.Path]::GetRelativePath($Root, $item.FullName).Replace('\', '/')
+            if (-not $relative.Contains('/')) { continue }
+            $packages.Add([pscustomobject]@{
+                    Id      = $(if ($project -match '<PackageId>\s*([^<\s]+)\s*</PackageId>') { $Matches[1] } else { $item.BaseName })
+                    Project = $relative
+                    Path    = $relative.Substring(0, $relative.LastIndexOf('/')) + '/README.md'
+                    Full    = Join-Path $item.DirectoryName 'README.md'
+                })
+        }
+    }
+    $packages | Sort-Object Project
+}
+
+# A file's text as lines, without the empty string a final newline leaves after the split, with what it takes to write
+# the lines back the same way: its line ending and whether it ends with one.
+function Read-Doc([string]$Path) {
+    $text = Get-Content -LiteralPath $Path -Raw
+    if ($null -eq $text) { $text = '' }
+    $lines = @($text -split '\r?\n')
+    $finalNewline = $text.EndsWith("`n")
+    if ($finalNewline) { $lines = @($lines | Select-Object -SkipLast 1) }
+    [pscustomobject]@{ Path = $Path; Text = $text; Lines = $lines; FinalNewline = $finalNewline; Newline = $(if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }) }
+}
+
+# Writes lines back to a file read with Read-Doc, keeping its line endings and final newline, and only when they changed.
+function Write-Doc([pscustomobject]$Doc, [string[]]$Lines, [switch]$FinalNewline) {
+    $out = ($Lines -join $Doc.Newline) + $(if ($Doc.FinalNewline -or $FinalNewline) { $Doc.Newline } else { '' })
+    if ($out -cne $Doc.Text) { [IO.File]::WriteAllText($Doc.Path, $out, [Text.UTF8Encoding]::new($false)) }
+}
+
+# Where a file's markers are: State none without either marker, pair for one opening marker line and one closing marker
+# line after it, with their indexes, and broken for anything else, such as a lone or a doubled marker.
+function Get-MarkerState([string[]]$Lines, [string]$Begin, [string]$End) {
+    $opening = @(for ($i = 0; $i -lt $Lines.Count; $i++) { if ($Lines[$i] -ceq $Begin) { $i } })
+    $closing = @(for ($i = 0; $i -lt $Lines.Count; $i++) { if ($Lines[$i] -ceq $End) { $i } })
     if (-not $opening.Count -and -not $closing.Count) { return [pscustomobject]@{ State = 'none' } }
     if ($opening.Count -eq 1 -and $closing.Count -eq 1 -and $closing[0] -gt $opening[0]) { return [pscustomobject]@{ State = 'pair'; First = $opening[0]; Last = $closing[0] } }
     [pscustomobject]@{ State = 'broken' }
 }
 
-# The gaps in README.md's lines, each a phrase that follows "README.md: ".
-function Get-ReadmeGap([string[]]$Lines, [string[]]$Header) {
-    $markers = Get-MarkerState $Lines
-    $first = $markers.First
-    $last = $markers.Last
+# The lines with the block between a pair of markers replaced by $Block.
+function Join-Block([string[]]$Lines, [pscustomobject]$Markers, [string[]]$Block) {
+    , (@(if ($Markers.First -gt 0) { $Lines[0..($Markers.First - 1)] }) + $Block + @(if ($Markers.Last -lt $Lines.Count - 1) { $Lines[($Markers.Last + 1)..($Lines.Count - 1)] }))
+}
+
+# The gap in a block, a phrase that follows "<file>: ", or nothing: no markers, markers that aren't a pair, or a block
+# that differs from what the answers render.
+function Get-BlockGap([string[]]$Lines, [string]$Begin, [string]$End, [string[]]$Block, [string]$Name, [string]$Where) {
+    $markers = Get-MarkerState $Lines $Begin $End
     if ($markers.State -eq 'none') {
-        "has no template header block: $begin … $end at its top; ./.template/Test-Readme.ps1 -Fix adds it"
+        "has no template $Name block: $Begin … $End $Where; ./.template/Test-Readme.ps1 -Fix adds it"
     }
     elseif ($markers.State -eq 'broken') {
-        "its header markers aren't one $begin line followed by one $end line; put them back, then ./.template/Test-Readme.ps1 -Fix renders the block again"
+        "its $Name markers aren't one $Begin line followed by one $End line; put them back, then ./.template/Test-Readme.ps1 -Fix renders the block again"
     }
-    elseif (($Lines[$first..$last] -join "`n") -cne ($Header -join "`n")) {
-        'its header block differs from what the answers render; ./.template/Test-Readme.ps1 -Fix renders it again'
+    elseif (($Lines[$markers.First..$markers.Last] -join "`n") -cne ($Block -join "`n")) {
+        "its $Name block differs from what the answers render; ./.template/Test-Readme.ps1 -Fix renders it again"
     }
+}
+
+# The gaps in README.md's lines, each a phrase that follows "README.md: ".
+function Get-ReadmeGap([string[]]$Lines, [string[]]$Header) {
+    Get-BlockGap $Lines $begin $end $Header 'header' 'at its top'
     if (-not (Get-Answer 'repository')) {
         "the repository answer is blank, so the header has no CI, target framework, license or Scorecard badge: run .\.template\Update-Project.ps1 -Data @{ repository = '<Owner/Name>' }"
     }
@@ -180,38 +289,44 @@ if ((Get-Answer 'stack') -ne 'dotnet' -or (Get-Answer 'nuget_package') -ne 'true
     exit 0
 }
 
+# Each gap: the file it is in, relative to the root, the phrase, and whether it is a warning for now (ADR-0059).
+$gaps = [Collections.Generic.List[object]]::new()
+function Add-Gap([string]$Path, [string[]]$Text, [switch]$Warn) {
+    foreach ($phrase in $Text) { if ($phrase) { $gaps.Add([pscustomobject]@{ Path = $Path; Text = $phrase; Warn = [bool]$Warn }) } }
+}
+
 $readme = Join-Path $Root 'README.md'
 $header = @(Get-ReadmeHeader)
-$prefix = if ($WarnOnly) { if ($env:GITHUB_ACTIONS -eq 'true') { '::warning::' } else { 'Warning: ' } } elseif ($env:GITHUB_ACTIONS -eq 'true') { '::error::' } else { '' }
-if (-not (Test-Path -LiteralPath $readme -PathType Leaf)) {
-    "${prefix}README.md: is missing"
-    exit $(if ($WarnOnly -or $Fix) { 0 } else { 1 })
-}
-$text = Get-Content -LiteralPath $readme -Raw
-if ($null -eq $text) { $text = '' }
-$lines = @($text -split '\r?\n')
-# A final newline leaves one empty string after the split.
-$finalNewline = $text.EndsWith("`n")
-if ($finalNewline) { $lines = @($lines | Select-Object -SkipLast 1) }
-
-if ($Fix) {
-    $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
-    $markers = Get-MarkerState $lines
+if (-not (Test-Path -LiteralPath $readme -PathType Leaf)) { Add-Gap 'README.md' 'is missing' }
+else {
+    $doc = Read-Doc $readme
+    $lines = $doc.Lines
+    $markers = Get-MarkerState $lines $begin $end
     # Markers that aren't a pair leave no block to render again: the file stays as it is, and the gap says so.
-    if ($markers.State -ne 'broken') {
-        $first = $markers.First
-        $last = $markers.Last
-        $fixed = if ($markers.State -eq 'pair') {
-            @(if ($first -gt 0) { $lines[0..($first - 1)] }) + $header + @(if ($last -lt $lines.Count - 1) { $lines[($last + 1)..($lines.Count - 1)] })
-        }
-        else { $header + @('') + $lines }
-        $out = ($fixed -join $newline) + $(if ($finalNewline -or $markers.State -eq 'none') { $newline } else { '' })
-        [IO.File]::WriteAllText($readme, $out, [Text.UTF8Encoding]::new($false))
-        $lines = $fixed
-    }
+    if (($Fix -or $Render) -and $markers.State -eq 'pair') { $lines = Join-Block $lines $markers $header; Write-Doc $doc $lines }
+    elseif ($Fix -and $markers.State -eq 'none') { $lines = $header + @('') + $lines; Write-Doc $doc $lines -FinalNewline }
+    Add-Gap 'README.md' @(Get-ReadmeGap $lines $header)
 }
 
-$gaps = @(Get-ReadmeGap $lines $header)
-foreach ($gap in $gaps) { "${prefix}README.md: $gap" }
-if (-not $gaps.Count) { 'README.md follows the .NET library layout.' }
-exit $(if ($gaps.Count -and -not $WarnOnly -and -not $Fix) { 1 } else { 0 })
+foreach ($package in @(Get-PackageProject)) {
+    if (-not (Test-Path -LiteralPath $package.Full -PathType Leaf)) {
+        Add-Gap $package.Path "is missing, so the $($package.Id) package ships README.md, whose HTML header nuget.org renders only in part: write it, then ./.template/Test-Readme.ps1 -Fix puts the package header block at its top" -Warn
+        continue
+    }
+    $packageHeader = @(Get-PackageHeader $package)
+    $doc = Read-Doc $package.Full
+    $lines = $doc.Lines
+    $markers = Get-MarkerState $lines $packageBegin $packageEnd
+    if (($Fix -or $Render) -and $markers.State -eq 'pair') { $lines = Join-Block $lines $markers $packageHeader; Write-Doc $doc $lines }
+    elseif ($Fix -and $markers.State -eq 'none') { $lines = $packageHeader + @('') + $lines; Write-Doc $doc $lines -FinalNewline }
+    Add-Gap $package.Path @(Get-BlockGap $lines $packageBegin $packageEnd $packageHeader 'package header' 'at its top') -Warn
+}
+
+$actions = $env:GITHUB_ACTIONS -eq 'true'
+foreach ($gap in $gaps) {
+    $prefix = if ($gap.Warn -or $WarnOnly) { if ($actions) { '::warning::' } else { 'Warning: ' } } elseif ($actions) { '::error::' } else { '' }
+    "$prefix$($gap.Path): $($gap.Text)"
+}
+$errors = @($gaps | Where-Object { -not $_.Warn })
+if (-not $errors.Count) { 'README.md follows the .NET library layout.' }
+exit $(if ($errors.Count -and -not $WarnOnly -and -not $Fix -and -not $Render) { 1 } else { 0 })
