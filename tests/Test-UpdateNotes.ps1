@@ -44,8 +44,10 @@
                 doesn't say draft: yes, without naming ADR-0009's cooldown, and says nothing
                 for a current setup, a pin whose version is in other Unicode digits, or a project without
                 code-review.yml.
-      codeql    Get-CodeQLWorkflowNote names codeql.yml, Set-RepositoryBaseline.ps1 and 'Enabled with advanced setup
-                allowed' when the update adds codeql.yml, and says nothing when it modifies it or adds another file.
+      codeql    Get-CodeQLWorkflowNote names codeql.yml, the languages, the gh api command that turns the default setup
+                off for the origin's repository, or <owner>/<name>, before the merge, the re-run, Set-RepositoryBaseline.ps1
+                and 'Enabled with advanced setup allowed' when the update adds codeql.yml, and says nothing when it
+                modifies it or adds another file.
       immutable Get-ImmutableReleaseNote says to delete or leave out SECURITY.md's "Releases are immutable" paragraph
                 when a workflow runs on a release event or uploads release assets, and nothing otherwise, such as
                 for an upload named only in a comment line or a workflow that attaches files to a draft release
@@ -606,16 +608,24 @@ $codeqlNote = & {
     $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-CodeQLWorkflowNote' }, $true)
     . ([scriptblock]::Create($fn.Extent.Text))
     $codeqlCases = [ordered]@{
-        'added'              = @{ Change = [pscustomobject]@{ Kind = 'added'; File = '.github/workflows/codeql.yml' }; Want = $true }
-        'modified'           = @{ Change = [pscustomobject]@{ Kind = 'modified'; File = '.github/workflows/codeql.yml' }; Want = $false }
-        'another file added' = @{ Change = [pscustomobject]@{ Kind = 'added'; File = '.github/workflows/ci.yml' }; Want = $false }
+        'added'                       = @{ Change = [pscustomobject]@{ Kind = 'added'; File = '.github/workflows/codeql.yml' }; Repository = 'NCodeGroup/brand'; Want = $true }
+        'added, origin not on GitHub' = @{ Change = [pscustomobject]@{ Kind = 'added'; File = '.github/workflows/codeql.yml' }; Repository = ''; Want = $true }
+        'modified'                    = @{ Change = [pscustomobject]@{ Kind = 'modified'; File = '.github/workflows/codeql.yml' }; Repository = 'NCodeGroup/brand'; Want = $false }
+        'another file added'          = @{ Change = [pscustomobject]@{ Kind = 'added'; File = '.github/workflows/ci.yml' }; Repository = 'NCodeGroup/brand'; Want = $false }
     }
     foreach ($name in $codeqlCases.Keys) {
         $case = $codeqlCases[$name]
-        $note = (Get-CodeQLWorkflowNote @($case.Change)) -join "`n"
+        $note = (Get-CodeQLWorkflowNote @($case.Change) $case.Repository) -join "`n"
         if ($case.Want) {
-            $missing = @('.github/workflows/codeql.yml', 'Set-RepositoryBaseline.ps1', 'Enabled with advanced setup allowed' | Where-Object { -not $note.Contains($_) })
-            Check "codeql: $name" (-not $missing.Count) "missing [$($missing -join '], [')] in [$note]"
+            # The default setup goes off before the pull request merges, or its Analyze jobs can't pass (#615): the
+            # languages are listed first, since the setup lists none once it is off.
+            $commands = if ($case.Repository) {
+                'gh api -X PATCH repos/NCodeGroup/brand/code-scanning/default-setup -f state=not-configured', 'tools/Set-RepositoryBaseline.ps1 -Repo brand -Owner NCodeGroup'
+            }
+            else { 'gh api -X PATCH repos/<owner>/<name>/code-scanning/default-setup -f state=not-configured', 'tools/Set-RepositoryBaseline.ps1 -Repo <name> -Owner <owner>' }
+            $missing = @(@('.github/workflows/codeql.yml', 'Set-RepositoryBaseline.ps1', 'Enabled with advanced setup allowed', 'Before you merge', '--jq .languages', 'Re-run the pull request''s failed Analyze jobs') + $commands | Where-Object { -not $note.Contains($_) })
+            $ordered = $note.IndexOf('--jq .languages') -ge 0 -and $note.IndexOf('--jq .languages') -lt $note.IndexOf('state=not-configured')
+            Check "codeql: $name" (-not $missing.Count -and $ordered -and -not $note.Contains('once this update merges, you run')) "missing [$($missing -join '], [')], languages before the switch: $ordered, in [$note]"
         }
         else { Check "codeql: $name" (-not $note.Trim()) "got [$note]" }
     }
