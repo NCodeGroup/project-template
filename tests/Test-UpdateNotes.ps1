@@ -58,6 +58,10 @@
                 Owner/Name for the same addresses, https with or without credentials or .git, scp-style SSH and ssh://, and
                 nothing for another host, a host in other letter case, a name with a space, a deeper path or a second line;
                 the two functions are character for character the same.
+      visibility Get-RepositoryVisibility in Update-Project.ps1 and tools\adopt\Adoption.psm1's copy, against a stand-in
+                for gh, read true as private and false as public, also when gh warns on stderr, and give no answer, with
+                the reason, for another answer, a failed gh, with its stderr line, a blank repository and no gh; Get-VisibilityNote names the files and the reason, and
+                both functions are character for character the same in the two files.
       copies    Get-WorkflowEvents and Test-ReleaseAssetWorkflow in Update-Project.ps1 are character for character
                 the ones in tools/Set-RepositoryBaseline.ps1, and Adopt-Project.ps1's copies of those,
                 Get-ImmutableReleaseNote, Get-PublisherDispatchNote, Get-ReleasePolicyNote and Get-CodeQLWorkflowNote are the ones in
@@ -180,6 +184,73 @@ $githubRepository = & {
     }
 }
 $githubRepository
+
+# visibility: Get-RepositoryVisibility and Get-VisibilityNote, and their copies in tools/adopt/Adoption.psm1, against a stand-in for gh.
+$visibility = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    $adoptAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'tools\adopt\Adoption.psm1'), [ref]$null, [ref]$null)
+    $same = foreach ($fnName in 'Get-RepositoryVisibility', 'Get-VisibilityNote') {
+        $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
+        $adoptFn = $adoptAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
+        if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
+        [bool]($fn -and $adoptFn -and $fn.Extent.Text -ceq $adoptFn.Extent.Text)
+    }
+    Check 'visibility: the two copies of Get-RepositoryVisibility and Get-VisibilityNote are character for character the same' (-not ($same -contains $false)) ''
+    Import-Module (Join-Path $repoRoot 'tools/adopt/Adoption.psm1') -Force
+    $bin = Join-Path $Work 'visibility-bin'
+    $empty = Join-Path $Work 'visibility-empty'
+    $calls = Join-Path $Work 'visibility-calls.log'
+    New-Item -ItemType Directory -Force $bin, $empty | Out-Null
+    # The stand-in for gh: it records its arguments and answers as VISIBILITY_TEST_GH says, failing as gh does for a repository it can't read.
+    [IO.File]::WriteAllText((Join-Path $bin 'gh.ps1'), @'
+Add-Content -LiteralPath $env:VISIBILITY_TEST_CALLS -Value ($args -join ' ')
+switch ($env:VISIBILITY_TEST_GH) {
+    'fail' { [Console]::Error.WriteLine('gh: Not Found (HTTP 404)'); exit 1 }
+    'warn' { Write-Error 'A new release of gh is available' -ErrorAction Continue; 'true' }
+    'fail-stderr' { Write-Error 'gh: HTTP 403: Resource not accessible' -ErrorAction Continue; exit 1 }
+    default { $env:VISIBILITY_TEST_GH }
+}
+exit 0
+'@)
+    $saved = @{}
+    foreach ($savedName in 'PATH', 'VISIBILITY_TEST_GH', 'VISIBILITY_TEST_CALLS') { $saved[$savedName] = [Environment]::GetEnvironmentVariable($savedName) }
+    try {
+        $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
+        $env:VISIBILITY_TEST_CALLS = $calls
+        $cases = [ordered]@{
+            'true'  = @{ Repository = 'example/demo'; Private = $true; Reason = ''; Call = $true }
+            'false' = @{ Repository = 'example/demo'; Private = $false; Reason = ''; Call = $true }
+            'maybe' = @{ Repository = 'example/demo'; Private = $null; Reason = 'gh api repos/example/demo --jq .private answered: maybe'; Call = $true }
+            'fail'  = @{ Repository = 'example/demo'; Private = $null; Reason = 'gh api repos/example/demo --jq .private failed'; Call = $true }
+            'warn'  = @{ Repository = 'example/demo'; Private = $true; Reason = ''; Call = $true }
+            'fail-stderr' = @{ Repository = 'example/demo'; Private = $null; Reason = 'gh api repos/example/demo --jq .private failed: gh: HTTP 403: Resource not accessible'; Call = $true }
+            'blank' = @{ Repository = ''; Private = $null; Reason = 'the origin remote names no GitHub repository'; Call = $false }
+        }
+        foreach ($name in $cases.Keys) {
+            $case = $cases[$name]
+            $env:VISIBILITY_TEST_GH = $name
+            foreach ($copy in 'update', 'adopt') {
+                if (Test-Path -LiteralPath $calls) { Remove-Item -LiteralPath $calls -Force }
+                $got = if ($copy -eq 'update') { Get-RepositoryVisibility $case.Repository } else { Adoption\Get-RepositoryVisibility $case.Repository }
+                $logged = @(if (Test-Path -LiteralPath $calls) { Get-Content -LiteralPath $calls })
+                $privateOk = if ($null -eq $case.Private) { $null -eq $got.Private } else { $got.Private -is [bool] -and $got.Private -eq $case.Private }
+                $callOk = if ($case.Call) { ($logged -join '|') -ceq 'api repos/example/demo --jq .private' } else { -not $logged.Count }
+                Check "visibility: $name, in the $copy copy" ($privateOk -and $got.Reason.Contains($case.Reason) -and ($case.Reason -or -not $got.Reason) -and $callOk) "private=$($got.Private) reason=$($got.Reason) calls=$($logged -join '|')"
+            }
+        }
+        $env:PATH = $empty
+        $got = Get-RepositoryVisibility 'example/demo'
+        $adoptGot = Adoption\Get-RepositoryVisibility 'example/demo'
+        Check 'visibility: without gh, both copies say GitHub can''t say, and why' ($null -eq $got.Private -and $null -eq $adoptGot.Private -and $got.Reason.Contains('isn''t installed') -and $adoptGot.Reason -ceq $got.Reason) "update=$($got.Reason) adopt=$($adoptGot.Reason)"
+    }
+    finally {
+        foreach ($savedName in $saved.Keys) { [Environment]::SetEnvironmentVariable($savedName, $saved[$savedName]) }
+    }
+    $note = @(Get-VisibilityNote 'why' @('CONTRIBUTING.md', 'docs/replies.md'))
+    $adoptNote = @(Adoption\Get-VisibilityNote 'why' @('CONTRIBUTING.md', 'docs/replies.md'))
+    Check 'visibility: Get-VisibilityNote names the files and the reason, and the adoption''s copy prints the same lines' ($note.Count -eq 2 -and $note[0] -eq '' -and $note[1].StartsWith('Visibility: GitHub couldn''t say whether this repository is private (why), so the files the run wrote keep') -and $note[1].Contains('"public for transparency": CONTRIBUTING.md, docs/replies.md.') -and ($note -join "`n") -ceq ($adoptNote -join "`n")) ($note -join ' | ')
+}
+$visibility
 
 # ci-call: Get-CiCallNote, run from inside each fixture folder.
 $ciCallNote = & {
