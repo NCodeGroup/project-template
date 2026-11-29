@@ -6,15 +6,16 @@
 ## Context
 
 GitHub names a new repository's default branch `main`, and every project the template creates has it. A repository
-adopted from before then can still have `master`, such as NCodeGroup/NCode.ReparsePoints, which kept it at its
-adoption. The template named `main` in the files where the branch decides what runs or what a link reads:
-`tag-release.yml` ran only on a push to `main`, so a `master` repository never tagged or published a release;
-`ci.yml`, `codeql.yml`, `scorecard.yml` and `copilot-setup-steps.yml` ran their push runs on `main` only;
-`SECURITY.md` checked a release tag's signature against `tag-release.yml@refs/heads/main`; and a library's README
-header read its CI badge and its target framework from `main`, so both badges were broken
+adopted from before then can have `master`, such as NCodeGroup/NCode.ReparsePoints, which keeps it. The branch decides
+what runs and what a link reads in several template files: `tag-release.yml` tags and publishes a release only on a
+push to it; `ci.yml`, `codeql.yml`, `scorecard.yml` and `copilot-setup-steps.yml` run their push runs on it;
+`SECURITY.md` checks a release tag's signature against `tag-release.yml@refs/heads/<branch>`; and a library's README
+header reads its CI badge and its target framework from it. Where those files name `main`, a `master` repository
+tags no release and shows two broken badges
 ([NCodeGroup/project-template#643](https://github.com/NCodeGroup/project-template/issues/643)). A workflow's `on:`
-filter can't read the branch from an expression, and a library's header block is template-owned, so a project could
-fix neither without taking the files over.
+filter can't read the branch from an expression, and a library's header block is template-owned
+([ADR-0055](0055-a-librarys-readme-header-is-a-template-owned-block.md)), so a project can fix neither without taking
+the files over.
 
 ## Decision
 
@@ -28,8 +29,8 @@ fix neither without taking the files over.
    `-Data @{ default_branch = '<branch>' }` sets it.
 3. **What it renders.** The push trigger of `tag-release.yml`, `ci.yml`, `codeql.yml`, `scorecard.yml` and
    `copilot-setup-steps.yml`, `tag-release.yml`'s policy job condition, the `refs/heads/<branch>` identity in
-   `SECURITY.md`'s tag check, and a library's README header CI badge and target framework badge.
-   `.template/Test-Readme.ps1` renders the header from it the same way.
+   `SECURITY.md`'s tag check, and a library's README header CI badge and target framework badge, in the block ADR-0055
+   makes the template's; `.template/Test-Readme.ps1` renders the header from it the same way.
 
 ## Options considered
 
