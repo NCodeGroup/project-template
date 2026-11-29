@@ -284,6 +284,7 @@ try {
     # Copier writes one only when the repository lacks it, and then the private_repository answer comes from GitHub, unless -Data gives it.
     $visibility = $null
     $visibilityFiles = @()
+    # The policy the adoption records: the answer, else copier.yml's default; .template/Update-Project.ps1 works out an update's the same way, from -Data and the project's answer. Change both together.
     $policyAnswer = if ($answers.Contains('contributions')) { "$($answers['contributions'])" } elseif ("$($answers['nuget_package'])" -eq 'true') { 'curated' } else { 'maintainers' }
     if ($policyAnswer -eq 'maintainers' -and -not $answers.Contains('private_repository')) {
         $visibilityFiles = @('README.md', 'CONTRIBUTING.md', 'docs/replies.md' | Where-Object { -not (Test-Path -LiteralPath $_) })

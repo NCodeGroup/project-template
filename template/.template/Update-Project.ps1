@@ -1371,10 +1371,11 @@ try {
     # The answers the template's documents and release workflows follow, in $Data so the update and every render take them; -Data wins.
     # nuget_publisher names a library's own NuGet publishing workflows, which keeps publish.yml, release-provenance.yml and raise-baseline.yml out.
     if ((Get-Answer 'nuget_package') -eq 'true' -and -not $Data.ContainsKey('nuget_publisher')) { $Data['nuget_publisher'] = Get-NuGetPublisherAnswer }
+    # The GitHub repository the origin remote names, read once for the README header, the visibility read and the CodeQL note.
+    $originRepository = Get-RepositoryAnswer
     # A library's README header links its badges to the repository (the template's ADR-0055): take it from the origin remote when the answers and -Data have none.
     if ((Get-Answer 'nuget_package') -eq 'true' -and -not "$(Get-Answer 'repository')".Trim() -and -not $Data.ContainsKey('repository')) {
-        $repositoryAnswer = Get-RepositoryAnswer
-        if ($repositoryAnswer) { $Data['repository'] = $repositoryAnswer }
+        if ($originRepository) { $Data['repository'] = $originRepository }
     }
     $releasePolicy = Get-ReleasePolicyAnswer
     if ($releasePolicy -and -not $Data.ContainsKey('release_policy')) { $Data['release_policy'] = $releasePolicy }
@@ -1382,11 +1383,12 @@ try {
     # Copier writes one only when the project lacks it and never deleted it, and then the private_repository answer comes from GitHub, unless -Data gives it.
     $visibility = $null
     $visibilityFiles = @()
+    # The policy the update records: -Data's, the project's, else copier.yml's default; Adopt-Project.ps1 in the template works out the adoption's the same way. Change both together.
     $policyAnswer = if ($Data.ContainsKey('contributions')) { "$($Data['contributions'])" } elseif ("$contributionsBefore".Trim()) { "$contributionsBefore".Trim() } elseif ($nugetAnswer -eq 'true') { 'curated' } else { 'maintainers' }
     if ($policyAnswer -eq 'maintainers' -and -not $Data.ContainsKey('private_repository')) {
         $visibilityFiles = @('README.md', 'CONTRIBUTING.md', 'docs/replies.md' | Where-Object { -not (Test-Path -LiteralPath $_) -and -not (git log --diff-filter=D --format=%h -1 -- $_) })
         if ($visibilityFiles) {
-            $visibility = Get-RepositoryVisibility (Get-RepositoryAnswer)
+            $visibility = Get-RepositoryVisibility $originRepository
             if ($null -ne $visibility.Private) { $Data['private_repository'] = $visibility.Private }
         }
     }
@@ -1767,7 +1769,7 @@ try {
     }
 
     Get-AttributionCheckNote $changes
-    Get-CodeQLWorkflowNote $changes (Get-RepositoryAnswer)
+    Get-CodeQLWorkflowNote $changes $originRepository
     Get-ContributionsNote $contributionsBefore
     if ($visibility -and $null -eq $visibility.Private) { $written = @($visibilityFiles | Where-Object { Test-Path -LiteralPath $_ }); if ($written) { Get-VisibilityNote $visibility.Reason $written } }
     Get-LicenseWarning
