@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.144.0] - 2026-11-29
+
+### Added
+
+- `/triage-issues`, `/run-issues` and `/run-issues-all-in`, in Claude Code and in Copilot, take `epic:<owner/repo>#<number>`, such as `epic:NCodeGroup/planning#7`, as well as `epic:#<number>`: they follow an epic in another repository, such as the private planning repository ADR-0057 describes, through its own `repos/<owner>/<repo>/issues/<number>` paths, take its open stories in this repository in the order their "blocked by" links give, and list its stories in other repositories with the command that takes them there, `/run-issues epic:<owner/repo>#<number>` among them. A run's start reads that epic's Repositories callout too. `<owner/repo>` is used in a path only when it is a plain `owner/repo`, and a read that fails stops the run ([#622](https://github.com/NCodeGroup/project-template/issues/622), [ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)).
+
+### Changed
+
+- `/triage-issues epic:#<number>`, and the runs that use it, stop when the issue the filter names isn't an Epic, as `epic:<owner/repo>#<number>` does, and triage compares a story's `Part of <owner/repo>#<number>` line with its parent by repository and number ([#622](https://github.com/NCodeGroup/project-template/issues/622)).
+
 ## [0.143.0] - 2026-11-29
 
 ### Added
@@ -2338,7 +2348,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.143.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.144.0...HEAD
+[0.144.0]: https://github.com/NCodeGroup/project-template/compare/v0.143.0...v0.144.0
 [0.143.0]: https://github.com/NCodeGroup/project-template/compare/v0.142.2...v0.143.0
 [0.142.2]: https://github.com/NCodeGroup/project-template/compare/v0.142.1...v0.142.2
 [0.142.1]: https://github.com/NCodeGroup/project-template/compare/v0.142.0...v0.142.1
