@@ -21,12 +21,13 @@
                    at the top of a README.md without one, and a second run finds no gap in the block; it leaves a
                    README.md whose closing marker is gone as it was, naming the gap.
       package      A package without a readme of its own, or whose readme lacks the package header block, is a warning
-                   with exit code 0, and a test project, one that sets IsPackable to false and one in a dot-folder
-                   aren't packages; -Fix puts the block, the PackageId and Markdown badges with absolute links, at the
-                   top of each readme, keeping CRLF line endings, -Render renders an edited block again, both keep a
-                   package's own badge line below the block, the block is the title alone without a repository answer,
-                   its badges read default_branch master when the answers name it, and a lone marker is named and left
-                   as it was (ADR-0061).
+                   with exit code 0, which -Fix never writes, and a test project, one that sets IsPackable to false and
+                   one in a dot-folder aren't packages; -Fix puts the block, the PackageId and Markdown badges with
+                   absolute links, at the top of each readme, keeping CRLF line endings, -Render renders an edited block
+                   again, both keep a package's own badge line below the block, the block is the title alone without a
+                   repository answer, its badges read default_branch master when the answers name it, a lone marker is
+                   named and left as it was, and -Render adds no block to a README.md or package readme without one
+                   (ADR-0061).
       project      A ## Project section without the template's list block, a block edited by hand, and a block outside
                    the section are each a warning with exit code 0; -Fix adds the block right below ## Project, keeping
                    the old links below it, and -Render renders an edited block again (ADR-0061).
@@ -188,6 +189,14 @@ $r = Invoke-Readme $packages
 Check 'package: each package without a readme of its own is a warning, and no test, unpackable or dot-folder project, with exit code 0' ($r.ExitCode -eq 0 -and $r.Output.Contains('Warning: src/NCode.Demo/README.md: is missing, so the NCode.Demo package ships README.md') -and $r.Output.Contains('Warning: src/NCode.Demo.Abstractions/README.md: is missing, so the NCode.Demo.Contracts package ships README.md') -and @([regex]::Matches($r.Output, '(?m)^Warning: ')).Count -eq 2 -and $r.Output.Contains('README.md follows the .NET library layout.')) $r.Output
 $r = Invoke-Readme $packages -Actions
 Check 'package: under GitHub Actions, a package readme''s gap is a warning annotation, with exit code 0' ($r.ExitCode -eq 0 -and $r.Output.Contains('::warning::src/NCode.Demo/README.md: is missing') -and -not $r.Output.Contains('::error::')) $r.Output
+$r = Invoke-Readme $packages @('-Fix')
+Check 'package: -Fix writes no missing package readme, and still names it' ($r.ExitCode -eq 0 -and -not (Test-Path -LiteralPath (Join-Path $packages 'src/NCode.Demo/README.md')) -and -not (Test-Path -LiteralPath (Join-Path $packages 'src/NCode.Demo.Abstractions/README.md')) -and $r.Output.Contains('Warning: src/NCode.Demo/README.md: is missing')) $r.Output
+$renderFolder = New-Fixture 'render-adds-none' ("# NCode.Demo`n`n## Installation`n`n## Quick start`n`n## Usage`n`n## Project`n`n- [Own](https://example.com/): a link.`n")
+Write-Fixture (Join-Path $renderFolder 'src/NCode.Demo/NCode.Demo.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`" />`n"
+Write-Fixture (Join-Path $renderFolder 'src/NCode.Demo/README.md') "# NCode.Demo`n`nThe package's own text.`n"
+$renderBefore = (Read-Text $renderFolder) + [IO.File]::ReadAllText((Join-Path $renderFolder 'src/NCode.Demo/README.md'))
+$r = Invoke-Readme $renderFolder @('-Render')
+Check 'render-adds-none: -Render adds no header, package header or ## Project block, leaving each file byte for byte as it was, and exits 0' ($r.ExitCode -eq 0 -and ((Read-Text $renderFolder) + [IO.File]::ReadAllText((Join-Path $renderFolder 'src/NCode.Demo/README.md'))) -ceq $renderBefore -and $r.Output.Contains('has no template header block')) $r.Output
 $demoReadme = Join-Path $packages 'src/NCode.Demo/README.md'
 $contractsReadme = Join-Path $packages 'src/NCode.Demo.Abstractions/README.md'
 Write-Fixture $demoReadme "# NCode.Demo`r`n`r`nThe package's own text.`r`n"
