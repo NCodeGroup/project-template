@@ -249,6 +249,7 @@ $cases = @(
     @{ Name = 'other-node'; Stack = 'other'; Data = @{ uses_node = 'true' } }
     @{ Name = 'dotnet-library'; Stack = 'dotnet'; Tools = 'claude', 'copilot'; Data = @{ nuget_package = 'true'; license = 'MIT'; package_icon = 'icon.png' } }
     @{ Name = 'dotnet-library-apache'; Stack = 'dotnet'; Tools = 'claude', 'copilot'; Data = @{ nuget_package = 'true'; license = 'Apache-2.0' } }
+    @{ Name = 'dotnet-library-master'; Stack = 'dotnet'; Tools = 'claude', 'copilot'; Data = @{ nuget_package = 'true'; license = 'MIT'; repository = 'NCodeGroup/Demo'; default_branch = 'master' } }
     @{ Name = 'dotnet-library-own-publisher'; Stack = 'dotnet'; Tools = 'claude', 'copilot'; Data = @{ nuget_package = 'true'; license = 'MIT'; nuget_publisher = '.github/workflows/main.yml'; release_policy = 'none' } }
     @{ Name = 'dotnet-library-unlicensed'; Stack = 'dotnet'; Tools = 'claude', 'copilot'; Data = @{ nuget_package = 'true'; license = '' }; Refused = 'Required for a NuGet package' }
     @{ Name = 'python-copilot'; Stack = 'python'; Tools = @('copilot') }
@@ -429,6 +430,20 @@ foreach ($case in $cases) {
         }
     })
     Check "${name}: CODE_OF_CONDUCT.md, docs/README.md, docs/assurance-case.md and .editorconfig's comments wrap at 120 columns, apart from a line that is one unbreakable token" (-not $wide) ($wide -join ', ')
+    # The default_branch answer: the workflows run on it, SECURITY.md's tag identity and a library's README badges name it, and the answers record it only when it isn't main (ADR-0060).
+    $wantBranch = if ($case.Data -and $case.Data.Contains('default_branch')) { $case.Data.default_branch } else { 'main' }
+    $branchMisses = @(foreach ($workflow in 'ci.yml', 'tag-release.yml', 'codeql.yml', 'scorecard.yml', 'copilot-setup-steps.yml') {
+        $workflowPath = Join-Path $dest ".github/workflows/$workflow"
+        if (-not (Test-Path -LiteralPath $workflowPath)) { continue }
+        $workflowText = [IO.File]::ReadAllText($workflowPath)
+        if (-not $workflowText.Contains("    branches: [$wantBranch]`n")) { $workflow }
+        if ($workflow -eq 'tag-release.yml' -and -not $workflowText.Contains("    if: github.ref == 'refs/heads/$wantBranch'`n")) { "$workflow's policy job" }
+    })
+    $securityText = [IO.File]::ReadAllText((Join-Path $dest 'SECURITY.md'))
+    if ($securityText.Contains('tag-release.yml@refs/heads/') -and -not $securityText.Contains("tag-release.yml@refs/heads/$wantBranch ")) { $branchMisses += 'SECURITY.md' }
+    if ($name -eq 'dotnet-library-master' -and -not ($securityText.Contains('tag-release.yml@refs/heads/master ') -and [IO.File]::ReadAllText((Join-Path $dest 'README.md')).Contains('badge.svg?branch=master'))) { $branchMisses += 'the master case''s SECURITY.md or README.md' }
+    $recordsBranch = Select-String -LiteralPath (Join-Path $dest '.copier-answers.yml') -Pattern '^default_branch:' -Quiet
+    Check "${name}: the workflows, SECURITY.md and a library's README follow the default branch, $wantBranch, which the answers record only when it isn't main" (-not $branchMisses -and $recordsBranch -eq ($wantBranch -ne 'main')) ($branchMisses -join ', ')
     $governance = [IO.File]::ReadAllText((Join-Path $dest 'GOVERNANCE.md'))
     $governanceHeadings = '## Roles', '## Decisions', '## Releases', '## Continuity', '## Changing This Document'
     $governanceWantsBot = $case.Data.code_review -eq 'true'
