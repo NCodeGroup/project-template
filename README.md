@@ -14,6 +14,7 @@ Private [Copier](https://copier.readthedocs.io/) template for new repositories s
 - [Extend or Override the Template](#extend-or-override-the-template)
 - [Questions](docs/questions.md)
 - [Create a Project](#create-a-project)
+  - [New-Project.ps1](docs/new-project.md)
 - [Adopt an Existing Repository](#adopt-an-existing-repository)
   - [Legacy Adapters](#legacy-adapters)
 - [Protect the Default Branch](#protect-the-default-branch)
@@ -94,49 +95,13 @@ An instruction override is the project's word against the template's, so say it 
 
 ## Create a Project
 
-[docs/adopt.md](docs/adopt.md) is the runbook that takes a repository through every manual step in order; this section is the reference for the script. Needs Git with `user.name` and `user.email` set, Copier (`uv tool install copier`; the scripts fall back to `uvx`), network access to this repository, which is public, and for `-CreateRemote` the signed-in `gh` CLI. [USAGE.md](USAGE.md#install-the-tools) sets all of it up, along with Claude Code and GitHub Copilot.
+`New-Project.ps1` makes a new repository from the template: it asks the [questions](docs/questions.md), writes the files, runs `git init` and makes the first commit. With `-CreateRemote` it also creates the repository on GitHub and protects its default branch.
 
 ```powershell
-.\New-Project.ps1 -Path C:\src\qso-viewer                                # asks the questions, then git init and the first commit
-.\New-Project.ps1 -Path C:\src\qso-viewer -CreateRemote                  # also creates the repository on GitHub, public, and pushes
-.\New-Project.ps1 -Path C:\src\qso-viewer -CreateRemote -Visibility private                # the same, but private
-.\New-Project.ps1 -Path C:\src\Buffers -CreateRemote -Owner NCodeGroup -Data @{ stack = 'dotnet' }   # a .NET project, NCode.Buffers: named for its root namespace, checked before any question
-.\New-Project.ps1 -Path C:\src\qso-viewer -CreateRemote -Owner bixbots   # under a GitHub organization
-.\New-Project.ps1 -Path C:\src\qso-viewer -CreateRemote -Defaults -Data @{ project_name = 'QSO Viewer'; stack = 'python' }   # asks nothing: GitHub, public
+.\New-Project.ps1 -Path C:\src\qso-viewer -CreateRemote
 ```
 
-- `-Path`
-  - **Default:** —
-  - **Purpose:** New, empty project folder; its name becomes the repository name, so with `-CreateRemote` it follows NCodeGroup's rule ([ADR-0045](template/docs/decisions/project-template/0045-new-project-names-a-repository-by-ncodegroups-rule-and-refuses-a-name-that-doesnt-fit.md)): for `stack` `dotnet`, the root namespace without `NCode.`, such as `Buffers` for `NCode.Buffers`, or `Collections.Providers`; for every other stack, lowercase kebab case, such as `qso-viewer`
-- `-Template`
-  - **Default:** `https://github.com/NCodeGroup/project-template.git`
-  - **Purpose:** Template source; `.` uses this clone, and a clone's `origin` remote becomes the address the project records ([The Template's Address](#the-templates-address))
-- `-Ref`
-  - **Default:** The newest tag
-  - **Purpose:** Template version to use
-- `-CreateRemote`, `-Owner`
-  - **Default:** Off, your account
-  - **Purpose:** Create the repository on GitHub with `gh repo create`, and push `main`
-- `-NoBaseline`
-  - **Default:** Off
-  - **Purpose:** Skip protecting the new repository with `tools/Set-RepositoryBaseline.ps1` after `-CreateRemote` creates it
-- `-Visibility`
-  - **Default:** `public`
-  - **Purpose:** The new repository's visibility: `public`, `private`, or `internal` (organizations under an enterprise account only); with private, it writes - protect: hook into the new project's AGENTS.md before the first commit (ADR-0056), and with private or internal it answers `private_repository`, so the new project's files say it is private (ADR-0052)
-- `-Data`
-  - **Default:** None
-  - **Purpose:** Answers given in advance, so those questions aren't asked: `-Data @{ project_name = 'Demo'; stack = 'python' }`. A `git_host` other than `github` stops the script: the template is for NCodeGroup's GitHub repositories only ([ADR-0040](template/docs/decisions/project-template/0040-the-template-serves-ncodegroups-repositories-on-github-only.md))
-- `-Defaults`
-  - **Default:** Off
-  - **Purpose:** Ask nothing: every question not in `-Data` takes its default
-
-The script runs `copier copy`, which asks the [questions](docs/questions.md) and writes the files and the answers (`.copier-answers.yml`), then `git init -b main`, enables the template's Git hooks (`git config core.hooksPath .githooks`) unless Git already has a hooks path for the new repository, such as a global one, which it keeps and warns about, and makes the first commit, `Create project from project-template v0.1.0`. With `-CreateRemote` it first checks `<name>`, the folder's name, against the `stack` answer by that rule: a name that doesn't fit stops the script with an error that names the one that fits, deletes the files Copier wrote and creates nothing on GitHub, and with `stack` in `-Data` it stops before Copier asks anything. For a name that fits, it runs `gh repo create <name> --public --source . --push`; `-Visibility` replaces `--public` with `--private` or `--internal`. It then runs `tools/Set-RepositoryBaseline.ps1` ([Protect the Default Branch](#protect-the-default-branch)), unless `-NoBaseline` says not to.
-
-A public project is readable by anyone, including its `.copier-answers.yml`, which names this template; the template is public too, so anyone can run `copier update` against it. Secrets stay out of it as in any project (`AGENTS.md`, `.gitignore`), and its CI is safe for pull requests from forks: `pull_request` with a read-only token and no secrets. Its `license` answer, Apache-2.0 unless you answer otherwise, gives it `LICENSE.txt`; without a license file the code is all rights reserved, and `.template\Update-Project.ps1` warns until it has one. To change the visibility later: `gh repo edit --visibility private --accept-visibility-change-consequences`.
-
-For a .NET project, `dotnet new` templates put a `Version` on each `<PackageReference>`, which central package management rejects (NU1008); move each version into `Directory.Packages.props`. The template's rules tell the agents the same, and `dotnet add package` already does it. Add each project to one solution at the repository root (`dotnet new sln` once, then `dotnet sln add <project folder>`), so the default `dotnet build` and `dotnet test` — and CI — cover it.
-
-To bring an existing repository under the template, use [Adopt-Project.ps1](#adopt-an-existing-repository).
+**Reference:** [New-Project.ps1](docs/new-project.md): its parameters, what it runs, and notes for public and .NET projects. [docs/adopt.md](docs/adopt.md) is the step-by-step runbook.
 
 ## Adopt an Existing Repository
 
