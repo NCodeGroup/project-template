@@ -288,11 +288,14 @@ function Get-RepositoryAnswer {
 # The default branch the clone's origin/HEAD names, such as main or master, else nothing: the default_branch answer the
 # release, CI, CodeQL, Scorecard and Copilot setup workflows run on and a library's README badges read (the template's
 # ADR-0060). git clone sets origin/HEAD; git remote set-head origin --auto sets it in a clone that lacks it. A name of
-# anything but letters, digits, ., _ and -, such as one with a /, gives nothing, so the answer stays main.# tools/adopt/Adoption.psm1 in the template has a deliberate copy, not shared code: this script runs on its own, from an older template's copy. Change both together; tests/Test-UpdateNotes.ps1 runs both copies on the same clones.
+# anything but letters, digits, ., _ and -, such as one with a /, gives nothing, so the answer stays main.
+# tools/adopt/Adoption.psm1 in the template has a deliberate copy, not shared code: this script runs on its own, from an
+# older template's copy. Change both together; tests/Test-UpdateNotes.ps1 runs both copies on the same clones.
 function Get-DefaultBranch {
     $branch = "$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>$null)".Trim() -replace '^origin/', ''
     if ($branch -cmatch '^[A-Za-z0-9][A-Za-z0-9._-]*\z') { $branch }
 }
+
 # Whether the GitHub repository Owner/Name is private, as GitHub's REST API answers it, gh api repos/<Owner/Name> --jq .private, which is true for an internal repository too: Private is $true or $false, or $null when GitHub can't say, with Reason saying why. README.md, CONTRIBUTING.md and docs/replies.md word the maintainers policy by it (the template's ADR-0052).
 # tools/adopt/Adoption.psm1 has a deliberate copy of this function and the next for the template's Adopt-Project.ps1. Change both together; tests/Test-UpdateNotes.ps1 runs both copies through the same cases.
 function Get-RepositoryVisibility([string]$Repository) {
