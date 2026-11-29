@@ -2,8 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-29
-- **Supersedes:** 0006, where the Landing section says `merge: auto`
-- **Amends:** 0022 and 0033
+- **Amends:** 0006, 0022 and 0033
 
 ## Context
 
