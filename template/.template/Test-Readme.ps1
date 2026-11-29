@@ -32,8 +32,9 @@
     ships README.md and its HTML header, no block, or a block that differs. Markers that aren't one opening line followed
     by one closing line are a gap too. A package readme's gaps are warnings, "Warning: <file>: <gap>", for one template
     release before they fail CI (the template's ADR-0059). Under GitHub Actions each gap is an ::error:: or ::warning::
-    annotation. It exits 1 when README.md has a gap, else 0; with -WarnOnly it prints every gap as a warning and exits 0.
-    Outside a .NET library there is nothing to check.
+    annotation. It exits 1 when README.md has a gap, ending with a line that names the fix, ./.template/Test-Readme.ps1
+    -Fix for the header block and /plan-template-update for the rest, else 0; with -WarnOnly it prints every gap as a
+    warning and exits 0. Outside a .NET library there is nothing to check.
 
     With -Fix, it renders each block again between its markers, puts the header block at the top of a README.md that
     has none and the package header block at the top of a package readme that has none, and leaves a file alone whose
@@ -329,4 +330,7 @@ foreach ($gap in $gaps) {
 }
 $errors = @($gaps | Where-Object { -not $_.Warn })
 if (-not $errors.Count) { 'README.md follows the .NET library layout.' }
+elseif (-not $WarnOnly) {
+    "README.md doesn't follow the .NET library layout (the template's ADR-0055): ./.template/Test-Readme.ps1 -Fix renders its header block, and /plan-template-update plans the step that adds or reorders its sections, keeping the project's own text."
+}
 exit $(if ($errors.Count -and -not $WarnOnly -and -not $Fix -and -not $Render) { 1 } else { 0 })

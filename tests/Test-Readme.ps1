@@ -12,9 +12,10 @@
                    script render the same header; the first has every badge and the second only the two NuGet ones,
                    and under GitHub Actions the second's blank repository is an ::error:: annotation.
       gaps         A README.md without the block, one with an edited block, a blank repository answer, a missing
-                   section, sections out of order and a lone or doubled marker, a heading inside a ``` fence, also a four-backtick fence around a ``` sample, are each named, with exit code 1.
-      warn         -WarnOnly prints the gaps as warnings and exits 0, and as ::warning:: annotations under GitHub
-                   Actions. Every other check runs without GITHUB_ACTIONS, so it sees the plain form.
+                   section, sections out of order and a lone or doubled marker, a heading inside a ``` fence, also a four-backtick fence around a ``` sample, are each named, with exit code 1 and a last line that names the fix.
+      warn         -WarnOnly prints the gaps as warnings, without the line that names the fix, and exits 0, and as
+                   ::warning:: annotations under GitHub Actions. Every other check runs without GITHUB_ACTIONS, so it
+                   sees the plain form.
       fix          -Fix renders an edited block again, keeping every other line and CRLF line endings, adds the block
                    at the top of a README.md without one, and a second run finds no gap in the block; it leaves a
                    README.md whose closing marker is gone as it was, naming the gap.
@@ -24,7 +25,7 @@
                    top of each readme, keeping CRLF line endings, -Render renders an edited block again, and a lone
                    marker is named and left as it was (ADR-0059).
       not-library  A project that isn't a .NET library has nothing to check.
-      ci           A library's CI runs ./.template/Test-Readme.ps1 -WarnOnly and gets the script; a Python project's
+      ci           A library's CI runs ./.template/Test-Readme.ps1, without -WarnOnly, and gets the script; a Python project's
                    does neither.
 
 .PARAMETER Work
@@ -111,7 +112,7 @@ $ci = [IO.File]::ReadAllText((Join-Path $full '.github/workflows/ci.yml'))
 $python = Join-Path $Work 'python'
 Invoke-Copier copy --defaults --quiet --vcs-ref v0.1.0 --data project_name=Demo --data stack=python --data 'workflow_tools=[claude]' $tpl $python | Out-Null
 $pythonCi = [IO.File]::ReadAllText((Join-Path $python '.github/workflows/ci.yml'))
-Check 'ci: a library''s CI runs the check as a warning and the library gets the script; a Python project gets neither' ($ci.Contains('run: ./.template/Test-Readme.ps1 -WarnOnly') -and (Test-Path -LiteralPath (Join-Path $full '.template/Test-Readme.ps1')) -and -not $pythonCi.Contains('Test-Readme') -and -not (Test-Path -LiteralPath (Join-Path $python '.template/Test-Readme.ps1'))) ''
+Check 'ci: a library''s CI runs the check, failing on a gap, and the library gets the script; a Python project gets neither' ($ci -match '(?m)^\s+run: \./\.template/Test-Readme\.ps1\r?$' -and (Test-Path -LiteralPath (Join-Path $full '.template/Test-Readme.ps1')) -and -not $pythonCi.Contains('Test-Readme') -and -not (Test-Path -LiteralPath (Join-Path $python '.template/Test-Readme.ps1'))) ''
 
 # gaps: hand-written fixtures from the full case's answers and README.
 $good = Read-Text $full
@@ -135,16 +136,17 @@ $cases = [ordered]@{
     'two opening markers' = @{ Readme = "<!-- template:readme-header -->`n" + $good; Expected = "its header markers aren't one" }
     'no README'        = @{ Readme = '<none>'; Expected = 'README.md: is missing' }
 }
+$fixLine = "README.md doesn't follow the .NET library layout (the template's ADR-0055): ./.template/Test-Readme.ps1 -Fix renders its header block, and /plan-template-update plans the step that adds or reorders its sections, keeping the project's own text."
 foreach ($case in $cases.Keys) {
     $answersText = if ($cases[$case].Answers) { $cases[$case].Answers } else { $answers }
     $r = Invoke-Readme (New-Fixture ($case -replace ' ', '-') $cases[$case].Readme $answersText)
-    Check "gaps: $case is named, with exit code 1" ($r.ExitCode -eq 1 -and $r.Output.Contains($cases[$case].Expected)) $r.Output
+    Check "gaps: $case is named, with exit code 1 and a last line that names the fix" ($r.ExitCode -eq 1 -and $r.Output.Contains($cases[$case].Expected) -and $r.Output.TrimEnd().EndsWith($fixLine)) $r.Output
 }
 
 # warn: the same gaps as warnings, exit code 0.
 $warnFolder = New-Fixture 'warn' ("# NCode.Demo`n" + $body)
 $r = Invoke-Readme $warnFolder @('-WarnOnly')
-Check 'warn: -WarnOnly prints each gap as a warning and exits 0' ($r.ExitCode -eq 0 -and $r.Output.Contains('Warning: README.md: has no template header block')) $r.Output
+Check 'warn: -WarnOnly prints each gap as a warning, no line naming the fix, and exits 0' ($r.ExitCode -eq 0 -and -not $r.Output.Contains("doesn't follow") -and $r.Output.Contains('Warning: README.md: has no template header block')) $r.Output
 $r = Invoke-Readme $warnFolder @('-WarnOnly') -Actions
 Check 'warn: under GitHub Actions, -WarnOnly prints each gap as a warning annotation and exits 0' ($r.ExitCode -eq 0 -and $r.Output.Contains('::warning::README.md: has no template header block') -and -not $r.Output.Contains('::error::')) $r.Output
 
@@ -159,7 +161,7 @@ $addFolder = New-Fixture 'fix-add' ("# Old title`n`nOld text.`n")
 $r = Invoke-Readme $addFolder @('-Fix')
 $added = Read-Text $addFolder
 $again = Invoke-Readme $addFolder
-Check 'fix: -Fix adds the block at the top of a README.md without one, keeping its lines, and a second run finds no gap in the block' ($r.ExitCode -eq 0 -and $added.StartsWith('<!-- template:readme-header -->') -and $added.EndsWith("<!-- /template:readme-header -->`n`n# Old title`n`nOld text.`n") -and -not $again.Output.Contains('header block') -and $again.Output.Contains('has no ## Installation section')) "$($r.Output)`n$added"
+Check 'fix: -Fix adds the block at the top of a README.md without one, keeping its lines, and a second run finds no gap in the block' ($r.ExitCode -eq 0 -and $added.StartsWith('<!-- template:readme-header -->') -and $added.EndsWith("<!-- /template:readme-header -->`n`n# Old title`n`nOld text.`n") -and $again.Output -notmatch '(?m)^README\.md: .*header block' -and $again.Output.Contains('has no ## Installation section')) "$($r.Output)`n$added"
 
 $loneFolder = New-Fixture 'fix-lone' $good.Replace("<!-- /template:readme-header -->`n", '')
 $lone = Read-Text $loneFolder
