@@ -56,6 +56,8 @@
 
     It answers license blank, never copier.yml's Apache-2.0 default, when it works out no license and -Data gives none, so it never chooses a license for existing code (ADR-0024). With no LICENSE or COPYING file at the root, it prints the warning .\.template\Update-Project.ps1 prints: for a blank answer with the command that adds Apache-2.0, for any other answer but Proprietary saying to add that license's text (ADR-0054).
 
+    For a maintainers repository, when the adoption writes README.md, CONTRIBUTING.md or docs/replies.md, which the repository lacks, it reads whether the repository is private from GitHub, gh api repos/<owner>/<repo> --jq .private for the repository its origin remote names, so a private one says it is private, not public for transparency; -Data @{ private_repository = $true } answers it instead. When GitHub can't say, the files keep the public wording, and the adoption names them and says why (ADR-0052).
+
     For a library it lists the stale NuGet logistics it finds as follow-ups (Get-NuGetLogistics): a .props file no project imports, GeneratePackageOnBuild, settings the template already makes, a .sln, a UTF-8 BOM and projects at the repository root, and the package Description and PackageTags that differ from the newest published package (Get-PackageMetadataDrift).
 
     For a library whose origin remote is on GitHub it answers repository with that Owner/Name, which the README header's badges link to, and when .template/Test-Readme.ps1 finds a gap in the README.md it keeps, such as no header block, it lists bringing README.md to the .NET library layout as a follow-up (ADR-0055).
@@ -277,6 +279,18 @@ try {
     if (-not $answers.Contains('release_policy')) {
         $releasePolicy = Get-ReleasePolicyAnswer
         if ($releasePolicy) { $answers['release_policy'] = $releasePolicy }
+    }
+    # README.md, CONTRIBUTING.md and docs/replies.md word the maintainers policy by whether the repository is private (the template's ADR-0052).
+    # Copier writes one only when the repository lacks it, and then the private_repository answer comes from GitHub, unless -Data gives it.
+    $visibility = $null
+    $visibilityFiles = @()
+    $policyAnswer = if ($answers.Contains('contributions')) { "$($answers['contributions'])" } elseif ("$($answers['nuget_package'])" -eq 'true') { 'curated' } else { 'maintainers' }
+    if ($policyAnswer -eq 'maintainers' -and -not $answers.Contains('private_repository')) {
+        $visibilityFiles = @('README.md', 'CONTRIBUTING.md', 'docs/replies.md' | Where-Object { -not (Test-Path -LiteralPath $_) })
+        if ($visibilityFiles) {
+            $visibility = Get-RepositoryVisibility $originRepository
+            if ($null -ne $visibility.Private) { $answers['private_repository'] = $visibility.Private }
+        }
     }
     # Files the repository owns, merged or template-owned (its project_owned_files answer): Copier leaves them as they are, and updates show the template's changes to them.
     $ownedFiles = @()
@@ -524,6 +538,9 @@ try {
             "No license file: the license answer is $licenseAnswer, but the repository has no LICENSE or COPYING file, so no one else may use, copy or change its code, and the OpenSSF Best Practices criteria for a license can't be met. Add the text of the $licenseAnswer license as LICENSE.txt at the repository's root."
         }
     }
+
+    # The files the adoption wrote keep the public wording when GitHub couldn't say whether the repository is private (the template's ADR-0052).
+    if ($visibility -and $null -eq $visibility.Private) { $written = @($visibilityFiles | Where-Object { Test-Path -LiteralPath $_ }); if ($written) { Get-VisibilityNote $visibility.Reason $written } }
 
     # A GitHub repository's default branch should take changes only through pull requests. The baseline script changes the
     # repository's settings on GitHub, which an adoption that only commits locally shouldn't do on its own, so print it.
