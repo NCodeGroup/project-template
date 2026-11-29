@@ -9,6 +9,7 @@ Private [Copier](https://copier.readthedocs.io/) template for new repositories s
 - [Adopt a Project, End to End](docs/adopt.md): every manual step, in order, to create or adopt a repository and finish its setup
 - [Set Up Private Planning](docs/planning.md): the private planning repository, the setting that names it, and the organization Project, for epics that span repositories
 - [What a Project Gets](#what-a-project-gets)
+  - [The Files a Project Gets](docs/files.md)
 - [Claude Code or GitHub Copilot](#claude-code-or-github-copilot)
 - [Extend or Override the Template](#extend-or-override-the-template)
 - [Questions](docs/questions.md)
@@ -22,6 +23,7 @@ Private [Copier](https://copier.readthedocs.io/) template for new repositories s
 - [Commit Attribution](#commit-attribution)
 - [Stay Current](#stay-current)
 - [Change the Template](#change-the-template)
+  - [The Template's Tests](docs/tests.md)
 - [Publish the Template](#publish-the-template)
 - [Repository Layout](docs/layout.md)
 
