@@ -2126,8 +2126,8 @@ try {
     }
 
     # The settings no REST API reads or sets (ADR-0052's fifth and sixth decisions): each policy prints a step for its own, and nothing is written.
-    $issueStep = 'issue creation restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General > Features > Issues, choose "Restrict issue creation to collaborators only"'
-    $pullStep = 'pull requests restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators"'
+    $issueStep = 'issue creation restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General, under "Issue permissions", set "Creation allowed by" to "Collaborators only"'
+    $pullStep = 'pull requests restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General, under "Pull request permissions", set "Creation allowed by" to "Collaborators only"'
     $limitStep = 'open pull request limit: not readable (no REST API reads or sets it); in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository'
     $stepLabels = 'issue creation restricted to collaborators: ', 'pull requests restricted to collaborators: ', 'open pull request limit: '
     $stepsOf = { param($r, $name) @($stepLabels | Where-Object { $r.Output.Contains("${name}: $_") }) }

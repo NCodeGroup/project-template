@@ -434,8 +434,8 @@ try {
 
     # Row 2.5: the contribution settings no REST API reads, from the baseline's lines for the repository's policy.
     $baselineKey = 'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf'
-    $issueLine = 'sample: issue creation restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General > Features > Issues, choose "Restrict issue creation to collaborators only"'
-    $pullLine = 'sample: pull requests restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators"'
+    $issueLine = 'sample: issue creation restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General, under "Issue permissions", set "Creation allowed by" to "Collaborators only"'
+    $pullLine = 'sample: pull requests restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General, under "Pull request permissions", set "Creation allowed by" to "Collaborators only"'
     $maintainersRun = Invoke-Override (Join-Path $Work 'github') @{
         $baselineKey = Answer @('sample: contribution policy: maintainers (from its .copier-answers.yml)', $issueLine, $pullLine)
     }
@@ -473,12 +473,12 @@ try {
         $step, $want, $label, $run = $row
         Check "row $step ${want}: $label" ((Get-Status $run $step) -eq $want) "status=$(Get-Status $run $step) output=$($run.Output)"
     }
-    Check 'row 2.5: maintainers names both steps' ((& $row25 $maintainersRun).Contains('Restrict issue creation to collaborators only') -and (& $row25 $maintainersRun).Contains('Restrict pull requests to collaborators')) (& $row25 $maintainersRun)
-    Check 'row 2.5: curated names only the pull request step' ((& $row25 $curatedRun).Contains('Restrict pull requests to collaborators') -and -not (& $row25 $curatedRun).Contains('issue creation')) (& $row25 $curatedRun)
+    Check 'row 2.5: maintainers names both steps' ((& $row25 $maintainersRun).Contains('under "Issue permissions", set "Creation allowed by" to "Collaborators only"') -and (& $row25 $maintainersRun).Contains('under "Pull request permissions", set "Creation allowed by" to "Collaborators only"')) (& $row25 $maintainersRun)
+    Check 'row 2.5: curated names only the pull request step' ((& $row25 $curatedRun).Contains('under "Pull request permissions", set "Creation allowed by" to "Collaborators only"') -and -not (& $row25 $curatedRun).Contains('issue creation')) (& $row25 $curatedRun)
     Check 'row 2.5: open names the open pull request limit' ((& $row25 $openRun).Contains('open pull request limit: in Settings > Moderation > Interaction limits')) (& $row25 $openRun)
     Check 'row 2.5: a state it doesn''t know is reported as unknown' ((& $row25 $unknownRun).Contains('unknown open pull request limit state: something else')) (& $row25 $unknownRun)
     Check 'row 2.5: a baseline with no contribution policy line says so' ((& $row25 $gh).Contains('the baseline printed no contribution policy line')) (& $row25 $gh)
-    Check 'row 2.5: a repository without a policy names maintainers'' two steps' ((& $row25 $defaultPolicyRun).Contains('Restrict issue creation to collaborators only') -and (& $row25 $defaultPolicyRun).Contains('Restrict pull requests to collaborators')) (& $row25 $defaultPolicyRun)
+    Check 'row 2.5: a repository without a policy names maintainers'' two steps' ((& $row25 $defaultPolicyRun).Contains('under "Issue permissions", set "Creation allowed by" to "Collaborators only"') -and (& $row25 $defaultPolicyRun).Contains('under "Pull request permissions", set "Creation allowed by" to "Collaborators only"')) (& $row25 $defaultPolicyRun)
     Check 'row 2.5: a policy the baseline couldn''t read says it printed none of the settings' ((& $row25 $nonePolicyRun).Contains('couldn''t read the contribution policy')) (& $row25 $nonePolicyRun)
 
     # Rows the approval, CodeQL and NCode Review secrets show: 2.2, 5.2, 2.3, 5.1, 0.3
