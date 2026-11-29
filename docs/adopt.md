@@ -43,7 +43,13 @@ Do these once per organization, and once per maintainer's PC for 0.1.
 - **Applies to:** every project
 - **Who:** every maintainer; an organization owner checks 2FA.
 - **Where:** each maintainer's PC; GitHub's Settings > Password and authentication.
-- **Do:** Turn on two-factor authentication on every owner's account. Install PowerShell 7 (7.4 or later), Git with `user.name` and `user.email`, the GitHub CLI, uv and Copier, and nvs for Node.js projects, as [USAGE.md](../USAGE.md#install-the-tools) and [Set Up Git and GitHub](../USAGE.md#set-up-git-and-github) say. `gh auth login` gives the token `repo`, `read:org` and `gist`, plus `workflow` with HTTPS Git, which lets Git push workflow files. `repo` covers the baseline (with the admin role on the repository) and `Dismiss-ScorecardAlerts.ps1` (its `security_events` scope is part of `repo`). `admin:org`, added with `gh auth refresh -h github.com -s admin:org`, is needed only for 0.2's `-OrganizationPolicy` and NCode Review's organization secrets (0.3, 5.1). Clone NCodeGroup/project-template and run `git pull` in it before each use.
+- **Do:**
+  - Turn on two-factor authentication on every owner's account.
+  - Install PowerShell 7 (7.4 or later), Git with `user.name` and `user.email`, the GitHub CLI, uv and Copier, and nvs for Node.js projects, as [USAGE.md](../USAGE.md#install-the-tools) and [Set Up Git and GitHub](../USAGE.md#set-up-git-and-github) say.
+  - `gh auth login` gives the token `repo`, `read:org` and `gist`, plus `workflow` with HTTPS Git, which lets Git push workflow files.
+  - `repo` covers the baseline (with the admin role on the repository) and `Dismiss-ScorecardAlerts.ps1` (its `security_events` scope is part of `repo`).
+  - `admin:org`, added with `gh auth refresh -h github.com -s admin:org`, is needed only for 0.2's `-OrganizationPolicy` and NCode Review's organization secrets (0.3, 5.1).
+  - Clone NCodeGroup/project-template and run `git pull` in it before each use.
 - **Check:** `gh auth status` shows the account and its token scopes; `copier --version`, `pwsh --version` (7.4 or later), `git config user.email`; USAGE.md's [Check the Setup](../USAGE.md#check-the-setup).
 - **Goes wrong:** a stale project-template clone runs an older script, so run `git pull` first; a `GH_TOKEN` or `GITHUB_TOKEN` in the profile replaces the signed-in account's token and its scopes.
 
@@ -52,7 +58,21 @@ Do these once per organization, and once per maintainer's PC for 0.1.
 - **Applies to:** GitHub
 - **Who:** an organization owner, with `admin:org`.
 - **Where:** a clone of NCodeGroup/project-template; `https://github.com/organizations/<org>/settings/actions` and `https://github.com/organizations/<org>/settings/security`.
-- **Do:** Run `.\tools\Set-RepositoryBaseline.ps1 -OrganizationPolicy -Owner <org> -WhatIf`, then without `-WhatIf`. It sets the organization's default workflow token (`GITHUB_TOKEN`) to read-only, so a workflow writes only where its job asks. It turns off "Allow GitHub Actions to create and approve pull requests", because with it on any writer's pull request can add a workflow that approves itself and meets a required approval (#460, [ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)). It creates the event policy "Allow pull_request_target for code review" for `code-review.yml` and `code-review-auto-merge.yml` on every repository, because from December 2, 2026 GitHub blocks `pull_request_target` in a public repository without such a policy. It creates the organization's `contribution-policy` custom property, a single select of `open`, `curated` and `maintainers`, which each repository's baseline run sets from its `contributions` answer ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)). Then turn on "Require two-factor authentication" on the security page; each repository's baseline run reports it as `organization two-factor requirement: required`. The run ends with the organization's hardening, the `hardening:` lines, each control `on`, `off` or `not readable` ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)): change each `off` one in the organization's settings, review the apps and outside collaborators it lists each quarter, and give each repository whose visibility gate line names what it lacks the contribution policy, `SECURITY.md` or baseline rule it's missing. It changes none of them.
+- **Do:** Run `.\tools\Set-RepositoryBaseline.ps1 -OrganizationPolicy -Owner <org> -WhatIf`, then without `-WhatIf`.
+  - It sets the organization's default workflow token (`GITHUB_TOKEN`) to read-only, so a workflow writes only where its job asks.
+  - It turns off "Allow GitHub Actions to create and approve pull requests".
+    - With it on, any writer's pull request can add a workflow that approves itself and meets a required approval (#460, [ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)).
+  - It creates the event policy "Allow pull_request_target for code review" for `code-review.yml` and `code-review-auto-merge.yml` on every repository.
+    - From December 2, 2026 GitHub blocks `pull_request_target` in a public repository without such a policy.
+  - It creates the organization's `contribution-policy` custom property, a single select of `open`, `curated` and `maintainers`.
+    - Each repository's baseline run sets it from its `contributions` answer ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+  - Then turn on "Require two-factor authentication" on the security page.
+    - Each repository's baseline run reports it as `organization two-factor requirement: required`.
+  - The run ends with the organization's hardening, the `hardening:` lines, each control `on`, `off` or `not readable` ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+    - Change each `off` one in the organization's settings.
+    - Review the apps and outside collaborators it lists each quarter.
+    - Give each repository whose visibility gate line names what it lacks the contribution policy, `SECURITY.md` or baseline rule it's missing.
+    - The run changes none of them.
 - **Check:** the same command with `-WhatIf` prints `already set` on every line it sets, the `custom property contribution-policy` line included; `gh api orgs/<org>/actions/permissions/workflow` shows `"default_workflow_permissions":"read"` and `"can_approve_pull_request_reviews":false`.
 - **Goes wrong:** without `admin:org` the lines say `not available` and it exits 1; on GitHub Free the event policy answers "Upgrade to GitHub Team to enable this feature.", and then 2.1's run creates the same policy per repository. See [Set-RepositoryBaseline.ps1](repository-baseline.md) for the details.
 
@@ -61,7 +81,11 @@ Do these once per organization, and once per maintainer's PC for 0.1.
 - **Applies to:** GitHub, with NCode Review
 - **Who:** an organization owner, with `admin:org`.
 - **Where:** NCodeGroup/code-review's runbook, [Set Up NCode Review, End to End](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md).
-- **Do:** Follow the runbook's [1. Once per Organization](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#1-once-per-organization), 1.1 to 1.5: give `gh` the `admin:org` scope, create and install the two apps, NCode Review and NCode Review Approver, set up Anthropic, and store the organization secrets `NCODE_REVIEW_APP_PRIVATE_KEY` and `AWS_BEARER_TOKEN_BEDROCK` with NCodeGroup/code-review's `tools/Enable-CodeReview.ps1`. This page doesn't repeat them.
+- **Do:** Follow the runbook's [1. Once per Organization](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#1-once-per-organization), 1.1 to 1.5. This page doesn't repeat them.
+  - Give `gh` the `admin:org` scope.
+  - Create and install the two apps, NCode Review and NCode Review Approver.
+  - Set up Anthropic.
+  - Store the organization secrets `NCODE_REVIEW_APP_PRIVATE_KEY` and `AWS_BEARER_TOKEN_BEDROCK` with NCodeGroup/code-review's `tools/Enable-CodeReview.ps1`.
 - **Check:** `gh secret list --org <org>` lists both secrets.
 - **Goes wrong:** see the runbook's [5. Troubleshooting](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#5-troubleshooting).
 
@@ -74,18 +98,48 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 - **Applies to:** every project
 - **Who:** a maintainer who may create repositories in the owner.
 - **Where:** a clone of NCodeGroup/project-template.
-- **Do:** Run `.\New-Project.ps1 -Path C:\src\<name> -CreateRemote`, where `<name>` is the repository's name by NCodeGroup's rule ([ADR-0045](../template/docs/decisions/project-template/0045-new-project-names-a-repository-by-ncodegroups-rule-and-refuses-a-name-that-doesnt-fit.md)): a .NET project's root namespace without `NCode.`, such as `Buffers` for `NCode.Buffers`, or lowercase kebab case for any other stack, such as `qso-viewer`. Answer `stack` in `-Data` to have the name checked before Copier asks anything. Add `-Owner <org>`, `-Visibility private` and `-Data @{ ... }` as needed. Copier asks the questions [Questions](questions.md) lists and records the answers in `.copier-answers.yml`. Answer `code_review` yes for NCode Review and `nuget_package` yes for a .NET library. Answer `contributions` for whether the repository takes outside work: `curated` for a library and `maintainers` otherwise unless you choose, and `open` only when you want outside issues and pull requests ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)). The script runs `git init -b main`, makes the first commit `Create project from project-template <version>`, creates the repository (public by default) and pushes `main`. It then runs `tools/Set-RepositoryBaseline.ps1 -RequireChecks 'build-and-test'`, unless you pass `-NoBaseline`. See [New-Project.ps1](new-project.md).
+- **Do:** Run `.\New-Project.ps1 -Path C:\src\<name> -CreateRemote`, where `<name>` is the repository's name by NCodeGroup's rule ([ADR-0045](../template/docs/decisions/project-template/0045-new-project-names-a-repository-by-ncodegroups-rule-and-refuses-a-name-that-doesnt-fit.md)).
+  - A .NET project's name is its root namespace without `NCode.`, such as `Buffers` for `NCode.Buffers`.
+  - Any other stack's name is lowercase kebab case, such as `qso-viewer`.
+  - Answer `stack` in `-Data` to have the name checked before Copier asks anything.
+  - Add `-Owner <org>`, `-Visibility private` and `-Data @{ ... }` as needed.
+  - Copier asks the questions [Questions](questions.md) lists and records the answers in `.copier-answers.yml`.
+    - Answer `code_review` yes for NCode Review and `nuget_package` yes for a .NET library.
+    - Answer `contributions` for whether the repository takes outside work: `curated` for a library and `maintainers` otherwise unless you choose, and `open` only when you want outside issues and pull requests ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+  - The script runs `git init -b main`, makes the first commit `Create project from project-template <version>`, creates the repository (public by default) and pushes `main`.
+  - It then runs `tools/Set-RepositoryBaseline.ps1 -RequireChecks 'build-and-test'`, unless you pass `-NoBaseline`.
+  - See [New-Project.ps1](new-project.md).
 - **Check:** `Get-Content .template-version` in the project prints the version; `git log -1 --format=%s` shows the first commit; the repository exists on the host.
-- **Goes wrong:** a missing Git `user.name` or `user.email`, or a signed-out `gh`; a failed baseline leaves the repository created and prints the command to run again (see [2.1](#21-run-the-baseline)); a folder name that doesn't fit the `stack` answer stops the script, which names the one that fits, deletes what Copier wrote and creates no repository.
+- **Goes wrong:**
+  - A missing Git `user.name` or `user.email`, or a signed-out `gh`.
+  - A failed baseline leaves the repository created and prints the command to run again (see [2.1](#21-run-the-baseline)).
+  - A folder name that doesn't fit the `stack` answer stops the script, which names the one that fits, deletes what Copier wrote and creates no repository.
 
 ### 1.2 An Existing Repository
 
 - **Applies to:** every project
 - **Who:** a maintainer with write access.
 - **Where:** a clone of NCodeGroup/project-template, pointing at the repository's clean clone, on a branch of its own (run `git switch -c adopt-project-template` in the repository first).
-- **Do:** Run `.\Adopt-Project.ps1 -Path C:\src\<name>`. It asks nothing and works out the answers. Pass `-Data @{ code_review = $true }` for NCode Review, `-Data @{ contributions = 'open' }` for a repository that takes outside issues and pull requests, since it otherwise answers `curated` for a library and `maintainers` for anything else ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)), and `-Data @{ project_owned_files = '.github/workflows/ci.yml' }` to keep a CI workflow of its own. It leaves alone a `ci.yml` the repository has and every workflow beside it, a library's own workflow that runs `nuget push` (recorded as `nuget_publisher`, with no template `publish.yml`, `release-provenance.yml` or `raise-baseline.yml`), a workflow of its own that runs CodeQL on `pull_request` (with no template `codeql.yml` beside it), and the changelog's format. It runs the build and test commands and commits `Adopt project-template <version>`, then prints the baseline command and a `/plan-migration ...` request. Run that request in the repository with Claude Code or Copilot. It folds `.github/copilot-instructions.md` into `AGENTS.md`, reconciles workflows and, where tags lack changelog sections, backfills them. See [Adopt-Project.ps1](adopt-project.md).
+- **Do:** Run `.\Adopt-Project.ps1 -Path C:\src\<name>`. It asks nothing and works out the answers.
+  - Pass `-Data @{ code_review = $true }` for NCode Review.
+  - Pass `-Data @{ contributions = 'open' }` for a repository that takes outside issues and pull requests, since it otherwise answers `curated` for a library and `maintainers` for anything else ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+  - Pass `-Data @{ project_owned_files = '.github/workflows/ci.yml' }` to keep a CI workflow of its own.
+  - It leaves alone:
+    - A `ci.yml` the repository has and every workflow beside it.
+    - A library's own workflow that runs `nuget push` (recorded as `nuget_publisher`, with no template `publish.yml`, `release-provenance.yml` or `raise-baseline.yml`).
+    - A workflow of its own that runs CodeQL on `pull_request` (with no template `codeql.yml` beside it).
+    - The changelog's format.
+  - It runs the build and test commands and commits `Adopt project-template <version>`, then prints the baseline command and a `/plan-migration ...` request.
+  - Run that request in the repository with Claude Code or Copilot.
+    - It folds `.github/copilot-instructions.md` into `AGENTS.md`, reconciles workflows and, where tags lack changelog sections, backfills them.
+  - See [Adopt-Project.ps1](adopt-project.md).
 - **Check:** `.copier-answers.yml` exists; `git log -1 --format=%s` shows `Adopt project-template <version>`.
-- **Goes wrong:** it refuses a dirty tree, a repository with no commits, or one that already has `.copier-answers.yml` (use `.template\Update-Project.ps1`); a failing build stages everything, commits nothing and exits 1; a kept `ci.yml` without a `workflow_call` trigger, or one that asks for more than `contents: read`, means no release is tagged until it is fixed (the script prints the note); a blank `license` answer warns; a repository whose name doesn't fit NCodeGroup's rule for its `stack` answer gets a note with the name that fits and what a rename touches ([ADR-0046](../template/docs/decisions/project-template/0046-an-adoption-notes-a-repository-name-that-doesnt-fit-ncodegroups-rule.md)), and the adoption goes on.
+- **Goes wrong:**
+  - It refuses a dirty tree, a repository with no commits, or one that already has `.copier-answers.yml` (use `.template\Update-Project.ps1`).
+  - A failing build stages everything, commits nothing and exits 1.
+  - A kept `ci.yml` without a `workflow_call` trigger, or one that asks for more than `contents: read`, means no release is tagged until it is fixed (the script prints the note).
+  - A blank `license` answer warns.
+  - A repository whose name doesn't fit NCodeGroup's rule for its `stack` answer gets a note with the name that fits and what a rename touches ([ADR-0046](../template/docs/decisions/project-template/0046-an-adoption-notes-a-repository-name-that-doesnt-fit-ncodegroups-rule.md)), and the adoption goes on.
 
 ### 1.3 Node.js: nvs and the Prelude
 
@@ -101,7 +155,11 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 - **Applies to:** every project
 - **Who:** the maintainer.
 - **Where:** the project's folder.
-- **Do:** A new project is already pushed (see [1.1](#11-a-new-project)), so open its first change as a pull request. For an adopted repository, run `git push -u origin adopt-project-template`, then `gh pr create --fill`. Wait for CI, then merge it with a merge commit or by rebasing. The checks that pass here are the ones [2.1](#21-run-the-baseline) requires: the template's CI job is `build-and-test`.
+- **Do:**
+  - A new project is already pushed (see [1.1](#11-a-new-project)), so open its first change as a pull request.
+  - For an adopted repository, run `git push -u origin adopt-project-template`, then `gh pr create --fill`.
+  - Wait for CI, then merge it with a merge commit or by rebasing.
+  - The checks that pass here are the ones [2.1](#21-run-the-baseline) requires: the template's CI job is `build-and-test`.
 - **Check:** `gh pr checks <number>` shows every check passed.
 - **Goes wrong:** a job that runs only on a schedule, a release or with `paths` filters never reports on every pull request, so requiring it blocks merges; `-RequireChecks auto` needs a merged pull request, so merge this one before 2.1.
 
