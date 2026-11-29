@@ -1,6 +1,8 @@
 # Usage
 
-How to set up a PC for the template's AI workflow — Claude Code on your Claude plan, GitHub Copilot on your Copilot plan — and how to use either, and switch between them, in any project made from the template. Set up once per PC; nothing in a project changes when you switch. Every project made from the template is one of NCodeGroup's repositories on GitHub, the only host the template supports ([ADR-0040](template/docs/decisions/project-template/0040-the-template-serves-ncodegroups-repositories-on-github-only.md)).
+How to set up a PC for the template's AI workflow — Claude Code on your Claude plan, GitHub Copilot on your Copilot plan — and how to use either, and switch between them, in any project made from the template. Set up once per PC; nothing in a project changes when you switch.
+
+Every project made from the template is one of NCodeGroup's repositories on GitHub, the only host the template supports ([ADR-0040](template/docs/decisions/project-template/0040-the-template-serves-ncodegroups-repositories-on-github-only.md)).
 
 ## Table of Contents
 
@@ -58,7 +60,11 @@ Then, in any Node.js project, run:
 ./.template/Initialize-Nvs.ps1
 ```
 
-It adds nvs to `~/.bashrc` and makes it the `nvs` command in the PowerShell profile, installs the Node.js release `.node-version` names and links it as the default. `nvs link` adds that version to your user PATH, so `node` and `npm` work in every new terminal — PowerShell, Git Bash, Claude Code's Bash tool and the plans' Done-when commands. To move to another version, change `.node-version` and run the script again.
+It adds nvs to `~/.bashrc` and makes it the `nvs` command in the PowerShell profile. It installs the Node.js release `.node-version` names and links it as the default.
+
+`nvs link` adds that version to your user PATH, so `node` and `npm` work in every new terminal — PowerShell, Git Bash, Claude Code's Bash tool and the plans' Done-when commands.
+
+To move to another version, change `.node-version` and run the script again.
 
 Outside a project, `nvs add lts` and `nvs link lts` do the same for the current LTS release.
 
@@ -82,7 +88,18 @@ gh auth login        # the GitHub account that owns your projects and this templ
 gh auth setup-git    # lets Git use the gh sign-in, so it can push to your repositories
 ```
 
-In a fresh clone of a project, run `git config core.hooksPath .githooks` once, so its `pre-push` hook refuses a push to the default branch under `protect: hook`; `New-Project.ps1`, `Adopt-Project.ps1` and `.template\Update-Project.ps1` do it for you, and so do the workflow commands that create a plan's worktree or branch. They never change a hooks path the clone already has, or one from your global Git config, and they leave a clone that has hooks in `.git/hooks` or uses pre-commit as it is: then they warn, and say how to run the hook alongside the others. With `- protect: hook`, save `#!/usr/bin/env sh` and `exec .githooks/pre-push "$@"` as `.git/hooks/pre-push`, or as `.git/hooks/pre-push.legacy` when pre-commit installed its pre-push hook. In a clone of this template, it's `git config core.hooksPath template/.githooks`.
+In a fresh clone of a project, run `git config core.hooksPath .githooks` once, so its `pre-push` hook refuses a push to the default branch under `protect: hook`. These do it for you:
+
+- `New-Project.ps1`, `Adopt-Project.ps1` and `.template\Update-Project.ps1`
+- The workflow commands that create a plan's worktree or branch
+
+They never change a hooks path the clone already has, or one from your global Git config.
+
+They leave a clone that has hooks in `.git/hooks` or uses pre-commit as it is: then they warn, and say how to run the hook alongside the others.
+
+With `- protect: hook`, save `#!/usr/bin/env sh` and `exec .githooks/pre-push "$@"` as `.git/hooks/pre-push`, or as `.git/hooks/pre-push.legacy` when pre-commit installed its pre-push hook.
+
+In a clone of this template, it's `git config core.hooksPath template/.githooks`.
 
 If your Copilot plan is on another GitHub account — an employer's, for example — leave `gh` and Git on the account that owns your projects; Copilot signs in on its own, below. Don't export `GH_TOKEN` or `GITHUB_TOKEN` from your PowerShell profile: Copilot CLI would use that token's account instead of the one you sign it in with.
 
@@ -168,15 +185,22 @@ A Claude Code cloud session starts on a branch made for it, such as `claude/drea
 
 ## Switch Between Claude and Copilot
 
-There is nothing to switch in the project or in your accounts: both tools stay signed in, and you use the other panel or command. `PLAN.md` and the commits carry the work across; chat history doesn't. A plan is in its worktree, whichever tool wrote it: to continue it in the other tool, name it from the main checkout, or open `.claude/worktrees/<name>` in VS Code, or `cd` there for Copilot CLI or Claude Code.
+There is nothing to switch in the project or in your accounts: both tools stay signed in, and you use the other panel or command. `PLAN.md` and the commits carry the work across; chat history doesn't.
 
-| You're in | To continue in the other |
-|---|---|
-| A plan written in Claude Code | From the main checkout, name its worktree: `/orchestrate-plan <name>`, or open its folder, `.claude/worktrees/<name>`. Copilot Chat: the Copilot Orchestrator agent, with Opus selected, and "Execute PLAN.md" — or the Copilot Implementer for one step. Copilot CLI: `/orchestrate-plan` |
-| A plan written in Copilot | Claude Code: `/orchestrate-plan <name>` from the main checkout, or `/orchestrate-plan` from a session in the worktree; `/execute-step` for one step. With no plan worktree open, they work on a `PLAN.md` left at a checkout's root |
-| A step that came back `[?]` | `/replan-step N` in either; then execute again in either |
-| A stopped `/address-feedback #42` run | `/address-feedback #42` in the other, from the main checkout: it finishes the run in its worktree, and moves a `feedback-<number>` branch an earlier Copilot version left into it first |
-| Finished work | `/review-plan-diff`, or Review the work, in either |
+A plan is in its worktree, whichever tool wrote it: to continue it in the other tool, name it from the main checkout, or open `.claude/worktrees/<name>` in VS Code, or `cd` there for Copilot CLI or Claude Code.
+
+- A plan written in Claude Code:
+  - From the main checkout, name its worktree: `/orchestrate-plan <name>`, or open its folder, `.claude/worktrees/<name>`.
+  - Copilot Chat: the Copilot Orchestrator agent, with Opus selected, and "Execute PLAN.md" — or the Copilot Implementer for one step.
+  - Copilot CLI: `/orchestrate-plan`
+- A plan written in Copilot:
+  - Claude Code: `/orchestrate-plan <name>` from the main checkout, or `/orchestrate-plan` from a session in the worktree; `/execute-step` for one step.
+  - With no plan worktree open, they work on a `PLAN.md` left at a checkout's root
+- A step that came back `[?]`: `/replan-step N` in either; then execute again in either
+- A stopped `/address-feedback #42` run:
+  - `/address-feedback #42` in the other, from the main checkout.
+  - It finishes the run in its worktree, and moves a `feedback-<number>` branch an earlier Copilot version left into it first
+- Finished work: `/review-plan-diff`, or Review the work, in either
 
 A typical reason to switch is a limit: when `/usage` shows Claude's 5-hour or weekly limit reached, carry on in Copilot, and come back when it resets. Each request bills the plan of the tool that makes it, so everything run in Copilot is paid by the Copilot plan's owner.
 
@@ -188,11 +212,28 @@ Adopt one from this repository's clone. See [Adopt-Project.ps1](docs/adopt-proje
 .\Adopt-Project.ps1 -Path C:\src\other
 ```
 
-`Adopt-Project.ps1` works out `workflow_tools` from the repository's Copilot and Hybrid agent files. A repository that has neither gets Claude Code and Copilot; to add the Hybrid agents, which use the shack PC's private model, pass `-Data @{ workflow_tools = 'claude', 'copilot', 'local' }`. It answers `contributions` with `curated` for a .NET library and `maintainers` for anything else; pass `-Data @{ contributions = 'open' }` for a repository that takes outside issues and pull requests ([ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)). `New-Project.ps1` asks it, and takes it from `-Data` too.
+`Adopt-Project.ps1` works out `workflow_tools` from the repository's Copilot and Hybrid agent files.
 
-`Adopt-Project.ps1` ends by printing the command that protects the repository's default branch so changes reach it only through pull requests (`tools\Set-RepositoryBaseline.ps1`, [Set-RepositoryBaseline.ps1](docs/repository-baseline.md)). `New-Project.ps1 -CreateRemote` runs it for you. Run the printed command once, from this clone, signed in to `gh` as an administrator of the repository on GitHub.
+- A repository that has neither gets Claude Code and Copilot.
+- To add the Hybrid agents, which use the shack PC's private model, pass `-Data @{ workflow_tools = 'claude', 'copilot', 'local' }`.
 
-To have the NCode Review bot review a GitHub project's pull requests, and its NCode Review Approver approve them, answer yes to the `code_review` question when you create it; a project that already exists gets `.github/workflows/code-review.yml` from `.\.template\Update-Project.ps1 -Data @{ code_review = $true }`, run in the project. Then set the repository up once, as [docs/adopt.md](docs/adopt.md#5-ncode-review) section 5 says, after NCode Review's runbook, [Set Up NCode Review, End to End](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md): add the repository to both apps' installations, NCode Review and NCode Review Approver, and run `tools\Enable-CodeReview.ps1 -Repo <the repository's name> -ApproverPrivateKeyPath <path to the approver's .pem>` from a clone of `NCodeGroup/code-review`, which creates the `code-review` environment, gives the repository the organization's secrets and stores the approver's key there. Without that step, the review job fails.
+It answers `contributions` with `curated` for a .NET library and `maintainers` for anything else.
+
+- For a repository that takes outside issues and pull requests, pass `-Data @{ contributions = 'open' }` ([ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+- `New-Project.ps1` asks it, and takes it from `-Data` too.
+
+`Adopt-Project.ps1` ends by printing the command that protects the repository's default branch so changes reach it only through pull requests (`tools\Set-RepositoryBaseline.ps1`, [Set-RepositoryBaseline.ps1](docs/repository-baseline.md)).
+
+`New-Project.ps1 -CreateRemote` runs it for you. Run the printed command once, from this clone, signed in to `gh` as an administrator of the repository on GitHub.
+
+To have the NCode Review bot review a GitHub project's pull requests, and its NCode Review Approver approve them, answer yes to the `code_review` question when you create it. A project that already exists gets `.github/workflows/code-review.yml` from `.\.template\Update-Project.ps1 -Data @{ code_review = $true }`, run in the project.
+
+Then set the repository up once, as [docs/adopt.md](docs/adopt.md#5-ncode-review) section 5 says, after NCode Review's runbook, [Set Up NCode Review, End to End](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md):
+
+- Add the repository to both apps' installations, NCode Review and NCode Review Approver.
+- Run `tools\Enable-CodeReview.ps1 -Repo <the repository's name> -ApproverPrivateKeyPath <path to the approver's .pem>` from a clone of `NCodeGroup/code-review`. It creates the `code-review` environment, gives the repository the organization's secrets and stores the approver's key there.
+
+Without that step, the review job fails.
 
 To get the commands and skills in every repository, run:
 
@@ -200,7 +241,9 @@ To get the commands and skills in every repository, run:
 .\workflow\Install-HybridWorkflow.ps1 -User     # Claude Code commands and Copilot CLI skills for every repository, in your user profile
 ```
 
-`-Repo` installs only the workflow files into one repository, without template updates. Re-run the installer after the template's workflow changes; it overwrites what it wrote. Each run records the template version it installed in `.template-version` — at the repository root, or in `~\.claude\` and `~\.copilot\` — so you can tell which version a repository or your profile has. [workflow/README.md](workflow/README.md) lists its options.
+`-Repo` installs only the workflow files into one repository, without template updates. Re-run the installer after the template's workflow changes; it overwrites what it wrote.
+
+Each run records the template version it installed in `.template-version` — at the repository root, or in `~\.claude\` and `~\.copilot\` — so you can tell which version a repository or your profile has. [workflow/README.md](workflow/README.md) lists its options.
 
 ## The Shack PC's Local Model
 
@@ -208,20 +251,44 @@ The Hybrid agents, and the `execute-step-local` prompt file, execute on `qwen3.6
 
 ## Troubleshooting
 
-| Symptom | Cause | Fix |
-|---|---|---|
-| Claude Code asks whether to use an API key | `ANTHROPIC_API_KEY` is set | Decline, and remove the variable |
-| `claude` isn't recognized after installing | The terminal was open before the install | Open a new terminal |
-| Copilot CLI uses the wrong account | A `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN` variable, or the GitHub CLI's login | `/user` to see it; remove the variable, or `copilot login` and `/user switch` |
-| Copilot Chat uses the wrong account | VS Code is signed in with several GitHub accounts | Accounts menu → Manage Extension Account Preferences → GitHub Copilot Chat |
-| An agent answers on another model | The organization turned that model off, or the model isn't available | Select a model in the picker; it's used instead |
-| Copilot CLI isn't available | The organization turned it off | Use Copilot Chat or Claude Code |
-| `New-Project.ps1` or `Update-Project.ps1` can't read the template | Git can't reach github.com, or the template is a private copy that Git has no credentials for | Check the network; for a private copy, `gh auth setup-git` |
-| Claude Code stops with a limit message | The 5-hour or weekly limit is reached | Continue in Copilot, or wait for the reset `/usage` shows |
-| `/orchestrate-plan` lists plans and asks which one | Several plan worktrees are open | Name the plan's worktree: `/orchestrate-plan <name>`; `git worktree list` shows them |
-| `git worktree remove`, `/finish-plan` or a clone reports "Filename too long" | A path passes Windows' 260-character limit; a plan's worktree under `.claude/worktrees/` lengthens every path | `git config --global core.longpaths true`, then run the command again |
-| A Node.js build or test fails in a plan's worktree, such as with `Tsconfig not found astro/tsconfigs/strict`, but passes in a clone of its own | The worktree is inside the main checkout, and a tool such as Vite found the main checkout's `tsconfig.json`, whose `extends` names a package the main checkout has no `node_modules` for | Install the packages in the main checkout too, such as with `npm ci`; the planning commands do this when the main checkout has no `node_modules` |
+- Claude Code asks whether to use an API key
+  - **Cause:** `ANTHROPIC_API_KEY` is set
+  - **Fix:** Decline, and remove the variable
+- `claude` isn't recognized after installing
+  - **Cause:** The terminal was open before the install
+  - **Fix:** Open a new terminal
+- Copilot CLI uses the wrong account
+  - **Cause:** A `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN` variable, or the GitHub CLI's login
+  - **Fix:** `/user` to see it; remove the variable, or `copilot login` and `/user switch`
+- Copilot Chat uses the wrong account
+  - **Cause:** VS Code is signed in with several GitHub accounts
+  - **Fix:** Accounts menu → Manage Extension Account Preferences → GitHub Copilot Chat
+- An agent answers on another model
+  - **Cause:** The organization turned that model off, or the model isn't available
+  - **Fix:** Select a model in the picker; it's used instead
+- Copilot CLI isn't available
+  - **Cause:** The organization turned it off
+  - **Fix:** Use Copilot Chat or Claude Code
+- `New-Project.ps1` or `Update-Project.ps1` can't read the template
+  - **Cause:** Git can't reach github.com, or the template is a private copy that Git has no credentials for
+  - **Fix:** Check the network; for a private copy, `gh auth setup-git`
+- Claude Code stops with a limit message
+  - **Cause:** The 5-hour or weekly limit is reached
+  - **Fix:** Continue in Copilot, or wait for the reset `/usage` shows
+- `/orchestrate-plan` lists plans and asks which one
+  - **Cause:** Several plan worktrees are open
+  - **Fix:** Name the plan's worktree: `/orchestrate-plan <name>`; `git worktree list` shows them
+- `git worktree remove`, `/finish-plan` or a clone reports "Filename too long"
+  - **Cause:** A path passes Windows' 260-character limit; a plan's worktree under `.claude/worktrees/` lengthens every path
+  - **Fix:** `git config --global core.longpaths true`, then run the command again
+- A Node.js build or test fails in a plan's worktree, such as with `Tsconfig not found astro/tsconfigs/strict`, but passes in a clone of its own
+  - **Cause:** The worktree is inside the main checkout, and a tool such as Vite found the main checkout's `tsconfig.json`, whose `extends` names a package the main checkout has no `node_modules` for
+  - **Fix:** Install the packages in the main checkout too, such as with `npm ci`; the planning commands do this when the main checkout has no `node_modules`
 
 ---
 
-**TL;DR:** Install Git, the GitHub CLI, uv and Copier, VS Code, Claude Code (`irm https://claude.ai/install.ps1 | iex`) and optionally Copilot CLI (`winget install --id GitHub.Copilot -e`), plus the Claude Code and Copilot Chat extensions. Sign Claude Code in with your Claude plan (`claude auth login`, usage credits off, no `ANTHROPIC_API_KEY`) and Copilot with the GitHub account that has your Copilot plan (VS Code's Accounts menu, `copilot login`, no `GH_TOKEN`). Every template project has the same commands for both — `/plan-feature`, `/orchestrate-plan`, `/replan-step`, `/review-plan-diff` — and `PLAN.md` is the only state they share, so switch whenever you like by using the other panel or command. In Claude Code each plan has its own git worktree, so several sessions work on different plans at once.
+**TL;DR:** Install Git, the GitHub CLI, uv and Copier, VS Code, Claude Code (`irm https://claude.ai/install.ps1 | iex`) and optionally Copilot CLI (`winget install --id GitHub.Copilot -e`), plus the Claude Code and Copilot Chat extensions.
+
+Sign Claude Code in with your Claude plan (`claude auth login`, usage credits off, no `ANTHROPIC_API_KEY`) and Copilot with the GitHub account that has your Copilot plan (VS Code's Accounts menu, `copilot login`, no `GH_TOKEN`).
+
+Every template project has the same commands for both — `/plan-feature`, `/orchestrate-plan`, `/replan-step`, `/review-plan-diff` — and `PLAN.md` is the only state they share, so switch whenever you like by using the other panel or command. In Claude Code each plan has its own git worktree, so several sessions work on different plans at once.
