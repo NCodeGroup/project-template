@@ -228,7 +228,7 @@ $dotnetOnly = 'Directory.Build.props', 'build\ProjectTemplate.props', 'build\Pro
 $nodeOnly = '.node-version', '.template\Initialize-Nvs.ps1', '.template\Use-Node.ps1', '.template\use-node.sh', '.template\install-nvs.sh', 'docs\decisions\project-template\0200-*.md'
 # Files only a .NET library gets (nuget_package), and the ones it gets with the license or icon it answered.
 $libraryOnly = 'docs\decisions\project-template\013*.md', 'docs\decisions\project-template\0147-*.md', 'docs\decisions\project-template\0149-*.md', 'docs\decisions\project-template\0152-*.md', 'build\Update-PublicApi.ps1', 'docs\api-compatibility.md', '.template\Test-Readme.ps1'
-$githubOnly = '.github\workflows\ci.yml', '.github\dependabot.yml', '.github\workflows\template-update.yml', '.github\workflows\merge-gate.yml', '.github\workflows\tag-release.yml', '.github\workflows\code-review-auto-merge.yml', '.github\workflows\scorecard.yml', '.github\workflows\codeql.yml'
+$githubOnly = '.github\workflows\ci.yml', '.github\dependabot.yml', '.github\workflows\template-update.yml', '.github\workflows\merge-gate.yml', '.github\workflows\tag-release.yml', '.github\workflows\code-review-auto-merge.yml', '.github\workflows\scorecard.yml', '.github\workflows\codeql.yml', '.github\workflows\dependency-review.yml'
 # tests\Test-TemplateDotnet.ps1 renders the dotnet and dotnet-library-apache cases again with the same answers: change both together.
 $cases = @(
     @{ Name = 'dotnet'; Stack = 'dotnet' }
@@ -393,9 +393,10 @@ function Get-VisibilityStepBody([string]$Path) {
 }
 $codeqlBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/codeql.yml.jinja')
 $scorecardBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/scorecard.yml.jinja')
-Check 'visibility step: codeql.yml and scorecard.yml run the same body' ($codeqlBody -and $codeqlBody -ceq $scorecardBody) "codeql.yml: $codeqlBody`nscorecard.yml: $scorecardBody"
-$m = @('codeql.yml', 'scorecard.yml' | Where-Object { -not [IO.File]::ReadAllText((Join-Path $repoRoot "template/.github/workflows/$_.jinja")).Contains('(the template''s tests/Test-Template.ps1 checks it).') })
-Check 'visibility step: codeql.yml and scorecard.yml cite the template''s test, which a project doesn''t have (#636)' (-not $m) ($m -join ', ')
+$dependencyBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/dependency-review.yml')
+Check 'visibility step: codeql.yml, scorecard.yml and dependency-review.yml run the same body' ($codeqlBody -and $codeqlBody -ceq $scorecardBody -and $dependencyBody -ceq $codeqlBody) "codeql.yml: $codeqlBody`nscorecard.yml: $scorecardBody`ndependency-review.yml: $dependencyBody"
+$m = @('codeql.yml.jinja', 'scorecard.yml.jinja', 'dependency-review.yml' | Where-Object { -not [IO.File]::ReadAllText((Join-Path $repoRoot "template/.github/workflows/$_")).Contains('(the template''s tests/Test-Template.ps1 checks it).') })
+Check 'visibility step: codeql.yml, scorecard.yml and dependency-review.yml cite the template''s test, which a project doesn''t have (#636)' (-not $m) ($m -join ', ')
 $visibilityFolder = Join-Path $Work 'visibility-step'
 New-Item -ItemType Directory -Force $visibilityFolder | Out-Null
 $visibilityCases = @(
@@ -1142,6 +1143,10 @@ foreach ($case in $cases) {
             Check "${name}: the CodeQL workflow's detect step picks the languages for $scenario" ($detect -and -not $detectError -and $detected -eq $detectCases[$scenario].Expected) "output=$detected error=$detectError"
         }
     }
+    # The dependency review workflow: every GitHub project gets it, and its one job is the merge gate's required check.
+    $dependencyWorkflow = Get-Content -LiteralPath (Join-Path $dest '.github\workflows\dependency-review.yml') -Raw
+    $uses = [regex]::Matches($dependencyWorkflow, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
+    Check "${name}: the dependency review workflow runs on pull requests and in the merge queue in one Dependency review job that reads only contents, reviews a public repository's pull request failing on a moderate vulnerability, passes a merge group and a private repository with its reason, and pins its one action to a full commit SHA with its tag in a comment" ($dependencyWorkflow -match '(?m)^  pull_request:\r?$' -and $dependencyWorkflow -match '(?m)^  merge_group:\r?\n    types: \[checks_requested\]\r?$' -and $dependencyWorkflow -notmatch '(?m)^\s+(paths|paths-ignore|branches|branches-ignore):' -and -not $dependencyWorkflow.Contains('pull_request_target') -and $dependencyWorkflow -match '(?m)^permissions:\r?\n  contents: read\r?$' -and $dependencyWorkflow -notmatch '(?m)^\s+[a-z-]+: write\r?$' -and [regex]::Matches($dependencyWorkflow, '(?m)^    name: ').Count -eq 1 -and $dependencyWorkflow -match '(?m)^    name: Dependency review\r?$' -and $dependencyWorkflow.Contains('fail-on-severity: moderate') -and $dependencyWorkflow.Contains("if: github.event_name == 'merge_group'") -and $dependencyWorkflow.Contains("steps.visibility.outputs.public != 'true'") -and $dependencyWorkflow.Contains("steps.visibility.outputs.public == 'true'") -and $uses.Count -eq 1 -and $uses[0].Groups[1].Value -eq 'actions/dependency-review-action' -and $uses[0].Groups[2].Value -match '^[0-9a-f]{40}$' -and $uses[0].Groups[3].Value -match '^# v\d+\.\d+\.\d+$') $dependencyWorkflow
     # The code review auto-merge workflow: every GitHub project gets it, and it merges nothing where no Dependabot pull
     # request moves the NCode Review pin.
     $autoMerge = Get-Content -LiteralPath (Join-Path $dest '.github\workflows\code-review-auto-merge.yml') -Raw
