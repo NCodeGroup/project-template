@@ -513,6 +513,22 @@ exit 0
     Check 'scaffold: enables the template hooks' (((git -C $scaffoldRepo config core.hooksPath) -join '') -eq '.githooks') ''
     Check 'scaffold: a library without a license of its own gets the template''s LICENSE.txt and COPYRIGHT.txt' ((Test-Path -LiteralPath (Join-Path $scaffoldRepo 'LICENSE.txt')) -and (Test-Path -LiteralPath (Join-Path $scaffoldRepo 'COPYRIGHT.txt')) -and -not $out.Contains('Skipped LICENSE.txt')) $out
 
+    # A library whose README.md follows the layout but whose package has no readme of its own: the check only warns and
+    # exits 0, and the follow-up still names the package readme by its path (the template's ADR-0061). Its README.md is
+    # rendered from the answers the adoption records, with the check's own -Fix.
+    $warnReadme = Join-Path $Work 'readme-warn-render'
+    New-Item -ItemType Directory -Force $warnReadme | Out-Null
+    [IO.File]::WriteAllText((Join-Path $warnReadme '.copier-answers.yml'), "author_name: NCode Group`nlicense: Apache-2.0`nmain_project: src/NCode.Demo/NCode.Demo.csproj`nnuget_package: true`npackage_icon: NCodeGroup.png`nproject_name: NCode.Demo`nrepository: NCodeGroup/Demo`nstack: dotnet`n")
+    [IO.File]::WriteAllText((Join-Path $warnReadme 'README.md'), "## Installation`n`n## Quick start`n`n## Usage`n`n## Project`n")
+    $null = & (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $repoRoot 'template/.template/Test-Readme.ps1') -Root $warnReadme -Fix
+    $warnRepo = New-Fixture 'readme-warn' @{
+        'src/NCode.Demo/NCode.Demo.csproj' = "<Project Sdk=""Microsoft.NET.Sdk"">`n  <PropertyGroup>`n    <TargetFramework>net10.0</TargetFramework>`n  </PropertyGroup>`n</Project>`n"
+        'README.md'                        = [IO.File]::ReadAllText((Join-Path $warnReadme 'README.md'))
+        'NCodeGroup.png'                   = $png
+    } 'https://github.com/NCodeGroup/Demo.git'
+    $warnOut = & $adopt -Path $warnRepo -Template $tpl -Ref v0.1.0 -Data @{ workflow_tools = @('claude'); project_name = 'NCode.Demo'; author_name = 'NCode Group'; nuget_package = $true; license = 'Apache-2.0'; package_icon = 'NCodeGroup.png'; test_command = '' } -NoVerify | Out-String
+    Check 'readme-warn: a library whose README.md passes but whose package has no readme of its own gets the README follow-up, naming the package readme and no README.md gap' ($warnOut.Contains('bring README.md to the .NET library layout') -and $warnOut.Contains('it names: src/NCode.Demo/README.md: is missing') -and -not $warnOut.Contains('has no template header block') -and -not $warnOut.Contains('its header block differs') -and -not $warnOut.Contains('failed without naming a gap')) $warnOut
+
     # A library with a license file of its own keeps it alone, without the template's beside it.
     $ownLicense = New-Fixture 'own-license' @{
         'src/Lib/Lib.csproj' = "<Project Sdk=""Microsoft.NET.Sdk"">`n  <PropertyGroup>`n    <TargetFramework>net10.0</TargetFramework>`n  </PropertyGroup>`n</Project>`n"
