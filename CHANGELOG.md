@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.145.0] - 2026-11-29
+
+### Added
+
+- `/decompose-issue <owner/repo>#<number>` splits an epic in the planning repository that the Landing section's `planning` line names, through the epic's own `repos/<owner>/<repo>/issues/<number>` paths: it files each story in the product repository whose files it changes, this one unless its work lies elsewhere, the `Record decisions` story included, as a sub-issue of the epic with the "blocked by" links between the stories, opens each story's Repositories callout with a line naming the planning repository, which holds its epic, names each product repository its stories land in in the epic's Repositories callout, and gives `/run-issues epic:<owner/repo>#<number>` next. Each such story stands on its own: no `Part of` line, the epic named only through its sub-issue link, and none of the epic's or its design's security, direction, priority or timing text beyond what the story needs, a rule the step that shows the split checks every body against. With `planning: none`, an issue in another repository stops it as before ([#623](https://github.com/NCodeGroup/project-template/issues/623), [ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)).
+- `.template/Get-PlanState.ps1` prints the Landing section's `planning` value on its `landing` line, between `board` and `prelude`: `none` when the line is missing, and `invalid` when it isn't a plain `owner/repo` ([#623](https://github.com/NCodeGroup/project-template/issues/623), [ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)).
+
+### Changed
+
+- Every planning command posts its plan snapshot on the story alone: it posts nothing to a story's epic in a private repository, such as the planning repository, whose sub-issue list already links the story, and writes none of that epic's security, direction, priority or timing text into the plan the snapshot copies ([#623](https://github.com/NCodeGroup/project-template/issues/623), [ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)).
+
 ## [0.144.0] - 2026-11-29
 
 ### Added
@@ -2358,7 +2369,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.144.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.145.0...HEAD
+[0.145.0]: https://github.com/NCodeGroup/project-template/compare/v0.144.0...v0.145.0
 [0.144.0]: https://github.com/NCodeGroup/project-template/compare/v0.143.1...v0.144.0
 [0.143.1]: https://github.com/NCodeGroup/project-template/compare/v0.143.0...v0.143.1
 [0.143.0]: https://github.com/NCodeGroup/project-template/compare/v0.142.2...v0.143.0
