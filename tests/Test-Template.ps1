@@ -1773,6 +1773,13 @@ $replyGaps = @(foreach ($t in Get-HybridTemplateList) { $text = Get-HybridPrompt
 $replyGaps += @(foreach ($n in 'address-feedback', 'run-feedback', 'run-issues') { if (-not (Get-HybridPromptText -Name $n -Placeholder '$ARGUMENTS').Contains($replyCheckText)) { "workflow\templates\$n.md: no reply check" } })
 $replyGaps += @(foreach ($t in 'pulls/comments/<id>', 'issues/comments/<id>', '-X PATCH', '-F body=@<file>', 'hashtable', '`/review` comment is the one exception') { if (-not $replyCheckText.Contains($t)) { "workflow\templates\_reply-check.md: missing $t" } })
 Check 'workflow: every command that posts comments and replies from files reads each one back and corrects it once' (-not $replyGaps) ($replyGaps -join '; ')
+# A push that only merges the default branch in always gets /review, whatever the rounds, and counts as no round (#634).
+$mergeOnlyText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_merge-only-push.md')).Body.Trim()
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ($mergeOnlyText, 'and the push isn''t merge-only, post no `/review`', 'unless its push was merge-only'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('asks NCode Review for a review of that push, whatever the rounds, as its item 6 says', 'or after item 3''s push'))
+$m += @(Get-MissingText $followUpShipFiles ('When this bullet pushed commits and the project runs NCode Review', 'whatever the rounds of review feedback any run counted'))
+$m += @(if (-not ($mergeOnlyText.Contains('git rev-list --no-merges <before>..<pushed> --not "origin/<default>"') -and $mergeOnlyText.Contains('an approval of the last push'))) { 'workflow\templates\_merge-only-push.md' })
+Check 'workflow: run-issues, run-feedback and ship-plan comment /review after a push that only merges the default branch in, whatever the rounds, and count it as no round (#634)' (-not $m) ($m -join '; ')
 # The /review comment is posted after each push of fix steps and left as posted, footer and all: _review-request.md and every generated run-issues and run-feedback copy say so.
 $reviewKeptTexts = 'whose first line is `/review`', 'sets aside everything from a `---` line on', 'Leave that comment as it was posted, with whatever the session''s tooling appended: never read it back, edit or delete it.'
 $m += @(Get-MissingText (@('workflow\templates\_review-request.md') + $runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) $reviewKeptTexts | ForEach-Object { "$_ (how a /review comment is posted and left)" })
