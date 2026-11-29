@@ -110,29 +110,118 @@ Replaced on every update. A project never edits them; an edit is discarded by th
 - `.template/Use-Node.ps1` (Node.js, when `uses_node`): Dot-sourced: accepts the `node` on `PATH` when it is the `.node-version` release, as in GitHub CI and Copilot's cloud agent, else selects it through nvs without a profile, and fails naming `Initialize-Nvs.ps1` when neither works; it is the `prelude` a new project's `AGENTS.md` names
 - `.template/use-node.sh` (Node.js, when `uses_node`): The same for bash, sourced in each Bash call, with the same rule and message
 - `.template/install-nvs.sh` (Node.js, when `uses_node`): The one nvs installer outside Windows: clones nvs at the v1.7.1 tag and checks its commit, does nothing when nvs is there, and edits no profile; `Initialize-Nvs.ps1` and `.claude/hooks/ensure-nvs.sh` run it
-- `.template/Initialize-DevContainer.ps1`: The dev container's setup, which `.devcontainer/devcontainer.json` runs once the container is created: it runs the steps `copilot-setup-steps.yml` runs for the stack, each `run:` line as written under the same `hashFiles()` condition, with stand-ins for its actions: `build/Install-Dotnet.ps1` into `~/.dotnet` for the .NET SDK and runtimes, `Initialize-Nvs.ps1` for Node.js, npm for Bun, and the image for Python. `tests/node/check-devcontainer.mjs` fails the template's tests when a step has no counterpart here ([ADR-0062](../template/docs/decisions/project-template/0062-a-projects-dev-container-is-set-up-as-copilots-runner-is.md))
+- `.template/Initialize-DevContainer.ps1`: The dev container's setup
+  - `.devcontainer/devcontainer.json` runs it once the container is created
+  - It runs the steps `copilot-setup-steps.yml` runs for the stack, each `run:` line as written under the same `hashFiles()` condition, with stand-ins for its actions:
+    - `build/Install-Dotnet.ps1` into `~/.dotnet` for the .NET SDK and runtimes
+    - `Initialize-Nvs.ps1` for Node.js
+    - npm for Bun
+    - the image for Python
+  - `tests/node/check-devcontainer.mjs` fails the template's tests when a step has no counterpart here ([ADR-0062](../template/docs/decisions/project-template/0062-a-projects-dev-container-is-set-up-as-copilots-runner-is.md))
 - `build/ProjectTemplate.globalconfig`, `build/ProjectTemplate.Tests.globalconfig` (.NET): The template's analyzer severities: unused usings (IDE0005) are errors; in `*.Tests` projects, CS1591, CA1707, CA1816, CA1859, CA1861 and CA1869 are off, each with its reason. `.editorconfig` overrides them
 - `build/BannedSymbols.txt` (.NET): APIs banned in every project, tests included (RS0030, through `Microsoft.CodeAnalysis.BannedApiAnalyzers`): blocking on tasks (`.Result`, `.Wait()`, `.GetAwaiter().GetResult()`, `WaitAll`, `WaitAny`), `JsonDocument.Parse` (use `JsonElement.Parse`) and Newtonsoft.Json. A project bans more in a `BannedSymbols.<name>.txt` of its own
 - `.github/instructions/csharp.instructions.md` (.NET): C# conventions for every `*.cs` file, applied by Copilot: code style, async, nullability, public API discipline, types and collections, file organization, DI registration, concurrency, security defaults, clean code, memory, testability, XML documentation, logging, metrics and traces, configuration, build and EF Core migrations
 - `.github/instructions/csharp-tests.instructions.md` (.NET): Test conventions for `<Name>.Tests` projects: layout and naming, regions, what a test proves, assertions, strict Moq mocks verified on dispose, real collaborators, isolation, `FakeTimeProvider`, EF Core and integration tests
-- `.claude/hooks/session-start.sh`: Run by the `SessionStart` hook in `.claude/settings.json`: in a Claude Code cloud session (`CLAUDE_CODE_REMOTE=true`), runs every `.claude/hooks/ensure-*.sh` in name order, each with its own `bash` and at most `ENSURE_SCRIPT_TIMEOUT` seconds (240 by default), goes on past one that fails or times out and names it, and always exits 0; it does nothing on a developer's machine. A project bootstraps another tool in its cloud sessions by adding `.claude/hooks/ensure-<tool>.sh`, which template updates leave alone ([ADR-0017](../template/docs/decisions/project-template/0017-cloud-sessions-bootstrap-their-tools-through-ensure-scripts.md))
-- `.claude/hooks/ensure-pwsh.sh`: Run by `session-start.sh`: in a Claude Code cloud session without `pwsh`, installs the pinned PowerShell package from Microsoft's apt repository after checking its SHA-256 (Ubuntu 24.04 x86_64), so the session never stops to ask for PowerShell; it does nothing on a developer's machine or when `pwsh` is present, and never fails the session. A cloud environment's setup script can install `pwsh` ahead of time, which makes the hook a no-op
-- `.claude/hooks/ensure-nvs.sh` (Node.js, when `uses_node`): Run by `session-start.sh`: in a Claude Code cloud session whose project has a `.node-version`, sources `use-node.sh`, which accepts the image's Node.js when it is that release; otherwise installs nvs with `install-nvs.sh` and selects the release through it. Either way it puts that Node.js first on `PATH` for the session's later commands through `CLAUDE_ENV_FILE`, so the prelude passes without nvs; it never fails the session
+- `.claude/hooks/session-start.sh`: Run by the `SessionStart` hook in `.claude/settings.json`
+  - In a Claude Code cloud session (`CLAUDE_CODE_REMOTE=true`):
+    - It runs every `.claude/hooks/ensure-*.sh` in name order, each with its own `bash` and at most `ENSURE_SCRIPT_TIMEOUT` seconds (240 by default)
+    - It goes on past one that fails or times out and names it
+    - It always exits 0
+  - It does nothing on a developer's machine
+  - A project bootstraps another tool in its cloud sessions by adding `.claude/hooks/ensure-<tool>.sh`, which template updates leave alone ([ADR-0017](../template/docs/decisions/project-template/0017-cloud-sessions-bootstrap-their-tools-through-ensure-scripts.md))
+- `.claude/hooks/ensure-pwsh.sh`: Run by `session-start.sh`
+  - In a Claude Code cloud session without `pwsh`, it installs the pinned PowerShell package from Microsoft's apt repository after checking its SHA-256 (Ubuntu 24.04 x86_64), so the session never stops to ask for PowerShell
+  - It does nothing on a developer's machine or when `pwsh` is present
+  - It never fails the session
+  - A cloud environment's setup script can install `pwsh` ahead of time, which makes the hook a no-op
+- `.claude/hooks/ensure-nvs.sh` (Node.js, when `uses_node`): Run by `session-start.sh`
+  - In a Claude Code cloud session whose project has a `.node-version`:
+    - It sources `use-node.sh`, which accepts the image's Node.js when it is that release
+    - Otherwise it installs nvs with `install-nvs.sh` and selects the release through it
+    - Either way it puts that Node.js first on `PATH` for the session's later commands through `CLAUDE_ENV_FILE`, so the prelude passes without nvs
+  - It never fails the session
 - `.claude/rules/csharp.md`, `.claude/rules/csharp-tests.md` (.NET): Point Claude Code at the same conventions whenever it touches a `*.cs` file, or one in a test project
-- `docs/decisions/project-template/`: The template's architecture decision records, the reasons behind its rules, numbered below 1000 while a project numbers its own from 1000: every project gets the ones on commit attribution, plan-then-execute, trunk-based development, pull requests, issues, pinned inputs, the pre-release posture and the languages tooling is written in; .NET projects also get those on the build, the banned APIs and the C# conventions, the ASP.NET Core ones and, with `nuget_package`, the library ones. A project that decides otherwise supersedes one with an ADR of its own
-- `docs/best-practices-criteria.md`: Every OpenSSF Best Practices criterion of the passing, silver and gold levels, 145 in all, with its requirement at that level, whether N/A and a URL apply, and the answer a project should expect, Met, Check, N/A, Gap, Person or Unmet, with its evidence for the project's stack and host; what stops a level, the checks to run before answering, and on GitHub the prompts that register the project and update its answers in Claude in Chrome. `tests/Test-BestPracticesCriteria.ps1` checks it against the badge's own list ([ADR-0025](../template/docs/decisions/project-template/0025-every-best-practices-criterion-is-mapped-in-a-template-owned-page.md))
+- `docs/decisions/project-template/`: The template's architecture decision records, the reasons behind its rules
+  - They are numbered below 1000 while a project numbers its own from 1000
+  - Every project gets the ones on commit attribution, plan-then-execute, trunk-based development, pull requests, issues, pinned inputs, the pre-release posture and the languages tooling is written in
+  - .NET projects also get those on the build, the banned APIs and the C# conventions, the ASP.NET Core ones and, with `nuget_package`, the library ones
+  - A project that decides otherwise supersedes one with an ADR of its own
+- `docs/best-practices-criteria.md`: Every OpenSSF Best Practices criterion of the passing, silver and gold levels, 145 in all
+  - Each has its requirement at that level, whether N/A and a URL apply, and the answer a project should expect, Met, Check, N/A, Gap, Person or Unmet, with its evidence for the project's stack and host
+  - It also holds what stops a level, the checks to run before answering, and on GitHub the prompts that register the project and update its answers in Claude in Chrome
+  - `tests/Test-BestPracticesCriteria.ps1` checks it against the badge's own list ([ADR-0025](../template/docs/decisions/project-template/0025-every-best-practices-criterion-is-mapped-in-a-template-owned-page.md))
 - `.copier-answers.yml`: Copier's: the answers and template version that `Update-Project.ps1` reads
 - `.template-version`: The template version the project is on, one line such as `v0.6.0`: Copier writes `_commit` from `.copier-answers.yml` here, for people and scripts to read. A repository with only the workflow installed gets the same file from `workflow\Install-HybridWorkflow.ps1`
 - `.template/Update-Project.ps1`: The [update script](update-project.md): run in the project, it pulls in the newest template version and updates itself
-- `.template/Get-PlanState.ps1`: Prints where the plan in a folder stands (its steps, review, landing policy, the session's push branch and the branch on `origin` its pull request comes from, whether the default branch takes changes only through pull requests, pull request, tag, the version it moves to when another plan took its release, the files that conflict with the default branch, the version tags its changelog has no section for, each of its issues, the issues it only refers to, and the follow-ups not yet filed as issues) and the workflow command to run next; it reads GitHub through `gh api` REST paths, which work where GitHub's GraphQL API is refused, as in a Claude Code cloud session; `/ship-plan`, `/continue-plan`, `/finish-plan` and `/run-issues` run it, and `Install-HybridWorkflow.ps1` installs it with the commands — generated
+- `.template/Get-PlanState.ps1`: Prints where the plan in a folder stands and the workflow command to run next
+  - It prints:
+    - its steps
+    - review
+    - landing policy
+    - the session's push branch and the branch on `origin` its pull request comes from
+    - whether the default branch takes changes only through pull requests
+    - pull request
+    - tag
+    - the version it moves to when another plan took its release
+    - the files that conflict with the default branch
+    - the version tags its changelog has no section for
+    - each of its issues
+    - the issues it only refers to
+    - the follow-ups not yet filed as issues
+  - It reads GitHub through `gh api` REST paths, which work where GitHub's GraphQL API is refused, as in a Claude Code cloud session
+  - `/ship-plan`, `/continue-plan`, `/finish-plan` and `/run-issues` run it
+  - `Install-HybridWorkflow.ps1` installs it with the commands — generated
 - `.template/Publish-Release.ps1`: The script `tag-release.yml` runs; this repository's own Release workflow runs the same file
-- `.githooks/pre-push`: Refuses a push to the default branch when `AGENTS.md`'s Landing section says `protect: hook`, for a host that can't require pull requests, such as a private repository on GitHub Free; does nothing otherwise. In a clone that uses pre-commit or its own hooks, `Update-Project.ps1` and `Adopt-Project.ps1` print a two-line `.git/hooks/pre-push` wrapper to add, because pre-commit's pre-push stage checks only one ref of a push
+- `.githooks/pre-push`: Refuses a push to the default branch when `AGENTS.md`'s Landing section says `protect: hook`
+  - It is for a host that can't require pull requests, such as a private repository on GitHub Free
+  - It does nothing otherwise
+  - In a clone that uses pre-commit or its own hooks, `Update-Project.ps1` and `Adopt-Project.ps1` print a two-line `.git/hooks/pre-push` wrapper to add, because pre-commit's pre-push stage checks only one ref of a push
 - `.github/workflows/template-update.yml`: Every Monday at 07:00 UTC, and on demand, runs `.template/Get-TemplateUpdate.ps1` with only `contents: read` and `issues: write`, so a project learns of a new template version without checking ([The Update Notice](update-project.md#the-update-notice))
-- `.github/workflows/code-review-auto-merge.yml`: Turns on auto-merge, by a merge commit where the repository allows one, else a rebase, else a squash, for a Dependabot pull request that only moves the NCode Review pin in `code-review.yml` to a newer minor or patch release, so the bump merges once the required checks pass ([Keep a Project Current](stay-current.md)); where an approval is required, the NCode Review Approver approves it after a clean review, where NCode Review's approver is set up ([ADR-0041](../template/docs/decisions/project-template/0041-ncode-review-reviews-and-approves-dependabots-pull-requests.md))
-- `.github/workflows/tag-release.yml`: The Tag and publish release workflow. On each push to `main`, a first job with only `contents: read`, whose checkout keeps no token, reads `release` from `AGENTS.md`'s Landing section with `.template/Publish-Release.ps1 -Policy`. Only with `release: tag` or `tag+release` does a test job run `ci.yml` again on the commit, as a reusable workflow, and once it passes a third job run `.template/Publish-Release.ps1` with `contents: write`, `actions: write`, `pull-requests: read` and `id-token: write`: it tags the commit a pull request merged as with the plan's version, signed with gitsign in a public repository, from the changelog's newest section or, in a pre-release project, the pull request's `Release:` line, publishes the GitHub release through the REST API and, for a .NET library, starts `publish.yml`, or the library's own publishing workflows its `nuget_publisher` answer names, through `workflow_dispatch`, failing after the release for one without that trigger or one the answer names that doesn't exist; it never moves a tag or changes a release, so `/ship-plan` run after the merge finds both done. A merge whose pull request has no `Release:` line, such as a plan's that changes nothing a release ships, finds the changelog's newest section already tagged and published, so it tags nothing, publishes nothing and starts nothing; when that earlier release's tag or GitHub release is still missing, it finishes that release (ADR-0032). It refuses to tag a commit whose `version.json`, when it has one, holds another version.
+- `.github/workflows/code-review-auto-merge.yml`: Turns on auto-merge for a Dependabot pull request that only moves the NCode Review pin in `code-review.yml` to a newer minor or patch release
+  - It merges by a merge commit where the repository allows one, else a rebase, else a squash
+  - The bump merges once the required checks pass ([Keep a Project Current](stay-current.md))
+  - Where an approval is required, the NCode Review Approver approves it after a clean review, where NCode Review's approver is set up ([ADR-0041](../template/docs/decisions/project-template/0041-ncode-review-reviews-and-approves-dependabots-pull-requests.md))
+- `.github/workflows/tag-release.yml`: The Tag and publish release workflow
+  - On each push to `main`, a first job reads `release` from `AGENTS.md`'s Landing section with `.template/Publish-Release.ps1 -Policy`
+    - The job has only `contents: read`
+    - Its checkout keeps no token
+  - Only with `release: tag` or `tag+release`:
+    - A test job runs `ci.yml` again on the commit, as a reusable workflow
+    - Once it passes, a third job runs `.template/Publish-Release.ps1` with `contents: write`, `actions: write`, `pull-requests: read` and `id-token: write`
+    - That job tags the commit a pull request merged as with the plan's version, signed with gitsign in a public repository, from the changelog's newest section or, in a pre-release project, the pull request's `Release:` line
+    - It publishes the GitHub release through the REST API
+    - For a .NET library, it starts `publish.yml`, or the library's own publishing workflows its `nuget_publisher` answer names, through `workflow_dispatch`
+    - For a .NET library, it also fails after the release for a publishing workflow without that trigger or one the answer names that doesn't exist
+    - It never moves a tag or changes a release, so `/ship-plan` run after the merge finds both done
+  - A merge whose pull request has no `Release:` line, such as a plan's that changes nothing a release ships:
+    - It finds the changelog's newest section already tagged and published, so it tags nothing, publishes nothing and starts nothing
+    - When that earlier release's tag or GitHub release is still missing, it finishes that release (ADR-0032)
+  - It refuses to tag a commit whose `version.json`, when it has one, holds another version
 - `.github/workflows/scorecard.yml`: Runs OpenSSF Scorecard on each push to the default branch and weekly, publishes the score and uploads the findings to code scanning (ADR-0020); it runs only in a public repository (ADR-0056)
-- `.github/workflows/claim-replies.yml`, `.template/answer-claim.mjs` (`contributions` `open` and `claim_replies` on): The Claim replies workflow: on each new comment on an issue, not a pull request, by an author whose association is `NONE`, `FIRST_TIMER` or `FIRST_TIME_CONTRIBUTOR`, and who isn't a bot, it answers a comment of at most 200 characters, with no code block and no link, that matches a claim phrase such as "can I work on this", "assign me" or "I want to try", with the one block under "Answering a Claim" in `docs/replies.md`, word for word, and a hidden marker naming the author; it reads every comment on the issue first and answers no author twice on one issue, assigns no one, and posts nothing and fails the run when a read or the reply fails. One author's comments on one issue run one at a time, so another author's comment never replaces a pending claim, and the script checks the pull request, the association and the bot again. It runs from the default branch with `contents: read` and `issues: write`, checks out only the script and `docs/replies.md` with no token kept, and passes the comment to the script as data ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md), decision 8)
-- `.github/workflows/sign-off.yml`, `.template/check-sign-off.mjs` (`contributions` `open`): The `Check sign-off` job: on each pull request, and on `merge_group`, where it passes at once since each queued pull request was checked, with a read-only token and no checkout but the script, fails a pull request by an author whose association isn't OWNER, MEMBER or COLLABORATOR, and who isn't a bot, when a commit other than a merge lacks a `Signed-off-by:` line whose email is its author's, naming each such commit and `git rebase --signoff origin/<base>`; a pull request of 250 commits or more, more than GitHub lists, fails too. It runs on `pull_request`, not `pull_request_target`, which GitHub blocks in a public repository without an event policy ([ADR-0053](../template/docs/decisions/project-template/0053-an-open-repository-asks-outside-contributors-to-sign-off-their-commits.md))
+- `.github/workflows/claim-replies.yml`, `.template/answer-claim.mjs` (`contributions` `open` and `claim_replies` on): The Claim replies workflow
+  - On each new comment on an issue, not a pull request, it answers the comment when:
+    - the author's association is `NONE`, `FIRST_TIMER` or `FIRST_TIME_CONTRIBUTOR`
+    - the author isn't a bot
+    - the comment is at most 200 characters, with no code block and no link
+    - the comment matches a claim phrase such as "can I work on this", "assign me" or "I want to try"
+  - The answer is the one block under "Answering a Claim" in `docs/replies.md`, word for word, and a hidden marker naming the author
+  - It reads every comment on the issue first and answers no author twice on one issue
+  - It assigns no one
+  - It posts nothing and fails the run when a read or the reply fails
+  - One author's comments on one issue run one at a time, so another author's comment never replaces a pending claim
+  - The script checks the pull request, the association and the bot again
+  - It runs from the default branch with `contents: read` and `issues: write`
+  - It checks out only the script and `docs/replies.md` with no token kept
+  - It passes the comment to the script as data ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md), decision 8)
+- `.github/workflows/sign-off.yml`, `.template/check-sign-off.mjs` (`contributions` `open`): The `Check sign-off` job
+  - It runs on each pull request, and on `merge_group`, where it passes at once since each queued pull request was checked
+  - It has a read-only token and no checkout but the script
+  - It fails a pull request when:
+    - the author's association isn't OWNER, MEMBER or COLLABORATOR, and the author isn't a bot
+    - a commit other than a merge lacks a `Signed-off-by:` line whose email is its author's
+  - It names each such commit and `git rebase --signoff origin/<base>`
+  - A pull request of 250 commits or more, more than GitHub lists, fails too
+  - It runs on `pull_request`, not `pull_request_target`, which GitHub blocks in a public repository without an event policy ([ADR-0053](../template/docs/decisions/project-template/0053-an-open-repository-asks-outside-contributors-to-sign-off-their-commits.md))
 - `.template/Get-TemplateUpdate.ps1`: Compares `.template-version` with the template's newest version tag and keeps one open issue labeled `template-update`, "Update to project-template <version>", with the changelog sections in between; closes it once the project is current ([The Update Notice](update-project.md#the-update-notice))
 
 Which generated files a project gets follows `workflow_tools`. A command, prompt file, skill or agent the project adds under a name the template doesn't use is the project's.
