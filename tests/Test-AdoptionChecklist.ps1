@@ -431,7 +431,7 @@ try {
             "sample: interaction limit collaborators_only for six months: not available (couldn't read it: HTTP 403: Must have admin rights)")
     }
     Check 'row 2.1 unreadable, not not done: an interaction limit the baseline couldn''t read' ((Get-Status $limitUnread '2.1') -eq 'unreadable' -and $limitUnread.Output.Contains('interaction limit collaborators_only for six months: not available')) "status=$(Get-Status $limitUnread '2.1') output=$($limitUnread.Output)"
-    # A curated repository that keeps the collaborators_only limit an earlier run set while it had no answer (#614).
+    # A curated repository that keeps the collaborators_only limit an earlier run set while it had no answer (ADR-0052).
     $curatedLines = @(
         'sample: contribution policy: curated (from its .copier-answers.yml)'
         'sample: contribution-policy property curated: already set'

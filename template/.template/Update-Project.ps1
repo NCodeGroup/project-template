@@ -897,7 +897,7 @@ function Get-AttributionCheckNote([object[]]$Changes) {
     if ($callers) { "These files still call .githooks/commit-msg, which this update removed, so every commit fails until you delete that call: $($callers -join ', ')" }
 }
 
-# What a project does after an update adds .github/workflows/codeql.yml (the template's ADR-0044): GitHub refuses its results while CodeQL's default setup is on, so the setup is turned off before the pull request merges (#615), with the command for $Repository, the origin's Owner/Name, or <owner>/<name>.
+# What a project does after an update adds .github/workflows/codeql.yml (the template's ADR-0044): GitHub refuses its results while CodeQL's default setup is on, so the setup is turned off before the pull request merges, with the command for $Repository, the origin's Owner/Name, or <owner>/<name>.
 # The template's Adopt-Project.ps1 has a word-for-word copy; tests/Test-UpdateNotes.ps1 keeps the two equal.
 function Get-CodeQLWorkflowNote([object[]]$Changes, [string]$Repository) {
     if (-not ($Changes | Where-Object { $_.Kind -eq 'added' -and $_.File -eq '.github/workflows/codeql.yml' })) { return }

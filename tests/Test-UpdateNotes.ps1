@@ -618,7 +618,7 @@ $codeqlNote = & {
         $case = $codeqlCases[$name]
         $note = (Get-CodeQLWorkflowNote @($case.Change) $case.Repository) -join "`n"
         if ($case.Want) {
-            # The default setup goes off before the pull request merges, or its Analyze jobs can't pass (#615): the
+            # The default setup goes off before the pull request merges, or its Analyze jobs can't pass (ADR-0044): the
             # languages are listed first, since the setup lists none once it is off.
             $commands = if ($case.Repository) {
                 'gh api -X PATCH repos/NCodeGroup/brand/code-scanning/default-setup -f state=not-configured', 'tools/Set-RepositoryBaseline.ps1 -Repo brand -Owner NCodeGroup'

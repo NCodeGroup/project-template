@@ -474,7 +474,7 @@ $checks['1.3'] = {
 # Each setting the baseline's -WhatIf run would set, a mismatch between the contributions answer and the
 # contribution-policy property, the interaction limit or the fork approval policy among them, since the run reads each
 # (the template's ADR-0052); a curated or open repository's collaborators_only limit, which blocks what its policy
-# welcomes and the baseline never lifts (#614); and a missing contributions answer, which the baseline enforces as
+# welcomes and the baseline never lifts; and a missing contributions answer, which the baseline enforces as
 # maintainers until one is recorded (ADR-0052, fourth decision); or a policy or interaction limit the run couldn't
 # read, as unreadable.
 $checks['2.1'] = {
