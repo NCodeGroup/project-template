@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.143.0] - 2026-11-29
+
+### Added
+
+- ADR-0057 records that planning is private and execution is public: a private planning repository, made from the template with `contributions: maintainers`, holds initiatives, epics that span repositories, OKRs and design docs, and every story, task and bug lives in the public repository whose files it changes, as a sub-issue of its epic. It records the four questions that decide where an issue is filed, that an unfixed vulnerability goes in a private security advisory and a secret in no issue, what crosses from a private epic to a public story, that transfers go public to private only, where decision records live and the Jira concepts on GitHub ([#621](https://github.com/NCodeGroup/project-template/issues/621), [ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)).
+- The `planning` line of `AGENTS.md`'s Landing section, `none` by default, names the organization's private planning repository as `<owner/repo>`. The template's instructions apply the filing questions and the visibility rule in every repository's Backlog section ([#621](https://github.com/NCodeGroup/project-template/issues/621), [ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)).
+
 ## [0.142.2] - 2026-11-29
 
 ### Added
@@ -2331,7 +2338,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.142.2...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.143.0...HEAD
+[0.143.0]: https://github.com/NCodeGroup/project-template/compare/v0.142.2...v0.143.0
 [0.142.2]: https://github.com/NCodeGroup/project-template/compare/v0.142.1...v0.142.2
 [0.142.1]: https://github.com/NCodeGroup/project-template/compare/v0.142.0...v0.142.1
 [0.142.0]: https://github.com/NCodeGroup/project-template/compare/v0.141.1...v0.142.0
