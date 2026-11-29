@@ -14,7 +14,8 @@ rule would then hold every pull request for a person. A fix nobody read must nev
 
 ## Decision
 
-1. Under `merge: person`, decision 6 of ADR-0014 holds: an agent never resolves a thread.
+1. Under `merge: person`, which keeps [ADR-0006](0006-a-person-merges-every-pull-request.md) as written, decision 6 of
+   ADR-0014 holds: an agent never resolves a thread.
 2. Under `merge: auto`, an agent resolves a thread that a review bot the Landing section's `review-bots` key names
    started, in either of two cases:
    - Its fix is pushed and that bot's review of that push doesn't raise it again.
