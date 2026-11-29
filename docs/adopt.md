@@ -179,7 +179,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
   - Dependabot alerts and security updates
   - private vulnerability reporting
   - immutable releases (see [3.3](#33-immutable-releases))
-  - allow auto-merge
+  - allow auto-merge, under `merge: auto` only once the merge gate is complete (see [2.6](#26-the-merge-gate))
   - the contribution policy, from `contributions` in `.copier-answers.yml` or, without that file, the `contribution-policy` property ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)):
     - the property set from the answer
     - for `maintainers`, the interaction limit `collaborators_only` for six months, renewed by every run, which prints the new expiry
@@ -268,6 +268,26 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
   - A `curated` or `open` repository keeps a `collaborators_only` interaction limit an earlier run set while it had no answer.
     - The baseline prints a notice with `gh api -X DELETE repos/<owner>/<name>/interaction-limits`.
     - [2.1](#21-run-the-baseline) is not done until it is lifted.
+
+### 2.6 The Merge Gate
+
+- **Applies to:** GitHub, `merge: auto`
+- **Who:** an admin of the repository.
+- **Where:** a clone of NCodeGroup/project-template.
+- **Do:**
+  - Run [2.1](#21-run-the-baseline), which adds the merge queue to "Protect main" and prints one `merge gate:` line per part:
+    - pull requests required, force pushes refused, deletion refused
+    - stale approvals dismissed on push, every conversation resolved, one approval of the last push
+    - no bypass actor, the merge queue, the required checks on an up-to-date branch
+    - each required check, code scanning by CodeQL, the review bot's approver
+    - secret scanning and its push protection, allow auto-merge
+  - Set up what a line names as missing: the required checks with `-RequireChecks`, and NCode Review's approver as [section 5](#5-ncode-review) describes. Then run it again.
+  - "Allow auto-merge" goes on only once every other part is present.
+  - `merge-gate.yml` re-checks the gate every week and keeps the `merge-gate` issue open while a part is missing ([ADR-0064](../template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- **Check:** 2.1's `-WhatIf` run ends its merge gate lines with `merge gate: complete`.
+- **Goes wrong:**
+  - A private repository on GitHub Free prints `unenforceable` and keeps `merge: person`, since its plan gives it no ruleset (ADR-0056).
+  - A ruleset of the owner's gets a notice to add the merge queue itself, since the baseline changes no ruleset but its own.
 
 ## 3. Releases
 
@@ -605,6 +625,7 @@ A row that only a web page shows, such as 4.1, is `unreadable` and names the pag
 | [2.3](#23-codeqls-languages) | GitHub | `.github/workflows/codeql.yml`, or another workflow that runs CodeQL on `pull_request`, is on the default branch and default setup shows `not-configured`; without it, `configured` and a language | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [2.4](#24-scorecard) | GitHub, public repository | the `-WhatIf` run lists nothing to dismiss; the Scorecard viewer shows the score | `Dismiss-ScorecardAlerts.ps1 -WhatIf` |
 | [2.5](#25-contribution-settings-without-an-api) | GitHub | the repository's Settings show each setting the baseline's lines name for its contribution policy | `Set-RepositoryBaseline.ps1 -WhatIf`, which names the steps |
+| [2.6](#26-the-merge-gate) | GitHub, `merge: auto` | 2.1's `-WhatIf` prints `merge gate: complete` | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [3.1](#31-how-a-release-happens) | GitHub | the "Tag and publish release" run passed; `gh release view <tag>` shows the release | No |
 | [3.2](#32-signed-tags) | GitHub, public repository | `gitsign verify-tag` accepts the tag | No |
 | [3.3](#33-immutable-releases) | GitHub | `gh api repos/<owner>/<name>/immutable-releases` shows `"enabled":true` where they apply; `gh release verify <tag>` | `Set-RepositoryBaseline.ps1 -WhatIf` |
