@@ -42,6 +42,8 @@ _skip_if_exists:
   - /biome.json
   - /docs/designs/_template.md
   - /docs/replies.md
+  - /.devcontainer/devcontainer.json
+  - /.devcontainer/Dockerfile
 _merged_files:
   - .gitignore
   - .gitattributes
