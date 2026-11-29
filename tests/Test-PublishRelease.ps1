@@ -38,8 +38,8 @@
     link; when gh refuses the type, the step warns with gh's message, still writes the link and exits 0; and an open
     issue from an earlier run is reused, with no new issue and no type call.
     Also checks, with a pre-receive hook in the bare origin standing in for GitHub, that a tag push refused over a
-    workflow file fails naming the file and the commands that finish the release and leaves no tag, and that a push
-    refused for another reason fails with git's output.
+    workflow file fails naming the file and the commands that finish the release, saying in a run that signs that the
+    tag they make is unsigned, and leaves no tag, and that a push refused for another reason fails with git's output.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -394,8 +394,17 @@ exit 2
     Set-PushRefusal 'workflow-refusal' 'refusing to allow a GitHub App to create or update workflow `.github/workflows/codeql.yml` without `workflows` permission'
     $run = Invoke-Publish $work
     $flat = Get-Flat $run.Output
-    Check 'a tag push GitHub refuses over a workflow file: it fails naming the file and the commands that finish the release (#653)' ($run.Code -ne 0 -and $flat.Contains((Get-Flat 'GitHub refused the tag v0.2.0')) -and $flat.Contains('.github/workflows/codeql.yml') -and $flat.Contains((Get-Flat "git tag -a v0.2.0 -m v0.2.0 $head")) -and $flat.Contains((Get-Flat 'git push origin refs/tags/v0.2.0')) -and $flat.Contains((Get-Flat 'Re-run failed jobs')) -and $flat.Contains('/ship-plan')) $run.Output
+    Check 'a tag push GitHub refuses over a workflow file: it fails naming the file and the commands that finish the release (#653)' ($run.Code -ne 0 -and $flat.Contains((Get-Flat 'GitHub refused the tag v0.2.0')) -and $flat.Contains('.github/workflows/codeql.yml') -and $flat.Contains((Get-Flat "git tag -a v0.2.0 -m v0.2.0 $head")) -and $flat.Contains((Get-Flat 'git push origin refs/tags/v0.2.0')) -and $flat.Contains((Get-Flat 'Re-run failed jobs')) -and $flat.Contains('/ship-plan') -and -not $flat.Contains((Get-Flat 'That tag is unsigned'))) $run.Output
     Check 'a tag push GitHub refuses over a workflow file: it leaves no tag and publishes nothing (#653)' ($run.Code -ne 0 -and -not (& git -C $work tag --list) -and -not (Get-OriginTag $work).Count -and -not (@(Get-Calls) -match '^api repos/\{owner\}/\{repo\}/releases -f')) $run.Output
+
+    $work = New-Clone 'workflow-refusal-signed' '- release: tag+release'
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
+    & git -C $work config gpg.format x509
+    & git -C $work config gpg.x509.program ($signer -replace '\\', '/')
+    Set-PushRefusal 'workflow-refusal-signed' 'refusing to allow a GitHub App to create or update workflow `.github/workflows/codeql.yml` without `workflows` permission'
+    $run = Invoke-Publish $work @('-Sign')
+    $flat = Get-Flat $run.Output
+    Check 'a tag push GitHub refuses over a workflow file in a run that signs: it says the tag it gives is unsigned (#653)' ($run.Code -ne 0 -and $flat.Contains((Get-Flat 'That tag is unsigned, though this run would have signed it.')) -and -not (Get-OriginTag $work).Count) $run.Output
 
     $work = New-Clone 'other-refusal' '- release: tag+release'
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
