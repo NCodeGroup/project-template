@@ -44,9 +44,9 @@ pins.
    PowerShell Feature, is pinned to an exact version. `.github/dependabot.yml` has a `docker` entry for `/.devcontainer`,
    which ignores major updates, and a `devcontainers` entry, which moves the Feature.
 5. A repository with a dev container configuration of its own, `.devcontainer.json`, `.devcontainer/devcontainer.json`
-   or `.devcontainer/<folder>/devcontainer.json`, keeps it and gets neither template file it lacks: the template's
-   `Adopt-Project.ps1` and `.template/Update-Project.ps1` leave them out and say so. A template file the project deleted
-   stays deleted.
+   or `.devcontainer/<folder>/devcontainer.json`, keeps it and gets neither template file it lacks:
+   `.template/Update-Project.ps1` and the template's `Adopt-Project.ps1` leave them out and say so. A template file the
+   project deleted stays deleted.
 6. The generated `README.md`'s `## Development` section, outside every template-owned block, and `CONTRIBUTING.md`'s
    prerequisites name the dev container as the quick way to start. An update or adoption that adds it to a project
    whose `README.md` doesn't name `.devcontainer` prints the paragraph to add, since that file is the project's.

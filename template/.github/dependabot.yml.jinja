@@ -91,13 +91,11 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-  # The dev container's Features, each pinned to a version in .devcontainer/devcontainer.json.
+  # The dev container's Features, each pinned to a version in .devcontainer/devcontainer.json, which Dependabot moves in
+  # one pull request.
   - package-ecosystem: devcontainers
     directory: /
     schedule:
       interval: weekly
     cooldown:
       default-days: 3
-    groups:
-      devcontainers:
-        patterns: ["*"]
