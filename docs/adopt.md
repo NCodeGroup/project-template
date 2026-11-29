@@ -420,8 +420,8 @@ This section is for a GitHub project with NCode Review, after [0.3](#03-ncode-re
 - **Who:** an organization owner (`admin:org`).
 - **Where:** each app's installation settings (Organization settings > GitHub Apps > Configure > Repository access), and an up-to-date clone of NCodeGroup/code-review (run `git pull` first).
 - **Do:**
+  - For the steps below, see the runbook's [2.1](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#21-add-the-repository-to-both-apps-installations), [2.2](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#22-store-the-approvers-key) and [2.3](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#23-pass-the-approval-inputs-in-code-reviewyml).
   - Add the repository to both apps' installations, NCode Review and NCode Review Approver.
-    - See the runbook's [2.1](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#21-add-the-repository-to-both-apps-installations), [2.2](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#22-store-the-approvers-key) and [2.3](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#23-pass-the-approval-inputs-in-code-reviewyml).
   - Run `.\tools\Enable-CodeReview.ps1 -Repo <name> -ApproverPrivateKeyPath <path to the approver's .pem>`.
     - It creates the `code-review` environment (default branch only).
     - It gives the repository the organization secrets.
