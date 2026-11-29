@@ -193,7 +193,7 @@ function Get-PublisherDispatchNote {
     }
 }
 
-# What a repository does after an adoption adds .github/workflows/codeql.yml (the template's ADR-0044, #615).
+# What a repository does after an adoption adds .github/workflows/codeql.yml (the template's ADR-0044).
 # A copy of .template/Update-Project.ps1's; tests/Test-UpdateNotes.ps1 keeps the copies equal.
 function Get-CodeQLWorkflowNote([object[]]$Changes, [string]$Repository) {
     if (-not ($Changes | Where-Object { $_.Kind -eq 'added' -and $_.File -eq '.github/workflows/codeql.yml' })) { return }
@@ -309,6 +309,7 @@ try {
         # A repository whose own workflow already runs CodeQL on pull_request keeps it alone, without the template's codeql.yml beside it, which would analyze each commit a second time under the same categories (the template's ADR-0047).
         $codeqlWorkflows = @(Get-CodeQLWorkflow)
         $codeqlLeftOut = $codeqlWorkflows.Count -gt 0 -and -not (Test-Path -LiteralPath .github/workflows/codeql.yml)
+        # codeql.yml is in copier.yml's _skip_if_exists, so the adoption renders it unless it is left out or already there.
         $codeqlAdded = -not $codeqlLeftOut -and -not (Test-Path -LiteralPath .github/workflows/codeql.yml)
         if ($codeqlLeftOut) { $copierArgs += '--exclude', '/.github/workflows/codeql.yml' }
         $copierArgs += $Template, $project
@@ -537,7 +538,7 @@ try {
         "Protect the default branch, so changes reach it only through a pull request. From the template's clone, run:"
         "  $(Join-Path $PSScriptRoot 'tools/Set-RepositoryBaseline.ps1') -Repo $repo -Owner $owner$checks"
         if (-not $checks) { "  (this repository keeps its own CI: add -RequireChecks auto to require the checks that passed on its latest merged pull request, with -WhatIf first to list them, or -RequireChecks '<the jobs that run on pull requests>', comma-separated)" }
-        if ($codeqlAdded -and (Test-Path -LiteralPath .github/workflows/codeql.yml)) { Get-CodeQLWorkflowNote @([pscustomobject]@{ Kind = 'added'; File = '.github/workflows/codeql.yml' }) $originRepository }
+        if ($codeqlAdded) { Get-CodeQLWorkflowNote @([pscustomobject]@{ Kind = 'added'; File = '.github/workflows/codeql.yml' }) $originRepository }
     }
 
     if ($followUps.Count) {
