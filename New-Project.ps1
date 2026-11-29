@@ -164,6 +164,7 @@ try {
                     if ($LASTEXITCODE -or -not $owner) { $owner = '<owner>'; throw "Couldn't read the signed-in GitHub user." }
                 }
                 & $baseline -Repo $name -Owner $owner -RequireChecks 'build-and-test'
+                if ($LASTEXITCODE) { throw "It failed for $name, as its output above says." }
             }
             catch {
                 Write-Warning "Couldn't protect the default branch: $($_.Exception.Message) Run it again with: $baseline -Repo $name -Owner $owner -RequireChecks 'build-and-test'"

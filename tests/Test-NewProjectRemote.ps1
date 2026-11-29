@@ -61,6 +61,7 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'tools/adopt') -Destination (Join-Pa
 $baselineStandIn = @'
 Add-Content -LiteralPath $env:NEW_PROJECT_TEST_CALLS -Value ("<name> " + ($args -join ' '))
 if ($env:NEW_PROJECT_TEST_FAIL -eq 'baseline') { throw 'Stand-in baseline failed.' }
+if ($env:NEW_PROJECT_TEST_FAIL -eq 'baseline-exit') { exit 1 }
 '@
 Write-Text (Join-Path $template 'tools/Set-RepositoryBaseline.ps1') $baselineStandIn.Replace('<name>', 'Set-RepositoryBaseline')
 # The stand-in for copier. It records its arguments and writes the answers file the host test asks for.
@@ -173,6 +174,8 @@ try {
     Check 'github owner: -Owner names the owner, and the signed-in user isn''t read' ($r.ExitCode -eq 0 -and (($r.Calls | Select-Object -Skip 1) -join '|') -eq $expected) "calls=$($r.Calls -join '|') output=$($r.Output)"
     $r = Invoke-NewProject 'gh-none' 'github' '' @('-NoBaseline')
     Check 'github -NoBaseline: the repository is created and the baseline isn''t run' ($r.ExitCode -eq 0 -and [bool]($r.Calls -like 'gh repo create gh-none *') -and -not [bool]($r.Calls -like 'Set-*') -and -not [bool]($r.Calls -like 'gh api *')) "calls=$($r.Calls -join '|') output=$($r.Output)"
+    $r = Invoke-NewProject 'gh-exit' 'github' 'baseline-exit'
+    Check 'github exit 1: a baseline that exits 1 warns with the command to run it again and the run succeeds' ($r.ExitCode -eq 0 -and (Compress $r.Output).Contains((Compress "Couldn't protect the default branch:")) -and (Compress $r.Output).Contains((Compress 'Run it again with:'))) "calls=$($r.Calls -join '|') output=$($r.Output)"
     $r = Invoke-NewProject 'gh-fail' 'github' 'baseline'
     Check 'github failed: a baseline that fails warns with the command to run it again and the run succeeds' ($r.ExitCode -eq 0 -and (Compress $r.Output).Contains((Compress "Couldn't protect the default branch: Stand-in baseline failed. Run it again with:")) -and (Compress $r.Output).Contains((Compress "Set-RepositoryBaseline.ps1 -Repo gh-fail -Owner tester -RequireChecks '$checks'"))) "calls=$($r.Calls -join '|') output=$($r.Output)"
     $r = Invoke-NewProject 'gh-user' 'github' 'user'

@@ -176,6 +176,8 @@
     Scorecard are off there, since the template's codeql.yml and scorecard.yml run only in a public one (the template's
     ADR-0056).
 
+    A repository that fails prints FAILED with the reason, and the run goes on with the next one, then exits 1.
+
     -SkipImmutableReleases leaves immutable releases off in every repository it runs on, and says so; one already on
     stays on, since the script never loosens a setting. Where they are already on and a workflow runs on a release
     event or uploads release assets, it prints a notice with the command that turns them off.
@@ -1785,6 +1787,9 @@ function Write-OrganizationHardeningReport {
 }
 
 if ($OrganizationPolicy) { $workflow = Set-OrganizationWorkflowPermissions; $forkApproval = Set-OrganizationForkApproval; $policy = Set-OrganizationEventPolicy; $property = Set-OrganizationContributionProperty; Write-OrganizationCodeScanningReport; Write-OrganizationHardeningReport; if ($workflow -and $forkApproval -and $policy -and $property) { exit 0 } else { exit 1 } }
+$failed = $false
 foreach ($name in Get-Targets) {
-    try { Set-Baseline $name } catch { Write-Host "${name}: FAILED: $($_.Exception.Message)" -ForegroundColor Red }
+    try { Set-Baseline $name } catch { Write-Host "${name}: FAILED: $($_.Exception.Message)" -ForegroundColor Red; $failed = $true }
 }
+# A repository that failed fails the run, so a caller such as New-Project.ps1, or a person reading the exit code, sees it.
+if ($failed) { exit 1 }

@@ -1073,7 +1073,7 @@ try {
     Check 'create: a configured setup that names no query suite is switched to extended, and the summary says so' ((($r.Changes -join '|') -match [regex]::Escape('api -X PATCH repos/NCodeGroup/suiteUnreported/code-scanning/default-setup -f query_suite=extended')) -and $r.Output -match 'switch CodeQL from a query suite it did not report to extended') "$($r.Changes -join '|') $($r.Output)"
 
     $r = Invoke-Baseline @('-Repo', 'switchRefused')
-    Check 'create: a refused switch to the extended suite reports the repository as failed, and says nothing else changed' ($r.Output -match [regex]::Escape("switchRefused: FAILED: Couldn't switch CodeQL's default setup to the extended query suite for switchRefused; its ruleset and delete-branch-on-merge were left as they were, so run it again.") -and $r.Output -notmatch 'done: switchRefused') $r.Output
+    Check 'create: a refused switch to the extended suite reports the repository as failed, and says nothing else changed' ($r.ExitCode -eq 1 -and $r.Output -match [regex]::Escape("switchRefused: FAILED: Couldn't switch CodeQL's default setup to the extended query suite for switchRefused; its ruleset and delete-branch-on-merge were left as they were, so run it again.") -and $r.Output -notmatch 'done: switchRefused') $r.Output
     Check 'create: a refused switch writes no ruleset and leaves delete-branch-on-merge alone, so the next run retries it' (($r.Changes -join '|') -eq 'api -X PATCH repos/NCodeGroup/switchRefused/code-scanning/default-setup -f query_suite=extended') ($r.Changes -join '|')
 
     # 3. Required checks, as one comma-separated string, which is how pwsh -File passes a list.
@@ -1972,7 +1972,7 @@ try {
     $r = Invoke-Baseline @('-Repo', 'codeqlFreshOff')
     Check 'codeql workflow: a default setup that is off already gets the rule and no default-setup change' ($r.ExitCode -eq 0 -and @($r.Body.rules.type) -contains 'code_scanning' -and -not @($r.Changes | Where-Object { $_ -like '*default-setup*' }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'codeqlFreshRefused')
-    Check 'codeql workflow: a refused turn-off fails the repository, names the way out, and writes nothing else' ($r.Output.Contains("codeqlFreshRefused: FAILED: Couldn't turn off CodeQL's default setup for codeqlFreshRefused (HTTP 422") -and ($r.Changes -join '|') -eq 'BODY PATCH repos/NCodeGroup/codeqlFreshRefused/code-scanning/default-setup') "$($r.Changes -join '|') $($r.Output)"
+    Check 'codeql workflow: a refused turn-off fails the repository, names the way out, and writes nothing else' ($r.ExitCode -eq 1 -and $r.Output.Contains("codeqlFreshRefused: FAILED: Couldn't turn off CodeQL's default setup for codeqlFreshRefused (HTTP 422") -and ($r.Changes -join '|') -eq 'BODY PATCH repos/NCodeGroup/codeqlFreshRefused/code-scanning/default-setup') "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'codeqlPushOnly')
     Check 'codeql workflow: a workflow that runs only on push counts for nothing, so the default setup decides and is switched' (($r.Changes -join '|').Contains('query_suite=extended') -and -not ($r.Changes -join '|').Contains('BODY PATCH repos/NCodeGroup/codeqlPushOnly/code-scanning/default-setup')) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'codeqlAuto', '-RequireChecks', 'auto', '-WhatIf')
@@ -2260,7 +2260,7 @@ try {
     $r = Invoke-Baseline @('-Repo', 'pfFreeDeleteOn')
     Check 'private free: delete branch on merge already on is left alone' ($r.Output.Contains('pfFreeDeleteOn: delete branch on merge: already set') -and -not @($r.Bodies | Where-Object { $_.body.delete_branch_on_merge }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'pfForbidden')
-    Check 'private free: pfForbidden, a 403 that asks for no upgrade, still fails the repository' ($r.Output.Contains('pfForbidden: FAILED: gh api repos/NCodeGroup/pfForbidden/rulesets failed') -and -not $r.Output.Contains('pfForbidden: branch and tag rulesets')) $r.Output
+    Check 'private free: pfForbidden, a 403 that asks for no upgrade, still fails the repository' ($r.ExitCode -eq 1 -and $r.Output.Contains('pfForbidden: FAILED: gh api repos/NCodeGroup/pfForbidden/rulesets failed') -and -not $r.Output.Contains('pfForbidden: branch and tag rulesets')) $r.Output
   }
 }
 finally { $env:PATH = $savedPath }
