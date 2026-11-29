@@ -417,7 +417,7 @@ Audit an adopted repository with `.\tools\Get-AdoptionChecklist.ps1 -Path C:\src
 | [1.2](#12-an-existing-repository) | every project | `.copier-answers.yml` exists; the last commit is `Adopt project-template <version>` | No |
 | [1.3](#13-nodejs-nvs-and-the-prelude) | Node.js | `./.template/Use-Node.ps1; node --version` prints the `.node-version` major | No |
 | [1.4](#14-first-push-and-first-pull-request) | every project | `gh pr checks <number>` shows every check passed | No |
-| [2.1](#21-run-the-baseline) | GitHub | `-WhatIf` prints no `would set` line | `Set-RepositoryBaseline.ps1 -WhatIf` |
+| [2.1](#21-run-the-baseline) | GitHub | `-WhatIf` prints no `would set` line and no notice of an interaction limit to lift | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [2.2](#22-when-an-approval-is-required) | GitHub | the branch rule's `required_approving_review_count` is `1` where an approval is required and `0` elsewhere | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [2.3](#23-codeqls-languages) | GitHub | `.github/workflows/codeql.yml`, or another workflow that runs CodeQL on `pull_request`, is on the default branch and `gh api repos/<owner>/<name>/code-scanning/default-setup` shows `not-configured`; without it, `configured` and a language | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [2.4](#24-scorecard) | GitHub, public repository | the `-WhatIf` run lists nothing to dismiss; the Scorecard viewer shows the score | `Dismiss-ScorecardAlerts.ps1 -WhatIf` |
