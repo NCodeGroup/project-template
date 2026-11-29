@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.141.1] - 2026-11-28
+
+### Fixed
+
+- `tools/Set-RepositoryBaseline.ps1` reads an empty list as one: a repository whose custom property values answer `[]` and that has no `.copier-answers.yml`, such as project-template itself, is enforced as `maintainers`, with the interaction limit, instead of being left unknown as "an answer that is not JSON"; one whose answers file gives an answer, such as NCodeGroup/.github, gets the answer mirrored into its `contribution-policy` property, or `would set` with `-WhatIf`, instead of "not available"; and an `open` repository with no rulesets gets the sign-off check's "no 'Protect main' ruleset" line instead of "couldn't read the rulesets". An answer that isn't JSON is still reported as one ([#605](https://github.com/NCodeGroup/project-template/issues/605)).
+- `tools/Set-RepositoryBaseline.ps1 -All` leaves alone a security advisory's temporary private fork, a private repository named `<parent>-ghsa-xxxx-xxxx-xxxx` beside its `<parent>`, which GitHub owns and deletes once the advisory is published, with the line `<name>: left alone (a security advisory's temporary private fork)` instead of `FAILED`; `-Repo` with such a fork prints the same line and changes nothing; one whose parent can't be read is left alone too, with the reason ([#606](https://github.com/NCodeGroup/project-template/issues/606)).
+- A workflow that attaches files with `gh release upload` only to a release it created as a draft (`gh release create --draft`) and publishes afterwards (`gh release edit --draft=false`), as NCodeGroup/brand's `publish.yml` does, keeps immutable releases: `tools/Set-RepositoryBaseline.ps1` turns them on and prints no notice suggesting to turn them off, and `.template/Update-Project.ps1` and `Adopt-Project.ps1` print no note about `SECURITY.md`'s "Releases are immutable" paragraph for it. An upload after the release is published, an upload action, or a workflow on a `release` event still keeps releases mutable and gets the notice ([#607](https://github.com/NCodeGroup/project-template/issues/607)).
+
 ## [0.141.0] - 2026-11-28
 
 ### Added
@@ -2289,7 +2297,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.141.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.141.1...HEAD
+[0.141.1]: https://github.com/NCodeGroup/project-template/compare/v0.141.0...v0.141.1
 [0.141.0]: https://github.com/NCodeGroup/project-template/compare/v0.140.0...v0.141.0
 [0.140.0]: https://github.com/NCodeGroup/project-template/compare/v0.139.0...v0.140.0
 [0.139.0]: https://github.com/NCodeGroup/project-template/compare/v0.138.0...v0.139.0
