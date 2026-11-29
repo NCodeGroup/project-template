@@ -402,13 +402,13 @@ In Claude Code each pass works in a worktree of its own, `.claude/worktrees/feed
   - The run's worktree is `.claude/worktrees/feedback-<number>`, on `worktree-feedback-<number>`, made from the pull request's branch.
   - The pass removes it once its fixes are pushed, without switching the main checkout.
   - A stop after its `PLAN.md` is written leaves that worktree for `/continue-plan`.
-- It plans in a subagent on the session's model.
-- It reviews in the Copilot Reviewer or Hybrid Reviewer in Copilot Chat or a general-purpose subagent in Copilot CLI.
-- It executes through `/orchestrate-plan` in its own session.
-- `/run-feedback` waits between passes with a foreground sleep, and each check bills the Copilot plan.
-- Run them without approval prompts:
-  - Bypass Approvals or Autopilot in Copilot Chat.
-  - `/allow-all` or `--allow-all` in Copilot CLI.
+  - It plans in a subagent on the session's model.
+  - It reviews in the Copilot Reviewer or Hybrid Reviewer in Copilot Chat or a general-purpose subagent in Copilot CLI.
+  - It executes through `/orchestrate-plan` in its own session.
+  - `/run-feedback` waits between passes with a foreground sleep, and each check bills the Copilot plan.
+  - Run them without approval prompts:
+    - Bypass Approvals or Autopilot in Copilot Chat.
+    - `/allow-all` or `--allow-all` in Copilot CLI.
 
 A pass that stops, such as on a question for you or a step that needs re-planning, leaves its worktree or branch with its commits and `PLAN.md`, whose `Pull request:` line names the pull request.
 
