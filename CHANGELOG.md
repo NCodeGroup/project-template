@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.143.1] - 2026-11-28
+
+### Added
+
+- ADR-0058 records where a project's contribution policy is stated and cited: every project states it in `README.md`, and in `CONTRIBUTING.md` unless that file is its organization's default guide, as in the organization's `.github` repository; template-owned texts cite the `contributions` answer and `README.md` for it, never `CONTRIBUTING.md`. It amends ADR-0052 ([#604](https://github.com/NCodeGroup/project-template/issues/604), [ADR-0058](template/docs/decisions/project-template/0058-a-projects-contribution-policy-is-cited-from-its-readme.md)).
+
+### Fixed
+
+- The `small_tasks` row of `docs/best-practices-criteria.md`, where the `contributions` answer isn't `open`, cites the answer and `README.md` for the contribution policy instead of `CONTRIBUTING.md`, which in an organization's `.github` repository is the organization's default guide and doesn't state that repository's policy ([#604](https://github.com/NCodeGroup/project-template/issues/604), [ADR-0058](template/docs/decisions/project-template/0058-a-projects-contribution-policy-is-cited-from-its-readme.md)).
+
 ## [0.143.0] - 2026-11-29
 
 ### Added
@@ -2338,7 +2348,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.143.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.143.1...HEAD
+[0.143.1]: https://github.com/NCodeGroup/project-template/compare/v0.143.0...v0.143.1
 [0.143.0]: https://github.com/NCodeGroup/project-template/compare/v0.142.2...v0.143.0
 [0.142.2]: https://github.com/NCodeGroup/project-template/compare/v0.142.1...v0.142.2
 [0.142.1]: https://github.com/NCodeGroup/project-template/compare/v0.142.0...v0.142.1
