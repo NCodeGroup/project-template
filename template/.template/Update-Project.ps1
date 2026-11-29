@@ -110,7 +110,9 @@
     A project from before the contributions question gets copier.yml's default, curated for a NuGet library and
     maintainers otherwise, never open, and the update says which it recorded and prints the
     -Data @{ contributions = '<open|curated|maintainers>' } that chooses another; an answer -Data gives says nothing
-    (the template's ADR-0052).
+    (the template's ADR-0052). For curated or maintainers, the note adds that only an open project labels issues good
+    first issue or help wanted, and that a curated one invites a pull request in a comment on its issue (the
+    template's ADR-0059).
     For a maintainers project, when the update writes README.md, CONTRIBUTING.md or docs/replies.md, which the
     project lacks, it reads whether the repository is private from GitHub, gh api repos/<owner>/<repo> --jq .private
     for the repository the origin remote names, so a private one says it is private, not public for transparency;
@@ -253,6 +255,7 @@ function Get-ContributionsNote([string]$Before) {
     ''
     "Contribution policy: the project had no contributions answer, so the update recorded the default, $recorded ($meaning). The default is never open: tools/Set-RepositoryBaseline.ps1 enforces it on the repository, and opens it only for an answer of open. To choose another policy, run the command below in the repository, then edit the policy's lines in CONTRIBUTING.md, README.md and AGENTS.md, which are the project's (the template's ADR-0052):"
     "  .\.template\Update-Project.ps1 -Data @{ contributions = '<open|curated|maintainers>' }"
+    if ($recorded -ne 'open') { "Only an open project labels issues good first issue or help wanted, which offer them to anyone: remove those labels from the open issues, or choose open. A curated project invites a pull request in a comment on its issue (the template's ADR-0059)." }
 }
 
 # documentation_achievements asks for the badge in README.md within 48 hours of earning a level, and README.md is
