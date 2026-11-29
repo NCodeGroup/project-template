@@ -406,6 +406,13 @@ exit 2
     $flat = Get-Flat $run.Output
     Check 'a tag push GitHub refuses over a workflow file in a run that signs: it says the tag it gives is unsigned (#653)' ($run.Code -ne 0 -and $flat.Contains((Get-Flat 'That tag is unsigned, though this run would have signed it.')) -and -not (Get-OriginTag $work).Count) $run.Output
 
+    $work = New-Clone 'workflow-refusal-unnamed' '- release: tag+release'
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
+    Set-PushRefusal 'workflow-refusal-unnamed' 'refusing to allow a GitHub App to create or update workflow without workflows permission'
+    $run = Invoke-Publish $work
+    $flat = Get-Flat $run.Output
+    Check 'a tag push GitHub refuses over a workflow file it doesn''t name: it says a workflow file and still gives the commands (#653)' ($run.Code -ne 0 -and $flat.Contains((Get-Flat 'changes a workflow file')) -and $flat.Contains((Get-Flat 'git push origin refs/tags/v0.2.0')) -and -not (Get-OriginTag $work).Count) $run.Output
+
     $work = New-Clone 'other-refusal' '- release: tag+release'
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
     Set-PushRefusal 'other-refusal' 'denied by a test hook'
