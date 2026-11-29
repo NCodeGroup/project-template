@@ -201,9 +201,14 @@ Under `merge: person`, the default, the baseline changes nothing for the gate. A
   - `build-and-test` for every project.
   - `reproducible-build` for a .NET library (`stack: dotnet` and `nuget_package: true`).
   - `Check sign-off` where `contributions: open`.
+  - `Markdown checks` for every project: the `markdown` job of `ci.yml`, which runs `.template/check-markdown.mjs` on the Markdown files Git tracks, so a relative link or heading anchor that points nowhere fails it.
+  - `Dependency review` for every project: `.github/workflows/dependency-review.yml`, which fails a pull request that adds a dependency with a known vulnerability of moderate severity or above.
+    - A merge group passes at once, and so does a private repository, where GitHub offers dependency review only with GitHub Advanced Security ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
+  - `Container image` where the `container_dockerfile` answer names a Dockerfile: `.github/workflows/container-image.yml` builds the image and scans it with Grype, failing on a vulnerability of high severity or above that has a fix.
+  - `Helm chart` where the `helm_chart` answer names a chart: `.github/workflows/helm-chart.yml` lints it and runs `helm install --dry-run=server` on a `kind` cluster.
+  - The check the `e2e_check` answer names, for an end-to-end suite: the template renders no job for it, so the project's own workflow runs the suite on `pull_request` and `merge_group` under that job name.
   - Without a `.copier-answers.yml` the stack is unknown, so the part is `not readable`.
   - CodeQL counts through the code-scanning rule in a public repository and is `not required` in a private one, which runs no CodeQL ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
-  - The checks the template doesn't render yet, such as dependency review, the Markdown checks, a container image's scan, a Helm chart's server dry run and an end-to-end suite, are follow-ups: each adds its job and then its context to the check.
   - The script adds no required check unasked, since a check that never reports blocks every merge: `-RequireChecks` does, and a `missing` line prints the command.
 - It turns "Allow auto-merge" on only when the check exits 0, so nothing is missing or not readable.
   - Where it is already on, it stays on with a notice, since `code-review-auto-merge.yml` needs it under either value; the landing stage checks the gate itself.
