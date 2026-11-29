@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.145.2] - 2026-11-29
+
+### Fixed
+
+- `/triage-issues` reports a `Part of <owner/repo>#<number>` line that names an epic in the planning repository, which the Landing section's `planning` line names, or in any private repository, also when that epic is the issue's parent, and gives the edit that deletes it: a public story names such an epic only through its sub-issue link ([#631](https://github.com/NCodeGroup/project-template/issues/631), [ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)).
+- `/ship-plan` links each follow-up it files under the plan's epic through the epic's own repository, the one its `parent_issue_url` names, so an epic in the planning repository gets its follow-ups as sub-issues, and a follow-up under an epic in another repository names it only through that link, with no `Part of` line. Its report reads that epic, and gives the commands that close it or link a follow-up to it, through the same repository ([#633](https://github.com/NCodeGroup/project-template/issues/633), [ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)).
+- `/run-issues`, its Copilot variant and `/run-feedback` comment `/review` after a push that only merges the default branch in, such as a renumber or merge step's, whatever the rounds, and count it as no round of review feedback, and `/ship-plan` comments `/review` after each push of commits to an open pull request, such as a renumber or merge step's. Past `max-review-rounds`, such a push left the pull request without the approval of its last push that the ruleset requires, until someone commented `/review` ([#634](https://github.com/NCodeGroup/project-template/issues/634)).
+- A project's `codeql.yml` and `scorecard.yml` say that the template's `tests/Test-Template.ps1` checks their shared visibility step, a test the project doesn't have. `scorecard.yml` is template-owned, so an update changes it; `codeql.yml` is project-owned, so `.\.template\Update-Project.ps1` lists the change among the template's changes to project-owned files ([#636](https://github.com/NCodeGroup/project-template/issues/636)).
+
 ## [0.145.1] - 2026-11-29
 
 ### Fixed
@@ -2383,7 +2392,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.145.1...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.145.2...HEAD
+[0.145.2]: https://github.com/NCodeGroup/project-template/compare/v0.145.1...v0.145.2
 [0.145.1]: https://github.com/NCodeGroup/project-template/compare/v0.145.0...v0.145.1
 [0.145.0]: https://github.com/NCodeGroup/project-template/compare/v0.144.1...v0.145.0
 [0.144.1]: https://github.com/NCodeGroup/project-template/compare/v0.144.0...v0.144.1
