@@ -1211,6 +1211,19 @@ function Read-ContributionProperty([string]$Name, $Info) {
     [pscustomobject]@{ Value = if ($value) { "$value" } else { $null }; Why = $null; Absent = $null }
 }
 
+# The repository's interaction limit, read once: State is 'unreadable', with Why the reason, 'own' where the
+# repository's own collaborators_only limit is in place, or 'none' for no limit, another limit or the organization's;
+# Body is the answer's text, which Get-LimitExpiry reads. A body that isn't JSON is unreadable, not thrown, so the run
+# goes on to the repository's other settings.
+function Read-InteractionLimit([string]$Name) {
+    $read = Invoke-HostApi gh "repos/$Owner/$Name/interaction-limits"
+    if ($read.Status -ne 200) { return [pscustomobject]@{ State = 'unreadable'; Why = Get-FailureReason $read; Body = $null } }
+    $answer = try { $read.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null }
+    if ($null -eq $answer) { return [pscustomobject]@{ State = 'unreadable'; Why = 'an answer that is not JSON'; Body = $read.Body } }
+    $own = "$($answer.limit)" -eq 'collaborators_only' -and "$($answer.origin)" -eq 'repository'
+    [pscustomobject]@{ State = if ($own) { 'own' } else { 'none' }; Why = $null; Body = $read.Body }
+}
+
 # Applies the policy Read-ContributionPolicy read: mirrors an answer into the contribution-policy property and, where
 # the policy is maintainers, sets the interaction limit collaborators_only for six months on every run, so each run
 # renews it, and prints its new expiry; -WhatIf reads the limit first and says already set, would set or not
@@ -1250,13 +1263,12 @@ function Set-ContributionPolicy {
         Write-Host "${Name}: interaction limit: left as it is (the contribution policy is $policy, $why)"
         # This never loosens a setting, but a read changes nothing, so a real run and -WhatIf both read the limit: the
         # repository's own collaborators_only limit, such as one an earlier run set while it had no answer, blocks the
-        # issues and comments the policy welcomes, so the notice gives the command that lifts it (#614).
-        $current = Invoke-HostApi gh "repos/$Owner/$Name/interaction-limits"
-        if ($current.Status -ne 200) { Write-Host "${Name}: interaction limit: not available (couldn't read it: $(Get-FailureReason $current))"; return }
-        $answer = try { $current.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null }
-        if ($null -eq $answer) { Write-Host "${Name}: interaction limit: not available (couldn't read it: an answer that is not JSON)"; return }
-        if ("$($answer.limit)" -eq 'collaborators_only' -and "$($answer.origin)" -eq 'repository') {
-            $until = [regex]::Match("$($current.Body)", '"expires_at"\s*:\s*"(\d{4}-\d{2}-\d{2})').Groups[1].Value
+        # issues and comments the policy welcomes, so the notice gives the command that lifts it (the template's
+        # ADR-0052).
+        $limit = Read-InteractionLimit $Name
+        if ($limit.State -eq 'unreadable') { Write-Host "${Name}: interaction limit: not available (couldn't read it: $($limit.Why))"; return }
+        if ($limit.State -eq 'own') {
+            $until = Get-LimitExpiry $limit.Body -Date
             Write-Host "${Name}: notice: the interaction limit collaborators_only ($(if ($until) { "until $until" } else { 'with no expiry in the answer' })) blocks the issues and comments its $policy policy welcomes; to lift it, run: gh api -X DELETE repos/$Owner/$Name/interaction-limits"
         }
         return
@@ -1265,13 +1277,10 @@ function Set-ContributionPolicy {
         # A real run renews the limit every time. -WhatIf reads it first: already set where the repository's own
         # collaborators_only limit is in place, would set only where a 200 answer shows none, and not available, with
         # the reason, where the limit can't be read, so the adoption checklist counts neither as a change to make.
-        $current = Invoke-HostApi gh "repos/$Owner/$Name/interaction-limits"
-        if ($current.Status -ne 200) { Write-Host "${Name}: ${label}: not available (couldn't read it: $(Get-FailureReason $current))"; return }
-        # A body that isn't JSON is reported below, not thrown: the run goes on to the repository's other settings.
-        $answer = try { $current.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null }
-        if ($null -eq $answer) { Write-Host "${Name}: ${label}: not available (couldn't read it: an answer that is not JSON)"; return }
-        if ("$($answer.limit)" -eq 'collaborators_only' -and "$($answer.origin)" -eq 'repository') {
-            Write-Host "${Name}: ${label}: already set (expires $(Get-LimitExpiry $current.Body); every run renews it)"
+        $limit = Read-InteractionLimit $Name
+        if ($limit.State -eq 'unreadable') { Write-Host "${Name}: ${label}: not available (couldn't read it: $($limit.Why))"; return }
+        if ($limit.State -eq 'own') {
+            Write-Host "${Name}: ${label}: already set (expires $(Get-LimitExpiry $limit.Body); every run renews it)"
         }
         else { Write-Host "${Name}: ${label}: would set (every run renews it)" }
         return
@@ -1282,8 +1291,10 @@ function Set-ContributionPolicy {
 }
 
 # The expires_at of an interaction limit answer, read as GitHub wrote it, since ConvertFrom-Json would turn it into a
-# local date; a phrase saying so when the answer gives none.
-function Get-LimitExpiry([string]$Body) {
+# local date; a phrase saying so when the answer gives none. With -Date, only its date, yyyy-mm-dd, or '' when the
+# answer gives none.
+function Get-LimitExpiry([string]$Body, [switch]$Date) {
+    if ($Date) { return [regex]::Match("$Body", '"expires_at"\s*:\s*"([0-9]{4}-[0-9]{2}-[0-9]{2})').Groups[1].Value }
     $expires = [regex]::Match("$Body", '"expires_at"\s*:\s*"([^"]+)"').Groups[1].Value
     if ($expires) { $expires } else { 'on a date the answer didn''t give' }
 }
