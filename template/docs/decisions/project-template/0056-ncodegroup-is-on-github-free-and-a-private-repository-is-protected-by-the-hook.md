@@ -18,15 +18,17 @@ code scanning.", and Scorecard stopped with "Resource not accessible by integrat
    private repository: it never has rulesets, code scanning or secret scanning, and the template treats that as the
    normal case, not an error.
 2. Such a repository's default branch is protected by `.githooks/pre-push`: its `AGENTS.md` says `- protect: hook`, and
-   each clone runs `git config core.hooksPath .githooks`. `New-Project.ps1 -CreateRemote -Visibility private` writes the
-   line before the first commit. `tools/Set-RepositoryBaseline.ps1`, where GitHub refuses the rulesets with an upgrade
-   message, reports them as not available, names the fix or says the hook provides the protection, and applies every
-   other setting. Any other refusal still fails the repository.
-3. `codeql.yml` and `scorecard.yml` run their analysis only in a public repository. Each reads the repository's
-   visibility from the REST API, `gh api "repos/$env:GITHUB_REPOSITORY" --jq .private`, in a job the analysis needs,
-   because a scheduled run's event payload may carry no `repository`. A failed read fails the run, so a public
-   repository never loses CodeQL or Scorecard silently. A skipped job passes, so the checks stay green. There is no
-   repository variable: no plan change is coming, and the read needs no state. `codeql.yml` is project-owned, so
+   each clone runs `git config core.hooksPath .githooks`. This amends [ADR-0005](0005-the-default-branch-accepts-changes-only-through-pull-requests.md),
+   whose ruleset GitHub Free can't give a private repository. `New-Project.ps1 -CreateRemote -Visibility private`
+   writes the line before the first commit. `tools/Set-RepositoryBaseline.ps1`, where GitHub refuses the rulesets with
+   an upgrade message, reports them as not available, names the fix or says the hook provides the protection, and
+   applies every other setting. Any other refusal still fails the repository.
+3. `codeql.yml` and `scorecard.yml` run their analysis only in a public repository. This amends [ADR-0044](0044-a-fork-pull-request-merges-without-a-bypass.md):
+   a private repository runs no CodeQL workflow, and the baseline gives it no code-scanning rule. Each reads the
+   repository's visibility from the REST API, `gh api "repos/$env:GITHUB_REPOSITORY" --jq .private`, in a job the
+   analysis needs, because a scheduled run's event payload may carry no `repository`. A failed read fails the run, so a
+   public repository never loses CodeQL or Scorecard silently. A skipped job passes, so the checks stay green. There is
+   no repository variable: no plan change is coming, and the read needs no state. `codeql.yml` is project-owned, so
    `.template/Update-Project.ps1` names the change.
 4. Buying a plan that offers rulesets or code scanning on a private repository supersedes this record, and the
    condition changes with it.
