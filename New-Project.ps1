@@ -74,6 +74,7 @@ function Get-Answer([string[]]$Lines, [string]$Key) {
 }
 
 # A private repository on GitHub Free has no rulesets, so .githooks/pre-push is its default branch's only protection (the template's ADR-0056).
+# .githooks/pre-push and Read-ProtectHook in tools/Set-RepositoryBaseline.ps1 read the same line of the Landing section; a change to how one finds it changes the others.
 function Set-ProtectHook([string]$Root) {
     $file = Join-Path $Root 'AGENTS.md'
     $lines = @(if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file })

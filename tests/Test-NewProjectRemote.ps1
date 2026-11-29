@@ -70,7 +70,9 @@ Add-Content -LiteralPath $env:NEW_PROJECT_TEST_CALLS -Value ("copier " + ($args 
 $dest = $args[-1]
 New-Item -ItemType Directory -Force $dest | Out-Null
 [IO.File]::WriteAllText((Join-Path $dest '.copier-answers.yml'), "_commit: v0.1.0`n_src_path: $($args[-2])`ngit_host: $env:NEW_PROJECT_TEST_HOST`nstack: $env:NEW_PROJECT_TEST_STACK`n")
-[IO.File]::WriteAllText((Join-Path $dest 'AGENTS.md'), "# Demo`n`n## Landing`n`n- integrate: pull-request`n- protect: none`n`n## Conventions`n`n- protect: none`n")
+$agentsText = "# Demo`n`n## Landing`n`n- integrate: pull-request`n- protect: none`n`n## Conventions`n`n- protect: none`n"
+if ($env:NEW_PROJECT_TEST_FAIL -eq 'no-protect-line') { $agentsText = "# Demo`n`n## Landing`n`n- integrate: pull-request`n`n## Conventions`n" }
+[IO.File]::WriteAllText((Join-Path $dest 'AGENTS.md'), $agentsText)
 exit 0
 '@
 # The stand-in for gh. It records its arguments, answers the signed-in user, and fails reading it, or prints nothing and succeeds, when asked to.
@@ -169,6 +171,9 @@ try {
     $r = Invoke-NewProject 'gh-private' 'github' '' @('-Visibility', 'private', '-NoBaseline')
     $agents = (git -C $r.Path show HEAD:AGENTS.md) -join "`n"
     Check 'github private: the first commit''s AGENTS.md says protect: hook in its Landing section, and nowhere else changes' ($r.ExitCode -eq 0 -and $r.Calls -ccontains 'gh repo create gh-private --private --source . --remote origin --push' -and $agents.Contains("- integrate: pull-request`n- protect: hook") -and $agents.Contains("## Conventions`n`n- protect: none") -and (Compress $r.Output).Contains((Compress 'AGENTS.md says - protect: hook'))) "calls=$($r.Calls -join '|') agents=$agents output=$($r.Output)"
+    $r = Invoke-NewProject 'gh-private-noline' 'github' 'no-protect-line' @('-Visibility', 'private', '-NoBaseline')
+    $agents = (git -C $r.Path show HEAD:AGENTS.md) -join "`n"
+    Check 'github private: an AGENTS.md without a protect line gets the warning, and the run goes on' ($r.ExitCode -eq 0 -and (Compress $r.Output).Contains((Compress 'AGENTS.md has no protect line in its ## Landing section')) -and $agents -ceq "# Demo`n`n## Landing`n`n- integrate: pull-request`n`n## Conventions") "exit=$($r.ExitCode) agents=$agents output=$($r.Output)"
     $r = Invoke-NewProject 'gh-owner' 'github' '' @('-Owner', 'org')
     $expected = @('gh repo create org/gh-owner --public --source . --remote origin --push', "Set-RepositoryBaseline -Repo gh-owner -Owner org -RequireChecks $checks") -join '|'
     Check 'github owner: -Owner names the owner, and the signed-in user isn''t read' ($r.ExitCode -eq 0 -and (($r.Calls | Select-Object -Skip 1) -join '|') -eq $expected) "calls=$($r.Calls -join '|') output=$($r.Output)"
