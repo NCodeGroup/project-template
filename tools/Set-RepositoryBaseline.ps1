@@ -1754,7 +1754,7 @@ function Write-VisibilityGate([string]$Prefix) {
     if ($default -is [string]) { Write-Host "${gate}the organization's default SECURITY.md is not readable ($default), so a repository without its own isn't named for it" }
 }
 
-# The organization's hardening, as ADR-0052's tenth decision has it: each control in #560's design section 4 reported
+# The organization's hardening, as ADR-0052's tenth decision has it: each organization control it lists, reported
 # as on, off or not readable, for an owner to change in the organization's settings. It changes nothing, so -WhatIf
 # prints the same, and nothing it reads fails the run. A control GitHub has no REST API for is reported as not readable,
 # with where an owner checks it. The settings, Actions and list parts stay in this one function: each is a few lines,
