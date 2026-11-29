@@ -55,7 +55,11 @@
       - turns on "Allow auto-merge" where it is off, so the template's code-review-auto-merge.yml workflow can turn on
         auto-merge for a Dependabot pull request that only moves the NCode Review pin. Allowing it merges nothing by
         itself: a pull request merges itself only once someone, or that workflow, turns it on, and still waits for what
-        the ruleset requires and merges only as it allows;
+        the ruleset requires and merges only as it allows. Under merge: auto in the default branch's AGENTS.md, it does
+        so only once template/.template/Test-MergeGate.ps1 finds every other part of the merge gate present (the
+        template's ADR-0064);
+      - under merge: auto, adds a merge queue that merges with a merge commit to its "Protect main" ruleset, keeps one it
+        finds under either value, and prints a notice for a ruleset of the owner's without one;
       - applies the repository's contribution policy (the template's ADR-0052): the contributions answer in the default
         branch's .copier-answers.yml, or, for a repository without that file, its organization's contribution-policy
         custom property, which an owner sets by hand. An answer is mirrored into that property where it differs. Where

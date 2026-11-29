@@ -177,6 +177,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - It does nothing otherwise
   - In a clone that uses pre-commit or its own hooks, `Update-Project.ps1` and `Adopt-Project.ps1` print a two-line `.git/hooks/pre-push` wrapper to add, because pre-commit's pre-push stage checks only one ref of a push
 - `.github/workflows/template-update.yml`: Every Monday at 07:00 UTC, and on demand, runs `.template/Get-TemplateUpdate.ps1` with only `contents: read` and `issues: write`, so a project learns of a new template version without checking ([The Update Notice](update-project.md#the-update-notice))
+- `.github/workflows/merge-gate.yml`: Every Tuesday at 06:23 UTC, after a push that changes the workflows, `AGENTS.md` or `.copier-answers.yml`, and on demand, runs `.template/Test-MergeGate.ps1 -KeepIssue` with only `contents: read` and `issues: write`, so a `merge: auto` project learns that its merge gate is incomplete ([The Merge Gate](repository-baseline.md#the-merge-gate))
 - `.github/workflows/code-review-auto-merge.yml`: Turns on auto-merge for a Dependabot pull request that only moves the NCode Review pin in `code-review.yml` to a newer minor or patch release
   - It merges by a merge commit where the repository allows one, else a rebase, else a squash
   - The bump merges once the required checks pass ([Keep a Project Current](stay-current.md))
@@ -223,6 +224,10 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - A pull request of 250 commits or more, more than GitHub lists, fails too
   - It runs on `pull_request`, not `pull_request_target`, which GitHub blocks in a public repository without an event policy ([ADR-0053](../template/docs/decisions/project-template/0053-an-open-repository-asks-outside-contributors-to-sign-off-their-commits.md))
 - `.template/Get-TemplateUpdate.ps1`: Compares `.template-version` with the template's newest version tag and keeps one open issue labeled `template-update`, "Update to project-template <version>", with the changelog sections in between; closes it once the project is current ([The Update Notice](update-project.md#the-update-notice))
+- `.template/Test-MergeGate.ps1`: Checks, part by part, that a `merge: auto` repository's merge gate is complete: its default-branch ruleset, merge queue, required checks, CodeQL, NCode Review's approver, secret scanning and "Allow auto-merge", each present, missing, not readable or not required, reading GitHub only through `gh api` REST paths
+  - `-Landing` exits 1 unless the gate is complete and no `merge-gate` issue is open, for the landing stage
+  - `-KeepIssue` opens, updates or closes the one `merge-gate` issue, for `merge-gate.yml`
+  - `-WithoutAutoMerge` leaves out the "Allow auto-merge" part, for `tools/Set-RepositoryBaseline.ps1`, which turns it on once every other part is present ([The Merge Gate](repository-baseline.md#the-merge-gate))
 
 Which generated files a project gets follows `workflow_tools`. A command, prompt file, skill or agent the project adds under a name the template doesn't use is the project's.
 

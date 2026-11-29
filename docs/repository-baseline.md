@@ -176,6 +176,43 @@ The script allows auto-merge where it is off, read and reported the same way, so
 
 - Allowing it merges nothing by itself.
 - A pull request merges itself only once someone, or that workflow, turns auto-merge on, and still waits for what the ruleset requires and merges only as it allows.
+- Under `merge: auto` in the default branch's `AGENTS.md`, it waits for the merge gate: see [The Merge Gate](#the-merge-gate).
+
+## The Merge Gate
+
+Where the default branch's `AGENTS.md` Landing section says `merge: auto`, an agent lands a clean pull request through auto-merge ([ADR-0065](../template/docs/decisions/project-template/0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md)).
+
+It does so only while the merge gate is complete ([ADR-0064](../template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+
+Under `merge: person`, the default, the baseline changes nothing for the gate. A `merge` value that is neither `person` nor `auto` is treated as `person`, with a notice.
+
+- It adds a merge queue to "Protect main", whether the script creates, rewrites or patches that ruleset.
+  - The queue merges with a merge commit, groups on all green and waits 60 minutes for a check.
+  - It builds and merges up to 5 entries, and waits 5 minutes for a smaller group.
+  - A rewrite of "Protect main" keeps a merge queue it finds, since the script never loosens a ruleset.
+  - A ruleset of the owner's gets a notice that it has no merge queue, never a change.
+- It then runs `template/.template/Test-MergeGate.ps1 -WithoutAutoMerge` after every other setting and prints its lines, one `merge gate: <part>: <state>` per part, each `present`, `missing`, `not readable` or `not required`.
+  - The parts are: pull requests required, force pushes refused, deletion refused, stale approvals dismissed on push, every conversation resolved, one approval, of the last push, no bypass actor, merge queue, and required checks on an up-to-date branch.
+  - Then come one `required check <context>` per context, code scanning by CodeQL, the review bot's approver, secret scanning, and secret scanning push protection.
+  - The check reads every file from the default branch and every setting through `gh api` with REST paths only.
+  - It counts the rules of every active ruleset on the default branch, the organization's too, and reads a bypass list only where GitHub shows it to someone who can edit the ruleset.
+  - The last line is the summary: `merge gate: complete`, `incomplete`, `unreadable`, `unenforceable` or `not required`.
+- The required checks follow the stack in the default branch's `.copier-answers.yml`, each required from GitHub Actions so no other app's status meets it.
+  - `build-and-test` for every project.
+  - `reproducible-build` for a .NET library (`stack: dotnet` and `nuget_package: true`).
+  - `Check sign-off` where `contributions: open`.
+  - Without a `.copier-answers.yml` the stack is unknown, so the part is `not readable`.
+  - CodeQL counts through the code-scanning rule in a public repository and is `not required` in a private one, which runs no CodeQL ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
+  - The checks the template doesn't render yet, such as dependency review, the Markdown checks, a container image's scan, a Helm chart's server dry run and an end-to-end suite, are follow-ups: each adds its job and then its context to the check.
+  - The script adds no required check unasked, since a check that never reports blocks every merge: `-RequireChecks` does, and a `missing` line prints the command.
+- It turns "Allow auto-merge" on only when the check exits 0, so nothing is missing or not readable.
+  - Where it is already on, it stays on with a notice, since `code-review-auto-merge.yml` needs it under either value; the landing stage checks the gate itself.
+  - Where `AGENTS.md` can't be read, it leaves the setting as it is and says so.
+- A private repository on GitHub Free is `unenforceable`: GitHub refuses it the rulesets the gate needs, so it can't say `merge: auto` and a person merges its pull requests ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
+- `.github/workflows/merge-gate.yml` runs the same check with the workflow's token every week, after a change to the workflows, `AGENTS.md` or `.copier-answers.yml`, and by hand.
+  - It keeps one open issue labeled `merge-gate` while a part is missing, and closes it once nothing is missing.
+  - The workflow's token can't read the approver's secret or "Allow auto-merge", so those parts show as `not readable` there, and the baseline checks them with an admin's token.
+- The landing stage runs `.template/Test-MergeGate.ps1 -Landing`, which exits 1 for a missing part, an open `merge-gate` issue, a part it can't read, and a repository that doesn't say `merge: auto`.
 
 ## The Contribution Policy
 
