@@ -22,33 +22,39 @@
     each only when its answer is set. It is plain Markdown, because nuget.org renders only part of README.md's HTML and
     shows images only from the hosts it allows. Below it come what the package is for, how to install it and an example.
 
-    Each block is the template's, and every update renders it again; every other line is the project's.
+    Each block is the template's, and every update renders it again; every other line is the project's. README.md's
+    ## Project list opens with the template's own block, between <!-- template:readme-project --> and
+    <!-- /template:readme-project -->: a link to each file the template writes, and to the documentation site and the
+    issues when their answers are set. The project's own links go below it.
 
     The check names each gap on a line of its own, "<file>: <gap>". In README.md: no README.md, no block, a block that
     differs from what the answers render, a blank repository answer, which leaves the header without its CI, target
     framework, license and Scorecard badges, a missing section, and sections out of order. A heading inside a ``` or ~~~
     fence doesn't count: a fence closes only on a line that holds a run of its character at least as long as the one that
-    opened it, and one that never closes runs to the end of the file. In a package readme: no readme, so the package
-    ships README.md and its HTML header, no block, or a block that differs. Markers that aren't one opening line followed
-    by one closing line are a gap too. A package readme's gaps are warnings, "Warning: <file>: <gap>", for one template
-    release before they fail CI (the template's ADR-0059). Under GitHub Actions each gap is an ::error:: or ::warning::
+    opened it, and one that never closes runs to the end of the file. In README.md's ## Project section: no project list
+    block, a block that differs, or a block outside the section. In a package readme: no readme, so the package ships
+    README.md and its HTML header, no block, or a block that differs. Markers that aren't one opening line followed by
+    one closing line are a gap too. The ## Project block's gaps and a package readme's are warnings, "Warning: <file>:
+    <gap>", for one template release before they fail CI (the template's ADR-0059). Under GitHub Actions each gap is an
+    ::error:: or ::warning::
     annotation. It exits 1 when README.md has a gap, ending with a line that names the fix, ./.template/Test-Readme.ps1
     -Fix for the header block and /plan-template-update for the rest, else 0; with -WarnOnly it prints every gap as a
     warning and exits 0. Outside a .NET library there is nothing to check.
 
     With -Fix, it renders each block again between its markers, puts the header block at the top of a README.md that
-    has none and the package header block at the top of a package readme that has none, and leaves a file alone whose
-    markers aren't a pair, naming that gap, keeping every other line, the file's line endings and its final newline; then
-    it prints the gaps left and exits 0. It writes no missing readme, which needs the project's own words. With -Render,
-    which .template/Update-Project.ps1 runs on every update, it only renders each block again between its markers, adds
-    none, and exits 0. template/README.md.jinja renders the same README.md header for a new library; the template's
+    has none, the ## Project block right below a ## Project heading that has none and the package header block at the
+    top of a package readme that has none, and leaves a file alone whose markers aren't a pair, naming that gap, keeping
+    every other line, the file's line endings and its final newline; then it prints the gaps left and exits 0. It writes
+    no missing readme, which needs the project's own words. With -Render, which .template/Update-Project.ps1 runs on
+    every update, it only renders each block again between its markers, adds none, and exits 0.
+    template/README.md.jinja renders the same README.md header and ## Project block for a new library; the template's
     tests/Test-Readme.ps1 checks that the two agree.
 
 .PARAMETER Root
     The repository root. Defaults to the folder above this script's.
 
 .PARAMETER Fix
-    Render each block again, and add the header blocks a README.md or a package readme lacks.
+    Render each block again, and add the blocks a README.md or a package readme lacks.
 
 .PARAMETER Render
     Render each block again between its markers, adding none, as each update does.
@@ -75,6 +81,8 @@ $begin = '<!-- template:readme-header -->'
 $end = '<!-- /template:readme-header -->'
 $packageBegin = '<!-- template:package-header -->'
 $packageEnd = '<!-- /template:package-header -->'
+$projectBegin = '<!-- template:readme-project -->'
+$projectEnd = '<!-- /template:readme-project -->'
 $sections = 'Installation', 'Quick start', 'Usage', 'Project'
 
 # An answer from .copier-answers.yml. PyYAML, which writes the file, folds a long value over several lines, each
@@ -154,6 +162,26 @@ function Get-ReadmeHeader {
     }
     '</p>'
     $end
+}
+
+# The ## Project list's lines, as template/README.md.jinja renders them for a library: change both together. Each link
+# points to a file the template writes; the project's own links go below the block.
+function Get-ReadmeProject {
+    $repository = Get-Answer 'repository'
+    $docs = Get-Answer 'docs_url'
+    $license = Get-Answer 'license'
+    $projectBegin
+    if ($docs) { "- [Documentation site]($docs): the guides and the API reference." }
+    if ($repository) { "- [Issues](https://github.com/$repository/issues): report a bug or ask for a feature." }
+    '- [CONTRIBUTING.md](CONTRIBUTING.md): how to set up, build, test and propose a change.'
+    '- [SECURITY.md](SECURITY.md): how to report a vulnerability privately.'
+    '- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [GOVERNANCE.md](GOVERNANCE.md) and [ROADMAP.md](ROADMAP.md): how we work together, who decides, and where the project is going.'
+    '- [docs/architecture.md](docs/architecture.md) and [docs/assurance-case.md](docs/assurance-case.md): how the project is built, and why it meets its security requirements.'
+    '- [docs/decisions/](docs/decisions/README.md): the decisions behind the design, the project''s and the template''s.'
+    '- [docs/replies.md](docs/replies.md): the replies the maintainers post to people outside the project.'
+    '- [CHANGELOG.md](CHANGELOG.md): in the Keep a Changelog format, what the product does until its first stable release, and what changed in each release from then on.'
+    if ($license -cin 'Apache-2.0', 'MIT', 'Proprietary') { '- [LICENSE.txt](LICENSE.txt): the license.' }
+    $projectEnd
 }
 
 # A package readme's header lines: the package id and one Markdown line of the badges nuget.org shows, from hosts it
@@ -243,10 +271,10 @@ function Join-Block([string[]]$Lines, [pscustomobject]$Markers, [string[]]$Block
 
 # The gap in a block, a phrase that follows "<file>: ", or nothing: no markers, markers that aren't a pair, or a block
 # that differs from what the answers render.
-function Get-BlockGap([string[]]$Lines, [string]$Begin, [string]$End, [string[]]$Block, [string]$Name, [string]$Where) {
+function Get-BlockGap([string[]]$Lines, [string]$Begin, [string]$End, [string[]]$Block, [string]$Name, [string]$Where, [string]$Then = '') {
     $markers = Get-MarkerState $Lines $Begin $End
     if ($markers.State -eq 'none') {
-        "has no template $Name block: $Begin … $End $Where; ./.template/Test-Readme.ps1 -Fix adds it"
+        "has no template $Name block: $Begin … $End $Where; ./.template/Test-Readme.ps1 -Fix adds it$Then"
     }
     elseif ($markers.State -eq 'broken') {
         "its $Name markers aren't one $Begin line followed by one $End line; put them back, then ./.template/Test-Readme.ps1 -Fix renders the block again"
@@ -256,17 +284,13 @@ function Get-BlockGap([string[]]$Lines, [string]$Begin, [string]$End, [string[]]
     }
 }
 
-# The gaps in README.md's lines, each a phrase that follows "README.md: ".
-function Get-ReadmeGap([string[]]$Lines, [string[]]$Header) {
-    Get-BlockGap $Lines $begin $end $Header 'header' 'at its top'
-    if (-not (Get-Answer 'repository')) {
-        "the repository answer is blank, so the header has no CI, target framework, license or Scorecard badge: run .\.template\Update-Project.ps1 -Data @{ repository = '<Owner/Name>' }"
-    }
-    $found = [Collections.Generic.List[string]]::new()
-    # A fence opens with a run of three or more ` or ~ and closes on a line that holds only a run of the same character at
-    # least as long, as CommonMark has it; one that never closes runs to the end of the file.
+# Each ## heading outside a fence, with its line's index. A fence opens with a run of three or more ` or ~ and closes on
+# a line that holds only a run of the same character at least as long, as CommonMark has it; one that never closes runs
+# to the end of the file.
+function Get-Heading([string[]]$Lines) {
     $fence = $null
-    foreach ($line in $Lines) {
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        $line = $Lines[$i]
         if ($fence) {
             if ($line -match '^\s{0,3}(`{3,}|~{3,})\s*$' -and $Matches[1][0] -eq $fence.Char -and $Matches[1].Length -ge $fence.Length) { $fence = $null }
             continue
@@ -275,8 +299,38 @@ function Get-ReadmeGap([string[]]$Lines, [string[]]$Header) {
             $fence = @{ Char = $Matches[1][0]; Length = $Matches[1].Length }
             continue
         }
-        if ($line -cmatch '^## (.+?)\s*$' -and $Matches[1] -cin $sections) { $found.Add($Matches[1]) }
+        if ($line -cmatch '^## (.+?)\s*$') { [pscustomobject]@{ Index = $i; Name = $Matches[1] } }
     }
+}
+
+# The lines with the ## Project block right below the first ## Project heading, a blank line on each side, or the lines
+# as they are without that heading.
+function Add-ProjectBlock([string[]]$Lines, [string[]]$Block) {
+    $heading = @(Get-Heading $Lines | Where-Object { $_.Name -ceq 'Project' }) | Select-Object -First 1
+    if (-not $heading) { return , $Lines }
+    $rest = @(if ($heading.Index + 1 -lt $Lines.Count) { $Lines[($heading.Index + 1)..($Lines.Count - 1)] })
+    if ($rest.Count -and -not $rest[0].Trim()) { $rest = @($rest | Select-Object -Skip 1) }
+    , (@($Lines[0..$heading.Index]) + @('') + $Block + @(if ($rest.Count -and $rest[0].Trim()) { '' }) + $rest)
+}
+
+# The gaps in the ## Project block, each a phrase that follows "README.md: ": the block's own, or a block that isn't in
+# the ## Project section.
+function Get-ProjectGap([string[]]$Lines, [string[]]$Block) {
+    Get-BlockGap $Lines $projectBegin $projectEnd $Block 'project list' 'right below ## Project' ", then delete the links it repeats, keeping the project's own below it"
+    $markers = Get-MarkerState $Lines $projectBegin $projectEnd
+    if ($markers.State -eq 'pair') {
+        $section = @(Get-Heading $Lines | Where-Object { $_.Index -lt $markers.First }) | Select-Object -Last 1
+        if (-not $section -or $section.Name -cne 'Project') { "its project list block isn't in its ## Project section; move it there" }
+    }
+}
+
+# The gaps in README.md's lines, each a phrase that follows "README.md: ".
+function Get-ReadmeGap([string[]]$Lines, [string[]]$Header) {
+    Get-BlockGap $Lines $begin $end $Header 'header' 'at its top'
+    if (-not (Get-Answer 'repository')) {
+        "the repository answer is blank, so the header has no CI, target framework, license or Scorecard badge: run .\.template\Update-Project.ps1 -Data @{ repository = '<Owner/Name>' }"
+    }
+    $found = @(Get-Heading $Lines | ForEach-Object Name | Where-Object { $_ -cin $sections })
     foreach ($section in $sections) { if ($section -cnotin $found) { "has no ## $section section" } }
     $order = @($found | Select-Object -Unique)
     $expected = @($sections | Where-Object { $_ -cin $order })
@@ -298,15 +352,25 @@ function Add-Gap([string]$Path, [string[]]$Text, [switch]$Warn) {
 
 $readme = Join-Path $Root 'README.md'
 $header = @(Get-ReadmeHeader)
+$projectList = @(Get-ReadmeProject)
 if (-not (Test-Path -LiteralPath $readme -PathType Leaf)) { Add-Gap 'README.md' 'is missing' }
 else {
     $doc = Read-Doc $readme
     $lines = $doc.Lines
-    $markers = Get-MarkerState $lines $begin $end
     # Markers that aren't a pair leave no block to render again: the file stays as it is, and the gap says so.
-    if (($Fix -or $Render) -and $markers.State -eq 'pair') { $lines = Join-Block $lines $markers $header; Write-Doc $doc $lines }
-    elseif ($Fix -and $markers.State -eq 'none') { $lines = $header + @('') + $lines; Write-Doc $doc $lines -FinalNewline }
+    if ($Fix -or $Render) {
+        $markers = Get-MarkerState $lines $begin $end
+        $added = $Fix -and $markers.State -eq 'none'
+        if ($markers.State -eq 'pair') { $lines = Join-Block $lines $markers $header }
+        elseif ($added) { $lines = $header + @('') + $lines }
+        $markers = Get-MarkerState $lines $projectBegin $projectEnd
+        if ($markers.State -eq 'pair') { $lines = Join-Block $lines $markers $projectList }
+        elseif ($Fix -and $markers.State -eq 'none') { $lines = Add-ProjectBlock $lines $projectList }
+        Write-Doc $doc $lines -FinalNewline:$added
+    }
     Add-Gap 'README.md' @(Get-ReadmeGap $lines $header)
+    # The ## Project block warns for one template release before it fails CI (ADR-0059).
+    Add-Gap 'README.md' @(Get-ProjectGap $lines $projectList) -Warn
 }
 
 foreach ($package in @(Get-PackageProject)) {

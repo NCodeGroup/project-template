@@ -113,11 +113,12 @@ In Claude Code, plan in Accept edits mode and execute in Auto.
 
 Each plan gets its own git worktree under `.claude/worktrees/`, in every tool, so several sessions can work on different plans at once.
 
-The workflow files come from a Copier template, which owns them: never edit `.template/`, `.template-version`, `.githooks/pre-push`, `.github/instructions/project-template.instructions.md`, `.copier-answers.yml`{% if 'claude' in workflow_tools %}, `CLAUDE.md`{% endif %} or the commands, agents and skills the template generates. To change how agents work here, edit `AGENTS.md` or a file it lists. To pull in template improvements, run `.\.template\Update-Project.ps1`: it updates itself, replaces the template's files, merges template changes into the shared settings files, and {% if library %}never touches `AGENTS.md`, and in this README renders again only the header between `<!-- template:readme-header -->` and `<!-- /template:readme-header -->`, from the answers: change it with `.\.template\Update-Project.ps1 -Data`, never by editing inside the markers.{% else %}never touches `AGENTS.md` or this README.{% endif %} To plan the update first, with a trial run, the project files that need changing and the checks, run `/plan-template-update`. The weekly `template-update` workflow opens an issue, labeled `template-update`, when a newer template version is out, and closes it once the project has updated; `/plan-issue` plans it.
+The workflow files come from a Copier template, which owns them: never edit `.template/`, `.template-version`, `.githooks/pre-push`, `.github/instructions/project-template.instructions.md`, `.copier-answers.yml`{% if 'claude' in workflow_tools %}, `CLAUDE.md`{% endif %} or the commands, agents and skills the template generates. To change how agents work here, edit `AGENTS.md` or a file it lists. To pull in template improvements, run `.\.template\Update-Project.ps1`: it updates itself, replaces the template's files, merges template changes into the shared settings files, and {% if library %}never touches `AGENTS.md`, and in this README and the packages' readmes renders again only the blocks between `<!-- template:<name> -->` and `<!-- /template:<name> -->` markers, such as the header and the `## Project` list, from the answers: change them with `.\.template\Update-Project.ps1 -Data`, never by editing inside the markers.{% else %}never touches `AGENTS.md` or this README.{% endif %} To plan the update first, with a trial run, the project files that need changing and the checks, run `/plan-template-update`. The weekly `template-update` workflow opens an issue, labeled `template-update`, when a newer template version is out, and closes it once the project has updated; `/plan-issue` plans it.
 
 ## Project
 
-{% if library and docs %}- [Documentation site]({{ docs }}): the guides and the API reference.
+{% if library %}<!-- template:readme-project -->
+{% endif %}{% if library and docs %}- [Documentation site]({{ docs }}): the guides and the API reference.
 {% endif %}{% if library and repo %}- [Issues](https://github.com/{{ repo }}/issues): report a bug or ask for a feature.
 {% endif %}- [CONTRIBUTING.md](CONTRIBUTING.md): how to set up, build, test and propose a change.
 - [SECURITY.md](SECURITY.md): how to report a vulnerability privately.
@@ -125,9 +126,12 @@ The workflow files come from a Copier template, which owns them: never edit `.te
 - [docs/architecture.md](docs/architecture.md) and [docs/assurance-case.md](docs/assurance-case.md): how the project is built, and why it meets its security requirements.
 - [docs/decisions/](docs/decisions/README.md): the decisions behind the design, the project's and the template's.
 - [docs/replies.md](docs/replies.md): the replies the maintainers post to people outside the project.
-- `CHANGELOG.md`: in the Keep a Changelog format, what the product does until its first stable release, while `AGENTS.md`'s Landing section says `pre-release: untracked`, and what changed in each release from then on. The first plan creates it.
+{% if library %}- [CHANGELOG.md](CHANGELOG.md): in the Keep a Changelog format, what the product does until its first stable release, and what changed in each release from then on.{% else %}- `CHANGELOG.md`: in the Keep a Changelog format, what the product does until its first stable release, while `AGENTS.md`'s Landing section says `pre-release: untracked`, and what changed in each release from then on. The first plan creates it.{% endif %}
 {%- if spdx in ['Apache-2.0', 'MIT', 'Proprietary'] %}
 - [LICENSE.txt](LICENSE.txt): the license.
+{%- endif %}
+{%- if library %}
+<!-- /template:readme-project -->
 {%- endif %}
 {%- if spdx %}
 
