@@ -98,7 +98,10 @@
     fork, private and named <parent>-ghsa-xxxx-xxxx-xxxx beside its <parent>, is left alone with one line by -All and
     -Repo, and a public or parentless lookalike isn't; and NCodeGroup/brand's publish.yml, which attaches files to a
     draft release before publishing it, gets immutable releases and no notice, while an upload after publishing or a
-    release: published trigger still gets the notice. Prints PASS or FAIL per check and exits 1 on any failure.
+    release: published trigger still gets the notice. Section 13 runs a private repository whose rulesets GitHub refuses
+    for its plan. It gets every other setting, each reported, delete branch on merge among them, the protect: hook fix
+    or the hook's protection read from its AGENTS.md, and the CodeQL and Scorecard line. A ruleset 403 that asks for no
+    upgrade still fails. Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-baseline-test-<process ID> in the
@@ -117,11 +120,14 @@
 .PARAMETER RealRunOnly
     Runs only section 12, the checks built from the answers a real -All -Owner NCodeGroup run met on 2026-11-28, which take seconds where the whole suite takes minutes.
 
+.PARAMETER PrivateFreeOnly
+    Runs only section 13, a private repository on GitHub Free, which takes seconds where the whole suite takes minutes.
+
 .EXAMPLE
     .\tests\Test-RepositoryBaseline.ps1
 #>
 [CmdletBinding()]
-param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-baseline-test-$PID"), [switch]$ForkApprovalOnly, [switch]$CodeQLWorkflowOnly, [switch]$ContributionPolicyOnly, [switch]$RealRunOnly)
+param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-baseline-test-$PID"), [switch]$ForkApprovalOnly, [switch]$CodeQLWorkflowOnly, [switch]$ContributionPolicyOnly, [switch]$RealRunOnly, [switch]$PrivateFreeOnly)
 $ErrorActionPreference = 'Stop'
 $ownWork = -not $PSBoundParameters.ContainsKey('Work')
 trap { "Kept the work folder: $Work"; break }
@@ -355,7 +361,11 @@ if ($path -match '^repos/[^/]+/([^/]+)/environments/code-review/secrets/NCODE_RE
 # whose body is not JSON.
 if ($path -match '^repos/[^/]+/([^/]+)/rulesets(/(\d+))?$') {
     $repo = $data.repos[$Matches[1]]; $id = $Matches[3]
-    $fail = "$($repo.rulesetReadFail)"
+    # rulesetRefusal answers every read of the list, with or without --include, with HTTP 403: upgrade with the message
+    # GitHub Free gives a private repository, forbidden with one that asks for no upgrade.
+    $refusal = @{ upgrade = 'Upgrade to GitHub Pro or make this repository public to enable this feature.'; forbidden = 'Resource not accessible by integration' }["$($repo.rulesetRefusal)"]
+    if (-not $id -and $refusal) { Out-Answer 403 (ConvertTo-Json -Compress -InputObject @{ message = $refusal }) }
+    $fail ="$($repo.rulesetReadFail)"
     if ($include -and $fail -match "^$(if ($id) { 'detail' } else { 'list' }):(\d+)$") { Out-Answer ([int]$Matches[1]) '{"message":"Stand-in refused to read them"}' }
     if ($include -and -not $id -and $fail -eq 'list:notjson') { Out-Answer 200 'not json' }
     if ($id) { Out-Answer 200 (ConvertTo-Json -InputObject $repo.full["$id"] -Depth 10) }
@@ -470,8 +480,11 @@ function New-EventPolicy([string]$Name, [string[]]$Events = @('pull_request_targ
 # and $WorkflowText like a workflow.
 # $Writers lists the logins with write access, two unless it says otherwise, or fail:<code>. $ApproverSecret is the state of
 # the code-review environment's NCODE_REVIEW_APPROVER_PRIVATE_KEY: present, missing or fail:<code>.
+# $RulesetRefusal makes the stand-in refuse every read of the rulesets list with HTTP 403: upgrade for the message GitHub
+# Free gives a private repository, forbidden for one that asks for no upgrade. $DeleteBranch is the repository's
+# delete_branch_on_merge, off unless it says otherwise.
 function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$Fork = $false, $Rulesets = @(), [string]$CodeQL = 'configured', [string]$Suite = 'default', $Languages = @('actions', 'csharp'), [bool]$SwitchFails = $false, $Pulls = @(), [hashtable]$CheckRuns = @{}, [hashtable]$WorkflowRuns = @{},
-    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', $WebSignOff = $false, [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '') {
+    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', $WebSignOff = $false, [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [string]$RulesetRefusal = '', [bool]$DeleteBranch = $false) {
     $full = @{}
     $summaries = @()
     $id = 100
@@ -483,13 +496,14 @@ function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$For
     $info = @{ default_branch = $Branch; archived = $Archived; fork = $Fork; private = $Visibility -ne 'public'; visibility = $Visibility; security_and_analysis = $analysis }
     if ($null -ne $AutoMerge) { $info.allow_auto_merge = $AutoMerge }
     if ($null -ne $WebSignOff) { $info.web_commit_signoff_required = $WebSignOff }
+    $info.delete_branch_on_merge = $DeleteBranch
     if ($OwnerType) { $info.owner = @{ type = $OwnerType } }
     if ($null -ne $HasIssues) { $info.has_issues = [bool]$HasIssues }
     @{ info = $info
         rulesets = $summaries; full = $full; codeql = $CodeQL; suite = $Suite; languages = $Languages; switchFails = $SwitchFails
         pulls = @($Pulls); checkRuns = $CheckRuns; workflowRuns = $WorkflowRuns; security = $settings; writeFails = $WriteFails
         workflows = @($Workflows); workflowText = $WorkflowText; policies = if ($Policies -is [string]) { $Policies } else { @($Policies) }
-        writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret; properties = $Properties; rulesetReadFail = $RulesetReadFail; limit = $Limit }
+        writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret; properties = $Properties; rulesetReadFail = $RulesetReadFail; rulesetRefusal = $RulesetRefusal; limit = $Limit }
 }
 # A repository whose .copier-answers.yml answers contributions with $Answer ($null for an answers file without it), its
 # fork approval policy $Fork; the rest passes to New-Repo.
@@ -839,6 +853,12 @@ $repos = @{
     rrNotJsonProperties = New-Repo -Properties 'notjson'
     rrNoRulesets = New-ContributionRepo 'open' -SignOff
     rrRulesetsNotJson = New-ContributionRepo 'open' -SignOff -RulesetReadFail 'list:notjson' -Rulesets @((New-Ruleset 'Protect main'))
+    # Section 13: a private repository on GitHub Free, where GitHub refuses rulesets (#618).
+    pfFree = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade'
+    pfFreeHook = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -Workflows @('AGENTS.md') -WorkflowText @{ 'AGENTS.md' = "# Planning`n`n## Landing`n`n- integrate: pull-request`n- protect: hook`n`n## Conventions`n" }
+    pfFreeNone = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -Workflows @('AGENTS.md') -WorkflowText @{ 'AGENTS.md' = "# Planning`n`n## Landing`n`n- protect: none`n`n## Conventions`n`n- protect: hook`n" }
+    pfFreeDeleteOn = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -DeleteBranch $true
+    pfForbidden = New-Repo -Visibility 'private' -RulesetRefusal 'forbidden'
     # The temporary private fork GitHub made for a Buffers security advisory, private with fork false, as GitHub answers it,
     # beside its parent; a public lookalike, and a private one without a parent repository.
     Buffers = New-Repo
@@ -989,7 +1009,7 @@ function Read-PrintedCommand([string]$Output) {
 $savedPath = $env:PATH
 $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
 try {
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly) {
     # 1. -WhatIf.
     $r = Invoke-Baseline @('-Repo', 'fresh', '-WhatIf')
     Check 'whatif: changes nothing' ($r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Output -match "would: fresh \(main\): create 'Protect main'") "changes=$($r.Changes -join '|') output=$($r.Output)"
@@ -1862,7 +1882,7 @@ try {
     }
   }
 
-  if (-not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly) {
+  if (-not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly) {
     # 9. The approval policy for fork pull request workflows, on a repository and, with -OrganizationPolicy, the organization.
     $forkLabel = 'fork pull request workflows approved only for first-time contributors new to GitHub'
     $forkSegment = 'actions/permissions/fork-pr-contributor-approval'
@@ -1922,7 +1942,7 @@ try {
     Check 'fork approval: a refused organization write fails the run, and the event policy is still created' ($r.ExitCode -eq 1 -and $r.Output -match [regex]::Escape("organization orgForkRefused: ${orgForkLabel}: not available (HTTP 403") -and ($r.Changes -join '|') -eq "BODY PUT orgs/orgForkRefused/$forkSegment|BODY POST orgs/orgForkRefused/actions/policies") "$($r.Changes -join '|') $($r.Output)"
   }
 
-  if (-not $ForkApprovalOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly) {
+  if (-not $ForkApprovalOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly) {
     # 10. A workflow that runs CodeQL on pull requests (ADR-0044). Where the ruleset is left alone, CodeQL's default setup
     # is turned off and reported like a security setting; a refusal never fails the run.
     $codeqlLabel = "CodeQL's default setup off, so .github/workflows/codeql.yml analyzes every pull request, a fork's too"
@@ -1972,7 +1992,7 @@ try {
     Check 'codeql workflow: a default setup that can''t be read, with no ruleset, skips the repository with the reason and writes nothing' ($r.Output.Contains("codeqlFreshUnreadable: skipped (couldn't read CodeQL's default setup: HTTP 403") -and $r.Output -notmatch 'FAILED' -and $r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
   }
 
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $RealRunOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly) {
     # 11. The contribution policy (ADR-0052): the property, the interaction limit and the fork approval policy.
     $propertyPath = { param($name) "repos/NCodeGroup/$name/properties/values" }
     $limitPath = { param($name) "repos/NCodeGroup/$name/interaction-limits" }
@@ -2172,7 +2192,7 @@ try {
     }
   }
 
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $PrivateFreeOnly) {
     # 12. The answers a real -All -Owner NCodeGroup run met on 2026-11-28.
     $r = Invoke-Baseline @('-Repo', 'rrEmptyProperties')
     Check 'real run: an empty property list with no answers file is enforced as maintainers' ($r.Output.Contains('rrEmptyProperties: contribution policy: maintainers, as for every repository without one (it has no .copier-answers.yml and no contribution-policy property)') -and $r.Changes -contains 'BODY PUT repos/NCodeGroup/rrEmptyProperties/interaction-limits') $r.Output
@@ -2219,6 +2239,28 @@ try {
         $r = Invoke-Baseline @('-Repo', $case.Name)
         Check "real run: $($case.Says) still gets the notice" ($r.Output.Contains("$($case.Name): $immutableNotice.github/workflows/attach.yml")) $r.Output
     }
+  }
+
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly) {
+    # 13. A private repository on GitHub Free (#618).
+    $rulesetsLine = "branch and tag rulesets ('Protect main', 'Protect release tags'): not available (HTTP 403: Upgrade to GitHub Pro or make this repository public to enable this feature.; GitHub Free offers no rulesets on a private repository"
+    $hookFix = "notice: main can't be protected on GitHub's side"
+    $r = Invoke-Baseline @('-Repo', 'pfFree')
+    Check 'private free: the rulesets are reported as not available, with the protect: hook fix, and the run goes on' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('FAILED') -and $r.Output.Contains("pfFree: $rulesetsLine") -and $r.Output.Contains("pfFree: $hookFix") -and $r.Output.Contains('- protect: hook') -and -not @($r.Changes | Where-Object { $_ -like '*rulesets*' }).Count) "$($r.Changes -join '|') $($r.Output)"
+    $deleteBodies = @($r.Bodies | Where-Object { $_.path -eq 'repos/NCodeGroup/pfFree' -and $_.body.delete_branch_on_merge -eq $true })
+    Check 'private free: delete branch on merge is turned on as a setting of its own' ($r.Changes -contains 'BODY PATCH repos/NCodeGroup/pfFree' -and $deleteBodies.Count -eq 1 -and $r.Output.Contains('pfFree: delete branch on merge: set')) "$($r.Changes -join '|') $($r.Output)"
+    $missing = @('read-only workflow token, and Actions not approving pull requests: set', "secret scanning: not available (the repository isn't public", "secret scanning push protection: not available (the repository isn't public", 'Dependabot alerts: set', 'Dependabot security updates: set', 'allow auto-merge: set', 'contribution policy: maintainers', 'CodeQL and Scorecard: off in a private repository' | Where-Object { -not $r.Output.Contains("pfFree: $_") })
+    Check 'private free: every other setting is applied and reported' ($missing.Count -eq 0) "missing: $($missing -join ' | ') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'pfFree', '-WhatIf')
+    Check 'private free: -WhatIf changes nothing and says it would turn on delete branch on merge' ($r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Output.Contains("pfFree: $rulesetsLine") -and $r.Output.Contains('pfFree: delete branch on merge: would set')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'pfFreeHook')
+    Check 'private free: AGENTS.md saying protect: hook in its Landing section is read as the hook protecting the branch' ($r.Output.Contains("pfFreeHook: main protected by the pre-push hook: AGENTS.md's Landing section says protect: hook") -and -not $r.Output.Contains("pfFreeHook: $hookFix")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'pfFreeNone')
+    Check 'private free: a protect: hook outside the Landing section doesn''t count' ($r.Output.Contains("pfFreeNone: $hookFix")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'pfFreeDeleteOn')
+    Check 'private free: delete branch on merge already on is left alone' ($r.Output.Contains('pfFreeDeleteOn: delete branch on merge: already set') -and -not @($r.Bodies | Where-Object { $_.body.delete_branch_on_merge }).Count) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'pfForbidden')
+    Check 'private free: pfForbidden, a 403 that asks for no upgrade, still fails the repository' ($r.Output.Contains('pfForbidden: FAILED: gh api repos/NCodeGroup/pfForbidden/rulesets failed') -and -not $r.Output.Contains('pfForbidden: branch and tag rulesets')) $r.Output
   }
 }
 finally { $env:PATH = $savedPath }
