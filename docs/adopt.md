@@ -271,14 +271,23 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 
 ## 3. Releases
 
-This section applies to a project whose `AGENTS.md` Landing section says `release: tag+release`, the default for a .NET library on GitHub, and not to one that says `none`. A .NET library on GitHub that says `none` or `tag` publishes nothing on merge: `Adopt-Project.ps1` and every `.\.template\Update-Project.ps1` run print the one-line change to `- release: tag+release` while it has `.github/workflows/tag-release.yml`.
+This section applies to a project whose `AGENTS.md` Landing section says `release: tag+release`, the default for a .NET library on GitHub, and not to one that says `none`.
+
+A .NET library on GitHub that says `none` or `tag` publishes nothing on merge. While it has `.github/workflows/tag-release.yml`, `Adopt-Project.ps1` and every `.\.template\Update-Project.ps1` run print the one-line change to `- release: tag+release`.
 
 ### 3.1 How a Release Happens
 
 - **Applies to:** GitHub
 - **Who:** the maintainer who merges.
 - **Where:** the plan, the pull request, the Actions tab.
-- **Do:** A plan that changes what a release ships has a `Release:` line, and its last step writes that version's `CHANGELOG.md` section (and `version.json` in a library). A plan that ships nothing has none and tags nothing ([ADR-0032](../template/docs/decisions/project-template/0032-a-plan-is-released-only-when-it-changes-what-a-release-ships.md)). On merge, `tag-release.yml` reads `release`, runs `ci.yml` on the merged commit, then tags it with the newest changelog section's version, publishes the GitHub release from that section and, for a .NET library, starts `publish.yml`, or the workflows its `nuget_publisher` answer names ([ADR-0016](../template/docs/decisions/project-template/0016-releases-are-tagged-and-published-when-their-pull-request-merges.md.jinja)).
+- **Do:**
+  - A plan that changes what a release ships has a `Release:` line.
+    - Its last step writes that version's `CHANGELOG.md` section (and `version.json` in a library).
+  - A plan that ships nothing has none and tags nothing ([ADR-0032](../template/docs/decisions/project-template/0032-a-plan-is-released-only-when-it-changes-what-a-release-ships.md)).
+  - On merge, `tag-release.yml` reads `release` and runs `ci.yml` on the merged commit ([ADR-0016](../template/docs/decisions/project-template/0016-releases-are-tagged-and-published-when-their-pull-request-merges.md.jinja)).
+    - It tags that commit with the newest changelog section's version.
+    - It publishes the GitHub release from that section.
+    - For a .NET library, it starts `publish.yml`, or the workflows its `nuget_publisher` answer names.
 - **Check:** the Actions tab's "Tag and publish release" run passed; `gh release view <tag> --repo <owner>/<name>` shows the release.
 - **Goes wrong:** a `ci.yml` without `workflow_call`, or one that asks for more than `contents: read`, stops the run; a `version.json` holding another version is refused; after a failed run, choose Re-run failed jobs on it, which tags the same commit.
 
@@ -296,7 +305,18 @@ This section applies to a project whose `AGENTS.md` Landing section says `releas
 - **Applies to:** GitHub
 - **Who:** the baseline (see [2.1](#21-run-the-baseline)).
 - **Where:** [2.1](#21-run-the-baseline)'s run, and `https://github.com/<owner>/<name>/releases`.
-- **Do:** The baseline turns immutable releases on, except where a default-branch workflow runs on a `release` event or uploads release assets after a release is published (one that attaches files to a draft it publishes after, as NCodeGroup/brand's `publish.yml` does, doesn't count), and with `-SkipImmutableReleases`. A .NET library's `publish.yml` and `release-provenance.yml` do, so its releases stay mutable: whether releases are immutable depends on what a project attaches after publishing, and the template doesn't draft a library's release to make it immutable ([ADR-0028](../template/docs/decisions/project-template/0028-github-releases-are-immutable-and-their-tags-signed.md)). A project whose own workflow runs on a `release` event only to publish elsewhere, attaching nothing, can turn them on with `gh api -X PUT repos/<owner>/<name>/immutable-releases`, which the baseline never undoes. The baseline never turns them off, and prints the `gh api -X DELETE repos/<owner>/<name>/immutable-releases` command where they are on beside such a workflow.
+- **Do:**
+  - The baseline turns immutable releases on, except:
+    - where a default-branch workflow runs on a `release` event or uploads release assets after a release is published
+      - A workflow that attaches files to a draft it publishes after doesn't count, as NCodeGroup/brand's `publish.yml` does.
+    - with `-SkipImmutableReleases`
+  - A .NET library's `publish.yml` and `release-provenance.yml` do, so its releases stay mutable.
+    - Whether releases are immutable depends on what a project attaches after publishing.
+    - The template doesn't draft a library's release to make it immutable ([ADR-0028](../template/docs/decisions/project-template/0028-github-releases-are-immutable-and-their-tags-signed.md)).
+  - A project whose own workflow runs on a `release` event only to publish elsewhere, attaching nothing, can turn them on with `gh api -X PUT repos/<owner>/<name>/immutable-releases`.
+    - The baseline never undoes that.
+  - The baseline never turns them off.
+    - Where they are on beside such a workflow, it prints the `gh api -X DELETE repos/<owner>/<name>/immutable-releases` command.
 - **Check:** `gh api repos/<owner>/<name>/immutable-releases` shows `"enabled":true` where they apply; `gh release verify <tag> --repo <owner>/<name>`.
 - **Goes wrong:** an immutable release refuses a file attached after it is published; `.template/Update-Project.ps1` says to delete `SECURITY.md`'s "Releases are immutable" paragraph where they stay off.
 
@@ -318,7 +338,13 @@ This section is for a .NET library on GitHub with the template's `publish.yml`, 
 - **Applies to:** .NET library
 - **Who:** an admin of the repository.
 - **Where:** `https://github.com/<owner>/<name>/settings/environments` and `gh`.
-- **Do:** Create the environment `nuget`. Add yourself, or the maintainers, as required reviewers, and leave "Prevent self-review" off with one maintainer. Set Deployment branches and tags to selected ones: the branch `main` (the default branch, for [4.5](#45-re-publish-a-release-that-failed)) and the tag pattern `v*` (for the run `tag-release.yml` starts on the tag). Then run `gh variable set NUGET_USER --body <nuget.org account> --repo <owner>/<name>`, using the account's profile name, not its email.
+- **Do:**
+  - Create the environment `nuget`.
+  - Add yourself, or the maintainers, as required reviewers, and leave "Prevent self-review" off with one maintainer.
+  - Set Deployment branches and tags to selected ones:
+    - the branch `main` (the default branch, for [4.5](#45-re-publish-a-release-that-failed))
+    - the tag pattern `v*` (for the run `tag-release.yml` starts on the tag)
+  - Then run `gh variable set NUGET_USER --body <nuget.org account> --repo <owner>/<name>`, using the account's profile name, not its email.
 - **Check:** `gh api repos/<owner>/<name>/environments/nuget/deployment-branch-policies --jq '.branch_policies[] | .type + " " + .name'` prints `branch main` and `tag v*`; `gh variable list --repo <owner>/<name>` lists `NUGET_USER`.
 - **Goes wrong:** a tags-only rule refuses 4.5's run from the default branch; without reviewers nothing waits for approval.
 
@@ -327,7 +353,11 @@ This section is for a .NET library on GitHub with the template's `publish.yml`, 
 - **Applies to:** .NET library
 - **Who:** the maintainer, in a plan or pull request.
 - **Where:** the project's `Directory.Build.props`, after its import, or a packable project's `.csproj`.
-- **Do:** Before the first release there is no baseline, so package validation still compares target frameworks. After the first stable release reaches nuget.org, set `<PackageValidationBaselineVersion>` once, by hand, to the last version on nuget.org. `.template\Update-Project.ps1` and `Adopt-Project.ps1` name the version to set ([ADR-0147](../template/docs/decisions/project-template/0147-packages-are-validated-against-the-last-published-package.md)). From then on [4.6](#46-raise-the-baseline-after-a-stable-release) raises it.
+- **Do:**
+  - Before the first release there is no baseline, so package validation still compares target frameworks.
+  - After the first stable release reaches nuget.org, set `<PackageValidationBaselineVersion>` once, by hand, to the last version on nuget.org.
+    - `.template\Update-Project.ps1` and `Adopt-Project.ps1` name the version to set ([ADR-0147](../template/docs/decisions/project-template/0147-packages-are-validated-against-the-last-published-package.md)).
+  - From then on [4.6](#46-raise-the-baseline-after-a-stable-release) raises it.
 - **Check:** `git grep PackageValidationBaselineVersion` shows it; `./build/dod.ps1` passes (`-Fast` doesn't pack, so it doesn't validate).
 - **Goes wrong:** a version not on nuget.org fails the pack; `CP0002` means a public member was removed or changed, and the template's [api-compatibility page](../template/docs/api-compatibility.md.jinja) says how to record an intended break.
 
@@ -354,7 +384,14 @@ This section is for a .NET library on GitHub with the template's `publish.yml`, 
 - **Applies to:** .NET library
 - **Who:** a maintainer.
 - **Where:** the issue the run opens.
-- **Do:** After a stable release, the publish run's `baseline` job (`raise-baseline.yml`) waits for nuget.org to list the version, pushes `baseline-<version>` and opens an issue whose link opens the pull request with its title, description and `Closes #<issue>` filled in. Follow the link, create the pull request, let CI and NCode Review run, and merge it ([ADR-0150](../template/docs/decisions/project-template/0150-a-workflow-raises-the-package-validation-baseline-after-each-release.md.jinja), [ADR-0151](../template/docs/decisions/project-template/0151-release-follow-ups-are-jobs-publish-calls.md), [ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)). It does nothing until [4.3](#43-the-first-package-validation-baseline)'s first baseline is set.
+- **Do:**
+  - After a stable release, the publish run's `baseline` job (`raise-baseline.yml`):
+    - waits for nuget.org to list the version
+    - pushes `baseline-<version>`
+    - opens an issue whose link opens the pull request with its title, description and `Closes #<issue>` filled in
+  - Follow the link, create the pull request, let CI and NCode Review run, and merge it.
+    - See [ADR-0150](../template/docs/decisions/project-template/0150-a-workflow-raises-the-package-validation-baseline-after-each-release.md.jinja), [ADR-0151](../template/docs/decisions/project-template/0151-release-follow-ups-are-jobs-publish-calls.md) and [ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md).
+  - It does nothing until [4.3](#43-the-first-package-validation-baseline)'s first baseline is set.
 - **Check:** the pull request from `baseline-<version>` is merged and the issue is closed.
 - **Goes wrong:** no workflow opens the pull request itself, since Actions may not create pull requests (see [0.2](#02-the-organizations-actions-policy)); after a run that failed after its push, `gh workflow run raise-baseline.yml -f tag=<tag> --repo <owner>/<name>` finds the branch and issue and writes the link again; pre-releases raise nothing.
 
@@ -363,7 +400,13 @@ This section is for a .NET library on GitHub with the template's `publish.yml`, 
 - **Applies to:** .NET library
 - **Who:** a maintainer.
 - **Where:** `https://www.nuget.org/packages/<package id>` and the GitHub release.
-- **Do:** On nuget.org, check the version is listed and its README tab shows the readme. On the release, `gh release view <tag> --repo <owner>/<name> --json assets --jq '.assets[].name'` lists each `.nupkg` and `.snupkg` (the symbol packages also went to nuget.org's symbol server), `<tag>.intoto.jsonl` (the provenance) and `<tag>.spdx.json` (the SBOM). `gh attestation verify <package>.nupkg --repo <owner>/<name>` passes.
+- **Do:**
+  - On nuget.org, check the version is listed and its README tab shows the readme.
+  - On the release, `gh release view <tag> --repo <owner>/<name> --json assets --jq '.assets[].name'` lists:
+    - each `.nupkg` and `.snupkg` (the symbol packages also went to nuget.org's symbol server)
+    - `<tag>.intoto.jsonl` (the provenance)
+    - `<tag>.spdx.json` (the SBOM)
+  - `gh attestation verify <package>.nupkg --repo <owner>/<name>` passes.
 - **Check:** those commands.
 - **Goes wrong:** provenance still missing within 14 days of the run; `gh workflow run release-provenance.yml -f tag=<tag> -f run-id=<run id> --repo <owner>/<name>` backfills it.
 
@@ -376,9 +419,25 @@ This section is for a GitHub project with NCode Review, after [0.3](#03-ncode-re
 - **Applies to:** GitHub, with NCode Review
 - **Who:** an organization owner (`admin:org`).
 - **Where:** each app's installation settings (Organization settings > GitHub Apps > Configure > Repository access), and an up-to-date clone of NCodeGroup/code-review (run `git pull` first).
-- **Do:** As the runbook's [2.1](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#21-add-the-repository-to-both-apps-installations), [2.2](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#22-store-the-approvers-key) and [2.3](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#23-pass-the-approval-inputs-in-code-reviewyml) say, add the repository to both apps' installations, NCode Review and NCode Review Approver. Run `.\tools\Enable-CodeReview.ps1 -Repo <name> -ApproverPrivateKeyPath <path to the approver's .pem>`. It creates the `code-review` environment (default branch only), gives the repository the organization secrets, and stores `NCODE_REVIEW_APPROVER_PRIVATE_KEY` in that environment. Then delete the `.pem` (see [7.3](#73-rotate-a-key)). Make sure the default branch has `.github/workflows/code-review.yml`, from the `code_review` answer (see [1.1](#11-a-new-project) and [1.2](#12-an-existing-repository)) or from `.\.template\Update-Project.ps1 -Data @{ code_review = $true }` in the project. It pins NCodeGroup/code-review v1.5.0 or later by full commit SHA, and its review job passes `approve: true` and `approver-private-key: ${{ secrets.NCODE_REVIEW_APPROVER_PRIVATE_KEY }}`. `.template\Update-Project.ps1` says what an older file lacks.
+- **Do:**
+  - Add the repository to both apps' installations, NCode Review and NCode Review Approver.
+    - See the runbook's [2.1](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#21-add-the-repository-to-both-apps-installations), [2.2](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#22-store-the-approvers-key) and [2.3](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#23-pass-the-approval-inputs-in-code-reviewyml).
+  - Run `.\tools\Enable-CodeReview.ps1 -Repo <name> -ApproverPrivateKeyPath <path to the approver's .pem>`.
+    - It creates the `code-review` environment (default branch only).
+    - It gives the repository the organization secrets.
+    - It stores `NCODE_REVIEW_APPROVER_PRIVATE_KEY` in that environment.
+  - Then delete the `.pem` (see [7.3](#73-rotate-a-key)).
+  - Make sure the default branch has `.github/workflows/code-review.yml`.
+    - It comes from the `code_review` answer (see [1.1](#11-a-new-project) and [1.2](#12-an-existing-repository)) or from `.\.template\Update-Project.ps1 -Data @{ code_review = $true }` in the project.
+    - It pins NCodeGroup/code-review v1.5.0 or later by full commit SHA.
+    - Its review job passes `approve: true` and `approver-private-key: ${{ secrets.NCODE_REVIEW_APPROVER_PRIVATE_KEY }}`.
+    - `.template\Update-Project.ps1` says what an older file lacks.
 - **Check:** `gh secret list --env code-review --repo <owner>/<name>` lists `NCODE_REVIEW_APPROVER_PRIVATE_KEY`.
-- **Goes wrong:** a stale clone's script doesn't know `-ApproverPrivateKeyPath`; `gh`'s token can't list an installation's repositories, so the script warns and goes on, and you add the repository on the app's page; a public repository needs the event policy (see [0.2](#02-the-organizations-actions-policy) or [2.1](#21-run-the-baseline)) or GitHub blocks the review; the runbook's [5. Troubleshooting](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#5-troubleshooting) has the rest.
+- **Goes wrong:**
+  - A stale clone's script doesn't know `-ApproverPrivateKeyPath`.
+  - `gh`'s token can't list an installation's repositories, so the script warns and goes on, and you add the repository on the app's page.
+  - A public repository needs the event policy (see [0.2](#02-the-organizations-actions-policy) or [2.1](#21-run-the-baseline)) or GitHub blocks the review.
+  - The runbook's [5. Troubleshooting](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md#5-troubleshooting) has the rest.
 
 ### 5.2 Require the Approval
 
@@ -429,7 +488,12 @@ This section is for a GitHub project with NCode Review, after [0.3](#03-ncode-re
 - **Applies to:** where the project has one
 - **Who:** an organization owner installs the app; a maintainer adds the workflow.
 - **Where:** `https://github.com/apps/codecov`.
-- **Do:** The template publishes no coverage: CI's coverage gate is the verdict ([ADR-0026](../template/docs/decisions/project-template/0026-tests-gate-coverage-at-the-gold-thresholds-and-a-release-waits-for-them.md)). A project that shows a Codecov badge adds a workflow of its own, as NCodeGroup/Buffers' `.github/workflows/coverage.yml` does on each push to the default branch. It uploads with the job's OIDC token instead of a stored `CODECOV_TOKEN`, so its one setup is the Codecov GitHub App installed for the organization. Keep it out of `ci.yml`, which `tag-release.yml` calls with only `contents: read`.
+- **Do:**
+  - The template publishes no coverage: CI's coverage gate is the verdict ([ADR-0026](../template/docs/decisions/project-template/0026-tests-gate-coverage-at-the-gold-thresholds-and-a-release-waits-for-them.md)).
+  - A project that shows a Codecov badge adds a workflow of its own, as NCodeGroup/Buffers' `.github/workflows/coverage.yml` does on each push to the default branch.
+    - It uploads with the job's OIDC token instead of a stored `CODECOV_TOKEN`.
+    - So its one setup is the Codecov GitHub App installed for the organization.
+  - Keep it out of `ci.yml`, which `tag-release.yml` calls with only `contents: read`.
 - **Check:** the project's page on codecov.io shows the default branch's latest commit.
 - **Goes wrong:** a job asking for `id-token: write` inside `ci.yml` stops every release run.
 
@@ -438,7 +502,13 @@ This section is for a GitHub project with NCode Review, after [0.3](#03-ncode-re
 - **Applies to:** where the project has one
 - **Who:** an admin of the repository.
 - **Where:** `https://github.com/<owner>/<name>/settings/pages`.
-- **Do:** Do as NCodeGroup/Buffers' `docs.yml` does, which builds `docs/site/` with the NCodeGroup/docs toolchain. Set Pages' source to GitHub Actions. The `github-pages` environment deploys from the default branch only. Set the custom domain, such as `buffers.ncode.io`, with its DNS record, and Enforce HTTPS. Set the repository's website with `gh repo edit <owner>/<name> --homepage https://<domain>/`. `docs/site/site.config.json`'s `site.url` also becomes a library package's project page.
+- **Do:**
+  - Do as NCodeGroup/Buffers' `docs.yml` does, which builds `docs/site/` with the NCodeGroup/docs toolchain.
+  - Set Pages' source to GitHub Actions.
+    - The `github-pages` environment deploys from the default branch only.
+  - Set the custom domain, such as `buffers.ncode.io`, with its DNS record, and Enforce HTTPS.
+  - Set the repository's website with `gh repo edit <owner>/<name> --homepage https://<domain>/`.
+  - `docs/site/site.config.json`'s `site.url` also becomes a library package's project page.
 - **Check:** `gh api repos/<owner>/<name>/pages --jq '.build_type + " " + .cname + " " + (.https_enforced | tostring)'` prints `workflow <domain> true`.
 - **Goes wrong:** HTTPS can't be enforced until the DNS record resolves.
 
@@ -469,7 +539,11 @@ See [Update-Project.ps1](update-project.md) and [Keep a Project Current](stay-cu
 - **Applies to:** every project
 - **Who:** a maintainer.
 - **Where:** the project.
-- **Do:** `template-update.yml` keeps one open issue labeled `template-update`, "Update to project-template <version>", every Monday at 07:00 UTC. Run `/plan-issue <number>` on it, or `/plan-template-update`, or `.\.template\Update-Project.ps1` on a branch of its own. The update also says what a `code-review.yml` lacks (a pin before v1.5.0, `approve: true`, `approver-private-key`) and a missing `draft: yes`.
+- **Do:**
+  - `template-update.yml` keeps one open issue labeled `template-update`, "Update to project-template <version>", every Monday at 07:00 UTC.
+  - Run `/plan-issue <number>` on it, or `/plan-template-update`, or `.\.template\Update-Project.ps1` on a branch of its own.
+  - The update also says what a `code-review.yml` lacks and a missing `draft: yes`.
+    - For `code-review.yml`: a pin before v1.5.0, `approve: true`, `approver-private-key`.
 - **Check:** `gh issue list --label template-update --state open --repo <owner>/<name>` lists nothing once the project is current.
 - **Goes wrong:** an update that conflicts stops with the files to fix (see [Resolve a Conflict](update-project.md#resolve-a-conflict)).
 
@@ -503,12 +577,22 @@ See [Update-Project.ps1](update-project.md) and [Keep a Project Current](stay-cu
 
 ## 8. Checklist
 
-Audit an adopted repository with `.\tools\Get-AdoptionChecklist.ps1 -Path C:\src\<name>`, from a clone of NCodeGroup/project-template, on an up-to-date clone of the repository on its default branch. It changes nothing: it runs each row's check through the clone, `gh`, and the `-WhatIf` runs the last column names, prints each row as `done`, `not done`, `unreadable` or `does not apply`, with the reason, then a count of each, and exits 1 when a row is not done. A row that only a web page shows, such as 4.1, is `unreadable` and names the page. The last column names the script whose `-WhatIf` run checks a row on its own.
+Audit an adopted repository with `.\tools\Get-AdoptionChecklist.ps1 -Path C:\src\<name>`.
+
+Run it from a clone of NCodeGroup/project-template, on an up-to-date clone of the repository on its default branch.
+
+It changes nothing.
+
+- It runs each row's check through the clone, `gh`, and the `-WhatIf` runs the last column names.
+- It prints each row as `done`, `not done`, `unreadable` or `does not apply`, with the reason.
+- It then prints a count of each, and exits 1 when a row is not done.
+
+A row that only a web page shows, such as 4.1, is `unreadable` and names the page. The last column names the script whose `-WhatIf` run checks a row on its own.
 
 | Step | Applies to | Shows it is done | Checked by a script |
 | --- | --- | --- | --- |
 | [0.1](#01-accounts-and-tools) | every project | `gh auth status` shows the account and its scopes; `copier --version`, `pwsh --version`, `git config user.email` print values | No |
-| [0.2](#02-the-organizations-actions-policy) | GitHub | `-WhatIf` prints `already set` on both lines; `gh api orgs/<org>/actions/permissions/workflow` shows read-only and `can_approve_pull_request_reviews` false | `Set-RepositoryBaseline.ps1 -OrganizationPolicy -WhatIf`; the repository run's `organization two-factor requirement` line for two-factor authentication |
+| [0.2](#02-the-organizations-actions-policy) | GitHub | `-WhatIf` prints `already set` on both lines; `gh api orgs/<org>/actions/permissions/workflow` shows read-only and `can_approve_pull_request_reviews` false | `Set-RepositoryBaseline.ps1 -OrganizationPolicy -WhatIf`; for 2FA, see below |
 | [0.3](#03-ncode-reviews-organization-setup) | GitHub, with NCode Review | `gh secret list --org <org>` lists both secrets | No |
 | [1.1](#11-a-new-project) | every project | `Get-Content .template-version` prints the version; the repository exists on the host | No |
 | [1.2](#12-an-existing-repository) | every project | `.copier-answers.yml` exists; the last commit is `Adopt project-template <version>` | No |
@@ -516,7 +600,7 @@ Audit an adopted repository with `.\tools\Get-AdoptionChecklist.ps1 -Path C:\src
 | [1.4](#14-first-push-and-first-pull-request) | every project | `gh pr checks <number>` shows every check passed | No |
 | [2.1](#21-run-the-baseline) | GitHub | `-WhatIf` prints no `would set` line and no notice of an interaction limit to lift | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [2.2](#22-when-an-approval-is-required) | GitHub | the branch rule's `required_approving_review_count` is `1` where an approval is required and `0` elsewhere | `Set-RepositoryBaseline.ps1 -WhatIf` |
-| [2.3](#23-codeqls-languages) | GitHub | `.github/workflows/codeql.yml`, or another workflow that runs CodeQL on `pull_request`, is on the default branch and `gh api repos/<owner>/<name>/code-scanning/default-setup` shows `not-configured`; without it, `configured` and a language | `Set-RepositoryBaseline.ps1 -WhatIf` |
+| [2.3](#23-codeqls-languages) | GitHub | `.github/workflows/codeql.yml`, or another workflow that runs CodeQL on `pull_request`, is on the default branch and default setup shows `not-configured`; without it, `configured` and a language | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [2.4](#24-scorecard) | GitHub, public repository | the `-WhatIf` run lists nothing to dismiss; the Scorecard viewer shows the score | `Dismiss-ScorecardAlerts.ps1 -WhatIf` |
 | [2.5](#25-contribution-settings-without-an-api) | GitHub | the repository's Settings show each setting the baseline's lines name for its contribution policy | `Set-RepositoryBaseline.ps1 -WhatIf`, which names the steps |
 | [3.1](#31-how-a-release-happens) | GitHub | the "Tag and publish release" run passed; `gh release view <tag>` shows the release | No |
@@ -543,3 +627,5 @@ Audit an adopted repository with `.\tools\Get-AdoptionChecklist.ps1 -Path C:\src
 | [7.3](#73-rotate-a-key) | GitHub, with NCode Review | the app's page lists only the new key; 5.3's check passes | No |
 
 For a row marked No, the checker reads what the Shows it is done column names where a command can: 1.4 and 5.3 from the latest merged pull request, 3.1, 4.4 and 6.4 from their workflow's latest run, 1.3 from the node on PATH or the releases nvs has installed, without running `Use-Node.ps1`, which installs a missing release, and 4.3 without running `./build/dod.ps1`.
+
+For 0.2, the repository run's `organization two-factor requirement` line checks two-factor authentication. For 2.3, `gh api repos/<owner>/<name>/code-scanning/default-setup` shows default setup's state.
