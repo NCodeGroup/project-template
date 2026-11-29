@@ -854,6 +854,7 @@ $repos = @{
     # trigger in the draft order.
     rrDraftUpload = New-Repo -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = $brandPublishYaml }
     rrDraftUploadImmutable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = $brandPublishYaml }
+    rrDraftUploadCrlf = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = $brandPublishYaml.Replace("`n", "`r`n") }
     rrUploadAfterPublish = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $uploadAfterPublish }
     rrDraftOnPublished = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = $draftOnPublished }
     # A draft that is never published, and an upload to a release created without --draft.
@@ -2208,6 +2209,8 @@ try {
     Check 'real run: brand''s publish.yml, which attaches files to a draft before publishing it, gets immutable releases' ($r.Changes -contains 'api -X PUT repos/NCodeGroup/rrDraftUpload/immutable-releases' -and $r.Output.Contains('rrDraftUpload: immutable releases: set')) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'rrDraftUploadImmutable')
     Check 'real run: brand''s publish.yml gets no notice where immutable releases are on' ($r.Output.Contains('rrDraftUploadImmutable: immutable releases: already set') -and -not $r.Output.Contains('rrDraftUploadImmutable: notice: immutable releases')) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'rrDraftUploadCrlf')
+    Check 'real run: brand''s publish.yml with CRLF line endings gets no notice either' ($r.Output.Contains('rrDraftUploadCrlf: immutable releases: already set') -and -not $r.Output.Contains('rrDraftUploadCrlf: notice: immutable releases')) $r.Output
     $r = Invoke-Baseline @('-Repo', 'rrUploadAfterPublish')
     Check 'real run: an upload after the release is published still gets the notice' ($r.Output.Contains("rrUploadAfterPublish: $immutableNotice.github/workflows/attach.yml")) $r.Output
     $r = Invoke-Baseline @('-Repo', 'rrDraftOnPublished')
