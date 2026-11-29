@@ -68,6 +68,34 @@ test('compare: main compares the base files with the working files and returns t
   }
 });
 
+test('compare: main reports where one word list runs past the other', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'markdown-test-'));
+  try {
+    const file = join(dir, 'now.md');
+    const git = (args) => {
+      assert.deepEqual(args, ['show', 'abc:a.md']);
+      return 'one two\r\nthree\r\n';
+    };
+    const run = (argv) => {
+      const lines = [];
+      const code = main(argv, { log: (line) => lines.push(line), git });
+      return { code, lines };
+    };
+    writeFileSync(file, 'one two three four\n');
+    assert.deepEqual(run(['compare', '--base', 'abc', '--old', 'a.md', '--new', file]), {
+      code: 1,
+      lines: ['words differ at word 4 of 3 (base) and 4 (now)', 'base: one two three', 'now:  one two three four'],
+    });
+    writeFileSync(file, 'one two\n');
+    assert.deepEqual(run(['compare', '--base', 'abc', '--old', 'a.md', '--new', file]), {
+      code: 1,
+      lines: ['words differ at word 3 of 3 (base) and 2 (now)', 'base: one two three', 'now:  one two'],
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('compare: bad arguments and a missing subcommand return 2 with the usage', () => {
   for (const argv of [[], ['other'], ['compare'], ['compare', '--base', 'abc', '--old', 'a.md'], ['compare', '--bogus']]) {
     const lines = [];
