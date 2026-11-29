@@ -194,6 +194,8 @@ function New-GateRuleset([string]$Name = 'Protect main') {
                     strict_required_status_checks_policy = $true
                     required_status_checks = @(
                         @{ context = 'build-and-test'; integration_id = 15368 }
+                        @{ context = 'Markdown checks'; integration_id = 15368 }
+                        @{ context = 'Dependency review'; integration_id = 15368 }
                         @{ context = 'reproducible-build'; integration_id = 15368 }
                         @{ context = 'Check sign-off'; integration_id = 15368 }
                     )
@@ -254,6 +256,8 @@ $missingCases = [ordered]@{
     'required checks on an up-to-date branch' = { param($s) (Get-Rule $s 'required_status_checks').parameters.strict_required_status_checks_policy = $false }
     'code scanning by CodeQL' = { param($s) Remove-Rule $s 'code_scanning' }
     'required check build-and-test' = { param($s) $p = (Get-Rule $s 'required_status_checks').parameters; $p.required_status_checks = @($p.required_status_checks | Where-Object { $_.context -ne 'build-and-test' }) }
+    'required check Markdown checks' = { param($s) $p = (Get-Rule $s 'required_status_checks').parameters; $p.required_status_checks = @($p.required_status_checks | Where-Object { $_.context -ne 'Markdown checks' }) }
+    'required check Dependency review' = { param($s) $p = (Get-Rule $s 'required_status_checks').parameters; $p.required_status_checks = @($p.required_status_checks | Where-Object { $_.context -ne 'Dependency review' }) }
     'required check Check sign-off' = { param($s) (@((Get-Rule $s 'required_status_checks').parameters.required_status_checks | Where-Object { $_.context -eq 'Check sign-off' })[0]).integration_id = $null }
     'the review bot''s approver' = { param($s) $s.secret = 'missing' }
     'secret scanning' = { param($s) $s.info.security_and_analysis.secret_scanning.status = 'disabled' }
@@ -375,9 +379,22 @@ try {
     Check 'checks: no .copier-answers.yml makes required checks not readable' ($r.ExitCode -eq 2 -and (Test-Line $r 'merge gate: required checks: not readable (no .copier-answers.yml names')) $r.Output
     $s = New-GateState; $s.files['.copier-answers.yml'] = "stack: python`ncontributions: curated`n"
     $ruleChecks = (Get-Rule $s 'required_status_checks').parameters
-    $ruleChecks.required_status_checks = @($ruleChecks.required_status_checks | Where-Object { $_.context -eq 'build-and-test' }); Set-GateState $s
+    $ruleChecks.required_status_checks = @($ruleChecks.required_status_checks | Where-Object { $_.context -in 'build-and-test', 'Markdown checks', 'Dependency review' }); Set-GateState $s
     $r = Invoke-Gate
-    Check 'checks: a Python project with curated contributions needs only build-and-test' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete' -and -not (Test-Line $r 'merge gate: required check reproducible-build') -and -not (Test-Line $r 'merge gate: required check Check sign-off')) $r.Output
+    Check 'checks: a Python project with curated contributions needs build-and-test, Markdown checks and Dependency review only' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete' -and -not (Test-Line $r 'merge gate: required check reproducible-build') -and -not (Test-Line $r 'merge gate: required check Check sign-off')) $r.Output
+    $extraAnswers = "stack: dotnet`nnuget_package: true`ncontributions: open`ncontainer_dockerfile: src/api/Dockerfile`nhelm_chart: charts/api`ne2e_check: End-to-end tests`n"
+    $s = New-GateState; $s.files['.copier-answers.yml'] = $extraAnswers; Set-GateState $s
+    $r = Invoke-Gate
+    $fixCommand = "merge gate: required check Container image: missing (not required; run tools/Set-RepositoryBaseline.ps1 -Repo sample -Owner NCodeGroup -RequireChecks 'build-and-test,Markdown checks,Dependency review,reproducible-build,Check sign-off,Container image,Helm chart,End-to-end tests'"
+    Check 'checks: a Dockerfile, a Helm chart and an end-to-end check in the answers each add a required check, and the command names every context' ($r.ExitCode -eq 1 -and (Test-Line $r $fixCommand) -and (Test-Line $r 'merge gate: required check Helm chart: missing') -and (Test-Line $r 'merge gate: required check End-to-end tests: missing')) $r.Output
+    $s = New-GateState; $s.files['.copier-answers.yml'] = $extraAnswers
+    $extraChecks = (Get-Rule $s 'required_status_checks').parameters
+    $extraChecks.required_status_checks = @($extraChecks.required_status_checks) + @(@{ context = 'Container image'; integration_id = 15368 }, @{ context = 'Helm chart'; integration_id = 15368 }, @{ context = 'End-to-end tests'; integration_id = 15368 }); Set-GateState $s
+    $r = Invoke-Gate
+    Check 'checks: the image, chart and end-to-end checks, once required, complete the gate' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete') $r.Output
+    $s = New-GateState; $s.files['.copier-answers.yml'] = "stack: dotnet`nnuget_package: true`ncontributions: open`ncontainer_dockerfile: ''`nhelm_chart: `"`"`ne2e_check: ''`n"; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'checks: blank answers add no check' ($r.ExitCode -eq 0 -and -not (Test-Line $r 'merge gate: required check Container image') -and -not (Test-Line $r 'merge gate: required check Helm chart') -and -not (Test-Line $r 'merge gate: required check End-to-end tests')) $r.Output
     $s = New-GateState; (@((Get-Rule $s 'required_status_checks').parameters.required_status_checks | Where-Object { $_.context -eq 'Check sign-off' })[0]).integration_id = 99; Set-GateState $s
     $r = Invoke-Gate
     Check 'checks: a check required from another app names the app' (Test-Line $r 'merge gate: required check Check sign-off: missing (required from app 99)') $r.Output

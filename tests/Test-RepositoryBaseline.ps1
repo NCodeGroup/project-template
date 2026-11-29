@@ -529,9 +529,9 @@ function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'fir
 }
 $allSecurityOn = @{ 'actions/permissions/workflow' = 'on'; 'vulnerability-alerts' = 'on'; 'automated-security-fixes' = 'on'; 'private-vulnerability-reporting' = 'on'; 'immutable-releases' = 'on' }
 # The complete "Protect main" of section 14, with a merge queue unless -NoQueue: every part of the merge gate that a Python
-# stack with curated contributions needs (the required check is build-and-test alone).
+# stack with curated contributions needs (the required checks are build-and-test, Markdown checks and Dependency review).
 function New-GateRuleset([switch]$NoQueue) {
-    New-Ruleset 'Protect main' -Types (@('deletion', 'non_fast_forward', 'pull_request', 'required_status_checks', 'code_scanning') + @(if (-not $NoQueue) { 'merge_queue' })) -Approvals 1 -LastPush $true -Checks 'build-and-test'
+    New-Ruleset 'Protect main' -Types (@('deletion', 'non_fast_forward', 'pull_request', 'required_status_checks', 'code_scanning') + @(if (-not $NoQueue) { 'merge_queue' })) -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review'
 }
 # A repository for section 14, whose gate script the baseline runs as a child process: AGENTS.md's Landing section with the
 # $Merge line (none for ''), a Python stack with curated contributions, a code-review.yml that passes approve: true and the
@@ -905,7 +905,7 @@ $repos = @{
     mgPersonQueue = New-GateRepo -Merge ''
     mgFree = New-GateRepo -Visibility 'private' -RulesetRefusal 'upgrade'
     mgAgentsFail = New-GateRepo -AgentsText 'fail:500'
-    mgOwner = New-GateRepo -Rulesets @(New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test')
+    mgOwner = New-GateRepo -Rulesets @(New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review')
     mgIncompleteOn = New-GateRepo -Rulesets @(New-GateRuleset -NoQueue) -AutoMerge $true
     # The temporary private fork GitHub made for a Buffers security advisory, private with fork false, as GitHub answers it,
     # beside its parent; a public lookalike, and a private one without a parent repository.

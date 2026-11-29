@@ -11,9 +11,9 @@
     "merge gate: <part>: <state>", with " (<detail>)" when there is one. The parts, in order: pull requests required,
     force pushes refused, deletion refused, stale approvals dismissed on push, every conversation resolved, one approval,
     of the last push, no bypass actor, merge queue, required checks on an up-to-date branch, one required check per job
-    the template renders, code scanning by CodeQL, the review bot's approver, secret scanning, secret scanning push
-    protection and allow auto-merge. Each part is present, missing, not readable (the token can't see it) or not required (a private repository runs no
-    CodeQL).
+    the template renders and for the check the e2e_check answer names, code scanning by CodeQL, the review bot's
+    approver, secret scanning, secret scanning push protection and allow auto-merge. Each part is present, missing,
+    not readable (the token can't see it) or not required (a private repository runs no CodeQL).
 
     The last line is the summary: "merge gate: complete", "merge gate: incomplete (<n> missing: <parts>[; <m> not
     readable: <parts>])", "merge gate: unreadable (<why>)", "merge gate: unenforceable (<why>)" for a repository whose
@@ -247,15 +247,19 @@ function Add-RulesetPart([string]$Name, [bool]$Present, [string]$Fix = 'tools/Se
     elseif ($Present) { Add-Part $Name 'present' }
     else { Add-Part $Name 'missing' "no active ruleset on $branch has it; $Fix" }
 }
-# The jobs the template renders for the repository, from its .copier-answers.yml (D4).
+# The jobs the template renders for the repository, and the end-to-end check its e2e_check answer names, from its .copier-answers.yml (the template's ADR-0064).
 function Get-RequiredContexts([string]$AnswersText) {
     function Read-Answer([string]$Key) {
         $line = [regex]::Match($AnswersText, "(?m)^${Key}:[ \t]*([^\r\n]*?)[ \t]*\r?$")
         if ($line.Success) { ($line.Groups[1].Value -replace '\s+#.*$', '').Trim().Trim('"', "'") }
     }
-    $contexts = @('build-and-test')
+    $contexts = @('build-and-test', 'Markdown checks', 'Dependency review')
     if ((Read-Answer 'stack') -ceq 'dotnet' -and (Read-Answer 'nuget_package') -ceq 'true') { $contexts += 'reproducible-build' }
     if ((Read-Answer 'contributions') -ceq 'open') { $contexts += 'Check sign-off' }
+    if (Read-Answer 'container_dockerfile') { $contexts += 'Container image' }
+    if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
+    $e2e = Read-Answer 'e2e_check'
+    if ($e2e) { $contexts += $e2e }
     $contexts
 }
 function Get-RuleParameters([string]$Type) { @($rules | Where-Object { $_.type -eq $Type } | ForEach-Object { $_.parameters }) }
