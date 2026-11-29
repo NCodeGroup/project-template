@@ -211,7 +211,7 @@ foreach ($linkCase in $linkCases.Keys) {
 }
 
 $common = 'AGENTS.md', 'README.md', '.copier-answers.yml', '.template-version', '.gitignore', '.gitattributes', '.editorconfig',
-    '.github\instructions\project-template.instructions.md', '.template\Update-Project.ps1', '.template\Get-PlanState.ps1', '.template\Get-TemplateUpdate.ps1', '.template\Test-MergeGate.ps1', '.template\Publish-Release.ps1', '.template\Test-AdrIndex.ps1', '.template\Test-Coverage.ps1', '.template\Test-FileHeaders.ps1', '.template\Initialize-DevContainer.ps1', '.devcontainer\devcontainer.json', '.devcontainer\Dockerfile', '.vscode\settings.json', '.vscode\extensions.json',
+    '.github\instructions\project-template.instructions.md', '.template\Update-Project.ps1', '.template\Get-PlanState.ps1', '.template\Get-TemplateUpdate.ps1', '.template\Test-MergeGate.ps1', '.template\Publish-Release.ps1', '.template\Test-AdrIndex.ps1', '.template\Test-Coverage.ps1', '.template\Test-FileHeaders.ps1', '.template\check-markdown.mjs', '.template\Initialize-DevContainer.ps1', '.devcontainer\devcontainer.json', '.devcontainer\Dockerfile', '.vscode\settings.json', '.vscode\extensions.json',
     'docs\decisions\README.md', 'docs\decisions\0000-template.md', 'docs\decisions\project-template\README.md', 'docs\README.md', 'docs\designs\_template.md', 'SECURITY.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'GOVERNANCE.md', 'ROADMAP.md', 'docs\architecture.md', 'docs\assurance-case.md', 'docs\best-practices-badge.md', 'docs\best-practices-criteria.md'
 $allTools = 'claude', 'copilot', 'local'
 $toolFiles = @{
@@ -338,6 +338,42 @@ Check 'tests/node/check-devcontainer.mjs: names an action without a stand-in, a 
 [IO.File]::WriteAllText($fixtureSetup, $fixtureSetupSteps.Replace('node-version-file: .node-version', 'node-version-file: other').Replace("if: hashFiles('package-lock.json') != ''", "if: github.event_name == 'push'"))
 $fixtureOutput = node "$repoRoot/tests/node/check-devcontainer.mjs" $fixtureProject 2>&1 | Out-String
 Check 'tests/node/check-devcontainer.mjs: names an input the stand-in doesn''t assume and a condition other than hashFiles(...), and exits 1' ($LASTEXITCODE -eq 1 -and $fixtureOutput.Contains('its node-version-file is other') -and $fixtureOutput.Contains("its if: github.event_name == 'push' has no stand-in; .template/Initialize-DevContainer.ps1 mirrors only hashFiles") -and ([regex]::Matches($fixtureOutput, '(?m)^step ').Count -eq 2)) $fixtureOutput.Trim()
+# check-markdown.mjs: a fixture with a missing file and a missing heading among links it skips, then one whose links resolve, then a git repository.
+$markdownFixture = Join-Path $nodeFixture 'markdown'
+New-Item -ItemType Directory -Force $markdownFixture | Out-Null
+$markdownScript = Join-Path $repoRoot 'template/.template/check-markdown.mjs'
+$markdownA = Join-Path $markdownFixture 'a.md'; $markdownB = Join-Path $markdownFixture 'b.md'
+[IO.File]::WriteAllText($markdownB, "# B`n")
+$markdownLines = @(
+    '# Title', '', '## Second part', '',
+    '[ok](b.md) [anchor](#second-part) [web](https://example.com/x.md) [mail](mailto:a@example.com)',
+    'a code span `[code](missing-code.md)`',
+    '```', '[fenced](missing-fence.md)', '```',
+    '[broken](missing.md) [bad anchor](b.md#nowhere)'
+)
+[IO.File]::WriteAllText($markdownA, ($markdownLines -join "`n") + "`n")
+$fixtureOutput = node $markdownScript $markdownA $markdownB 2>&1 | Out-String
+Check 'check-markdown.mjs: names a missing file and a missing heading, skips code, fenced code and links with a scheme, and exits 1' ($LASTEXITCODE -eq 1 -and $fixtureOutput.Contains('link to a missing file: missing.md') -and $fixtureOutput.Contains('link to a missing heading: b.md#nowhere') -and ([regex]::Matches($fixtureOutput, ': link to a missing').Count -eq 2) -and -not $fixtureOutput.Contains('missing-code.md') -and -not $fixtureOutput.Contains('missing-fence.md') -and -not $fixtureOutput.Contains('example.com') -and -not $fixtureOutput.Contains('mailto:')) $fixtureOutput.Trim()
+$fixtureOutput = node $markdownScript $markdownB 2>&1 | Out-String
+Check 'check-markdown.mjs: a file whose links resolve passes' ($LASTEXITCODE -eq 0 -and $fixtureOutput.Contains('every relative link resolves')) $fixtureOutput.Trim()
+$markdownRepo = Join-Path $nodeFixture 'markdown-git'
+New-Item -ItemType Directory -Force (Join-Path $markdownRepo 'docs'), (Join-Path $markdownRepo 'ignored') | Out-Null
+[IO.File]::WriteAllText((Join-Path $markdownRepo 'README.md'), "[guide](docs/guide.md)`n")
+[IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/guide.md'), "# Guide`n`n[back](../README.md#nothing)`n")
+[IO.File]::WriteAllText((Join-Path $markdownRepo '.gitignore'), "ignored/`n")
+[IO.File]::WriteAllText((Join-Path $markdownRepo 'ignored/x.md'), "[gone](nowhere.md)`n")
+Invoke-Git -C $markdownRepo init -q
+Push-Location $markdownRepo
+$fixtureOutput = node $markdownScript 2>&1 | Out-String
+$fixtureExit = $LASTEXITCODE
+Pop-Location
+Check 'check-markdown.mjs: with no file, checks the Markdown files git lists, leaving out ignored ones' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('docs/guide.md:3: link to a missing heading: ../README.md#nothing') -and -not $fixtureOutput.Contains('ignored/x.md')) $fixtureOutput.Trim()
+[IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/guide.md'), "# Guide`n`n[back](../README.md)`n")
+Push-Location $markdownRepo
+$fixtureOutput = node $markdownScript 2>&1 | Out-String
+$fixtureExit = $LASTEXITCODE
+Pop-Location
+Check 'check-markdown.mjs: passes once every link resolves' ($fixtureExit -eq 0) $fixtureOutput.Trim()
 # The step that reads whether the repository is public is in codeql.yml and scorecard.yml: the two copies must match, and the body runs against a stand-in for gh.
 function Get-VisibilityStepBody([string]$Path) {
     $lines = @((Get-Content -LiteralPath $Path -Raw) -split "`r?`n")
