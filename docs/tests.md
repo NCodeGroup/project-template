@@ -223,35 +223,137 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
 
 ## The Other Suites
 
-- `tests/Test-Adoption.ps1`: the adoption functions and legacy adapters on small inputs; refusing a repository whose `origin` isn't on GitHub, or a `-Data` `git_host` other than `github`; `Get-BuildFileList` listing each `.dockerignore` and each GitHub workflow that names `Directory.Build.props`, and no other file; adopting a Python repository on GitHub and a .NET repository built on the NCodeGroup scaffold — answers worked out, merged files rebuilt, `AGENTS.md` and `Directory.Build.props` extended, versions moved into `Directory.Packages.props`, follow-ups reported, a repository's own changelog left as it is, with a follow-up to convert one that isn't Keep a Changelog and one to backfill the version tags it has no section for, the report naming only the follow-ups the repository really has and a publishing workflow's shallow checkout once `version.json` exists, the package packed with README, icon and license, and a later template update merging cleanly; with a stand-in `gh`, adopting a repository GitHub calls private writes `CONTRIBUTING.md` and `docs/replies.md` that say it is private, a public one's say public for transparency, and a failed read keeps the public wording with a `Visibility:` note
+- `tests/Test-Adoption.ps1`: the adoption functions and legacy adapters, on small inputs and on fixture repositories
+  - It refuses a repository whose `origin` isn't on GitHub, or a `-Data` `git_host` other than `github`
+  - `Get-BuildFileList` lists each `.dockerignore` and each GitHub workflow that names `Directory.Build.props`, and no other file
+  - It adopts a Python repository on GitHub and a .NET repository built on the NCodeGroup scaffold:
+    - answers worked out, merged files rebuilt, `AGENTS.md` and `Directory.Build.props` extended, versions moved into `Directory.Packages.props`
+    - follow-ups reported
+    - a repository's own changelog left as it is, with a follow-up to convert one that isn't Keep a Changelog and one to backfill the version tags it has no section for
+    - the report naming only the follow-ups the repository really has and a publishing workflow's shallow checkout once `version.json` exists
+    - the package packed with README, icon and license
+    - a later template update merging cleanly
+  - With a stand-in `gh`:
+    - adopting a repository GitHub calls private writes `CONTRIBUTING.md` and `docs/replies.md` that say it is private
+    - a public one's say public for transparency
+    - a failed read keeps the public wording with a `Visibility:` note
   - **For:** Always (`-SkipDotnetBuild` skips the .NET build and pack)
-- `tests/Test-AdoptEdgeCases.ps1`: adopting the fixture repositories that `tests/Test-Adoption.ps1` leaves out, in a suite of its own so a parallel run ends sooner — a failure after Copier rolling the repository back, a hooks path and a `ci.yml` of the repository's own kept, with a warning that names the command to run, no follow-up to reconcile `ci.yml`, and the update's notes that the kept `ci.yml` has no `workflow_call` trigger and that a job of it asks for more than `contents: read`, a catch-all `.gitattributes` text rule left out and a partial SDK version in `global.json` replaced, Copilot agents without Hybrid ones leaving out the local model's files, and the `AGENTS.md` the template writes saying `pre-release: tracked`, a failing build committing nothing, and a Node.js repository without build or test scripts committing without running a command, with CI installing through the package manager `package.json` names, and a kept `publish.yml` without a `workflow_dispatch` trigger getting `Update-Project.ps1`'s warning word for word, which one with the trigger doesn't get, and a kept `publish.yml` that runs on `release` getting the note on `SECURITY.md`'s immutable-releases paragraph, and a library whose kept `AGENTS.md` has no release line getting the update's note with the one-line change to `- release: tag+release`, which a library whose `AGENTS.md` the template writes doesn't get, a .NET repository named `gaps` getting a note that names `Gaps` and what a rename touches, and the Node.js `notes` getting none, `notes`, whose own workflow runs CodeQL, getting no `codeql.yml` and no follow-up to reconcile that workflow, and `ci-existing` getting `codeql.yml`
+- `tests/Test-AdoptEdgeCases.ps1`: adopting the fixture repositories that `tests/Test-Adoption.ps1` leaves out, in a suite of its own so a parallel run ends sooner
+  - A failure after Copier rolls the repository back
+  - A hooks path and a `ci.yml` of the repository's own are kept:
+    - a warning names the command to run
+    - there is no follow-up to reconcile `ci.yml`
+    - the update's notes say that the kept `ci.yml` has no `workflow_call` trigger and that a job of it asks for more than `contents: read`
+  - A catch-all `.gitattributes` text rule is left out and a partial SDK version in `global.json` is replaced
+  - Copilot agents without Hybrid ones leave out the local model's files
+  - The `AGENTS.md` the template writes says `pre-release: tracked`
+  - A failing build commits nothing
+  - A Node.js repository without build or test scripts commits without running a command, with CI installing through the package manager `package.json` names
+  - A kept `publish.yml` without a `workflow_dispatch` trigger gets `Update-Project.ps1`'s warning word for word, which one with the trigger doesn't get
+  - A kept `publish.yml` that runs on `release` gets the note on `SECURITY.md`'s immutable-releases paragraph
+  - A library whose kept `AGENTS.md` has no release line gets the update's note with the one-line change to `- release: tag+release`, which a library whose `AGENTS.md` the template writes doesn't get
+  - A .NET repository named `gaps` gets a note that names `Gaps` and what a rename touches, and the Node.js `notes` gets none
+  - `notes`, whose own workflow runs CodeQL, gets no `codeql.yml` and no follow-up to reconcile that workflow, and `ci-existing` gets `codeql.yml`
   - **For:** Always
 - `tests/Test-AdoptOwnedFiles.ps1`: adopting a repository with `-Data @{ project_owned_files = '.github/workflows/ci.yml', 'CLAUDE.md' }` keeps its own `ci.yml` and `CLAUDE.md` unchanged and records the answer, a later update shows the template's changes to them instead of merging or replacing them, and naming one of the update's own files stops the adoption before it changes anything
   - **For:** Always
 - `tests/Test-UpdateIgnoredFiles.ps1`: a .NET project whose own `.gitignore` ignores a `node_modules` folder that the template's `.gitignore` doesn't updates without overflowing Windows' command line (WinError 206); `.git/info/exclude` ends as it was, without the copy of the project's rules that a killed update left behind, both after a clean update and after one stopped by a conflict
   - **For:** Always
-- `tests/Test-UpdateExitCode.ps1`: a project's own `.template\Update-Project.ps1`, run with `&`, exits 0 after staging an update with `-NoCommit` that shows a template change to a project-owned file, and after a run with nothing to update, and asks to backfill the changelog from a tag it has no section for, and both runs say what a `code-review.yml` that pins NCodeGroup/code-review by tag before v1.4.0 lacks
+- `tests/Test-UpdateExitCode.ps1`: a project's own `.template\Update-Project.ps1`, run with `&`
+  - It exits 0 after staging an update with `-NoCommit` that shows a template change to a project-owned file, and after a run with nothing to update
+  - It asks to backfill the changelog from a tag it has no section for
+  - Both runs say what a `code-review.yml` that pins NCodeGroup/code-review by tag before v1.4.0 lacks
   - **For:** Always
-- `tests/Test-UpdateTemplateAddress.ps1`: a project's own `.template\Update-Project.ps1`, for a project whose `_src_path` names a folder that doesn't exist, moves it to `https://github.com/NCodeGroup/project-template.git`, or with `-TemplateClone` to that clone's `origin` remote, without the user name and token of an https origin and with a GitHub SSH origin as its `https://` address, says so and commits only that line when the project is already current; when a later version's script differs, the update hands over to it and that script makes the move in the update's commit, as it does for a project on the old `polewskm/project-template` address; a `-TemplateClone` whose origin is a GitHub `ssh://` address moves it to that address's `https://` form, and one with a local path as its origin or none to `https://github.com/NCodeGroup/project-template.git`
+- `tests/Test-UpdateTemplateAddress.ps1`: a project's own `.template\Update-Project.ps1`, for a project whose `_src_path` names a folder that doesn't exist
+  - It moves `_src_path`:
+    - to `https://github.com/NCodeGroup/project-template.git`
+    - or with `-TemplateClone` to that clone's `origin` remote, without the user name and token of an https origin and with a GitHub SSH origin as its `https://` address
+  - It says so and commits only that line when the project is already current
+  - When a later version's script differs, the update hands over to it and that script makes the move in the update's commit, as it does for a project on the old `polewskm/project-template` address
+  - A `-TemplateClone` whose origin is a GitHub `ssh://` address moves it to that address's `https://` form, and one with a local path as its origin or none to `https://github.com/NCodeGroup/project-template.git`
   - **For:** Always
-- `tests/Test-UpdateLibrary.ps1`: a NuGet library's own `.template\Update-Project.ps1`, when its answers give no `license`, stops before it changes anything, exits 1 and prints the `-Data` that gives one, and with `-Data @{ license = 'MIT' }` updates and warns that its `publish.yml` and its own `release.yml` both push NuGet packages; a library whose own `release.yml` runs `dotnet nuget push` updates without `publish.yml` and is told so, and gets a `version.json` at `2.3.1` with the `AssemblyVersion` its `v2.3.0` release shipped; a `publish.yml` without `-p:PublicRelease=true` and a project's own Nerdbank.GitVersioning reference are warned about; the library whose own `release.yml` publishes loses `release-provenance.yml` and `raise-baseline.yml`, records `nuget_publisher`, and is told about its shallow checkout, its `/p:Version` and its `release.yml`'s missing `workflow_dispatch` trigger; a library whose `AGENTS.md` says `release: none` is told the one-line change to `tag+release`, also by a second update that is already up to date, and one that says `tag+release` isn't; the library whose own `codeql-analysis.yml` runs CodeQL on pull requests gets no `codeql.yml` and is told so, and one without such a workflow keeps it; projects that aren't libraries, with a stand-in `gh`, write `docs/replies.md` public for transparency when GitHub answers false, private when it answers true, and public with a `Visibility:` note naming the file and gh's failure when it fails
+- `tests/Test-UpdateLibrary.ps1`: a NuGet library's own `.template\Update-Project.ps1`
+  - When its answers give no `license`, it stops before it changes anything, exits 1 and prints the `-Data` that gives one
+  - With `-Data @{ license = 'MIT' }` it updates and warns that its `publish.yml` and its own `release.yml` both push NuGet packages
+  - A library whose own `release.yml` runs `dotnet nuget push`:
+    - updates without `publish.yml` and is told so
+    - gets a `version.json` at `2.3.1` with the `AssemblyVersion` its `v2.3.0` release shipped
+  - A `publish.yml` without `-p:PublicRelease=true` and a project's own Nerdbank.GitVersioning reference are warned about
+  - The library whose own `release.yml` publishes:
+    - loses `release-provenance.yml` and `raise-baseline.yml`
+    - records `nuget_publisher`
+    - is told about its shallow checkout, its `/p:Version` and its `release.yml`'s missing `workflow_dispatch` trigger
+  - A library whose `AGENTS.md` says `release: none` is told the one-line change to `tag+release`, also by a second update that is already up to date, and one that says `tag+release` isn't
+  - The library whose own `codeql-analysis.yml` runs CodeQL on pull requests gets no `codeql.yml` and is told so, and one without such a workflow keeps it
+  - Projects that aren't libraries, with a stand-in `gh`, write `docs/replies.md`:
+    - public for transparency when GitHub answers false
+    - private when it answers true
+    - public with a `Visibility:` note naming the file and gh's failure when it fails
   - **For:** Always
-- `tests/Test-LicenseWarning.ps1`: a project's own `.template\Update-Project.ps1`, for a project whose answers have no `license`, records a blank answer instead of the Apache-2.0 default, adds no license file and warns with the command that adds one, word for word as `Adopt-Project.ps1` warns; with `-Data @{ license = 'Apache-2.0' }` it adds `LICENSE.txt` and `COPYRIGHT.txt` and warns no more; a blank answer beside a `LICENSE` file of the repository's own gets no warning. Adopting a repository without a license answers blank and warns; one with its own `LICENSE` doesn't. An already up-to-date update still warns; an answer such as `GPL-3.0-only` without a license file gets the `No license file` warning instead; a project with the Apache-2.0 default keeps its answer and license files on update; and the render passes `license=` only for answers without a `license` line.
+- `tests/Test-LicenseWarning.ps1`: a project's own `.template\Update-Project.ps1`, and the adoption
+  - For a project whose answers have no `license`, the update records a blank answer instead of the Apache-2.0 default, adds no license file and warns with the command that adds one, word for word as `Adopt-Project.ps1` warns
+  - With `-Data @{ license = 'Apache-2.0' }` it adds `LICENSE.txt` and `COPYRIGHT.txt` and warns no more
+  - A blank answer beside a `LICENSE` file of the repository's own gets no warning
+  - Adopting a repository without a license answers blank and warns; one with its own `LICENSE` doesn't
+  - An already up-to-date update still warns
+  - An answer such as `GPL-3.0-only` without a license file gets the `No license file` warning instead
+  - A project with the Apache-2.0 default keeps its answer and license files on update
+  - The render passes `license=` only for answers without a `license` line
   - **For:** Always
-- `tests/Test-UpdateWindowsCheckout.ps1`: on Windows, a project's own `.template\Update-Project.ps1` stops after it hands the update over and before its first Copier call, saying to update from Linux, macOS or WSL, when the project's template version has a path Git for Windows refuses to check out; its name check refuses and accepts the names `tests/Test-WindowsFileNames.ps1` does, and its tree check finds such a path at a tag and at a `git describe` version, and nothing at a clean or unknown version, and the guard's own body, run on that repository, stops at the bad version and lets the clean one through
+- `tests/Test-UpdateWindowsCheckout.ps1`: on Windows, a project's own `.template\Update-Project.ps1`
+  - It stops after it hands the update over and before its first Copier call, saying to update from Linux, macOS or WSL, when the project's template version has a path Git for Windows refuses to check out
+  - Its name check refuses and accepts the names `tests/Test-WindowsFileNames.ps1` does
+  - Its tree check finds such a path at a tag and at a `git describe` version, and nothing at a clean or unknown version
+  - The guard's own body, run on that repository, stops at the bad version and lets the clean one through
   - **For:** Always
-- `tests/Test-UpdateKeptLines.ps1`: an adopted `stack: other` project whose `.gitignore` ends with `secrets/` and the block kept at adoption takes the template's change to `/secrets/` without a conflict, still ends with the kept block, and changes nothing on a second run; when its own edit conflicts with that change, the conflict ends before the kept block and the update says to finish with `git add -u`; neither update stages a `node_modules` or `.turbo` folder that only the kept lines ignore, the clean one leaves `.git/info/exclude` as it was, and a `docs/secrets/` file that v0.1.0's `secrets/` ignores and v0.2.0's `/secrets/` doesn't is left untracked, not staged; and a project adopted before the adoption left a catch-all text rule out has `* text=auto` and `* text eol=lf` left out of its kept `.gitattributes` lines, keeps its other kept line, is told so, and gets `unset` from `git check-attr text` for an `.ico` file
+- `tests/Test-UpdateKeptLines.ps1`: an adopted `stack: other` project whose `.gitignore` ends with `secrets/` and the block kept at adoption
+  - It takes the template's change to `/secrets/` without a conflict, still ends with the kept block, and changes nothing on a second run
+  - When its own edit conflicts with that change, the conflict ends before the kept block and the update says to finish with `git add -u`
+  - Neither update stages a `node_modules` or `.turbo` folder that only the kept lines ignore
+  - The clean one leaves `.git/info/exclude` as it was
+  - A `docs/secrets/` file that v0.1.0's `secrets/` ignores and v0.2.0's `/secrets/` doesn't is left untracked, not staged
+  - A project adopted before the adoption left a catch-all text rule out:
+    - has `* text=auto` and `* text eol=lf` left out of its kept `.gitattributes` lines
+    - keeps its other kept line
+    - is told so
+    - gets `unset` from `git check-attr text` for an `.ico` file
   - **For:** Always
-- `tests/Test-UpdateConflictStaging.ps1`: an update of an adopted `stack: other` project that stops on a conflict in `.editorconfig` leaves the conflict unmerged, also in `café.txt`, a template file with a non-ASCII name that the update's reset changed and whose first line renders Copier's `_folder_name`, so the restage's `core.quotePath=false` is tested, and leaves its `.gitignore`, which the template didn't change, unlisted, unstaged and still ending with the block kept at adoption; it stages the template's deletion of `removed-later.txt` and its change to `changed-later.txt`, and leaves no change outside the conflicting files unstaged
+- `tests/Test-UpdateConflictStaging.ps1`: an update of an adopted `stack: other` project that stops on a conflict in `.editorconfig`
+  - It leaves the conflict unmerged, also in `café.txt`
+    - `café.txt` is a template file with a non-ASCII name that the update's reset changed and whose first line renders Copier's `_folder_name`, so the restage's `core.quotePath=false` is tested
+  - It leaves its `.gitignore`, which the template didn't change, unlisted, unstaged and still ending with the block kept at adoption
+  - It stages the template's deletion of `removed-later.txt` and its change to `changed-later.txt`
+  - It leaves no change outside the conflicting files unstaged
   - **For:** Always
-- `tests/Test-UpdateOwnedFiles.ps1`: a project whose `project_owned_files` answer names its own `ci.yml` updates without touching it and is shown the template's change to it, while `.gitignore` still merges; the answer lasts across the update; naming a file the template doesn't render, or one of the update's own files, stops the update before it changes anything; an empty list gives the file back to the merge; a template change to `SECURITY.md`'s "Releases are immutable" paragraph, in a project whose own `SECURITY.md` lacks it and whose own workflow runs on `release`, gets the note to leave the paragraph out
+- `tests/Test-UpdateOwnedFiles.ps1`: updates of projects with a `project_owned_files` answer
+  - A project whose answer names its own `ci.yml` updates without touching it and is shown the template's change to it, while `.gitignore` still merges
+  - The answer lasts across the update
+  - Naming a file the template doesn't render, or one of the update's own files, stops the update before it changes anything
+  - An empty list gives the file back to the merge
+  - A template change to `SECURITY.md`'s "Releases are immutable" paragraph, in a project whose own `SECURITY.md` lacks it and whose own workflow runs on `release`, gets the note to leave the paragraph out
   - **For:** Always
-- `tests/Test-UpdateOwnedTemplateFiles.ps1`: a project that owns its own `CLAUDE.md` and a `scripts/check.ps1` that only the target version renders updates without either file being reset, replaced or listed as a discarded edit, and is shown the template's changes to them; a merged file whose template source was renamed is named once in the rewritten-file note, in the `-Data` it suggests and among the project-owned changes
+- `tests/Test-UpdateOwnedTemplateFiles.ps1`: an update of a project that owns its own `CLAUDE.md` and a `scripts/check.ps1` that only the target version renders
+  - It updates without either file being reset, replaced or listed as a discarded edit
+  - It shows the template's changes to them
+  - A merged file whose template source was renamed is named once in the rewritten-file note, in the `-Data` it suggests and among the project-owned changes
   - **For:** Always
-- `tests/Test-UpdateSkipPatterns.ps1`: an update from a version whose `_skip_if_exists` names `README.md` without a `/` brings the project's out-of-date `docs/decisions/project-template/README.md` up to the target version and lists it under Refreshed, saying its local edit is discarded, not as a discarded local edit, while the root `README.md` stays untouched and the template's change to it is shown; an index that already matches the target version is listed neither as refreshed nor as a discarded local edit; every `_skip_if_exists` entry in `copier.yml` starts with `/`; when Copier can't render the project's version with its answers, the update warns that it skipped refreshing the index, lists nothing as refreshed, keeps the index's local line and still reaches the target version
+- `tests/Test-UpdateSkipPatterns.ps1`: an update from a version whose `_skip_if_exists` names `README.md` without a `/`
+  - It brings the project's out-of-date `docs/decisions/project-template/README.md` up to the target version and lists it under Refreshed, saying its local edit is discarded, not as a discarded local edit
+  - The root `README.md` stays untouched and the template's change to it is shown
+  - An index that already matches the target version is listed neither as refreshed nor as a discarded local edit
+  - Every `_skip_if_exists` entry in `copier.yml` starts with `/`
+  - When Copier can't render the project's version with its answers, the update:
+    - warns that it skipped refreshing the index
+    - lists nothing as refreshed
+    - keeps the index's local line
+    - still reaches the target version
   - **For:** Always
-- `tests/Test-UpdatePackageIcon.ps1`: an update from a version whose `_skip_if_exists` lists `/NCodeGroup.png` to one where it is template-owned commits without a conflict and leaves a library with the new version's icon byte for byte, listing it as modified when the library kept the old version's icon and as refreshed when it had one of its own, and keeps an icon `project_owned_files` names, listing it as neither
+- `tests/Test-UpdatePackageIcon.ps1`: an update from a version whose `_skip_if_exists` lists `/NCodeGroup.png` to one where it is template-owned
+  - It commits without a conflict
+  - It leaves a library with the new version's icon byte for byte:
+    - listing it as modified when the library kept the old version's icon
+    - listing it as refreshed when it had one of its own
+  - It keeps an icon `project_owned_files` names, listing it as neither
   - **For:** Always
 - `tests/Test-UpdateReadme.ps1`: an update renders a library's edited header block again with a new `project_description`, keeping every line outside it, leaves a README without the block byte for byte as it was and names its gaps with `/plan-template-update`, records `repository` from a GitHub origin, and says nothing about a README that follows the layout
   - **For:** Always
