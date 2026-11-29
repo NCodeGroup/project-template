@@ -48,7 +48,7 @@ The script needs these tools, and [USAGE.md](../USAGE.md#install-the-tools) sets
 - `-Visibility`
   - **Default:** `public`
   - **Purpose:** The new repository's visibility: `public`, `private`, or `internal` (organizations under an enterprise account only).
-    - With private, the script writes - protect: hook into the new project's AGENTS.md before the first commit (ADR-0056).
+    - With private, the script writes `- protect: hook` into the new project's `AGENTS.md` before the first commit (ADR-0056).
     - With private or internal, it answers `private_repository`, so the new project's files say it is private (ADR-0052).
 - `-Data`
   - **Default:** None
@@ -70,7 +70,7 @@ The script runs these steps, in order.
    - A name that doesn't fit stops the script with an error that names the one that fits, deletes the files Copier wrote and creates nothing on GitHub.
    - With `stack` in `-Data`, it stops before Copier asks anything.
 6. For a name that fits, it runs `gh repo create <name> --public --source . --push`; `-Visibility` replaces `--public` with `--private` or `--internal`.
-7. It then runs `tools/Set-RepositoryBaseline.ps1` ([Protect the Default Branch](repository-baseline.md)), unless `-NoBaseline` says not to.
+7. It then runs `tools/Set-RepositoryBaseline.ps1` ([Set-RepositoryBaseline.ps1](repository-baseline.md)), unless `-NoBaseline` says not to.
 
 ## Public Projects
 
