@@ -6,10 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.149.0] - 2026-11-29
+
 ### Added
 
 - `tests/Test-Markdown.ps1` and `tests/node/markdown.mjs` fail when a table row in `README.md` or its `docs/` pages is over 300 characters or a relative link there names a missing file or heading; `node tests/node/markdown.mjs list <file> "<heading>" <n>` rewrites a table as a list.
 - `node tests/node/markdown.mjs check --max-line <n>` fails a line outside tables and code that is over n characters, and `tests/Test-Markdown.ps1` holds `README.md` and its reference pages to 400; `node tests/node/markdown.mjs facts --base <commit> --old <spec>... --new <path>...` fails when a rewrite drops an inline code span, a fenced code line or a link target.
+- `.claude/settings.json` lets a Claude Code cloud session attach another repository without asking (`mcp__claude-code-remote__add_repo`), so a session started in one repository, such as for an epic, can reach the other repositories its stories land in ([#656](https://github.com/NCodeGroup/project-template/issues/656)).
 
 ### Changed
 
@@ -2450,7 +2453,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.148.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.149.0...HEAD
+[0.149.0]: https://github.com/NCodeGroup/project-template/compare/v0.148.0...v0.149.0
 [0.148.0]: https://github.com/NCodeGroup/project-template/compare/v0.147.0...v0.148.0
 [0.147.0]: https://github.com/NCodeGroup/project-template/compare/v0.146.0...v0.147.0
 [0.146.0]: https://github.com/NCodeGroup/project-template/compare/v0.145.2...v0.146.0
