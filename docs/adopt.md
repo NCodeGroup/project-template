@@ -164,11 +164,11 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 - **Who:** an admin of the repository.
 - **Where:** the repository's Settings.
 - **Do:** Some of the contribution policy's settings have no REST API, so the baseline can neither read nor set them ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)). [2.1](#21-run-the-baseline) prints a line for each that the repository's policy asks for, with its step:
-  - `maintainers`: in Settings > General > Features > Issues, choose "Restrict issue creation to collaborators only", unless the repository's issues are off; and in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators".
-  - `curated`: in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators". Issues stay open to everyone.
+  - `maintainers`: in Settings > General, under "Issue permissions", set "Creation allowed by" to "Collaborators only", unless the repository's issues are off; and under "Pull request permissions", set "Creation allowed by" to "Collaborators only".
+  - `curated`: in Settings > General, under "Pull request permissions", set "Creation allowed by" to "Collaborators only". Issues stay open to everyone.
   - `open`: in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository.
 
-  A repository without a contribution policy is enforced as `maintainers`, so it gets `maintainers`' lines. A repository whose policy the baseline can't read gets none of these lines.
+  A repository without a contribution policy is enforced as `maintainers`, so it gets `maintainers`' lines. A repository whose policy the baseline can't read gets none of these lines. Each dropdown saves as soon as a choice is selected; the page has no Save button.
 - **Check:** the repository's Settings pages show each setting its policy's lines name; the checklist reports the row as `unreadable` and names the steps, since no API shows them.
 - **Goes wrong:** a setting changed by hand stays as it is: the baseline never reads it, so moving a repository to `open` means turning the restrictions off by hand.
 
