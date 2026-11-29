@@ -2,7 +2,7 @@
 
 > Part of the [Project Template README](../README.md). [docs/adopt.md](adopt.md) is the runbook; this page is the reference for the script.
 
-`Adopt-Project.ps1` brings a repository that already exists under the template, so it gets the workflow and later updates. Run it from this clone, on a repository with a clean working tree. It needs the same tools as [Create a Project](../README.md#create-a-project).
+`Adopt-Project.ps1` brings a repository that already exists under the template, so it gets the workflow and later updates. Run it from this clone, on a repository with a clean working tree. It needs the same tools as [Create a Project](new-project.md).
 
 ## Examples
 
@@ -22,7 +22,7 @@
   - **Default:** `https://github.com/NCodeGroup/project-template.git`
   - **Purpose:** Template source.
     - `.` uses this clone.
-    - A clone's `origin` remote becomes the address the project records ([The Template's Address](../README.md#the-templates-address)).
+    - A clone's `origin` remote becomes the address the project records ([The Template's Address](update-project.md#the-templates-address)).
 - `-Ref`
   - **Default:** The newest tag
   - **Purpose:** Template version to use
@@ -56,7 +56,7 @@ The script refuses a repository in these cases.
 The script never asks a question. Each answer comes from the first of these that has it:
 
 1. `-Data`.
-2. A [legacy adapter](../README.md#legacy-adapters).
+2. A [legacy adapter](adopt-project.md#legacy-adapters).
 3. What the script works out from the repository.
 4. The template's default.
 
@@ -207,7 +207,7 @@ For a .NET library, adoption does the following.
 - A .NET library on GitHub whose kept `AGENTS.md` says `release: none` or `tag`, or has no release line, gets the note the update prints with the one-line change to `- release: tag+release`.
   - It gets none when the repository has no `.github/workflows/tag-release.yml`, or when a `nuget_publisher` workflow has no `workflow_dispatch` trigger or doesn't exist.
 
-Afterwards the repository updates like any project: `.\.template\Update-Project.ps1` ([Update a Project](../README.md#update-a-project)).
+Afterwards the repository updates like any project: `.\.template\Update-Project.ps1` ([Update a Project](update-project.md)).
 
 ## Legacy Adapters
 

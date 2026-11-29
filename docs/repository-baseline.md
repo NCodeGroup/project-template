@@ -172,7 +172,7 @@ The script also turns on immutable releases where they are off, after which GitH
 
 ## Auto-Merge
 
-The script allows auto-merge where it is off, read and reported the same way, so `.github/workflows/code-review-auto-merge.yml` can have a Dependabot bump of NCode Review merge itself ([Stay Current](../README.md#stay-current)).
+The script allows auto-merge where it is off, read and reported the same way, so `.github/workflows/code-review-auto-merge.yml` can have a Dependabot bump of NCode Review merge itself ([Stay Current](stay-current.md)).
 
 - Allowing it merges nothing by itself.
 - A pull request merges itself only once someone, or that workflow, turns auto-merge on, and still waits for what the ruleset requires and merges only as it allows.

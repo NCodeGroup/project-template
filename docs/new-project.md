@@ -35,7 +35,7 @@ The script needs these tools, and [USAGE.md](../USAGE.md#install-the-tools) sets
   - **Default:** `https://github.com/NCodeGroup/project-template.git`
   - **Purpose:** Template source.
     - `.` uses this clone.
-    - A clone's `origin` remote becomes the address the project records ([The Template's Address](../README.md#the-templates-address)).
+    - A clone's `origin` remote becomes the address the project records ([The Template's Address](update-project.md#the-templates-address)).
 - `-Ref`
   - **Default:** The newest tag
   - **Purpose:** Template version to use
@@ -70,7 +70,7 @@ The script runs these steps, in order.
    - A name that doesn't fit stops the script with an error that names the one that fits, deletes the files Copier wrote and creates nothing on GitHub.
    - With `stack` in `-Data`, it stops before Copier asks anything.
 6. For a name that fits, it runs `gh repo create <name> --public --source . --push`; `-Visibility` replaces `--public` with `--private` or `--internal`.
-7. It then runs `tools/Set-RepositoryBaseline.ps1` ([Protect the Default Branch](../README.md#protect-the-default-branch)), unless `-NoBaseline` says not to.
+7. It then runs `tools/Set-RepositoryBaseline.ps1` ([Protect the Default Branch](repository-baseline.md)), unless `-NoBaseline` says not to.
 
 ## Public Projects
 
@@ -93,4 +93,4 @@ A .NET project needs two things done after `dotnet new`.
 
 ## Existing Repositories
 
-To bring an existing repository under the template, use [Adopt-Project.ps1](../README.md#adopt-an-existing-repository).
+To bring an existing repository under the template, use [Adopt-Project.ps1](adopt-project.md).

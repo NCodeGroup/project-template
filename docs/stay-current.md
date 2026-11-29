@@ -16,9 +16,9 @@ Each kind of pin has one thing that keeps it current:
       - Security updates come in a pull request of their own per ecosystem.
     - Dependabot doesn't offer a new .NET SDK major: moving the target frameworks to a new .NET major version is a planned migration, `/plan-migration`.
 - **What:** A project's template-owned files
-  - **Kept current by:** [`.template\Update-Project.ps1`](../README.md#update-a-project), run in the project
+  - **Kept current by:** [`.template\Update-Project.ps1`](update-project.md), run in the project
     - `copier check-update`, run there too, tells whether a newer tag exists.
-    - On GitHub, the weekly `template-update` workflow opens an issue when one does ([The Update Notice](../README.md#the-update-notice)).
+    - On GitHub, the weekly `template-update` workflow opens an issue when one does ([The Update Notice](update-project.md#the-update-notice)).
 - **What:** A repository or user profile with only the workflow installed (`workflow\Install-HybridWorkflow.ps1 -Repo` or `-User`)
   - **Kept current by:** By hand: re-run the installer from a clone at the newest tag
     - The version it has is in `.template-version`, at the repository root, or in `~\.claude\` and `~\.copilot\` for the profile.
@@ -58,7 +58,7 @@ A Dependabot pull request that only moves the NCode Review pin in `.github/workf
 - The bump comes in a pull request of its own whatever else moved.
   - Dependabot puts every other action update of a week in one pull request, but `.github/dependabot.yml` gives `NCodeGroup/code-review` a group of its own, `ncode-review`.
   - The group is listed before the catch-all group, because Dependabot puts an update in the first group that matches it.
-- Auto-merge has to be allowed in the repository's settings, which `tools/Set-RepositoryBaseline.ps1` does ([Protect the Default Branch](../README.md#protect-the-default-branch)).
+- Auto-merge has to be allowed in the repository's settings, which `tools/Set-RepositoryBaseline.ps1` does ([Protect the Default Branch](repository-baseline.md)).
 - A project without `code-review.yml` gets no such pull request, so the workflow never merges anything there.
   - To stop it, run `gh workflow disable code-review-auto-merge.yml`.
 - It is the one exception to ADR-0006, "a person merges every pull request; an agent never does".

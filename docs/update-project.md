@@ -29,7 +29,7 @@ From this repository's clone, `.\Update-Project.ps1 -Path C:\src\qso-viewer` doe
   - **Purpose:** Stage the update instead of committing it
 - `-TemplateClone`
   - **Default:** None: the script clones the template
-  - **Purpose:** A clone of the template to read instead of cloning one; when `_src_path` names a folder that isn't on this PC, its `origin` remote becomes the project's template address ([The Template's Address](../README.md#the-templates-address))
+  - **Purpose:** A clone of the template to read instead of cloning one; when `_src_path` names a folder that isn't on this PC, its `origin` remote becomes the project's template address ([The Template's Address](update-project.md#the-templates-address))
 
 ## How It Runs
 
@@ -214,7 +214,7 @@ A project records where its template came from in `.copier-answers.yml` (`_src_p
 - The template moved from `polewskm/project-template` to `NCodeGroup/project-template`.
   - GitHub redirects the old address, but only while nobody creates a repository at it, so the update script moves a project over.
   - When `_src_path` is `https://github.com/polewskm/project-template.git`, it changes that one line to `https://github.com/NCodeGroup/project-template.git`, clones from there, and commits the change with the update, even when the project is already at the newest version.
-  - A project on an older script gets this with the update that hands over to the newer one ([Update a Project](../README.md#update-a-project)).
+  - A project on an older script gets this with the update that hands over to the newer one ([Update a Project](update-project.md)).
 - A project created or adopted from a local clone of the template, with `-Template .` or a clone's folder, records the clone's `origin` remote, such as `https://github.com/NCodeGroup/project-template.git`, rather than the folder, which no other PC has.
   - It leaves out a user name or token.
   - It records an SSH address on github.com as its `https://` address, which CI and every PC can read.
