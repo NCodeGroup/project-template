@@ -20,8 +20,8 @@
                   the note names the markers.
       clean       An untouched library's update prints no README note.
       package     A library whose package readme's header block was edited by hand gets it rendered again, keeping the
-                  readme's own lines; a package readme without the block is left as it was, and the note names it as
-                  a warning (the template's ADR-0061).
+                  readme's own lines; a package readme without the block is left as it was, and the note names it
+                  (the template's ADR-0061).
       render-fails A v0.3.0 whose .template/Test-Readme.ps1 only exits 3 makes the block render fail: the update exits
                   1, names the failure and leaves the library at its commit, with a clean status.
 
@@ -160,7 +160,7 @@ $r = Invoke-Update $withPackages
 $detail = "exit $($r.ExitCode)`n$($r.Output.Trim())"
 $demo = Read-Text (Join-Path $withPackages 'src/NCode.Demo/README.md')
 Check 'package: the update renders an edited package header block again, keeping the readme''s own lines, and commits it' ($r.ExitCode -eq 0 -and $r.Output.Contains($committed) -and -not $r.Status -and $demo.StartsWith("<!-- template:package-header -->`n# NCode.Demo`n`n[![CI](https://github.com/NCodeGroup/Demo/") -and $demo.EndsWith("<!-- /template:package-header -->`n`nThe package's own text.`n")) "$detail`n$demo"
-Check 'package: a package readme without the block is left as it was, and the note names it as a warning, with no gap in README.md' ((Read-Text (Join-Path $withPackages 'src/NCode.Demo.Extras/README.md')) -ceq "# NCode.Demo.Extras`n`nExtras.`n" -and $r.Output.Contains($note) -and $r.Output.Contains('  Warning: src/NCode.Demo.Extras/README.md: has no template package header block') -and -not $r.Output.Contains('  README.md: ')) $detail
+Check 'package: a package readme without the block is left as it was, and the note names it, with no Warning prefix and no gap in README.md' ((Read-Text (Join-Path $withPackages 'src/NCode.Demo.Extras/README.md')) -ceq "# NCode.Demo.Extras`n`nExtras.`n" -and $r.Output.Contains($note) -and $r.Output.Contains('  src/NCode.Demo.Extras/README.md: has no template package header block') -and -not $r.Output.Contains('  Warning: ') -and -not $r.Output.Contains('  README.md: ')) $detail
 
 # render-fails: a v0.3.0 whose check only exits 3 stands in for a -Render that fails; a read-only README.md doesn't stop root.
 $broken = New-Library 'render-fails' @('--data', 'repository=NCodeGroup/Demo')
