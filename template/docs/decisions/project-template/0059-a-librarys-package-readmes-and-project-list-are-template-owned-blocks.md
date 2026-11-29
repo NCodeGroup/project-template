@@ -40,7 +40,8 @@ about a gap for one template release, so that every library has one update to ad
    it writes no missing package readme, which needs the project's own words.
 5. **CI.** A library's CI runs `.template/Test-Readme.ps1` without `-WarnOnly`: a gap in `README.md`'s header block,
    `repository` answer or sections fails it, and the check ends with a line that names the fix. A gap in a package
-   readme or in the Project block is a warning for one template release, as ADR-0055's were, then it fails CI too.
+   readme or in the Project block is a warning for one template release, as ADR-0055's were, then it fails CI too,
+   which [NCodeGroup/project-template#647](https://github.com/NCodeGroup/project-template/issues/647) tracks.
 
 ## Options considered
 
@@ -66,3 +67,4 @@ about a gap for one template release, so that every library has one update to ad
   [#611](https://github.com/NCodeGroup/project-template/issues/611),
   [#612](https://github.com/NCodeGroup/project-template/issues/612) and
   [#637](https://github.com/NCodeGroup/project-template/issues/637)
+- [NCodeGroup/project-template#647](https://github.com/NCodeGroup/project-template/issues/647)
