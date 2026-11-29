@@ -571,7 +571,7 @@ function Set-Baseline([string]$Name) {
 function Set-RepositorySettings([string]$Name, $Info, $Merge) {
     $contribution = Read-ContributionPolicy $Name $Info
     Set-SecuritySettings $Name $Info $contribution.Policy
-    Set-AutoMerge $Name $Info
+    Set-AutoMerge $Name $Info $Merge
     Set-ContributionPolicy $Name $contribution
     if ($contribution.Policy -eq 'open') { Set-SignOffCheck $Name $Info }
     Write-ContributionSettingSteps $Name $Info $contribution.Policy
@@ -1266,10 +1266,40 @@ function Set-SecuritySettings([string]$Name, $Info, [string]$Policy = '') {
 
 # "Allow auto-merge", which the template's code-review-auto-merge.yml needs to have a Dependabot bump of NCode Review
 # merge itself once the required checks pass. GitHub reports it with the repository only to someone who may change it,
-# so an answer without it is reported, not written.
-function Set-AutoMerge([string]$Name, $Info) {
+# so an answer without it is reported, not written. Under merge: auto in AGENTS.md's Landing section it is turned on only
+# once the merge gate is complete (template/.template/Test-MergeGate.ps1 -WithoutAutoMerge, which checks every part of
+# the gate but this setting); until then it is left off, and one already on is left on with a notice, since
+# code-review-auto-merge.yml needs it and the landing stage checks the gate itself (the template's ADR-0064). Under
+# merge: person it is turned on as before. A merge value the script couldn't read leaves it as it is.
+function Set-AutoMerge([string]$Name, $Info, $Merge) {
     $state = if ($null -eq $Info.allow_auto_merge) { "couldn't read it: the repository's answer doesn't include it" } else { [bool]$Info.allow_auto_merge }
-    Set-SecuritySetting $Name 'allow auto-merge' $state PATCH "repos/$Owner/$Name" @{ allow_auto_merge = $true }
+    if ($Merge.Why) {
+        Write-Host "${Name}: allow auto-merge: left as it is ($($Merge.Why), so the baseline can't tell merge: person from merge: auto)"
+        return
+    }
+    if ($Merge.Value -eq 'invalid') {
+        Write-Host "${Name}: notice: AGENTS.md's Landing section gives merge a value that is neither person nor auto, so the baseline treats the repository as merge: person"
+    }
+    if ($Merge.Value -ne 'auto') {
+        Set-SecuritySetting $Name 'allow auto-merge' $state PATCH "repos/$Owner/$Name" @{ allow_auto_merge = $true }
+        return
+    }
+    $gate = Join-Path (Split-Path -Parent $PSScriptRoot) 'template/.template/Test-MergeGate.ps1'
+    $lines = @(& pwsh -NoProfile -File $gate -Repository "$Owner/$Name" -WithoutAutoMerge 2>&1 | ForEach-Object { "$_" })
+    $code = $LASTEXITCODE
+    foreach ($line in $lines) { Write-Host "${Name}: $line" }
+    $global:LASTEXITCODE = 0
+    if ($code -eq 0) {
+        Set-SecuritySetting $Name 'allow auto-merge' $state PATCH "repos/$Owner/$Name" @{ allow_auto_merge = $true }
+        return
+    }
+    $why = if ($lines.Count) { $lines[-1] -replace '^merge gate: ', '' } else { "the gate's check printed nothing" }
+    if ($state -eq $true) {
+        Write-Host "${Name}: notice: allow auto-merge is on, though the merge gate is not complete ($why); the baseline never turns it off, since code-review-auto-merge.yml needs it, and the landing stage checks the gate itself and lands nothing through auto-merge until it is complete (the template's ADR-0064)"
+    }
+    else {
+        Write-Host "${Name}: allow auto-merge: left off (the merge gate is not complete: $why; the baseline turns it on once every other part is present, the template's ADR-0064)"
+    }
 }
 
 # The contribution policies ADR-0052 names, the two that take no outside pull request, and the custom property's name.
