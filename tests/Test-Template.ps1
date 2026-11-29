@@ -374,6 +374,28 @@ foreach ($visibilityCase in $visibilityCases) {
     Check "visibility step: $($visibilityCase.Name)" ($wantExit -and $wantOutput) "exit $visibilityExit; output: $($outputLines -join ' | '); $visibilityRun"
     Remove-Item -LiteralPath $bodyFile, $caseFile, $outputFile -Force -ErrorAction SilentlyContinue
 }
+# The lines past 120 columns in a render's CODE_OF_CONDUCT.md, docs/README.md, docs/assurance-case.md and .editorconfig's
+# comments, as <file>:<line> (<n> columns). Prose and comments wrap at 120 columns; a longer line is allowed only when it
+# holds no space after its indentation, such as one long link.
+function Get-WideLine([string]$Root) {
+    foreach ($wrapped in 'CODE_OF_CONDUCT.md', 'docs/README.md', 'docs/assurance-case.md', '.editorconfig') {
+        $wrappedPath = Join-Path $Root $wrapped
+        if (-not (Test-Path -LiteralPath $wrappedPath)) { continue }
+        $wrappedLines = @(Get-Content -LiteralPath $wrappedPath)
+        for ($i = 0; $i -lt $wrappedLines.Count; $i++) {
+            $line = $wrappedLines[$i]
+            if ($wrapped -eq '.editorconfig' -and -not $line.StartsWith('#')) { continue }
+            if ($line.Length -gt 120 -and $line.Trim().Contains(' ')) { "${wrapped}:$($i + 1) ($($line.Length) columns)" }
+        }
+    }
+}
+# The scan on a fixture: a long line with spaces and a long comment are named; a long link, a long setting and a short line aren't.
+$wideFixture = Join-Path $Work 'wide-lines'
+New-Item -ItemType Directory -Force (Join-Path $wideFixture 'docs') | Out-Null
+[IO.File]::WriteAllText((Join-Path $wideFixture 'docs/README.md'), (('word ' * 26).TrimEnd() + "`n" + '[link](' + ('a' * 122) + ")`nshort`n"))
+[IO.File]::WriteAllText((Join-Path $wideFixture '.editorconfig'), ('# ' + ('word ' * 26).TrimEnd() + "`n" + 'key = ' + ('value ' * 22).TrimEnd() + "`n"))
+$wideNamed = @(Get-WideLine $wideFixture)
+Check 'wrap check: it names a long line with spaces and a long .editorconfig comment, and neither a long unbreakable link nor a long setting' (($wideNamed -join ', ') -ceq 'docs/README.md:1 (129 columns), .editorconfig:1 (131 columns)') ($wideNamed -join ', ')
 $copierCommand = @(if (Get-Command copier -ErrorAction SilentlyContinue) { 'copier' } elseif (Get-Command uvx -ErrorAction SilentlyContinue) { 'uvx', '--from', 'copier', 'copier' } else { throw 'Copier not found. Install it with: uv tool install copier' })
 # Render every case at once, then check each: the renders don't depend on each other, and each takes seconds.
 $renders = @($cases | ForEach-Object -ThrottleLimit ([Environment]::ProcessorCount) -Parallel {
@@ -418,17 +440,8 @@ foreach ($case in $cases) {
     $conduct = [IO.File]::ReadAllText((Join-Path $dest 'CODE_OF_CONDUCT.md'))
     $conductWant = if ($case.Data.conduct_contact) { 'lists, at ' + $case.Data.conduct_contact + ".`nAll complaints" } else { 'choose **Report a vulnerability** and start the title with' }
     Check "${name}: CODE_OF_CONDUCT.md sends a report to the conduct contact, or else to the host's private form" ($conduct.Contains($conductWant) -and $conduct.Contains('version 2.1')) $conductWant
-    # Prose and comments wrap at 120 columns; a longer line is allowed only when it holds no space after its indentation, such as one long link.
-    $wide = @(foreach ($wrapped in 'CODE_OF_CONDUCT.md', 'docs/README.md', 'docs/assurance-case.md', '.editorconfig') {
-        $wrappedPath = Join-Path $dest $wrapped
-        if (-not (Test-Path -LiteralPath $wrappedPath)) { continue }
-        $wrappedLines = @(Get-Content -LiteralPath $wrappedPath)
-        for ($i = 0; $i -lt $wrappedLines.Count; $i++) {
-            $line = $wrappedLines[$i]
-            if ($wrapped -eq '.editorconfig' -and -not $line.StartsWith('#')) { continue }
-            if ($line.Length -gt 120 -and $line.Trim().Contains(' ')) { "${wrapped}:$($i + 1) ($($line.Length) columns)" }
-        }
-    })
+    $wide = @(Get-WideLine $dest)
+
     Check "${name}: CODE_OF_CONDUCT.md, docs/README.md, docs/assurance-case.md and .editorconfig's comments wrap at 120 columns, apart from a line that is one unbreakable token" (-not $wide) ($wide -join ', ')
     # The default_branch answer: the workflows run on it, SECURITY.md's tag identity and a library's README badges name it, and the answers record it only when it isn't main (ADR-0060).
     $wantBranch = if ($case.Data -and $case.Data.Contains('default_branch')) { $case.Data.default_branch } else { 'main' }
