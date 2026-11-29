@@ -22,8 +22,11 @@
     each only when its answer is set. It is plain Markdown, because nuget.org renders only part of README.md's HTML and
     shows images only from the hosts it allows. Below it come what the package is for, how to install it and an example.
 
-    Each block is the template's, and every update renders it again; every other line is the project's. README.md's
-    ## Project list opens with the template's own block, between <!-- template:readme-project --> and
+    Each block is the template's, and every update renders it again; every other line is the project's. A library's own
+    badges, such as a coverage badge, go in a centred paragraph of their own, <p align="center"> … </p>, right below
+    <!-- /template:readme-header -->, a second row under the header, and in a package readme on a line of Markdown
+    badges right below <!-- /template:package-header -->; the check accepts both. README.md's ## Project list opens
+    with the template's own block, between <!-- template:readme-project --> and
     <!-- /template:readme-project -->: a link to each file the template writes, and to the documentation site and the
     issues when their answers are set. The project's own links go below it.
 

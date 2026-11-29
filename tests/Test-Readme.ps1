@@ -27,6 +27,8 @@
       project      A ## Project section without the template's list block, a block edited by hand, and a block outside
                    the section are each a warning with exit code 0; -Fix adds the block right below ## Project, keeping
                    the old links below it, and -Render renders an edited block again (ADR-0059).
+      badges       A library's own badges in a centred paragraph right below the header block pass the check, and -Fix
+                   on an edited block keeps them (ADR-0059).
       not-library  A project that isn't a .NET library has nothing to check.
       ci           A library's CI runs ./.template/Test-Readme.ps1, without -WarnOnly, and gets the script; a Python project's
                    does neither.
@@ -227,6 +229,16 @@ Check 'project: -Render renders the edited block again' ($r.ExitCode -eq 0 -and 
 $projectFolder = New-Fixture 'project-moved' $good.Replace("$projectBlock`n", '').Replace("## Usage`n", "## Usage`n`n$projectBlock`n")
 $r = Invoke-Readme $projectFolder
 Check 'project: a block outside ## Project is a warning' ($r.ExitCode -eq 0 -and $r.Output.Contains("Warning: README.md: its project list block isn't in its ## Project section")) $r.Output
+
+# badges: a library's own badges in a centred paragraph right below the header block pass the check and survive -Fix
+# (ADR-0059).
+$ownBadges = "<p align=`"center`">`n  <a href=`"https://codecov.io/gh/NCodeGroup/Demo`"><img alt=`"Coverage`" src=`"https://codecov.io/gh/NCodeGroup/Demo/branch/main/graph/badge.svg`"></a>`n</p>"
+$withBadges = $good.Replace("<!-- /template:readme-header -->`n", "<!-- /template:readme-header -->`n`n$ownBadges`n")
+$badgeFolder = New-Fixture 'own-badges' $withBadges.Replace('alt="CI"', 'alt="Build"')
+$before = Invoke-Readme $badgeFolder
+$r = Invoke-Readme $badgeFolder @('-Fix')
+$again = Invoke-Readme $badgeFolder
+Check 'badges: -Fix renders an edited block again and keeps the library''s own badge paragraph right below it, which the check accepts' ($before.ExitCode -eq 1 -and $r.ExitCode -eq 0 -and (Read-Text $badgeFolder) -ceq $withBadges -and $again.ExitCode -eq 0 -and -not $again.Output.Contains('Warning')) "$($r.Output)`n$($again.Output)"
 
 # not-library: a Python project has nothing to check.
 $r = Invoke-Readme (New-Fixture 'python' "# Demo`n" "stack: python`nproject_name: Demo`n")
