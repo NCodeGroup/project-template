@@ -1777,7 +1777,7 @@ $replyGaps += @(foreach ($t in 'pulls/comments/<id>', 'issues/comments/<id>', '-
 Check 'workflow: every command that posts comments and replies from files reads each one back and corrects it once' (-not $replyGaps) ($replyGaps -join '; ')
 # A push that only merges the default branch in always gets /review, whatever the rounds, and counts as no round.
 $mergeOnlyText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_merge-only-push.md')).Body.Trim()
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ($mergeOnlyText, 'and the push isn''t merge-only, post no `/review`', 'unless its push was merge-only'))
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ($mergeOnlyText, 'and the push isn''t merge-only, post no `/review`', 'unless its push was merge-only', 'note `<before>`, the pull request''s head commit, which `gh pr view <number> --json headRefOid --jq .headRefOid` prints'))
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('asks NCode Review for a review of that push, whatever the rounds, as its item 6 says', 'or after item 3''s push'))
 $m += @(Get-MissingText $followUpShipFiles ('When this bullet pushed commits and the project runs NCode Review', 'whatever the rounds of review feedback any run counted'))
 $m += @(if (-not ($mergeOnlyText.Contains('git rev-list --no-merges <before>..<pushed> --not "origin/<default>"') -and $mergeOnlyText.Contains('an approval of the last push'))) { 'workflow\templates\_merge-only-push.md' })
