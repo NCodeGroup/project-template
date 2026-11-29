@@ -365,7 +365,7 @@ This section is for a GitHub project with NCode Review, after [0.3](#03-ncode-re
 
 ## 7. Stay Current
 
-See [Update a Project](update-project.md) and [Stay Current](stay-current.md) in the README for the reference.
+See [Update-Project.ps1](update-project.md) and [Keep a Project Current](stay-current.md) for the reference.
 
 ### 7.1 Template Updates
 
