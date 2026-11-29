@@ -2173,7 +2173,7 @@ try {
   }
 
   if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly) {
-    # 12. The answers a real -All -Owner NCodeGroup run met on 2026-11-28 (#605, #606, #607).
+    # 12. The answers a real -All -Owner NCodeGroup run met on 2026-11-28.
     $r = Invoke-Baseline @('-Repo', 'rrEmptyProperties')
     Check 'real run: an empty property list with no answers file is enforced as maintainers' ($r.Output.Contains('rrEmptyProperties: contribution policy: maintainers, as for every repository without one (it has no .copier-answers.yml and no contribution-policy property)') -and $r.Changes -contains 'BODY PUT repos/NCodeGroup/rrEmptyProperties/interaction-limits') $r.Output
     $r = Invoke-Baseline @('-Repo', 'rrNotJsonProperties')
