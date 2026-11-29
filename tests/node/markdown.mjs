@@ -3,6 +3,9 @@
 // People run it while rewriting a Markdown file:
 //   node tests/node/markdown.mjs compare --base <commit> --old <spec>... --new <path>... [--label <text>]...
 // A <spec> is a base file's <path>, or <path>:<a>-<b> for its lines a to b (1-based, inclusive).
+// The facts subcommand proves a rewrite kept every code span, fenced code line, link and linked file: it takes the
+// arguments of compare, reports each fact of the base files that the working files lack, and exits 1 if any:
+//   node tests/node/markdown.mjs facts --base <commit> --old <spec>... --new <path>...
 // The check subcommand reports table rows that are too long, with --max-line <n> other lines over n characters, and
 // relative links that point nowhere, and exits 1 if any:
 //   node tests/node/markdown.mjs check [--max-row <n>] [--max-line <n>] <file>...
@@ -10,11 +13,11 @@
 //   node tests/node/markdown.mjs list <file> <section> <index> [--inline]
 // Each row becomes "- <first cell>" with a "  - **<header>:** <cell>" line for each other non-empty cell, or with
 // --inline (two columns only) "- <first cell>: <second cell>".
-// tests/Test-Markdown.ps1 runs tests/node/markdown.test.mjs, which covers all three subcommands, and runs check on
+// tests/Test-Markdown.ps1 runs tests/node/markdown.test.mjs, which covers all four subcommands, and runs check on
 // README.md and its docs pages; people run compare and list by hand.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
@@ -26,6 +29,7 @@ const INLINE_CODE = /`[^`]*`/g;
 const MAX_ROW = 300;
 
 const USAGE = 'usage: markdown.mjs compare --base <commit> --old <spec>... --new <path>... [--label <text>]...';
+const FACTS_USAGE = 'usage: markdown.mjs facts --base <commit> --old <spec>... --new <path>...';
 const CHECK_USAGE = 'usage: markdown.mjs check [--max-row <n>] [--max-line <n>] <file>...';
 const LIST_USAGE = 'usage: markdown.mjs list <file> <section> <index> [--inline]';
 
@@ -126,6 +130,66 @@ function compare(argv, { log, git }) {
   log(`words differ at word ${at + 1} of ${before.length} (base) and ${after.length} (now)`);
   log(`base: ${before.slice(Math.max(0, at - 10), at + 15).join(' ')}`);
   log(`now:  ${after.slice(Math.max(0, at - 10), at + 15).join(' ')}`);
+  return 1;
+}
+
+/**
+ * Returns the facts of the Markdown text of file as a Set of strings: "code: <text>" for each non-empty inline code
+ * span and each non-empty line inside a fenced code block, "link: <target>" for each link with a scheme, and
+ * "file: <path>" for each relative link, resolved against the folder of file, so a link to the same file gives the
+ * same fact from any folder. Anchors and links to README.md give no fact.
+ */
+export function facts(text, file) {
+  const result = new Set();
+  const folder = posix.dirname(file.replaceAll('\\', '/'));
+  const inFence = fenceTracker();
+  for (const raw of text.split(/\r?\n/)) {
+    if (inFence(raw)) {
+      if (raw.trim() !== '' && !FENCE.test(raw)) result.add(`code: ${raw.trim()}`);
+      continue;
+    }
+    for (const [span] of raw.matchAll(INLINE_CODE)) {
+      const content = span.slice(1, -1).trim();
+      if (content !== '') result.add(`code: ${content}`);
+    }
+    for (const [, target] of raw.replace(INLINE_CODE, '').matchAll(/\]\(([^)\s]+)\)/g)) {
+      if (/^[a-z][a-z0-9+.-]*:/i.test(target)) {
+        result.add(`link: ${target}`);
+        continue;
+      }
+      const hash = target.indexOf('#');
+      const path = hash < 0 ? target : target.slice(0, hash);
+      if (path === '') continue;
+      const resolved = posix.normalize(posix.join(folder, decodePath(path))).replace(/\/$/, '');
+      if (resolved !== 'README.md') result.add(`file: ${resolved}`);
+    }
+  }
+  return result;
+}
+
+function factsCommand(argv, { log, git }) {
+  const options = parseCompare(argv);
+  if (!options) {
+    log(FACTS_USAGE);
+    return 2;
+  }
+  const before = new Set();
+  for (const spec of options.old) {
+    const match = RANGE.exec(spec);
+    const path = match ? match[1] : spec;
+    let lines = git(['show', `${options.base}:${path}`]).split(/\r?\n/);
+    if (match) lines = lines.slice(Number(match[2]) - 1, Number(match[3]));
+    for (const fact of facts(lines.join('\n'), path)) before.add(fact);
+  }
+  const after = new Set();
+  for (const path of options.new) for (const fact of facts(readFileSync(path, 'utf8'), path)) after.add(fact);
+  const missing = [...before].filter((fact) => !after.has(fact));
+  if (missing.length === 0) {
+    log(`same facts: ${before.size}`);
+    return 0;
+  }
+  for (const fact of missing) log(`missing: ${fact}`);
+  log(`missing facts: ${missing.length} of ${before.size}`);
   return 1;
 }
 
@@ -295,9 +359,11 @@ function list(argv, { log }) {
 /** Runs the subcommand named by argv[0] and returns the exit code: 0 for success, 1 for a finding, 2 for bad arguments. */
 export function main(argv, { log, git }) {
   if (argv[0] === 'compare') return compare(argv.slice(1), { log, git });
+  if (argv[0] === 'facts') return factsCommand(argv.slice(1), { log, git });
   if (argv[0] === 'check') return check(argv.slice(1), { log });
   if (argv[0] === 'list') return list(argv.slice(1), { log });
   log(USAGE);
+  log(FACTS_USAGE);
   log(CHECK_USAGE);
   log(LIST_USAGE);
   return 2;
