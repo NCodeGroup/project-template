@@ -1,6 +1,6 @@
 // Checks Markdown files for readability. The compare subcommand proves a rewrite kept every word: it compares the words
 // of text composed from a base commit's files with the words of the working files, and exits 1 where they first differ.
-// People run it while rewriting a Markdown file, and tests/Test-Markdown.ps1 runs the later check and list subcommands:
+// People run it while rewriting a Markdown file:
 //   node tests/node/markdown.mjs compare --base <commit> --old <spec>... --new <path>... [--label <text>]...
 // A <spec> is a base file's <path>, or <path>:<a>-<b> for its lines a to b (1-based, inclusive).
 // The check subcommand reports table rows that are too long and relative links that point nowhere, and exits 1 if any:
@@ -9,6 +9,8 @@
 //   node tests/node/markdown.mjs list <file> <section> <index> [--inline]
 // Each row becomes "- <first cell>" with a "  - **<header>:** <cell>" line for each other non-empty cell, or with
 // --inline (two columns only) "- <first cell>: <second cell>".
+// tests/Test-Markdown.ps1 runs tests/node/markdown.test.mjs, which covers all three subcommands, and runs check on
+// README.md and its docs pages; people run compare and list by hand.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -20,6 +22,7 @@ const DELIMITER = /^\s*\|[\s:|-]*-{3,}[\s:|-]*$/;
 const RANGE = /^(.*):(\d+)-(\d+)$/;
 const FENCE = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
 const INLINE_CODE = /`[^`]*`/g;
+const MAX_ROW = 300;
 
 const USAGE = 'usage: markdown.mjs compare --base <commit> --old <spec>... --new <path>... [--label <text>]...';
 const CHECK_USAGE = 'usage: markdown.mjs check [--max-row <n>] <file>...';
@@ -165,7 +168,7 @@ function decodePath(path) {
  * Returns a problem string for each table row longer than maxRow characters (when maxRow > 0) and each relative link
  * in the files whose file or heading does not exist. Fenced code blocks and inline code are skipped.
  */
-export function checkFiles(files, { maxRow = 300 } = {}) {
+export function checkFiles(files, { maxRow = MAX_ROW } = {}) {
   const problems = [];
   const slugs = new Map();
   const slugsOf = (path) => {
@@ -197,7 +200,7 @@ export function checkFiles(files, { maxRow = 300 } = {}) {
 }
 
 function check(argv, { log }) {
-  let maxRow = 300;
+  let maxRow = MAX_ROW;
   const files = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--max-row' && /^\d+$/.test(argv[i + 1] ?? '')) maxRow = Number(argv[++i]);
