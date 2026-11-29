@@ -31,6 +31,13 @@
                 ", ", when the library has no publish.yml, and is blank beside a publish.yml, without such a workflow or
                 without .github/workflows.
       codeql-workflow Get-CodeQLWorkflow names the workflows other than codeql.yml that run on pull_request and use github/codeql-action/analyze@ on a line that isn't a comment, with LF or CRLF line endings, and nothing for codeql.yml alone, a comment, upload-sarif, a workflow that runs only on push or a schedule, one on pull_request_target or no .github/workflows; tools\adopt\Adoption.psm1's copy names the same.
+      devcontainer Get-DevContainerLeftOut names the project's dev container configurations, .devcontainer.json and
+                each devcontainer.json in .devcontainer/ or a folder of it, and, beside one, the template's two dev container
+                files the project lacks and didn't delete; nothing without a configuration, beside the template's two files or
+                for a deleted Dockerfile. tools\adopt\Adoption.psm1's copy gives the same.
+      devcontainer-note Get-DevContainerNote prints the paragraph that points README.md to the dev container when the
+                update adds .devcontainer/devcontainer.json and README.md is missing or doesn't name .devcontainer, and
+                nothing when README.md names it, the file is modified or another file is added.
       release-policy Get-ReleasePolicyAnswer reads the release line of AGENTS.md's Landing section, with or without
                 double quotes, none without the line or outside that section, and nothing for a value
                 .template\Publish-Release.ps1 refuses or without AGENTS.md. tools\adopt\Adoption.psm1's copy answers the same.
@@ -67,8 +74,8 @@
                 both functions are character for character the same in the two files.
       copies    Get-WorkflowEvents and Test-ReleaseAssetWorkflow in Update-Project.ps1 are character for character
                 the ones in tools/Set-RepositoryBaseline.ps1, and Adopt-Project.ps1's copies of those,
-                Get-ImmutableReleaseNote, Get-PublisherDispatchNote, Get-ReleasePolicyNote and Get-CodeQLWorkflowNote are the ones in
-                Update-Project.ps1.
+                Get-ImmutableReleaseNote, Get-PublisherDispatchNote, Get-ReleasePolicyNote, Get-CodeQLWorkflowNote and
+                Get-DevContainerNote are the ones in Update-Project.ps1.
       kept-edit Test-EditKept is true when the update keeps every line the project changed in a template-owned file:
                 each line the project adds to the current version's render is in the file the update leaves at least
                 as often as in the project's copy, such as a pin the new version also bumps beside changes of its own,
@@ -495,6 +502,68 @@ $codeqlWorkflow = & {
 }
 $codeqlWorkflow
 
+# devcontainer: Get-DevContainerLeftOut, both copies, run from inside each fixture folder, which is also the project.
+$devContainerLeftOut = & {
+    Import-Module (Join-Path $repoRoot 'tools/adopt/Adoption.psm1') -Force
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-DevContainerLeftOut' }, $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+    $both = '.devcontainer/devcontainer.json, .devcontainer/Dockerfile'
+    $devContainerCases = [ordered]@{
+        'no dev container'                               = @{ Files = @(); Configs = ''; LeftOut = '' }
+        'a .devcontainer.json at the root'               = @{ Files = @('.devcontainer.json'); Configs = '.devcontainer.json'; LeftOut = $both }
+        'a configuration in a folder'                    = @{ Files = @('.devcontainer/python/devcontainer.json', '.devcontainer/node/devcontainer.json'); Configs = '.devcontainer/node/devcontainer.json, .devcontainer/python/devcontainer.json'; LeftOut = $both }
+        'its own devcontainer.json without a Dockerfile' = @{ Files = @('.devcontainer/devcontainer.json'); Configs = '.devcontainer/devcontainer.json'; LeftOut = '.devcontainer/Dockerfile' }
+        'the template''s two files'                      = @{ Files = @('.devcontainer/devcontainer.json', '.devcontainer/Dockerfile'); Configs = '.devcontainer/devcontainer.json'; LeftOut = '' }
+        'a Dockerfile the project deleted'               = @{ Files = @('.devcontainer/devcontainer.json'); Deleted = @('.devcontainer/Dockerfile'); Configs = '.devcontainer/devcontainer.json'; LeftOut = '' }
+        'a Dockerfile without a configuration'           = @{ Files = @('.devcontainer/Dockerfile'); Configs = ''; LeftOut = '' }
+    }
+    foreach ($name in $devContainerCases.Keys) {
+        $case = $devContainerCases[$name]
+        $folder = Join-Path $Work "devcontainer-$($name -replace '\W+', '-')"
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        foreach ($file in $case.Files) {
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent (Join-Path $folder $file)) -Force
+            [IO.File]::WriteAllText((Join-Path $folder $file), "{}`n")
+        }
+        $deleted = @($case.Deleted | Where-Object { $_ })
+        Push-Location $folder
+        try { $got = Get-DevContainerLeftOut $deleted; $adoptGot = Adoption\Get-DevContainerLeftOut $deleted }
+        finally { Pop-Location }
+        $gotText = "$($got.Configs -join ', ') | $($got.Files -join ', ')"
+        $adoptText = "$($adoptGot.Configs -join ', ') | $($adoptGot.Files -join ', ')"
+        Check "devcontainer: $name" ($gotText -eq "$($case.Configs) | $($case.LeftOut)") "got [$gotText], want [$($case.Configs) | $($case.LeftOut)]"
+        Check "devcontainer: ${name}: the adoption's copy gives the same" ($adoptText -eq $gotText) "update [$gotText], adopt [$adoptText]"
+    }
+}
+$devContainerLeftOut
+
+# devcontainer-note: Get-DevContainerNote takes the update's changes and reads README.md in the current folder.
+$devContainerNote = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-DevContainerNote' }, $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+    $added = [pscustomobject]@{ Kind = 'added'; File = '.devcontainer/devcontainer.json' }
+    $noteCases = [ordered]@{
+        'added, README.md without it' = @{ Change = $added; Readme = "# Demo`n`n## Development`n"; Want = $true }
+        'added, no README.md'         = @{ Change = $added; Readme = $null; Want = $true }
+        'added, README.md names it'   = @{ Change = $added; Readme = "# Demo`n`nOpen it in [the dev container](.devcontainer/devcontainer.json).`n"; Want = $false }
+        'modified'                    = @{ Change = [pscustomobject]@{ Kind = 'modified'; File = '.devcontainer/devcontainer.json' }; Readme = "# Demo`n"; Want = $false }
+        'another file added'          = @{ Change = [pscustomobject]@{ Kind = 'added'; File = '.devcontainer/Dockerfile' }; Readme = "# Demo`n"; Want = $false }
+    }
+    foreach ($name in $noteCases.Keys) {
+        $case = $noteCases[$name]
+        $folder = Join-Path $Work "devcontainer-note-$($name -replace '\W+', '-')"
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        if ($null -ne $case.Readme) { [IO.File]::WriteAllText((Join-Path $folder 'README.md'), $case.Readme) }
+        Push-Location $folder
+        try { $note = (Get-DevContainerNote @($case.Change)) -join "`n" }
+        finally { Pop-Location }
+        $ok = if ($case.Want) { $note.Contains('This adds a dev container, .devcontainer/devcontainer.json,') -and $note.Contains('ADR-0062') -and $note.Contains('[.devcontainer/devcontainer.json](.devcontainer/devcontainer.json)') } else { -not $note }
+        Check "devcontainer-note: $name" $ok "[$note]"
+    }
+}
+$devContainerNote
 # release-policy: Get-ReleasePolicyAnswer, run from inside each fixture folder, which is also the project.
 $releasePolicyAnswer = & {
     Import-Module (Join-Path $repoRoot 'tools/adopt/Adoption.psm1') -Force
@@ -816,13 +885,13 @@ $immutableNote = & {
     }
     Check 'copies: Get-WorkflowEvents and Test-ReleaseAssetWorkflow match tools/Set-RepositoryBaseline.ps1''s' (-not $differ) "differ: [$($differ -join ', ')]"
     $adoptAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'Adopt-Project.ps1'), [ref]$null, [ref]$null)
-    $adoptDiffer = foreach ($fnName in 'Get-WorkflowEvents', 'Test-ReleaseAssetWorkflow', 'Get-ImmutableReleaseNote', 'Get-PublisherDispatchNote', 'Get-ReleasePolicyNote', 'Get-CodeQLWorkflowNote') {
+    $adoptDiffer = foreach ($fnName in 'Get-WorkflowEvents', 'Test-ReleaseAssetWorkflow', 'Get-ImmutableReleaseNote', 'Get-PublisherDispatchNote', 'Get-ReleasePolicyNote', 'Get-CodeQLWorkflowNote', 'Get-DevContainerNote') {
         $isFn = { param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }
         $copy = $adoptAst.Find($isFn, $true)
         $original = $ast.Find($isFn, $true)
         if (-not $copy -or -not $original -or $copy.Extent.Text -ne $original.Extent.Text) { $fnName }
     }
-    Check 'copies: Adopt-Project.ps1''s Get-WorkflowEvents, Test-ReleaseAssetWorkflow, Get-ImmutableReleaseNote, Get-PublisherDispatchNote, Get-ReleasePolicyNote and Get-CodeQLWorkflowNote match Update-Project.ps1''s' (-not $adoptDiffer) "differ: [$($adoptDiffer -join ', ')]"
+    Check 'copies: Adopt-Project.ps1''s Get-WorkflowEvents, Test-ReleaseAssetWorkflow, Get-ImmutableReleaseNote, Get-PublisherDispatchNote, Get-ReleasePolicyNote, Get-CodeQLWorkflowNote and Get-DevContainerNote match Update-Project.ps1''s' (-not $adoptDiffer) "differ: [$($adoptDiffer -join ', ')]"
 }
 $immutableNote
 
