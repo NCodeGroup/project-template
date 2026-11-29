@@ -222,6 +222,7 @@ New-GitHubVariant 'blank' @{
 }
 
 New-GitHubVariant 'mergeauto' @{ 'AGENTS.md' = "# Agents`n`n## Landing`n`n- release: tag+release`n- merge: auto`n" }
+New-GitHubVariant 'mergeoutside' @{ 'AGENTS.md' = "# Agents`n`n## Conventions`n`n- merge: auto`n`n## Landing`n`n- release: tag+release`n" }
 
 New-GitHubVariant 'publisher' @{
     '.copier-answers.yml' = "$($githubFiles['.copier-answers.yml'])`nnuget_publisher: publish-nuget.yml`n"
@@ -517,6 +518,8 @@ try {
     }
     Check 'row 2.6 not done: incomplete names what is missing' ($gateIncomplete.Output.Contains('incomplete (1 missing: merge queue)')) $gateIncomplete.Output
     Check 'row 2.6 unreadable: no merge gate line says so' ($gateNoLine.Output.Contains('the baseline printed no merge gate line')) $gateNoLine.Output
+    $gateOutside = Invoke-Override (Join-Path $Work 'mergeoutside') @{ $baselineKey = Answer @('sample: merge gate: complete') }
+    Check 'row 2.6 does not apply: a - merge: auto line outside the Landing section counts for nothing' ((Get-Status $gateOutside '2.6') -eq 'does not apply' -and $gateOutside.Output.Contains("AGENTS.md's Landing says merge: person")) $gateOutside.Output
 
     # Rows the approval, CodeQL and NCode Review secrets show: 2.2, 5.2, 2.3, 5.1, 0.3
     $nokey = Invoke-Override (Join-Path $Work 'github') @{

@@ -79,6 +79,21 @@ function Get-FileText([string]$Relative) {
     else { $null }
 }
 
+# The Landing section's merge value, read as .template/Test-MergeGate.ps1's Get-MergeValue and the baseline's Read-MergeKey read it: a "- merge:" line outside ## Landing counts for nothing (D13).
+function Get-MergeValue([string]$Text) {
+    $inLanding = $false
+    foreach ($line in $Text -split '\r?\n') {
+        if ($line -match '^## Landing\s*$') { $inLanding = $true; continue }
+        if ($inLanding -and $line -match '^## ') { break }
+        if ($inLanding -and $line -match '^- merge:\s*(\S.*)$') {
+            $value = $Matches[1].Trim()
+            if ($value -match '^`(.+)`$' -or $value -match '^"(.+)"$') { $value = $Matches[1].Trim() }
+            return ($value -split '\s+')[0]
+        }
+    }
+    'person'
+}
+
 # Whether any workflow file, .yml or .yaml, contains the text.
 function Test-WorkflowText([string]$Text) {
     $folder = Join-Path $Path '.github/workflows'
@@ -254,7 +269,7 @@ $originPath = $Matches['path']
 $owner, $name = $originPath -split '/'
 $slug = "$owner/$name"
 $release = if ((Get-FileText 'AGENTS.md') -match '(?m)^- release:[ \t]*(\S+)') { $Matches[1] } else { 'none' }
-$merge = if ((Get-FileText 'AGENTS.md') -match '(?m)^- merge:[ \t]*`?([A-Za-z]+)`?[ \t]*\r?$') { $Matches[1] } else { 'person' }
+$merge = Get-MergeValue (Get-FileText 'AGENTS.md')
 $rootSubject = @(Get-GitLines @('log', '--max-parents=0', '--format=%s'))[-1]
 
 # The rows of docs/adopt.md's section 8 Checklist, titled as its headings are.

@@ -286,7 +286,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
   - `merge-gate.yml` re-checks the gate every week and keeps the `merge-gate` issue open while a part is missing ([ADR-0064](../template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
 - **Check:** 2.1's `-WhatIf` run ends its merge gate lines with `merge gate: complete`.
 - **Goes wrong:**
-  - A private repository on GitHub Free prints `unenforceable` and keeps `merge: person`, since its plan gives it no ruleset (ADR-0056).
+  - A repository whose plan gives it no ruleset, such as a private repository on GitHub Free, prints `unenforceable` where its `AGENTS.md` says `merge: auto`, and a person merges its pull requests (ADR-0056).
   - A ruleset of the owner's gets a notice to add the merge queue itself, since the baseline changes no ruleset but its own.
 
 ## 3. Releases
