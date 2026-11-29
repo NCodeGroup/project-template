@@ -339,14 +339,15 @@ function Get-ReadmeNote {
         $code = $LASTEXITCODE
     }
     finally { $env:GITHUB_ACTIONS = $actions }
-    # A gap is "<file>: <gap>", or "Warning: <file>: <gap>" for one that fails CI only from a later template release.
+    # A gap is "<file>: <gap>", or "Warning: <file>: <gap>" from a template before v0.150.0, which only warned about a
+    # package readme's and the ## Project block's.
     # The template's Adopt-Project.ps1 has a deliberate copy of this gap pattern: change both together.
     $gaps = @($output | Where-Object { $_ -match '^(Warning: )?(\S+/)?README\.md: ' })
     if (-not $code -and -not $gaps.Count) { return }
     ''
     "README.md doesn't follow the .NET library layout yet (the template's ADR-0055 and ADR-0061, in docs/decisions/project-template/):"
     $(if ($gaps.Count) { $gaps } else { $output }) | ForEach-Object { "  $_" }
-    'The template renders each of its blocks between their markers on every update. CI fails on a gap in README.md and warns about each one marked Warning, which fails CI from a later template release. /plan-template-update plans the step that brings the READMEs to the layout; ./.template/Test-Readme.ps1 names what is left.'
+    'The template renders each of its blocks between their markers on every update. CI fails on each gap. /plan-template-update plans the step that brings the READMEs to the layout; ./.template/Test-Readme.ps1 names what is left.'
 }
 
 # tag-release.yml runs ci.yml as a reusable workflow before it tags a release (ADR-0026): without the trigger, no release is tagged.
