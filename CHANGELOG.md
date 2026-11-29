@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.149.2] - 2026-11-29
+
+### Added
+
+- The template's decision records say that the default branch is always deployable and the merge gate is the only gate, so a merge is released and published with no approval after it, for packages and infrastructure alike ([#654](https://github.com/NCodeGroup/project-template/issues/654), [ADR-0063](template/docs/decisions/project-template/0063-the-default-branch-is-always-deployable-and-the-merge-gate-is-the-only-gate.md)).
+- The template's decision records say that the merge gate keeps defects off the default branch and is verified on a schedule and before every autonomous merge: every change proves itself with tests, an escaped defect closes the gap that let it through, and nothing weakens the gate ([#654](https://github.com/NCodeGroup/project-template/issues/654), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- The template's decision records say that under a new Landing key, `merge: auto`, an agent marks a clean pull request ready and turns on auto-merge, and never presses merge, bypasses a rule or force-pushes; `merge: person`, the default, keeps ADR-0006, and a repository whose gate can't be enforced never says `merge: auto` ([#654](https://github.com/NCodeGroup/project-template/issues/654), [ADR-0065](template/docs/decisions/project-template/0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md)).
+- The template's decision records say which review threads an agent resolves under `merge: auto`: a review bot's once its next review confirms it, anyone else's once its author replies or reacts ([#654](https://github.com/NCodeGroup/project-template/issues/654), [ADR-0066](template/docs/decisions/project-template/0066-under-merge-auto-an-agent-resolves-a-thread-once-its-remediation-is-confirmed.md)).
+- The template's decision records say that a failed run on a merge commit stops the line: an agent merges nothing more in that repository until a fix or a revert, through the same gate, makes the default branch green ([#654](https://github.com/NCodeGroup/project-template/issues/654), [ADR-0067](template/docs/decisions/project-template/0067-a-failed-run-on-a-merge-commit-stops-the-line.md)).
+
+### Changed
+
+- A .NET library's `nuget` environment takes release tags only and has no required reviewers, so a merge that releases publishes its packages with no approval after it: ADR-0135, `publish.yml`'s header, the template rules' Releases bullet, `GOVERNANCE.md`, `docs/architecture.md`, `docs/assurance-case.md` and `docs/adopt.md` say so, and a failed publication is re-run on its tag or fixed by the next version ([#654](https://github.com/NCodeGroup/project-template/issues/654), [ADR-0135](template/docs/decisions/project-template/0135-packages-are-published-from-a-github-release-through-trusted-publishing.md)).
+- `tools/Get-AdoptionChecklist.ps1` reports row 4.2 as not done while the `nuget` environment allows a branch or has required reviewers ([#654](https://github.com/NCodeGroup/project-template/issues/654)).
+
 ## [0.149.1] - 2026-11-29
 
 ### Fixed
@@ -2459,7 +2474,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.149.1...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.149.2...HEAD
+[0.149.2]: https://github.com/NCodeGroup/project-template/compare/v0.149.1...v0.149.2
 [0.149.1]: https://github.com/NCodeGroup/project-template/compare/v0.149.0...v0.149.1
 [0.149.0]: https://github.com/NCodeGroup/project-template/compare/v0.148.0...v0.149.0
 [0.148.0]: https://github.com/NCodeGroup/project-template/compare/v0.147.0...v0.148.0
