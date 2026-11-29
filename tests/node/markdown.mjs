@@ -5,8 +5,12 @@
 // A <spec> is a base file's <path>, or <path>:<a>-<b> for its lines a to b (1-based, inclusive).
 // The check subcommand reports table rows that are too long and relative links that point nowhere, and exits 1 if any:
 //   node tests/node/markdown.mjs check [--max-row <n>] <file>...
+// The list subcommand rewrites the <index>-th table (1-based) under the heading <section> as a list, in place:
+//   node tests/node/markdown.mjs list <file> <section> <index> [--inline]
+// Each row becomes "- <first cell>" with a "  - **<header>:** <cell>" line for each other non-empty cell, or with
+// --inline (two columns only) "- <first cell>: <second cell>".
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,6 +23,7 @@ const INLINE_CODE = /`[^`]*`/g;
 
 const USAGE = 'usage: markdown.mjs compare --base <commit> --old <spec>... --new <path>... [--label <text>]...';
 const CHECK_USAGE = 'usage: markdown.mjs check [--max-row <n>] <file>...';
+const LIST_USAGE = 'usage: markdown.mjs list <file> <section> <index> [--inline]';
 
 /**
  * Returns the words of the Markdown text as lowercase strings. Headings, blockquotes and table delimiter and header
@@ -190,12 +195,83 @@ function check(argv, { log }) {
   return 1;
 }
 
+function splitRow(row) {
+  return row
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim().replace(/\\\|/g, '|'));
+}
+
+/**
+ * Returns the Markdown text with the index-th table (1-based) under the heading whose text is section replaced by a
+ * list. The section runs to the next heading of any level, and fenced code blocks hold no headings or tables. Each row
+ * becomes "- <first cell>" with a "  - **<header>:** <cell>" line for each other non-empty cell, or with inline
+ * "- <first cell>: <second cell>", which needs a table of 2 columns. The line breaks of the text are kept.
+ */
+export function tableToList(text, section, index, { inline = false } = {}) {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
+  const all = headings(text);
+  const at = all.findIndex((heading) => heading.text === section);
+  if (at < 0) throw new Error(`no heading "${section}"`);
+  const start = all[at].line;
+  const end = at + 1 < all.length ? all[at + 1].line - 1 : lines.length;
+  let found = 0;
+  let fenced = false;
+  for (let i = start; i < end; i++) {
+    if (FENCE.test(lines[i])) {
+      fenced = !fenced;
+      continue;
+    }
+    if (fenced || !lines[i].startsWith('|') || i + 1 >= end || !DELIMITER.test(lines[i + 1])) continue;
+    let last = i + 1;
+    while (last + 1 < end && lines[last + 1].startsWith('|')) last++;
+    if (++found !== index) {
+      i = last;
+      continue;
+    }
+    const header = splitRow(lines[i]);
+    const rows = lines.slice(i + 2, last + 1).map(splitRow);
+    if (inline && [header, ...rows].some((cells) => cells.length > 2)) throw new Error('--inline needs 2 columns');
+    const list = rows.flatMap((cells) => {
+      if (inline) return [`- ${cells[0]}: ${cells[1] ?? ''}`];
+      const item = [`- ${cells[0]}`];
+      for (let k = 1; k < cells.length; k++) if (cells[k] !== '') item.push(`  - **${header[k] ?? ''}:** ${cells[k]}`);
+      return item;
+    });
+    lines.splice(i, last - i + 1, ...list);
+    return lines.join(eol);
+  }
+  throw new Error(`no table ${index} under "${section}"`);
+}
+
+function list(argv, { log }) {
+  const inline = argv.includes('--inline');
+  const rest = argv.filter((arg) => arg !== '--inline');
+  if (rest.length !== 3 || rest.some((arg) => arg.startsWith('--')) || !/^[1-9]\d*$/.test(rest[2])) {
+    log(LIST_USAGE);
+    return 2;
+  }
+  const [file, section, index] = rest;
+  try {
+    writeFileSync(file, tableToList(readFileSync(file, 'utf8'), section, Number(index), { inline }), 'utf8');
+  } catch (error) {
+    log(error.message);
+    return 1;
+  }
+  return 0;
+}
+
 /** Runs the subcommand named by argv[0] and returns the exit code: 0 for success, 1 for a finding, 2 for bad arguments. */
 export function main(argv, { log, git }) {
   if (argv[0] === 'compare') return compare(argv.slice(1), { log, git });
   if (argv[0] === 'check') return check(argv.slice(1), { log });
+  if (argv[0] === 'list') return list(argv.slice(1), { log });
   log(USAGE);
   log(CHECK_USAGE);
+  log(LIST_USAGE);
   return 2;
 }
 

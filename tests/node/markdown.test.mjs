@@ -1,12 +1,12 @@
-// Tests tests/node/markdown.mjs: words, composeOld, headings, checkFiles and the compare and check subcommands, with a
-// stand-in git and temporary files.
+// Tests tests/node/markdown.mjs: words, composeOld, headings, checkFiles, tableToList and the compare, check and list
+// subcommands, with a stand-in git and temporary files.
 // tests/Test-Markdown.ps1 runs it: node --test tests/node/markdown.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkFiles, composeOld, headings, main, words } from './markdown.mjs';
+import { checkFiles, composeOld, headings, main, tableToList, words } from './markdown.mjs';
 
 const TABLE = ['| Name | Kind | Note |', '| --- | :---: | --- |', '| Alpha | big one | see it |'].join('\n');
 const LIST = ['- Alpha', '  - **Kind:** big one', '  - **Note:** see it'].join('\n');
@@ -165,5 +165,67 @@ test('check: main logs each problem and returns 1, or logs the count and returns
     assert.deepEqual(run(['check', file]), { code: 0, lines: ['ok: 1 files'] });
     assert.equal(run(['check']).code, 2);
     assert.equal(run(['check', '--max-row', 'x', file]).code, 2);
+  });
+});
+
+const DOC = ['# Doc', '', '## Things', '', TABLE, '', 'After.', '', '| A | B |', '| - | --- |', '| one | two |', '', '## Next', ''].join('\n');
+
+test('list: a three-column table becomes a labeled list', () => {
+  const text = ['# Doc', '', '## Things', '', TABLE, '', 'After.', ''].join('\n');
+  assert.equal(tableToList(text, 'Things', 1), ['# Doc', '', '## Things', '', LIST, '', 'After.', ''].join('\n'));
+});
+
+test('list: inline turns a two-column table into "- first: second" lines', () => {
+  const text = '## Params\n| Name | Meaning |\n| --- | --- |\n| `-A` | the a \\| b |\n| `-B` | the b |\n';
+  assert.equal(tableToList(text, 'Params', 1, { inline: true }), '## Params\n- `-A`: the a | b\n- `-B`: the b\n');
+});
+
+test('list: index 2 picks the second table, and keeps CRLF line breaks', () => {
+  const text = DOC.replace(/\n/g, '\r\n');
+  const result = tableToList(text, 'Things', 2);
+  assert.equal(result, DOC.replace('| A | B |\n| - | --- |\n| one | two |', '- one\n  - **B:** two').replace(/\n/g, '\r\n'));
+  assert.ok(result.includes(TABLE.replace(/\n/g, '\r\n')));
+  assert.throws(() => tableToList(DOC, 'Things', 3), { message: 'no table 3 under "Things"' });
+  assert.throws(() => tableToList(DOC, 'Next', 1), { message: 'no table 1 under "Next"' });
+});
+
+test('list: a heading inside a fence is no section, and a table after the next heading is not in the section', () => {
+  const text = ['# Doc', '```', '## X', TABLE, '```', '## Y', '', TABLE].join('\n');
+  assert.throws(() => tableToList(text, 'X', 1), { message: 'no heading "X"' });
+  assert.throws(() => tableToList(text, 'Doc', 1), { message: 'no table 1 under "Doc"' });
+  assert.equal(tableToList(text, 'Y', 1), ['# Doc', '```', '## X', TABLE, '```', '## Y', '', LIST].join('\n'));
+});
+
+test('list: inline on a three-column table throws', () => {
+  assert.throws(() => tableToList(`## T\n${TABLE}\n`, 'T', 1, { inline: true }), { message: '--inline needs 2 columns' });
+});
+
+test('list: an empty cell is left out', () => {
+  const text = '## T\n| Name | Kind | Note |\n| --- | --- | --- |\n| Alpha |  | see it |\n';
+  assert.equal(tableToList(text, 'T', 1), '## T\n- Alpha\n  - **Note:** see it\n');
+});
+
+test('list: the words of the table and of its list are equal with the labels passed', () => {
+  const text = `## T\n${TABLE}\n| Beta | | more |\n`;
+  const result = tableToList(text, 'T', 1);
+  assert.notEqual(result, text);
+  assert.deepEqual(words(result, ['Kind', 'Note']), words(text));
+});
+
+test('list: main rewrites the file in place and returns 0, 1 for an error and 2 for bad arguments', () => {
+  inTempDir((dir) => {
+    const file = join(dir, 'a.md');
+    const run = (argv) => {
+      const lines = [];
+      const code = main(argv, { log: (line) => lines.push(line), git: () => '' });
+      return { code, lines };
+    };
+    writeFileSync(file, `## T\n${TABLE}\n`);
+    assert.deepEqual(run(['list', file, 'T', '1']), { code: 0, lines: [] });
+    assert.equal(readFileSync(file, 'utf8'), `## T\n${LIST}\n`);
+    assert.deepEqual(run(['list', file, 'T', '1']), { code: 1, lines: ['no table 1 under "T"'] });
+    assert.deepEqual(run(['list', file, 'U', '1']), { code: 1, lines: ['no heading "U"'] });
+    assert.equal(run(['list', file, 'T']).code, 2);
+    assert.equal(run(['list', file, 'T', 'x']).code, 2);
   });
 });
