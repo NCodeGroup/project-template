@@ -22,7 +22,8 @@
     separator names the repository without it, and that -Data answering stack dotnet with a fitting name runs copier
     and gh repo create.
     It checks that -Visibility private writes - protect: hook into the Landing section of AGENTS.md before the first
-    commit, and that a public repository keeps protect: none.
+    commit, and that a public repository keeps protect: none. It checks that -Visibility private and internal pass copier
+    private_repository=true, and that a public repository passes no such answer (ADR-0052).
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
@@ -168,9 +169,13 @@ try {
     Check 'github: copier gets no git_host answer, since copier.yml asks no host question' (-not [bool]($r.Calls[0] -like '*git_host*')) "calls=$($r.Calls -join '|')"
     $agents = (git -C $r.Path show HEAD:AGENTS.md) -join "`n"
     Check 'github public: AGENTS.md keeps protect: none' ($agents.Contains("- integrate: pull-request`n- protect: none")) "agents=$agents"
+    Check 'github public: copier gets no private_repository answer, so the files say the repository is public for transparency (ADR-0052)' (-not $r.Calls[0].Contains('private_repository')) "calls=$($r.Calls -join '|')"
     $r = Invoke-NewProject 'gh-private' 'github' '' @('-Visibility', 'private', '-NoBaseline')
     $agents = (git -C $r.Path show HEAD:AGENTS.md) -join "`n"
     Check 'github private: the first commit''s AGENTS.md says protect: hook in its Landing section, and nowhere else changes' ($r.ExitCode -eq 0 -and $r.Calls -ccontains 'gh repo create gh-private --private --source . --remote origin --push' -and $agents.Contains("- integrate: pull-request`n- protect: hook") -and $agents.Contains("## Conventions`n`n- protect: none") -and (Compress $r.Output).Contains((Compress 'AGENTS.md says - protect: hook'))) "calls=$($r.Calls -join '|') agents=$agents output=$($r.Output)"
+    Check 'github private: copier gets private_repository=true, so the files say the repository is private (ADR-0052)' ($r.Calls[0].Contains('--data private_repository=true')) "calls=$($r.Calls -join '|')"
+    $r = Invoke-NewProject 'gh-internal' 'github' '' @('-Visibility', 'internal', '-NoBaseline')
+    Check 'github internal: copier gets private_repository=true, since GitHub reports an internal repository as private (ADR-0052)' ($r.ExitCode -eq 0 -and $r.Calls[0].Contains('--data private_repository=true') -and $r.Calls -ccontains 'gh repo create gh-internal --internal --source . --remote origin --push') "calls=$($r.Calls -join '|') output=$($r.Output)"
     $r = Invoke-NewProject 'gh-private-noline' 'github' 'no-protect-line' @('-Visibility', 'private', '-NoBaseline')
     $agents = (git -C $r.Path show HEAD:AGENTS.md) -join "`n"
     Check 'github private: an AGENTS.md without a protect line gets the warning, and the run goes on' ($r.ExitCode -eq 0 -and (Compress $r.Output).Contains((Compress 'AGENTS.md has no protect line in its ## Landing section')) -and $agents -ceq "# Demo`n`n## Landing`n`n- integrate: pull-request`n`n## Conventions") "exit=$($r.ExitCode) agents=$agents output=$($r.Output)"
