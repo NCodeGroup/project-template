@@ -898,7 +898,7 @@ function Get-AttributionCheckNote([object[]]$Changes) {
 }
 
 # What a project does after an update adds .github/workflows/codeql.yml (the template's ADR-0044): GitHub refuses its results while CodeQL's default setup is on, so the setup is turned off before the pull request merges (#615), with the command for $Repository, the origin's Owner/Name, or <owner>/<name>.
-# Adopt-Project.ps1 has a word-for-word copy; tests/Test-UpdateNotes.ps1 keeps the two equal.
+# The template's Adopt-Project.ps1 has a word-for-word copy; tests/Test-UpdateNotes.ps1 keeps the two equal.
 function Get-CodeQLWorkflowNote([object[]]$Changes, [string]$Repository) {
     if (-not ($Changes | Where-Object { $_.Kind -eq 'added' -and $_.File -eq '.github/workflows/codeql.yml' })) { return }
     $slug = if ($Repository) { $Repository } else { '<owner>/<name>' }
