@@ -316,9 +316,10 @@ $calls = @{
     'gh pr list --repo someone/private-sample --state merged --limit 20 --json number,author' = Answer '[]'
     'gh pr list --repo group/crlf-sample --state merged --limit 20 --json number,author' = Answer '[]'
     'gh api repos/NCodeGroup/sample/environments/nuget/deployment-branch-policies' = Answer (Json @{
-            total_count = 2
-            branch_policies = @(@{ name = 'main'; type = 'branch' }, @{ name = 'v*'; type = 'tag' })
+            total_count = 1
+            branch_policies = @(@{ name = 'v*'; type = 'tag' })
         })
+    'gh api repos/NCodeGroup/sample/environments/nuget' = Answer (Json @{ name = 'nuget'; protection_rules = @(@{ type = 'branch_policy' }) })
     'gh variable list --repo NCodeGroup/sample --json name' = Answer (Json @(@{ name = 'NUGET_USER' }))
     'gh run list --repo NCodeGroup/sample --workflow publish.yml --limit 1 --json conclusion,status' = Answer (Json @(@{ conclusion = 'success'; status = 'completed' }))
     'gh pr list --repo NCodeGroup/sample --head baseline-1.0.0 --state merged --json number' = Answer (Json @(@{ number = 14 }))
@@ -573,6 +574,17 @@ try {
         $step, $want, $label, $run = $row
         Check "row $step ${want}: $label" ((Get-Status $run $step) -eq $want) "status=$(Get-Status $run $step) output=$($run.Output)"
     }
+    $reviewed = Invoke-Override (Join-Path $Work 'github') @{
+        'gh api repos/NCodeGroup/sample/environments/nuget/deployment-branch-policies' = Answer (Json @{
+                total_count = 2
+                branch_policies = @(@{ name = 'main'; type = 'branch' }, @{ name = 'v*'; type = 'tag' })
+            })
+        'gh api repos/NCodeGroup/sample/environments/nuget' = Answer (Json @{
+                name = 'nuget'
+                protection_rules = @(@{ type = 'required_reviewers' }, @{ type = 'branch_policy' })
+            })
+    }
+    Check 'row 4.2 not done: reviewed names the branch and the reviewers' ((Get-Status $reviewed '4.2') -eq 'not done' -and $reviewed.Output -match '(?m)^4\.2 .+allows branch main' -and $reviewed.Output -match '(?m)^4\.2 .+required reviewers') "output=$($reviewed.Output)"
     Check 'row 4.1 unreadable: github names the trusted publishing page' ($gh.Output -match '(?m)^4\.1 .+nuget\.org/account/trustedpublishing') "output=$($gh.Output)"
 
     # The remaining rows: 6.2, 6.3, 6.5, 7.2, 7.3
