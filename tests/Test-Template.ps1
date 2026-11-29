@@ -505,6 +505,15 @@ foreach ($case in $cases) {
     $badgeLf = $badge.Replace("`r", '')
     $testPolicyRowEnd = 'adds or updates the automated tests that cover it |'
     Check "${name}: docs/best-practices-badge.md has a blank line before ## Where It Stands, and its dco row follows the Test policy row in the Toward Silver table exactly when the policy is open" ($badgeLf.Contains("|`n`n## Where It Stands`n") -and $badgeLf.Contains("$testPolicyRowEnd`n| ``dco`` |") -eq $isOpen -and $badgeLf.Contains("$testPolicyRowEnd`n`n## Where It Stands`n") -ne $isOpen) ([regex]::Match($badgeLf, '(?s)\| Test policy.*?## Where It Stands').Value)
+    # GOVERNANCE.md says who contributes and who comments in the policy's words and no other's (#603).
+    $governanceWords = @{
+        open        = @('| Contributor | Anyone | Opens issues and pull requests, under [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) |', '- Day-to-day decisions are made in issues and pull requests. Anyone can comment; a maintainer decides.')
+        curated     = @('| Contributor | Anyone | Opens issues, and a pull request a maintainer asked for on its issue, under [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) |', '- Day-to-day decisions are made in issues and pull requests. Anyone can comment; a maintainer decides.')
+        maintainers = @('| Contributor | A collaborator the maintainers add: the repository takes no outside contributions, as [CONTRIBUTING.md](CONTRIBUTING.md) says | Opens issues and pull requests, under [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) |', "- Day-to-day decisions are made in issues and pull requests, where the repository's collaborators comment; a maintainer decides.")
+    }
+    $governanceLines = @($governanceText -split '\r?\n')
+    $otherGovernanceWords = @($governanceWords.Keys | Where-Object { $_ -ne $policy } | ForEach-Object { $governanceWords[$_] } | Where-Object { $_ -notin $governanceWords[$policy] })
+    Check "${name}: GOVERNANCE.md's Contributor row and Decisions line say who contributes and who comments in the $policy policy's words and no other's" (-not @($governanceWords[$policy] | Where-Object { $_ -notin $governanceLines }).Count -and -not @($otherGovernanceWords | Where-Object { $_ -in $governanceLines }).Count) (@($governanceLines | Where-Object { $_ -match '^\| Contributor \||^- Day-to-day' }) -join ' || ')
     # An open repository that turns claim_replies on answers a claim comment once per author and issue (ADR-0052,
     # decision 8). The question is asked only where the policy is open, so no other repository records it or gets the
     # workflow, even with claim_replies given.
