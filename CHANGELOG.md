@@ -12,6 +12,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A private repository made, adopted or updated from the template with `contributions: maintainers` says it is private: its `README.md`, `CONTRIBUTING.md` and `docs/replies.md` say "This repository is private and doesn't take outside contributions" instead of "public for transparency". The `private_repository` answer, never asked or recorded, words them: `New-Project.ps1` answers it for `-Visibility private` or `internal`, and `.\.template\Update-Project.ps1` and `Adopt-Project.ps1` read it from GitHub, `gh api repos/<owner>/<repo> --jq .private`, when they write one of those files; when GitHub can't say, the files keep the public wording, and the run names them and says why. `copier.yml`'s help, the update's contribution policy note and ADR-0052 describe `maintainers` for a public and a private repository alike ([#625](https://github.com/NCodeGroup/project-template/issues/625), [ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
 
+## [0.144.0] - 2026-11-29
+
+### Added
+
+- `/triage-issues`, `/run-issues` and `/run-issues-all-in`, in Claude Code and in Copilot, take `epic:<owner/repo>#<number>`, such as `epic:NCodeGroup/planning#7`, as well as `epic:#<number>`: they follow an epic in another repository, such as the private planning repository ADR-0057 describes, through its own `repos/<owner>/<repo>/issues/<number>` paths, take its open stories in this repository in the order their "blocked by" links give, and list its stories in other repositories with the command that takes them there, `/run-issues epic:<owner/repo>#<number>` among them. A run's start reads that epic's Repositories callout too. `<owner/repo>` is used in a path only when it is a plain `owner/repo`, and the epic's number only when it is digits only, a run that names issues and an `epic:` filter together stops and asks for one or the other, and a read that fails stops the run ([#622](https://github.com/NCodeGroup/project-template/issues/622), [ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)).
+
+### Changed
+
+- `/triage-issues epic:#<number>`, and the runs that use it, stop when the issue the filter names isn't an Epic, as `epic:<owner/repo>#<number>` does, and triage compares a story's `Part of <owner/repo>#<number>` line with its parent by repository and number ([#622](https://github.com/NCodeGroup/project-template/issues/622)).
+
 ## [0.143.1] - 2026-11-29
 
 ### Added
@@ -2356,6 +2366,7 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 
 [unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.144.1...HEAD
 [0.144.1]: https://github.com/NCodeGroup/project-template/compare/v0.144.0...v0.144.1
+[0.144.0]: https://github.com/NCodeGroup/project-template/compare/v0.143.1...v0.144.0
 [0.143.1]: https://github.com/NCodeGroup/project-template/compare/v0.143.0...v0.143.1
 [0.143.0]: https://github.com/NCodeGroup/project-template/compare/v0.142.2...v0.143.0
 [0.142.2]: https://github.com/NCodeGroup/project-template/compare/v0.142.1...v0.142.2
