@@ -37,6 +37,9 @@
     runs raise-baseline.yml's issue step with a stand-in for gh: a new issue gets the type Task and its pull request
     link; when gh refuses the type, the step warns with gh's message, still writes the link and exits 0; and an open
     issue from an earlier run is reused, with no new issue and no type call.
+    Also checks, with a pre-receive hook in the bare origin standing in for GitHub, that a tag push refused over a
+    workflow file fails naming the file and the commands that finish the release and leaves no tag, and that a push
+    refused for another reason fails with git's output.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -168,6 +171,13 @@ function Set-Pulls([string]$Sha, [string]$Body) {
 
 function Get-OriginTag([string]$Work) { @(& git -C $Work ls-remote --tags --refs origin | ForEach-Object { ($_ -split "`t")[1] -replace '^refs/tags/' }) }
 function Get-Calls { $log = Join-Path $releases 'calls.log'; if (Test-Path -LiteralPath $log) { @(Get-Content -LiteralPath $log) } else { @() } }
+function Get-Flat([string]$Text) { $Text -replace '[\s|]', '' }
+# A pre-receive hook in the bare origin stands in for GitHub refusing the tag push (#653).
+function Set-PushRefusal([string]$Name, [string]$Message) {
+    $hook = Join-Path $temp "$Name.git/hooks/pre-receive"
+    [IO.File]::WriteAllText($hook, "#!/bin/sh`necho '$Message' >&2`nexit 1`n", [Text.UTF8Encoding]::new($false))
+    if (-not $IsWindows) { & chmod +x $hook }
+}
 
 function Invoke-StepLine([string[]]$Lines, [hashtable]$Variables) {
     $id = [guid]::NewGuid().ToString('N')
@@ -377,6 +387,22 @@ exit 2
     $work = New-Clone 'what-if' '- release: tag+release'
     $run = Invoke-Publish $work @('-WhatIf')
     Check '-WhatIf: it pushes and publishes nothing' ($run.Code -eq 0 -and -not (Get-OriginTag $work).Count -and -not (@(Get-Calls) -match '^api repos/\{owner\}/\{repo\}/releases -f') -and -not (& git -C $work tag --list)) $run.Output
+
+    $work = New-Clone 'workflow-refusal' '- release: tag+release'
+    $head = (& git -C $work rev-parse HEAD)
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
+    Set-PushRefusal 'workflow-refusal' 'refusing to allow a GitHub App to create or update workflow `.github/workflows/codeql.yml` without `workflows` permission'
+    $run = Invoke-Publish $work
+    $flat = Get-Flat $run.Output
+    Check 'a tag push GitHub refuses over a workflow file: it fails naming the file and the commands that finish the release (#653)' ($run.Code -ne 0 -and $flat.Contains((Get-Flat 'GitHub refused the tag v0.2.0')) -and $flat.Contains('.github/workflows/codeql.yml') -and $flat.Contains((Get-Flat "git tag -a v0.2.0 -m v0.2.0 $head")) -and $flat.Contains((Get-Flat 'git push origin refs/tags/v0.2.0')) -and $flat.Contains((Get-Flat 'Re-run failed jobs')) -and $flat.Contains('/ship-plan')) $run.Output
+    Check 'a tag push GitHub refuses over a workflow file: it leaves no tag and publishes nothing (#653)' ($run.Code -ne 0 -and -not (& git -C $work tag --list) -and -not (Get-OriginTag $work).Count -and -not (@(Get-Calls) -match '^api repos/\{owner\}/\{repo\}/releases -f')) $run.Output
+
+    $work = New-Clone 'other-refusal' '- release: tag+release'
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
+    Set-PushRefusal 'other-refusal' 'denied by a test hook'
+    $run = Invoke-Publish $work
+    $flat = Get-Flat $run.Output
+    Check 'a tag push refused for another reason: it fails with git''s output and no workflow-file advice (#653)' ($run.Code -ne 0 -and $flat.Contains((Get-Flat 'Pushing the tag v0.2.0 to origin failed')) -and $flat.Contains('deniedbyatesthook') -and -not $flat.Contains((Get-Flat 'Re-run failed jobs'))) $run.Output
 
     $work = New-Clone 'lookup-error' '- release: tag+release'
     Remove-Item -LiteralPath (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
