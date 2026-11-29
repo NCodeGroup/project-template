@@ -33,16 +33,16 @@
     The check names each gap on a line of its own, "<file>: <gap>". In README.md: no README.md, no block, a block that
     differs from what the answers render, a blank repository answer, which leaves the header without its CI, target
     framework, license and Scorecard badges, a missing section, and sections out of order. A heading inside a ``` or ~~~
-    fence doesn't count: a fence closes only on a line that holds a run of its character at least as long as the one that
-    opened it, and one that never closes runs to the end of the file. In README.md's ## Project section: no project list
-    block, a block that differs, or a block outside the section. In a package readme: no readme, so the package ships
-    README.md and its HTML header, no block, or a block that differs. Markers that aren't one opening line followed by
-    one closing line are a gap too. The ## Project block's gaps and a package readme's are warnings, "Warning: <file>:
-    <gap>", for one template release before they fail CI (the template's ADR-0059). Under GitHub Actions each gap is an
-    ::error:: or ::warning::
-    annotation. It exits 1 when README.md has a gap, ending with a line that names the fix, ./.template/Test-Readme.ps1
-    -Fix for the header block and /plan-template-update for the rest, else 0; with -WarnOnly it prints every gap as a
-    warning and exits 0. Outside a .NET library there is nothing to check.
+    fence doesn't count: a fence closes only on a line that holds a run of its character at least as long as the one
+    that opened it, and one that never closes runs to the end of the file. In README.md's ## Project section: no project
+    list block, a block that differs, or a block outside the section. In a package readme: no readme, so the package
+    ships README.md and its HTML header, no block, or a block that differs. Markers that aren't one opening line
+    followed by one closing line are a gap too. The ## Project block's gaps and a package readme's are warnings,
+    "Warning: <file>: <gap>", for one template release before they fail CI (the template's ADR-0059). Under GitHub
+    Actions each gap is an ::error:: or ::warning:: annotation. It exits 1 when README.md has a gap, ending with a line
+    that names the fix, ./.template/Test-Readme.ps1 -Fix for the header block and /plan-template-update for the rest,
+    else 0; with -WarnOnly it prints every gap as a warning and exits 0. Outside a .NET library there is nothing to
+    check.
 
     With -Fix, it renders each block again between its markers, puts the header block at the top of a README.md that
     has none, the ## Project block right below a ## Project heading that has none and the package header block at the
