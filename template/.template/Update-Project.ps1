@@ -286,11 +286,18 @@ function Get-RepositoryVisibility([string]$Repository) {
     if (-not $Repository) { return [pscustomobject]@{ Private = $null; Reason = 'the origin remote names no GitHub repository' } }
     if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { return [pscustomobject]@{ Private = $null; Reason = 'gh, the GitHub CLI, isn''t installed' } }
     $code = -1
-    $lines = @()
-    try { $lines = @(gh api "repos/$Repository" --jq .private 2>&1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ }); $code = $LASTEXITCODE }
-    catch { $lines = @("$_") }
-    if (-not $code -and $lines.Count -eq 1 -and $lines[0] -cin 'true', 'false') { return [pscustomobject]@{ Private = $lines[0] -ceq 'true'; Reason = '' } }
-    $said = if ($lines.Count) { $lines[0] } else { 'nothing' }
+    $out = @()
+    $err = @()
+    # Only stdout answers; gh's stderr, such as a notice of a new release, only explains a failure.
+    try {
+        $all = @(gh api "repos/$Repository" --jq .private 2>&1)
+        $code = $LASTEXITCODE
+        $out = @($all | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] } | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+        $err = @($all | Where-Object { $_ -is [Management.Automation.ErrorRecord] } | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+    }
+    catch { $err = @("$_") }
+    if (-not $code -and $out.Count -eq 1 -and $out[0] -cin 'true', 'false') { return [pscustomobject]@{ Private = $out[0] -ceq 'true'; Reason = '' } }
+    $said = if ($code -and $err.Count) { $err[0] } elseif ($out.Count) { $out[0] } elseif ($err.Count) { $err[0] } else { 'nothing' }
     [pscustomobject]@{ Private = $null; Reason = "gh api repos/$Repository --jq .private $(if ($code) { 'failed' } else { 'answered' }): $said" }
 }
 

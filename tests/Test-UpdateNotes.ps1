@@ -59,8 +59,8 @@
                 nothing for another host, a host in other letter case, a name with a space, a deeper path or a second line;
                 the two functions are character for character the same.
       visibility Get-RepositoryVisibility in Update-Project.ps1 and tools\adopt\Adoption.psm1's copy, against a stand-in
-                for gh, read true as private and false as public, and give no answer, with the reason, for another
-                answer, a failed gh, a blank repository and no gh; Get-VisibilityNote names the files and the reason, and
+                for gh, read true as private and false as public, also when gh warns on stderr, and give no answer, with
+                the reason, for another answer, a failed gh, with its stderr line, a blank repository and no gh; Get-VisibilityNote names the files and the reason, and
                 both functions are character for character the same in the two files.
       copies    Get-WorkflowEvents and Test-ReleaseAssetWorkflow in Update-Project.ps1 are character for character
                 the ones in tools/Set-RepositoryBaseline.ps1, and Adopt-Project.ps1's copies of those,
@@ -206,6 +206,8 @@ $visibility = & {
 Add-Content -LiteralPath $env:VISIBILITY_TEST_CALLS -Value ($args -join ' ')
 switch ($env:VISIBILITY_TEST_GH) {
     'fail' { [Console]::Error.WriteLine('gh: Not Found (HTTP 404)'); exit 1 }
+    'warn' { Write-Error 'A new release of gh is available' -ErrorAction Continue; 'true' }
+    'fail-stderr' { Write-Error 'gh: HTTP 403: Resource not accessible' -ErrorAction Continue; exit 1 }
     default { $env:VISIBILITY_TEST_GH }
 }
 exit 0
@@ -220,6 +222,8 @@ exit 0
             'false' = @{ Repository = 'example/demo'; Private = $false; Reason = ''; Call = $true }
             'maybe' = @{ Repository = 'example/demo'; Private = $null; Reason = 'gh api repos/example/demo --jq .private answered: maybe'; Call = $true }
             'fail'  = @{ Repository = 'example/demo'; Private = $null; Reason = 'gh api repos/example/demo --jq .private failed'; Call = $true }
+            'warn'  = @{ Repository = 'example/demo'; Private = $true; Reason = ''; Call = $true }
+            'fail-stderr' = @{ Repository = 'example/demo'; Private = $null; Reason = 'gh api repos/example/demo --jq .private failed: gh: HTTP 403: Resource not accessible'; Call = $true }
             'blank' = @{ Repository = ''; Private = $null; Reason = 'the origin remote names no GitHub repository'; Call = $false }
         }
         foreach ($name in $cases.Keys) {
