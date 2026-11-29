@@ -58,7 +58,7 @@ A Dependabot pull request that only moves the NCode Review pin in `.github/workf
 - The bump comes in a pull request of its own whatever else moved.
   - Dependabot puts every other action update of a week in one pull request, but `.github/dependabot.yml` gives `NCodeGroup/code-review` a group of its own, `ncode-review`.
   - The group is listed before the catch-all group, because Dependabot puts an update in the first group that matches it.
-- Auto-merge has to be allowed in the repository's settings, which `tools/Set-RepositoryBaseline.ps1` does ([Protect the Default Branch](repository-baseline.md)).
+- Auto-merge has to be allowed in the repository's settings, which `tools/Set-RepositoryBaseline.ps1` does ([Set-RepositoryBaseline.ps1](repository-baseline.md)).
 - A project without `code-review.yml` gets no such pull request, so the workflow never merges anything there.
   - To stop it, run `gh workflow disable code-review-auto-merge.yml`.
 - It is the one exception to ADR-0006, "a person merges every pull request; an agent never does".
