@@ -207,6 +207,8 @@ For a .NET library, adoption does the following.
 - A .NET library on GitHub whose kept `AGENTS.md` says `release: none` or `tag`, or has no release line, gets the note the update prints with the one-line change to `- release: tag+release`.
   - It gets none when the repository has no `.github/workflows/tag-release.yml`, or when a `nuget_publisher` workflow has no `workflow_dispatch` trigger or doesn't exist.
 
+### Afterwards
+
 Afterwards the repository updates like any project: `.\.template\Update-Project.ps1` ([Update a Project](update-project.md)).
 
 ## Legacy Adapters

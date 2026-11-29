@@ -66,7 +66,7 @@ The script runs these steps, in order.
 2. It runs `git init -b main`.
 3. It enables the template's Git hooks (`git config core.hooksPath .githooks`) unless Git already has a hooks path for the new repository, such as a global one, which it keeps and warns about.
 4. It makes the first commit, `Create project from project-template v0.1.0`.
-5. With `-CreateRemote`, it first checks `<name>`, the folder's name, against the `stack` answer by that rule.
+5. With `-CreateRemote`, it first checks `<name>`, the folder's name, against the `stack` answer by NCodeGroup's naming rule, which `-Path` describes.
    - A name that doesn't fit stops the script with an error that names the one that fits, deletes the files Copier wrote and creates nothing on GitHub.
    - With `stack` in `-Data`, it stops before Copier asks anything.
 6. For a name that fits, it runs `gh repo create <name> --public --source . --push`; `-Visibility` replaces `--public` with `--private` or `--internal`.
