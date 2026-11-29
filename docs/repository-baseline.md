@@ -1,0 +1,306 @@
+# Set-RepositoryBaseline.ps1
+
+> Part of the [Project Template README](../README.md). [docs/adopt.md](adopt.md#2-protect-the-default-branch-and-tags) says when to run the baseline and how to check it; this page is the reference.
+
+A repository on GitHub should take changes only through pull requests, whatever its CI is.
+
+## Run It
+
+```powershell
+.\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -WhatIf     # shows what it would do, and each setting's state
+.\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -RequireChecks 'build-and-test'
+.\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -RequireChecks auto -WhatIf   # lists the checks it would require
+.\tools\Set-RepositoryBaseline.ps1 -All -Owner NCodeGroup
+```
+
+## When It Runs
+
+The script runs for a new repository, an adopted one and one that is protected already, and its behavior differs for each.
+
+- **A new repository:** `New-Project.ps1 -CreateRemote` runs it for a GitHub repository after the first push, requiring the template's `build-and-test` job.
+  - `-NoBaseline` skips it.
+  - If it fails, the repository exists and the script says how to run it again.
+  - It can leave the code-scanning rule out: where an organization's security configuration turns CodeQL's default setup on, the setup may analyze no language yet right after the first push, and the run says so.
+  - Once CodeQL's languages are set up in the repository's settings, run the baseline again with `-RequireChecks build-and-test` to add the rule ([ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)).
+  - A new project has `.github/workflows/codeql.yml`, so this run counts it as CodeQL's setup instead: it turns the default setup off and adds the rule ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
+- **A private repository on GitHub Free:** it has no rulesets, because GitHub refuses them with "Upgrade to GitHub Pro or make this repository public to enable this feature."
+  - The script reports both rulesets as not available and applies every other setting.
+  - It says the pre-push hook protects the default branch where AGENTS.md says protect: hook, or else names that fix ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
+- **An adopted repository:** `Adopt-Project.ps1` only commits locally, so it prints the command to run.
+  - The command carries the same `-RequireChecks` when the repository's CI is the template's.
+  - When the CI isn't the template's, `Adopt-Project.ps1` prints a reminder to pass `-RequireChecks auto` or name its own jobs.
+- **A repository that is protected already:** an active ruleset on the default branch that requires pull requests, or the "Protect main" ruleset an earlier run made, is kept.
+  - Both still get the release tags ruleset, the security settings, auto-merge and the event policy, so running the script again brings a repository protected by an older version up to date.
+  - `-WhatIf` shows what the script would do.
+  - `-All -Owner <owner>` covers every repository an owner has, except archived repositories, forks and a security advisory's temporary private fork.
+  - A security advisory's temporary private fork is a private repository named `<parent>-ghsa-xxxx-xxxx-xxxx` beside its `<parent>`, which GitHub owns.
+  - The run names each repository it leaves alone, and changes nothing there, also with `-Repo`.
+  - A repository the script skips for its default branch, because CodeQL's default setup can't be read or `-RequireChecks auto` finds nothing to require, gets nothing else either.
+  - GitHub Free has no organization rulesets, so this applies them to each repository.
+
+## The Default Branch Ruleset
+
+`tools/Set-RepositoryBaseline.ps1` gives a repository a "Protect main" ruleset on its default branch, the same shape as this repository's.
+
+- No deletion.
+- No force push.
+- A pull request is required, with every conversation resolved, so a finding from the review bot, CodeQL or a person blocks the merge until it is resolved.
+- Merge-commit or rebase merges only, never squash, so each commit of a plan stays on the branch, as a project's ADR-0013 records.
+  - A project that squash-merges, such as through a merge queue, supersedes that one record.
+- Where CodeQL's default setup is configured and analyzes at least one language, a code-scanning rule that blocks a pull request whose CodeQL results add an alert at warning level or above or a security alert of any severity.
+- No bypass.
+- The ruleset also dismisses stale approvals on a push.
+  - An earlier run's "Protect main" ruleset gets this on the next run, like conversation resolution.
+  - A ruleset of the owner's keeps its shape.
+
+It also turns on delete-branch-on-merge.
+
+### Approvals
+
+The script requires no approval, except where NCode Review's approver is set up, or the default branch's `.github/workflows/code-review.yml` passes `approve: true` and a second person has write access: there it requires one approval, of the last push ([ADR-0022](../template/docs/decisions/project-template/0022-ncode-reviews-approval-gates-the-merge.md.jinja)).
+
+- **Approver set up:** the ruleset requires one approval, of the last push, with one writer too.
+  - NCode Review's approver is set up where `code-review.yml` passes `approve: true` and `approver-private-key`, and the repository's `code-review` environment holds `NCODE_REVIEW_APPROVER_PRIVATE_KEY`.
+  - The NCode Review Approver, an app that can write, submits the approval with a token that can only write pull requests ([ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)).
+  - With the input but no secret, the run names `tools/Enable-CodeReview.ps1 -ApproverPrivateKeyPath` from NCodeGroup/code-review and requires no approval for it.
+- **Approver not set up, a second writer:** it requires one approval, of the last push, where the default branch's `.github/workflows/code-review.yml` passes `approve: true` and a second person has write access ([ADR-0022](../template/docs/decisions/project-template/0022-ncode-reviews-approval-gates-the-merge.md.jinja)).
+- **One writer:** it requires no approval and no approval of the last push, even with `approve: true`, where one person has write access and NCode Review's approver isn't set up.
+  - It counts the writers as the users the repository's collaborators list gives with push access or more.
+  - It turns both off in a "Protect main" that requires an approval, saying so, also with `-WhatIf`.
+  - It does this because GitHub counts toward a required approval only a review from someone with write access, never the author's, and NCode Review's app has none ([ADR-0034](../template/docs/decisions/project-template/0034-with-one-writer-the-baseline-requires-no-approval.md)).
+  - A ruleset of the owner's that requires an approval keeps its shape.
+  - With one writer, the run prints a notice with the command that requires no approval and no approval of the last push in it.
+  - It prints the same notice when GitHub refuses the change to "Protect main".
+- **A collaborators list it can't read:** the run names it, and the ruleset then gets no approval it doesn't have and keeps those it has.
+- **Approval of the last push without an approval:** it never requires this, because GitHub then waits for an approval from someone other than the pusher and never lets an author approve their own pull request, so every merge stays blocked where one maintainer authors every pull request.
+- **Approval of the last push left on with no approval required:** an older run or a hand-made ruleset of the name "Protect main" can have it on with no approval required.
+  - The script turns it off, and the run says so, also with `-WhatIf` ([ADR-0031](../template/docs/decisions/project-template/0031-the-baseline-turns-off-approval-of-the-last-push-where-no-approval-is-required.md.jinja)).
+  - A ruleset that requires approvals keeps it.
+- **A ruleset of the owner's with it on and no approval:** the script prints the `gh api` command that turns it off.
+- **"Protect main" where GitHub refuses the change:** the script prints the `gh api` command that turns it off.
+- **`-All -WhatIf`:** it lists these rulesets.
+
+### Required Checks
+
+- `-RequireChecks` adds the CI jobs a pull request must pass as required status checks.
+- It requires them on a branch that is up to date with the default branch.
+- Name only jobs that run on pull requests with `-RequireChecks`, because a job that runs on a release or a schedule never reports on a pull request, and requiring it would block every merge.
+- **`-RequireChecks auto`:** it names the jobs for you.
+  - It reads the check runs on the head commit of the latest pull request merged into the default branch, which it finds among every closed pull request.
+  - It requires the GitHub Actions jobs that ran there for the `pull_request` event and passed.
+  - It leaves out, with the reason, the review bot's advisory `Code review`, which the person who merges waits for instead ([ADR-0019](../template/docs/decisions/project-template/0019-nothing-requires-the-code-review-check-the-person-who-merges-waits-for-it.md.jinja)), and its `pull_request_target` job.
+  - It also leaves out `CodeQL` (the code-scanning rule covers it), its Analyze jobs and `codeql.yml`'s `CodeQL languages` job.
+  - It also leaves out checks other apps report, and anything skipped, neutral, failed or unfinished, since a skipped required check counts as passing.
+  - A repository with no merged pull request, or no check to require, is skipped with the reason and nothing changes.
+  - With `-WhatIf` it lists the checks and prints the command that names them, to trim and run.
+  - A job whose name has a comma is listed apart, since `-RequireChecks` would split it.
+  - `-All -RequireChecks auto` reads each repository's own pull request.
+  - The list comes from one pull request, and every run says so.
+  - A job whose workflow has `paths` or `branches` filters reports nothing on a pull request the filters skip, and that pull request can't merge, so run `-WhatIf` first and leave such jobs out.
+
+### CodeQL and Code Scanning
+
+- Where it reads CodeQL's default setup as configured with a language to analyze, it switches the setup to the extended query suite.
+  - It does this before it writes the ruleset, so a refused switch changes nothing and the next run retries it.
+- GitHub can report a default setup as configured with no language, `"state":"configured","languages":[]`, such as when an organization's enforced security configuration turned default setup on before any CodeQL setup ran: CodeQL then runs on no pull request, and the rule blocks every one with every check green.
+  - The script counts such a setup as not configured.
+  - It leaves the rule out, says why, and switches no suite, since the switch sends `query_suite` alone and sets up no language.
+  - A later run with `-RequireChecks` adds the rule once the repository's settings give CodeQL a language ([ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)).
+- A workflow on the default branch that runs CodeQL on `pull_request` counts as CodeQL's setup instead, such as the `.github/workflows/codeql.yml` every GitHub project gets.
+  - It does so because CodeQL's default setup analyzes no pull request from a fork, so the rule could never be met for one, and GitHub refuses the workflow's results while the default setup is on.
+  - A ruleset the script creates or rewrites then gets the code-scanning rule whatever the default setup says, with no suite switch.
+  - The script turns the default setup off before it writes the ruleset, so a refusal fails the repository and changes nothing.
+  - A run that leaves the ruleset alone reports the change as set, already set, would set or not available, with the languages the default setup analyzed, and goes on.
+  - An organization's security configuration that enforces default setup refuses the change: an owner sets its code scanning to "Enabled with advanced setup allowed" ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
+- A "Protect main" ruleset that already has a code-scanning rule, such as one an older version of the script made, keeps that rule and its alert thresholds.
+  - The script never switches that repository's suite, since the extended suite can raise new alerts the rule would then block merges on.
+  - It reads the default setup and, when it runs another suite, prints a notice with the `gh api` command that switches it by hand.
+  - Where the setup is configured but analyzes no language and the rule requires CodeQL, it warns instead that every pull request stays blocked.
+  - The warning names the fix: set up CodeQL's languages in the repository's settings (Settings > Advanced Security > CodeQL analysis), or remove the rule, which the script never does.
+  - It prints the notice or the warning also for a "Protect main" that sits beside a ruleset of the owner's.
+
+### A Ruleset Already in Place
+
+- A default-branch ruleset that already requires pull requests, its own or one someone else shaped, keeps its shape.
+- The script turns on its conversation resolution where it is off, changing nothing else in it.
+  - It does this so every repository blocks a merge until each discussion is resolved, as a project's ADR-0014 records.
+
+## The Release Tags Ruleset
+
+The script gives the repository a "Protect release tags" ruleset too, on the tags matching `v*`.
+
+- No deletion and no update, so a release tag is never moved.
+- No bypass.
+- A release tag names one published package set, so it never changes.
+- Creating one stays open, so the Tag and publish release workflow's `GITHUB_TOKEN` can tag a release as its pull request merges, and `/ship-plan` can when that workflow didn't.
+- A ruleset of that name is left alone whatever its state.
+- An active tag ruleset on `v*` tags, or on every tag, that already refuses both deletion and update is left alone too.
+
+## Security Settings
+
+The script then turns on the security settings a public project should have, each where it is off.
+
+- **Workflow token:** it sets the workflow token (`GITHUB_TOKEN`) read-only by default, with GitHub Actions not allowed to create or approve pull requests, in every repository.
+  - It does this because any workflow's approval would count toward a required approval, and `raise-baseline.yml` opens no pull request itself (ADR-0036).
+  - `-OrganizationPolicy` sets the organization's defaults the same way.
+- **Fork pull request approval:** it raises the approval policy for workflows from fork pull requests from `first_time_contributors` to `first_time_contributors_new_to_github`, so only an account new to GitHub waits for a maintainer's approval.
+  - `-OrganizationPolicy` raises it for the organization too.
+  - It leaves the stricter `all_external_contributors` and a policy it doesn't know as they are.
+  - It checks no runner or workflow, so where it raises the policy it prints a notice that a repository with a self-hosted runner or a `pull_request` workflow that uses secrets must keep `all_external_contributors` ([ADR-0039](../template/docs/decisions/project-template/0039-fork-pull-request-workflows-run-for-established-contributors.md)).
+  - Where the repository's contribution policy is `curated` or `maintainers` it sets `all_external_contributors`, since such a repository takes no outside pull request ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+- **Secret scanning:** it turns on secret scanning and its push protection.
+- **Dependabot:** it turns on Dependabot alerts and Dependabot security updates, which need the alerts.
+- **Private vulnerability reporting:** it turns it on.
+- Each setting is read first and reported as set, already set, would set (with `-WhatIf`) or not available, with the reason.
+- None costs money: secret scanning and its push protection are left out of a repository that isn't public, where they need the paid GitHub Secret Protection.
+- A setting the API won't read or refuses to change, such as private vulnerability reporting on a private repository, or a token setting the organization decides, is reported, and the run goes on with the next one.
+- Requiring actions to be pinned to a full-length commit SHA is left out, because it fails every workflow that names an action by tag, which an adopted repository's workflows may.
+
+### Immutable Releases
+
+The script also turns on immutable releases where they are off, after which GitHub signs an attestation of each release it publishes, which `gh release verify` checks.
+
+- It leaves them off where a `.yml` or `.yaml` file in the default branch's `.github/workflows` runs on a `release` event or uploads release assets (`gh release upload`, `actions/upload-release-asset`, `softprops/action-gh-release` or `uploadReleaseAsset`).
+  - Such a file is, for example, `release-provenance.yml`, which attaches a library's packages to its release, or a project's own workflow that attaches files.
+  - It leaves them off because an immutable release refuses a file attached after it is published.
+- It does not leave them off for a workflow that attaches files with `gh release upload` only to a draft it made with `gh release create --draft` and publishes after with `gh release edit --draft=false`, as NCodeGroup/brand's `publish.yml` does.
+- It leaves them off where it can't read a workflow file.
+- It leaves them off with `-SkipImmutableReleases`.
+- Where such a workflow is the reason, the line names the files, and `.template/Update-Project.ps1` then says to delete `SECURITY.md`'s "Releases are immutable" paragraph.
+  - `Adopt-Project.ps1` prints the same note.
+- Where they are already on and such a workflow exists, it prints a notice with the `gh api -X DELETE` command that turns them off, because it never loosens a setting ([ADR-0028](../template/docs/decisions/project-template/0028-github-releases-are-immutable-and-their-tags-signed.md)).
+
+## Auto-Merge
+
+The script allows auto-merge where it is off, read and reported the same way, so `.github/workflows/code-review-auto-merge.yml` can have a Dependabot bump of NCode Review merge itself ([Keep a Project Current](stay-current.md)).
+
+- Allowing it merges nothing by itself.
+- A pull request merges itself only once someone, or that workflow, turns auto-merge on, and still waits for what the ruleset requires and merges only as it allows.
+
+## The Contribution Policy
+
+Then the script applies the repository's contribution policy ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+
+- **Where it reads the policy:** the `contributions` answer in the default branch's `.copier-answers.yml`, read through the contents API.
+  - For a repository without that file, such as one not made from the template, it reads the `contribution-policy` custom property, which an organization owner sets by hand.
+- It mirrors an answer into the property where the property differs, so the organization's repository list shows and filters each repository's policy.
+- **`maintainers`:** every run sets the interaction limit `collaborators_only` for six months, the longest GitHub allows, so each run renews it, and prints the new expiry.
+  - The limit stops comments, issues, pull requests and reactions from anyone without write access.
+  - It is the only control that also stops comments on existing issues.
+- **`open` or `curated`:** the repository's limit is left as it is, since the script never loosens a setting.
+  - Where its own `collaborators_only` limit is in place, such as one an earlier run set while the repository had no answer, it blocks the issues and comments both welcome.
+  - The run, `-WhatIf` too, then prints a notice with the command that lifts it, `gh api -X DELETE repos/<owner>/<name>/interaction-limits`.
+  - `tools/Get-AdoptionChecklist.ps1`'s row 2.1 is not done until it is lifted.
+- **A repository without a policy:** it is closed, and enforced as `maintainers`, with the interaction limit and fork approval for every outside contributor.
+  - It is one whose answers file has no `contributions` answer, or one the script doesn't know, and one with neither the file nor a property value the script knows, such as a repository a user owns.
+  - Its property is left as it is so the organization's visibility gate still names it, and the line says why.
+  - Only an answer of `open` opens a repository.
+- **A policy it can't read:** an answers file the script can't read, or, without one, a property it can't read, leaves the policy unknown.
+  - The property and limit are left as they are, the fork approval policy is ADR-0039's, and the line says why.
+- **`-WhatIf`:** it reads the interaction limit.
+  - It says already set where the limit is in place.
+  - It says would set only where the answer shows none.
+  - It says not available, with the reason, where it can't read it.
+- A user's repository has no custom property, so its line says there is none to set.
+- Each step is reported like a security setting, and a refused limit doesn't fail the run.
+- The policy's settings that no REST API reads or sets get a line each, saying so and giving the step an admin takes in the repository's settings.
+  - **`maintainers`:**
+    - "Issue permissions" set to "Collaborators only" in Settings > General, unless the repository's issues are off.
+    - "Pull request permissions" set to "Collaborators only".
+  - **`curated`:**
+    - "Pull request permissions" set to "Collaborators only".
+  - **`open`:**
+    - The limit of 2 open pull requests from users without write access, exempting accounts at least 90 days old and users with 1 merged pull request.
+  - A repository without a policy, enforced as `maintainers`, gets `maintainers`' lines, and one whose policy can't be read gets none.
+  - `tools/Get-AdoptionChecklist.ps1`'s row 2.5 names the steps.
+
+### Sign-Off in an Open Repository
+
+An `open` repository asks each outside contributor to sign off their commits ([ADR-0053](../template/docs/decisions/project-template/0053-an-open-repository-asks-outside-contributors-to-sign-off-their-commits.md)), so the run does two things.
+
+- It turns on "Require contributors to sign off on web-based commits".
+- Once `.github/workflows/sign-off.yml` is on the default branch, it adds its `Check sign-off` job to the required checks of the "Protect main" ruleset, keeping the checks, the strict setting and the rules it has.
+  - Until the workflow is there the check is left out, because a required check that never reports blocks every merge, and the line says so.
+  - A repository protected by a ruleset of another name gets a line naming the job to add to it.
+- A `curated` or `maintainers` repository gets neither, and so does one without a policy, which is enforced as `maintainers`.
+- Each is reported like a security setting.
+
+## Scorecard Alerts with One Writer
+
+For a public repository with one writer, the run ends with a notice naming `tools/Dismiss-ScorecardAlerts.ps1`.
+
+- One person can't bring Scorecard's Branch-Protection, CII-Best-Practices and Contributors checks to 10, so their code scanning alerts never close.
+- `.\tools\Dismiss-ScorecardAlerts.ps1 -Repo <owner>/<name> -WhatIf` lists every open Scorecard alert and the ones it would dismiss as won't fix, with a standard comment.
+  - For CII-Best-Practices and Contributors, the comment is the one [ADR-0035](../template/docs/decisions/project-template/0035-a-sole-maintainer-dismisses-the-scorecard-alerts-one-person-cannot-clear.md) gives.
+  - For Branch-Protection, the comment cites [ADR-0034](../template/docs/decisions/project-template/0034-with-one-writer-the-baseline-requires-no-approval.md) and [ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md), since the one ADR-0035 gives predates ADR-0036.
+- It leaves every other alert open.
+- Without `-WhatIf` it dismisses them.
+- With two writers or more it dismisses nothing.
+
+## The pull_request_target Event Policy
+
+From December 2, 2026, GitHub blocks workflows that start on `pull_request_target` in a public repository that has no Actions event policy allowing the event ([Default policy for `pull_request_target`](https://gh.io/securely-using-pull_request_target#default-policy-for-pull_request_target)).
+
+- GitHub does not block them in a private or internal repository.
+- Brownouts before then already block it.
+- **The template's two workflows keep the event:**
+  - `code-review.yml` runs from the default branch so a pull request can't change its own review, and its `code-review` environment, which Anthropic's federation rule trusts, accepts only default-branch runs.
+  - `code-review-auto-merge.yml` needs `contents: write` and `pull-requests: write` on a Dependabot pull request, which `pull_request` doesn't grant.
+  - Neither checks out or runs the pull request's code.
+- **The policy it creates:** for a public repository that has either file on its default branch, the script creates the active policy "Allow pull_request_target for code review" for those two files alone.
+  - It allows `pull_request_target` and `issue_comment`, the events the template's two files start on.
+  - It also allows every other event either file's top-level `on:` key names, such as a `workflow_dispatch` a project adds to its `code-review.yml`.
+  - An event rule allows only the events it lists, for the workflows it targets, so every other workflow keeps GitHub's default.
+  - It reads `on:` as one event, a list in brackets, the keys or items indented below it, or `- ` items at its own indent.
+  - A mapping in braces adds no event.
+- **Left alone:** a repository that isn't public or has neither file.
+  - So is an active policy that already allows each of those events for its files.
+  - That policy is the repository's or, when the account running it may read them, its organization's.
+- **Updated in place:** a policy of that name that isn't active, doesn't allow an event the files start on or doesn't cover both files.
+  - The script sends the whole policy again, keeping any other event it allows, and says what was wrong, also when the update is refused.
+  - So a project that adds a trigger to its `code-review.yml` reruns the script.
+- When the organization's policies can't be read for a reason other than HTTP 403 or 404, the policy's line says so.
+  - An account that may not read them, or a user's repository, gets HTTP 403 or 404.
+- Outcomes are reported like a security setting's and a refusal doesn't fail the run.
+- GitHub stores the repository policy as the script sends it, on every plan, GitHub Free included.
+  - Read back with `gh api repos/<owner>/<name>/actions/policies/<id>`, it is active.
+  - It names the two workflow files under `conditions.workflow_path`.
+  - It has one `restrict_action_events` rule allowing `pull_request_target` and `issue_comment`.
+
+## Organization Policy
+
+An organization owner can instead run it once with `-OrganizationPolicy`, which creates the same policy for the organization, on every repository, and touches no repository.
+
+- It needs GitHub Team or above, since GitHub offers organization event policies only on those plans, and the `admin:org` scope.
+- On another plan, such as GitHub Free, where GitHub answers `Upgrade to GitHub Team to enable this feature.`, it says so and to run the script for each repository instead, with `-Repo <name>`, or with `-All` once its `-WhatIf` looks right.
+  - A repository's own policy works on every plan.
+- It updates one of that name in place, keeping the other events it allows, when it isn't active, misses one of those events or doesn't cover both files on every repository.
+- It leaves alone one that does, or an active one that already allows `pull_request_target` and `issue_comment` for both files on every repository.
+- `-WhatIf` prints the body.
+- It exits 1 when it can't read the policies or is refused, or when the organization's workflow token setting or fork pull request approval policy fails.
+- A later repository run finds it, when its account may read the organization's policies, and adds none.
+- It also creates the organization's `contribution-policy` custom property, a single select of `open`, `curated` and `maintainers`, or rewrites one whose type or values differ, and exits 1 when it can't read or write it.
+- It then reads the organization's code security configurations and names each that enables CodeQL's default setup without allowing advanced setup.
+  - Such a configuration refuses the turn-off of default setup that `.github/workflows/codeql.yml` needs ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
+  - The report changes nothing and never fails the run.
+
+```powershell
+gh auth refresh -h github.com -s admin:org
+.\tools\Set-RepositoryBaseline.ps1 -OrganizationPolicy -Owner NCodeGroup -WhatIf   # prints the policy it would post
+.\tools\Set-RepositoryBaseline.ps1 -OrganizationPolicy -Owner NCodeGroup
+```
+
+### Organization Hardening
+
+Last, the script reports the organization's hardening, as [ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md) decides, each control as `on`, `off` or `not readable` with the reason, changing none and never failing the run.
+
+- Two-factor authentication required.
+- Members' base permission `read` or `none`.
+- Only owners creating public repositories, changing visibility, deleting or transferring repositories and inviting outside collaborators, which are fields of `orgs/<org>` that GitHub shows to an owner only.
+- Owner approval of GitHub App and OAuth app installs, which no REST API reads, so the line names where an owner checks it.
+- The installed GitHub Apps and the outside collaborators, listed for a quarterly review.
+- Actions limited to GitHub-owned, verified or listed actions, and actions pinned to a full-length commit SHA required.
+- The visibility gate: each public repository, archived ones and forks aside, without a `contribution-policy` custom property value, a `SECURITY.md` (its own, or the organization's in its `.github` repository) or the baseline's pull request rule on its default branch.
+- The organization's blocked users, with how an owner blocks an account.
+
+It reads each list page by page, 100 at a time, to its end, and reports an answer of the wrong shape as not readable, never as an empty list.

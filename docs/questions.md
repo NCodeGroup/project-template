@@ -18,7 +18,7 @@
   - **Affects:** Which workflow files the project gets: `CLAUDE.md` and `.claude/` with Claude Code; the Copilot agents, prompt files, skills and `plan-executor.agent.md` with Copilot; the Hybrid agents, `execute-step-local.prompt.md` and the Ollama settings with the local model. `-Data` takes a list; add the local model with `workflow_tools = 'claude', 'copilot', 'local'`
 - `code_review`
   - **Default:** Off
-  - **Affects:** `.github/workflows/code-review.yml`, which reviews pull requests with the NCode Review bot, and a note after the copy to run `tools/Enable-CodeReview.ps1` from a clone of `NCodeGroup/code-review`, which creates the `code-review` environment and gives the repository the organization's secrets. A public repository also needs `pull_request_target` allowed for the code-review workflows from December 2, 2026, which `tools/Set-RepositoryBaseline.ps1` does, and `New-Project.ps1 -CreateRemote` runs it ([Protect the Default Branch](../README.md#protect-the-default-branch)). Adds `- draft: yes` in `AGENTS.md`
+  - **Affects:** `.github/workflows/code-review.yml`, which reviews pull requests with the NCode Review bot, and a note after the copy to run `tools/Enable-CodeReview.ps1` from a clone of `NCodeGroup/code-review`, which creates the `code-review` environment and gives the repository the organization's secrets. A public repository also needs `pull_request_target` allowed for the code-review workflows from December 2, 2026, which `tools/Set-RepositoryBaseline.ps1` does, and `New-Project.ps1 -CreateRemote` runs it ([Set-RepositoryBaseline.ps1](repository-baseline.md)). Adds `- draft: yes` in `AGENTS.md`
 - `nuget_package` (.NET only)
   - **Default:** Off
   - **Affects:** The package settings in `build/ProjectTemplate.props`

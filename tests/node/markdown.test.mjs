@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkFiles, composeOld, headings, main, tableToList, words } from './markdown.mjs';
+import { checkFiles, composeOld, facts, headings, main, tableToList, words } from './markdown.mjs';
 
 const TABLE = ['| Name | Kind | Note |', '| --- | :---: | --- |', '| Alpha | big one | see it |'].join('\n');
 const LIST = ['- Alpha', '  - **Kind:** big one', '  - **Note:** see it'].join('\n');
@@ -104,6 +104,73 @@ test('compare: bad arguments and a missing subcommand return 2 with the usage', 
   }
 });
 
+test('facts: code spans, fenced lines, links and resolved files, not README anchors', () => {
+  const text = [
+    '# Title',
+    'Run `npm test` and ` ` and ``, see [site](https://example.com/x) and [guide](docs/guide.md#top).',
+    '[self](#section) [home](README.md#usage) [dir](docs/) [odd](my%20file.md) `[skip](skipped.md)`',
+    '```sh',
+    '  echo hi  ',
+    '',
+    '[fenced](fenced.md)',
+    '```',
+    'After `last`.',
+  ].join('\n');
+  assert.deepEqual(
+    [...facts(text, 'README.md')],
+    [
+      'code: npm test',
+      'link: https://example.com/x',
+      'file: docs/guide.md',
+      'code: [skip](skipped.md)',
+      'file: docs',
+      'file: my file.md',
+      'code: echo hi',
+      'code: [fenced](fenced.md)',
+      'code: last',
+    ],
+  );
+});
+
+test('facts: a link from docs/ and one from the root to the same file are the same fact', () => {
+  assert.deepEqual([...facts('[a](../src/a.md) [b](a.md)', 'docs\\page.md')], ['file: src/a.md', 'file: docs/a.md']);
+  assert.deepEqual([...facts('[a](src/a.md)', 'README.md')], ['file: src/a.md']);
+  assert.deepEqual([...facts('[readme](../README.md)', 'docs/page.md')], []);
+});
+
+test('facts: main reports each missing fact and returns 1, or the count and 0', () => {
+  inTempDir((dir) => {
+    const file = join(dir, 'now.md');
+    const git = (args) => {
+      assert.deepEqual(args.slice(0, 1), ['show']);
+      assert.equal(args[1], 'abc:a.md');
+      return ['first', '`one` `two`', '[g](https://x.test/b)', 'tail `three`'].join('\n');
+    };
+    const run = (argv) => {
+      const lines = [];
+      const code = main(argv, { log: (line) => lines.push(line), git });
+      return { code, lines };
+    };
+    writeFileSync(file, '`one`\n');
+    assert.deepEqual(run(['facts', '--base', 'abc', '--old', 'a.md', '--new', file]), {
+      code: 1,
+      lines: ['missing: code: two', 'missing: link: https://x.test/b', 'missing: code: three', 'missing facts: 3 of 4'],
+    });
+    assert.deepEqual(run(['facts', '--base', 'abc', '--old', 'a.md:2-2', '--new', file]), {
+      code: 1,
+      lines: ['missing: code: two', 'missing facts: 1 of 2'],
+    });
+    writeFileSync(file, '`one` `two` `three` [g](https://x.test/b) `extra`\n');
+    assert.deepEqual(run(['facts', '--base', 'abc', '--old', 'a.md', '--new', file]), {
+      code: 0,
+      lines: ['same facts: 4'],
+    });
+    const lines = [];
+    assert.equal(main(['facts', '--base', 'abc'], { log: (line) => lines.push(line), git }), 2);
+    assert.match(lines[0], /^usage: markdown\.mjs facts /);
+  });
+});
+
 // Runs body(dir) in a temporary folder that is removed afterwards.
 function inTempDir(body) {
   const dir = mkdtempSync(join(tmpdir(), 'markdown-'));
@@ -180,6 +247,45 @@ test('check: maxRow 0 turns the row check off', () => {
     writeFileSync(file, `| ${'x'.repeat(400)} |\n`);
     assert.equal(checkFiles([file]).length, 1);
     assert.deepEqual(checkFiles([file], { maxRow: 0 }), []);
+  });
+});
+
+test('check: max-line reports a 401-character line and not a 400-character one', () => {
+  inTempDir((dir) => {
+    const file = join(dir, 'a.md');
+    writeFileSync(file, `${'x'.repeat(400)}\n${'x'.repeat(401)}\n`);
+    assert.deepEqual(checkFiles([file], { maxLine: 400 }), [
+      `${file}:2: line is 401 characters, over 400: split it into shorter sentences or list items`,
+    ]);
+  });
+});
+
+test('check: max-line skips table rows and fenced lines, and is off by default', () => {
+  inTempDir((dir) => {
+    const file = join(dir, 'a.md');
+    writeFileSync(file, `| ${'x'.repeat(30)} |\n\`\`\`\n${'y'.repeat(50)}\n\`\`\`\n${'z'.repeat(50)}\n`);
+    assert.deepEqual(checkFiles([file], { maxLine: 20 }), [
+      `${file}:5: line is 50 characters, over 20: split it into shorter sentences or list items`,
+    ]);
+    assert.deepEqual(checkFiles([file]), []);
+  });
+});
+
+test('check: main passes --max-line and returns 2 for a bad value', () => {
+  inTempDir((dir) => {
+    const file = join(dir, 'a.md');
+    const run = (argv) => {
+      const lines = [];
+      const code = main(argv, { log: (line) => lines.push(line), git: () => '' });
+      return { code, lines };
+    };
+    writeFileSync(file, `${'x'.repeat(50)}\n`);
+    assert.deepEqual(run(['check', file]), { code: 0, lines: ['ok: 1 files'] });
+    assert.deepEqual(run(['check', '--max-line', '20', file]), {
+      code: 1,
+      lines: [`${file}:1: line is 50 characters, over 20: split it into shorter sentences or list items`],
+    });
+    assert.equal(run(['check', '--max-line', 'x', file]).code, 2);
   });
 });
 
