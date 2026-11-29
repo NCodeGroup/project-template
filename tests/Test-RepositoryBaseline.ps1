@@ -101,7 +101,9 @@
     release: published trigger still gets the notice. Section 13 runs a private repository whose rulesets GitHub refuses
     for its plan. It gets every other setting, each reported, delete branch on merge among them, the protect: hook fix
     or the hook's protection read from its AGENTS.md, and the CodeQL and Scorecard line. A ruleset 403 that asks for no
-    upgrade still fails. Prints PASS or FAIL per check and exits 1 on any failure.
+    upgrade still fails. Section 14 runs the merge gate (ADR-0064): under merge: auto the baseline adds a merge queue that
+    merges with a merge commit, never drops one, leaves an owner's ruleset with a notice, and turns on allow auto-merge only
+    once template/.template/Test-MergeGate.ps1 finds every other part present, while merge: person changes nothing. Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-baseline-test-<process ID> in the
@@ -123,11 +125,14 @@
 .PARAMETER PrivateFreeOnly
     Runs only section 13, a private repository on GitHub Free, which takes seconds where the whole suite takes minutes.
 
+.PARAMETER MergeGateOnly
+    Runs only section 14, the merge queue and "Allow auto-merge" under merge: auto and merge: person, which takes seconds where the whole suite takes minutes.
+
 .EXAMPLE
     .\tests\Test-RepositoryBaseline.ps1
 #>
 [CmdletBinding()]
-param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-baseline-test-$PID"), [switch]$ForkApprovalOnly, [switch]$CodeQLWorkflowOnly, [switch]$ContributionPolicyOnly, [switch]$RealRunOnly, [switch]$PrivateFreeOnly)
+param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-baseline-test-$PID"), [switch]$ForkApprovalOnly, [switch]$CodeQLWorkflowOnly, [switch]$ContributionPolicyOnly, [switch]$RealRunOnly, [switch]$PrivateFreeOnly, [switch]$MergeGateOnly)
 $ErrorActionPreference = 'Stop'
 $ownWork = -not $PSBoundParameters.ContainsKey('Work')
 trap { "Kept the work folder: $Work"; break }
@@ -452,6 +457,7 @@ exit 1
 function New-Ruleset([string]$Name, [string[]]$Types = @('deletion', 'non_fast_forward', 'pull_request'), [string]$Include = '~DEFAULT_BRANCH', [bool]$Threads = $true, [bool]$Stale = $true, [bool]$LastPush = $false, [bool]$CodeOwner = $false, [string]$ScanTool = 'CodeQL', [int]$Approvals = 0, [string[]]$Checks = @()) {
     @{ name = $Name; target = 'branch'; enforcement = 'active'
         conditions = @{ ref_name = @{ include = @($Include); exclude = @() } }
+        bypass_actors = @()
         rules = @($Types | ForEach-Object {
                 if ($_ -eq 'pull_request') { @{ type = $_; parameters = @{ required_approving_review_count = $Approvals; required_review_thread_resolution = $Threads; dismiss_stale_reviews_on_push = $Stale; require_last_push_approval = $LastPush; require_code_owner_review = $CodeOwner } } }
                 elseif ($_ -eq 'bare_required_status_checks') { @{ type = 'required_status_checks' } }
@@ -522,6 +528,20 @@ function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'fir
     New-Repo -Workflows $files -WorkflowText $texts -Security @{ 'actions/permissions/fork-pr-contributor-approval' = $Fork } -Properties $Properties -WriteFails $WriteFails -OwnerType $OwnerType -Rulesets $Rulesets -WebSignOff $WebSignOff -RulesetReadFail $RulesetReadFail -HasIssues $HasIssues -Limit $Limit
 }
 $allSecurityOn = @{ 'actions/permissions/workflow' = 'on'; 'vulnerability-alerts' = 'on'; 'automated-security-fixes' = 'on'; 'private-vulnerability-reporting' = 'on'; 'immutable-releases' = 'on' }
+# The complete "Protect main" of section 14, with a merge queue unless -NoQueue: every part of the merge gate that a Python
+# stack with curated contributions needs (the required check is build-and-test alone).
+function New-GateRuleset([switch]$NoQueue) {
+    New-Ruleset 'Protect main' -Types (@('deletion', 'non_fast_forward', 'pull_request', 'required_status_checks', 'code_scanning') + @(if (-not $NoQueue) { 'merge_queue' })) -Approvals 1 -LastPush $true -Checks 'build-and-test'
+}
+# A repository for section 14, whose gate script the baseline runs as a child process: AGENTS.md's Landing section with the
+# $Merge line (none for ''), a Python stack with curated contributions, a code-review.yml that passes approve: true and the
+# approver's key, the approver's secret, and both secret scanning settings on. $Rulesets is the complete one unless it says
+# otherwise; $AgentsText replaces AGENTS.md's text, or is fail:<code>.
+function New-GateRepo([string]$Merge = '- merge: auto', $Rulesets = @(New-GateRuleset), [string]$Visibility = 'public', [string]$RulesetRefusal = '', $AutoMerge = $false, $AgentsText = $null) {
+    $agents = if ($null -ne $AgentsText) { $AgentsText } else { "# Sample`n`n## Landing`n`n- integrate: pull-request`n$Merge`n" }
+    $texts = @{ 'AGENTS.md' = $agents; '.copier-answers.yml' = "stack: python`ncontributions: curated`n"; '.github/workflows/code-review.yml' = $approverYaml }
+    New-Repo -Workflows @('AGENTS.md', '.copier-answers.yml', '.github/workflows/code-review.yml') -WorkflowText $texts -Rulesets $Rulesets -Visibility $Visibility -RulesetRefusal $RulesetRefusal -AutoMerge $AutoMerge -ApproverSecret 'present' -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -Writers @('maintainer')
+}
 function New-Pull([int]$Number, [string]$Sha, [string]$MergedAt) { @{ number = $Number; head = @{ sha = $Sha }; merged_at = if ($MergedAt) { $MergedAt } else { $null } } }
 function New-CheckRun([long]$Id, [string]$Name, [string]$Conclusion = 'success', [long]$Suite = 1, [long]$App = 15368, [string]$Slug = 'github-actions', [string]$Status = 'completed') {
     @{ id = $Id; name = $Name; status = $Status; conclusion = if ($Status -eq 'completed') { $Conclusion } else { $null }; app = @{ id = $App; slug = $Slug }; check_suite = @{ id = $Suite } }
@@ -877,6 +897,16 @@ $repos = @{
     pfFreeNone = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -Workflows @('AGENTS.md') -WorkflowText @{ 'AGENTS.md' = "# Planning`n`n## Landing`n`n- protect: none`n`n## Conventions`n`n- protect: hook`n" }
     pfFreeDeleteOn = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -DeleteBranch $true
     pfForbidden = New-Repo -Visibility 'private' -RulesetRefusal 'forbidden'
+    # Section 14: the merge gate under merge: auto and merge: person (#656).
+    mgComplete = New-GateRepo
+    mgNoQueue = New-GateRepo -Rulesets @(New-GateRuleset -NoQueue)
+    mgNew = New-GateRepo -Rulesets @()
+    mgPerson = New-GateRepo -Merge '' -Rulesets @(New-GateRuleset -NoQueue)
+    mgPersonQueue = New-GateRepo -Merge ''
+    mgFree = New-GateRepo -Visibility 'private' -RulesetRefusal 'upgrade'
+    mgAgentsFail = New-GateRepo -AgentsText 'fail:500'
+    mgOwner = New-GateRepo -Rulesets @(New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test')
+    mgIncompleteOn = New-GateRepo -Rulesets @(New-GateRuleset -NoQueue) -AutoMerge $true
     # The temporary private fork GitHub made for a Buffers security advisory, private with fork false, as GitHub answers it,
     # beside its parent; a public lookalike, and a private one without a parent repository.
     Buffers = New-Repo
@@ -1027,7 +1057,7 @@ function Read-PrintedCommand([string]$Output) {
 $savedPath = $env:PATH
 $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
 try {
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly) {
     # 1. -WhatIf.
     $r = Invoke-Baseline @('-Repo', 'fresh', '-WhatIf')
     Check 'whatif: changes nothing' ($r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Output -match "would: fresh \(main\): create 'Protect main'") "changes=$($r.Changes -join '|') output=$($r.Output)"
@@ -1900,7 +1930,7 @@ try {
     }
   }
 
-  if (-not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly) {
+  if (-not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly) {
     # 9. The approval policy for fork pull request workflows, on a repository and, with -OrganizationPolicy, the organization.
     $forkLabel = 'fork pull request workflows approved only for first-time contributors new to GitHub'
     $forkSegment = 'actions/permissions/fork-pr-contributor-approval'
@@ -1960,7 +1990,7 @@ try {
     Check 'fork approval: a refused organization write fails the run, and the event policy is still created' ($r.ExitCode -eq 1 -and $r.Output -match [regex]::Escape("organization orgForkRefused: ${orgForkLabel}: not available (HTTP 403") -and ($r.Changes -join '|') -eq "BODY PUT orgs/orgForkRefused/$forkSegment|BODY POST orgs/orgForkRefused/actions/policies") "$($r.Changes -join '|') $($r.Output)"
   }
 
-  if (-not $ForkApprovalOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly) {
+  if (-not $ForkApprovalOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly) {
     # 10. A workflow that runs CodeQL on pull requests (ADR-0044). Where the ruleset is left alone, CodeQL's default setup
     # is turned off and reported like a security setting; a refusal never fails the run.
     $codeqlLabel = "CodeQL's default setup off, so .github/workflows/codeql.yml analyzes every pull request, a fork's too"
@@ -2010,7 +2040,7 @@ try {
     Check 'codeql workflow: a default setup that can''t be read, with no ruleset, skips the repository with the reason and writes nothing' ($r.Output.Contains("codeqlFreshUnreadable: skipped (couldn't read CodeQL's default setup: HTTP 403") -and $r.Output -notmatch 'FAILED' -and $r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
   }
 
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly) {
     # 11. The contribution policy (ADR-0052): the property, the interaction limit and the fork approval policy.
     $propertyPath = { param($name) "repos/NCodeGroup/$name/properties/values" }
     $limitPath = { param($name) "repos/NCodeGroup/$name/interaction-limits" }
@@ -2234,7 +2264,7 @@ try {
     }
   }
 
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $PrivateFreeOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly) {
     # 12. The answers a real -All -Owner NCodeGroup run met on 2026-11-28.
     $r = Invoke-Baseline @('-Repo', 'rrEmptyProperties')
     Check 'real run: an empty property list with no answers file is enforced as maintainers' ($r.Output.Contains('rrEmptyProperties: contribution policy: maintainers, as for every repository without one (it has no .copier-answers.yml and no contribution-policy property)') -and $r.Changes -contains 'BODY PUT repos/NCodeGroup/rrEmptyProperties/interaction-limits') $r.Output
@@ -2283,7 +2313,7 @@ try {
     }
   }
 
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $MergeGateOnly) {
     # 13. A private repository on GitHub Free (#618).
     $rulesetsLine = "branch and tag rulesets ('Protect main', 'Protect release tags'): not available (HTTP 403: Upgrade to GitHub Pro or make this repository public to enable this feature.; GitHub Free offers no rulesets on a private repository"
     $hookFix = "notice: main can't be protected on GitHub's side"
@@ -2313,6 +2343,37 @@ try {
     Check 'private free: delete branch on merge already on is left alone' ($r.Output.Contains('pfFreeDeleteOn: delete branch on merge: already set') -and -not @($r.Bodies | Where-Object { $_.body.delete_branch_on_merge }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'pfForbidden')
     Check 'private free: pfForbidden, a 403 that asks for no upgrade, still fails the repository' ($r.ExitCode -eq 1 -and $r.Output.Contains('pfForbidden: FAILED: gh api repos/NCodeGroup/pfForbidden/rulesets failed') -and -not $r.Output.Contains('pfForbidden: branch and tag rulesets')) $r.Output
+  }
+
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly) {
+    # 14. The merge gate (#656, ADR-0064): the baseline runs template/.template/Test-MergeGate.ps1 as a child process, which
+    # finds this stand-in's gh on the same PATH.
+    # The last body sent to a ruleset other than "Protect release tags": a create sends the whole ruleset, an update its rules.
+    function Get-ProtectBody($Run) { ($Run.Bodies | Where-Object { $_.path -like '*/rulesets*' -and $_.body.name -ne 'Protect release tags' } | Select-Object -Last 1).body }
+    $queueLabel = 'add a merge queue that merges with a merge commit (merge: auto)'
+    $r = Invoke-Baseline @('-Repo', 'mgComplete')
+    $on = @($r.Bodies | Where-Object { $_.path -eq 'repos/NCodeGroup/mgComplete' -and $_.body.allow_auto_merge -eq $true })
+    Check 'merge gate: a complete repository under merge: auto prints the complete gate and turns on allow auto-merge' ($r.ExitCode -eq 0 -and $r.Output.Contains('mgComplete: merge gate: complete') -and $r.Output.Contains('mgComplete: allow auto-merge: set') -and $r.Changes -contains 'BODY PATCH repos/NCodeGroup/mgComplete' -and $on.Count -eq 1) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgNoQueue')
+    $queue = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue')
+    Check 'merge gate: a ruleset without a merge queue gets one that merges with a merge commit' ($r.ExitCode -eq 0 -and $queue.Count -eq 1 -and $queue[0].parameters.merge_method -eq 'MERGE' -and $queue[0].parameters.grouping_strategy -eq 'ALLGREEN' -and $r.Output.Contains("mgNoQueue: 'Protect main': $queueLabel`: set")) "$($r.Changes -join '|') $($r.Output)"
+    Check 'merge gate: the gate then reports the queue missing, as the stand-in keeps no change, and allow auto-merge stays off' ($r.Output.Contains('mgNoQueue: merge gate: merge queue: missing') -and $r.Output.Contains('mgNoQueue: allow auto-merge: left off') -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgNoQueue', '-WhatIf')
+    Check 'merge gate: -WhatIf sends no body and says it would add the merge queue' ($r.Bodies.Count -eq 0 -and $r.Output.Contains("$queueLabel`: would set")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgNew')
+    Check 'merge gate: a created Protect main has the merge queue' (@($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue').Count -eq 1 -and @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue')[0].parameters.merge_method -eq 'MERGE') "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgPerson', '-RequireChecks', 'build-and-test')
+    Check 'merge gate: merge: person prints no gate line, rewrites its ruleset without a merge queue and allows auto-merge' ($r.Output -notmatch 'merge gate:' -and (Get-ProtectBody $r) -and @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue').Count -eq 0 -and $r.Output.Contains('mgPerson: allow auto-merge: set')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgPersonQueue', '-RequireChecks', 'build-and-test')
+    Check 'merge gate: a rewrite under merge: person keeps a merge queue it finds' ((Get-ProtectBody $r) -and @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue').Count -eq 1) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgFree')
+    Check 'merge gate: a repository whose plan gives it no ruleset has an unenforceable gate and allow auto-merge stays off' ($r.Output.Contains('mgFree: merge gate: unenforceable (') -and $r.Output.Contains('mgFree: allow auto-merge: left off') -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgAgentsFail')
+    Check 'merge gate: an AGENTS.md that can''t be read leaves allow auto-merge as it is' ($r.Output.Contains("mgAgentsFail: allow auto-merge: left as it is (couldn't read AGENTS.md") -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgOwner')
+    Check 'merge gate: a ruleset of the owner''s without a merge queue gets a notice and no change' ($r.Output.Contains("mgOwner: notice: 'Main rules' has no merge queue") -and -not (Get-ProtectBody $r) -and -not @($r.Changes | Where-Object { $_ -like '*mgOwner/rulesets/101*' }).Count) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgIncompleteOn')
+    Check 'merge gate: allow auto-merge already on is left on, with a notice, while the gate is incomplete' ($r.Output.Contains('mgIncompleteOn: notice: allow auto-merge is on, though the merge gate is not complete') -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
   }
 }
 finally { $env:PATH = $savedPath }
