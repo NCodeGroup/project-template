@@ -8,7 +8,7 @@
     pwsh run: blocks and copier.yml's _exclude patterns with the Node.js scripts in tests/node, which use the yaml and nunjucks versions tests/node/package.json
     pins exactly; it installs them with npm ci when tests/node/node_modules doesn't hold what tests/node/package-lock.json locks, so it needs Node.js and npm
     on PATH. It checks those scripts on small fixtures first. Also checks that .github/workflows/test-template.yml runs every tests/Test-*.ps1, sets up Node.js from .node-version and installs the Copier version tests/requirements.txt pins, which a Dependabot pip entry keeps current, that tests/node/package.json pins every package exactly and a Dependabot npm entry keeps them current, that tests/requirements.txt pins only the Python programs the tests run and no Python file outside template/ is in the repository (ADR-0021), that this repository's own .github/workflows/code-review.yml is identical to the template's, that the generated workflow files under template/ and at the repository root
-    match a fresh run of workflow\Install-HybridWorkflow.ps1, that the installer writes .template-version and template/ has no copy of it, that the Claude Code commands and the Copilot prompts, skills and agents carry their tool's plan-worktree sections, that every executor runs its Done-when command in a child pwsh that prints exit=<code>, that the Landing section's prelude runs, dot-sourced, before the gate and each Done-when command and stops them with its error when it fails, that run-issues reaches Claude Code from run-issues.md and Copilot from run-issues-copilot.md, that address-feedback resumes a stopped run in either tool, moving a run an earlier Copilot version left on a branch into its worktree, and every other command sends its plan there, and that the workflow scripts run and New-PlanPrompt.ps1 -List shows each template's targets. It runs the code review auto-merge workflow's diff check, as rendered, against a stand-in for gh with fixture pages of changed files. It runs its merge-method choice the same way, against a stand-in that answers with fixture repository settings and branch rules. It checks each render's dev container (ADR-0062): the Dockerfile's one FROM names the stack's image by tag and digest, devcontainer.json pins each Feature to a version, builds the Dockerfile and runs .template/Initialize-DevContainer.ps1, which parses, Dependabot has the docker and devcontainers entries that move them, README.md and CONTRIBUTING.md point to it, and, where the render has copilot-setup-steps.yml, tests/node/check-devcontainer.mjs finds every step of it mirrored in the setup script. Prints PASS or FAIL
+    match a fresh run of workflow\Install-HybridWorkflow.ps1, that the installer writes .template-version and template/ has no copy of it, that the Claude Code commands and the Copilot prompts, skills and agents carry their tool's plan-worktree sections, that every executor runs its Done-when command in a child pwsh that prints exit=<code>, that the Landing section's prelude runs, dot-sourced, before the gate and each Done-when command and stops them with its error when it fails, that run-issues reaches Claude Code from run-issues.md and Copilot from run-issues-copilot.md, that address-feedback resumes a stopped run in either tool, moving a run an earlier Copilot version left on a branch into its worktree, and every other command sends its plan there, and that the workflow scripts run and New-PlanPrompt.ps1 -List shows each template's targets. It runs the code review auto-merge workflow's diff check, as rendered, against a stand-in for gh with fixture pages of changed files. It runs its merge-method choice the same way, against a stand-in that answers with fixture repository settings and branch rules. It checks each render's dev container (ADR-0062): the Dockerfile's one FROM names the stack's image by tag and digest, devcontainer.json pins each Feature to a version, builds the Dockerfile and runs .template/Initialize-DevContainer.ps1, which parses, Dependabot has the docker and devcontainers entries that move them, README.md and CONTRIBUTING.md point to it, and, where the render has copilot-setup-steps.yml, tests/node/check-devcontainer.mjs finds every step of it mirrored in the setup script. For the Python render, it runs the setup's Test-HashFiles on a fixture folder, and the setup script itself in a child pwsh with a stand-in python, which runs no step without a .py file, both pip lines with one and stops with a non-zero exit code when one fails. Prints PASS or FAIL
     per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -899,6 +899,63 @@ foreach ($case in $cases) {
     $devFeatureEntry = @($dependabotEntries | Where-Object { $_.StartsWith("package-ecosystem: devcontainers`n    directory: /`n") })
     Check "${name}: Dependabot moves the dev container's image, ignoring its major updates, and its Features" ($devDockerEntry.Count -eq 1 -and $devDockerEntry[0].Contains('update-types: ["version-update:semver-major"]') -and $devFeatureEntry.Count -eq 1) "docker: $($devDockerEntry.Count), devcontainers: $($devFeatureEntry.Count)"
     Check "${name}: README.md's Development section and CONTRIBUTING.md's prerequisites point to the dev container" ($readmeText.Contains("## Development`n`nThe quickest way to start is the dev container: ") -and $readmeText.Contains('[.devcontainer/devcontainer.json](.devcontainer/devcontainer.json)') -and $contributingText.Contains('A GitHub Codespace or a dev container has ') -and $contributingText.Contains('[.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) installs them'))
+    if ($name -eq 'python') {
+        # The rendered setup's Test-HashFiles, dot-sourced from its syntax tree, in a fixture folder of its own.
+        $devScript = Join-Path $dest '.template/Initialize-DevContainer.ps1'
+        $hashFixture = Join-Path $Work 'devcontainer-hashfiles'
+        foreach ($file in 'root.txt', 'src/deep/app.py', 'node_modules/pkg/index.js', '.git/hooks/hook.ps1') {
+            New-Item -ItemType Directory -Force (Split-Path -Parent (Join-Path $hashFixture $file)) | Out-Null
+            [IO.File]::WriteAllText((Join-Path $hashFixture $file), "x`n")
+        }
+        $hashCases = [ordered]@{
+            "'root.txt'"              = $true
+            "'*.txt'"                 = $true
+            "'**/*.py'"               = $true
+            "'**/*.js'"               = $false
+            "'**/*.ps1'"              = $false
+            "'app.py'"                = $false
+            "'missing.json', '*.sln'" = $false
+        }
+        $hashGot = & {
+            $hashAst = [Management.Automation.Language.Parser]::ParseFile($devScript, [ref]$null, [ref]$null)
+            $hashFn = $hashAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Test-HashFiles' }, $true)
+            . ([scriptblock]::Create($hashFn.Extent.Text))
+            Push-Location -LiteralPath $hashFixture
+            try { foreach ($patterns in $hashCases.Keys) { [pscustomobject]@{ Patterns = $patterns; Got = (& ([scriptblock]::Create("Test-HashFiles $patterns"))) } } }
+            finally { Pop-Location }
+        }
+        $hashWrong = @($hashGot | Where-Object { $_.Got -ne $hashCases[$_.Patterns] } | ForEach-Object { "$($_.Patterns)=$($_.Got)" })
+        Check "${name}: the setup's Test-HashFiles matches a root file and wildcard and a nested file under **/, and nothing only under node_modules or .git, nested for a root pattern, or missing" ($hashGot.Count -eq $hashCases.Count -and -not $hashWrong) ($hashWrong -join ', ')
+        # The rendered setup, run in a child pwsh, with a stand-in python first on PATH that logs its arguments and exits with STUB_EXIT.
+        $runFixture = Join-Path $Work 'devcontainer-run'
+        $stubFolder = Join-Path $runFixture 'stub'
+        New-Item -ItemType Directory -Force (Join-Path $runFixture 'project/.template'), $stubFolder | Out-Null
+        Copy-Item -LiteralPath $devScript -Destination (Join-Path $runFixture 'project/.template/Initialize-DevContainer.ps1')
+        if ($IsWindows) { [IO.File]::WriteAllText((Join-Path $stubFolder 'python.cmd'), "@echo %*>>`"%STUB_LOG%`"`r`n@exit /b %STUB_EXIT%`r`n") }
+        else { [IO.File]::WriteAllText((Join-Path $stubFolder 'python'), "#!/bin/sh`necho `"`$*`" >> `"`$STUB_LOG`"`nexit `"`$STUB_EXIT`"`n"); chmod +x (Join-Path $stubFolder 'python') }
+        $runCases = @(
+            @{ Name = 'without a .py file, it runs no step and exits 0'; Files = @(); Exit = '0'; WantLog = @(); WantCode = 0 }
+            @{ Name = 'with app.py and requirements.txt, it runs both pip lines and exits 0'; Files = @('app.py', 'requirements.txt'); Exit = '0'; WantLog = @('-m pip install --upgrade pip pytest pytest-cov', '-m pip install -r requirements.txt'); WantCode = 0 }
+            @{ Name = 'when a step fails, it stops there and exits non-zero'; Files = @('app.py', 'requirements.txt'); Exit = '3'; WantLog = @('-m pip install --upgrade pip pytest pytest-cov'); WantCode = -1 }
+        )
+        foreach ($runCase in $runCases) {
+            $runProject = Join-Path $runFixture 'project'
+            Get-ChildItem -LiteralPath $runProject -File | Remove-Item -Force
+            foreach ($file in $runCase.Files) { [IO.File]::WriteAllText((Join-Path $runProject $file), "x`n") }
+            $stubLog = Join-Path $runFixture 'python.log'
+            if (Test-Path -LiteralPath $stubLog) { Remove-Item -LiteralPath $stubLog -Force }
+            $savedEnv = @{ PATH = $env:PATH; STUB_LOG = $env:STUB_LOG; STUB_EXIT = $env:STUB_EXIT }
+            try {
+                $env:PATH = "$stubFolder$([IO.Path]::PathSeparator)$env:PATH"; $env:STUB_LOG = $stubLog; $env:STUB_EXIT = $runCase.Exit
+                $runOutput = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File (Join-Path $runProject '.template/Initialize-DevContainer.ps1') 2>&1 | Out-String
+                $runCode = $LASTEXITCODE
+            }
+            finally { foreach ($key in $savedEnv.Keys) { [Environment]::SetEnvironmentVariable($key, $savedEnv[$key]) } }
+            $runLog = @(if (Test-Path -LiteralPath $stubLog) { Get-Content -LiteralPath $stubLog | ForEach-Object { $_.Trim() } })
+            $codeOk = if ($runCase.WantCode -eq 0) { $runCode -eq 0 } else { $runCode -ne 0 }
+            Check "${name}: the setup script, run, $($runCase.Name)" ($codeOk -and ($runLog -join '|') -eq ($runCase.WantLog -join '|')) "exit=$runCode log=[$($runLog -join '|')] $runOutput"
+        }
+    }
     if (Test-Path -LiteralPath $copilotSetup) {
         $driftOutput = node "$repoRoot/tests/node/check-devcontainer.mjs" $dest 2>&1 | Out-String
         Check "${name}: tests/node/check-devcontainer.mjs finds every step of copilot-setup-steps.yml mirrored in the dev container" ($LASTEXITCODE -eq 0) $driftOutput.Trim()
