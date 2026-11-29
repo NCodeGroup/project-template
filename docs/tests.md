@@ -421,7 +421,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - They read the changelog the Landing section names
   - **For:** Always
 - `tests/Test-ChangelogHeadings.ps1`: `Get-ChangelogDuplicate` in `workflow/Get-PlanState.ps1`, the check behind its changelog-duplicates line, and this repository's `CHANGELOG.md`
-  - The script defines `Get-ChangelogDuplicate`
+  - `workflow/Get-PlanState.ps1` defines `Get-ChangelogDuplicate`
   - On changelogs of different shapes, it names each section and Keep a Changelog heading that a section has twice, and nothing for:
     - an empty changelog or one heading of each kind per section
     - the same heading in two sections
@@ -629,7 +629,8 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - With a stub nvs that does nothing and no `node` on the `PATH`, both fail with a message naming `Initialize-Nvs.ps1`
     - Both accept a `node` on the `PATH` that is the release `.node-version` names without calling nvs, and select it through a stub nvs otherwise
     - Both apply the same rule: the major version, an exact version, 26.1 refusing 26.10.0, and a case-sensitive `v`
-    - Both report an empty and a missing `.node-version`
+    - Both report an empty `.node-version`
+    - `use-node.sh` reports a missing `.node-version`, also under `set -eo pipefail`
     - The bash checks run under `-eo pipefail`, as GitHub Actions does, so a refusal still prints its message
   - `install-nvs.sh`:
     - It parses as bash and does nothing when the nvs home has `nvs.sh`
