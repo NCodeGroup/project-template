@@ -13,6 +13,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `docs/layout.md` names every suite and end-to-end setup `.github/workflows/test-template.yml` runs, and `docs/tests.md` says every `tests/Test-*.ps1` suite runs there instead of naming some of them ([#652](https://github.com/NCodeGroup/project-template/issues/652)).
 - `docs/tests.md` describes every `tests/Test-*.ps1` suite and `docs/layout.md` gives each its own item, and `tests/Test-Template.ps1` fails when either page leaves a suite out ([#652](https://github.com/NCodeGroup/project-template/issues/652)).
 
+## [0.149.1] - 2026-11-29
+
+### Fixed
+
+- When GitHub refuses `tag-release.yml`'s tag push because the default branch has since changed a workflow file, which the workflow's token may not do, `.template/Publish-Release.ps1` fails naming the file and the commands that finish the release: tag the commit from a clone whose credentials may change workflow files, then choose Re-run failed jobs, or run `/ship-plan`. ADR-0016, `tag-release.yml`'s header and `docs/adopt.md` no longer advise a re-run alone, which fails the same way ([#653](https://github.com/NCodeGroup/project-template/issues/653), [ADR-0016](template/docs/decisions/project-template/0016-releases-are-tagged-and-published-when-their-pull-request-merges.md.jinja)).
+
 ## [0.149.0] - 2026-11-29
 
 ### Added
@@ -2460,7 +2466,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.149.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.149.1...HEAD
+[0.149.1]: https://github.com/NCodeGroup/project-template/compare/v0.149.0...v0.149.1
 [0.149.0]: https://github.com/NCodeGroup/project-template/compare/v0.148.0...v0.149.0
 [0.148.0]: https://github.com/NCodeGroup/project-template/compare/v0.147.0...v0.148.0
 [0.147.0]: https://github.com/NCodeGroup/project-template/compare/v0.146.0...v0.147.0

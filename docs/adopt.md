@@ -289,7 +289,12 @@ A .NET library on GitHub that says `none` or `tag` publishes nothing on merge. W
     - It publishes the GitHub release from that section.
     - For a .NET library, it starts `publish.yml`, or the workflows its `nuget_publisher` answer names.
 - **Check:** the Actions tab's "Tag and publish release" run passed; `gh release view <tag> --repo <owner>/<name>` shows the release.
-- **Goes wrong:** a `ci.yml` without `workflow_call`, or one that asks for more than `contents: read`, stops the run; a `version.json` holding another version is refused; after a failed run, choose Re-run failed jobs on it, which tags the same commit.
+- **Goes wrong:**
+  - A `ci.yml` without `workflow_call`, or one that asks for more than `contents: read`, stops the run.
+  - A `version.json` holding another version is refused.
+  - After a failed run, choose Re-run failed jobs on it, which tags the same commit.
+  - When GitHub refused the tag because `main` changed a workflow file after the merge, a re-run fails the same way.
+    - Run the commands the run's error gives, which tag the commit from your clone, then Re-run failed jobs, which publishes the release.
 
 ### 3.2 Signed Tags
 
