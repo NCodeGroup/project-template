@@ -63,9 +63,13 @@ if (Test-HashFiles '**/*.py') {
 }
 {%- elif stack == 'node' %}
 
-# The Node.js .node-version names, with nvs, on PATH here and in every shell the container opens.
-./.template/Initialize-Nvs.ps1
-. ./.template/Use-Node.ps1
+# The Node.js .node-version names, with nvs, on PATH here and in every shell the container opens. nvs runs commands
+# that fail on purpose, such as a check for a release it hasn't installed yet, so their exit codes are left to it.
+& {
+    $PSNativeCommandUseErrorActionPreference = $false
+    ./.template/Initialize-Nvs.ps1
+    . ./.template/Use-Node.ps1
+}
 {%- if package_manager in ['pnpm', 'yarn'] %}
 # Corepack runs the version package.json's packageManager field names; Node.js 25 and later don't bundle it.
 npm install --global corepack@latest
@@ -101,6 +105,10 @@ if (Test-HashFiles '**/*.ps1', '**/*.psm1') {
 {%- endif %}
 {%- if uses_node and stack != 'node' %}
 
-# The Node.js .node-version names, with nvs, for the frontend or tooling the build runs.
-./.template/Initialize-Nvs.ps1
+# The Node.js .node-version names, with nvs, for the frontend or tooling the build runs. nvs runs commands that fail on
+# purpose, such as a check for a release it hasn't installed yet, so their exit codes are left to it.
+& {
+    $PSNativeCommandUseErrorActionPreference = $false
+    ./.template/Initialize-Nvs.ps1
+}
 {%- endif %}
