@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.142.2] - 2026-11-29
+
+### Added
+
+- ADR-0056 records that NCodeGroup is on GitHub Free: a private repository has no rulesets, code scanning or secret scanning, is protected by `.githooks/pre-push` with `- protect: hook`, and runs neither CodeQL nor Scorecard; buying a plan that offers them supersedes it ([#618](https://github.com/NCodeGroup/project-template/issues/618), [ADR-0056](template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
+- `.\.template\Update-Project.ps1` names the template's change that skips CodeQL's Analyze jobs in a private repository when a project's `.github/workflows/codeql.yml` doesn't read the repository's visibility, since the file is the project's and the update leaves it as it is ([#618](https://github.com/NCodeGroup/project-template/issues/618)).
+
+### Fixed
+
+- `tools/Set-RepositoryBaseline.ps1` goes on where GitHub refuses a repository's rulesets for its plan, with HTTP 403 and "Upgrade to GitHub Pro or make this repository public to enable this feature.", as on a private repository on GitHub Free, instead of printing only `FAILED`. It reports both rulesets as not available, turns on delete branch on merge, and applies the workflow token, Dependabot, the contribution policy and every other setting, each reported as set, already set, would set or not available. It says the pre-push hook protects the default branch where the repository's `AGENTS.md` says `protect: hook`, and otherwise names that fix. A private repository gets a line saying CodeQL and Scorecard are off there. Any other ruleset failure still fails the repository ([#618](https://github.com/NCodeGroup/project-template/issues/618), [ADR-0056](template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
+- `.github/workflows/codeql.yml` and `.github/workflows/scorecard.yml` run only in a public repository, so in a private one their jobs are skipped and their checks pass, instead of failing on every push. An update carries `scorecard.yml`'s change, and names `codeql.yml`'s, since that file is the project's ([#618](https://github.com/NCodeGroup/project-template/issues/618)).
+- `New-Project.ps1 -CreateRemote -Visibility private` writes `- protect: hook` into the new project's `AGENTS.md` before the first commit, so a private repository never starts with an unprotected `main` ([#618](https://github.com/NCodeGroup/project-template/issues/618)).
+- `tools/Set-RepositoryBaseline.ps1` exits 1 when any repository it ran failed, and `New-Project.ps1` then prints its warning with the command that runs it again, instead of a `FAILED` line alone ([#618](https://github.com/NCodeGroup/project-template/issues/618)).
+
 ## [0.142.1] - 2026-11-29
 
 ### Fixed
@@ -2317,7 +2331,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.142.1...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.142.2...HEAD
+[0.142.2]: https://github.com/NCodeGroup/project-template/compare/v0.142.1...v0.142.2
 [0.142.1]: https://github.com/NCodeGroup/project-template/compare/v0.142.0...v0.142.1
 [0.142.0]: https://github.com/NCodeGroup/project-template/compare/v0.141.1...v0.142.0
 [0.141.1]: https://github.com/NCodeGroup/project-template/compare/v0.141.0...v0.141.1

@@ -22,7 +22,10 @@
     such as qso-viewer. A name that doesn't fit stops the script with an error that names the one that fits; it deletes
     the files Copier wrote and creates nothing on GitHub. When -Data answers stack, the name is checked before Copier
     asks anything. For a name that fits, it runs `gh repo create`, which creates the repository on GitHub, named after
-    the destination folder, with the given -Visibility (public unless told otherwise), and pushes. It then runs
+    the destination folder, with the given -Visibility (public unless told otherwise), and pushes. With -Visibility
+    private it first sets - protect: hook in the Landing section of the new project's AGENTS.md, before the first
+    commit, since a private repository on GitHub Free has no rulesets and the pre-push hook is its only protection
+    (the template's ADR-0056). It then runs
     tools/Set-RepositoryBaseline.ps1, which protects the default branch so changes reach it only through a pull
     request and requires the template's CI jobs to pass. -NoBaseline skips it. When it fails, or the signed-in GitHub
     user can't be read, the repository stays and a warning gives the command to run it again.
@@ -70,6 +73,27 @@ function Get-Answer([string[]]$Lines, [string]$Key) {
     if ($match) { $match.Matches[0].Groups[1].Value }
 }
 
+# A private repository on GitHub Free has no rulesets, so .githooks/pre-push is its default branch's only protection (the template's ADR-0056).
+# .githooks/pre-push and Read-ProtectHook in tools/Set-RepositoryBaseline.ps1 read the same line of the Landing section; a change to how one finds it changes the others.
+function Set-ProtectHook([string]$Root) {
+    $file = Join-Path $Root 'AGENTS.md'
+    $lines = @(if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file })
+    $index = -1
+    $inLanding = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^## Landing\s*$') { $inLanding = $true }
+        elseif ($lines[$i] -match '^## ') { $inLanding = $false }
+        elseif ($inLanding -and $lines[$i] -match '^- protect:') { $index = $i; break }
+    }
+    if ($index -lt 0) {
+        Write-Warning "AGENTS.md has no protect line in its ## Landing section. Add - protect: hook to it, so .githooks/pre-push refuses a push to main, the only protection a private repository on GitHub Free can have (the template's ADR-0056)."
+        return
+    }
+    $lines[$index] = '- protect: hook'
+    [IO.File]::WriteAllText($file, (($lines -join "`n") + "`n"))
+    "AGENTS.md says - protect: hook: a private repository on GitHub Free can't have rulesets, so .githooks/pre-push is what refuses a push to main (the template's ADR-0056)."
+}
+
 if ((Test-Path $Path) -and (Get-ChildItem -LiteralPath $Path -Force | Select-Object -First 1)) { throw "$Path exists and is not empty." }
 if ($Defaults -and -not $Data.project_name) { throw "-Defaults asks nothing, and project_name has no default. Add it: -Data @{ project_name = '<name>' }" }
 if ($Data.ContainsKey('git_host') -and "$($Data['git_host'])" -ne 'github') { throw (Get-GitHubOnlyMessage "-Data answers git_host '$($Data['git_host'])'.") }
@@ -103,6 +127,8 @@ if ($CreateRemote) {
     }
 }
 Set-TemplateSource (Resolve-Path -LiteralPath $Path).Path $Template
+
+if ($CreateRemote -and $Visibility -eq 'private') { Set-ProtectHook $fullPath }
 
 Push-Location $Path
 try {
@@ -139,6 +165,7 @@ try {
                     if ($LASTEXITCODE -or -not $owner) { $owner = '<owner>'; throw "Couldn't read the signed-in GitHub user." }
                 }
                 & $baseline -Repo $name -Owner $owner -RequireChecks 'build-and-test'
+                if ($LASTEXITCODE) { throw "It failed for $name, as its output above says." }
             }
             catch {
                 Write-Warning "Couldn't protect the default branch: $($_.Exception.Message) Run it again with: $baseline -Repo $name -Owner $owner -RequireChecks 'build-and-test'"
