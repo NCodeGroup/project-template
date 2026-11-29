@@ -107,6 +107,8 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - `.github/workflows/template-update.yml` on GitHub only
     - The update notice workflow runs weekly and on demand with only `contents: read` and `issues: write`
     - It pins each action to a full commit SHA with its tag in a comment
+  - `.github/workflows/merge-gate.yml` on GitHub only
+    - It runs weekly, on a push that changes the workflows, and by hand, with only `contents: read` and `issues: write`
   - `.github/workflows/code-review-auto-merge.yml` on GitHub only:
     - It runs on `pull_request_target` for Dependabot's pull requests from the repository itself
     - It holds no permission but its job's `contents: write` and `pull-requests: write`
@@ -575,6 +577,12 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - It keeps a section that, with its two closing line breaks, brings the body to exactly 60,000 characters, and leaves out one a character longer
   - It closes the notice for a project ahead of the newest tag
   - It fails on a template it can't read, or when a `gh` call fails, without reporting a change
+  - **For:** Always
+- `tests/Test-MergeGate.ps1`: `.template/Test-MergeGate.ps1`, on a stand-in for `gh` that serves one repository's settings, files, rulesets and issues
+  - It names each part of the gate that is missing, not readable or not required, and prints the summary and exits with the code for it
+  - It handles `merge: person`, an invalid value and an unenforceable gate
+  - `-Landing` refuses every missing part, an open `merge-gate` issue and anything it can't read
+  - `-KeepIssue` opens, updates and closes the issue
   - **For:** Always
 - `tests/Test-GitHooks.ps1`: the `.githooks/pre-push` hook and the scripts that set it up and report on it
   - `.githooks/pre-push` refuses a push to `main` only while the Landing section says `protect: hook`, and lets a branch and a tag through
