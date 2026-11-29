@@ -180,7 +180,15 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
   - private vulnerability reporting
   - immutable releases (see [3.3](#33-immutable-releases))
   - allow auto-merge
-  - the contribution policy, from `contributions` in `.copier-answers.yml` or, without that file, the `contribution-policy` property: the property set from the answer; for `maintainers`, the interaction limit `collaborators_only` for six months, renewed by every run, which prints the new expiry; for `maintainers` and `curated`, fork pull request workflows approved for every outside contributor; with no answer, or one the script doesn't know, enforced as `maintainers`, the property left as it is, and the checklist's row 2.1 not done until an answer is recorded with `.\.template\Update-Project.ps1 -Data @{ contributions = '<open|curated|maintainers>' }`; with a policy that can't be read, the property and limit left as they are and the fork approval ADR-0039's ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md))
+  - the contribution policy, from `contributions` in `.copier-answers.yml` or, without that file, the `contribution-policy` property ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)):
+    - the property set from the answer
+    - for `maintainers`, the interaction limit `collaborators_only` for six months, renewed by every run, which prints the new expiry
+    - for `maintainers` and `curated`, fork pull request workflows approved for every outside contributor
+    - with no answer, or one the script doesn't know:
+      - enforced as `maintainers`
+      - the property left as it is
+      - the checklist's row 2.1 not done until an answer is recorded with `.\.template\Update-Project.ps1 -Data @{ contributions = '<open|curated|maintainers>' }`
+    - with a policy that can't be read, the property and limit left as they are and the fork approval ADR-0039's
   - for the contribution policy's settings no REST API reads or sets, a line for each that the policy asks for, with its step, maintainers' for a repository without a policy and none for one whose policy can't be read (see [2.5](#25-contribution-settings-without-an-api))
   - for a public repository with the code-review workflows, the `pull_request_target` event policy
   - a report of the organization's two-factor requirement
@@ -194,7 +202,10 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 - **Applies to:** GitHub
 - **Who:** as in [2.1](#21-run-the-baseline)
 - **Where:** as in [2.1](#21-run-the-baseline)
-- **Do:** The baseline requires one approval, of the last push, only where NCode Review's approver is set up (see [section 5](#5-ncode-review)) or where `code-review.yml` passes `approve: true` and two or more people can write. Otherwise it requires none, since GitHub counts no approval from someone without write access ([ADR-0034](../template/docs/decisions/project-template/0034-with-one-writer-the-baseline-requires-no-approval.md), [ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)). Run [2.1](#21-run-the-baseline) again after setting up the approver, and after adding or removing a writer.
+- **Do:**
+  - The baseline requires one approval, of the last push, only where NCode Review's approver is set up (see [section 5](#5-ncode-review)) or where `code-review.yml` passes `approve: true` and two or more people can write.
+  - Otherwise it requires none, since GitHub counts no approval from someone without write access ([ADR-0034](../template/docs/decisions/project-template/0034-with-one-writer-the-baseline-requires-no-approval.md), [ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)).
+  - Run [2.1](#21-run-the-baseline) again after setting up the approver, and after adding or removing a writer.
 - **Check:** `gh api repos/<owner>/<name>/rules/branches/main --jq '.[] | select(.type == "pull_request") | .parameters.required_approving_review_count'` prints `1` where the approval is required and `0` elsewhere.
 - **Goes wrong:** requiring the approval before the approver is live blocks every merge, so the script checks the input and the secret first and requires nothing without both; a ruleset made before v0.96.0 can require last-push approval with no approval (#436), and the run prints the `gh api` command that turns it off.
 
@@ -203,16 +214,40 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 - **Applies to:** GitHub
 - **Who:** an admin of the repository.
 - **Where:** `.github/workflows/codeql.yml`; the repository's Settings > Advanced Security > CodeQL analysis.
-- **Do:** With `.github/workflows/codeql.yml`, which every GitHub project gets, turn CodeQL's default setup off before the pull request that adds it merges, since GitHub refuses the workflow's results while it is on and the pull request's Analyze jobs fail: list its languages first with `gh api repos/<owner>/<name>/code-scanning/default-setup --jq .languages`, then run `gh api -X PATCH repos/<owner>/<name>/code-scanning/default-setup -f state=not-configured` and re-run the failed jobs; the adoption and the update print both commands. Once it is on the default branch, run [2.1](#21-run-the-baseline), which adds the code-scanning rule and turns the default setup off where it is still on. A repository whose own workflow already runs CodeQL on `pull_request` gets no `codeql.yml` from the adoption or an update, and the baseline counts that workflow instead ([ADR-0047](../template/docs/decisions/project-template/0047-codeql-yml-runs-like-ci-yml-and-steps-aside-for-a-repositorys-own-codeql-workflow.md)). Add to the workflow's detect step any language the default setup analyzed that it doesn't pick, and give a language that needs a build (Go, Swift, Kotlin) an Analyze job of its own. Without the workflow, set up default setup with the repository's languages. Then run [2.1](#21-run-the-baseline) again with the same `-RequireChecks`, which adds the code-scanning rule and switches the setup to the extended query suite.
+- **Do:**
+  - With `.github/workflows/codeql.yml`, which every GitHub project gets, turn CodeQL's default setup off before the pull request that adds it merges.
+    - GitHub refuses the workflow's results while it is on, and the pull request's Analyze jobs fail.
+    - List its languages first with `gh api repos/<owner>/<name>/code-scanning/default-setup --jq .languages`.
+    - Run `gh api -X PATCH repos/<owner>/<name>/code-scanning/default-setup -f state=not-configured`, then re-run the failed jobs.
+    - The adoption and the update print both commands.
+  - Once it is on the default branch, run [2.1](#21-run-the-baseline), which adds the code-scanning rule and turns the default setup off where it is still on.
+  - A repository whose own workflow already runs CodeQL on `pull_request` gets no `codeql.yml` from the adoption or an update, and the baseline counts that workflow instead ([ADR-0047](../template/docs/decisions/project-template/0047-codeql-yml-runs-like-ci-yml-and-steps-aside-for-a-repositorys-own-codeql-workflow.md)).
+  - Add to the workflow's detect step any language the default setup analyzed that it doesn't pick.
+  - Give a language that needs a build (Go, Swift, Kotlin) an Analyze job of its own.
+  - Without the workflow, set up default setup with the repository's languages.
+    - Then run [2.1](#21-run-the-baseline) again with the same `-RequireChecks`, which adds the code-scanning rule and switches the setup to the extended query suite.
 - **Check:** with the workflow, `gh api repos/<owner>/<name>/code-scanning/default-setup --jq .state` prints `not-configured` and the workflow's latest run on the default branch passed. Without it, `gh api repos/<owner>/<name>/code-scanning/default-setup --jq '.state + " " + (.languages | join(","))'` prints `configured` and at least one language.
-- **Goes wrong:** an organization's security configuration can turn default setup on with no language, as on NCodeGroup/docs and NCodeGroup/brand; the baseline then leaves the rule out and says why, and a rule kept from an older run blocks every pull request until a language is set up ([ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)). An organization's security configuration that enforces default setup refuses to turn it off, and an owner sets its code scanning to "Enabled with advanced setup allowed" ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
+- **Goes wrong:**
+  - An organization's security configuration can turn default setup on with no language, as on NCodeGroup/docs and NCodeGroup/brand.
+    - The baseline then leaves the rule out and says why.
+    - A rule kept from an older run blocks every pull request until a language is set up ([ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)).
+  - An organization's security configuration that enforces default setup refuses to turn it off, and an owner sets its code scanning to "Enabled with advanced setup allowed" ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
 
 ### 2.4 Scorecard
 
 - **Applies to:** GitHub, public repository
 - **Who:** a maintainer with write access (`repo`, which includes `security_events`).
 - **Where:** a clone of NCodeGroup/project-template; the repository's Security > Code scanning.
-- **Do:** `scorecard.yml` runs on each push to the default branch and every Tuesday. With one writer, the baseline ends with a notice naming `tools/Dismiss-ScorecardAlerts.ps1`. Run `.\tools\Dismiss-ScorecardAlerts.ps1 -Repo <owner>/<name> -WhatIf`, then run it without `-WhatIf`. It dismisses only the Branch-Protection, CII-Best-Practices and Contributors alerts as won't fix, with a standard comment: the one [ADR-0035](../template/docs/decisions/project-template/0035-a-sole-maintainer-dismisses-the-scorecard-alerts-one-person-cannot-clear.md) gives for CII-Best-Practices and Contributors, and for Branch-Protection one that cites [ADR-0034](../template/docs/decisions/project-template/0034-with-one-writer-the-baseline-requires-no-approval.md) and [ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md), since the one ADR-0035 gives predates ADR-0036. It dismisses nothing with two or more writers. Re-run Scorecard once the approver is set up and approver-approved pull requests fill the last 30 commits: open the latest Scorecard run and choose Re-run all jobs, then compare each check with the table in [ADR-0020](../template/docs/decisions/project-template/0020-github-projects-are-scored-by-openssf-scorecard.md.jinja), where Branch-Protection scores 8 with the approver set up.
+- **Do:** `scorecard.yml` runs on each push to the default branch and every Tuesday.
+  - With one writer, the baseline ends with a notice naming `tools/Dismiss-ScorecardAlerts.ps1`.
+  - Run `.\tools\Dismiss-ScorecardAlerts.ps1 -Repo <owner>/<name> -WhatIf`, then run it without `-WhatIf`.
+  - It dismisses only the Branch-Protection, CII-Best-Practices and Contributors alerts as won't fix, with a standard comment:
+    - For CII-Best-Practices and Contributors, the one [ADR-0035](../template/docs/decisions/project-template/0035-a-sole-maintainer-dismisses-the-scorecard-alerts-one-person-cannot-clear.md) gives.
+    - For Branch-Protection, one that cites [ADR-0034](../template/docs/decisions/project-template/0034-with-one-writer-the-baseline-requires-no-approval.md) and [ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md), since the one ADR-0035 gives predates ADR-0036.
+  - It dismisses nothing with two or more writers.
+  - Re-run Scorecard once the approver is set up and approver-approved pull requests fill the last 30 commits.
+    - Open the latest Scorecard run and choose Re-run all jobs.
+    - Then compare each check with the table in [ADR-0020](../template/docs/decisions/project-template/0020-github-projects-are-scored-by-openssf-scorecard.md.jinja), where Branch-Protection scores 8 with the approver set up.
 - **Check:** the `-WhatIf` run lists nothing to dismiss; `https://scorecard.dev/viewer/?uri=github.com/<owner>/<name>` shows the score.
 - **Goes wrong:** an alert of any other check is the project's to fix, and stays open.
 
@@ -228,7 +263,11 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 
   A repository without a contribution policy is enforced as `maintainers`, so it gets `maintainers`' lines. A repository whose policy the baseline can't read gets none of these lines. Each dropdown saves as soon as a choice is selected; the page has no Save button.
 - **Check:** the repository's Settings pages show each setting its policy's lines name; the checklist reports the row as `unreadable` and names the steps, since no API shows them.
-- **Goes wrong:** a setting changed by hand stays as it is: the baseline never reads it, so moving a repository to `open` means turning the restrictions off by hand. A `curated` or `open` repository keeps a `collaborators_only` interaction limit an earlier run set while it had no answer: the baseline prints a notice with `gh api -X DELETE repos/<owner>/<name>/interaction-limits`, and [2.1](#21-run-the-baseline) is not done until it is lifted.
+- **Goes wrong:**
+  - A setting changed by hand stays as it is: the baseline never reads it, so moving a repository to `open` means turning the restrictions off by hand.
+  - A `curated` or `open` repository keeps a `collaborators_only` interaction limit an earlier run set while it had no answer.
+    - The baseline prints a notice with `gh api -X DELETE repos/<owner>/<name>/interaction-limits`.
+    - [2.1](#21-run-the-baseline) is not done until it is lifted.
 
 ## 3. Releases
 
