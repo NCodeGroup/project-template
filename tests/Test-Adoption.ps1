@@ -8,7 +8,8 @@
     working tree, then updates the first to a later template version. With a stand-in for gh, it checks that the Python
     repository, which GitHub calls private, gets a CONTRIBUTING.md and docs/replies.md that say so, and that two more
     Python repositories keep the public wording when GitHub calls one public (plain-public) and when gh fails, with a
-    Visibility: note naming the files and the failure (plain-unknown). tests/Test-AdoptEdgeCases.ps1 adopts the other
+    Visibility: note naming the files and the failure (plain-unknown), and that -Data's private_repository answer wins and
+    asks GitHub nothing (plain-data). tests/Test-AdoptEdgeCases.ps1 adopts the other
     fixture repositories. Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER UnitOnly
@@ -447,14 +448,19 @@ exit 0
     Check 'plain: GitHub answers private, so the CONTRIBUTING.md and docs/replies.md the adoption writes say so, README.md stays, and no private_repository answer is recorded' ($plainContributing.Contains('This repository is private and') -and $plainReplies.Contains('This repository is private and') -and -not ($plainContributing + $plainReplies).Contains('public for transparency') -and (Get-Content -Raw -LiteralPath (Join-Path $plain 'README.md')) -eq "# Plain`n" -and $answersText -notmatch '(?m)^private_repository:' -and $plainCalls -ceq 'api repos/example/plain --jq .private') "calls=$plainCalls | $plainContributing"
     # plain-public and plain-unknown: GitHub answers public, or gh fails, and the files keep the public wording; the failure is named.
     try {
-        foreach ($visibilityCase in @(@{ Name = 'plain-public'; Gh = 'false' }, @{ Name = 'plain-unknown'; Gh = 'fail' })) {
+        foreach ($visibilityCase in @(@{ Name = 'plain-public'; Gh = 'false'; Data = @{} }, @{ Name = 'plain-unknown'; Gh = 'fail'; Data = @{} }, @{ Name = 'plain-data'; Gh = 'false'; Data = @{ private_repository = $true } })) {
             $name = $visibilityCase.Name
             $repo = New-Fixture $name @{ 'README.md' = "# $name`n"; 'pyproject.toml' = "[project]`nname = ""$name""`n" } "https://github.com/example/$name.git"
             $env:ADOPT_TEST_GH = $visibilityCase.Gh
-            $visibilityOut = & $adopt -Path $repo -Template $tpl -Ref v0.1.0 -Data @{ workflow_tools = @('claude') } -NoVerify 3>&1 | Out-String
+            if (Test-Path -LiteralPath $ghCalls) { Remove-Item -LiteralPath $ghCalls -Force }
+            $visibilityData = @{ workflow_tools = @('claude') } + $visibilityCase.Data
+            $visibilityOut = & $adopt -Path $repo -Template $tpl -Ref v0.1.0 -Data $visibilityData -NoVerify 3>&1 | Out-String
             $flat = $visibilityOut -replace '\s+', ' '
             $contributing = Get-Content -Raw -LiteralPath (Join-Path $repo 'CONTRIBUTING.md')
-            if ($name -eq 'plain-public') {
+            if ($name -eq 'plain-data') {
+                Check 'plain-data: -Data answers private_repository, so CONTRIBUTING.md says the repository is private, GitHub is asked nothing and no note is printed' ($contributing.Contains('This repository is private and') -and -not (Test-Path -LiteralPath $ghCalls) -and -not $flat.Contains('Visibility:')) "$contributing | $visibilityOut"
+            }
+            elseif ($name -eq 'plain-public') {
                 Check 'plain-public: GitHub answers public, so CONTRIBUTING.md says the repository is public for transparency, with no note' ($contributing.Contains('This repository is public for transparency and') -and -not $flat.Contains('Visibility:')) "$contributing | $visibilityOut"
             }
             else {
