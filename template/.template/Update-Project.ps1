@@ -1383,7 +1383,7 @@ try {
     # Copier writes one only when the project lacks it and never deleted it, and then the private_repository answer comes from GitHub, unless -Data gives it.
     $visibility = $null
     $visibilityFiles = @()
-    # The policy the update records: -Data's, the project's, else copier.yml's default; Adopt-Project.ps1 in the template works out the adoption's the same way. Change both together.
+    # The policy the update records: -Data's, the project's, else copier.yml's default; the template's Adopt-Project.ps1 works out the adoption's the same way. Change both together.
     $policyAnswer = if ($Data.ContainsKey('contributions')) { "$($Data['contributions'])" } elseif ("$contributionsBefore".Trim()) { "$contributionsBefore".Trim() } elseif ($nugetAnswer -eq 'true') { 'curated' } else { 'maintainers' }
     if ($policyAnswer -eq 'maintainers' -and -not $Data.ContainsKey('private_repository')) {
         $visibilityFiles = @('README.md', 'CONTRIBUTING.md', 'docs/replies.md' | Where-Object { -not (Test-Path -LiteralPath $_) -and -not (git log --diff-filter=D --format=%h -1 -- $_) })
