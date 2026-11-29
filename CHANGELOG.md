@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `docs/adopt.md`, `docs/planning.md`, `docs/files.md`, `docs/questions.md`, `docs/tests.md`, `docs/layout.md`, `USAGE.md` and `CONTRIBUTING.md` read at full width, as the README's reference pages do: their long paragraphs and list items are short sentences and nested lists, `docs/tests.md` and `USAGE.md`'s Work on a Project have topic headings, and `USAGE.md`'s two wide tables are lists. Every heading stays, so existing links still land ([#652](https://github.com/NCodeGroup/project-template/issues/652)).
+- `tests/Test-Markdown.ps1` runs `node tests/node/markdown.mjs check --max-line 400` on `README.md`, `USAGE.md`, `CONTRIBUTING.md` and every page in `docs/`, so each keeps its table rows to 300 characters, its other lines to 400 and its relative links resolving ([#652](https://github.com/NCodeGroup/project-template/issues/652)).
+- `docs/layout.md` names every suite and end-to-end setup `.github/workflows/test-template.yml` runs, and `docs/tests.md` says every `tests/Test-*.ps1` suite runs there instead of naming some of them ([#652](https://github.com/NCodeGroup/project-template/issues/652)).
+- `docs/tests.md` describes every `tests/Test-*.ps1` suite and `docs/layout.md` gives each its own item, and `tests/Test-Template.ps1` fails when either page leaves a suite out ([#652](https://github.com/NCodeGroup/project-template/issues/652)).
+
 ## [0.149.0] - 2026-11-29
 
 ### Added
@@ -18,10 +25,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `README.md` reads at full width: its long tables are lists, and the file lists, the questions, the test suites' checks and the repository layout are on their own pages, `docs/files.md`, `docs/questions.md`, `docs/tests.md` and `docs/layout.md`. The README keeps each of their headings with a link to its page, so existing links still land.
 - `README.md` is a short overview: a Quick Start at the top, and each script's section a summary with a link to its reference page, `docs/new-project.md`, `docs/adopt-project.md`, `docs/repository-baseline.md`, `docs/kanban-board.md`, `docs/outside-contributions.md`, `docs/update-project.md`, `docs/stay-current.md` and `docs/change-template.md`, written as short sentences and lists under topic headings. Every README heading stays, so existing links still land, and the links in `docs/` and `USAGE.md` point to the pages.
-- `docs/adopt.md`, `docs/planning.md`, `docs/files.md`, `docs/questions.md`, `docs/tests.md`, `docs/layout.md`, `USAGE.md` and `CONTRIBUTING.md` read at full width, as the README's reference pages do: their long paragraphs and list items are short sentences and nested lists, `docs/tests.md` and `USAGE.md`'s Work on a Project have topic headings, and `USAGE.md`'s two wide tables are lists. Every heading stays, so existing links still land ([#652](https://github.com/NCodeGroup/project-template/issues/652)).
-- `tests/Test-Markdown.ps1` runs `node tests/node/markdown.mjs check --max-line 400` on `README.md`, `USAGE.md`, `CONTRIBUTING.md` and every page in `docs/`, so each keeps its table rows to 300 characters, its other lines to 400 and its relative links resolving ([#652](https://github.com/NCodeGroup/project-template/issues/652)).
-- `docs/layout.md` names every suite and end-to-end setup `.github/workflows/test-template.yml` runs, and `docs/tests.md` says every `tests/Test-*.ps1` suite runs there instead of naming some of them ([#652](https://github.com/NCodeGroup/project-template/issues/652)).
-- `docs/tests.md` describes every `tests/Test-*.ps1` suite and `docs/layout.md` gives each its own item, and `tests/Test-Template.ps1` fails when either page leaves a suite out ([#652](https://github.com/NCodeGroup/project-template/issues/652)).
 
 ## [0.148.0] - 2026-11-29
 
