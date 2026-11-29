@@ -437,14 +437,62 @@ function Get-AdvisoryForkReason([string]$Name, $Info) {
     "named like a security advisory's temporary private fork, and its parent $parent couldn't be read to tell: $(Get-FailureReason $read)"
 }
 
+# Reads the repository's rulesets in full. A plain gh call reads the list first. When it fails, the list is read again
+# through Invoke-HostApi to learn the status and the message: a refusal that asks to upgrade, as GitHub gives a private
+# repository on GitHub Free, comes back as Refusal with its reason and no rulesets; any other failure throws (the
+# template's ADR-0056).
+function Read-Rulesets([string]$Name) {
+    $out = & gh api "repos/$Owner/$Name/rulesets" 2>$null
+    if ($LASTEXITCODE) {
+        $refused = Invoke-HostApi gh "repos/$Owner/$Name/rulesets"
+        if (Test-PlanRefusal $refused) { return [pscustomobject]@{ Rulesets = @(); Refusal = Get-FailureReason $refused } }
+        throw "gh api repos/$Owner/$Name/rulesets failed ($(Get-FailureReason $refused))."
+    }
+    $summaries = @(if ($out) { $out | ConvertFrom-Json })
+    $full = @(foreach ($summary in $summaries) { Invoke-GhJson @('api', "repos/$Owner/$Name/rulesets/$($summary.id)") })
+    [pscustomobject]@{ Rulesets = $full; Refusal = $null }
+}
+
+# Whether the default branch's AGENTS.md says - protect: hook in its Landing section, as .githooks/pre-push reads it:
+# $true or $false, or, as a string, why AGENTS.md couldn't be read.
+function Read-ProtectHook([string]$Name, $Info) {
+    $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/AGENTS.md?ref=$($Info.default_branch)"
+    if ($read.Status -eq 404) { return $false }
+    if ($read.Status -ne 200) { return "couldn't read AGENTS.md: $(Get-FailureReason $read)" }
+    $text = Get-ContentText $read.Body
+    if ($null -eq $text) { return "couldn't read AGENTS.md: the contents API sent no base64 UTF-8 text" }
+    $inLanding = $false
+    foreach ($line in $text -split '\r?\n') {
+        if ($line -match '^## Landing\s*$') { $inLanding = $true; continue }
+        if ($inLanding -and $line -match '^## ') { break }
+        if ($inLanding -and $line -match '^- protect:\s+hook\s*$') { return $true }
+    }
+    $false
+}
+
 function Set-Baseline([string]$Name) {
     $info = Invoke-GhJson @('api', "repos/$Owner/$Name")
     if ($info.archived -or $info.fork) { Write-Host "${Name}: skipped (archived or fork)"; return }
     $advisory = Get-AdvisoryForkReason $Name $info
     if ($advisory) { Write-Host "${Name}: left alone ($advisory)"; return }
-    $rulesets = @(foreach ($summary in @(Invoke-GhJson @('api', "repos/$Owner/$Name/rulesets"))) {
-        Invoke-GhJson @('api', "repos/$Owner/$Name/rulesets/$($summary.id)")
-    })
+    if ($info.private) { Write-Host "${Name}: CodeQL and Scorecard: off in a private repository (the template's codeql.yml and scorecard.yml run only in a public one, since GitHub Free offers code scanning only there; their skipped jobs pass, so their checks stay green; the template's ADR-0056)" }
+    $read = Read-Rulesets $Name
+    if ($null -ne $read.Refusal) {
+        Write-Host "${Name}: branch and tag rulesets ('$rulesetName', '$tagRulesetName'): not available ($($read.Refusal); GitHub Free offers no rulesets on a private repository, so the baseline adds neither; the template's ADR-0056)"
+        $hook = Read-ProtectHook $Name $info
+        if ($hook -eq $true) {
+            Write-Host "${Name}: $($info.default_branch) protected by the pre-push hook: AGENTS.md's Landing section says protect: hook, so .githooks/pre-push refuses a push to it from every clone that runs git config core.hooksPath .githooks (the template's ADR-0056)"
+        }
+        else {
+            $why = if ($hook -is [string]) { "; $hook" } else { '' }
+            Write-Host "${Name}: notice: $($info.default_branch) can't be protected on GitHub's side, and AGENTS.md doesn't say protect: hook$why. Set - protect: hook in the ## Landing section of AGENTS.md and keep git config core.hooksPath .githooks in each clone, so .githooks/pre-push refuses a push to $($info.default_branch) (the template's ADR-0056)"
+        }
+        $state = if ($null -eq $info.delete_branch_on_merge) { "couldn't read it: the repository's answer doesn't include it" } else { [bool]$info.delete_branch_on_merge }
+        Set-SecuritySetting $Name 'delete branch on merge' $state PATCH "repos/$Owner/$Name" @{ delete_branch_on_merge = $true }
+        Set-RepositorySettings $Name $info
+        return
+    }
+    $rulesets = @($read.Rulesets)
     $review = Read-ReviewApproval $Name $info.default_branch
     if ($review.Why) { Write-Host "${Name}: couldn't read .github/workflows/code-review.yml to see whether NCode Review approves ($($review.Why)); the ruleset requires no approval" }
     $writers = Read-Writers $Name
@@ -465,15 +513,20 @@ function Set-Baseline([string]$Name) {
     if ($codeqlWorkflows.Why) { Write-Host "${Name}: couldn't read the workflows to look for one that runs CodeQL on pull requests ($($codeqlWorkflows.Why)); CodeQL's default setup decides the code-scanning rule" }
     if (-not (Set-BranchRuleset $Name $info.default_branch $rulesets -Approver $approver -SoleWriter ($soleWriter -and -not $review.ApproverApp) -CodeQLWorkflows @($codeqlWorkflows.Files))) { return }
     Set-TagRuleset $Name $rulesets
-    $contribution = Read-ContributionPolicy $Name $info
-    Set-SecuritySettings $Name $info $contribution.Policy
-    Set-AutoMerge $Name $info
-    Set-ContributionPolicy $Name $contribution
-    if ($contribution.Policy -eq 'open') { Set-SignOffCheck $Name $info }
-    Write-ContributionSettingSteps $Name $info $contribution.Policy
-    Set-EventPolicy $Name $info
-    Write-OrganizationTwoFactor $Name $info
+    Set-RepositorySettings $Name $info
     if ($soleWriter) { Write-ScorecardNotice $Name $info }
+}
+
+# Every setting that comes after the rulesets, for a repository with rulesets or without.
+function Set-RepositorySettings([string]$Name, $Info) {
+    $contribution = Read-ContributionPolicy $Name $Info
+    Set-SecuritySettings $Name $Info $contribution.Policy
+    Set-AutoMerge $Name $Info
+    Set-ContributionPolicy $Name $contribution
+    if ($contribution.Policy -eq 'open') { Set-SignOffCheck $Name $Info }
+    Write-ContributionSettingSteps $Name $Info $contribution.Policy
+    Set-EventPolicy $Name $Info
+    Write-OrganizationTwoFactor $Name $Info
 }
 
 # Reports whether the organization that owns the repository requires two-factor authentication of its members. It only
@@ -1415,6 +1468,10 @@ function Get-PlanRefusalHint([string]$Reason) {
     if ($Reason -notlike '*Upgrade to GitHub*') { return '' }
     'organization event policies need GitHub Team or above: run it for each repository instead, with -Repo <name>, or with -All once its -WhatIf looks right'
 }
+
+# GitHub refuses a feature the plan doesn't offer with HTTP 403 and a message that asks to upgrade, such as "Upgrade to
+# GitHub Pro or make this repository public to enable this feature." for a private repository's rulesets on GitHub Free.
+function Test-PlanRefusal($Response) { $Response.Status -eq 403 -and (Get-FailureReason $Response) -like '*Upgrade to GitHub*' }
 
 # The organization's default workflow token, read-only and not allowed to approve pull requests, which every repository
 # without a setting of its own takes (the template's ADR-0036). Returns $true unless the read or the write failed.
