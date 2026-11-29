@@ -21,6 +21,8 @@
     It also checks that a refusal in an existing empty folder leaves the folder empty, that a -Path that ends in a
     separator names the repository without it, and that -Data answering stack dotnet with a fitting name runs copier
     and gh repo create.
+    It checks that -Visibility private writes - protect: hook into the Landing section of AGENTS.md before the first
+    commit, and that a public repository keeps protect: none.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
@@ -67,6 +69,7 @@ Add-Content -LiteralPath $env:NEW_PROJECT_TEST_CALLS -Value ("copier " + ($args 
 $dest = $args[-1]
 New-Item -ItemType Directory -Force $dest | Out-Null
 [IO.File]::WriteAllText((Join-Path $dest '.copier-answers.yml'), "_commit: v0.1.0`n_src_path: $($args[-2])`ngit_host: $env:NEW_PROJECT_TEST_HOST`nstack: $env:NEW_PROJECT_TEST_STACK`n")
+[IO.File]::WriteAllText((Join-Path $dest 'AGENTS.md'), "# Demo`n`n## Landing`n`n- integrate: pull-request`n- protect: none`n`n## Conventions`n`n- protect: none`n")
 exit 0
 '@
 # The stand-in for gh. It records its arguments, answers the signed-in user, and fails reading it, or prints nothing and succeeds, when asked to.
@@ -160,6 +163,11 @@ try {
     $expected = @('gh repo create gh-app --public --source . --remote origin --push', 'gh api user --jq .login', "Set-RepositoryBaseline -Repo gh-app -Owner tester -RequireChecks $checks") -join '|'
     Check 'github: after gh repo create, the baseline gets the repository, the signed-in user and the template''s checks' ($r.ExitCode -eq 0 -and (($r.Calls | Select-Object -Skip 1) -join '|') -eq $expected) "calls=$($r.Calls -join '|') output=$($r.Output)"
     Check 'github: copier gets no git_host answer, since copier.yml asks no host question' (-not [bool]($r.Calls[0] -like '*git_host*')) "calls=$($r.Calls -join '|')"
+    $agents = (git -C $r.Path show HEAD:AGENTS.md) -join "`n"
+    Check 'github public: AGENTS.md keeps protect: none' ($agents.Contains("- integrate: pull-request`n- protect: none")) "agents=$agents"
+    $r = Invoke-NewProject 'gh-private' 'github' '' @('-Visibility', 'private', '-NoBaseline')
+    $agents = (git -C $r.Path show HEAD:AGENTS.md) -join "`n"
+    Check 'github private: the first commit''s AGENTS.md says protect: hook in its Landing section, and nowhere else changes' ($r.ExitCode -eq 0 -and $r.Calls -ccontains 'gh repo create gh-private --private --source . --remote origin --push' -and $agents.Contains("- integrate: pull-request`n- protect: hook") -and $agents.Contains("## Conventions`n`n- protect: none") -and (Compress $r.Output).Contains((Compress 'AGENTS.md says - protect: hook'))) "calls=$($r.Calls -join '|') agents=$agents output=$($r.Output)"
     $r = Invoke-NewProject 'gh-owner' 'github' '' @('-Owner', 'org')
     $expected = @('gh repo create org/gh-owner --public --source . --remote origin --push', "Set-RepositoryBaseline -Repo gh-owner -Owner org -RequireChecks $checks") -join '|'
     Check 'github owner: -Owner names the owner, and the signed-in user isn''t read' ($r.ExitCode -eq 0 -and (($r.Calls | Select-Object -Skip 1) -join '|') -eq $expected) "calls=$($r.Calls -join '|') output=$($r.Output)"
