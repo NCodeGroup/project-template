@@ -1,7 +1,7 @@
 # 0058. A project's contribution policy is cited from its README.md
 
 - **Status:** Accepted
-- **Date:** 2026-11-28
+- **Date:** 2026-11-29
 - **Amends:** 0052
 
 ## Context
