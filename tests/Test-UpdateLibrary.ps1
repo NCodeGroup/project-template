@@ -42,7 +42,11 @@
                      GitHub whether each is private and writes docs/replies.md: public for transparency when it answers
                      false, private when it answers true (not-library-private), and public with a Visibility: note naming
                      the file and gh's failure when it fails (not-library-unknown). It records no private_repository answer,
-                     and chosen-open, whose policy is open, asks GitHub nothing.
+                     and chosen-open, whose policy is open, asks GitHub nothing. not-library-data, updated with
+                     -Data @{ private_repository = $true }, says it is private and asks GitHub nothing; not-library-deleted,
+                     whose docs/replies.md was committed and then deleted, keeps it deleted and asks GitHub nothing; and
+                     library-maintainers, a library updated with -Data @{ contributions = 'maintainers' }, asks GitHub and
+                     says it is private.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
@@ -226,13 +230,16 @@ finally { Pop-Location }
 # -Data gives, open, without the note, and a project that isn't a library takes maintainers, which the note names.
 # The three that aren't libraries lack docs/replies.md, which the update writes, so it asks GitHub, here a stand-in
 # for gh, whether the repository is private: not-library answers false, not-library-private true, and
-# not-library-unknown fails (the template's ADR-0052).
+# not-library-unknown fails (the template's ADR-0052). not-library-data answers private_repository with -Data, so the update
+# asks nothing; not-library-deleted deleted its docs/replies.md, which stays deleted, so the update asks nothing; and
+# library-maintainers, a library whose -Data answers contributions maintainers, asks GitHub, which answers true.
 $chosenOpen = New-Library 'chosen-open' 'license=MIT'
-$notLibraries = foreach ($name in 'not-library', 'not-library-private', 'not-library-unknown') {
+$notLibraries = foreach ($name in 'not-library', 'not-library-private', 'not-library-unknown', 'not-library-data', 'not-library-deleted') {
     $folder = Join-Path $Work $name
     Invoke-Copier copy --defaults --quiet --vcs-ref v0.1.0 --data "project_name=Test $name" --data stack=dotnet --data 'workflow_tools=[claude]' --data nuget_package=false --data license=MIT $tpl $folder
     $folder
 }
+$notLibraries += New-Library 'library-maintainers' 'license=MIT'
 $ghBin = Join-Path $Work 'gh-bin'
 $ghCalls = Join-Path $Work 'gh-calls.log'
 New-Item -ItemType Directory -Force $ghBin | Out-Null
@@ -246,7 +253,8 @@ $ghSaved = @{}
 foreach ($savedName in 'PATH', 'UPDATE_LIBRARY_GH', 'UPDATE_LIBRARY_GH_CALLS') { $ghSaved[$savedName] = [Environment]::GetEnvironmentVariable($savedName) }
 $env:PATH = $ghBin + [IO.Path]::PathSeparator + $env:PATH
 $env:UPDATE_LIBRARY_GH_CALLS = $ghCalls
-$ghAnswers = @{ 'not-library' = 'false'; 'not-library-private' = 'true'; 'not-library-unknown' = 'fail' }
+$ghAnswers = @{ 'not-library' = 'false'; 'not-library-private' = 'true'; 'not-library-unknown' = 'fail'; 'not-library-data' = 'false'; 'not-library-deleted' = 'true'; 'library-maintainers' = 'true' }
+$updateData = @{ 'not-library-data' = @{ private_repository = $true }; 'library-maintainers' = @{ contributions = 'maintainers' } }
 try {
     foreach ($fixture in @($chosenOpen) + $notLibraries) {
         $fixtureName = Split-Path -Leaf $fixture
@@ -254,8 +262,9 @@ try {
         try {
             $answersFile = Join-Path $fixture '.copier-answers.yml'
             [IO.File]::WriteAllText($answersFile, ([IO.File]::ReadAllText($answersFile) -replace '(?m)^contributions:[^\n]*\n', ''))
-            if ($fixture -ne $chosenOpen) { Remove-Item -LiteralPath (Join-Path $fixture 'docs/replies.md') }
+            if ($fixture -ne $chosenOpen -and $fixtureName -ne 'not-library-deleted') { Remove-Item -LiteralPath (Join-Path $fixture 'docs/replies.md') }
             Invoke-Git init -q -b main; Invoke-Git add -A; Invoke-Git commit -q -m 'Create project'
+            if ($fixtureName -eq 'not-library-deleted') { Invoke-Git rm -q docs/replies.md; Invoke-Git commit -q -m 'Delete replies' }
             if ($fixture -ne $chosenOpen) { Invoke-Git remote add origin "https://github.com/example/$fixtureName.git" }
             Check "fixture: $fixtureName has no contributions answer" (-not (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions:' -Quiet))
             if ($fixture -eq $chosenOpen) {
@@ -266,10 +275,23 @@ try {
             }
             $env:UPDATE_LIBRARY_GH = $ghAnswers[$fixtureName]
             if (Test-Path -LiteralPath $ghCalls) { Remove-Item -LiteralPath $ghCalls -Force }
-            $result = Invoke-Update $fixture
+            $fixtureData = if ($updateData.ContainsKey($fixtureName)) { $updateData[$fixtureName] } else { @{} }
+            $result = Invoke-Update $fixture $fixtureData
             $replies = if (Test-Path -LiteralPath docs/replies.md) { Get-Content -Raw -LiteralPath docs/replies.md } else { '' }
             $calls = if (Test-Path -LiteralPath $ghCalls) { (Get-Content -Raw -LiteralPath $ghCalls).Trim() } else { '' }
             $flat = $result.Output -replace '\s+', ' '
+            if ($fixtureName -eq 'not-library-data') {
+                Check 'not-library-data: -Data answers private_repository, so docs/replies.md says the repository is private, GitHub is asked nothing and no note is printed' ($result.ExitCode -eq 0 -and $replies.Contains('This repository is private and') -and -not $calls -and -not $flat.Contains('Visibility:')) "calls=$calls | $replies | $($result.Output)"
+                continue
+            }
+            if ($fixtureName -eq 'not-library-deleted') {
+                Check 'not-library-deleted: a docs/replies.md the project deleted stays deleted, and GitHub is asked nothing' ($result.ExitCode -eq 0 -and -not (Test-Path -LiteralPath docs/replies.md) -and -not $calls -and -not $flat.Contains('Visibility:')) "calls=$calls | $($result.Output)"
+                continue
+            }
+            if ($fixtureName -eq 'library-maintainers') {
+                Check 'library-maintainers: -Data''s contributions maintainers wins over a library''s curated default, so the update asks GitHub and docs/replies.md says the repository is private' ($result.ExitCode -eq 0 -and $calls -ceq 'api repos/example/library-maintainers --jq .private' -and $replies.Contains('This repository is private and') -and (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions: maintainers$' -Quiet)) "calls=$calls | $replies | $($result.Output)"
+                continue
+            }
             Check "${fixtureName}: a project that isn't a library records maintainers, and the note names it" ($result.ExitCode -eq 0 -and (Select-String -LiteralPath .copier-answers.yml -Pattern '^contributions: maintainers$' -Quiet) -and $flat.Contains('Contribution policy: the project had no contributions answer, so the update recorded the default, maintainers (no outside contributions). The default is never open')) $result.Output
             Check "${fixtureName}: the update asks GitHub whether the repository is private, since it writes docs/replies.md, and records no private_repository answer" ($calls -ceq "api repos/example/$fixtureName --jq .private" -and -not (Select-String -LiteralPath .copier-answers.yml -Pattern '^private_repository:' -Quiet)) "calls=$calls"
             if ($fixtureName -eq 'not-library-private') {
