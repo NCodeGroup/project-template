@@ -35,17 +35,24 @@
     For the landing stage, before it turns on auto-merge: exits 1 unless the gate is complete, whatever else it finds,
     and adds the part no open merge-gate issue.
 
+.PARAMETER KeepIssue
+    For the merge-gate workflow: keeps one open merge-gate issue while a part is missing or the gate is unenforceable,
+    and closes every open one when the gate is complete, not required or has parts only not readable (the workflow's
+    token can't read the approver's secret or allow auto-merge). Exits 0 once the issue is kept, and 1 when it can't read
+    the repository or AGENTS.md; a failed issue call throws. Not with -Landing.
+
 .EXAMPLE
     ./.template/Test-MergeGate.ps1 -Repository NCodeGroup/Buffers
 #>
 
 [CmdletBinding()]
-param([string]$Repository = $env:GH_REPO, [switch]$WithoutAutoMerge, [switch]$Landing)
+param([string]$Repository = $env:GH_REPO, [switch]$WithoutAutoMerge, [switch]$Landing, [switch]$KeepIssue)
 
 $ErrorActionPreference = 'Stop'
+if ($Landing -and $KeepIssue) { throw 'Pass -Landing or -KeepIssue, not both.' }
 
-# With -Landing, every exit that isn't 0 is 1.
-function Get-ExitCode([int]$Code) { if ($Landing -and $Code) { 1 } else { $Code } }
+# With -Landing or -KeepIssue, every exit that isn't 0 is 1.
+function Get-ExitCode([int]$Code) { if (($Landing -or $KeepIssue) -and $Code) { 1 } else { $Code } }
 
 # Calls GitHub's REST API through gh and returns the HTTP status and the body, read from the response's own status line
 # (--include), so stderr stays out of the body. A call that got no response has no status.
@@ -113,6 +120,70 @@ function Test-OnBranch($Ruleset, [string]$Branch) {
     [bool]($include -contains '~DEFAULT_BRANCH' -or $include -contains '~ALL' -or $include -contains "refs/heads/$Branch")
 }
 
+# A write through gh's REST API; a call that exits non-zero throws.
+function Invoke-GhWrite([string[]]$Arguments) {
+    $answer = @(& gh api @Arguments 2>&1)
+    if ($LASTEXITCODE) { throw "gh api $($Arguments -join ' ') failed: $($answer -join ' ')" }
+    $answer -join "`n"
+}
+
+# The open merge-gate issues, oldest first, without pull requests; a read that fails throws.
+function Get-OpenGateIssues {
+    $read = Invoke-HostApi "repos/$Repository/issues?labels=merge-gate&state=open&per_page=100"
+    if ($read.Status -ne 200) { throw "couldn't read the open merge-gate issues: $(Get-FailureReason $read)" }
+    $items = try { @($read.Body | ConvertFrom-Json -ErrorAction Stop) } catch { throw "couldn't read the open merge-gate issues: an answer that is not JSON" }
+    @($items | Where-Object { $_ -and -not $_.PSObject.Properties['pull_request'] } | Sort-Object { [int]$_.number })
+}
+
+# -KeepIssue, when nothing is missing: comments on and closes every open merge-gate issue.
+function Close-GateIssues([string]$Comment) {
+    $open = @(Get-OpenGateIssues)
+    if (-not $open.Count) { Write-Output 'No merge-gate issue is open.'; return }
+    foreach ($issue in $open) {
+        $null = Invoke-GhWrite @("repos/$Repository/issues/$($issue.number)/comments", '-f', "body=$Comment")
+        $null = Invoke-GhWrite @('-X', 'PATCH', "repos/$Repository/issues/$($issue.number)", '-f', 'state=closed', '-f', 'state_reason=completed')
+        Write-Output "Closed #$($issue.number)."
+    }
+}
+
+# -KeepIssue, when a part is missing or the gate is unenforceable: leaves one open merge-gate issue that lists them.
+function Set-GateIssue([string[]]$MissingLines, [string[]]$UnreadableLines) {
+    $owner, $repoName = $Repository -split '/', 2
+    $body = (@(
+            'The merge gate that merge: auto needs is incomplete, so nothing lands through auto-merge in this repository until it is complete again (the template''s ADR-0064). The merge-gate workflow checks it every week and after each change to the default branch''s workflows, and closes this issue once nothing is missing.'
+            ''
+            '## Missing'
+            ''
+        ) + $MissingLines + @(
+            ''
+            '## Not readable with the workflow''s token'
+            ''
+        ) + $(if ($UnreadableLines.Count) { $UnreadableLines } else { @('- Nothing.') }) + @(
+            ''
+            "Run ``tools/Set-RepositoryBaseline.ps1 -Repo $repoName -Owner $owner -WhatIf`` from a clone of NCodeGroup/project-template to see every part with an admin's token, then without ``-WhatIf`` to set what it can."
+        )) -join "`n"
+    $open = @(Get-OpenGateIssues)
+    $same = @($open | Where-Object { ("$($_.body)" -replace "`r`n", "`n").TrimEnd() -ceq $body })
+    if ($same.Count) { Write-Output "#$($same[0].number) already lists what is missing."; return }
+    $file = New-TemporaryFile
+    try {
+        [IO.File]::WriteAllText($file.FullName, $body + "`n", [Text.UTF8Encoding]::new($false))
+        if ($open.Count) {
+            $null = Invoke-GhWrite @('-X', 'PATCH', "repos/$Repository/issues/$($open[0].number)", '-F', "body=@$($file.FullName)")
+            Write-Output "Updated #$($open[0].number)."
+            return
+        }
+        if ((Invoke-HostApi "repos/$Repository/labels/merge-gate").Status -eq 404) {
+            $null = Invoke-GhWrite @("repos/$Repository/labels", '-f', 'name=merge-gate', '-f', 'color=B60205', '-f', 'description=A part of the merge gate is missing')
+        }
+        $created = Invoke-GhWrite @("repos/$Repository/issues", '-f', 'title=The merge gate is incomplete', '-F', "body=@$($file.FullName)", '-f', 'labels[]=merge-gate')
+        $url = try { "$(($created | ConvertFrom-Json -ErrorAction Stop).html_url)" } catch { '' }
+        Write-Output "Opened $(if ($url) { $url } else { "an issue in $Repository" })."
+    }
+    finally { Remove-Item -LiteralPath $file.FullName -Force -ErrorAction SilentlyContinue }
+}
+$closedComment = 'The merge gate is complete, so this issue is done. The merge-gate workflow opens a new one if a part goes missing.'
+
 if (-not $Repository) {
     $remote = "$(git -C (Split-Path -Parent $PSScriptRoot) remote get-url origin 2>$null)".Trim()
     if ($remote -match 'github\.com[/:]([^/]+/[^/]+?)(?:\.git)?/?$') { $Repository = $Matches[1] }
@@ -135,6 +206,7 @@ if ($merge -cne 'auto') {
     $says = if ($merge -ceq 'person') { 'merge: person' } else { "merge: $merge, which is neither person nor auto, so the repository lands as under merge: person" }
     $outside = if ($Landing) { '; nothing lands through auto-merge outside merge: auto' } else { '' }
     Write-Output "merge gate: not required (AGENTS.md's Landing section says $says$outside)"
+    if ($KeepIssue) { Close-GateIssues "AGENTS.md's Landing section doesn't say merge: auto, so the merge gate isn't required and this issue is done."; exit 0 }
     exit $(if ($Landing) { 1 } else { 0 })
 }
 
@@ -143,7 +215,9 @@ $rulesetsWhy = $null
 $rulesets = @()
 $list = Invoke-HostApi "repos/$Repository/rulesets"
 if ($list.Status -eq 403 -and (Get-FailureReason $list) -like '*Upgrade to GitHub*') {
-    Write-Output "merge gate: unenforceable ($(Get-FailureReason $list); a repository whose plan gives it no ruleset can't require any part of the gate, so it can't say merge: auto, and a person merges its pull requests; the template's ADR-0064 and ADR-0056)"
+    $unenforceable = "$(Get-FailureReason $list); a repository whose plan gives it no ruleset can't require any part of the gate, so it can't say merge: auto, and a person merges its pull requests; the template's ADR-0064 and ADR-0056"
+    Write-Output "merge gate: unenforceable ($unenforceable)"
+    if ($KeepIssue) { Set-GateIssue @("- $unenforceable") @(); exit 0 }
     exit 1
 }
 $summaries = @()
@@ -291,11 +365,17 @@ if ($missing.Count) {
     $text = "$($missing.Count) missing: $(($missing.Name) -join ', ')"
     if ($unreadable.Count) { $text += "; $($unreadable.Count) not readable: $(($unreadable.Name) -join ', ')" }
     Write-Output "merge gate: incomplete ($text)"
+    if ($KeepIssue) {
+        Set-GateIssue @($missing | ForEach-Object { "- $($_.Name)$(if ($_.Detail) { ": $($_.Detail)" })" }) @($unreadable | ForEach-Object { "- $($_.Name)$(if ($_.Detail) { ": $($_.Detail)" })" })
+        exit 0
+    }
     exit 1
 }
 if ($unreadable.Count) {
     Write-Output "merge gate: unreadable ($($unreadable.Count) not readable: $(($unreadable.Name) -join ', '))"
+    if ($KeepIssue) { Close-GateIssues $closedComment; exit 0 }
     exit (Get-ExitCode 2)
 }
 Write-Output 'merge gate: complete'
+if ($KeepIssue) { Close-GateIssues $closedComment }
 exit 0

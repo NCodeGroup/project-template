@@ -435,6 +435,50 @@ try {
     $s = New-GateState; $s.rulesets = 'upgrade'; Set-GateState $s
     $r = Invoke-Gate @('-Landing')
     Check 'landing: a plan without rulesets exits 1' ($r.ExitCode -eq 1) $r.Output
+
+    # 9. -KeepIssue: one open merge-gate issue while a part is missing, none otherwise.
+    function Get-SavedState { Get-Content -Raw -LiteralPath (Join-Path $bin 'state.json') | ConvertFrom-Json -AsHashtable }
+    function Test-Wrote($Run) { [bool]@($Run.Calls | Where-Object { $_ -match ' -[fFX] ' }).Count }
+    $s = New-GateState; Remove-Rule $s 'merge_queue'; Set-GateState $s
+    $r = Invoke-Gate @('-KeepIssue')
+    $saved = Get-SavedState
+    $issue = @($saved.issues)[0]
+    Check 'keep: a missing part with no issue and no label creates the label and opens one issue, exit 0' ($r.ExitCode -eq 0 -and $saved.labelExists -and @($saved.issues).Count -eq 1 -and $issue.title -ceq 'The merge gate is incomplete' -and @($issue.labels)[0].name -ceq 'merge-gate' -and $issue.body.Contains('- merge queue: no active ruleset') -and $r.Output.Contains('Opened https://github.com/NCodeGroup/sample/issues/7.')) "$($r.Output) $($issue.body)"
+    Check 'keep: the body has the missing and the not readable sections' ($issue.body.Contains('## Missing') -and $issue.body.Contains("## Not readable with the workflow's token") -and $issue.body.Contains('-WhatIf')) "$($issue.body)"
+    $r = Invoke-Gate @('-KeepIssue')
+    Check 'keep: a second run with the same gaps writes nothing' ($r.ExitCode -eq 0 -and -not (Test-Wrote $r) -and $r.Output.Contains('#7 already lists what is missing.')) ($r.Calls -join ' | ')
+    $s = New-GateState; Remove-Rule $s 'merge_queue'; Remove-Rule $s 'deletion'; $s.issues = $saved.issues; $s.labelExists = $true; Set-GateState $s
+    $r = Invoke-Gate @('-KeepIssue')
+    $after = @((Get-SavedState).issues)[0]
+    Check 'keep: another missing part patches the body' ($r.ExitCode -eq 0 -and $r.Output.Contains('Updated #7.') -and $after.body.Contains('- deletion refused') -and $after.state -eq 'open') "$($r.Output) $($after.body)"
+    $s = New-GateState; $s.issues = (Get-SavedState).issues; Set-GateState $s
+    $r = Invoke-Gate @('-KeepIssue')
+    $after = @((Get-SavedState).issues)[0]
+    Check 'keep: a complete gate comments and closes the issue' ($r.ExitCode -eq 0 -and $r.Output.Contains('Closed #7.') -and $after.state -eq 'closed' -and $after.state_reason -eq 'completed' -and @($after.comments)[0].StartsWith('The merge gate is complete, so this issue is done.')) "$($r.Output) $(ConvertTo-Json -InputObject $after -Depth 5 -Compress)"
+    Set-GateState (New-GateState)
+    $r = Invoke-Gate @('-KeepIssue')
+    Check 'keep: a complete gate with no issue says so and writes nothing' ($r.ExitCode -eq 0 -and $r.Output.Contains('No merge-gate issue is open.') -and -not (Test-Wrote $r)) $r.Output
+    $open = @{ number = 7; title = 'The merge gate is incomplete'; body = 'old'; state = 'open'; html_url = 'https://github.com/NCodeGroup/sample/issues/7'; labels = @(@{ name = 'merge-gate' }); comments = @() }
+    $s = New-GateState; $s.files['AGENTS.md'] = "# Sample`n`n## Landing`n`n- merge: person`n"; $s.issues = @($open); Set-GateState $s
+    $r = Invoke-Gate @('-KeepIssue')
+    $after = @((Get-SavedState).issues)[0]
+    Check 'keep: merge: person closes an open issue' ($r.ExitCode -eq 0 -and $after.state -eq 'closed' -and @($after.comments)[0].StartsWith("AGENTS.md's Landing section doesn't say merge: auto")) "$($r.Output)"
+    $s = New-GateState; $s.info.Remove('allow_auto_merge'); $s.issues = @($open); Set-GateState $s
+    $r = Invoke-Gate @('-KeepIssue')
+    $after = @((Get-SavedState).issues)[0]
+    Check 'keep: a gate with parts only not readable closes the issue' ($r.ExitCode -eq 0 -and $r.Output.Contains('Closed #7.') -and $after.state -eq 'closed') "$($r.Output)"
+    $s = New-GateState; $s.files['AGENTS.md'] = 'fail:500'; $s.issues = @($open); Set-GateState $s
+    $r = Invoke-Gate @('-KeepIssue')
+    Check 'keep: an AGENTS.md it can''t read exits 1 and writes nothing' ($r.ExitCode -eq 1 -and -not (Test-Wrote $r)) $r.Output
+    $s = New-GateState; Remove-Rule $s 'merge_queue'; $s.issueCreateFail = 'fail:403'; Set-GateState $s
+    $r = Invoke-Gate @('-KeepIssue')
+    Check 'keep: a refused new issue exits 1' ($r.ExitCode -eq 1) $r.Output
+    $s = New-GateState; $s.rulesets = 'upgrade'; Set-GateState $s
+    $r = Invoke-Gate @('-KeepIssue')
+    Check 'keep: an unenforceable gate opens an issue' ($r.ExitCode -eq 0 -and @((Get-SavedState).issues).Count -eq 1 -and @((Get-SavedState).issues)[0].body.Contains('- HTTP 403: Upgrade to GitHub')) $r.Output
+    Set-GateState (New-GateState)
+    $r = Invoke-Gate @('-Landing', '-KeepIssue')
+    Check 'keep: -Landing with -KeepIssue fails' ($r.ExitCode -ne 0 -and $r.Output.Contains('Pass -Landing or -KeepIssue, not both.')) $r.Output
 }
 finally {
     $env:PATH = $savedPath
