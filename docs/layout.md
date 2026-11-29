@@ -122,7 +122,7 @@
   - That its rows match `docs/adopt.md`'s Checklist.
 - `tests/Test-NewProjectRemote.ps1`: Test the repository name check and the baseline calls `New-Project.ps1 -CreateRemote` makes, against stand-ins
 - `tests/Test-ScriptAnalyzer.ps1`: Run PSScriptAnalyzer on every script and fail on any warning or error
-- `tests/Test-Markdown.ps1`: Check that `README.md` and its `docs/` pages keep every table row to 300 characters and every relative link resolving, and keep each line of `README.md` and its reference pages to 400 characters
+- `tests/Test-Markdown.ps1`: Check that `README.md`, `USAGE.md`, `CONTRIBUTING.md` and every page in `docs/` keep every table row to 300 characters, every other line to 400 and every relative link resolving
 - `tests/Invoke-AllTests.ps1`: Run every test suite and every `-SetupOnly` fixture setup the CI workflow runs, and print one line per run
 - `tests/Measure-Suites.ps1`: Time the test suites it names, one at a time, against a limit
 - `tests/Compare-Renders.ps1`: Render the template at a base commit and from the working tree with six answer sets, update each base render to the working tree's, and fail on any difference: the check for a change that must not alter what projects get
@@ -151,7 +151,7 @@
   - `check-exclude.mjs`, which renders `copier.yml`'s `_exclude` patterns without answers.
   - `check-devcontainer.mjs`, which fails when a step of a render's `copilot-setup-steps.yml` has no counterpart in its dev container's setup.
   - `markdown.mjs`, which `tests/Test-Markdown.ps1` runs:
-    - Checks the table rows, long lines and relative links of `README.md` and its `docs/` pages.
+    - Checks the table rows, long lines and relative links of `README.md`, `USAGE.md`, `CONTRIBUTING.md` and the `docs/` pages.
     - Rewrites a table as a list.
     - Compares a page's words with a base commit's and checks that a rewrite keeps every code span and link.
   - `package.json` and `package-lock.json` pin the yaml and nunjucks packages they use.

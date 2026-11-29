@@ -730,9 +730,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - `compare` fails when a word is dropped, added or moved against a base commit
     - `check --max-line` fails a line outside tables and code over the limit
     - `facts` fails when a code span, fenced code line or link target of the base text is missing from the new files
-  - Then:
-    - `node tests/node/markdown.mjs check` passes on `README.md`, `docs/files.md`, `docs/questions.md`, `docs/tests.md`, `docs/layout.md` and the eight pages `docs/new-project.md`, `docs/adopt-project.md`, `docs/repository-baseline.md`, `docs/kanban-board.md`, `docs/outside-contributions.md`, `docs/update-project.md`, `docs/stay-current.md` and `docs/change-template.md`
-    - `check --max-line 400` passes on `README.md` and those eight pages
+  - Then `node tests/node/markdown.mjs check --max-line 400` passes on `README.md`, `USAGE.md`, `CONTRIBUTING.md` and every page in `docs/`: every table row is 300 characters or fewer, every other line outside code 400 or fewer, and every relative link resolves.
   - **For:** Always
 - `tests/Test-UpdateNotes.ps1`: the notes of `.template/Update-Project.ps1` and their copies:
   - `.template/Update-Project.ps1` passes `<answer>=false` for each opt-in answer the answers file lacks and `-Data` doesn't set
