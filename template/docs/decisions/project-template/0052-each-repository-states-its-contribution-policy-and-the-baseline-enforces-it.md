@@ -38,8 +38,11 @@ Constraints found:
 1. **Three answers.** The Copier question `contributions` takes:
    - `open`: outside issues and pull requests are welcome;
    - `curated`: issues and discussion are welcome, and code is by invitation while the design settles;
-   - `maintainers`: the repository is public for transparency, and only collaborators file issues or open pull
-     requests.
+   - `maintainers`: only collaborators file issues or open pull requests. A public repository says it is public for
+     transparency, and a private one says it is private: `README.md`, `CONTRIBUTING.md` and `docs/replies.md` follow
+     the `private_repository` answer, which `New-Project.ps1` takes from `-Visibility` and
+     `.template/Update-Project.ps1` and `Adopt-Project.ps1` read from GitHub
+     ([#625](https://github.com/NCodeGroup/project-template/issues/625)).
 
    `maintainers` means "never", and `curated` means "not yet". When a `curated` repository's first release of 1.0.0 or
    later lands, `/ship-plan` notes that it may move to `open`, and never changes the answer itself.
