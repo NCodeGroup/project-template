@@ -2,7 +2,7 @@
 
 > Part of the [Project Template README](../README.md). [docs/adopt.md](adopt.md) is the runbook; this page is the reference for the script.
 
-`Adopt-Project.ps1` brings a repository that already exists under the template, so it gets the workflow and later updates. Run it from this clone, on a repository with a clean working tree. It needs the same tools as [Create a Project](new-project.md).
+`Adopt-Project.ps1` brings a repository that already exists under the template, so it gets the workflow and later updates. Run it from this clone, on a repository with a clean working tree. It needs the same tools as [New-Project.ps1](new-project.md).
 
 ## Examples
 
@@ -209,7 +209,7 @@ For a .NET library, adoption does the following.
 
 ### Afterwards
 
-Afterwards the repository updates like any project: `.\.template\Update-Project.ps1` ([Update a Project](update-project.md)).
+Afterwards the repository updates like any project: `.\.template\Update-Project.ps1` ([Update-Project.ps1](update-project.md)).
 
 ## Legacy Adapters
 

@@ -76,7 +76,7 @@ Do this once per organization. The Project is private, the one board over the pl
 
 - **Who:** an organization owner.
 - **Where:** a clone of NCodeGroup/project-template, on Node.js, after `gh auth refresh -h github.com -s project`, which gives the `gh` token the `project` scope.
-- **Do:** Run `node tools/kanban-board.mjs --owner NCodeGroup --repo NCodeGroup/planning`. It adopts or creates the Project and sets up its Status field, its work-in-progress limit, the built-in workflows to turn on and the board view's steps, as [Plan on a Kanban Board](kanban-board.md) says; follow what it prints. Run it again with `--project <number> --repo NCodeGroup/<repo>` for each product repository, to link that repository too. Then, in the Project's Settings, check that Visibility says Private, and set it so if it doesn't.
+- **Do:** Run `node tools/kanban-board.mjs --owner NCodeGroup --repo NCodeGroup/planning`. It adopts or creates the Project and sets up its Status field, its work-in-progress limit, the built-in workflows to turn on and the board view's steps, as [kanban-board.mjs](kanban-board.md) says; follow what it prints. Run it again with `--project <number> --repo NCodeGroup/<repo>` for each product repository, to link that repository too. Then, in the Project's Settings, check that Visibility says Private, and set it so if it doesn't.
 - **Check:** the run ends with the line `- board: NCodeGroup/<number>`, which names the Project.
 - **Goes wrong:** without the `project` scope it says so and changes nothing.
 

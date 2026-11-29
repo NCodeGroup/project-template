@@ -182,7 +182,7 @@ A typical reason to switch is a limit: when `/usage` shows Claude's 5-hour or we
 
 ## Repositories Not Made From the Template
 
-Adopt one from this repository's clone. See [Adopt an existing repository](docs/adopt-project.md).
+Adopt one from this repository's clone. See [Adopt-Project.ps1](docs/adopt-project.md).
 
 ```powershell
 .\Adopt-Project.ps1 -Path C:\src\other
@@ -190,7 +190,7 @@ Adopt one from this repository's clone. See [Adopt an existing repository](docs/
 
 `Adopt-Project.ps1` works out `workflow_tools` from the repository's Copilot and Hybrid agent files. A repository that has neither gets Claude Code and Copilot; to add the Hybrid agents, which use the shack PC's private model, pass `-Data @{ workflow_tools = 'claude', 'copilot', 'local' }`. It answers `contributions` with `curated` for a .NET library and `maintainers` for anything else; pass `-Data @{ contributions = 'open' }` for a repository that takes outside issues and pull requests ([ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)). `New-Project.ps1` asks it, and takes it from `-Data` too.
 
-`Adopt-Project.ps1` ends by printing the command that protects the repository's default branch so changes reach it only through pull requests (`tools\Set-RepositoryBaseline.ps1`, [Protect the Default Branch](docs/repository-baseline.md)). `New-Project.ps1 -CreateRemote` runs it for you. Run the printed command once, from this clone, signed in to `gh` as an administrator of the repository on GitHub.
+`Adopt-Project.ps1` ends by printing the command that protects the repository's default branch so changes reach it only through pull requests (`tools\Set-RepositoryBaseline.ps1`, [Set-RepositoryBaseline.ps1](docs/repository-baseline.md)). `New-Project.ps1 -CreateRemote` runs it for you. Run the printed command once, from this clone, signed in to `gh` as an administrator of the repository on GitHub.
 
 To have the NCode Review bot review a GitHub project's pull requests, and its NCode Review Approver approve them, answer yes to the `code_review` question when you create it; a project that already exists gets `.github/workflows/code-review.yml` from `.\.template\Update-Project.ps1 -Data @{ code_review = $true }`, run in the project. Then set the repository up once, as [docs/adopt.md](docs/adopt.md#5-ncode-review) section 5 says, after NCode Review's runbook, [Set Up NCode Review, End to End](https://github.com/NCodeGroup/code-review/blob/main/docs/setup.md): add the repository to both apps' installations, NCode Review and NCode Review Approver, and run `tools\Enable-CodeReview.ps1 -Repo <the repository's name> -ApproverPrivateKeyPath <path to the approver's .pem>` from a clone of `NCodeGroup/code-review`, which creates the `code-review` environment, gives the repository the organization's secrets and stores the approver's key there. Without that step, the review job fails.
 
