@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.145.1] - 2026-11-29
+
+### Fixed
+
+- `docs/best-practices-badge.md` keeps a blank line before `## Where It Stands` for every `contributions` answer, and an `open` project's `dco` row stays in the Toward Silver table: a `curated` or `maintainers` project's table ran into the heading, and an `open` project's `dco` row stood below a blank line, apart from the table. The page is project-owned, so `.\.template\Update-Project.ps1` lists the change among the template's changes to project-owned files ([#601](https://github.com/NCodeGroup/project-template/issues/601)).
+- `GOVERNANCE.md` says who contributes and who comments as the `contributions` answer does: under `maintainers`, its Contributor row names a collaborator the maintainers add and says the repository takes no outside contributions, as `CONTRIBUTING.md` says, and its Decisions line says the repository's collaborators comment; under `curated`, a contributor opens issues, and a pull request a maintainer asked for on its issue; `open` keeps "Anyone". The file is project-owned, so `.\.template\Update-Project.ps1` lists the change among the template's changes to project-owned files ([#603](https://github.com/NCodeGroup/project-template/issues/603), [ADR-0052](template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+
 ## [0.145.0] - 2026-11-29
 
 ### Added
@@ -2376,7 +2383,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.145.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.145.1...HEAD
+[0.145.1]: https://github.com/NCodeGroup/project-template/compare/v0.145.0...v0.145.1
 [0.145.0]: https://github.com/NCodeGroup/project-template/compare/v0.144.1...v0.145.0
 [0.144.1]: https://github.com/NCodeGroup/project-template/compare/v0.144.0...v0.144.1
 [0.144.0]: https://github.com/NCodeGroup/project-template/compare/v0.143.1...v0.144.0
