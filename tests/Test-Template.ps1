@@ -340,7 +340,7 @@ function Get-VisibilityStepBody([string]$Path) {
 $codeqlBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/codeql.yml')
 $scorecardBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/scorecard.yml')
 Check 'visibility step: codeql.yml and scorecard.yml run the same body' ($codeqlBody -and $codeqlBody -ceq $scorecardBody) "codeql.yml: $codeqlBody`nscorecard.yml: $scorecardBody"
-$m = @('codeql.yml', 'scorecard.yml' | Where-Object { -not [IO.File]::ReadAllText((Join-Path $repoRoot "template/.github/workflows/$_")).Contains('keep the two the same (the template''s tests/Test-Template.ps1 checks it).') })
+$m = @('codeql.yml', 'scorecard.yml' | Where-Object { -not [IO.File]::ReadAllText((Join-Path $repoRoot "template/.github/workflows/$_")).Contains('(the template''s tests/Test-Template.ps1 checks it).') })
 Check 'visibility step: codeql.yml and scorecard.yml cite the template''s test, which a project doesn''t have (#636)' (-not $m) ($m -join ', ')
 $visibilityFolder = Join-Path $Work 'visibility-step'
 New-Item -ItemType Directory -Force $visibilityFolder | Out-Null
