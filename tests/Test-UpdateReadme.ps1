@@ -152,7 +152,10 @@ Push-Location $broken
 try { $output = (& (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $broken '.template/Update-Project.ps1') 2>&1 | ForEach-Object { "$_" }) -join "`n"; $code = $LASTEXITCODE }
 finally { Pop-Location }
 $detail = "exit $code`n$($output.Trim())"
-Check 'fix-fails: an update whose header render fails exits 1 and names the failure' ($code -eq 1 -and $output.Contains('Rendering the header block of README.md again failed: .template/Test-Readme.ps1 -Fix exited with code 3.')) $detail
+# PowerShell's error view colors the message and wraps it into a gutter of "     | " lines at the console's width, as it
+# does on a CI runner, so the check reads it with the escape sequences, the gutters and the line breaks taken out.
+$flat = ($output -replace '\x1b\[[0-9;]*m', '' -replace '(?m)^\s*\|\s?', '' -replace '\s+', ' ')
+Check 'fix-fails: an update whose header render fails exits 1 and names the failure' ($code -eq 1 -and $flat.Contains('Rendering the header block of README.md again failed: .template/Test-Readme.ps1 -Fix exited with code 3.')) $detail
 Check 'fix-fails: it leaves the library at its commit, with a clean status' ((git -C $broken rev-parse HEAD) -eq $brokenHead -and -not (git -C $broken status --porcelain)) $detail
 
 ''
