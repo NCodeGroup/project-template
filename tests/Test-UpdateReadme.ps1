@@ -12,6 +12,8 @@
                   listed as modified.
       no-markers  A library whose README.md has no block commits the update with README.md byte for byte as it was,
                   and the update names the missing block and /plan-template-update.
+      no-markers-actions The same update under GitHub Actions (GITHUB_ACTIONS=true) names the gaps in its note without
+                  ::error:: workflow commands.
       repository  A library without a repository answer, whose origin remote is on GitHub, records that repository.
       lone-marker A library whose README.md lost its closing marker commits the update with README.md as it was, and
                   the note names the markers.
@@ -105,6 +107,14 @@ $r = Invoke-Update $old
 $detail = "exit $($r.ExitCode)`n$($r.Output.Trim())"
 Check 'no-markers: a library whose README.md has no block commits the update, and README.md is byte for byte as it was' ($r.ExitCode -eq 0 -and $r.Output.Contains($committed) -and -not $r.Status -and (Read-Text (Join-Path $old 'README.md')) -ceq "# Old README`n") $detail
 Check 'no-markers: the update names the missing block and /plan-template-update' ($r.Output.Contains($note) -and $r.Output.Contains('has no template header block') -and $r.Output.Contains('has no ## Installation section') -and $r.Output.Contains('/plan-template-update')) $detail
+
+# no-markers-actions: under GitHub Actions the note words the gaps itself, with no workflow command in them.
+$oldActions = New-Library 'no-markers-actions' @('--data', 'repository=NCodeGroup/Demo') { param($Folder) [IO.File]::WriteAllText((Join-Path $Folder 'README.md'), "# Old README`n") }
+$actionsBefore = $env:GITHUB_ACTIONS
+try { $env:GITHUB_ACTIONS = 'true'; $r = Invoke-Update $oldActions }
+finally { $env:GITHUB_ACTIONS = $actionsBefore }
+$detail = "exit $($r.ExitCode)`n$($r.Output.Trim())"
+Check 'no-markers-actions: under GitHub Actions the update names the gaps in its note, without workflow commands' ($r.ExitCode -eq 0 -and $r.Output.Contains($note) -and $r.Output.Contains('  README.md: has no template header block') -and -not $r.Output.Contains('::error::')) $detail
 
 # repository: taken from a GitHub origin when the answers have none.
 $noRepository = New-Library 'repository' @() { Invoke-Git remote add origin https://github.com/NCodeGroup/Demo.git }

@@ -280,8 +280,15 @@ function Get-RepositoryAnswer {
 function Get-ReadmeNote {
     $check = Join-Path $project '.template/Test-Readme.ps1'
     if ((Get-Answer 'nuget_package') -ne 'true' -or -not (Test-Path -LiteralPath $check)) { return }
-    $output = @(& (Get-Process -Id $PID).Path -NoProfile -File $check -Root $project 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ })
-    if (-not $LASTEXITCODE) { return }
+    # Without GITHUB_ACTIONS, which would prefix each gap with a workflow command: this caller words the output itself.
+    $actions = $env:GITHUB_ACTIONS
+    try {
+        $env:GITHUB_ACTIONS = $null
+        $output = @(& (Get-Process -Id $PID).Path -NoProfile -File $check -Root $project 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ })
+        $code = $LASTEXITCODE
+    }
+    finally { $env:GITHUB_ACTIONS = $actions }
+    if (-not $code) { return }
     ''
     "README.md doesn't follow the .NET library layout yet (the template's ADR-0055, in docs/decisions/project-template/):"
     $output | ForEach-Object { "  $_" }
@@ -1443,8 +1450,14 @@ try {
         $readmeCheck = Join-Path $project '.template/Test-Readme.ps1'
         $readmeFile = Join-Path $project 'README.md'
         if ((Test-Path -LiteralPath $readmeCheck) -and (Test-Path -LiteralPath $readmeFile -PathType Leaf) -and [IO.File]::ReadAllText($readmeFile).Contains('<!-- template:readme-header -->') -and [IO.File]::ReadAllText($readmeFile).Contains('<!-- /template:readme-header -->')) {
-            & (Get-Process -Id $PID).Path -NoProfile -File $readmeCheck -Root $project -Fix | Out-Null
-            if ($LASTEXITCODE) { throw "Rendering the header block of README.md again failed: .template/Test-Readme.ps1 -Fix exited with code $LASTEXITCODE." }
+            $actions = $env:GITHUB_ACTIONS
+            try {
+                $env:GITHUB_ACTIONS = $null
+                & (Get-Process -Id $PID).Path -NoProfile -File $readmeCheck -Root $project -Fix | Out-Null
+                $code = $LASTEXITCODE
+            }
+            finally { $env:GITHUB_ACTIONS = $actions }
+            if ($code) { throw "Rendering the header block of README.md again failed: .template/Test-Readme.ps1 -Fix exited with code $code." }
         }
 
         # Put back each action pin the project moved past the new version's (Restore-NewerPin, #495), so the update never downgrades one.

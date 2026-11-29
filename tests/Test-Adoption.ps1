@@ -440,7 +440,10 @@ if (-not $UnitOnly) {
     } 'https://github.com/NCodeGroup/Demo.git'
     Invoke-Git -C $scaffoldRepo tag v0.9.0
     Invoke-Git -C $scaffoldRepo tag v1.0.0
-    $out = & $adopt -Path $scaffoldRepo -Template $tpl -Ref v0.1.0 -Data @{ workflow_tools = 'claude', 'copilot'; test_command = '' } -NoVerify:$SkipDotnetBuild | Out-String
+    # Under GitHub Actions, as CI runs it, so the README follow-up check below sees the gaps the adoption names there.
+    $actionsBefore = $env:GITHUB_ACTIONS
+    try { $env:GITHUB_ACTIONS = 'true'; $out = & $adopt -Path $scaffoldRepo -Template $tpl -Ref v0.1.0 -Data @{ workflow_tools = 'claude', 'copilot'; test_command = '' } -NoVerify:$SkipDotnetBuild | Out-String }
+    finally { $env:GITHUB_ACTIONS = $actionsBefore }
     $answersText = Get-Content -Raw -LiteralPath (Join-Path $scaffoldRepo '.copier-answers.yml')
     Check 'scaffold: answers from the adapter' ($answersText -match '(?m)^stack: dotnet\s*$' -and $answersText -match '(?m)^project_name: NCode\.Demo\s*$' -and $answersText -match '(?m)^nuget_package: true\s*$' -and $answersText -match '(?m)^license: Apache-2\.0\s*$' -and $answersText -match '(?m)^package_icon: NCodeGroup\.png\s*$' -and $answersText -match '(?m)^author_name: NCode Group\s*$') "$answersText | $out"
     Check 'scaffold: the adoption counts the C# file without the header .editorconfig sets, and rewrites none' ($out.Contains('1 C# file don''t start with the header .editorconfig sets') -and $out.Contains('src/NCode.Demo/Greeter.cs') -and (Get-Content -Raw -LiteralPath (Join-Path $scaffoldRepo 'src/NCode.Demo/Greeter.cs')).StartsWith('namespace NCode.Demo;')) $out
