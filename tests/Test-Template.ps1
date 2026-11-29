@@ -319,6 +319,57 @@ $fixtureWorkflow = Join-Path $nodeFixture 'workflow.yml'
 $fixtureOutput = node "$repoRoot/tests/node/pwsh-steps.mjs" $fixtureWorkflow 2>&1 | Out-String
 $fixtureSteps = if ($LASTEXITCODE -eq 0) { @($fixtureOutput | ConvertFrom-Json) } else { @() }
 Check 'tests/node/pwsh-steps.mjs: returns the pwsh step and not the bash one' ($fixtureSteps.Count -eq 1 -and $fixtureSteps[0].file -eq $fixtureWorkflow -and $fixtureSteps[0].step -eq 'In pwsh' -and $fixtureSteps[0].run -eq 'Write-Output pwsh') $fixtureOutput.Trim()
+# The step that reads whether the repository is public is in codeql.yml and scorecard.yml: the two copies must match, and the body runs against a stand-in for gh.
+function Get-VisibilityStepBody([string]$Path) {
+    $lines = @((Get-Content -LiteralPath $Path -Raw) -split "`r?`n")
+    $step = 0..($lines.Count - 1) | Where-Object { $lines[$_] -match '^\s*- name: Read whether the repository is public\s*$' } | Select-Object -First 1
+    if ($null -eq $step) { return $null }
+    $run = ($step + 1)..($lines.Count - 1) | Where-Object { $lines[$_] -match '^\s*run: \|\s*$' } | Select-Object -First 1
+    if ($null -eq $run) { return $null }
+    $keyIndent = $lines[$run].Length - $lines[$run].TrimStart().Length
+    $body = [Collections.Generic.List[string]]::new()
+    for ($i = $run + 1; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if ($line.Trim() -and ($line.Length - $line.TrimStart().Length) -le $keyIndent) { break }
+        $body.Add($line)
+    }
+    $indent = ($body | Where-Object { $_.Trim() } | ForEach-Object { $_.Length - $_.TrimStart().Length } | Measure-Object -Minimum).Minimum
+    (($body | ForEach-Object { if ($_.Length -ge $indent) { $_.Substring($indent) } else { $_.TrimStart() } }) -join "`n").TrimEnd()
+}
+$codeqlBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/codeql.yml')
+$scorecardBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/scorecard.yml')
+Check 'visibility step: codeql.yml and scorecard.yml run the same body' ($codeqlBody -and $codeqlBody -ceq $scorecardBody) "codeql.yml: $codeqlBody`nscorecard.yml: $scorecardBody"
+$visibilityFolder = Join-Path $Work 'visibility-step'
+New-Item -ItemType Directory -Force $visibilityFolder | Out-Null
+$visibilityCases = @(
+    @{ Name = 'false'; Answer = 'false'; Code = 0; Exit = 0; Line = 'public=true' }
+    @{ Name = 'true'; Answer = 'true'; Code = 0; Exit = 0; Line = 'public=false' }
+    @{ Name = 'maybe'; Answer = 'maybe'; Code = 0; Exit = 1; Line = $null }
+    @{ Name = 'empty answer and exit code 1'; Answer = ''; Code = 1; Exit = 1; Line = $null }
+)
+foreach ($visibilityCase in $visibilityCases) {
+    $caseName = $visibilityCase.Name -replace '[^a-z]+', '-'
+    $bodyFile = Join-Path $visibilityFolder "$caseName-body.ps1"
+    $caseFile = Join-Path $visibilityFolder "$caseName-case.ps1"
+    $outputFile = Join-Path $visibilityFolder "$caseName-output.txt"
+    Set-Content -LiteralPath $bodyFile -Value $codeqlBody -Encoding utf8NoBOM
+    Set-Content -LiteralPath $outputFile -Value '' -NoNewline
+    $answer = if ($visibilityCase.Answer) { "'$($visibilityCase.Answer)'" } else { '' }
+    Set-Content -LiteralPath $caseFile -Encoding utf8NoBOM -Value @(
+        "function gh { $answer; `$global:LASTEXITCODE = $($visibilityCase.Code) }"
+        "`$env:GITHUB_REPOSITORY = 'NCodeGroup/demo'"
+        "`$env:GITHUB_OUTPUT = '$($outputFile -replace "'", "''")'"
+        ". '$($bodyFile -replace "'", "''")'"
+        'exit 0'
+    )
+    $visibilityRun = & pwsh -NoProfile -NonInteractive -Command ". '$($caseFile -replace "'", "''")'" 2>&1 | Out-String
+    $visibilityExit = $LASTEXITCODE
+    $outputLines = @(Get-Content -LiteralPath $outputFile | Where-Object { $_ })
+    $wantExit = if ($visibilityCase.Exit -eq 0) { $visibilityExit -eq 0 } else { $visibilityExit -ne 0 }
+    $wantOutput = if ($visibilityCase.Line) { $outputLines.Count -eq 1 -and $outputLines[0] -ceq $visibilityCase.Line } else { -not @($outputLines | Where-Object { $_ -like 'public=*' }).Count }
+    Check "visibility step: $($visibilityCase.Name)" ($wantExit -and $wantOutput) "exit $visibilityExit; output: $($outputLines -join ' | '); $visibilityRun"
+    Remove-Item -LiteralPath $bodyFile, $caseFile, $outputFile -Force -ErrorAction SilentlyContinue
+}
 $copierCommand = @(if (Get-Command copier -ErrorAction SilentlyContinue) { 'copier' } elseif (Get-Command uvx -ErrorAction SilentlyContinue) { 'uvx', '--from', 'copier', 'copier' } else { throw 'Copier not found. Install it with: uv tool install copier' })
 # Render every case at once, then check each: the renders don't depend on each other, and each takes seconds.
 $renders = @($cases | ForEach-Object -ThrottleLimit ([Environment]::ProcessorCount) -Parallel {
