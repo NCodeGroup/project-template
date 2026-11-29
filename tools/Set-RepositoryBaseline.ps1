@@ -452,14 +452,15 @@ function Get-AdvisoryForkReason([string]$Name, $Info) {
 
 # Reads the repository's rulesets in full. A plain gh call reads the list first. When it fails, the list is read again
 # through Invoke-HostApi to learn the status and the message: a refusal that asks to upgrade, as GitHub gives a private
-# repository on GitHub Free, comes back as Refusal with its reason and no rulesets; any other failure throws (the
-# template's ADR-0056).
+# repository on GitHub Free, comes back as Refusal with its reason and no rulesets; when that read answers 200, its list
+# is used, as the first read's would be; any other failure throws (the template's ADR-0056).
 function Read-Rulesets([string]$Name) {
     $out = & gh api "repos/$Owner/$Name/rulesets" 2>$null
     if ($LASTEXITCODE) {
         $refused = Invoke-HostApi gh "repos/$Owner/$Name/rulesets"
-        if (Test-PlanRefusal $refused) { return [pscustomobject]@{ Rulesets = @(); Refusal = Get-FailureReason $refused } }
-        throw "gh api repos/$Owner/$Name/rulesets failed ($(Get-FailureReason $refused))."
+        if ($refused.Status -eq 200) { $out = $refused.Body }
+        elseif (Test-PlanRefusal $refused) { return [pscustomobject]@{ Rulesets = @(); Refusal = Get-FailureReason $refused } }
+        else { throw "gh api repos/$Owner/$Name/rulesets failed ($(Get-FailureReason $refused))." }
     }
     $summaries = @(if ($out) { $out | ConvertFrom-Json })
     $full = @(foreach ($summary in $summaries) { Invoke-GhJson @('api', "repos/$Owner/$Name/rulesets/$($summary.id)") })
@@ -467,7 +468,9 @@ function Read-Rulesets([string]$Name) {
 }
 
 # Whether the default branch's AGENTS.md says - protect: hook in its Landing section, as .githooks/pre-push reads it:
-# $true or $false, or, as a string, why AGENTS.md couldn't be read.
+# $true or $false, or, as a string, why AGENTS.md couldn't be read. .githooks/pre-push and Set-ProtectHook in
+# New-Project.ps1, which rewrites the line, read the same line too: a change to how one reads the Landing section's
+# protect line changes the others.
 function Read-ProtectHook([string]$Name, $Info) {
     $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/AGENTS.md?ref=$($Info.default_branch)"
     if ($read.Status -eq 404) { return $false }
@@ -1818,4 +1821,7 @@ foreach ($name in Get-Targets) {
     try { Set-Baseline $name } catch { Write-Host "${name}: FAILED: $($_.Exception.Message)" -ForegroundColor Red; $failed = $true }
 }
 # A repository that failed fails the run, so a caller such as New-Project.ps1, or a person reading the exit code, sees it.
+# An explicit exit 0 keeps a gh call that failed inside the run, such as Read-Rulesets' first read on GitHub Free, from
+# leaking its code into $LASTEXITCODE for a caller that runs the script with &, as New-Project.ps1 does.
 if ($failed) { exit 1 }
+exit 0

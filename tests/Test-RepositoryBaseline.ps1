@@ -364,9 +364,11 @@ if ($path -match '^repos/[^/]+/([^/]+)/environments/code-review/secrets/NCODE_RE
 if ($path -match '^repos/[^/]+/([^/]+)/rulesets(/(\d+))?$') {
     $repo = $data.repos[$Matches[1]]; $id = $Matches[3]
     # rulesetRefusal answers every read of the list, with or without --include, with HTTP 403: upgrade with the message
-    # GitHub Free gives a private repository, forbidden with one that asks for no upgrade.
+    # GitHub Free gives a private repository, forbidden with one that asks for no upgrade. transient answers the read made
+    # without --include with HTTP 502, as a bad gateway, and the read made with --include with 200 and an empty list.
     $refusal = @{ upgrade = 'Upgrade to GitHub Pro or make this repository public to enable this feature.'; forbidden = 'Resource not accessible by integration' }["$($repo.rulesetRefusal)"]
     if (-not $id -and $refusal) { Out-Answer 403 (ConvertTo-Json -Compress -InputObject @{ message = $refusal }) }
+    if (-not $id -and "$($repo.rulesetRefusal)" -eq 'transient') { if ($include) { Out-Answer 200 '[]' } else { Out-Answer 502 '{"message":"Stand-in bad gateway"}' } }
     $fail ="$($repo.rulesetReadFail)"
     if ($include -and $fail -match "^$(if ($id) { 'detail' } else { 'list' }):(\d+)$") { Out-Answer ([int]$Matches[1]) '{"message":"Stand-in refused to read them"}' }
     if ($include -and -not $id -and $fail -eq 'list:notjson') { Out-Answer 200 'not json' }
@@ -868,6 +870,10 @@ $repos = @{
     # Section 13: a private repository on GitHub Free, where GitHub refuses rulesets (#618).
     pfFree = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade'
     pfFreeHook = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -Workflows @('AGENTS.md') -WorkflowText @{ 'AGENTS.md' = "# Planning`n`n## Landing`n`n- integrate: pull-request`n- protect: hook`n`n## Conventions`n" }
+    pfFreeHookCrlf = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -Workflows @('AGENTS.md') -WorkflowText @{ 'AGENTS.md' = "# Planning`r`n`r`n## Landing`r`n`r`n- integrate: pull-request`r`n- protect: hook`r`n`r`n## Conventions`r`n" }
+    pfFreeAgentsRefused = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -Workflows @('AGENTS.md') -WorkflowText @{ 'AGENTS.md' = 'fail:403' }
+    pfFreeAgentsNoText = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -Workflows @('AGENTS.md') -WorkflowText @{ 'AGENTS.md' = $null }
+    pfTransient = New-Repo -Visibility 'private' -RulesetRefusal 'transient'
     pfFreeNone = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -Workflows @('AGENTS.md') -WorkflowText @{ 'AGENTS.md' = "# Planning`n`n## Landing`n`n- protect: none`n`n## Conventions`n`n- protect: hook`n" }
     pfFreeDeleteOn = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -DeleteBranch $true
     pfForbidden = New-Repo -Visibility 'private' -RulesetRefusal 'forbidden'
@@ -2293,6 +2299,16 @@ try {
     Check 'private free: AGENTS.md saying protect: hook in its Landing section is read as the hook protecting the branch' ($r.Output.Contains("pfFreeHook: main protected by the pre-push hook: AGENTS.md's Landing section says protect: hook") -and -not $r.Output.Contains("pfFreeHook: $hookFix")) $r.Output
     $r = Invoke-Baseline @('-Repo', 'pfFreeNone')
     Check 'private free: a protect: hook outside the Landing section doesn''t count' ($r.Output.Contains("pfFreeNone: $hookFix")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'pfFreeHookCrlf')
+    Check 'private free: AGENTS.md with CRLF line endings is read as the hook protecting the branch' ($r.Output.Contains("pfFreeHookCrlf: main protected by the pre-push hook: AGENTS.md's Landing section says protect: hook") -and -not $r.Output.Contains("pfFreeHookCrlf: $hookFix")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'pfFreeAgentsRefused')
+    Check 'private free: an AGENTS.md read that is refused prints the notice with the reason and the run goes on' ($r.ExitCode -eq 0 -and $r.Output.Contains("pfFreeAgentsRefused: $hookFix") -and $r.Output.Contains("couldn't read AGENTS.md: HTTP 403")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'pfFreeAgentsNoText')
+    Check 'private free: an AGENTS.md answer without text prints the notice with the reason and the run goes on' ($r.ExitCode -eq 0 -and $r.Output.Contains("pfFreeAgentsNoText: $hookFix") -and $r.Output.Contains("couldn't read AGENTS.md: the contents API sent no base64 UTF-8 text")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'pfTransient')
+    Check 'private free: a failed first read of the rulesets that the second read answers is no failure and no refusal' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('FAILED') -and -not $r.Output.Contains('branch and tag rulesets') -and $r.Output.Contains('pfTransient: Dependabot alerts: set')) $r.Output
+    $inProcess = & pwsh -NoProfile -Command "& '$script' -Repo pfFree; exit `$LASTEXITCODE" 2>&1 | Out-String
+    Check 'private free: the script leaves $LASTEXITCODE at 0 for a caller that runs it in process' ($LASTEXITCODE -eq 0) "$LASTEXITCODE $inProcess"
     $r = Invoke-Baseline @('-Repo', 'pfFreeDeleteOn')
     Check 'private free: delete branch on merge already on is left alone' ($r.Output.Contains('pfFreeDeleteOn: delete branch on merge: already set') -and -not @($r.Bodies | Where-Object { $_.body.delete_branch_on_merge }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'pfForbidden')
