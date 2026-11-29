@@ -167,6 +167,15 @@
     GitHub Free doesn't offer organization rulesets, so this applies them to each repository. New-Project.ps1 runs it
     for a repository it creates; Adopt-Project.ps1 prints the command to run.
 
+    Where GitHub refuses a repository's rulesets for its plan, with HTTP 403 and a message that asks to upgrade, as it
+    does for a private repository on GitHub Free, the script reports the branch and tag rulesets as not available. It
+    turns on delete branch on merge as a setting of its own and applies every other setting, each reported. It reads
+    the default branch's AGENTS.md: where its Landing section says protect: hook, it says the pre-push hook protects
+    the default branch; otherwise it prints the fix, - protect: hook and core.hooksPath .githooks. A ruleset read that
+    fails in any other way still fails the repository. Every private repository gets a line saying CodeQL and
+    Scorecard are off there, since the template's codeql.yml and scorecard.yml run only in a public one (the template's
+    ADR-0056).
+
     -SkipImmutableReleases leaves immutable releases off in every repository it runs on, and says so; one already on
     stays on, since the script never loosens a setting. Where they are already on and a workflow runs on a release
     event or uploads release assets, it prints a notice with the command that turns them off.
