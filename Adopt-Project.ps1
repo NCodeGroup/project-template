@@ -193,6 +193,20 @@ function Get-PublisherDispatchNote {
     }
 }
 
+# What a repository does after an adoption adds .github/workflows/codeql.yml (the template's ADR-0044).
+# A copy of .template/Update-Project.ps1's; tests/Test-UpdateNotes.ps1 keeps the copies equal.
+function Get-CodeQLWorkflowNote([object[]]$Changes, [string]$Repository) {
+    if (-not ($Changes | Where-Object { $_.Kind -eq 'added' -and $_.File -eq '.github/workflows/codeql.yml' })) { return }
+    $slug = if ($Repository) { $Repository } else { '<owner>/<name>' }
+    $owner, $name = $slug -split '/', 2
+    ''
+    'This adds .github/workflows/codeql.yml, which runs CodeQL on every pull request, a fork''s too, so a fork''s pull request can meet the code-scanning rule (the template''s ADR-0044). GitHub refuses its results while CodeQL''s default setup is on, so the pull request that brings it in fails its Analyze jobs until the default setup is off. Before you merge that pull request:'
+    "  1. List the languages the default setup analyzes, gh api repos/$slug/code-scanning/default-setup --jq .languages: add any the workflow's detect step doesn't pick to it, and give a language that needs a build (Go, Swift, Kotlin) an Analyze job of its own."
+    "  2. Turn the default setup off: gh api -X PATCH repos/$slug/code-scanning/default-setup -f state=not-configured. Where the organization's security configuration sets code scanning, an owner first sets it to 'Enabled with advanced setup allowed'."
+    '  3. Re-run the pull request''s failed Analyze jobs.'
+    "Once it merges, run tools/Set-RepositoryBaseline.ps1 -Repo $name -Owner $owner from the template's clone, which adds the code-scanning rule."
+}
+
 # A .NET library on GitHub whose AGENTS.md says release: none or tag, or has no release line, publishes nothing as a release's pull request merges, though the template gives it tag+release (the template's ADR-0016 and ADR-0137).
 # A copy of .template/Update-Project.ps1's; tests/Test-UpdateNotes.ps1 keeps the copies equal. Get-ReleasePolicyAnswer comes from tools/adopt/Adoption.psm1.
 function Get-ReleasePolicyNote {
@@ -295,6 +309,8 @@ try {
         # A repository whose own workflow already runs CodeQL on pull_request keeps it alone, without the template's codeql.yml beside it, which would analyze each commit a second time under the same categories (the template's ADR-0047).
         $codeqlWorkflows = @(Get-CodeQLWorkflow)
         $codeqlLeftOut = $codeqlWorkflows.Count -gt 0 -and -not (Test-Path -LiteralPath .github/workflows/codeql.yml)
+        # codeql.yml is in copier.yml's _skip_if_exists, so the adoption renders it unless it is left out or already there.
+        $codeqlAdded = -not $codeqlLeftOut -and -not (Test-Path -LiteralPath .github/workflows/codeql.yml)
         if ($codeqlLeftOut) { $copierArgs += '--exclude', '/.github/workflows/codeql.yml' }
         $copierArgs += $Template, $project
         $versionFileNew = -not (Test-Path -LiteralPath version.json)
@@ -522,6 +538,7 @@ try {
         "Protect the default branch, so changes reach it only through a pull request. From the template's clone, run:"
         "  $(Join-Path $PSScriptRoot 'tools/Set-RepositoryBaseline.ps1') -Repo $repo -Owner $owner$checks"
         if (-not $checks) { "  (this repository keeps its own CI: add -RequireChecks auto to require the checks that passed on its latest merged pull request, with -WhatIf first to list them, or -RequireChecks '<the jobs that run on pull requests>', comma-separated)" }
+        if ($codeqlAdded) { Get-CodeQLWorkflowNote @([pscustomobject]@{ Kind = 'added'; File = '.github/workflows/codeql.yml' }) $originRepository }
     }
 
     if ($followUps.Count) {

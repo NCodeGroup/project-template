@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.142.1] - 2026-11-29
+## [0.142.2] - 2026-11-29
 
 ### Added
 
@@ -19,6 +19,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `.github/workflows/codeql.yml` and `.github/workflows/scorecard.yml` run only in a public repository, so in a private one their jobs are skipped and their checks pass, instead of failing on every push. An update carries `scorecard.yml`'s change, and names `codeql.yml`'s, since that file is the project's ([#618](https://github.com/NCodeGroup/project-template/issues/618)).
 - `New-Project.ps1 -CreateRemote -Visibility private` writes `- protect: hook` into the new project's `AGENTS.md` before the first commit, so a private repository never starts with an unprotected `main` ([#618](https://github.com/NCodeGroup/project-template/issues/618)).
 - `tools/Set-RepositoryBaseline.ps1` exits 1 when any repository it ran failed, and `New-Project.ps1` then prints its warning with the command that runs it again, instead of a `FAILED` line alone ([#618](https://github.com/NCodeGroup/project-template/issues/618)).
+
+## [0.142.1] - 2026-11-29
+
+### Fixed
+
+- `tools/Set-RepositoryBaseline.ps1`'s steps for the contribution settings no REST API sets, `docs/adopt.md` step 2.5 and `README.md` name them as Settings > General shows them: under "Issue permissions", and under "Pull request permissions", set "Creation allowed by" to "Collaborators only" ([#608](https://github.com/NCodeGroup/project-template/issues/608)).
+- `tools/Set-RepositoryBaseline.ps1` reads a `curated` or `open` repository's interaction limit, `-WhatIf` too, and where its own `collaborators_only` limit is in place, such as one an earlier run set while the repository had no `contributions` answer, prints a notice that it blocks the issues and comments the policy welcomes, with the command that lifts it, `gh api -X DELETE repos/<owner>/<name>/interaction-limits`; it still lifts nothing itself, and a limit it can't read is reported. `tools/Get-AdoptionChecklist.ps1`'s row 2.1 is not done while the notice shows ([#614](https://github.com/NCodeGroup/project-template/issues/614)).
+- `.\.template\Update-Project.ps1` and `Adopt-Project.ps1`, when they add `.github/workflows/codeql.yml`, say to turn CodeQL's default setup off before the pull request merges, since its Analyze jobs fail until then, with the commands for the repository the origin remote names: list the languages with `gh api repos/<owner>/<name>/code-scanning/default-setup --jq .languages`, run `gh api -X PATCH repos/<owner>/<name>/code-scanning/default-setup -f state=not-configured`, then re-run the failed jobs; the baseline, run once it merges, adds the code-scanning rule. `/plan-template-update` puts that step for the person first in the plan's Review checklist ([#615](https://github.com/NCodeGroup/project-template/issues/615), [ADR-0044](template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
 
 ## [0.142.0] - 2026-11-28
 
@@ -2323,7 +2331,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.142.1...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.142.2...HEAD
+[0.142.2]: https://github.com/NCodeGroup/project-template/compare/v0.142.1...v0.142.2
 [0.142.1]: https://github.com/NCodeGroup/project-template/compare/v0.142.0...v0.142.1
 [0.142.0]: https://github.com/NCodeGroup/project-template/compare/v0.141.1...v0.142.0
 [0.141.1]: https://github.com/NCodeGroup/project-template/compare/v0.141.0...v0.141.1

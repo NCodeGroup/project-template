@@ -897,11 +897,18 @@ function Get-AttributionCheckNote([object[]]$Changes) {
     if ($callers) { "These files still call .githooks/commit-msg, which this update removed, so every commit fails until you delete that call: $($callers -join ', ')" }
 }
 
-# What a project does after an update adds .github/workflows/codeql.yml (the template's ADR-0044): GitHub refuses its results while CodeQL's default setup is on.
-function Get-CodeQLWorkflowNote([object[]]$Changes) {
+# What a project does after an update adds .github/workflows/codeql.yml (the template's ADR-0044): GitHub refuses its results while CodeQL's default setup is on, so the setup is turned off before the pull request merges, with the command for $Repository, the origin's Owner/Name, or <owner>/<name>.
+# The template's Adopt-Project.ps1 has a word-for-word copy; tests/Test-UpdateNotes.ps1 keeps the two equal.
+function Get-CodeQLWorkflowNote([object[]]$Changes, [string]$Repository) {
     if (-not ($Changes | Where-Object { $_.Kind -eq 'added' -and $_.File -eq '.github/workflows/codeql.yml' })) { return }
+    $slug = if ($Repository) { $Repository } else { '<owner>/<name>' }
+    $owner, $name = $slug -split '/', 2
     ''
-    'This update adds .github/workflows/codeql.yml, which runs CodeQL on every pull request, a fork''s too, so a fork''s pull request can meet the code-scanning rule (the template''s ADR-0044). GitHub refuses its results while CodeQL''s default setup is on, so its Analyze jobs fail until, once this update merges, you run tools/Set-RepositoryBaseline.ps1 -Repo <name> from the template''s clone, which turns the default setup off. Where the organization''s security configuration sets code scanning, an owner first sets it to ''Enabled with advanced setup allowed''. gh api repos/<owner>/<name>/code-scanning/default-setup --jq .languages lists the languages the default setup analyzes: add any the workflow''s detect step doesn''t pick to it, and give a language that needs a build (Go, Swift, Kotlin) an Analyze job of its own.'
+    'This adds .github/workflows/codeql.yml, which runs CodeQL on every pull request, a fork''s too, so a fork''s pull request can meet the code-scanning rule (the template''s ADR-0044). GitHub refuses its results while CodeQL''s default setup is on, so the pull request that brings it in fails its Analyze jobs until the default setup is off. Before you merge that pull request:'
+    "  1. List the languages the default setup analyzes, gh api repos/$slug/code-scanning/default-setup --jq .languages: add any the workflow's detect step doesn't pick to it, and give a language that needs a build (Go, Swift, Kotlin) an Analyze job of its own."
+    "  2. Turn the default setup off: gh api -X PATCH repos/$slug/code-scanning/default-setup -f state=not-configured. Where the organization's security configuration sets code scanning, an owner first sets it to 'Enabled with advanced setup allowed'."
+    '  3. Re-run the pull request''s failed Analyze jobs.'
+    "Once it merges, run tools/Set-RepositoryBaseline.ps1 -Repo $name -Owner $owner from the template's clone, which adds the code-scanning rule."
 }
 
 # codeql.yml is project-owned, so an update can only name the change that keeps CodeQL out of a private repository (the template's ADR-0056).
@@ -1716,7 +1723,7 @@ try {
     }
 
     Get-AttributionCheckNote $changes
-    Get-CodeQLWorkflowNote $changes
+    Get-CodeQLWorkflowNote $changes (Get-RepositoryAnswer)
     Get-ContributionsNote $contributionsBefore
     Get-LicenseWarning
     Get-BadgeReminder

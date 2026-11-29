@@ -58,8 +58,8 @@ Constraints found:
    | Control | `maintainers` | `curated` |
    |---|---|---|
    | Interaction limit `collaborators_only` for `six_months`, applied on every baseline run | yes | no: issues and comments are welcome |
-   | "Restrict issue creation to collaborators only", printed as a step | yes | no |
-   | "Restrict pull requests to collaborators", printed as a step | yes | yes |
+   | "Issue permissions" with "Creation allowed by" set to "Collaborators only", printed as a step | yes | no |
+   | "Pull request permissions" with "Creation allowed by" set to "Collaborators only", printed as a step | yes | yes |
    | Fork pull request workflow approval | `all_external_contributors` | `all_external_contributors` |
 
    The approval row amends ADR-0039's first decision for these repositories: neither takes outside pull requests, so no

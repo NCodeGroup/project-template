@@ -44,8 +44,10 @@
                 doesn't say draft: yes, without naming ADR-0009's cooldown, and says nothing
                 for a current setup, a pin whose version is in other Unicode digits, or a project without
                 code-review.yml.
-      codeql    Get-CodeQLWorkflowNote names codeql.yml, Set-RepositoryBaseline.ps1 and 'Enabled with advanced setup
-                allowed' when the update adds codeql.yml, and says nothing when it modifies it or adds another file.
+      codeql    Get-CodeQLWorkflowNote names codeql.yml, the languages, the gh api command that turns the default setup
+                off for the origin's repository, or <owner>/<name>, before the merge, the re-run, Set-RepositoryBaseline.ps1
+                and 'Enabled with advanced setup allowed' when the update adds codeql.yml, and says nothing when it
+                modifies it or adds another file.
       codeql-visibility Get-CodeQLVisibilityNote names the template's change when the project's codeql.yml doesn't
                 read the repository's visibility, and nothing for the template's codeql.yml or without codeql.yml.
       immutable Get-ImmutableReleaseNote says to delete or leave out SECURITY.md's "Releases are immutable" paragraph
@@ -58,7 +60,8 @@
                 the two functions are character for character the same.
       copies    Get-WorkflowEvents and Test-ReleaseAssetWorkflow in Update-Project.ps1 are character for character
                 the ones in tools/Set-RepositoryBaseline.ps1, and Adopt-Project.ps1's copies of those,
-                Get-ImmutableReleaseNote, Get-PublisherDispatchNote and Get-ReleasePolicyNote are the ones in Update-Project.ps1.
+                Get-ImmutableReleaseNote, Get-PublisherDispatchNote, Get-ReleasePolicyNote and Get-CodeQLWorkflowNote are the ones in
+                Update-Project.ps1.
       kept-edit Test-EditKept is true when the update keeps every line the project changed in a template-owned file:
                 each line the project adds to the current version's render is in the file the update leaves at least
                 as often as in the project's copy, such as a pin the new version also bumps beside changes of its own,
@@ -608,16 +611,24 @@ $codeqlNote = & {
     $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-CodeQLWorkflowNote' }, $true)
     . ([scriptblock]::Create($fn.Extent.Text))
     $codeqlCases = [ordered]@{
-        'added'              = @{ Change = [pscustomobject]@{ Kind = 'added'; File = '.github/workflows/codeql.yml' }; Want = $true }
-        'modified'           = @{ Change = [pscustomobject]@{ Kind = 'modified'; File = '.github/workflows/codeql.yml' }; Want = $false }
-        'another file added' = @{ Change = [pscustomobject]@{ Kind = 'added'; File = '.github/workflows/ci.yml' }; Want = $false }
+        'added'                       = @{ Change = [pscustomobject]@{ Kind = 'added'; File = '.github/workflows/codeql.yml' }; Repository = 'NCodeGroup/brand'; Want = $true }
+        'added, origin not on GitHub' = @{ Change = [pscustomobject]@{ Kind = 'added'; File = '.github/workflows/codeql.yml' }; Repository = ''; Want = $true }
+        'modified'                    = @{ Change = [pscustomobject]@{ Kind = 'modified'; File = '.github/workflows/codeql.yml' }; Repository = 'NCodeGroup/brand'; Want = $false }
+        'another file added'          = @{ Change = [pscustomobject]@{ Kind = 'added'; File = '.github/workflows/ci.yml' }; Repository = 'NCodeGroup/brand'; Want = $false }
     }
     foreach ($name in $codeqlCases.Keys) {
         $case = $codeqlCases[$name]
-        $note = (Get-CodeQLWorkflowNote @($case.Change)) -join "`n"
+        $note = (Get-CodeQLWorkflowNote @($case.Change) $case.Repository) -join "`n"
         if ($case.Want) {
-            $missing = @('.github/workflows/codeql.yml', 'Set-RepositoryBaseline.ps1', 'Enabled with advanced setup allowed' | Where-Object { -not $note.Contains($_) })
-            Check "codeql: $name" (-not $missing.Count) "missing [$($missing -join '], [')] in [$note]"
+            # The default setup goes off before the pull request merges, or its Analyze jobs can't pass (ADR-0044): the
+            # languages are listed first, since the setup lists none once it is off.
+            $commands = if ($case.Repository) {
+                'gh api -X PATCH repos/NCodeGroup/brand/code-scanning/default-setup -f state=not-configured', 'tools/Set-RepositoryBaseline.ps1 -Repo brand -Owner NCodeGroup'
+            }
+            else { 'gh api -X PATCH repos/<owner>/<name>/code-scanning/default-setup -f state=not-configured', 'tools/Set-RepositoryBaseline.ps1 -Repo <name> -Owner <owner>' }
+            $missing = @(@('.github/workflows/codeql.yml', 'Set-RepositoryBaseline.ps1', 'Enabled with advanced setup allowed', 'Before you merge', '--jq .languages', 'Re-run the pull request''s failed Analyze jobs') + $commands | Where-Object { -not $note.Contains($_) })
+            $ordered = $note.IndexOf('--jq .languages') -ge 0 -and $note.IndexOf('--jq .languages') -lt $note.IndexOf('state=not-configured')
+            Check "codeql: $name" (-not $missing.Count -and $ordered -and -not $note.Contains('once this update merges, you run')) "missing [$($missing -join '], [')], languages before the switch: $ordered, in [$note]"
         }
         else { Check "codeql: $name" (-not $note.Trim()) "got [$note]" }
     }
@@ -699,13 +710,13 @@ $immutableNote = & {
     }
     Check 'copies: Get-WorkflowEvents and Test-ReleaseAssetWorkflow match tools/Set-RepositoryBaseline.ps1''s' (-not $differ) "differ: [$($differ -join ', ')]"
     $adoptAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'Adopt-Project.ps1'), [ref]$null, [ref]$null)
-    $adoptDiffer = foreach ($fnName in 'Get-WorkflowEvents', 'Test-ReleaseAssetWorkflow', 'Get-ImmutableReleaseNote', 'Get-PublisherDispatchNote', 'Get-ReleasePolicyNote') {
+    $adoptDiffer = foreach ($fnName in 'Get-WorkflowEvents', 'Test-ReleaseAssetWorkflow', 'Get-ImmutableReleaseNote', 'Get-PublisherDispatchNote', 'Get-ReleasePolicyNote', 'Get-CodeQLWorkflowNote') {
         $isFn = { param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }
         $copy = $adoptAst.Find($isFn, $true)
         $original = $ast.Find($isFn, $true)
         if (-not $copy -or -not $original -or $copy.Extent.Text -ne $original.Extent.Text) { $fnName }
     }
-    Check 'copies: Adopt-Project.ps1''s Get-WorkflowEvents, Test-ReleaseAssetWorkflow, Get-ImmutableReleaseNote, Get-PublisherDispatchNote and Get-ReleasePolicyNote match Update-Project.ps1''s' (-not $adoptDiffer) "differ: [$($adoptDiffer -join ', ')]"
+    Check 'copies: Adopt-Project.ps1''s Get-WorkflowEvents, Test-ReleaseAssetWorkflow, Get-ImmutableReleaseNote, Get-PublisherDispatchNote, Get-ReleasePolicyNote and Get-CodeQLWorkflowNote match Update-Project.ps1''s' (-not $adoptDiffer) "differ: [$($adoptDiffer -join ', ')]"
 }
 $immutableNote
 

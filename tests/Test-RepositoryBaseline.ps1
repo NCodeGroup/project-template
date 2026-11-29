@@ -237,14 +237,16 @@ if ($path -match '^orgs/([^/]+)/actions/permissions/fork-pr-contributor-approval
     Out-Answer 200 (ConvertTo-Json -Compress -InputObject @{ approval_policy = $state })
 }
 # A repository's interaction limit: limit is collaborators_only for the limit the baseline sets, another limit such as
-# existing_users, organization for collaborators_only set by the organization, notjson, fail:<code>, or empty for none,
-# which GitHub answers as an empty object.
+# existing_users, organization for collaborators_only set by the organization, noexpiry for the repository's own
+# collaborators_only limit with no expires_at, notjson, fail:<code>, or empty for none, which GitHub answers as an empty
+# object.
 if ($path -match '^repos/[^/]+/([^/]+)/interaction-limits$') {
     $limit = "$($data.repos[$Matches[1]].limit)"
     if ($limit.StartsWith('fail:')) { Out-Answer ([int]$limit.Substring(5)) '{"message":"Stand-in refused to read it"}' }
     switch ($limit) {
         '' { Out-Answer 200 '{}' }
         'notjson' { Out-Answer 200 'not json' }
+        'noexpiry' { Out-Answer 200 '{"limit":"collaborators_only","origin":"repository"}' }
         'organization' { Out-Answer 200 '{"limit":"collaborators_only","origin":"organization","expires_at":"2027-05-28T12:00:00Z"}' }
         default { Out-Answer 200 "{`"limit`":`"$limit`",`"origin`":`"repository`",`"expires_at`":`"2027-05-28T12:00:00Z`"}" }
     }
@@ -826,6 +828,16 @@ $repos = @{
     cpLimitOrg = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'organization'
     cpLimitNotJson = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'notjson'
     cpLimitUnread = New-ContributionRepo 'maintainers' -Properties 'maintainers' -Fork 'all_external_contributors' -Limit 'fail:403'
+    # A curated or open repository's interaction limit, which the baseline never lifts (the template's ADR-0052): its own
+    # collaborators_only limit, with and without an expiry, the organization's, another limit, one it can't read and an
+    # answer that isn't JSON.
+    cpCuratedLimited = New-ContributionRepo 'curated' -Limit 'collaborators_only'
+    cpOpenLimited = New-ContributionRepo 'open' -Limit 'collaborators_only'
+    cpCuratedOrgLimit = New-ContributionRepo 'curated' -Limit 'organization'
+    cpCuratedOtherLimit = New-ContributionRepo 'curated' -Limit 'existing_users'
+    cpCuratedLimitUnread = New-ContributionRepo 'curated' -Limit 'fail:403'
+    cpCuratedLimitNotJson = New-ContributionRepo 'curated' -Limit 'notjson'
+    cpCuratedNoExpiry = New-ContributionRepo 'curated' -Limit 'noexpiry'
     cpMiscased = New-ContributionRepo 'Maintainers'
     cpCrlf = New-ContributionRepo 'maintainers' -Crlf
     cpMaintainersNoIssues = New-ContributionRepo 'maintainers' -HasIssues $false
@@ -2029,6 +2041,30 @@ try {
     $r = Invoke-Baseline @('-Repo', 'cpOpenDrift')
     Check 'contribution: an open answer rewrites a property that says otherwise, and raises first_time_contributors as ADR-0039 has it' ((& $sentTo $r (& $propertyPath 'cpOpenDrift'))[0].body.properties[0].value -eq 'open' -and (& $sentTo $r (& $forkPath 'cpOpenDrift'))[0].body.approval_policy -eq 'first_time_contributors_new_to_github' -and $r.Output.Contains('cpOpenDrift: contribution-policy property open: set')) "$($r.Changes -join '|') $($r.Output)"
 
+    # A curated or open repository's own collaborators_only limit blocks the issues and comments its policy welcomes
+    # (the template's ADR-0052): the baseline lifts nothing, but prints a notice with the command that does, -WhatIf
+    # too; no limit, the organization's or another limit gets no notice, and a limit it can't read is reported. Line is
+    # the one line the case prints besides "left as it is", or $null for none.
+    $liftNotice = { param($name, $policy, $until) "${name}: notice: the interaction limit collaborators_only ($until) blocks the issues and comments its $policy policy welcomes; to lift it, run: gh api -X DELETE repos/NCodeGroup/$name/interaction-limits" }
+    foreach ($whatIf in $false, $true) {
+        foreach ($case in @(
+                @{ Name = 'cpCuratedLimited'; Policy = 'curated'; Line = (& $liftNotice 'cpCuratedLimited' 'curated' 'until 2027-05-28'); Says = 'gets the notice with the command that lifts its own collaborators_only limit' }
+                @{ Name = 'cpOpenLimited'; Policy = 'open'; Line = (& $liftNotice 'cpOpenLimited' 'open' 'until 2027-05-28'); Says = 'gets the notice with the command that lifts its own collaborators_only limit' }
+                @{ Name = 'cpCuratedNoExpiry'; Policy = 'curated'; Line = (& $liftNotice 'cpCuratedNoExpiry' 'curated' 'with no expiry in the answer'); Says = 'with its own limit and no expires_at gets the notice, saying the answer gives no expiry' }
+                @{ Name = 'cpCurated'; Policy = 'curated'; Line = $null; Says = 'with no limit gets no notice' }
+                @{ Name = 'cpCuratedOrgLimit'; Policy = 'curated'; Line = $null; Says = 'with the organization''s limit gets no notice' }
+                @{ Name = 'cpCuratedOtherLimit'; Policy = 'curated'; Line = $null; Says = 'with another limit gets no notice' }
+                @{ Name = 'cpCuratedLimitUnread'; Policy = 'curated'; Line = "cpCuratedLimitUnread: interaction limit: not available (couldn't read it: HTTP 403: Stand-in refused to read it)"; Says = 'with a limit it can''t read says so and gets no notice' }
+                @{ Name = 'cpCuratedLimitNotJson'; Policy = 'curated'; Line = "cpCuratedLimitNotJson: interaction limit: not available (couldn't read it: an answer that is not JSON)"; Says = 'with a limit answer that isn''t JSON says so and gets no notice' })) {
+            $r = Invoke-Baseline (@('-Repo', $case.Name) + @(if ($whatIf) { '-WhatIf' }))
+            $why = if ($case.Policy -eq 'open') { 'which takes outside contributions' } else { 'which welcomes issues and comments' }
+            $kept = "$($case.Name): interaction limit: left as it is (the contribution policy is $($case.Policy), $why)"
+            $limitLines = @($r.Output -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_.StartsWith("$($case.Name): interaction limit") -or $_.StartsWith("$($case.Name): notice: the interaction limit") })
+            $want = @($kept) + @(if ($case.Line) { $case.Line })
+            Check "contribution: $($case.Name)$(if ($whatIf) { ' -WhatIf' }) $($case.Says), and writes no limit" ($r.ExitCode -eq 0 -and ($limitLines -join "`n") -eq ($want -join "`n") -and (& $sentTo $r (& $limitPath $case.Name)).Count -eq 0) "$($limitLines -join ' | ') OUTPUT: $($r.Output)"
+        }
+    }
+
     # A repository without a policy is closed (ADR-0052, fourth decision): enforced as maintainers, with the interaction limit and strict
     # fork approval, its property left as it is, and the line saying why.
     foreach ($case in @(
@@ -2146,8 +2182,8 @@ try {
     }
 
     # The settings no REST API reads or sets (ADR-0052's fifth and sixth decisions): each policy prints a step for its own, and nothing is written.
-    $issueStep = 'issue creation restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General > Features > Issues, choose "Restrict issue creation to collaborators only"'
-    $pullStep = 'pull requests restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators"'
+    $issueStep = 'issue creation restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General, under "Issue permissions", set "Creation allowed by" to "Collaborators only"'
+    $pullStep = 'pull requests restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General, under "Pull request permissions", set "Creation allowed by" to "Collaborators only"'
     $limitStep = 'open pull request limit: not readable (no REST API reads or sets it); in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository'
     $stepLabels = 'issue creation restricted to collaborators: ', 'pull requests restricted to collaborators: ', 'open pull request limit: '
     $stepsOf = { param($r, $name) @($stepLabels | Where-Object { $r.Output.Contains("${name}: $_") }) }
