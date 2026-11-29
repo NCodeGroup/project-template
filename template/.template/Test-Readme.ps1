@@ -10,7 +10,8 @@
     (stack dotnet, nuget_package true in .copier-answers.yml) opens with a header the template renders from the answers
     between the lines <!-- template:readme-header --> and <!-- /template:readme-header -->: the package icon, the title,
     the description and one row of badges, NuGet version and downloads, CI, target framework, documentation, license,
-    OpenSSF Scorecard and OpenSSF Best Practices, each only when its answer is set. The block is the template's, and
+    OpenSSF Scorecard and OpenSSF Best Practices, each only when its answer is set. The CI and target framework badges
+    read the default_branch answer's branch, main without one. The block is the template's, and
     every update renders it again; every other line of README.md is the project's. Below it come a few paragraphs on
     what the library is for, then ## Installation, ## Quick start and ## Usage, the project's own sections, and
     ## Project.
@@ -79,6 +80,8 @@ function Get-ReadmeHeader {
     $icon = Get-Answer 'package_icon'
     $author = Get-Answer 'author_name'
     $repository = Get-Answer 'repository'
+    $branch = Get-Answer 'default_branch'
+    if (-not $branch) { $branch = 'main' }
     $docs = Get-Answer 'docs_url'
     $mainProject = Get-Answer 'main_project'
     $license = Get-Answer 'license'
@@ -103,8 +106,8 @@ function Get-ReadmeHeader {
     "  <a href=`"https://www.nuget.org/packages/$id/`"><img alt=`"NuGet version`" src=`"https://img.shields.io/nuget/v/${id}?logo=nuget`"></a>"
     "  <a href=`"https://www.nuget.org/packages/$id/`"><img alt=`"NuGet downloads`" src=`"https://img.shields.io/nuget/dt/${id}?logo=nuget`"></a>"
     if ($repository) {
-        "  <a href=`"https://github.com/$repository/actions/workflows/ci.yml?query=branch%3Amain`"><img alt=`"CI`" src=`"https://github.com/$repository/actions/workflows/ci.yml/badge.svg?branch=main`"></a>"
-        $raw = [uri]::EscapeDataString("https://raw.githubusercontent.com/$repository/main/$mainProject")
+        "  <a href=`"https://github.com/$repository/actions/workflows/ci.yml?query=branch%3A$branch`"><img alt=`"CI`" src=`"https://github.com/$repository/actions/workflows/ci.yml/badge.svg?branch=$branch`"></a>"
+        $raw = [uri]::EscapeDataString("https://raw.githubusercontent.com/$repository/$branch/$mainProject")
         "  <a href=`"https://www.nuget.org/packages/$id#supportedframeworks-body-tab`"><img alt=`"Target framework`" src=`"https://img.shields.io/badge/dynamic/xml?url=$raw&query=%2F%2FTargetFramework%20%7C%20%2F%2FTargetFrameworks&label=target&logo=dotnet&color=512BD4`"></a>"
     }
     if ($docs) {

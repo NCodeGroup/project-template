@@ -275,6 +275,11 @@ try {
     # A library's README header links its CI, target framework, license and Scorecard badges to the repository its GitHub origin names (the template's ADR-0055).
     $originRepository = Get-GitHubRepository $originUrl
     if ("$($answers['nuget_package'])" -eq 'true' -and -not $answers.Contains('repository') -and $originRepository) { $answers['repository'] = $originRepository }
+    # The workflows and a library's README badges name the default branch origin/HEAD names, recorded only when it isn't main (the template's ADR-0060).
+    if (-not $answers.Contains('default_branch')) {
+        $defaultBranch = Get-DefaultBranch
+        if ($defaultBranch -and $defaultBranch -cne 'main') { $answers['default_branch'] = $defaultBranch }
+    }
     # The release_policy answer follows the release line of the AGENTS.md the adoption keeps, none without one, as the release workflow reads it, so SECURITY.md describes signed release tags only when something makes them.
     if (-not $answers.Contains('release_policy')) {
         $releasePolicy = Get-ReleasePolicyAnswer

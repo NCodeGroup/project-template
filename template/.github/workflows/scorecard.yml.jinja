@@ -9,7 +9,7 @@ name: Scorecard
 # The analysis runs only in a public repository (the template's ADR-0056).
 on:
   push:
-    branches: [main]
+    branches: [{{ default_branch | default('main') }}]
   schedule:
     - cron: '27 5 * * 2'
 
@@ -28,7 +28,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      public: ${{ steps.visibility.outputs.public }}
+{% raw %}      public: ${{ steps.visibility.outputs.public }}{% endraw %}
     steps:
       # The same step is in codeql.yml's languages job; keep the two the same
       # (the template's tests/Test-Template.ps1 checks it).
@@ -36,7 +36,7 @@ jobs:
         id: visibility
         shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
+{% raw %}          GH_TOKEN: ${{ github.token }}{% endraw %}
         run: |
           $private = gh api "repos/$env:GITHUB_REPOSITORY" --jq .private
           if ($LASTEXITCODE -or $private -notin 'true', 'false') { throw "Couldn't read whether $env:GITHUB_REPOSITORY is private." }
