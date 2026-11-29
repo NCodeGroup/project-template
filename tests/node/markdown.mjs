@@ -18,7 +18,7 @@ const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 const QUOTE = /^\s*>/;
 const DELIMITER = /^\s*\|[\s:|-]*-{3,}[\s:|-]*$/;
 const RANGE = /^(.*):(\d+)-(\d+)$/;
-const FENCE = /^\s{0,3}(```|~~~)/;
+const FENCE = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
 const INLINE_CODE = /`[^`]*`/g;
 
 const USAGE = 'usage: markdown.mjs compare --base <commit> --old <spec>... --new <path>... [--label <text>]...';
@@ -26,12 +26,15 @@ const CHECK_USAGE = 'usage: markdown.mjs check [--max-row <n>] <file>...';
 const LIST_USAGE = 'usage: markdown.mjs list <file> <section> <index> [--inline]';
 
 /**
- * Returns the words of the Markdown text as lowercase strings. Headings, blockquotes and table delimiter and header
- * rows are framing, so they are left out, as are link targets, asterisks and each "<label>:" in labels.
+ * Returns the words of the Markdown text as lowercase strings. Outside fenced code blocks, headings, blockquotes and
+ * table delimiter and header rows are framing, so they are left out, as are link targets, asterisks and each
+ * "<label>:" in labels.
  */
 export function words(text, labels = []) {
   const lines = text.split(/\r?\n/);
+  const inFence = fenceTracker();
   const kept = lines.filter((line, index) => {
+    if (inFence(line)) return true;
     if (HEADING.test(line) || QUOTE.test(line) || DELIMITER.test(line)) return false;
     if (line.startsWith('|') && index + 1 < lines.length && DELIMITER.test(lines[index + 1])) return false;
     return true;
@@ -68,6 +71,22 @@ function valuesAfter(argv, index) {
   const values = [];
   for (let i = index + 1; i < argv.length && !argv[i].startsWith('--'); i++) values.push(argv[i]);
   return values;
+}
+
+// Returns a function that takes a text's lines in order and returns true for each line that opens, is inside or closes
+// a fenced code block. A block closes only on a bare run of its opening character at least as long, and an unclosed
+// block runs to the end.
+function fenceTracker() {
+  let open = '';
+  return (line) => {
+    const match = FENCE.exec(line);
+    if (open === '') {
+      if (match) open = match[1];
+      return match !== null;
+    }
+    if (match && match[1][0] === open[0] && match[1].length >= open.length && match[2].trim() === '') open = '';
+    return true;
+  };
 }
 
 function parseCompare(argv) {
@@ -114,13 +133,10 @@ function compare(argv, { log, git }) {
 export function headings(text) {
   const result = [];
   const seen = new Map();
-  let fenced = false;
+  const inFence = fenceTracker();
   text.split(/\r?\n/).forEach((line, index) => {
-    if (FENCE.test(line)) {
-      fenced = !fenced;
-      return;
-    }
-    const match = fenced ? null : HEADING.exec(line);
+    if (inFence(line)) return;
+    const match = HEADING.exec(line);
     if (!match) return;
     const title = match[2];
     const base = title
@@ -147,13 +163,9 @@ export function checkFiles(files, { maxRow = 300 } = {}) {
     return slugs.get(path);
   };
   for (const file of files) {
-    let fenced = false;
+    const inFence = fenceTracker();
     readFileSync(file, 'utf8').split(/\r?\n/).forEach((raw, index) => {
-      if (FENCE.test(raw)) {
-        fenced = !fenced;
-        return;
-      }
-      if (fenced) return;
+      if (inFence(raw)) return;
       const where = `${file}:${index + 1}`;
       if (maxRow > 0 && raw.startsWith('|') && raw.length > maxRow) {
         problems.push(`${where}: table row is ${raw.length} characters, over ${maxRow}: rewrite the table as a list with node tests/node/markdown.mjs list`);
@@ -219,13 +231,9 @@ export function tableToList(text, section, index, { inline = false } = {}) {
   const start = all[at].line;
   const end = at + 1 < all.length ? all[at + 1].line - 1 : lines.length;
   let found = 0;
-  let fenced = false;
+  const inFence = fenceTracker();
   for (let i = start; i < end; i++) {
-    if (FENCE.test(lines[i])) {
-      fenced = !fenced;
-      continue;
-    }
-    if (fenced || !lines[i].startsWith('|') || i + 1 >= end || !DELIMITER.test(lines[i + 1])) continue;
+    if (inFence(lines[i]) || !lines[i].startsWith('|') || i + 1 >= end || !DELIMITER.test(lines[i + 1])) continue;
     let last = i + 1;
     while (last + 1 < end && lines[last + 1].startsWith('|')) last++;
     if (++found !== index) {
