@@ -17,6 +17,8 @@ Commands run in PowerShell 7 from the folder the step's Where names.
 - [2. Name It in Each Product Repository](#2-name-it-in-each-product-repository)
 - [3. Attach It to Cloud Sessions](#3-attach-it-to-cloud-sessions)
 - [4. Move an Existing Epic There](#4-move-an-existing-epic-there)
+- [5. Set Up the Organization Project](#5-set-up-the-organization-project)
+- [6. Decompose and Run an Epic](#6-decompose-and-run-an-epic)
 
 ## 1. Create the Planning Repository
 
@@ -65,3 +67,55 @@ Do this for each epic filed in a public repository that belongs in the planning 
 - **Do:** Run `gh issue transfer <number> NCodeGroup/planning --repo NCodeGroup/<repo>`. GitHub moves an issue from a public repository to a private one, never back, so a story whose place is unclear starts in the planning repository, as ADR-0057's decision 7 says. The epic's old URL redirects to its new one, and anyone who can't read the planning repository sees only that it moved. Then delete each story's `Part of` line that names the epic, which `/triage-issues epic:NCodeGroup/planning#<number>` reports with the edit: a public story names its epic only through its sub-issue link.
 - **Check:** `gh issue view <new number> --repo NCodeGroup/planning` shows the epic, and `/triage-issues epic:NCodeGroup/planning#<new number>`, run in a product repository, lists its open stories there.
 - **Goes wrong:** GitHub transfers an issue only between repositories of the same owner, and refuses a transfer from a private repository to a public one, so an epic moved there by mistake stays private: file it again in the public repository instead.
+
+## 5. Set Up the Organization Project
+
+Do this once per organization. The Project is private, the one board over the planning repository and every product repository, as ADR-0057's decision 9 says.
+
+### 5.1 The Board and Its Status Field
+
+- **Who:** an organization owner.
+- **Where:** a clone of NCodeGroup/project-template, on Node.js, after `gh auth refresh -h github.com -s project`, which gives the `gh` token the `project` scope.
+- **Do:** Run `node tools/kanban-board.mjs --owner NCodeGroup --repo NCodeGroup/planning`. It adopts or creates the Project and sets up its Status field, its work-in-progress limit, the built-in workflows to turn on and the board view's steps, as [Plan on a Kanban Board](../README.md#plan-on-a-kanban-board) says; follow what it prints. Run it again with `--project <number> --repo NCodeGroup/<repo>` for each product repository, to link that repository too. Then, in the Project's Settings, check that Visibility says Private, and set it so if it doesn't.
+- **Check:** the run ends with the line `- board: NCodeGroup/<number>`, which names the Project.
+- **Goes wrong:** without the `project` scope it says so and changes nothing.
+
+### 5.2 The Planning Fields
+
+- **Who:** an organization owner.
+- **Where:** any folder, with `gh` and the `project` scope.
+- **Do:** Add the fields the Kanban board doesn't have, with the Project's number from 5.1:
+  - `gh project field-create <number> --owner NCodeGroup --name Priority --data-type SINGLE_SELECT --single-select-options "P0,P1,P2"`.
+  - `gh project field-create <number> --owner NCodeGroup --name "Target date" --data-type DATE`.
+  - `gh project field-create <number> --owner NCodeGroup --name Release --data-type SINGLE_SELECT --single-select-options "<first release>"`, for a release that spans repositories, since a milestone belongs to one repository. Add each later release as an option in the field's settings when it is planned.
+  - Iteration: in the Project's Settings, add a new field of type Iteration, since `gh` can't create one. ADR-0042's flow has no sprints, so it is there for a team that wants them ([ADR-0042](../template/docs/decisions/project-template/0042-work-is-planned-as-epics-stories-and-plan-steps-on-a-kanban-flow.md)).
+- **Check:** `gh project field-list <number> --owner NCodeGroup` lists Status, Iteration, Release, Priority and Target date.
+- **Goes wrong:** without the `project` scope, `gh project` fails and names the scope to add.
+
+### 5.3 The Views
+
+- **Who:** an organization owner.
+- **Where:** the Project's page, `https://github.com/orgs/NCodeGroup/projects/<number>`.
+- **Do:** Keep the board view 5.1's steps set up. Add a table view that shows Status, Iteration, Release, Priority, Target date and Repository. Add a roadmap view whose dates are Target date, grouped by Release. Then set `- board: NCodeGroup/<number>` in the Landing section of each product repository's `AGENTS.md`, and of the planning repository's, so `/triage-issues`, `/plan-issue` and `/ship-plan` move its stories across the columns.
+- **Check:** the Project shows its board, table and roadmap views, and `pwsh -NoProfile -File .template/Get-PlanState.ps1` in a product repository prints `board=NCodeGroup/<number>` on its `landing` line.
+- **Goes wrong:** GitHub's API creates and changes no view, so the views are made on the Project's page.
+
+## 6. Decompose and Run an Epic
+
+Do this for each epic in the planning repository.
+
+### 6.1 Split It Into Stories
+
+- **Who:** a maintainer.
+- **Where:** a product repository whose Landing section names the planning repository (2.1), or the planning repository itself, in Claude Code or GitHub Copilot.
+- **Do:** Run `/decompose-issue NCodeGroup/planning#<number>`. It files each story in the repository whose files it changes, as a sub-issue of the epic, with the "blocked by" links between the stories. Each story stands on its own: it has no `Part of` line and none of the epic's private text. The epic's Repositories callout names each product repository its stories land in ([ADR-0050](../template/docs/decisions/project-template/0050-an-issue-names-the-repositories-its-work-needs.md)).
+- **Check:** the epic's sub-issues list the stories, and each story's body names no private text of the epic.
+- **Goes wrong:** with `planning: none`, or a `planning` line that names another repository, it stops on an epic in another repository.
+
+### 6.2 Run Its Stories
+
+- **Who:** a maintainer.
+- **Where:** each product repository that holds stories of the epic, with NCodeGroup/planning attached or cloned beside it.
+- **Do:** Run `/triage-issues epic:NCodeGroup/planning#<number>`, then `/run-issues epic:NCodeGroup/planning#<number>`. They take that repository's open stories, in the order their "blocked by" links give, and name the stories in other repositories with the command that takes them there. A plan snapshot goes on the public story, never on the epic.
+- **Check:** the epic's sub-issues close as their pull requests merge.
+- **Goes wrong:** `/run-issues` leaves out a story blocked by an open issue in another repository, naming it, until that issue closes.
