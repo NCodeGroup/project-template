@@ -24,7 +24,10 @@ that repository's Best Practices evidence at text that doesn't state its policy
 2. **What the template cites.** A template-owned text that names where a project states its policy cites the
    `contributions` answer and `README.md`, whose template states the policy for each of the three answers, and never
    `CONTRIBUTING.md`. A text may still cite `CONTRIBUTING.md` for how to contribute, such as the `good first issue`
-   label of an `open` repository.
+   label of an `open` repository. A project-owned text, such as `AGENTS.md`, `README.md` or `docs/replies.md`, is
+   written once, when the project is created and its own `CONTRIBUTING.md` states the policy, so it may cite that
+   file; an organization's `.github` repository, whose `CONTRIBUTING.md` becomes the organization's guide, corrects
+   its own copies.
 3. **Amendment.** ADR-0052's first consequence reads: every project made from the template states its policy in
    `README.md`, and in `CONTRIBUTING.md` unless that file is its organization's default guide.
 
