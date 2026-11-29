@@ -1,11 +1,37 @@
 # Project Template
 
-Private [Copier](https://copier.readthedocs.io/) template for new repositories set up for plan-then-execute AI coding: Claude Opus plans each change into `PLAN.md`, a cheaper model executes it one verified step at a time, and any step that needs a decision goes back to Opus. Every project works with Claude Code and with GitHub Copilot, and you can switch between them at any time ([Claude Code or GitHub Copilot](#claude-code-or-github-copilot)). The base works for any language, with the decisions behind its rules recorded as ADRs; a .NET layer adds shared build settings, analyzers, banned APIs, C# and test conventions, and for libraries the license files, icon and a NuGet publish workflow. It serves NCodeGroup's repositories, which are on GitHub, and supports no other host: GitLab isn't supported, and a GitLab template, if one is ever needed, is a separate template there ([ADR-0040](template/docs/decisions/project-template/0040-the-template-serves-ncodegroups-repositories-on-github-only.md)). Every project made from it can pull later template improvements with `Update-Project.ps1`.
+Private [Copier](https://copier.readthedocs.io/) template for new repositories set up for plan-then-execute AI coding:
 
-**Related:** [Configuration G](https://github.com/polewskm/personal-notes/blob/main/ham-radio/shack/shack-pc/local-ai/configuration-g.md) — the accounts, the shack PC, the VS Code tunnel and the daily loop this template is built for. [Plan-and-execute](https://github.com/polewskm/personal-notes/blob/main/ham-radio/shack/shack-pc/local-ai/plan-and-execute.md) — how the workflow works and how to choose between its variants. This repository is the single source of truth for the workflow's templates and scripts ([workflow/](workflow/)); personal-notes and every project consume them. [USAGE.md](USAGE.md) — setting up a PC for Claude Code and GitHub Copilot, and using and switching between them.
+- Claude Opus plans each change into `PLAN.md`, a cheaper model executes it one verified step at a time, and any step that needs a decision goes back to Opus.
+- Every project works with Claude Code and with GitHub Copilot, and you can switch between them at any time ([Claude Code or GitHub Copilot](#claude-code-or-github-copilot)).
+- The base works for any language, with the decisions behind its rules recorded as ADRs.
+- A .NET layer adds shared build settings, analyzers, banned APIs, C# and test conventions, and for libraries the license files, icon and a NuGet publish workflow.
+- It serves NCodeGroup's repositories, which are on GitHub, and supports no other host: GitLab isn't supported, and a GitLab template, if one is ever needed, is a separate template there ([ADR-0040](template/docs/decisions/project-template/0040-the-template-serves-ncodegroups-repositories-on-github-only.md)).
+- Every project made from it can pull later template improvements with `Update-Project.ps1`.
+
+**Related:**
+
+- [Configuration G](https://github.com/polewskm/personal-notes/blob/main/ham-radio/shack/shack-pc/local-ai/configuration-g.md) — the accounts, the shack PC, the VS Code tunnel and the daily loop this template is built for.
+- [Plan-and-execute](https://github.com/polewskm/personal-notes/blob/main/ham-radio/shack/shack-pc/local-ai/plan-and-execute.md) — how the workflow works and how to choose between its variants.
+- This repository is the single source of truth for the workflow's templates and scripts ([workflow/](workflow/)); personal-notes and every project consume them.
+- [USAGE.md](USAGE.md) — setting up a PC for Claude Code and GitHub Copilot, and using and switching between them.
+
+## Quick Start
+
+- `.\New-Project.ps1 -Path C:\src\<name> -CreateRemote` creates a project with `AGENTS.md`, `CLAUDE.md`, Claude Code permissions, the plan-then-execute commands and agents for Claude Code, Copilot Chat and Copilot CLI — switch between your Claude and Copilot plans at any time — CI, Dependabot, and optional .NET settings, then creates its repository on GitHub, public, and pushes.
+- Add `-Visibility private` for a private repository.
+- Every file has one of three owners:
+  - Template-owned files are replaced on every update and never edited.
+  - Merged files — settings whose tools can't include a second file — take the template's changes merged with the project's edits.
+  - Project-owned files, including the `AGENTS.md` index, are never touched.
+- `.\.template\Update-Project.ps1`, run in a project, updates itself to the newest version first, then does all three and commits, or stops on a same-line conflict in a merged file.
+- Dependabot keeps each GitHub project's actions, packages and SDK current through weekly pull requests.
+- Change the workflow in `workflow/templates`, run `tools/Update-Template.ps1` and `tests/Test-Template.ps1`, then tag and push; this repository is its single source of truth.
+- `.\Adopt-Project.ps1 -Path <repository>` brings an existing repository under the template.
 
 ## Table of Contents
 
+- [Quick Start](#quick-start)
 - [Adopt a Project, End to End](docs/adopt.md): every manual step, in order, to create or adopt a repository and finish its setup
 - [Set Up Private Planning](docs/planning.md): the private planning repository, the setting that names it, and the organization Project, for epics that span repositories
 - [What a Project Gets](#what-a-project-gets)
@@ -60,9 +86,18 @@ Where a tool can include a second file, the template's part and the project's pa
 
 ## Claude Code or GitHub Copilot
 
-Every project carries the same workflow for both, so you can work on it with your Claude plan or your Copilot plan, and switch whenever you like: open the other panel in VS Code, or run `claude` or `copilot` in a terminal. Nothing in the project needs to change. `PLAN.md` is the only state the tools share, so one can plan and another execute, re-plan or review. Each plan lives in its own git worktree, `.claude/worktrees/<name>/`, in every tool, so several sessions can work on different plans at once; a Copilot session starts each command in the plan's folder; open that folder to continue the plan in the other tool. A Claude Code cloud session, which may push only to the branch made for it, still makes each plan on its own branch and lands it through that branch, one pull request at a time ([USAGE.md](USAGE.md#work-on-a-project)). Each request bills the plan of the tool that makes it.
+Every project carries the same workflow for both:
+
+- You can work on it with your Claude plan or your Copilot plan, and switch whenever you like: open the other panel in VS Code, or run `claude` or `copilot` in a terminal.
+- Nothing in the project needs to change.
+- `PLAN.md` is the only state the tools share, so one can plan and another execute, re-plan or review.
+- Each plan lives in its own git worktree, `.claude/worktrees/<name>/`, in every tool, so several sessions can work on different plans at once.
+- A Copilot session starts each command in the plan's folder; open that folder to continue the plan in the other tool.
+- A Claude Code cloud session, which may push only to the branch made for it, still makes each plan on its own branch and lands it through that branch, one pull request at a time ([USAGE.md](USAGE.md#work-on-a-project)).
+- Each request bills the plan of the tool that makes it.
 
 [USAGE.md](USAGE.md) is the guide: the tools to install, signing in to each, the commands per tool, switching mid-plan, and troubleshooting.
+
 ## Extend or Override the Template
 
 A project never edits a template-owned file. It adds to the template and overrides it with files of its own, which win where they differ.
@@ -129,7 +164,16 @@ An instruction override is the project's word against the template's, so say it 
 
 ## Protect the Default Branch
 
-`tools/Set-RepositoryBaseline.ps1` makes a GitHub repository take changes only through pull requests: a "Protect main" ruleset on the default branch, a "Protect release tags" ruleset, the security settings a public project should have, auto-merge, the contribution policy and the `pull_request_target` event policy the code-review workflows need. `New-Project.ps1 -CreateRemote` runs it, and running it again brings a repository up to date.
+`tools/Set-RepositoryBaseline.ps1` makes a GitHub repository take changes only through pull requests. It sets up:
+
+- A "Protect main" ruleset on the default branch.
+- A "Protect release tags" ruleset.
+- The security settings a public project should have.
+- Auto-merge.
+- The contribution policy.
+- The `pull_request_target` event policy the code-review workflows need.
+
+`New-Project.ps1 -CreateRemote` runs it, and running it again brings a repository up to date.
 
 ```powershell
 .\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -WhatIf
@@ -228,7 +272,3 @@ Copier picks the newest tag, so a change reaches projects only once it is tagged
 ## Repository Layout
 
 > Every file and folder in this repository, and what it is for, is listed in [Repository Layout](docs/layout.md).
-
----
-
-**TL;DR:** `.\New-Project.ps1 -Path C:\src\<name> -CreateRemote` creates a project with `AGENTS.md`, `CLAUDE.md`, Claude Code permissions, the plan-then-execute commands and agents for Claude Code, Copilot Chat and Copilot CLI — switch between your Claude and Copilot plans at any time — CI, Dependabot, and optional .NET settings, then creates its repository on GitHub, public, and pushes. Add `-Visibility private` for a private repository. Every file has one of three owners: template-owned files are replaced on every update and never edited; merged files — settings whose tools can't include a second file — take the template's changes merged with the project's edits; and project-owned files, including the `AGENTS.md` index, are never touched. `.\.template\Update-Project.ps1`, run in a project, updates itself to the newest version first, then does all three and commits, or stops on a same-line conflict in a merged file. Dependabot keeps each GitHub project's actions, packages and SDK current through weekly pull requests. Change the workflow in `workflow/templates`, run `tools/Update-Template.ps1` and `tests/Test-Template.ps1`, then tag and push; this repository is its single source of truth. `.\Adopt-Project.ps1 -Path <repository>` brings an existing repository under the template.
