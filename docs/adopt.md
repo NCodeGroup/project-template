@@ -221,9 +221,9 @@ This section is for a .NET library on GitHub with the template's `publish.yml`, 
 - **Applies to:** .NET library
 - **Who:** an admin of the repository.
 - **Where:** `https://github.com/<owner>/<name>/settings/environments` and `gh`.
-- **Do:** Create the environment `nuget`. Add yourself, or the maintainers, as required reviewers, and leave "Prevent self-review" off with one maintainer. Set Deployment branches and tags to selected ones: the branch `main` (the default branch, for [4.5](#45-re-publish-a-release-that-failed)) and the tag pattern `v*` (for the run `tag-release.yml` starts on the tag). Then run `gh variable set NUGET_USER --body <nuget.org account> --repo <owner>/<name>`, using the account's profile name, not its email.
-- **Check:** `gh api repos/<owner>/<name>/environments/nuget/deployment-branch-policies --jq '.branch_policies[] | .type + " " + .name'` prints `branch main` and `tag v*`; `gh variable list --repo <owner>/<name>` lists `NUGET_USER`.
-- **Goes wrong:** a tags-only rule refuses 4.5's run from the default branch; without reviewers nothing waits for approval.
+- **Do:** Create the environment `nuget` with no required reviewers: a merge is released and published with no approval after it ([ADR-0063](../template/docs/decisions/project-template/0063-the-default-branch-is-always-deployable-and-the-merge-gate-is-the-only-gate.md)). Set Deployment branches and tags to selected ones, with the tag pattern `v*` alone and no branch, so only a run on a release tag publishes ([ADR-0135](../template/docs/decisions/project-template/0135-packages-are-published-from-a-github-release-through-trusted-publishing.md)). Then run `gh variable set NUGET_USER --body <nuget.org account> --repo <owner>/<name>`, using the account's profile name, not its email.
+- **Check:** `gh api repos/<owner>/<name>/environments/nuget/deployment-branch-policies --jq '.branch_policies[] | .type + " " + .name'` prints only `tag v*`; `gh api repos/<owner>/<name>/environments/nuget --jq '[.protection_rules[].type]'` lists no `required_reviewers`; `gh variable list --repo <owner>/<name>` lists `NUGET_USER`.
+- **Goes wrong:** a branch rule lets a run from that branch publish with workflow files no release tag holds; a required reviewer holds every release's packages after its merge.
 
 ### 4.3 The First Package Validation Baseline
 
@@ -237,20 +237,20 @@ This section is for a .NET library on GitHub with the template's `publish.yml`, 
 ### 4.4 Publish a Release
 
 - **Applies to:** .NET library
-- **Who:** a required reviewer of `nuget`.
+- **Who:** no one: [3.1](#31-how-a-release-happens)'s run starts it.
 - **Where:** the Publish packages run in the Actions tab.
-- **Do:** [3.1](#31-how-a-release-happens)'s run starts Publish packages on the tag. Its pack job checks the tag is on the default branch, then tests and packs. The publish job waits for approval: open the run, choose Review deployments, tick `nuget`, and choose Approve and deploy.
+- **Do:** [3.1](#31-how-a-release-happens)'s run starts Publish packages on the tag. Its pack job checks the tag is on the default branch, then tests and packs. Its publish job then pushes the packages, with no approval.
 - **Check:** the run's summary says `Published <n> of <n> packages at <version> to nuget.org`.
-- **Goes wrong:** a run that ends in `startup_failure` at once, as NCodeGroup/Buffers' v5.5.0 did when a called workflow asked for more than `publish.yml` granted (#467, fixed in v0.111.1); update the template, then follow [4.5](#45-re-publish-a-release-that-failed). `Every package is already on nuget.org` means publish a new version.
+- **Goes wrong:** a run that ends in `startup_failure` at once, as NCodeGroup/Buffers' v5.5.0 did when a called workflow asked for more than `publish.yml` granted (#467, fixed in v0.111.1); the tag's own workflow file failed, so update the template on the default branch and release the next version. `Every package is already on nuget.org` means publish a new version.
 
 ### 4.5 Re-publish a Release That Failed
 
 - **Applies to:** .NET library
-- **Who:** a maintainer, then a `nuget` reviewer.
-- **Where:** Actions > Publish packages > Run workflow, with "Use workflow from" set to the default branch, or `gh workflow run publish.yml --ref main -f tag=<tag> --repo <owner>/<name>`.
-- **Do:** Start a **new** run from the default branch with the tag. It still checks out and packs the tag, and skips packages already pushed. Never choose Re-run on the failed run: a re-run replays the tag's own workflow files, so a fix on the default branch doesn't reach it.
+- **Who:** a maintainer.
+- **Where:** the failed Publish packages run > Re-run failed jobs, or Actions > Publish packages > Run workflow with "Use workflow from" set to the tag, or `gh workflow run publish.yml --ref <tag> -f tag=<tag> --repo <owner>/<name>`.
+- **Do:** Re-run a run that failed outside the tag's files, such as during a nuget.org outage: it packs the tag again and skips packages already pushed. A failure the tag's own files cause, in its workflow or its code, is fixed on the default branch through the merge gate and released as the next version, since no run can change what a tag holds.
 - **Check:** as in [4.4](#44-publish-a-release).
-- **Goes wrong:** the `nuget` environment refuses a run from `main` unless [4.2](#42-the-nuget-environment-and-nuget_user) allows the branch.
+- **Goes wrong:** the `nuget` environment refuses a run from a branch: start it on the tag.
 
 ### 4.6 Raise the Baseline After a Stable Release
 
@@ -426,7 +426,7 @@ Audit an adopted repository with `.\tools\Get-AdoptionChecklist.ps1 -Path C:\src
 | [3.2](#32-signed-tags) | GitHub, public repository | `gitsign verify-tag` accepts the tag | No |
 | [3.3](#33-immutable-releases) | GitHub | `gh api repos/<owner>/<name>/immutable-releases` shows `"enabled":true` where they apply; `gh release verify <tag>` | `Set-RepositoryBaseline.ps1 -WhatIf` |
 | [4.1](#41-trusted-publishing-on-nugetorg) | .NET library | nuget.org's Trusted Publishing page lists the policy | No |
-| [4.2](#42-the-nuget-environment-and-nuget_user) | .NET library | the `nuget` environment allows `branch main` and `tag v*`; `gh variable list` lists `NUGET_USER` | No |
+| [4.2](#42-the-nuget-environment-and-nuget_user) | .NET library | the `nuget` environment allows only `tag v*` and has no required reviewers; `gh variable list` lists `NUGET_USER` | No |
 | [4.3](#43-the-first-package-validation-baseline) | .NET library | `git grep PackageValidationBaselineVersion` shows it; `./build/dod.ps1` passes | `.template/Update-Project.ps1`'s notes |
 | [4.4](#44-publish-a-release) | .NET library | the run's summary says `Published <n> of <n> packages at <version> to nuget.org` | No |
 | [4.5](#45-re-publish-a-release-that-failed) | .NET library | as 4.4 | No |
