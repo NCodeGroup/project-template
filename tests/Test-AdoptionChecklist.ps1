@@ -431,6 +431,23 @@ try {
             "sample: interaction limit collaborators_only for six months: not available (couldn't read it: HTTP 403: Must have admin rights)")
     }
     Check 'row 2.1 unreadable, not not done: an interaction limit the baseline couldn''t read' ((Get-Status $limitUnread '2.1') -eq 'unreadable' -and $limitUnread.Output.Contains('interaction limit collaborators_only for six months: not available')) "status=$(Get-Status $limitUnread '2.1') output=$($limitUnread.Output)"
+    # A curated repository that keeps the collaborators_only limit an earlier run set while it had no answer (#614).
+    $curatedLines = @(
+        'sample: contribution policy: curated (from its .copier-answers.yml)'
+        'sample: contribution-policy property curated: already set'
+        'sample: interaction limit: left as it is (the contribution policy is curated, which welcomes issues and comments)')
+    $limitToLift = Invoke-Override (Join-Path $Work 'github') @{
+        'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf' = Answer ($curatedLines + 'sample: notice: the interaction limit collaborators_only (until 2027-05-28) blocks the issues and comments its curated policy welcomes; to lift it, run: gh api -X DELETE repos/NCodeGroup/sample/interaction-limits')
+    }
+    Check 'row 2.1 not done: a curated repository''s collaborators_only limit, with the command that lifts it' ((Get-Status $limitToLift '2.1') -eq 'not done' -and $limitToLift.Output.Contains('interaction limit to lift:') -and $limitToLift.Output.Contains('gh api -X DELETE repos/NCodeGroup/sample/interaction-limits')) "status=$(Get-Status $limitToLift '2.1') output=$($limitToLift.Output)"
+    $curatedNoLimit = Invoke-Override (Join-Path $Work 'github') @{
+        'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf' = Answer $curatedLines
+    }
+    Check 'row 2.1 done: a curated repository without a limit to lift' ((Get-Status $curatedNoLimit '2.1') -eq 'done') "status=$(Get-Status $curatedNoLimit '2.1') output=$($curatedNoLimit.Output)"
+    $curatedLimitUnread = Invoke-Override (Join-Path $Work 'github') @{
+        'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf' = Answer ($curatedLines + "sample: interaction limit: not available (couldn't read it: HTTP 403: Must have admin rights)")
+    }
+    Check 'row 2.1 unreadable: a curated repository''s interaction limit the baseline couldn''t read' ((Get-Status $curatedLimitUnread '2.1') -eq 'unreadable' -and $curatedLimitUnread.Output.Contains('interaction limit: not available')) "status=$(Get-Status $curatedLimitUnread '2.1') output=$($curatedLimitUnread.Output)"
 
     # Row 2.5: the contribution settings no REST API reads, from the baseline's lines for the repository's policy.
     $baselineKey = 'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf'
