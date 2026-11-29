@@ -151,7 +151,7 @@ try {
     Remove-Item -LiteralPath .github/workflows/codeql.yml
     [IO.File]::WriteAllText((Join-Path $ownPublisher '.github/workflows/codeql-analysis.yml'), "name: CodeQL`non:`n  pull_request:`njobs:`n  analyze:`n    runs-on: ubuntu-latest`n    steps:`n      - uses: github/codeql-action/analyze@v4`n")
     # A dev container of its own, at the root, in place of the template's .devcontainer/ (the template's ADR-0062).
-    Remove-Item -LiteralPath .devcontainer -Recurse
+    Remove-Item -LiteralPath .devcontainer -Recurse -Force
     [IO.File]::WriteAllText((Join-Path $ownPublisher '.devcontainer.json'), "{ `"image`": `"mcr.microsoft.com/devcontainers/dotnet:10.0`" }`n")
     Invoke-Git add -A; Invoke-Git commit -q -m 'Create project'
     $result = Invoke-Update $ownPublisher
