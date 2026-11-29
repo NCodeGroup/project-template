@@ -501,6 +501,10 @@ foreach ($case in $cases) {
     }
     Check "${name}: .github/workflows/sign-off.yml, on pull_request and merge_group with no path or branch filter, passing a merge group at once, read-only and pinned by SHA, and .template/check-sign-off.mjs exist exactly when the policy is open" $signOffFiles $policy
     Check "${name}: CONTRIBUTING.md asks for a sign-off, GOVERNANCE.md says who certifies it, and docs/best-practices-criteria.md and docs/best-practices-badge.md answer dco Met exactly when the policy is open" ($contributingText.Contains($signOffWords) -eq $isOpen -and $contributingText.Contains('git rebase --signoff') -eq $isOpen -and $governanceText.Contains('submits only work they have the right to submit') -and $governanceText.Contains('`Signed-off-by:` line') -eq $isOpen -and $dcoRow -and $dcoRow.Contains('**Met**') -eq $isOpen -and $dcoRow.Contains('**Unmet**') -ne $isOpen -and $criteriaText.Contains('- `dco` (silver SHOULD)') -ne $isOpen -and $badge.Contains('- `dco` (silver SHOULD)') -ne $isOpen -and $badge.Contains('| `dco` |') -eq $isOpen) $dcoRow
+    # The badge page keeps the dco row inside the Toward Silver table when the policy is open, and a blank line before ## Where It Stands for every policy (#601).
+    $badgeLf = $badge.Replace("`r", '')
+    $testPolicyRowEnd = 'adds or updates the automated tests that cover it |'
+    Check "${name}: docs/best-practices-badge.md has a blank line before ## Where It Stands, and its dco row follows the Test policy row in the Toward Silver table exactly when the policy is open" ($badgeLf.Contains("|`n`n## Where It Stands`n") -and $badgeLf.Contains("$testPolicyRowEnd`n| ``dco`` |") -eq $isOpen -and $badgeLf.Contains("$testPolicyRowEnd`n`n## Where It Stands`n") -ne $isOpen) ([regex]::Match($badgeLf, '(?s)\| Test policy.*?## Where It Stands').Value)
     # An open repository that turns claim_replies on answers a claim comment once per author and issue (ADR-0052,
     # decision 8). The question is asked only where the policy is open, so no other repository records it or gets the
     # workflow, even with claim_replies given.
