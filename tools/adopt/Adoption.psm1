@@ -528,6 +528,26 @@ function Get-CodeQLWorkflow {
     $found | Sort-Object
 }
 
+# The repository's own dev container: each configuration Codespaces and VS Code's Dev Containers read, .devcontainer.json,
+# .devcontainer/devcontainer.json and .devcontainer/<folder>/devcontainer.json, sorted, as Configs; and as Files, when there
+# is one, the files of the template's dev container the repository lacks, other than those it deleted, which $Deleted
+# names. A repository with a configuration of its own keeps it alone, without those files beside it (the template's
+# ADR-0062), so Files is what to leave out; it is empty without a configuration.
+# template/.template/Update-Project.ps1 has a deliberate copy of this function, since it runs on its own. Change both together; tests/Test-UpdateNotes.ps1 runs both copies through the same cases.
+function Get-DevContainerLeftOut([string[]]$Deleted = @()) {
+    $configs = @(@(
+            if (Test-Path -LiteralPath .devcontainer.json -PathType Leaf) { '.devcontainer.json' }
+            if (Test-Path -LiteralPath .devcontainer/devcontainer.json -PathType Leaf) { '.devcontainer/devcontainer.json' }
+            if (Test-Path -LiteralPath .devcontainer -PathType Container) {
+                foreach ($folder in Get-ChildItem -LiteralPath .devcontainer -Directory -Force) {
+                    if (Test-Path -LiteralPath (Join-Path $folder.FullName devcontainer.json) -PathType Leaf) { ".devcontainer/$($folder.Name)/devcontainer.json" }
+                }
+            }
+        ) | Sort-Object)
+    $files = @(if ($configs) { '.devcontainer/devcontainer.json', '.devcontainer/Dockerfile' | Where-Object { -not (Test-Path -LiteralPath $_) -and $_ -notin $Deleted } })
+    [pscustomobject]@{ Configs = $configs; Files = $files }
+}
+
 # The release_policy answer, which Copier never records (copier.yml says when: false): the value of the "- release:" line of
 # AGENTS.md's Landing section, none without the line, as .template/Publish-Release.ps1 reads it. Nothing for a value that
 # script refuses or without AGENTS.md, so the answer's default applies. Runs in the project folder.
@@ -1088,4 +1108,4 @@ function Get-RepositoryNameWarning([string]$Name, [string]$Stack) {
     "$message The adoption renames nothing. A rename goes through an issue in the repository that lists what it touches, as ADR-1001's Consequences say: badges and services keyed by the name, such as OpenSSF Scorecard and Codecov; federated-identity conditions; workflow conditions on github.repository; the name in the repository's own files, except released changelog sections; and, for more than a change of case, the nuget.org trusted publishing policy, links to the GitHub Pages default URL and the clone's folder. https://github.com/NCodeGroup/.github/blob/main/docs/decisions/1001-a-dotnet-repository-is-named-for-its-root-namespace-and-every-other-repository-in-lowercase.md"
 }
 
-Export-ModuleMember -Function Test-KeepAChangelog, Get-ChangelogBackfill, Get-NuGetPublisher, Get-NuGetPublisherAnswer, Get-AssemblyVersionFloor, Get-PublishedPackageVersion, Get-PackageMetadataDrift, Test-PackageValidationBaseline, Get-CSharpFileWithoutHeader, Get-NuGetLogistics, Get-CSharpierWrapper, Update-VersionFile, Get-CopierList, Get-OwnableFile, Get-OwnedFile, Get-MSBuildFile, Get-AdoptionAnswers, Get-NodeVersionFile, Merge-AdoptedFile, Add-TemplateIndexEntry, Add-ProjectTemplateImport, Move-PackageVersionsToCentral, Remove-GitVersioningReference, Get-BuildFileList, Get-GitHooksSetup, Get-CiCallNote, Get-CiPermissionNote, Get-GitVersioningWorkflowNote, Get-ReleasePolicyAnswer, Set-TemplateSource, Get-GitHubOnlyMessage, Test-GitHubRemote, Get-GitHubRepository, Get-DefaultBranch, Get-RepositoryNameRefusal, Get-RepositoryNameWarning, Get-CodeQLWorkflow, Get-RepositoryVisibility, Get-VisibilityNote
+Export-ModuleMember -Function Test-KeepAChangelog, Get-ChangelogBackfill, Get-NuGetPublisher, Get-NuGetPublisherAnswer, Get-AssemblyVersionFloor, Get-PublishedPackageVersion, Get-PackageMetadataDrift, Test-PackageValidationBaseline, Get-CSharpFileWithoutHeader, Get-NuGetLogistics, Get-CSharpierWrapper, Update-VersionFile, Get-CopierList, Get-OwnableFile, Get-OwnedFile, Get-MSBuildFile, Get-AdoptionAnswers, Get-NodeVersionFile, Merge-AdoptedFile, Add-TemplateIndexEntry, Add-ProjectTemplateImport, Move-PackageVersionsToCentral, Remove-GitVersioningReference, Get-BuildFileList, Get-GitHooksSetup, Get-CiCallNote, Get-CiPermissionNote, Get-GitVersioningWorkflowNote, Get-ReleasePolicyAnswer, Set-TemplateSource, Get-GitHubOnlyMessage, Test-GitHubRemote, Get-GitHubRepository, Get-DefaultBranch, Get-RepositoryNameRefusal, Get-RepositoryNameWarning, Get-CodeQLWorkflow, Get-DevContainerLeftOut, Get-RepositoryVisibility, Get-VisibilityNote

@@ -1,0 +1,114 @@
+# Copyright (c) 2026 Marcin Polewski
+# SPDX-License-Identifier: MIT
+
+<#
+.SYNOPSIS
+    Installs the project's tools and packages in its dev container, as .github/workflows/copilot-setup-steps.yml does
+    for the Copilot cloud agent.
+
+.DESCRIPTION
+    From the project template; template updates replace this file. .devcontainer/devcontainer.json runs it once, when
+    the container is created, from the repository root: in a GitHub Codespace or VS Code's Dev Containers. It runs the
+    steps the Copilot setup runs for the stack, in the same order, each run line as that workflow writes it and under
+    the same hashFiles() condition, which Test-HashFiles applies here (the template's ADR-0062, in
+    docs/decisions/project-template/). The template's tests fail when the two drift apart.
+    The workflow's actions have stand-ins: the .NET SDK and runtimes come from build/Install-Dotnet.ps1, into ~/.dotnet,
+    which devcontainer.json puts on PATH; Node.js comes from .template/Initialize-Nvs.ps1, which installs the
+    .node-version release with nvs and sets up the bash and PowerShell profiles to use it; Bun comes from npm; and
+    Python comes with the container's image. A step the project adds to copilot-setup-steps.yml doesn't reach this
+    script: add it to devcontainer.json's postCreateCommand, which is the project's.
+
+.EXAMPLE
+    pwsh -NoProfile -File .template/Initialize-DevContainer.ps1
+#>
+[CmdletBinding()]
+param()
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
+
+# True when a file matches one of the patterns, as GitHub's hashFiles() finds one: a pattern that starts with **/
+# matches the rest in any folder but .git and node_modules, and any other pattern matches at the repository root.
+function Test-HashFiles([string[]]$Pattern) {
+    foreach ($p in $Pattern) {
+        $found = if ($p.StartsWith('**/')) {
+            Get-ChildItem -Recurse -File -Force -Filter $p.Substring(3) -ErrorAction Ignore | Where-Object { $_.FullName -notmatch '[\\/](\.git|node_modules)[\\/]' }
+        }
+        else {
+            Get-ChildItem -File -Force -Path $p -ErrorAction Ignore
+        }
+        if ($found) { return $true }
+    }
+    $false
+}
+{%- if stack == 'dotnet' %}
+
+# The SDK global.json selects and the runtime of each older .NET a test project targets.
+$dotnetRoot = Join-Path $HOME '.dotnet'
+./build/Install-Dotnet.ps1 -InstallDir $dotnetRoot
+$env:DOTNET_ROOT = $dotnetRoot
+$env:PATH = "$dotnetRoot$([IO.Path]::PathSeparator)$env:PATH"
+if (Test-HashFiles '.config/dotnet-tools.json') {
+    dotnet tool restore
+}
+if (Test-HashFiles '*.sln', '*.slnx') {
+    dotnet restore
+}
+{%- elif stack == 'python' %}
+
+if (Test-HashFiles '**/*.py') {
+    python -m pip install --upgrade pip pytest pytest-cov
+    if (Test-Path requirements.txt) { python -m pip install -r requirements.txt }
+    if (Test-Path pyproject.toml) { python -m pip install -e . }
+}
+{%- elif stack == 'node' %}
+
+# The Node.js .node-version names, with nvs, on PATH here and in every shell the container opens. nvs runs commands
+# that fail on purpose, such as a check for a release it hasn't installed yet, so their exit codes are left to it.
+& {
+    $PSNativeCommandUseErrorActionPreference = $false
+    ./.template/Initialize-Nvs.ps1
+    . ./.template/Use-Node.ps1
+}
+{%- if package_manager in ['pnpm', 'yarn'] %}
+# Corepack runs the version package.json's packageManager field names; Node.js 25 and later don't bundle it.
+npm install --global corepack@latest
+corepack enable {{ package_manager }}
+{%- elif package_manager == 'bun' %}
+# The version package.json's packageManager field names, else the latest.
+$packageManager = if (Test-Path package.json) { (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).packageManager }
+$bun = if ("$packageManager" -cmatch '^bun@(\S+)\z') { "bun@$($Matches[1])" } else { 'bun' }
+npm install --global $bun
+{%- endif %}
+{%- if package_manager == 'pnpm' %}
+if (Test-HashFiles 'pnpm-lock.yaml') {
+    pnpm install --frozen-lockfile
+}
+{%- elif package_manager == 'yarn' %}
+if (Test-HashFiles 'yarn.lock') {
+    yarn install
+}
+{%- elif package_manager == 'bun' %}
+if (Test-HashFiles 'bun.lock', 'bun.lockb') {
+    bun install --frozen-lockfile
+}
+{%- else %}
+if (Test-HashFiles 'package-lock.json') {
+    npm ci
+}
+{%- endif %}
+{%- elif stack == 'powershell' %}
+
+if (Test-HashFiles '**/*.ps1', '**/*.psm1') {
+    Install-Module Pester, PSScriptAnalyzer -Force -Scope CurrentUser
+}
+{%- endif %}
+{%- if uses_node and stack != 'node' %}
+
+# The Node.js .node-version names, with nvs, for the frontend or tooling the build runs. nvs runs commands that fail on
+# purpose, such as a check for a release it hasn't installed yet, so their exit codes are left to it.
+& {
+    $PSNativeCommandUseErrorActionPreference = $false
+    ./.template/Initialize-Nvs.ps1
+}
+{%- endif %}

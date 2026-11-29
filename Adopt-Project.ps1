@@ -26,6 +26,12 @@
     A repository whose own workflow already runs CodeQL on pull_request, as tools/Set-RepositoryBaseline.ps1 counts
     one, keeps it and gets no .github/workflows/codeql.yml, and the report says so (the template's ADR-0047).
 
+    A repository with a dev container configuration of its own, .devcontainer.json, .devcontainer/devcontainer.json or
+    .devcontainer/<folder>/devcontainer.json, keeps it and gets neither .devcontainer/devcontainer.json nor
+    .devcontainer/Dockerfile from the template, and the report says so. When the adoption adds the dev container to a
+    repository whose own README.md doesn't name .devcontainer, it prints the paragraph .\.template\Update-Project.ps1
+    prints, which points to it (the template's ADR-0062).
+
     When the repository keeps its own .github/workflows/publish.yml without a workflow_dispatch trigger and gets
     .github/workflows/tag-release.yml, it prints the warning .\.template\Update-Project.ps1 prints: the Tag and publish
     release workflow starts publish.yml through that trigger, so until it has one, a release ships no packages.
@@ -195,6 +201,17 @@ function Get-PublisherDispatchNote {
     }
 }
 
+# README.md is the repository's, so an adoption that adds the dev container prints the paragraph that points to it, unless
+# README.md already names .devcontainer (the template's ADR-0062).
+# A copy of .template/Update-Project.ps1's; tests/Test-UpdateNotes.ps1 keeps the copies equal.
+function Get-DevContainerNote([object[]]$Changes) {
+    if (-not ($Changes | Where-Object { $_.Kind -eq 'added' -and $_.File -eq '.devcontainer/devcontainer.json' })) { return }
+    if ((Test-Path -LiteralPath README.md -PathType Leaf) -and (Get-Content -LiteralPath README.md -Raw).Contains('.devcontainer')) { return }
+    ''
+    'This adds a dev container, .devcontainer/devcontainer.json, which installs PowerShell 7 and the project''s tools and packages as .github/workflows/copilot-setup-steps.yml does for the Copilot cloud agent, in a GitHub Codespace or VS Code''s Dev Containers (the template''s ADR-0062, in docs/decisions/project-template/). README.md is the project''s, so point to it there, such as with this paragraph at the top of the section that names the build and test commands:'
+    '  The quickest way to start is the dev container: open the repository in a GitHub Codespace, or in VS Code with the Dev Containers extension, and [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) installs PowerShell 7 and the project''s tools and packages, so the commands below run as they are.'
+}
+
 # What a repository does after an adoption adds .github/workflows/codeql.yml (the template's ADR-0044).
 # A copy of .template/Update-Project.ps1's; tests/Test-UpdateNotes.ps1 keeps the copies equal.
 function Get-CodeQLWorkflowNote([object[]]$Changes, [string]$Repository) {
@@ -332,6 +349,11 @@ try {
         # codeql.yml is in copier.yml's _skip_if_exists, so the adoption renders it unless it is left out or already there.
         $codeqlAdded = -not $codeqlLeftOut -and -not (Test-Path -LiteralPath .github/workflows/codeql.yml)
         if ($codeqlLeftOut) { $copierArgs += '--exclude', '/.github/workflows/codeql.yml' }
+        # A repository with a dev container of its own keeps it alone, without the template's dev container files beside it (the template's ADR-0062).
+        $devContainer = Get-DevContainerLeftOut
+        # Both files are in copier.yml's _skip_if_exists, so the adoption renders devcontainer.json unless it is left out or already there.
+        $devContainerAdded = -not (Test-Path -LiteralPath .devcontainer/devcontainer.json) -and '.devcontainer/devcontainer.json' -notin $devContainer.Files
+        foreach ($file in $devContainer.Files) { $copierArgs += '--exclude', "/$file" }
         $copierArgs += $Template, $project
         $versionFileNew = -not (Test-Path -LiteralPath version.json)
         Invoke-Copier @copierArgs
@@ -383,6 +405,7 @@ try {
             $report.Add("  Skipped .github/workflows/publish.yml, release-provenance.yml and raise-baseline.yml $([char]0x2014) $($answers['nuget_publisher']) already push NuGet packages")
         }
         if ($codeqlLeftOut) { $report.Add("  Skipped .github/workflows/codeql.yml $([char]0x2014) $($codeqlWorkflows -join ', ') already run CodeQL on pull requests") }
+        if ($devContainer.Files) { $report.Add("  Skipped $($devContainer.Files -join ' and ') $([char]0x2014) the repository's own dev container, $($devContainer.Configs -join ', '), stays as it is$(if ('.devcontainer/Dockerfile' -in $devContainer.Files) { '; delete the docker entry for /.devcontainer from .github/dependabot.yml unless the repository adds a .devcontainer/Dockerfile' })") }
         # A version.json this adoption brought in starts at the patch after the newest release tag, with the AssemblyVersion its current major shipped.
         if ($versionFileNew -and (Test-Path -LiteralPath version.json -PathType Leaf)) {
             $versionFile = Update-VersionFile
@@ -545,6 +568,9 @@ try {
             "No license file: the license answer is $licenseAnswer, but the repository has no LICENSE or COPYING file, so no one else may use, copy or change its code, and the OpenSSF Best Practices criteria for a license can't be met. Add the text of the $licenseAnswer license as LICENSE.txt at the repository's root."
         }
     }
+
+    # A README.md the repository kept that doesn't name the dev container the adoption added (the template's ADR-0062).
+    if ($devContainerAdded) { Get-DevContainerNote @([pscustomobject]@{ Kind = 'added'; File = '.devcontainer/devcontainer.json' }) }
 
     # The files the adoption wrote keep the public wording when GitHub couldn't say whether the repository is private (the template's ADR-0052).
     if ($visibility -and $null -eq $visibility.Private) { $written = @($visibilityFiles | Where-Object { Test-Path -LiteralPath $_ }); if ($written) { Get-VisibilityNote $visibility.Reason $written } }

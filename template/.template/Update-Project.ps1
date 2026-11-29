@@ -135,6 +135,7 @@
     project is already up to date (the template's ADR-0028).
     With NCode Review, when .github/workflows/code-review.yml pins NCodeGroup/code-review before v1.5.0, passes no approve: true or passes approve: true without approver-private-key, or AGENTS.md's Landing section doesn't say draft: yes, it says what to change, to store the approver's key with tools/Enable-CodeReview.ps1 -ApproverPrivateKeyPath from NCodeGroup/code-review and to run the template's tools/Set-RepositoryBaseline.ps1 again, also when the project is already up to date (the template's ADR-0022 and ADR-0036).
     When the update adds .github/workflows/codeql.yml, it says to run tools/Set-RepositoryBaseline.ps1 once the update merges, which turns CodeQL's default setup off, since GitHub refuses the workflow's results until then (the template's ADR-0044). It leaves .github/workflows/codeql.yml out of a project whose own workflow already runs CodeQL on pull_request, as tools/Set-RepositoryBaseline.ps1 counts one, and says so (the template's ADR-0047). When the project's .github/workflows/codeql.yml has no condition that skips the Analyze jobs in a private repository, it names the template's change that adds it, since GitHub Free offers no code scanning there (the template's ADR-0056).
+    It leaves .devcontainer/devcontainer.json and .devcontainer/Dockerfile out of a project with a dev container configuration of its own, .devcontainer.json, .devcontainer/devcontainer.json or .devcontainer/<folder>/devcontainer.json, and says so, naming it; either file the project deleted stays deleted, as every project-owned file does. When the update adds .devcontainer/devcontainer.json and README.md doesn't name .devcontainer, it prints the paragraph that points to the dev container (the template's ADR-0062).
 
     On Windows it stops before it changes anything when the project's template version has a path Git for Windows
     refuses to check out, such as the uses_node file names of v0.69.0 to v0.75.0, because the update starts with
@@ -964,6 +965,17 @@ function Get-CodeQLWorkflowNote([object[]]$Changes, [string]$Repository) {
     "Once it merges, run tools/Set-RepositoryBaseline.ps1 -Repo $name -Owner $owner from the template's clone, which adds the code-scanning rule."
 }
 
+# README.md is the project's, so an update that adds the dev container prints the paragraph that points to it, unless
+# README.md already names .devcontainer (the template's ADR-0062).
+# The template's Adopt-Project.ps1 has a word-for-word copy; tests/Test-UpdateNotes.ps1 keeps the two equal.
+function Get-DevContainerNote([object[]]$Changes) {
+    if (-not ($Changes | Where-Object { $_.Kind -eq 'added' -and $_.File -eq '.devcontainer/devcontainer.json' })) { return }
+    if ((Test-Path -LiteralPath README.md -PathType Leaf) -and (Get-Content -LiteralPath README.md -Raw).Contains('.devcontainer')) { return }
+    ''
+    'This adds a dev container, .devcontainer/devcontainer.json, which installs PowerShell 7 and the project''s tools and packages as .github/workflows/copilot-setup-steps.yml does for the Copilot cloud agent, in a GitHub Codespace or VS Code''s Dev Containers (the template''s ADR-0062, in docs/decisions/project-template/). README.md is the project''s, so point to it there, such as with this paragraph at the top of the section that names the build and test commands:'
+    '  The quickest way to start is the dev container: open the repository in a GitHub Codespace, or in VS Code with the Dev Containers extension, and [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) installs PowerShell 7 and the project''s tools and packages, so the commands below run as they are.'
+}
+
 # codeql.yml is project-owned, so an update can only name the change that keeps CodeQL out of a private repository (the template's ADR-0056). It looks for the condition that skips the Analyze jobs, an if: line that names needs.languages.outputs.public, so a visibility read that appears only in a comment doesn't count.
 function Get-CodeQLVisibilityNote {
     if (-not (Test-Path -LiteralPath .github/workflows/codeql.yml -PathType Leaf)) { return }
@@ -1044,6 +1056,26 @@ function Get-CodeQLWorkflow {
             if ($analyzes -and $onPullRequest) { ".github/workflows/$($file.Name)" }
         })
     $found | Sort-Object
+}
+
+# The repository's own dev container: each configuration Codespaces and VS Code's Dev Containers read, .devcontainer.json,
+# .devcontainer/devcontainer.json and .devcontainer/<folder>/devcontainer.json, sorted, as Configs; and as Files, when there
+# is one, the files of the template's dev container the repository lacks, other than those it deleted, which $Deleted
+# names. A repository with a configuration of its own keeps it alone, without those files beside it (the template's
+# ADR-0062), so Files is what to leave out; it is empty without a configuration.
+# tools/adopt/Adoption.psm1 has a deliberate copy of this function for the template's Adopt-Project.ps1. Change both together; tests/Test-UpdateNotes.ps1 runs both copies through the same cases.
+function Get-DevContainerLeftOut([string[]]$Deleted = @()) {
+    $configs = @(@(
+            if (Test-Path -LiteralPath .devcontainer.json -PathType Leaf) { '.devcontainer.json' }
+            if (Test-Path -LiteralPath .devcontainer/devcontainer.json -PathType Leaf) { '.devcontainer/devcontainer.json' }
+            if (Test-Path -LiteralPath .devcontainer -PathType Container) {
+                foreach ($folder in Get-ChildItem -LiteralPath .devcontainer -Directory -Force) {
+                    if (Test-Path -LiteralPath (Join-Path $folder.FullName devcontainer.json) -PathType Leaf) { ".devcontainer/$($folder.Name)/devcontainer.json" }
+                }
+            }
+        ) | Sort-Object)
+    $files = @(if ($configs) { '.devcontainer/devcontainer.json', '.devcontainer/Dockerfile' | Where-Object { -not (Test-Path -LiteralPath $_) -and $_ -notin $Deleted } })
+    [pscustomobject]@{ Configs = $configs; Files = $files }
 }
 
 function Get-AssemblyVersionFloor {
@@ -1537,6 +1569,9 @@ try {
         $codeqlWorkflows = @(Get-CodeQLWorkflow)
         $codeqlLeftOut = $codeqlWorkflows.Count -gt 0 -and -not (Test-Path -LiteralPath .github/workflows/codeql.yml) -and '.github/workflows/codeql.yml' -notin @($deleted)
         if ($codeqlLeftOut) { $copierArgs += '--exclude', '/.github/workflows/codeql.yml' }
+        # A project with a dev container of its own keeps it alone, without the template's dev container files beside it (the template's ADR-0062).
+        $devContainer = Get-DevContainerLeftOut @($deleted)
+        foreach ($file in $devContainer.Files) { $copierArgs += '--exclude', "/$file" }
         # A file the project owns, merged or template-owned, stays as it is; its template change is shown below.
         foreach ($file in $ownedFiles) { $copierArgs += '--exclude', "/$file" }
         $versionFileNew = -not (Test-Path -LiteralPath version.json) -and 'version.json' -notin @($deleted)
@@ -1722,6 +1757,11 @@ try {
         ''
         "Left out .github/workflows/codeql.yml: $($codeqlWorkflows -join ', ') already run CodeQL on pull requests, and two CodeQL workflows would analyze each commit twice under the same categories. To run CodeQL through the template's codeql.yml instead, which analyzes every pull request, a fork's too (the template's ADR-0044, in docs/decisions/project-template/), delete $($codeqlWorkflows -join ', ') and run the update again."
     }
+    # A project with a dev container of its own (Get-DevContainerLeftOut).
+    if ($devContainer.Files) {
+        ''
+        "Left out $($devContainer.Files -join ' and '): the project's own dev container, $($devContainer.Configs -join ', '), stays as it is, and the update adds none of the template's beside it (the template's ADR-0062, in docs/decisions/project-template/). Its setup can run .template/Initialize-DevContainer.ps1, which installs the project's tools and packages as .github/workflows/copilot-setup-steps.yml does.$(if ('.devcontainer/Dockerfile' -in $devContainer.Files) { ' Without a .devcontainer/Dockerfile of the project''s own, delete the docker entry for /.devcontainer from .github/dependabot.yml.' }) To take the template's dev container instead, delete $($devContainer.Configs -join ', ') and run the update again."
+    }
     # A library's publish.yml without the trigger tag-release.yml starts it with: a release that workflow publishes would ship no packages.
     if ((Test-Path -LiteralPath .github/workflows/tag-release.yml) -and (Test-Path -LiteralPath .github/workflows/publish.yml) -and @(Get-WorkflowEvents (Get-Content -LiteralPath .github/workflows/publish.yml -Raw)) -notcontains 'workflow_dispatch') {
         ''
@@ -1794,6 +1834,7 @@ try {
 
     Get-AttributionCheckNote $changes
     Get-CodeQLWorkflowNote $changes $originRepository
+    Get-DevContainerNote $changes
     Get-ContributionsNote $contributionsBefore
     if ($visibility -and $null -eq $visibility.Private) { $written = @($visibilityFiles | Where-Object { Test-Path -LiteralPath $_ }); if ($written) { Get-VisibilityNote $visibility.Reason $written } }
     Get-LicenseWarning

@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.148.0] - 2026-11-29
+
+### Added
+
+- Every project gets a dev container, `.devcontainer/devcontainer.json` and `.devcontainer/Dockerfile`, so a GitHub Codespace or VS Code's Dev Containers opens with PowerShell 7 and the stack's tools and packages: the Dockerfile's one `FROM` names `mcr.microsoft.com/devcontainers/python:3` for Python and `mcr.microsoft.com/devcontainers/base:noble` otherwise, by tag and digest, and `devcontainer.json` adds the PowerShell Feature, pinned to a version, and runs `.template/Initialize-DevContainer.ps1` once the container is created. Both files are project-owned, for the extensions, ports and services a project adds ([#569](https://github.com/NCodeGroup/project-template/issues/569), [ADR-0062](template/docs/decisions/project-template/0062-a-projects-dev-container-is-set-up-as-copilots-runner-is.md)).
+- `.template/Initialize-DevContainer.ps1` runs the steps `.github/workflows/copilot-setup-steps.yml` runs for the Copilot cloud agent: each `run:` line as written, under the same `hashFiles()` condition, and stand-ins for its actions, `build/Install-Dotnet.ps1` into `~/.dotnet` for the .NET SDK and runtimes, `.template/Initialize-Nvs.ps1` for Node.js, npm for Bun and the image for Python. The template's tests fail when a step of the Copilot setup has no counterpart in it ([#569](https://github.com/NCodeGroup/project-template/issues/569), [ADR-0062](template/docs/decisions/project-template/0062-a-projects-dev-container-is-set-up-as-copilots-runner-is.md)).
+- The generated `README.md`'s `## Development` section names the dev container as the quickest way to start, and `CONTRIBUTING.md`'s prerequisites say a Codespace or dev container has them. An update or adoption that adds the dev container to a project whose `README.md` doesn't name `.devcontainer` prints the paragraph to add ([#569](https://github.com/NCodeGroup/project-template/issues/569), [ADR-0062](template/docs/decisions/project-template/0062-a-projects-dev-container-is-set-up-as-copilots-runner-is.md)).
+- `.github/dependabot.yml` moves the dev container's image, with a `docker` entry for `/.devcontainer` that ignores major updates, and its Features, with a `devcontainers` entry ([#569](https://github.com/NCodeGroup/project-template/issues/569), [ADR-0062](template/docs/decisions/project-template/0062-a-projects-dev-container-is-set-up-as-copilots-runner-is.md)).
+
+### Changed
+
+- `.\.template\Update-Project.ps1` and `Adopt-Project.ps1` leave `.devcontainer/devcontainer.json` and `.devcontainer/Dockerfile` out of a repository with a dev container configuration of its own, `.devcontainer.json` or a `devcontainer.json` in `.devcontainer/` or a folder of it, and say so; a project that already has `.devcontainer/devcontainer.json` keeps it ([#569](https://github.com/NCodeGroup/project-template/issues/569), [ADR-0062](template/docs/decisions/project-template/0062-a-projects-dev-container-is-set-up-as-copilots-runner-is.md)).
+
+### Fixed
+
+- `.template/Initialize-Nvs.ps1` and `.template/Use-Node.ps1` make `nvs.ps1` the `nvs` command instead of dot-sourcing it without arguments, which opened nvs's interactive menu and defined no `nvs` command outside Windows. The PowerShell profile block becomes `Set-Alias nvs` on the next run of `./.template/Initialize-Nvs.ps1`, which replaces an earlier version's block between its markers ([#569](https://github.com/NCodeGroup/project-template/issues/569)).
+
 ## [0.147.0] - 2026-11-29
 
 ### Added
@@ -2423,7 +2440,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.147.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.148.0...HEAD
+[0.148.0]: https://github.com/NCodeGroup/project-template/compare/v0.147.0...v0.148.0
 [0.147.0]: https://github.com/NCodeGroup/project-template/compare/v0.146.0...v0.147.0
 [0.146.0]: https://github.com/NCodeGroup/project-template/compare/v0.145.2...v0.146.0
 [0.145.2]: https://github.com/NCodeGroup/project-template/compare/v0.145.1...v0.145.2

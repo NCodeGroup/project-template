@@ -16,6 +16,9 @@
     - release: tag+release; a library whose AGENTS.md the template writes, with release: tag+release, doesn't.
     A .NET repository named gaps gets a note naming Gaps, the name NCodeGroup's rule gives it (ADR-0045), and a Node.js repository named notes gets none.
     A repository whose own workflow runs CodeQL gets no codeql.yml and no follow-up to reconcile that workflow, and one without gets codeql.yml.
+    A repository with a dev container of its own, a root .devcontainer.json, gets neither of the template's dev container
+    files and no README note, and the report says so; one without gets both, and a note that points its own README.md to
+    the dev container (ADR-0062).
     An adoption that adds codeql.yml prints the update's note on turning CodeQL's default setup off before the pull
     request merges, with the origin's commands, and one that keeps a CodeQL workflow of its own prints none.
 
@@ -104,6 +107,7 @@ $dispatchWarning = [regex]::Match($updateScript, "(?m)^\s*'(\.github/workflows/p
 Check 'gaps: warns, word for word as the update does, that the kept publish.yml has no workflow_dispatch trigger' ($dispatchWarning.Length -gt 100 -and $gapsOut.Contains($dispatchWarning)) $gapsOut
 Check 'gaps: the workflow_dispatch warning points at the template''s publish.yml and ADR-0137, not at one release''s changelog section' ($dispatchWarning.EndsWith('as the publish.yml the project template gives a .NET library on GitHub does (the template''s ADR-0137, which such a library has in docs/decisions/project-template/).') -and $dispatchWarning -notmatch '\d+\.\d+\.\d+|CHANGELOG') $dispatchWarning
 Check 'gaps: a codeql.yml of its own, which the adoption keeps, gets no note on turning the default setup off' (-not $gapsOut.Contains('code-scanning/default-setup -f state=not-configured')) $gapsOut
+Check 'gaps: without a dev container of its own, it gets the template''s, and a note points its own README.md to it' ((Test-Path -LiteralPath (Join-Path $gaps '.devcontainer/devcontainer.json')) -and (Test-Path -LiteralPath (Join-Path $gaps '.devcontainer/Dockerfile')) -and $gapsOut.Contains('This adds a dev container, .devcontainer/devcontainer.json,') -and -not $gapsOut.Contains('Skipped .devcontainer/')) $gapsOut
 
 # A library that keeps a publish.yml of its own, which doesn't call the release follow-ups the adoption adds (ADR-0151).
 $libraryPublish = New-Fixture 'library-publish' @{
@@ -158,6 +162,7 @@ $notes = New-Fixture 'notes' @{
     'package.json' = '{"name":"notes","private":true,"packageManager":"yarn@4.14.1","scripts":{"diagram:export":"echo export"}}' + "`n"
     'yarn.lock'    = "`n"
     '.github/workflows/codeql-analysis.yml' = "name: CodeQL`non:`n  pull_request:`njobs:`n  analyze:`n    runs-on: ubuntu-latest`n    steps:`n      - uses: github/codeql-action/analyze@v4`n"
+    '.devcontainer.json' = '{ "image": "mcr.microsoft.com/devcontainers/javascript-node" }' + "`n"
 } 'https://github.com/example/notes.git'
 $notesOut = & $adopt -Path $notes -Template $tpl -Ref v0.1.0 | Out-String
 $notesAnswers = Get-Content -Raw -LiteralPath (Join-Path $notes '.copier-answers.yml')
@@ -168,6 +173,7 @@ Check 'notes: CI installs with the package manager package.json names' ($notesAn
 Check 'notes: the template''s own ci.yml gets neither ci.yml note' (-not $notesOut.Contains('has no workflow_call trigger') -and -not $notesOut.Contains('asks for more than contents: read')) $notesOut
 Check 'notes: a name that fits gets no name note' (-not $notesOut.Contains("doesn't fit NCodeGroup's rule for repository names")) $notesOut
 Check 'notes: a workflow of its own that runs CodeQL keeps codeql.yml out, the report says so, and no follow-up asks to reconcile it' (-not (Test-Path -LiteralPath (Join-Path $notes '.github/workflows/codeql.yml')) -and (Test-Path -LiteralPath (Join-Path $notes '.github/workflows/codeql-analysis.yml')) -and $notesOut.Contains('Skipped .github/workflows/codeql.yml') -and $notesOut.Contains('.github/workflows/codeql-analysis.yml already run CodeQL') -and -not $notesOut.Contains('reconcile .github/workflows/codeql-analysis.yml')) $notesOut
+Check 'notes: a dev container of its own keeps the template''s out, the report says so, and no note points README.md to it' (-not (Test-Path -LiteralPath (Join-Path $notes '.devcontainer/devcontainer.json')) -and -not (Test-Path -LiteralPath (Join-Path $notes '.devcontainer/Dockerfile')) -and (Test-Path -LiteralPath (Join-Path $notes '.devcontainer.json')) -and $notesOut.Contains('Skipped .devcontainer/devcontainer.json and .devcontainer/Dockerfile') -and $notesOut.Contains('the repository''s own dev container, .devcontainer.json, stays as it is') -and -not $notesOut.Contains('This adds a dev container')) $notesOut
 Check 'notes: a workflow of its own that runs CodeQL gets no note on turning the default setup off' (-not $notesOut.Contains('code-scanning/default-setup -f state=not-configured')) $notesOut
 ''
 $env:COPIER_CACHE_DIR = $copierCache

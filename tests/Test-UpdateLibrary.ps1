@@ -22,7 +22,8 @@
                      records nuget_publisher in .copier-answers.yml and says so. Its AGENTS.md says release: tag+release,
                      so the update says release.yml has no workflow_dispatch trigger. It also has a CodeQL workflow of
                      its own, codeql-analysis.yml, on pull_request, and no codeql.yml: the update leaves codeql.yml out
-                     and says so.
+                     and says so. Its dev container of its own is a root .devcontainer.json, without .devcontainer/: the
+                     update leaves the template's two dev container files out and says so (ADR-0062).
       headerless     A C# file without the header .editorconfig sets, and one with it. Turning csharp_format on with
                      -Data counts the first, names it, and not the second.
       headerless-ordinary  The same two files, and an AGENTS.md that says release: none; an ordinary update prints no
@@ -32,9 +33,9 @@
                      and prints no workflow_dispatch warning, and none for the release follow-ups, which that
                      publish.yml calls. It keeps release-provenance.yml and records no nuget_publisher.
                      Its AGENTS.md says release: tag+release, so it gets no release-line note. Without a CodeQL workflow
-                     of its own, it keeps codeql.yml. Its answers lack the contributions question, so the update records
-                     curated, a library's default, never open, and says so; headerless-ordinary, which has the answer,
-                     gets no such note.
+                     of its own, it keeps codeql.yml, and with the template's dev container, it leaves none of it out.
+                     Its answers lack the contributions question, so the update records curated, a library's default,
+                     never open, and says so; headerless-ordinary, which has the answer, gets no such note.
       chosen-open    A library without the contributions answer, updated with -Data @{ contributions = 'open' }: the
                      update records open and prints no contribution policy note.
       not-library    Three projects that aren't libraries, without the contributions answer or docs/replies.md, and with a
@@ -149,12 +150,16 @@ try {
     # A CodeQL workflow of its own, on pull_request, in place of the template's codeql.yml (the template's ADR-0047).
     Remove-Item -LiteralPath .github/workflows/codeql.yml
     [IO.File]::WriteAllText((Join-Path $ownPublisher '.github/workflows/codeql-analysis.yml'), "name: CodeQL`non:`n  pull_request:`njobs:`n  analyze:`n    runs-on: ubuntu-latest`n    steps:`n      - uses: github/codeql-action/analyze@v4`n")
+    # A dev container of its own, at the root, in place of the template's .devcontainer/ (the template's ADR-0062).
+    Remove-Item -LiteralPath .devcontainer -Recurse -Force
+    [IO.File]::WriteAllText((Join-Path $ownPublisher '.devcontainer.json'), "{ `"image`": `"mcr.microsoft.com/devcontainers/dotnet:10.0`" }`n")
     Invoke-Git add -A; Invoke-Git commit -q -m 'Create project'
     $result = Invoke-Update $ownPublisher
     Check 'own-publisher: the update names the stale legacy.sln and asks for a /plan-migration' ($result.ExitCode -eq 0 -and $result.Output.Contains('Stale NuGet logistics') -and $result.Output.Contains('legacy.sln is a .sln') -and ($result.Output -match '(?m)^\s*/plan-migration .*\bsolution\b|(?m)^\s*/plan-migration .*\bSolution\b')) $result.Output
     $versionJson = Get-Content -Raw -LiteralPath version.json | ConvertFrom-Json
     Check 'own-publisher: the update leaves publish.yml out beside release.yml, and says so' ($result.ExitCode -eq 0 -and -not (Test-Path -LiteralPath .github/workflows/publish.yml) -and $result.Output.Contains('Left out .github/workflows/publish.yml: .github/workflows/release.yml already push NuGet packages')) $result.Output
     Check 'own-publisher: the update leaves codeql.yml out beside its own CodeQL workflow, and says so' ($result.ExitCode -eq 0 -and -not (Test-Path -LiteralPath .github/workflows/codeql.yml) -and (Test-Path -LiteralPath .github/workflows/codeql-analysis.yml) -and $result.Output.Contains('Left out .github/workflows/codeql.yml: .github/workflows/codeql-analysis.yml already run CodeQL')) $result.Output
+    Check 'own-publisher: the update leaves the template''s dev container out beside its own .devcontainer.json, and says so' ($result.ExitCode -eq 0 -and -not (Test-Path -LiteralPath .devcontainer/devcontainer.json) -and -not (Test-Path -LiteralPath .devcontainer/Dockerfile) -and (Test-Path -LiteralPath .devcontainer.json) -and $result.Output.Contains('Left out .devcontainer/devcontainer.json and .devcontainer/Dockerfile: the project''s own dev container, .devcontainer.json, stays as it is')) $result.Output
     Check 'own-publisher: without publish.yml, no workflow_dispatch warning' (-not $result.Output.Contains('.github/workflows/publish.yml has no workflow_dispatch trigger')) $result.Output
     Check 'own-publisher: with release: tag+release, the update says release.yml, its own publishing workflow, has no workflow_dispatch trigger' ($result.Output.Contains('.github/workflows/release.yml publishes this library''s NuGet packages (the nuget_publisher answer) and has no workflow_dispatch trigger')) $result.Output
     Check 'own-publisher: the update adds version.json at the patch after v2.3.0, with the AssemblyVersion v2.3.0 shipped, and says so' (($versionJson.version -eq '2.3.1') -and ($versionJson.assemblyVersion.version -eq '2.3') -and ($versionJson.assemblyVersion.precision -eq 'minor') -and $result.Output.Contains('Added version.json') -and $result.Output.Contains('the patch after v2.3.0') -and -not $result.Output.Contains('<PropertyGroup><AssemblyVersion>')) $result.Output
@@ -223,6 +228,7 @@ try {
     Check 'with-trigger: a library that publishes through publish.yml keeps the release follow-ups and records no nuget_publisher' ((Test-Path -LiteralPath .github/workflows/release-provenance.yml) -and -not (Select-String -LiteralPath .copier-answers.yml -Pattern '^nuget_publisher:' -Quiet)) $result.Output
     Check 'with-trigger: with release: tag+release, no release-line note' ($result.ExitCode -eq 0 -and -not $result.Output.Contains("AGENTS.md's Landing section says release:")) $result.Output
     Check 'with-trigger: without a CodeQL workflow of its own, the update keeps codeql.yml' ((Test-Path -LiteralPath .github/workflows/codeql.yml) -and -not $result.Output.Contains('Left out .github/workflows/codeql.yml')) $result.Output
+    Check 'with-trigger: with the template''s dev container, the update leaves nothing of it out' ((Test-Path -LiteralPath .devcontainer/devcontainer.json) -and (Test-Path -LiteralPath .devcontainer/Dockerfile) -and -not $result.Output.Contains('Left out .devcontainer/')) $result.Output
 }
 finally { Pop-Location }
 
