@@ -794,9 +794,15 @@ $checks['4.2'] = {
                 $type = if ($_.type) { $_.type } else { 'branch' }
                 "$type $($_.name)"
             })
-        $wanted = @("branch $((Get-Repo).default_branch)", 'tag v*')
+        $wanted = @('tag v*')
         $missing = @($wanted | Where-Object { $_ -notin $entries })
         if ($missing.Count) { $parts += New-Result 'not done' "missing $($missing -join ', ')" }
+        $branches = @($entries | Where-Object { $_ -like 'branch *' })
+        if ($branches.Count) { $parts += New-Result 'not done' "allows $($branches -join ', '); the environment takes release tags only" }
+        $environment = Read-Gh @('api', "repos/$slug/environments/nuget")
+        if (@(@($environment.protection_rules) | Where-Object { $_.type -eq 'required_reviewers' }).Count) {
+            $parts += New-Result 'not done' 'required reviewers hold each publication after the merge'
+        }
     }
     $variables = @(Read-Gh @('variable', 'list', '--repo', $slug, '--json', 'name') | ForEach-Object { $_.name })
     if ('NUGET_USER' -notin $variables) { $parts += New-Result 'not done' 'no NUGET_USER variable' }
