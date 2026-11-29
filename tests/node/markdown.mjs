@@ -151,6 +151,16 @@ export function headings(text) {
   return result;
 }
 
+// Decodes a link path's percent escapes, or returns the path as written when an escape is malformed, such as "100%.md".
+function decodePath(path) {
+  try {
+    return decodeURIComponent(path);
+  } catch (error) {
+    if (error instanceof URIError) return path;
+    throw error;
+  }
+}
+
 /**
  * Returns a problem string for each table row longer than maxRow characters (when maxRow > 0) and each relative link
  * in the files whose file or heading does not exist. Fenced code blocks and inline code are skipped.
@@ -175,7 +185,7 @@ export function checkFiles(files, { maxRow = 300 } = {}) {
         const hash = target.indexOf('#');
         const path = hash < 0 ? target : target.slice(0, hash);
         const anchor = hash < 0 ? '' : target.slice(hash + 1);
-        const resolved = path === '' ? resolve(file) : resolve(dirname(file), decodeURIComponent(path));
+        const resolved = path === '' ? resolve(file) : resolve(dirname(file), decodePath(path));
         if (!existsSync(resolved)) problems.push(`${where}: link to a missing file: ${target}`);
         else if (anchor !== '' && resolved.endsWith('.md') && !slugsOf(resolved).has(anchor)) {
           problems.push(`${where}: link to a missing heading: ${target}`);

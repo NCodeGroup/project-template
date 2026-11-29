@@ -172,6 +172,15 @@ test('check: a present heading and a repeated heading pass', () => {
   });
 });
 
+test('check: a link with a malformed percent escape is checked as written', () => {
+  inTempDir((dir) => {
+    const file = join(dir, 'a.md');
+    writeFileSync(join(dir, '50%.md'), 'text\n');
+    writeFileSync(file, '[x](100%.md) [y](50%.md)\n');
+    assert.deepEqual(checkFiles([file]), [`${file}:1: link to a missing file: 100%.md`]);
+  });
+});
+
 test('check: links in inline code, in a fenced block and with a scheme are skipped', () => {
   inTempDir((dir) => {
     const file = join(dir, 'a.md');
