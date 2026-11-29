@@ -25,9 +25,9 @@
                    one in a dot-folder aren't packages; -Fix puts the block, the PackageId and Markdown badges with
                    absolute links, at the top of each readme, keeping CRLF line endings, -Render renders an edited block
                    again, both keep a package's own badge line below the block, the block is the title alone without a
-                   repository answer, its badges read default_branch master when the answers name it, a lone marker is
-                   named and left as it was, and -Render adds no block to a README.md or package readme without one
-                   (ADR-0061).
+                   repository answer, its badges read default_branch master when the answers name it, markers inside a
+                   fenced sample don't count, a lone marker is named and left as it was, and -Render adds no block to a
+                   README.md or package readme without one (ADR-0061).
       project      A ## Project section without the template's list block, a block edited by hand, and a block outside
                    the section are each a warning with exit code 0; -Fix adds the block right below ## Project, keeping
                    the old links below it, and -Render renders an edited block again (ADR-0061).
@@ -241,6 +241,14 @@ $lone = $demo.Replace("<!-- /template:package-header -->`r`n", '')
 [IO.File]::WriteAllText($demoReadme, $lone)
 $r = Invoke-Readme $packages @('-Fix')
 Check 'package: -Fix leaves a package readme whose closing marker is gone as it was, naming the gap' ($r.ExitCode -eq 0 -and [IO.File]::ReadAllText($demoReadme) -ceq $lone -and $r.Output.Contains("Warning: src/NCode.Demo/README.md: its package header markers aren't one")) $r.Output
+$fenced = New-Fixture 'package-fenced' $good
+Write-Fixture (Join-Path $fenced 'src/NCode.Demo/NCode.Demo.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`" />`n"
+$sample = "The package's own text.`n`n``````markdown`n<!-- template:package-header -->`n# Sample`n<!-- /template:package-header -->`n```````n"
+Write-Fixture (Join-Path $fenced 'src/NCode.Demo/README.md') $sample
+$r = Invoke-Readme $fenced
+$f = Invoke-Readme $fenced @('-Fix')
+$fencedReadme = [IO.File]::ReadAllText((Join-Path $fenced 'src/NCode.Demo/README.md'))
+Check 'package: markers inside a fenced sample don''t count: the readme has no block, and -Fix adds it at the top, leaving the sample as it was' ($r.ExitCode -eq 0 -and $r.Output.Contains('Warning: src/NCode.Demo/README.md: has no template package header block') -and $fencedReadme.StartsWith("<!-- template:package-header -->`n# NCode.Demo`n") -and $fencedReadme.EndsWith("<!-- /template:package-header -->`n`n$sample") -and -not $f.Output.Contains('Warning')) "$($r.Output)`n$($f.Output)`n$fencedReadme"
 
 # project: the ## Project list's block, which warns for one template release (ADR-0061).
 $projectStart = $good.IndexOf('<!-- template:readme-project -->')

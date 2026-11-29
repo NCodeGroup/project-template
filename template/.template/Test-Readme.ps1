@@ -264,11 +264,32 @@ function Write-Doc([pscustomobject]$Doc, [string[]]$Lines, [switch]$FinalNewline
     if ($out -cne $Doc.Text) { [IO.File]::WriteAllText($Doc.Path, $out, [Text.UTF8Encoding]::new($false)) }
 }
 
-# Where a file's markers are: State none without either marker, pair for one opening marker line and one closing marker
-# line after it, with their indexes, and broken for anything else, such as a lone or a doubled marker.
+# The indexes of the lines outside ``` and ~~~ fences. A fence opens with a run of three or more ` or ~ and closes on a
+# line that holds only a run of the same character at least as long, as CommonMark has it; one that never closes runs to
+# the end of the file.
+function Get-UnfencedIndex([string[]]$Lines) {
+    $fence = $null
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        $line = $Lines[$i]
+        if ($fence) {
+            if ($line -match '^\s{0,3}(`{3,}|~{3,})\s*$' -and $Matches[1][0] -eq $fence.Char -and $Matches[1].Length -ge $fence.Length) { $fence = $null }
+            continue
+        }
+        if ($line -match '^\s{0,3}(`{3,}|~{3,})') {
+            $fence = @{ Char = $Matches[1][0]; Length = $Matches[1].Length }
+            continue
+        }
+        $i
+    }
+}
+
+# Where a file's markers are, outside fences, so a sample that shows them doesn't count: State none without either
+# marker, pair for one opening marker line and one closing marker line after it, with their indexes, and broken for
+# anything else, such as a lone or a doubled marker.
 function Get-MarkerState([string[]]$Lines, [string]$Begin, [string]$End) {
-    $opening = @(for ($i = 0; $i -lt $Lines.Count; $i++) { if ($Lines[$i] -ceq $Begin) { $i } })
-    $closing = @(for ($i = 0; $i -lt $Lines.Count; $i++) { if ($Lines[$i] -ceq $End) { $i } })
+    $unfenced = @(Get-UnfencedIndex $Lines)
+    $opening = @($unfenced | Where-Object { $Lines[$_] -ceq $Begin })
+    $closing = @($unfenced | Where-Object { $Lines[$_] -ceq $End })
     if (-not $opening.Count -and -not $closing.Count) { return [pscustomobject]@{ State = 'none' } }
     if ($opening.Count -eq 1 -and $closing.Count -eq 1 -and $closing[0] -gt $opening[0]) { return [pscustomobject]@{ State = 'pair'; First = $opening[0]; Last = $closing[0] } }
     [pscustomobject]@{ State = 'broken' }
@@ -294,22 +315,10 @@ function Get-BlockGap([string[]]$Lines, [string]$Begin, [string]$End, [string[]]
     }
 }
 
-# Each ## heading outside a fence, with its line's index. A fence opens with a run of three or more ` or ~ and closes on
-# a line that holds only a run of the same character at least as long, as CommonMark has it; one that never closes runs
-# to the end of the file.
+# Each ## heading outside a fence, with its line's index.
 function Get-Heading([string[]]$Lines) {
-    $fence = $null
-    for ($i = 0; $i -lt $Lines.Count; $i++) {
-        $line = $Lines[$i]
-        if ($fence) {
-            if ($line -match '^\s{0,3}(`{3,}|~{3,})\s*$' -and $Matches[1][0] -eq $fence.Char -and $Matches[1].Length -ge $fence.Length) { $fence = $null }
-            continue
-        }
-        if ($line -match '^\s{0,3}(`{3,}|~{3,})') {
-            $fence = @{ Char = $Matches[1][0]; Length = $Matches[1].Length }
-            continue
-        }
-        if ($line -cmatch '^## (.+?)\s*$') { [pscustomobject]@{ Index = $i; Name = $Matches[1] } }
+    foreach ($i in @(Get-UnfencedIndex $Lines)) {
+        if ($Lines[$i] -cmatch '^## (.+?)\s*$') { [pscustomobject]@{ Index = $i; Name = $Matches[1] } }
     }
 }
 
