@@ -60,7 +60,7 @@
 
     For a library it lists the stale NuGet logistics it finds as follow-ups (Get-NuGetLogistics): a .props file no project imports, GeneratePackageOnBuild, settings the template already makes, a .sln, a UTF-8 BOM and projects at the repository root, and the package Description and PackageTags that differ from the newest published package (Get-PackageMetadataDrift).
 
-    For a library whose origin remote is on GitHub it answers repository with that Owner/Name, which the README header's badges link to, and when .template/Test-Readme.ps1 finds a gap in the README.md it keeps, such as no header block, it lists bringing README.md to the .NET library layout as a follow-up (ADR-0055).
+    For a library whose origin remote is on GitHub it answers repository with that Owner/Name, which the README header's badges link to, and when .template/Test-Readme.ps1 finds a gap in the README.md it keeps, such as no header block, or in a package's readme, such as no package header block, it lists bringing README.md to the .NET library layout as a follow-up (ADR-0055, ADR-0059).
 
     For a .NET repository whose .config/dotnet-tools.json names CSharpier, it lists each of the repository's own build/*.ps1 scripts that runs dotnet csharpier check as a follow-up (Get-CSharpierWrapper), because the adopted build/dod.ps1 runs that check in its Format stage.
 
@@ -441,7 +441,8 @@ try {
                 }
                 foreach ($finding in @(Get-NuGetLogistics)) { $followUps.Add($finding.Message) }
                 foreach ($drift in @(Get-PackageMetadataDrift)) { $followUps.Add($drift.Message) }
-                # The README.md the adoption keeps is the repository's: name the layout it lacks (the template's ADR-0055).
+                # The README.md the adoption keeps is the repository's, and so is each package's readme: name the layout
+                # they lack (the template's ADR-0055 and ADR-0059).
                 $readmeCheck = Join-Path $project '.template/Test-Readme.ps1'
                 if (Test-Path -LiteralPath $readmeCheck) {
                     # Without GITHUB_ACTIONS, which would prefix each gap with a workflow command: this caller words the output itself.
@@ -452,12 +453,11 @@ try {
                         $readmeCode = $LASTEXITCODE
                     }
                     finally { $env:GITHUB_ACTIONS = $actions }
-                    if ($readmeCode) {
-                        # Only the lines that name a gap are README gaps: a check that fails without one failed for another reason.
-                        $readmeGaps = @($readmeOutput | Where-Object { $_.StartsWith('README.md: ') } | ForEach-Object { $_.Substring('README.md: '.Length) })
-                        if ($readmeGaps.Count) { $followUps.Add("bring README.md to the .NET library layout of the template's ADR-0055: put the template's header block at its top with ./.template/Test-Readme.ps1 -Fix, move the old title, description and badges into it, and add or reorder ## Installation, ## Quick start, ## Usage and ## Project, keeping the repository's own text, until ./.template/Test-Readme.ps1 passes; it names: $($readmeGaps -join ', ')") }
-                        else { $followUps.Add("run ./.template/Test-Readme.ps1, which failed without naming a gap in README.md: $($readmeOutput -join ' ')") }
-                    }
+                    # Only the lines that name a gap are README gaps, "<file>: <gap>" or "Warning: <file>: <gap>" for one that
+                    # fails CI only from a later template release: a check that fails without one failed for another reason.
+                    $readmeGaps = @($readmeOutput | Where-Object { $_ -match '^(Warning: )?(\S+/)?README\.md: ' } | ForEach-Object { $_ -replace '^Warning: ', '' -replace '^README\.md: ', '' })
+                    if ($readmeGaps.Count) { $followUps.Add("bring README.md to the .NET library layout of the template's ADR-0055 and ADR-0059: put the template's header block at its top with ./.template/Test-Readme.ps1 -Fix, move the old title, description and badges into it, keeping the library's own badges in a centred paragraph right below it, add or reorder ## Installation, ## Quick start, ## Usage and ## Project, delete the ## Project links the template's list block repeats, and give each package a README.md of its own that opens with the package header block, keeping the repository's own text, until ./.template/Test-Readme.ps1 passes with no warning; it names: $($readmeGaps -join ', ')") }
+                    elseif ($readmeCode) { $followUps.Add("run ./.template/Test-Readme.ps1, which failed without naming a gap in README.md: $($readmeOutput -join ' ')") }
                 }
             }
             # A library's build fails on a public symbol its PublicAPI.*.txt files don't list; the verification below records the API as it is.
