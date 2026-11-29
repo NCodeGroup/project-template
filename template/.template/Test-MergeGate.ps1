@@ -31,14 +31,21 @@
     Leaves out the allow auto-merge part, for tools/Set-RepositoryBaseline.ps1, which turns it on once every other part
     is present.
 
+.PARAMETER Landing
+    For the landing stage, before it turns on auto-merge: exits 1 unless the gate is complete, whatever else it finds,
+    and adds the part no open merge-gate issue.
+
 .EXAMPLE
     ./.template/Test-MergeGate.ps1 -Repository NCodeGroup/Buffers
 #>
 
 [CmdletBinding()]
-param([string]$Repository = $env:GH_REPO, [switch]$WithoutAutoMerge)
+param([string]$Repository = $env:GH_REPO, [switch]$WithoutAutoMerge, [switch]$Landing)
 
 $ErrorActionPreference = 'Stop'
+
+# With -Landing, every exit that isn't 0 is 1.
+function Get-ExitCode([int]$Code) { if ($Landing -and $Code) { 1 } else { $Code } }
 
 # Calls GitHub's REST API through gh and returns the HTTP status and the body, read from the response's own status line
 # (--include), so stderr stays out of the body. A call that got no response has no status.
@@ -117,17 +124,18 @@ $info = if ($infoRead.Status -eq 200) { try { $infoRead.Body | ConvertFrom-Json 
 if (-not $info -or -not $info.default_branch) {
     $why = if ($infoRead.Status -eq 200) { 'an answer that is not JSON with a default branch' } else { Get-FailureReason $infoRead }
     Write-Output "merge gate: unreadable (couldn't read repos/${Repository}: $why)"
-    exit 2
+    exit (Get-ExitCode 2)
 }
 $branch = "$($info.default_branch)"
 
 $agents = Get-RepositoryFile 'AGENTS.md'
-if ($agents.Why) { Write-Output "merge gate: unreadable ($($agents.Why))"; exit 2 }
+if ($agents.Why) { Write-Output "merge gate: unreadable ($($agents.Why))"; exit (Get-ExitCode 2) }
 $merge = if ($agents.Missing) { 'person' } else { Get-MergeValue $agents.Text }
 if ($merge -cne 'auto') {
     $says = if ($merge -ceq 'person') { 'merge: person' } else { "merge: $merge, which is neither person nor auto, so the repository lands as under merge: person" }
-    Write-Output "merge gate: not required (AGENTS.md's Landing section says $says)"
-    exit 0
+    $outside = if ($Landing) { '; nothing lands through auto-merge outside merge: auto' } else { '' }
+    Write-Output "merge gate: not required (AGENTS.md's Landing section says $says$outside)"
+    exit $(if ($Landing) { 1 } else { 0 })
 }
 
 # The rulesets: every one read in full, or why they couldn't be.
@@ -260,6 +268,22 @@ if (-not $WithoutAutoMerge) {
     else { Add-Part 'allow auto-merge' 'missing' 'tools/Set-RepositoryBaseline.ps1 turns it on once every other part is present' }
 }
 
+# Part 16, only with -Landing: no open merge-gate issue.
+if ($Landing) {
+    $issuesRead = Invoke-HostApi "repos/$Repository/issues?labels=merge-gate&state=open&per_page=100"
+    $open = $null
+    if ($issuesRead.Status -eq 200) { try { $open = @($issuesRead.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $open = $null } }
+    if ($null -eq $open) {
+        $why = if ($issuesRead.Status -eq 200) { 'an answer that is not JSON' } else { Get-FailureReason $issuesRead }
+        Add-Part 'no open merge-gate issue' 'not readable' "couldn't read the open merge-gate issues: $why"
+    }
+    else {
+        $issues = @($open | Where-Object { $_ -and -not $_.PSObject.Properties['pull_request'] } | Sort-Object { [int]$_.number })
+        if ($issues.Count) { Add-Part 'no open merge-gate issue' 'missing' "#$($issues[0].number) is open: $($issues[0].html_url)" }
+        else { Add-Part 'no open merge-gate issue' 'present' }
+    }
+}
+
 foreach ($part in $parts) { Write-Output "merge gate: $($part.Name): $($part.State)$(if ($part.Detail) { " ($($part.Detail))" })" }
 $missing = @($parts | Where-Object State -eq 'missing')
 $unreadable = @($parts | Where-Object State -eq 'not readable')
@@ -271,7 +295,7 @@ if ($missing.Count) {
 }
 if ($unreadable.Count) {
     Write-Output "merge gate: unreadable ($($unreadable.Count) not readable: $(($unreadable.Name) -join ', '))"
-    exit 2
+    exit (Get-ExitCode 2)
 }
 Write-Output 'merge gate: complete'
 exit 0

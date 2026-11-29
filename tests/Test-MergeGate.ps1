@@ -399,6 +399,42 @@ try {
     $s = New-GateState; $s.info.allow_auto_merge = $false; Set-GateState $s
     $r = Invoke-Gate @('-WithoutAutoMerge')
     Check '-WithoutAutoMerge: auto-merge off still exits 0 and prints no allow auto-merge line' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete' -and -not (Test-Line $r 'merge gate: allow auto-merge')) $r.Output
+
+    # 8. -Landing: the same gate, refused unless complete, with no open merge-gate issue.
+    foreach ($label in $missingCases.Keys) {
+        $s = New-GateState
+        & $missingCases[$label] $s
+        Set-GateState $s
+        $r = Invoke-Gate @('-Landing')
+        Check "landing: $label missing refuses" ($r.ExitCode -eq 1 -and (Test-Line $r "merge gate: ${label}: missing")) $r.Output
+    }
+    Set-GateState (New-GateState)
+    $r = Invoke-Gate @('-Landing')
+    Check 'landing: a complete gate with no open merge-gate issue exits 0' ($r.ExitCode -eq 0 -and (Test-Line $r 'merge gate: no open merge-gate issue: present') -and $r.Lines[-1] -ceq 'merge gate: complete') $r.Output
+    $s = New-GateState
+    $s.issues = @(@{ number = 7; title = 'The merge gate is incomplete'; state = 'open'; html_url = 'https://github.com/NCodeGroup/sample/issues/7'; labels = @(@{ name = 'merge-gate' }) })
+    Set-GateState $s
+    $r = Invoke-Gate @('-Landing')
+    Check 'landing: an open merge-gate issue refuses' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: no open merge-gate issue: missing (#7 is open')) $r.Output
+    $s.issues = @(@{ number = 7; title = 'A pull request'; state = 'open'; html_url = 'https://github.com/NCodeGroup/sample/pull/7'; pull_request = @{ url = 'x' }; labels = @(@{ name = 'merge-gate' }) })
+    Set-GateState $s
+    $r = Invoke-Gate @('-Landing')
+    Check 'landing: an open item with pull_request set counts as none' ($r.ExitCode -eq 0 -and (Test-Line $r 'merge gate: no open merge-gate issue: present')) $r.Output
+    $s = New-GateState; $s.issues = 'fail:500'; Set-GateState $s
+    $r = Invoke-Gate @('-Landing')
+    Check 'landing: issues it can''t read exit 1' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: no open merge-gate issue: not readable')) $r.Output
+    $s = New-GateState; $s.rulesets[0].Remove('bypass_actors'); Set-GateState $s
+    $r = Invoke-Gate @('-Landing')
+    Check 'landing: a ruleset without bypass_actors exits 1' ($r.ExitCode -eq 1) $r.Output
+    $s = New-GateState; $s.files['AGENTS.md'] = "# Sample`n`n## Landing`n`n- integrate: pull-request`n"; Set-GateState $s
+    $r = Invoke-Gate @('-Landing')
+    Check 'landing: no merge line exits 1 and says nothing lands outside merge: auto' ($r.ExitCode -eq 1 -and $r.Lines[-1].EndsWith('; nothing lands through auto-merge outside merge: auto)')) $r.Output
+    $s = New-GateState; $s.files['AGENTS.md'] = 'fail:500'; Set-GateState $s
+    $r = Invoke-Gate @('-Landing')
+    Check 'landing: an AGENTS.md it can''t read exits 1' ($r.ExitCode -eq 1) $r.Output
+    $s = New-GateState; $s.rulesets = 'upgrade'; Set-GateState $s
+    $r = Invoke-Gate @('-Landing')
+    Check 'landing: a plan without rulesets exits 1' ($r.ExitCode -eq 1) $r.Output
 }
 finally {
     $env:PATH = $savedPath
