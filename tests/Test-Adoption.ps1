@@ -440,7 +440,10 @@ if (-not $UnitOnly) {
     } 'https://github.com/NCodeGroup/Demo.git'
     Invoke-Git -C $scaffoldRepo tag v0.9.0
     Invoke-Git -C $scaffoldRepo tag v1.0.0
-    $out = & $adopt -Path $scaffoldRepo -Template $tpl -Ref v0.1.0 -Data @{ workflow_tools = 'claude', 'copilot'; test_command = '' } -NoVerify:$SkipDotnetBuild | Out-String
+    # Under GitHub Actions, as CI runs it, so the README follow-up check below sees the gaps the adoption names there.
+    $actionsBefore = $env:GITHUB_ACTIONS
+    try { $env:GITHUB_ACTIONS = 'true'; $out = & $adopt -Path $scaffoldRepo -Template $tpl -Ref v0.1.0 -Data @{ workflow_tools = 'claude', 'copilot'; test_command = '' } -NoVerify:$SkipDotnetBuild | Out-String }
+    finally { $env:GITHUB_ACTIONS = $actionsBefore }
     $answersText = Get-Content -Raw -LiteralPath (Join-Path $scaffoldRepo '.copier-answers.yml')
     Check 'scaffold: answers from the adapter' ($answersText -match '(?m)^stack: dotnet\s*$' -and $answersText -match '(?m)^project_name: NCode\.Demo\s*$' -and $answersText -match '(?m)^nuget_package: true\s*$' -and $answersText -match '(?m)^license: Apache-2\.0\s*$' -and $answersText -match '(?m)^package_icon: NCodeGroup\.png\s*$' -and $answersText -match '(?m)^author_name: NCode Group\s*$') "$answersText | $out"
     Check 'scaffold: the adoption counts the C# file without the header .editorconfig sets, and rewrites none' ($out.Contains('1 C# file don''t start with the header .editorconfig sets') -and $out.Contains('src/NCode.Demo/Greeter.cs') -and (Get-Content -Raw -LiteralPath (Join-Path $scaffoldRepo 'src/NCode.Demo/Greeter.cs')).StartsWith('namespace NCode.Demo;')) $out
@@ -452,6 +455,7 @@ if (-not $UnitOnly) {
     Check 'scaffold: Directory.Build.props imports the template settings' ($props.Contains('build/ProjectTemplate.props') -and $props.Contains('<LangVersion>latest</LangVersion>') -and @($editorconfig -split "`n" | Where-Object { $_ -match '^\s*root\s*=' }).Count -eq 1) "$props | $editorconfig"
     Check 'scaffold: a GitHub origin gets the command that protects the default branch' ($out.Contains('Set-RepositoryBaseline.ps1') -and $out.Contains('-Repo Demo -Owner NCodeGroup') -and $out.Contains('-RequireChecks ''build-and-test''')) $out
     Check 'scaffold: report lists the follow-ups' ($out.Contains('/plan-migration Finish adopting the project template') -and $out.Contains('.github/copilot-instructions.md') -and $out.Contains('.github/workflows/main.yml')) $out
+    Check 'scaffold: a library whose README.md has no template header gets the README layout follow-up, and its GitHub origin the repository answer' ($out.Contains('bring README.md to the .NET library layout') -and $out.Contains('it names: has no template header block') -and $answersText -match '(?m)^repository: NCodeGroup/Demo\s*$') $out
     Check 'scaffold: its own changelog stays as it is, with a follow-up to convert it' ((Get-Content -Raw -LiteralPath (Join-Path $scaffoldRepo 'CHANGELOG.md')) -eq "# Changes`n`n## 1.0.0`n`n- First.`n" -and $out.Contains('convert CHANGELOG.md to Keep a Changelog 1.1.0')) $out
     Check 'scaffold: asks to backfill the changelog from a tag it has no section for' ($out.Contains('backfill CHANGELOG.md from the releases v0.9.0')) $out
     Check 'scaffold: asks to re-admit the imported build files in .dockerignore' ($out.Contains("re-admit Directory.Build.props and build/ProjectTemplate.props, which it imports, in each list of the build's files: .dockerignore")) $out

@@ -50,6 +50,10 @@
                 when a workflow runs on a release event or uploads release assets, and nothing otherwise, such as
                 for an upload named only in a comment line or a workflow that attaches files to a draft release
                 before it publishes it.
+      github-repository Get-GitHubRepository in Update-Project.ps1 and tools\adopt\Adoption.psm1's copy give the same
+                Owner/Name for the same addresses, https with or without credentials or .git, scp-style SSH and ssh://, and
+                nothing for another host, a host in other letter case, a name with a space, a deeper path or a second line;
+                the two functions are character for character the same.
       copies    Get-WorkflowEvents and Test-ReleaseAssetWorkflow in Update-Project.ps1 are character for character
                 the ones in tools/Set-RepositoryBaseline.ps1, and Adopt-Project.ps1's copies of those,
                 Get-ImmutableReleaseNote, Get-PublisherDispatchNote and Get-ReleasePolicyNote are the ones in Update-Project.ps1.
@@ -140,6 +144,37 @@ New-Item -ItemType Directory -Force $adoptPython | Out-Null
 $pythonAnswers = Get-AdoptionAnswers $adoptPython
 Check 'adopt: a Python repository is adopted with coverage_gate off' ($pythonAnswers.stack -eq 'python' -and $pythonAnswers.coverage_gate -eq $false) ($pythonAnswers | ConvertTo-Json -Compress)
 Check 'adopt: a Python repository is adopted with file_headers off' ($pythonAnswers.file_headers -eq $false) ($pythonAnswers | ConvertTo-Json -Compress)
+
+# github-repository: Get-GitHubRepository and its copy in tools/adopt/Adoption.psm1 read the same addresses the same way.
+$githubRepository = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-GitHubRepository' }, $true)
+    $adoptAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'tools\adopt\Adoption.psm1'), [ref]$null, [ref]$null)
+    $adoptFn = $adoptAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-GitHubRepository' }, $true)
+    Check 'github-repository: the two copies of Get-GitHubRepository are character for character the same' ($fn -and $adoptFn -and $fn.Extent.Text -ceq $adoptFn.Extent.Text) ''
+    . ([scriptblock]::Create($fn.Extent.Text))
+    # Pairs, not a hashtable: its keys ignore case, and two addresses differ only in it.
+    $urls = @(
+        , @('https://github.com/NCodeGroup/Demo.git', 'NCodeGroup/Demo')
+        , @('https://github.com/NCodeGroup/Demo', 'NCodeGroup/Demo')
+        , @('https://token@github.com/NCodeGroup/Demo.git/', 'NCodeGroup/Demo')
+        , @('git@github.com:NCodeGroup/Demo.git', 'NCodeGroup/Demo')
+        , @('ssh://git@github.com/NCodeGroup/Demo.git', 'NCodeGroup/Demo')
+        , @('https://github.com/NCodeGroup/NCode.Buffers.git', 'NCodeGroup/NCode.Buffers')
+        , @('https://gitlab.com/NCodeGroup/Demo.git', '')
+        , @('https://GitHub.com/NCodeGroup/Demo.git', '')
+        , @('https://github.com/NCodeGroup/De mo.git', '')
+        , @('https://github.com/NCodeGroup/Demo/extra', '')
+        , @("https://github.com/NCodeGroup/Demo.git`nx", '')
+    )
+    foreach ($pair in $urls) {
+        $url, $want = $pair
+        $got = "$(Get-GitHubRepository $url)"
+        $adoptGot = "$(Adoption\Get-GitHubRepository $url)"
+        Check "github-repository: $($url.Replace("`n", '\n')) gives '$want' in both copies" ($got -ceq $want -and $adoptGot -ceq $want) "update=$got adopt=$adoptGot"
+    }
+}
+$githubRepository
 
 # ci-call: Get-CiCallNote, run from inside each fixture folder.
 $ciCallNote = & {

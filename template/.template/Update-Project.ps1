@@ -113,6 +113,12 @@
     (the template's ADR-0052).
     When best_practices_project is set and README.md doesn't show the project's OpenSSF Best Practices badge, it prints
     the line to add, also when the project is already up to date.
+    For a .NET library, it renders the header block of README.md again, the lines between <!-- template:readme-header -->
+    and <!-- /template:readme-header -->, from the answers with .template/Test-Readme.ps1 -Fix, leaving every other line
+    as it is, and never adds the block to a README.md without it (the template's ADR-0055). When .template/Test-Readme.ps1
+    still finds a gap, such as no block or a section missing, it names each and says that /plan-template-update plans the
+    step that brings README.md to the layout, also when the project is already up to date. A library without a
+    repository answer gets the GitHub repository its origin remote names.
     When SECURITY.md, or the template's change to it that the update shows, says releases are immutable and a workflow
     in .github/workflows runs on a release event or uploads release assets, whose releases the template's
     tools/Set-RepositoryBaseline.ps1 leaves mutable, it says to delete or leave out that paragraph, also when the
@@ -255,6 +261,38 @@ function Get-BadgeReminder {
     ''
     "README.md doesn't show the OpenSSF Best Practices badge of project $number, which documentation_achievements asks for within 48 hours of earning a level. Add this line near its top (the template's ADR-0025, in docs/decisions/project-template/):"
     "  [![OpenSSF Best Practices]($badge)](https://www.bestpractices.dev/projects/$number)"
+}
+
+# Owner/Name of the GitHub repository $Url names, an https address (with or without credentials), scp-style SSH or
+# ssh://, else nothing: the repository answer a library's README header links its badges to (the template's ADR-0055).
+# tools/adopt/Adoption.psm1 in the template has a deliberate copy, not shared code: this script runs on its own, from an older template's copy. Change both together; tests/Test-UpdateNotes.ps1 runs both copies on the same addresses.
+function Get-GitHubRepository([string]$Url) {
+    if ($Url -cmatch '^(?:https://(?:[^@/]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?\z') { "$($Matches[1])/$($Matches[2])" }
+}
+
+# The repository answer, Owner/Name, from the origin remote when it is on GitHub, else nothing (Get-GitHubRepository).
+function Get-RepositoryAnswer {
+    Get-GitHubRepository "$(git remote get-url origin 2>$null)"
+}
+
+# A .NET library's README.md opens with the template's header block and follows its section layout (the template's
+# ADR-0055): the gaps .template/Test-Readme.ps1 names, and how to close them. Nothing when it finds none.
+function Get-ReadmeNote {
+    $check = Join-Path $project '.template/Test-Readme.ps1'
+    if ((Get-Answer 'nuget_package') -ne 'true' -or -not (Test-Path -LiteralPath $check)) { return }
+    # Without GITHUB_ACTIONS, which would prefix each gap with a workflow command: this caller words the output itself.
+    $actions = $env:GITHUB_ACTIONS
+    try {
+        $env:GITHUB_ACTIONS = $null
+        $output = @(& (Get-Process -Id $PID).Path -NoProfile -File $check -Root $project 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ })
+        $code = $LASTEXITCODE
+    }
+    finally { $env:GITHUB_ACTIONS = $actions }
+    if (-not $code) { return }
+    ''
+    "README.md doesn't follow the .NET library layout yet (the template's ADR-0055, in docs/decisions/project-template/):"
+    $output | ForEach-Object { "  $_" }
+    'The template renders the header between its markers on every update, and CI warns about each gap. /plan-template-update plans the step that brings README.md to the layout; ./.template/Test-Readme.ps1 names what is left.'
 }
 
 # tag-release.yml runs ci.yml as a reusable workflow before it tags a release (ADR-0026): without the trigger, no release is tagged.
@@ -1286,6 +1324,11 @@ try {
     # The answers the template's documents and release workflows follow, in $Data so the update and every render take them; -Data wins.
     # nuget_publisher names a library's own NuGet publishing workflows, which keeps publish.yml, release-provenance.yml and raise-baseline.yml out.
     if ((Get-Answer 'nuget_package') -eq 'true' -and -not $Data.ContainsKey('nuget_publisher')) { $Data['nuget_publisher'] = Get-NuGetPublisherAnswer }
+    # A library's README header links its badges to the repository (the template's ADR-0055): take it from the origin remote when the answers and -Data have none.
+    if ((Get-Answer 'nuget_package') -eq 'true' -and -not "$(Get-Answer 'repository')".Trim() -and -not $Data.ContainsKey('repository')) {
+        $repositoryAnswer = Get-RepositoryAnswer
+        if ($repositoryAnswer) { $Data['repository'] = $repositoryAnswer }
+    }
     $releasePolicy = Get-ReleasePolicyAnswer
     if ($releasePolicy -and -not $Data.ContainsKey('release_policy')) { $Data['release_policy'] = $releasePolicy }
     # A merged file the project rewrote shares few lines with the template's render of it, so the template's changes to it conflict in unrelated places (copier-org/copier#2759): suggest the project_owned_files answer. Only a file the template changed can conflict.
@@ -1418,6 +1461,23 @@ try {
             if (Test-Path -LiteralPath $full) { [IO.File]::WriteAllText($full, [IO.File]::ReadAllText($full).TrimEnd("`r", "`n") + $keptLines[$file]) }
         }
 
+        # A library's README header between the template's markers is the template's, and every other line of README.md the
+        # project's (the template's ADR-0055): render the block again from the answers. A README.md without the markers is
+        # left as it is, and so is one with only one of them, which Test-Readme.ps1 -Fix also leaves alone; Get-ReadmeNote names
+        # what it lacks.
+        $readmeCheck = Join-Path $project '.template/Test-Readme.ps1'
+        $readmeFile = Join-Path $project 'README.md'
+        if ((Test-Path -LiteralPath $readmeCheck) -and (Test-Path -LiteralPath $readmeFile -PathType Leaf) -and [IO.File]::ReadAllText($readmeFile).Contains('<!-- template:readme-header -->') -and [IO.File]::ReadAllText($readmeFile).Contains('<!-- /template:readme-header -->')) {
+            $actions = $env:GITHUB_ACTIONS
+            try {
+                $env:GITHUB_ACTIONS = $null
+                & (Get-Process -Id $PID).Path -NoProfile -File $readmeCheck -Root $project -Fix | Out-Null
+                $code = $LASTEXITCODE
+            }
+            finally { $env:GITHUB_ACTIONS = $actions }
+            if ($code) { throw "Rendering the header block of README.md again failed: .template/Test-Readme.ps1 -Fix exited with code $code." }
+        }
+
         # Put back each action pin the project moved past the new version's (Restore-NewerPin, #495), so the update never downgrades one.
         if ($resetCommit) {
             $keptPins = @(foreach ($change in $reset) { if ($change.Kind -eq 'modified') { Restore-NewerPin $change.File $resetCommit $head } })
@@ -1471,7 +1531,7 @@ try {
         })
 
     # A success ends with exit 0, not return, which would hand a caller that runs this with & the exit code of the last git command, such as git apply --check's 1 for a hunk the project lacks.
-    if (-not (git status --porcelain)) { "Already up to date: template $to."; Get-ReleasePolicyNote; Get-LicenseWarning; Get-BadgeReminder; Get-ImmutableReleaseNote $false; Get-CodeReviewNote; exit 0 }
+    if (-not (git status --porcelain)) { "Already up to date: template $to."; Get-ReleasePolicyNote; Get-LicenseWarning; Get-BadgeReminder; Get-ReadmeNote; Get-ImmutableReleaseNote $false; Get-CodeReviewNote; exit 0 }
     "Template $from -> ${to}:"
     $changes | Sort-Object Kind, File | ForEach-Object { '  {0,-9} {1}' -f $_.Kind, $_.File }
     # A file the update leaves as the project had it lost nothing, such as a local edit the new version also makes or a deleted file it also deletes: list only the files that differ from the commit the update started from.
@@ -1651,6 +1711,7 @@ try {
     Get-ContributionsNote $contributionsBefore
     Get-LicenseWarning
     Get-BadgeReminder
+    Get-ReadmeNote
 
     # Version tags the changelog has no section for, such as releases from before it started (Get-ChangelogBackfill).
     $backfill = Get-ChangelogBackfill

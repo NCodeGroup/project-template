@@ -26,6 +26,8 @@
     tools/Set-RepositoryBaseline.ps1, which protects the default branch so changes reach it only through a pull
     request and requires the template's CI jobs to pass. -NoBaseline skips it. When it fails, or the signed-in GitHub
     user can't be read, the repository stays and a warning gives the command to run it again.
+    With -CreateRemote and -Owner it answers repository with <Owner>/<folder name>, unless -Data answers it: a .NET
+    library's README header links its CI, target framework, license and Scorecard badges to it (ADR-0055).
 
 .EXAMPLE
     .\New-Project.ps1 -Path C:\src\qso-viewer                                    # local only
@@ -88,6 +90,8 @@ $copierArgs = @('copy')
 if ($Ref) { $copierArgs += '--vcs-ref', $Ref }
 if ($Defaults) { $copierArgs += '--defaults' }
 foreach ($k in $Data.Keys) { $copierArgs += '--data', "$k=$(ConvertTo-CopierValue $Data[$k])" }
+# A library's README header links its badges to the repository -CreateRemote makes (ADR-0055).
+if ($CreateRemote -and $Owner -and -not $Data.ContainsKey('repository')) { $copierArgs += '--data', "repository=$Owner/$repositoryName" }
 $copierArgs += $Template, $Path
 Invoke-Copier @copierArgs
 if ($CreateRemote) {

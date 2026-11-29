@@ -58,6 +58,8 @@
 
     For a library it lists the stale NuGet logistics it finds as follow-ups (Get-NuGetLogistics): a .props file no project imports, GeneratePackageOnBuild, settings the template already makes, a .sln, a UTF-8 BOM and projects at the repository root, and the package Description and PackageTags that differ from the newest published package (Get-PackageMetadataDrift).
 
+    For a library whose origin remote is on GitHub it answers repository with that Owner/Name, which the README header's badges link to, and when .template/Test-Readme.ps1 finds a gap in the README.md it keeps, such as no header block, it lists bringing README.md to the .NET library layout as a follow-up (ADR-0055).
+
     For a .NET repository whose .config/dotnet-tools.json names CSharpier, it lists each of the repository's own build/*.ps1 scripts that runs dotnet csharpier check as a follow-up (Get-CSharpierWrapper), because the adopted build/dod.ps1 runs that check in its Format stage.
 
     When the repository references Nerdbank.GitVersioning itself and build/ProjectTemplate.props references it too, as a library's does once version.json exists, it drops the repository's own PackageReference (and a second PackageVersion in Directory.Packages.props) and reports it, because two references fail the build with NU1504 or NU1506 (ADR-0138). A repository that isn't a library keeps its own reference, its only one.
@@ -254,6 +256,9 @@ try {
         $publisherAnswer = Get-NuGetPublisherAnswer
         if ($publisherAnswer) { $answers['nuget_publisher'] = $publisherAnswer }
     }
+    # A library's README header links its CI, target framework, license and Scorecard badges to the repository its GitHub origin names (the template's ADR-0055).
+    $originRepository = Get-GitHubRepository $originUrl
+    if ("$($answers['nuget_package'])" -eq 'true' -and -not $answers.Contains('repository') -and $originRepository) { $answers['repository'] = $originRepository }
     # The release_policy answer follows the release line of the AGENTS.md the adoption keeps, none without one, as the release workflow reads it, so SECURITY.md describes signed release tags only when something makes them.
     if (-not $answers.Contains('release_policy')) {
         $releasePolicy = Get-ReleasePolicyAnswer
@@ -405,6 +410,24 @@ try {
                 }
                 foreach ($finding in @(Get-NuGetLogistics)) { $followUps.Add($finding.Message) }
                 foreach ($drift in @(Get-PackageMetadataDrift)) { $followUps.Add($drift.Message) }
+                # The README.md the adoption keeps is the repository's: name the layout it lacks (the template's ADR-0055).
+                $readmeCheck = Join-Path $project '.template/Test-Readme.ps1'
+                if (Test-Path -LiteralPath $readmeCheck) {
+                    # Without GITHUB_ACTIONS, which would prefix each gap with a workflow command: this caller words the output itself.
+                    $actions = $env:GITHUB_ACTIONS
+                    try {
+                        $env:GITHUB_ACTIONS = $null
+                        $readmeOutput = @(& (Get-Process -Id $PID).Path -NoProfile -File $readmeCheck -Root $project 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ })
+                        $readmeCode = $LASTEXITCODE
+                    }
+                    finally { $env:GITHUB_ACTIONS = $actions }
+                    if ($readmeCode) {
+                        # Only the lines that name a gap are README gaps: a check that fails without one failed for another reason.
+                        $readmeGaps = @($readmeOutput | Where-Object { $_.StartsWith('README.md: ') } | ForEach-Object { $_.Substring('README.md: '.Length) })
+                        if ($readmeGaps.Count) { $followUps.Add("bring README.md to the .NET library layout of the template's ADR-0055: put the template's header block at its top with ./.template/Test-Readme.ps1 -Fix, move the old title, description and badges into it, and add or reorder ## Installation, ## Quick start, ## Usage and ## Project, keeping the repository's own text, until ./.template/Test-Readme.ps1 passes; it names: $($readmeGaps -join ', ')") }
+                        else { $followUps.Add("run ./.template/Test-Readme.ps1, which failed without naming a gap in README.md: $($readmeOutput -join ' ')") }
+                    }
+                }
             }
             # A library's build fails on a public symbol its PublicAPI.*.txt files don't list; the verification below records the API as it is.
             if ($NoVerify -and (Test-Path -LiteralPath build/Update-PublicApi.ps1)) { $followUps.Add('record each packable project''s public API with ./build/Update-PublicApi.ps1, which the build now checks') }
@@ -488,9 +511,8 @@ try {
 
     # A GitHub repository's default branch should take changes only through pull requests. The baseline script changes the
     # repository's settings on GitHub, which an adoption that only commits locally shouldn't do on its own, so print it.
-    if ($originUrl -match '^(?:https://(?:[^@/]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)([^/]+)/([^/]+?)(?:\.git)?/?$') {
-        # The next -match overwrites $Matches.
-        $owner, $repo = $Matches[1], $Matches[2]
+    if ($originRepository) {
+        $owner, $repo = $originRepository -split '/', 2
         # NCodeGroup's rule for repository names (the template's ADR-0045 and ADR-0046): an adoption refuses nothing, so it names a repository whose name doesn't fit and what its rename touches.
         $nameWarning = Get-RepositoryNameWarning $repo (Get-Answer 'stack')
         if ($nameWarning) { ''; $nameWarning }
