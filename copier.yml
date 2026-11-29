@@ -336,7 +336,7 @@ default_branch:
   help: "The repository's default branch, such as master: the release, CI, CodeQL, Scorecard and Copilot setup workflows run on it, and a library's README badges read it"
   default: main
   when: "{{ (default_branch | default('main')) != 'main' }}"
-  validator: "{% if not default_branch or (default_branch | regex_replace('^[A-Za-z0-9][A-Za-z0-9._-]*$', '')) %}A branch name of letters, digits, ., _ and -, such as main or master{% endif %}"
+  validator: "{% if not default_branch or default_branch != (default_branch | trim) or (default_branch | regex_replace('^[A-Za-z0-9][A-Za-z0-9._-]*$', '')) %}A branch name of letters, digits, ., _ and -, such as main or master{% endif %}"
 
 # Whether the repository takes outside contributions (ADR-0052). A library defaults to curated and every other project to
 # maintainers; open is always a person's choice, never a default, and no default reads the version. CONTRIBUTING.md and
