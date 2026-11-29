@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.150.0] - 2026-11-29
+
+### Added
+
+- `.template/Test-MergeGate.ps1` checks a `merge: auto` repository's merge gate part by part: its default-branch ruleset with no bypass actor, the merge queue, the stack's required checks from GitHub Actions on an up-to-date branch, CodeQL's code-scanning rule, NCode Review's approver, secret scanning and "Allow auto-merge", each present, missing, not readable or not required; a private repository on GitHub Free is unenforceable ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- `.template/Test-MergeGate.ps1 -Landing`, for the landing stage, exits 1 unless the gate is complete and no `merge-gate` issue is open, also for a part it can't read ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- `.github/workflows/merge-gate.yml` checks the gate every week and after each change to the default branch's workflows, and keeps one open issue labeled `merge-gate` while a part is missing ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- Under `merge: auto`, `tools/Set-RepositoryBaseline.ps1` adds a merge queue that merges with a merge commit to "Protect main", prints the gate's parts, and turns on "Allow auto-merge" only once every other part is present ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- `Get-PlanState.ps1`'s landing line names the Landing section's `merge` key: `person`, `auto`, `invalid`, or `unenforceable` where GitHub refuses the repository's rulesets for its plan ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- `tools/Get-AdoptionChecklist.ps1` and `docs/adopt.md` have row 2.6, The Merge Gate, for a `merge: auto` repository ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+
+### Changed
+
+- A rewrite of the "Protect main" ruleset by `tools/Set-RepositoryBaseline.ps1` keeps a merge queue it finds ([#656](https://github.com/NCodeGroup/project-template/issues/656)).
+
 ## [0.149.2] - 2026-11-29
 
 ### Added
@@ -2478,7 +2493,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.149.2...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.150.0...HEAD
+[0.150.0]: https://github.com/NCodeGroup/project-template/compare/v0.149.2...v0.150.0
 [0.149.2]: https://github.com/NCodeGroup/project-template/compare/v0.149.1...v0.149.2
 [0.149.1]: https://github.com/NCodeGroup/project-template/compare/v0.149.0...v0.149.1
 [0.149.0]: https://github.com/NCodeGroup/project-template/compare/v0.148.0...v0.149.0
