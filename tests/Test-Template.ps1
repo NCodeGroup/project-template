@@ -265,6 +265,7 @@ $cases = @(
     @{ Name = 'python-open-claims'; Stack = 'python'; Data = @{ contributions = 'open'; claim_replies = 'true' } }
     @{ Name = 'python-curated-claims'; Stack = 'python'; Data = @{ contributions = 'curated'; claim_replies = 'true' } }
     @{ Name = 'python-curated'; Stack = 'python'; Data = @{ contributions = 'curated' } }
+    @{ Name = 'python-private'; Stack = 'python'; Data = @{ private_repository = 'true' } }
     @{ Name = 'dotnet-author-comment'; Stack = 'dotnet'; Data = @{ author_name = 'C# Tools; Inc.' } }
 )
 if ($Only) { $cases = @($cases | Where-Object { $_.Name -in $Only }) }
@@ -445,11 +446,14 @@ foreach ($case in $cases) {
     $securityText = [IO.File]::ReadAllText((Join-Path $dest 'SECURITY.md'))
     # The contribution policy (ADR-0052): the answer, or curated for a .NET library and maintainers for anything else.
     $policy = if ($case.Data.contributions) { $case.Data.contributions } elseif ($case.Stack -eq 'dotnet' -and $case.Data.nuget_package -eq 'true') { 'curated' } else { 'maintainers' }
+    # A maintainers repository says it is public for transparency, or private when private_repository says so (ADR-0052).
+    $visibilityWords = if ($case.Data.private_repository -eq 'true') { 'private' } else { 'public for transparency' }
+    $otherVisibilityWords = if ($visibilityWords -eq 'private') { 'public for transparency' } else { 'private' }
     Check "${name}: CONTRIBUTING.md has Review Requirements, names good first issue exactly when the policy is open, SECURITY.md acknowledges within 14 days, and docs/assurance-case.md records security reviews" ($contributingText.Contains('## Review Requirements') -and $contributingText.Contains('`good first issue`') -eq ($policy -eq 'open') -and $securityText.Contains('within 14 days') -and $assurance.Contains('## Security Reviews'))
     $policyWords = @{
         open        = @("Issues and pull requests are welcome. We don't assign issues. Comment only if you have something to add, and open a pull request that names the issue.", 'Outside issues and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md)')
         curated     = @('Issues and discussion are welcome, and code is by invitation while the design settles', 'Issues and discussion are welcome, and code is by invitation while the design settles, as [CONTRIBUTING.md](CONTRIBUTING.md) says.')
-        maintainers = @("This repository is public for transparency and doesn't take outside contributions; issues aren't assigned outside NCodeGroup and pull requests from forks aren't merged.", "This repository is public for transparency and doesn't take outside contributions, as [CONTRIBUTING.md](CONTRIBUTING.md) says.")
+        maintainers = @("This repository is $visibilityWords and doesn't take outside contributions; issues aren't assigned outside NCodeGroup and pull requests from forks aren't merged.", "This repository is $visibilityWords and doesn't take outside contributions, as [CONTRIBUTING.md](CONTRIBUTING.md) says.")
     }
     $others = @($policyWords.Keys | Where-Object { $_ -ne $policy } | ForEach-Object { $policyWords[$_][0] })
     $openingLine = ($contributingText -split "\r?\n" | Where-Object { $_ } | Select-Object -Skip 1 -First 1)
@@ -461,7 +465,7 @@ foreach ($case in $cases) {
     $replyWords = @{
         open        = @('We can''t merge it: <reason>.', 'when you''re ready, open a pull request that names this issue')
         curated     = @('Code here is by invitation while the design settles, and a pull request from outside the maintainers is merged only when a maintainer asked for it', 'a maintainer asks for a pull request when an issue is ready for one')
-        maintainers = @('This repository is public for transparency and doesn''t take outside contributions, as CONTRIBUTING.md says, so we''re closing it without review.', 'This repository doesn''t take outside contributions, so its issues aren''t assigned outside')
+        maintainers = @("This repository is $visibilityWords and doesn't take outside contributions, as CONTRIBUTING.md says, so we're closing it without review.", 'This repository doesn''t take outside contributions, so its issues aren''t assigned outside')
     }
     $replySections = @([regex]::Split($repliesText, '(?m)^## ') | Select-Object -Skip 1)
     $replyHeadings = @($replySections | ForEach-Object { ($_ -split "\r?\n")[0] })
@@ -469,6 +473,7 @@ foreach ($case in $cases) {
     $otherReplyWords = @($replyWords.Keys | Where-Object { $_ -ne $policy } | ForEach-Object { $replyWords[$_] })
     if ($policy -eq 'maintainers') { $replyOwner = if ($case.Data.author_name -and $case.Data.author_name -ne 'NCode Group') { 'its maintainers' } else { 'NCodeGroup' }; $replyWords.maintainers += @("Post it when a pull request comes from outside $replyOwner, then close the pull request.", "its issues aren't assigned outside $replyOwner.") }
     Check "${name}: docs/replies.md holds one text block under each of its three replies, in the $policy policy's words and no other's, and CONTRIBUTING.md and docs/README.md point to it" ($oneBlockEach -and ($replyHeadings -join '|') -eq 'Declining an Issue|Closing a Pull Request|Answering a Claim' -and $repliesText.Contains('<reason>. We''re closing it as not planned') -and -not @($replyWords[$policy] | Where-Object { -not $repliesText.Contains($_) }).Count -and -not @($otherReplyWords | Where-Object { $repliesText.Contains($_) }).Count -and $contributingText.Contains('[docs/replies.md](docs/replies.md)') -and [IO.File]::ReadAllText((Join-Path $dest 'docs\README.md')).Contains('[replies.md](replies.md)')) ($replyHeadings -join '|')
+    Check "${name}: a maintainers repository's README.md, CONTRIBUTING.md and docs/replies.md say it is $visibilityWords, never $otherVisibilityWords, and .copier-answers.yml never records private_repository (ADR-0052)" (-not $answersText.Contains('private_repository') -and ($policy -ne 'maintainers' -or -not @($readmeText, $contributingText, $repliesText | Where-Object { $_.Contains("This repository is $otherVisibilityWords") }).Count)) $policy
     Check "${name}: CONTRIBUTING.md states a first response within 7 days exactly when the policy is open" ($contributingText.Contains('a maintainer gives a first response to a new issue or pull request within 7 days') -eq ($policy -eq 'open')) $policy
     # AGENTS.md tells an agent working for an outsider the policy, and what it may do under it (#565).
     $agentsPolicyText = [IO.File]::ReadAllText((Join-Path $dest 'AGENTS.md'))
