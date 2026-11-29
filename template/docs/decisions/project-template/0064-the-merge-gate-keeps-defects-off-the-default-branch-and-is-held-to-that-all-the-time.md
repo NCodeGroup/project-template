@@ -30,6 +30,8 @@ removed. A gate that drifts is found only by the defect it lets through.
    while any part is missing. The landing stage verifies it before every autonomous merge
    ([ADR-0065](0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md)). While any part is
    missing, nothing lands through auto-merge in that repository, and its pull requests wait for a person.
+   [#656](https://github.com/NCodeGroup/project-template/issues/656) builds the baseline's checks, the scheduled
+   workflow and the landing stage's check.
 3. A gate that can't be enforced is incomplete. A repository whose plan gives it no ruleset, such as a private
    repository on GitHub Free
    ([ADR-0056](0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)), can't require any part of the gate, so it never says `merge: auto`. Its pull requests still run every check and the
