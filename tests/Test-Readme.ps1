@@ -18,6 +18,11 @@
       fix          -Fix renders an edited block again, keeping every other line and CRLF line endings, adds the block
                    at the top of a README.md without one, and a second run finds no gap in the block; it leaves a
                    README.md whose closing marker is gone as it was, naming the gap.
+      package      A package without a readme of its own, or whose readme lacks the package header block, is a warning
+                   with exit code 0, and a test project, one that sets IsPackable to false and one in a dot-folder
+                   aren't packages; -Fix puts the block, the PackageId and Markdown badges with absolute links, at the
+                   top of each readme, keeping CRLF line endings, -Render renders an edited block again, and a lone
+                   marker is named and left as it was (ADR-0059).
       not-library  A project that isn't a .NET library has nothing to check.
       ci           A library's CI runs ./.template/Test-Readme.ps1 -WarnOnly and gets the script; a Python project's
                    does neither.
@@ -87,7 +92,7 @@ $noIcon = New-Library 'no-icon' @('--data', 'package_icon=', '--data', 'license=
 $answers = [IO.File]::ReadAllText((Join-Path $full '.copier-answers.yml'))
 Check 'render: the full case''s description is folded in the answers file, so the check reads a folded value' ($answers -match '(?m)^project_description: .+\r?\n\s+\S') $answers
 $r = Invoke-Readme $full
-Check 'render: a library with every answer passes the check' ($r.ExitCode -eq 0 -and $r.Output.Contains('follows the .NET library layout')) $r.Output
+Check 'render: a library with every answer passes the check, with no warning' ($r.ExitCode -eq 0 -and $r.Output.Contains('follows the .NET library layout') -and -not $r.Output.Contains('Warning')) $r.Output
 $text = Read-Text $full
 $badges = 'NuGet version', 'NuGet downloads', 'CI', 'Target framework', 'Documentation', 'License', 'OpenSSF Scorecard', 'OpenSSF Best Practices'
 $missing = @($badges | Where-Object { -not $text.Contains("alt=`"$_`"") })
@@ -99,7 +104,7 @@ $r = Invoke-Readme $bare -Actions
 Check 'render: under GitHub Actions, the blank repository is an error annotation, with exit code 1' ($r.ExitCode -eq 1 -and $r.Output.Contains('::error::README.md: the repository answer is blank')) $r.Output
 $r = Invoke-Readme $noIcon
 $text = Read-Text $noIcon
-Check 'render: a library without an icon and with a license the template writes no LICENSE.txt for passes the check, with no icon or license badge' ($r.ExitCode -eq 0 -and -not $text.Contains('<img src=') -and -not $text.Contains('alt="License"') -and $text.Contains('alt="OpenSSF Scorecard"')) $r.Output
+Check 'render: a library without an icon and with a license the template writes no LICENSE.txt for passes the check, with no icon or license badge' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('Warning') -and -not $text.Contains('<img src=') -and -not $text.Contains('alt="License"') -and $text.Contains('alt="OpenSSF Scorecard"')) $r.Output
 
 # ci: the CI step and the script, a library's only.
 $ci = [IO.File]::ReadAllText((Join-Path $full '.github/workflows/ci.yml'))
@@ -160,6 +165,42 @@ $loneFolder = New-Fixture 'fix-lone' $good.Replace("<!-- /template:readme-header
 $lone = Read-Text $loneFolder
 $r = Invoke-Readme $loneFolder @('-Fix')
 Check 'fix: -Fix leaves a README.md whose closing marker is gone byte for byte as it was, names the gap and exits 0' ($r.ExitCode -eq 0 -and (Read-Text $loneFolder) -ceq $lone -and $r.Output.Contains("its header markers aren't one")) $r.Output
+
+# package: each package's own readme, which nuget.org shows, opens with the package header block (ADR-0059).
+$packages = New-Fixture 'package' $good
+Write-Fixture (Join-Path $packages 'src/NCode.Demo/NCode.Demo.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`" />`n"
+Write-Fixture (Join-Path $packages 'src/NCode.Demo.Abstractions/NCode.Demo.Abstractions.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`">`n  <PropertyGroup>`n    <PackageId>NCode.Demo.Contracts</PackageId>`n  </PropertyGroup>`n</Project>`n"
+Write-Fixture (Join-Path $packages 'tests/NCode.Demo.Tests/NCode.Demo.Tests.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`" />`n"
+Write-Fixture (Join-Path $packages 'samples/Demo/Demo.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`">`n  <PropertyGroup>`n    <IsPackable>false</IsPackable>`n  </PropertyGroup>`n</Project>`n"
+Write-Fixture (Join-Path $packages '.claude/worktrees/other/src/NCode.Other/NCode.Other.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`" />`n"
+$r = Invoke-Readme $packages
+Check 'package: each package without a readme of its own is a warning, and no test, unpackable or dot-folder project, with exit code 0' ($r.ExitCode -eq 0 -and $r.Output.Contains('Warning: src/NCode.Demo/README.md: is missing, so the NCode.Demo package ships README.md') -and $r.Output.Contains('Warning: src/NCode.Demo.Abstractions/README.md: is missing, so the NCode.Demo.Contracts package ships README.md') -and @([regex]::Matches($r.Output, '(?m)^Warning: ')).Count -eq 2 -and $r.Output.Contains('README.md follows the .NET library layout.')) $r.Output
+$r = Invoke-Readme $packages -Actions
+Check 'package: under GitHub Actions, a package readme''s gap is a warning annotation, with exit code 0' ($r.ExitCode -eq 0 -and $r.Output.Contains('::warning::src/NCode.Demo/README.md: is missing') -and -not $r.Output.Contains('::error::')) $r.Output
+$demoReadme = Join-Path $packages 'src/NCode.Demo/README.md'
+$contractsReadme = Join-Path $packages 'src/NCode.Demo.Abstractions/README.md'
+Write-Fixture $demoReadme "# NCode.Demo`r`n`r`nThe package's own text.`r`n"
+Write-Fixture $contractsReadme "The contracts.`n"
+$r = Invoke-Readme $packages
+Check 'package: a package readme without the block is named, as a warning' ($r.ExitCode -eq 0 -and $r.Output.Contains('Warning: src/NCode.Demo/README.md: has no template package header block: <!-- template:package-header --> … <!-- /template:package-header --> at its top')) $r.Output
+$r = Invoke-Readme $packages @('-Fix')
+$badges = '[![CI](https://github.com/NCodeGroup/Demo/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NCodeGroup/Demo/actions/workflows/ci.yml?query=branch%3Amain) [![Target framework](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2FNCodeGroup%2FDemo%2Fmain%2Fsrc%2FNCode.Demo%2FNCode.Demo.csproj&query=%2F%2FTargetFramework%20%7C%20%2F%2FTargetFrameworks&label=target&logo=dotnet&color=512BD4)](https://www.nuget.org/packages/NCode.Demo#supportedframeworks-body-tab) [![Documentation](https://img.shields.io/badge/docs-demo--site.ncode.io-512BD4)](https://demo-site.ncode.io/) [![License](https://img.shields.io/github/license/NCodeGroup/Demo)](https://github.com/NCodeGroup/Demo/blob/main/LICENSE.txt)'
+$expected = "<!-- template:package-header -->`r`n# NCode.Demo`r`n`r`n$badges`r`n<!-- /template:package-header -->`r`n`r`n# NCode.Demo`r`n`r`nThe package's own text.`r`n"
+$demo = [IO.File]::ReadAllText($demoReadme)
+Check 'package: -Fix puts the block at the top of a package readme, Markdown badges with absolute links and no HTML, keeping its lines and CRLF line endings' ($r.ExitCode -eq 0 -and $demo -ceq $expected) "$($r.Output)`n$demo"
+$contracts = [IO.File]::ReadAllText($contractsReadme)
+Check 'package: the block names the package by its PackageId and links its own project file' ($contracts.StartsWith("<!-- template:package-header -->`n# NCode.Demo.Contracts`n") -and $contracts.Contains('%2Fsrc%2FNCode.Demo.Abstractions%2FNCode.Demo.Abstractions.csproj&') -and $contracts.Contains('(https://www.nuget.org/packages/NCode.Demo.Contracts#supportedframeworks-body-tab)') -and $contracts.EndsWith("<!-- /template:package-header -->`n`nThe contracts.`n")) $contracts
+$r = Invoke-Readme $packages
+Check 'package: a second run finds no gap' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('Warning')) $r.Output
+[IO.File]::WriteAllText($contractsReadme, $contracts.Replace("# NCode.Demo.Contracts`n", "# Contracts`n"))
+$r = Invoke-Readme $packages
+Check 'package: an edited block is named, as a warning' ($r.ExitCode -eq 0 -and $r.Output.Contains('Warning: src/NCode.Demo.Abstractions/README.md: its package header block differs from what the answers render')) $r.Output
+$r = Invoke-Readme $packages @('-Render')
+Check 'package: -Render renders the edited block again' ($r.ExitCode -eq 0 -and [IO.File]::ReadAllText($contractsReadme) -ceq $contracts -and -not $r.Output.Contains('Warning')) $r.Output
+$lone = $demo.Replace("<!-- /template:package-header -->`r`n", '')
+[IO.File]::WriteAllText($demoReadme, $lone)
+$r = Invoke-Readme $packages @('-Fix')
+Check 'package: -Fix leaves a package readme whose closing marker is gone as it was, naming the gap' ($r.ExitCode -eq 0 -and [IO.File]::ReadAllText($demoReadme) -ceq $lone -and $r.Output.Contains("Warning: src/NCode.Demo/README.md: its package header markers aren't one")) $r.Output
 
 # not-library: a Python project has nothing to check.
 $r = Invoke-Readme (New-Fixture 'python' "# Demo`n" "stack: python`nproject_name: Demo`n")
