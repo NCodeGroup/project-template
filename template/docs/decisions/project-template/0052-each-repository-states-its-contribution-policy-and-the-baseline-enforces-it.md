@@ -40,8 +40,8 @@ Constraints found:
    - `curated`: issues and discussion are welcome, and code is by invitation while the design settles;
    - `maintainers`: only collaborators file issues or open pull requests. A public repository says it is public for
      transparency, and a private one says it is private: `README.md`, `CONTRIBUTING.md` and `docs/replies.md` follow
-     the `private_repository` answer, which `New-Project.ps1` takes from `-Visibility` and
-     `.template/Update-Project.ps1` and `Adopt-Project.ps1` read from GitHub
+     the `private_repository` answer, which the template's `New-Project.ps1` takes from `-Visibility`,
+     `.template/Update-Project.ps1` and the template's `Adopt-Project.ps1` read from GitHub
      ([#625](https://github.com/NCodeGroup/project-template/issues/625)).
 
    `maintainers` means "never", and `curated` means "not yet". When a `curated` repository's first release of 1.0.0 or
