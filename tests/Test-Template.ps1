@@ -321,7 +321,8 @@ $fixtureWorkflow = Join-Path $nodeFixture 'workflow.yml'
 $fixtureOutput = node "$repoRoot/tests/node/pwsh-steps.mjs" $fixtureWorkflow 2>&1 | Out-String
 $fixtureSteps = if ($LASTEXITCODE -eq 0) { @($fixtureOutput | ConvertFrom-Json) } else { @() }
 Check 'tests/node/pwsh-steps.mjs: returns the pwsh step and not the bash one' ($fixtureSteps.Count -eq 1 -and $fixtureSteps[0].file -eq $fixtureWorkflow -and $fixtureSteps[0].step -eq 'In pwsh' -and $fixtureSteps[0].run -eq 'Write-Output pwsh') $fixtureOutput.Trim()
-# check-devcontainer.mjs: a fixture project whose setup script mirrors its Copilot setup, then one with three steps it doesn't mirror.
+# check-devcontainer.mjs: a fixture project whose setup script mirrors its Copilot setup, then one with three steps it doesn't mirror, then one whose
+# setup-node input and condition its stand-ins don't mirror.
 $fixtureProject = Join-Path $nodeFixture 'devcontainer'
 foreach ($folder in '.github/workflows', '.template', '.devcontainer') { New-Item -ItemType Directory -Force (Join-Path $fixtureProject $folder) | Out-Null }
 $fixtureSetup = Join-Path $fixtureProject '.github/workflows/copilot-setup-steps.yml'
@@ -334,7 +335,9 @@ Check 'tests/node/check-devcontainer.mjs: exits 0 for a setup script that mirror
 [IO.File]::WriteAllText($fixtureSetup, $fixtureSetupSteps + "      - uses: actions/setup-go@abc`n      - name: Test`n        shell: pwsh`n        run: npm test`n      - name: Yarn`n        if: hashFiles('yarn.lock') != ''`n        shell: pwsh`n        run: npm ci`n")
 $fixtureOutput = node "$repoRoot/tests/node/check-devcontainer.mjs" $fixtureProject 2>&1 | Out-String
 Check 'tests/node/check-devcontainer.mjs: names an action without a stand-in, a run line the script lacks and a condition it doesn''t test, and exits 1' ($LASTEXITCODE -eq 1 -and $fixtureOutput.Contains('no stand-in for actions/setup-go') -and $fixtureOutput.Contains("doesn't run npm test") -and $fixtureOutput.Contains("Test-HashFiles 'yarn.lock'") -and ([regex]::Matches($fixtureOutput, '(?m)^step ').Count -eq 3)) $fixtureOutput.Trim()
-# The step that reads whether the repository is public is in codeql.yml and scorecard.yml: the two copies must match, and the body runs against a stand-in for gh.
+[IO.File]::WriteAllText($fixtureSetup, $fixtureSetupSteps.Replace('node-version-file: .node-version', 'node-version-file: other').Replace("if: hashFiles('package-lock.json') != ''", "if: github.event_name == 'push'"))
+$fixtureOutput = node "$repoRoot/tests/node/check-devcontainer.mjs" $fixtureProject 2>&1 | Out-String
+Check 'tests/node/check-devcontainer.mjs: names an input the stand-in doesn''t assume and a condition other than hashFiles(...), and exits 1' ($LASTEXITCODE -eq 1 -and $fixtureOutput.Contains('its node-version-file is other') -and $fixtureOutput.Contains("its if: github.event_name == 'push' has no stand-in; .template/Initialize-DevContainer.ps1 mirrors only hashFiles") -and ([regex]::Matches($fixtureOutput, '(?m)^step ').Count -eq 2)) $fixtureOutput.Trim()# The step that reads whether the repository is public is in codeql.yml and scorecard.yml: the two copies must match, and the body runs against a stand-in for gh.
 function Get-VisibilityStepBody([string]$Path) {
     $lines = @((Get-Content -LiteralPath $Path -Raw) -split "`r?`n")
     $step = 0..($lines.Count - 1) | Where-Object { $lines[$_] -match '^\s*- name: Read whether the repository is public\s*$' } | Select-Object -First 1
