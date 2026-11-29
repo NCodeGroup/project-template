@@ -61,15 +61,15 @@
         custom property, which an owner sets by hand. An answer is mirrored into that property where it differs. Where
         the policy is maintainers, every run sets the interaction limit collaborators_only for six months, which renews
         it, and prints its new expiry; with -WhatIf it reads the limit and says already set where it is in place, would
-        set only where the answer shows none, and not available, with the reason, where it can't read it. An
-        open or curated repository's limit is left as it is, but where its own collaborators_only limit is in place,
-        which blocks the issues and comments the policy welcomes, it prints a notice with the command that lifts it,
-        -WhatIf too. A repository without a policy is closed: one whose answers
-        file has no contributions answer, or one this script doesn't know, and one with neither the file nor a property
-        value it knows, is enforced as maintainers, with the interaction limit and all_external_contributors, its
-        property left as it is, and the line says why; only an answer of open opens a repository. A repository whose
-        answers file, or, without one, whose property, can't be read keeps its property and interaction limit as they
-        are, takes the fork approval policy ADR-0039 gives every repository, and the line says why;
+        set only where the answer shows none, and not available, with the reason, where it can't read it. An open or
+        curated repository's limit is left as it is, but where its own collaborators_only limit is in place, which
+        blocks the issues and comments the policy welcomes, it prints a notice with the command that lifts it, -WhatIf
+        too. A repository without a policy is closed: one whose answers file has no contributions answer, or one this
+        script doesn't know, and one with neither the file nor a property value it knows, is enforced as maintainers,
+        with the interaction limit and all_external_contributors, its property left as it is, and the line says why;
+        only an answer of open opens a repository. A repository whose answers file, or, without one, whose property,
+        can't be read keeps its property and interaction limit as they are, takes the fork approval policy ADR-0039
+        gives every repository, and the line says why;
       - where the contribution policy is open, asks outside contributors to sign off their commits (the template's
         ADR-0053): turns on "Require contributors to sign off on web-based commits" and, once
         .github/workflows/sign-off.yml is on the default branch, adds its "Check sign-off" job to the required checks of
@@ -1213,11 +1213,11 @@ function Read-ContributionProperty([string]$Name, $Info) {
 
 # Applies the policy Read-ContributionPolicy read: mirrors an answer into the contribution-policy property and, where
 # the policy is maintainers, sets the interaction limit collaborators_only for six months on every run, so each run
-# renews it, and prints its new expiry; -WhatIf reads the limit first and says already set, would set or not available. An open
-# or curated repository's limit is left as it is, since this never loosens a setting, but it is read, -WhatIf too, and a
-# repository-origin collaborators_only limit, such as one an earlier run set while the repository had no answer, gets a
-# notice with the command that lifts it; the fork approval policy
-# follows the policy in Set-SecuritySettings. A repository without a policy is enforced as maintainers, and its
+# renews it, and prints its new expiry; -WhatIf reads the limit first and says already set, would set or not
+# available. An open or curated repository's limit is left as it is, since this never loosens a setting, but it is read,
+# -WhatIf too, and a repository-origin collaborators_only limit, such as one an earlier run set while the repository had
+# no answer, gets a notice with the command that lifts it; the fork approval policy follows the policy in
+# Set-SecuritySettings. A repository without a policy is enforced as maintainers, and its
 # property is left as it is, so the organization's visibility gate still names it. One whose policy couldn't be read
 # keeps its property and limit, takes ADR-0039's fork approval policy there, and the line says why.
 function Set-ContributionPolicy {
