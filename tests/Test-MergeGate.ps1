@@ -253,6 +253,12 @@ $missingCases = [ordered]@{
     'merge queue' = { param($s) Remove-Rule $s 'merge_queue' }
     'required checks on an up-to-date branch' = { param($s) (Get-Rule $s 'required_status_checks').parameters.strict_required_status_checks_policy = $false }
     'code scanning by CodeQL' = { param($s) Remove-Rule $s 'code_scanning' }
+    'required check build-and-test' = { param($s) $p = (Get-Rule $s 'required_status_checks').parameters; $p.required_status_checks = @($p.required_status_checks | Where-Object { $_.context -ne 'build-and-test' }) }
+    'required check Check sign-off' = { param($s) (@((Get-Rule $s 'required_status_checks').parameters.required_status_checks | Where-Object { $_.context -eq 'Check sign-off' })[0]).integration_id = $null }
+    'the review bot''s approver' = { param($s) $s.secret = 'missing' }
+    'secret scanning' = { param($s) $s.info.security_and_analysis.secret_scanning.status = 'disabled' }
+    'secret scanning push protection' = { param($s) $s.info.security_and_analysis.secret_scanning_push_protection.status = 'disabled' }
+    'allow auto-merge' = { param($s) $s.info.allow_auto_merge = $false }
 }
 
 $savedPath = $env:PATH
@@ -362,6 +368,37 @@ try {
     $s = New-GateState; $s.info.private = $true; Remove-Rule $s 'code_scanning'; Set-GateState $s
     $r = Invoke-Gate
     Check 'private: CodeQL is not required, exit 0' ($r.ExitCode -eq 0 -and (Test-Line $r 'merge gate: code scanning by CodeQL: not required') -and $r.Lines[-1] -ceq 'merge gate: complete') $r.Output
+
+    # 7. The required checks, the approver, secret scanning and auto-merge.
+    $s = New-GateState; $s.files.Remove('.copier-answers.yml'); Set-GateState $s
+    $r = Invoke-Gate
+    Check 'checks: no .copier-answers.yml makes required checks not readable' ($r.ExitCode -eq 2 -and (Test-Line $r 'merge gate: required checks: not readable (no .copier-answers.yml names')) $r.Output
+    $s = New-GateState; $s.files['.copier-answers.yml'] = "stack: python`ncontributions: curated`n"
+    $ruleChecks = (Get-Rule $s 'required_status_checks').parameters
+    $ruleChecks.required_status_checks = @($ruleChecks.required_status_checks | Where-Object { $_.context -eq 'build-and-test' }); Set-GateState $s
+    $r = Invoke-Gate
+    Check 'checks: a Python project with curated contributions needs only build-and-test' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete' -and -not (Test-Line $r 'merge gate: required check reproducible-build') -and -not (Test-Line $r 'merge gate: required check Check sign-off')) $r.Output
+    $s = New-GateState; (@((Get-Rule $s 'required_status_checks').parameters.required_status_checks | Where-Object { $_.context -eq 'Check sign-off' })[0]).integration_id = 99; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'checks: a check required from another app names the app' (Test-Line $r 'merge gate: required check Check sign-off: missing (required from app 99)') $r.Output
+    $s = New-GateState; $s.files.Remove('.github/workflows/code-review.yml'); Set-GateState $s
+    $r = Invoke-Gate
+    Check 'approver: no code-review.yml is missing' ($r.ExitCode -eq 1 -and (Test-Line $r "merge gate: the review bot's approver: missing (no .github/workflows/code-review.yml)")) $r.Output
+    $s = New-GateState; $s.files['.github/workflows/code-review.yml'] = $s.files['.github/workflows/code-review.yml'].Replace('approve: true', 'approve: false'); Set-GateState $s
+    $r = Invoke-Gate
+    Check 'approver: approve: false is missing' ($r.ExitCode -eq 1 -and (Test-Line $r "merge gate: the review bot's approver: missing (code-review.yml doesn't pass approve: true")) $r.Output
+    $s = New-GateState; $s.secret = 'fail:403'; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'approver: a secret it can''t read is not readable, exit 2' ($r.ExitCode -eq 2 -and (Test-Line $r "merge gate: the review bot's approver: not readable")) $r.Output
+    $s = New-GateState; $s.info.Remove('security_and_analysis'); Set-GateState $s
+    $r = Invoke-Gate
+    Check 'secret scanning: no security_and_analysis makes both parts not readable, exit 2' ($r.ExitCode -eq 2 -and (Test-Line $r 'merge gate: secret scanning: not readable (GitHub shows it to an admin only)') -and (Test-Line $r 'merge gate: secret scanning push protection: not readable')) $r.Output
+    $s = New-GateState; $s.info.Remove('allow_auto_merge'); Set-GateState $s
+    $r = Invoke-Gate
+    Check 'auto-merge: no allow_auto_merge makes the part not readable, exit 2' ($r.ExitCode -eq 2 -and (Test-Line $r 'merge gate: allow auto-merge: not readable (GitHub shows it only to someone who may change it)')) $r.Output
+    $s = New-GateState; $s.info.allow_auto_merge = $false; Set-GateState $s
+    $r = Invoke-Gate @('-WithoutAutoMerge')
+    Check '-WithoutAutoMerge: auto-merge off still exits 0 and prints no allow auto-merge line' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete' -and -not (Test-Line $r 'merge gate: allow auto-merge')) $r.Output
 }
 finally {
     $env:PATH = $savedPath

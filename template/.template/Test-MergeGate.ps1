@@ -10,8 +10,9 @@
     (the template's ADR-0064) is complete. This script reads the gate and prints one line per part, as
     "merge gate: <part>: <state>", with " (<detail>)" when there is one. The parts, in order: pull requests required,
     force pushes refused, deletion refused, stale approvals dismissed on push, every conversation resolved, one approval,
-    of the last push, no bypass actor, merge queue, required checks on an up-to-date branch, code scanning by CodeQL.
-    Each part is present, missing, not readable (the token can't see it) or not required (a private repository runs no
+    of the last push, no bypass actor, merge queue, required checks on an up-to-date branch, one required check per job
+    the template renders, code scanning by CodeQL, the review bot's approver, secret scanning, secret scanning push
+    protection and allow auto-merge. Each part is present, missing, not readable (the token can't see it) or not required (a private repository runs no
     CodeQL).
 
     The last line is the summary: "merge gate: complete", "merge gate: incomplete (<n> missing: <parts>[; <m> not
@@ -26,12 +27,16 @@
 .PARAMETER Repository
     The repository as owner/name. Defaults to GH_REPO, then to the clone's origin remote.
 
+.PARAMETER WithoutAutoMerge
+    Leaves out the allow auto-merge part, for tools/Set-RepositoryBaseline.ps1, which turns it on once every other part
+    is present.
+
 .EXAMPLE
     ./.template/Test-MergeGate.ps1 -Repository NCodeGroup/Buffers
 #>
 
 [CmdletBinding()]
-param([string]$Repository = $env:GH_REPO)
+param([string]$Repository = $env:GH_REPO, [switch]$WithoutAutoMerge)
 
 $ErrorActionPreference = 'Stop'
 
@@ -160,6 +165,17 @@ function Add-RulesetPart([string]$Name, [bool]$Present, [string]$Fix = 'tools/Se
     elseif ($Present) { Add-Part $Name 'present' }
     else { Add-Part $Name 'missing' "no active ruleset on $branch has it; $Fix" }
 }
+# The jobs the template renders for the repository, from its .copier-answers.yml (D4).
+function Get-RequiredContexts([string]$AnswersText) {
+    function Read-Answer([string]$Key) {
+        $line = [regex]::Match($AnswersText, "(?m)^${Key}:[ \t]*([^\r\n]*?)[ \t]*\r?$")
+        if ($line.Success) { ($line.Groups[1].Value -replace '\s+#.*$', '').Trim().Trim('"', "'") }
+    }
+    $contexts = @('build-and-test')
+    if ((Read-Answer 'stack') -ceq 'dotnet' -and (Read-Answer 'nuget_package') -ceq 'true') { $contexts += 'reproducible-build' }
+    if ((Read-Answer 'contributions') -ceq 'open') { $contexts += 'Check sign-off' }
+    $contexts
+}
 function Get-RuleParameters([string]$Type) { @($rules | Where-Object { $_.type -eq $Type } | ForEach-Object { $_.parameters }) }
 
 $pullRequests = @(Get-RuleParameters 'pull_request')
@@ -184,10 +200,64 @@ else {
 Add-RulesetPart 'merge queue' ([bool]@($rules | Where-Object type -eq 'merge_queue').Count)
 Add-RulesetPart 'required checks on an up-to-date branch' ([bool]@(Get-RuleParameters 'required_status_checks' | Where-Object { $_.strict_required_status_checks_policy -eq $true }).Count) 'run tools/Set-RepositoryBaseline.ps1 with -RequireChecks'
 
+# Part 10: the jobs the template renders, each required from GitHub Actions (D4).
+$answers = Get-RepositoryFile '.copier-answers.yml'
+if ($answers.Why) { Add-Part 'required checks' 'not readable' $answers.Why }
+elseif ($answers.Missing) { Add-Part 'required checks' 'not readable' "no .copier-answers.yml names the repository's stack, so the gate can't tell which checks it needs" }
+else {
+    $contexts = @(Get-RequiredContexts $answers.Text)
+    $checks = @(Get-RuleParameters 'required_status_checks' | ForEach-Object { @($_.required_status_checks) } | Where-Object { $_ })
+    $owner, $repoName = $Repository -split '/', 2
+    foreach ($context in $contexts) {
+        $name = "required check $context"
+        if ($rulesetsWhy) { Add-Part $name 'not readable' $rulesetsWhy; continue }
+        $found = @($checks | Where-Object { $_.context -ceq $context })
+        if (-not $found.Count) {
+            Add-Part $name 'missing' "not required; run tools/Set-RepositoryBaseline.ps1 -Repo $repoName -Owner $owner -RequireChecks '$($contexts -join ',')' from a project-template clone"
+        }
+        elseif (@($found | Where-Object { $_.integration_id -eq 15368 }).Count) { Add-Part $name 'present' }
+        else {
+            $id = $found[0].integration_id
+            Add-Part $name 'missing' "required from $(if ($null -eq $id) { 'any app, not GitHub Actions' } else { "app $id" })"
+        }
+    }
+}
+
 if ($info.private) { Add-Part 'code scanning by CodeQL' 'not required' "CodeQL runs only in a public repository; the template's ADR-0056" }
 else {
     $codeQL = @(Get-RuleParameters 'code_scanning' | Where-Object { @($_.code_scanning_tools | ForEach-Object { $_.tool }) -contains 'CodeQL' })
     Add-RulesetPart 'code scanning by CodeQL' ([bool]$codeQL.Count)
+}
+
+# Part 12: the review bot's approver, which needs the workflow's inputs and the environment's secret.
+$review = Get-RepositoryFile '.github/workflows/code-review.yml'
+if ($review.Why) { Add-Part "the review bot's approver" 'not readable' $review.Why }
+elseif ($review.Missing) { Add-Part "the review bot's approver" 'missing' 'no .github/workflows/code-review.yml' }
+elseif ($review.Text -notmatch '(?m)^\s+approve:\s*["'']?true["'']?\s*(#.*)?$' -or $review.Text -notmatch '(?m)^\s+approver-private-key:\s*\S') {
+    Add-Part "the review bot's approver" 'missing' "code-review.yml doesn't pass approve: true and approver-private-key"
+}
+else {
+    $secret = Invoke-HostApi "repos/$Repository/environments/code-review/secrets/NCODE_REVIEW_APPROVER_PRIVATE_KEY"
+    if ($secret.Status -eq 200) { Add-Part "the review bot's approver" 'present' }
+    elseif ($secret.Status -eq 404) { Add-Part "the review bot's approver" 'missing' 'its code-review environment has no NCODE_REVIEW_APPROVER_PRIVATE_KEY: run tools/Enable-CodeReview.ps1 -ApproverPrivateKeyPath from NCodeGroup/code-review' }
+    else { Add-Part "the review bot's approver" 'not readable' "couldn't read the approver's secret: $(Get-FailureReason $secret)" }
+}
+
+# Parts 13 and 14: secret scanning, as the repository's answer shows it to an admin.
+$analysis = $info.PSObject.Properties['security_and_analysis']
+foreach ($pair in @(@('secret scanning', 'secret_scanning'), @('secret scanning push protection', 'secret_scanning_push_protection'))) {
+    $setting = if ($analysis -and $analysis.Value) { $analysis.Value.PSObject.Properties[$pair[1]] }
+    if (-not $setting -or -not $setting.Value) { Add-Part $pair[0] 'not readable' 'GitHub shows it to an admin only' }
+    elseif ("$($setting.Value.status)" -eq 'enabled') { Add-Part $pair[0] 'present' }
+    else { Add-Part $pair[0] 'missing' 'tools/Set-RepositoryBaseline.ps1 turns it on in a public repository' }
+}
+
+# Part 15: "Allow auto-merge", which the baseline turns on only once every other part is present.
+if (-not $WithoutAutoMerge) {
+    $autoMerge = $info.PSObject.Properties['allow_auto_merge']
+    if (-not $autoMerge -or $null -eq $autoMerge.Value) { Add-Part 'allow auto-merge' 'not readable' 'GitHub shows it only to someone who may change it' }
+    elseif ($autoMerge.Value -eq $true) { Add-Part 'allow auto-merge' 'present' }
+    else { Add-Part 'allow auto-merge' 'missing' 'tools/Set-RepositoryBaseline.ps1 turns it on once every other part is present' }
 }
 
 foreach ($part in $parts) { Write-Output "merge gate: $($part.Name): $($part.State)$(if ($part.Detail) { " ($($part.Detail))" })" }
