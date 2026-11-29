@@ -91,6 +91,8 @@ After writing `PLAN.md`, post the plan once to each issue on its `Issue:` line, 
 
 - GitHub: `gh issue comment <number> --body-file <file>`, adding `--repo <owner/repo>` for an issue in another repository.
 
+The snapshot goes on the story alone. When an issue on the `Issue:` line is a sub-issue of an epic in a private repository, such as the planning repository that the `planning` line of `AGENTS.md`'s `## Landing` section names, post nothing to that epic beyond a one-line link back: its sub-issue list already links the story, so post nothing there at all, no snapshot, no plan text and no comment. Write the plan, which the snapshot copies onto the public story, from the story and the code, quoting and summarizing none of a private epic's security, direction, priority or timing text, as ADR-0057 in `docs/decisions/project-template/` says.
+
 {{PROMPT:_github-rest}}
 
 Give each comment's URL in your reply. When the CLI is missing or the post fails, say so, with the command to run; the plan doesn't depend on the comment.
