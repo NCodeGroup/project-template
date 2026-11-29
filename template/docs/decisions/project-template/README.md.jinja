@@ -22,7 +22,7 @@ never brings a number the project already uses
 | [0005](0005-the-default-branch-accepts-changes-only-through-pull-requests.md) | The default branch takes changes only through pull requests whose required checks pass (amended by 0018, 0022, 0030, 0034, 0040, 0044 and 0056) |
 | [0006](0006-a-person-merges-every-pull-request.md) | A person decides every merge; an agent never merges, marks ready or turns on auto-merge (amended by 0022, 0034 and 0041) |
 | [0007](0007-pending-work-is-tracked-as-issues.md) | Pending work is one issue per item on the repository host, closed by the pull request that completes it (amended by 0040 and 0042) |
-| [0008](0008-external-inputs-are-pinned-and-kept-current.md) | Packages, actions, SDKs, images and the template version are pinned exactly and moved by reviewed updates (amended by 0040) |
+| [0008](0008-external-inputs-are-pinned-and-kept-current.md) | Packages, actions, SDKs, images and the template version are pinned exactly and moved by reviewed updates (amended by 0040 and 0062) |
 | [0009](0009-new-dependency-versions-wait-a-cooldown.md) | A new dependency version is adopted only once it is at least three days old (amended by 0040) |
 | [0010](0010-a-change-consumers-can-observe-is-decided-before-it-is-built.md) | A change consumers can observe starts as an issue, and its decision is recorded before or with the pull request |
 | [0011](0011-agents-treat-existing-code-as-evidence-and-report-done-only-when-done.md) | Existing code is evidence, not a constraint; pins come from upstream; done means done in every tracker |
@@ -77,6 +77,7 @@ never brings a number the project already uses
 | [0059](0059-a-curated-project-invites-a-pull-request-on-its-issue-never-with-a-label.md) | Only an `open` project labels issues `good first issue` or `help wanted`; a `curated` maintainer invites a pull request in a comment on its issue, so `small_tasks` stays Unmet outside `open`, and a project with the labels removes them or answers `open` (amends 0052) |
 | [0060](0060-a-projects-default-branch-is-an-answer-main-unless-its-origin-names-another.md) | A project's default branch is the `default_branch` answer, `main` unless the origin's HEAD names another, recorded only when it isn't `main`; the release, CI, CodeQL, Scorecard and Copilot setup workflows run on it, and `SECURITY.md`'s tag check and a library's README badges name it |
 | [0061](0061-a-librarys-package-readmes-and-project-list-are-template-owned-blocks.md) | A library's package readmes open with the `package-header` block, Markdown badges nuget.org shows, and its `## Project` list with the `readme-project` block; its own badges go right below the header; updates render each block with `-Render`, and CI fails on a gap in `README.md`'s header or sections while the two blocks warn for one release (amends 0055) |
+| [0062](0062-a-projects-dev-container-is-set-up-as-copilots-runner-is.md) | Every project gets a project-owned dev container, `.devcontainer/devcontainer.json` and a `Dockerfile` pinned by digest, whose template-owned setup script runs the steps `copilot-setup-steps.yml` runs, which a test keeps in step; a repository with a dev container of its own keeps it, and the README points to it (amends 0008) |
 {%- if stack == 'dotnet' %}
 
 ## .NET
