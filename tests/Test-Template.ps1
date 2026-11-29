@@ -490,6 +490,9 @@ foreach ($case in $cases) {
 
     $missing = $common | Where-Object { -not (Test-Path (Join-Path $dest $_)) }
     Check "${name}: common files" (-not $missing) ($missing -join ', ')
+    $markdownFiles = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Force -Filter *.md | ForEach-Object FullName)
+    $markdownOut = & node (Join-Path $dest '.template/check-markdown.mjs') @markdownFiles 2>&1 | Out-String
+    Check "${name}: every relative link and heading anchor in the render's Markdown resolves, as CI's Markdown checks job checks" ($LASTEXITCODE -eq 0 -and $markdownFiles.Count -gt 0) $markdownOut
     $conduct = [IO.File]::ReadAllText((Join-Path $dest 'CODE_OF_CONDUCT.md'))
     $conductWant = if ($case.Data.conduct_contact) { 'lists, at ' + $case.Data.conduct_contact + ".`nAll complaints" } else { 'choose **Report a vulnerability** and start the title with' }
     Check "${name}: CODE_OF_CONDUCT.md sends a report to the conduct contact, or else to the host's private form" ($conduct.Contains($conductWant) -and $conduct.Contains('version 2.1')) $conductWant
@@ -1050,6 +1053,7 @@ foreach ($case in $cases) {
     Check "${name}: every CI job has a timeout, 30 minutes for the build" ([regex]::Matches($ci, '(?m)^    runs-on: ').Count -eq [regex]::Matches($ci, '(?m)^    timeout-minutes: \d+\r?$').Count -and $ci -match '(?m)^  build-and-test:\r?\n    runs-on: ubuntu-latest\r?\n    timeout-minutes: 30\r?$') $ci
     $ciUses = [regex]::Matches($ci, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
     Check "${name}: CI pins each action to a full commit SHA, with its tag in a comment" ($ciUses.Count -gt 0 -and -not ($ciUses | Where-Object { $_.Groups[2].Value -notmatch '^[0-9a-f]{40}$' -or $_.Groups[3].Value -notmatch '^# v\d+\.\d+\.\d+$' })) $ci
+    Check "${name}: CI's Markdown checks job runs .template/check-markdown.mjs in 5 minutes" ($ci -match '(?m)^  markdown:\r?\n    name: Markdown checks\r?\n    runs-on: ubuntu-latest\r?\n    timeout-minutes: 5\r?$' -and $ci.Contains('        run: node .template/check-markdown.mjs')) $ci
     # Security updates arrive as one pull request per ecosystem too.
     $grouped = [regex]::Matches($dependabot, '(?m)^    groups:\r?$').Count
     $securityGroups = [regex]::Matches($dependabot, '(?m)^      [\w-]+-security:\r?\n        applies-to: security-updates\r?\n        patterns: \["\*"\]\r?$').Count
