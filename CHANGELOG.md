@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.147.0] - 2026-11-29
+
+### Added
+
+- A .NET library's package readmes, the `README.md` beside each package's project file that nuget.org shows, open with a block the template owns, between `<!-- template:package-header -->` and `<!-- /template:package-header -->`: the package id as a title and one line of Markdown badges, CI, the package's own target framework, documentation and license, with absolute links, which nuget.org renders where it renders only part of `README.md`'s HTML header. `.template/Test-Readme.ps1` names a package without a readme of its own or without the block as a warning for this release, `-Fix` puts the block at the top of a package readme, and each update renders it again. A package is a `.csproj` whose name doesn't end in `.Tests` and that doesn't set `IsPackable` to `false` ([#610](https://github.com/NCodeGroup/project-template/issues/610), [ADR-0061](template/docs/decisions/project-template/0061-a-librarys-package-readmes-and-project-list-are-template-owned-blocks.md)).
+- A library's `## Project` list opens with a block the template owns, between `<!-- template:readme-project -->` and `<!-- /template:readme-project -->`, a link to each file the template writes and to the documentation site and the issues when their answers are set, which each update renders again; the project's own links go below it. `.template/Test-Readme.ps1` names a `## Project` section without it as a warning for this release, and `-Fix` adds it right below the heading, after which the plan deletes the links it repeats ([#612](https://github.com/NCodeGroup/project-template/issues/612), [ADR-0061](template/docs/decisions/project-template/0061-a-librarys-package-readmes-and-project-list-are-template-owned-blocks.md)).
+- A library's own badges, such as NCodeGroup/Buffers' Codecov badge, have a place: a centred `<p align="center">` paragraph right below `<!-- /template:readme-header -->`, and in a package readme a line of Markdown badges right below `<!-- /template:package-header -->`. The check accepts both, and `-Fix` and each update keep them ([#637](https://github.com/NCodeGroup/project-template/issues/637), [ADR-0061](template/docs/decisions/project-template/0061-a-librarys-package-readmes-and-project-list-are-template-owned-blocks.md)).
+- `.template/Test-Readme.ps1 -Render` renders each block the template owns again and adds none; `.template/Update-Project.ps1` runs it on every update, so an update never adds a block to a README, and its note names each gap the check finds, its warnings included ([#610](https://github.com/NCodeGroup/project-template/issues/610), [ADR-0061](template/docs/decisions/project-template/0061-a-librarys-package-readmes-and-project-list-are-template-owned-blocks.md)).
+
+### Changed
+
+- **Breaking:** A .NET library's CI fails on a gap in `README.md`'s layout: the `Check the README layout` step runs `./.template/Test-Readme.ps1` without `-WarnOnly`, so a README without the template's header block, with a block edited by hand, a blank `repository` answer, or without `## Installation`, `## Quick start`, `## Usage` and `## Project` in that order fails it, each gap an `::error::` annotation, and the check ends with a line that names the fix. Every NCodeGroup library on v0.145 follows the layout. A library that doesn't: run `./.template/Test-Readme.ps1`, which names each gap, then `./.template/Test-Readme.ps1 -Fix` for the header block, and `/plan-template-update` plans the step that moves the old title, description and badges into it and adds or reorders the sections. The package header and `## Project` blocks stay warnings for this release, until [#647](https://github.com/NCodeGroup/project-template/issues/647) makes them fail in a later one ([#611](https://github.com/NCodeGroup/project-template/issues/611), [ADR-0061](template/docs/decisions/project-template/0061-a-librarys-package-readmes-and-project-list-are-template-owned-blocks.md)).
+- `/plan-template-update` and `/plan-issue`'s template-update plan bring a library's package readmes and `## Project` list to the layout in the same README step, keep the library's own badges below the header block, and fail that step's check on a warning too ([#610](https://github.com/NCodeGroup/project-template/issues/610), [#612](https://github.com/NCodeGroup/project-template/issues/612), [#637](https://github.com/NCodeGroup/project-template/issues/637), [ADR-0061](template/docs/decisions/project-template/0061-a-librarys-package-readmes-and-project-list-are-template-owned-blocks.md)).
+
 ## [0.146.0] - 2026-11-29
 
 ### Added
@@ -2409,7 +2423,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.146.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.147.0...HEAD
+[0.147.0]: https://github.com/NCodeGroup/project-template/compare/v0.146.0...v0.147.0
 [0.146.0]: https://github.com/NCodeGroup/project-template/compare/v0.145.2...v0.146.0
 [0.145.2]: https://github.com/NCodeGroup/project-template/compare/v0.145.1...v0.145.2
 [0.145.1]: https://github.com/NCodeGroup/project-template/compare/v0.145.0...v0.145.1

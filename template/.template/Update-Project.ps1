@@ -120,12 +120,13 @@
     and the update names them and says why (the template's ADR-0052).
     When best_practices_project is set and README.md doesn't show the project's OpenSSF Best Practices badge, it prints
     the line to add, also when the project is already up to date.
-    For a .NET library, it renders the header block of README.md again, the lines between <!-- template:readme-header -->
-    and <!-- /template:readme-header -->, from the answers with .template/Test-Readme.ps1 -Fix, leaving every other line
-    as it is, and never adds the block to a README.md without it (the template's ADR-0055). When .template/Test-Readme.ps1
-    still finds a gap, such as no block or a section missing, it names each and says that /plan-template-update plans the
-    step that brings README.md to the layout, also when the project is already up to date. A library without a
-    repository answer gets the GitHub repository its origin remote names.
+    For a .NET library, it renders each block the template owns in README.md and in each package's readme again, such
+    as README.md's header between <!-- template:readme-header --> and <!-- /template:readme-header -->, from the answers
+    with .template/Test-Readme.ps1 -Render, leaving every other line as it is, and never adds a block to a file without
+    it (the template's ADR-0055 and ADR-0061). When .template/Test-Readme.ps1 still finds a gap, such as no block or a
+    section missing, it names each and says that /plan-template-update plans the step that brings the READMEs to the
+    layout, also when the project is already up to date. A library without a repository answer gets the GitHub
+    repository its origin remote names.
     A project without a default_branch answer gets the branch origin/HEAD names, recorded only when it isn't main, so
     the workflows run on it and a library's README badges read it (the template's ADR-0060).
     When SECURITY.md, or the template's change to it that the update shows, says releases are immutable and a workflow
@@ -323,8 +324,9 @@ function Get-VisibilityNote([string]$Reason, [string[]]$Files) {
     "Visibility: GitHub couldn't say whether this repository is private ($Reason), so the files the run wrote keep the maintainers policy's wording for a public repository, `"public for transparency`": $($Files -join ', '). If the repository is private, change those words to `"private`" in each; they are the project's (the template's ADR-0052)."
 }
 
-# A .NET library's README.md opens with the template's header block and follows its section layout (the template's
-# ADR-0055): the gaps .template/Test-Readme.ps1 names, and how to close them. Nothing when it finds none.
+# A .NET library's README.md opens with the template's header block and follows its section layout, and each package's
+# readme opens with the package header block (the template's ADR-0055 and ADR-0061): the gaps .template/Test-Readme.ps1
+# names, and how to close them. Nothing when it finds none.
 function Get-ReadmeNote {
     $check = Join-Path $project '.template/Test-Readme.ps1'
     if ((Get-Answer 'nuget_package') -ne 'true' -or -not (Test-Path -LiteralPath $check)) { return }
@@ -336,11 +338,14 @@ function Get-ReadmeNote {
         $code = $LASTEXITCODE
     }
     finally { $env:GITHUB_ACTIONS = $actions }
-    if (-not $code) { return }
+    # A gap is "<file>: <gap>", or "Warning: <file>: <gap>" for one that fails CI only from a later template release.
+    # The template's Adopt-Project.ps1 has a deliberate copy of this gap pattern: change both together.
+    $gaps = @($output | Where-Object { $_ -match '^(Warning: )?(\S+/)?README\.md: ' })
+    if (-not $code -and -not $gaps.Count) { return }
     ''
-    "README.md doesn't follow the .NET library layout yet (the template's ADR-0055, in docs/decisions/project-template/):"
-    $output | ForEach-Object { "  $_" }
-    'The template renders the header between its markers on every update, and CI warns about each gap. /plan-template-update plans the step that brings README.md to the layout; ./.template/Test-Readme.ps1 names what is left.'
+    "README.md doesn't follow the .NET library layout yet (the template's ADR-0055 and ADR-0061, in docs/decisions/project-template/):"
+    $(if ($gaps.Count) { $gaps } else { $output }) | ForEach-Object { "  $_" }
+    'The template renders each of its blocks between their markers on every update. CI fails on a gap in README.md and warns about each one marked Warning, which fails CI from a later template release. /plan-template-update plans the step that brings the READMEs to the layout; ./.template/Test-Readme.ps1 names what is left.'
 }
 
 # tag-release.yml runs ci.yml as a reusable workflow before it tags a release (ADR-0026): without the trigger, no release is tagged.
@@ -1543,21 +1548,19 @@ try {
             if (Test-Path -LiteralPath $full) { [IO.File]::WriteAllText($full, [IO.File]::ReadAllText($full).TrimEnd("`r", "`n") + $keptLines[$file]) }
         }
 
-        # A library's README header between the template's markers is the template's, and every other line of README.md the
-        # project's (the template's ADR-0055): render the block again from the answers. A README.md without the markers is
-        # left as it is, and so is one with only one of them, which Test-Readme.ps1 -Fix also leaves alone; Get-ReadmeNote names
-        # what it lacks.
+        # Each block the template owns in a library's README.md and package readmes is the template's, and every other line
+        # the project's (the template's ADR-0055 and ADR-0061): render each again from the answers. -Render adds no block: a
+        # file without the markers is left as it is, and so is one with only one of them; Get-ReadmeNote names what it lacks.
         $readmeCheck = Join-Path $project '.template/Test-Readme.ps1'
-        $readmeFile = Join-Path $project 'README.md'
-        if ((Test-Path -LiteralPath $readmeCheck) -and (Test-Path -LiteralPath $readmeFile -PathType Leaf) -and [IO.File]::ReadAllText($readmeFile).Contains('<!-- template:readme-header -->') -and [IO.File]::ReadAllText($readmeFile).Contains('<!-- /template:readme-header -->')) {
+        if (Test-Path -LiteralPath $readmeCheck) {
             $actions = $env:GITHUB_ACTIONS
             try {
                 $env:GITHUB_ACTIONS = $null
-                & (Get-Process -Id $PID).Path -NoProfile -File $readmeCheck -Root $project -Fix | Out-Null
+                & (Get-Process -Id $PID).Path -NoProfile -File $readmeCheck -Root $project -Render | Out-Null
                 $code = $LASTEXITCODE
             }
             finally { $env:GITHUB_ACTIONS = $actions }
-            if ($code) { throw "Rendering the header block of README.md again failed: .template/Test-Readme.ps1 -Fix exited with code $code." }
+            if ($code) { throw "Rendering the template's blocks of README.md again failed: .template/Test-Readme.ps1 -Render exited with code $code." }
         }
 
         # Put back each action pin the project moved past the new version's (Restore-NewerPin, #495), so the update never downgrades one.

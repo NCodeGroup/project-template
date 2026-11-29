@@ -6,10 +6,11 @@
     Renders .NET libraries from a v0.1.0 snapshot of the working tree (tests/New-TemplateSnapshot.ps1) and updates each
     to a v0.2.0 that changes one template-owned file, with the project's own .template/Update-Project.ps1 (the template's
     ADR-0055). Prints PASS or FAIL per check and exits 1 on any failure. Needs Copier, on PATH or through uvx, and Git.
-      rerender    A library whose header block was edited by hand, and whose ## Usage section has a paragraph of its
-                  own, updated with a new project_description, commits the update; the block holds the new
-                  description and not the hand edit, every line outside the block is as it was, and README.md is
-                  listed as modified.
+      rerender    A library whose header block and ## Project block were edited by hand, whose ## Usage section has a
+                  paragraph of its own and whose ## Project section has a link of its own below the block, updated
+                  with a new project_description, commits the update; the header holds the new description and not
+                  the hand edit, the ## Project block is rendered again, every other line is as it was, and README.md
+                  is listed as modified.
       no-markers  A library whose README.md has no block commits the update with README.md byte for byte as it was,
                   and the update names the missing block and /plan-template-update.
       no-markers-actions The same update under GitHub Actions (GITHUB_ACTIONS=true) names the gaps in its note without
@@ -18,8 +19,11 @@
       lone-marker A library whose README.md lost its closing marker commits the update with README.md as it was, and
                   the note names the markers.
       clean       An untouched library's update prints no README note.
-      fix-fails   A v0.3.0 whose .template/Test-Readme.ps1 only exits 3 makes the header render fail: the update exits 1,
-                  names the failure and leaves the library at its commit, with a clean status.
+      package     A library whose package readme's header block was edited by hand gets it rendered again, keeping the
+                  readme's own lines; a package readme without the block is left as it was, and the note names it as
+                  a warning (the template's ADR-0061).
+      render-fails A v0.3.0 whose .template/Test-Readme.ps1 only exits 3 makes the block render fail: the update exits
+                  1, names the failure and leaves the library at its commit, with a clean status.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-update-readme-test-<process ID> in the temp
@@ -90,6 +94,7 @@ $edited = New-Library 'rerender' @('--data', 'repository=NCodeGroup/Demo', '--da
     param($Folder)
     $readme = Join-Path $Folder 'README.md'
     $text = (Read-Text $readme).Replace('alt="CI"', 'alt="Build"').Replace("## Usage`n", "## Usage`n`nThe project's own paragraph.`n")
+    $text = $text.Replace('report a bug or ask for a feature.', 'report a bug.').Replace('<!-- /template:readme-project -->', "<!-- /template:readme-project -->`n- [Codecov](https://codecov.io/gh/NCodeGroup/Demo): the coverage.")
     [IO.File]::WriteAllText($readme, $text)
 }
 $before = Read-Text (Join-Path $edited 'README.md')
@@ -98,7 +103,8 @@ $detail = "exit $($r.ExitCode)`n$($r.Output.Trim())"
 $after = Read-Text (Join-Path $edited 'README.md')
 Check 'rerender: a library with an edited header block commits the update without a conflict' ($r.ExitCode -eq 0 -and $r.Output.Contains($committed) -and -not $r.Status) $detail
 Check 'rerender: the block holds the new description and not the hand edit' ($after.Contains("  Updated.`n") -and -not $after.Contains('  Old.') -and $after.Contains('alt="CI"') -and -not $after.Contains('alt="Build"')) $after
-Check 'rerender: every line outside the block is as it was' ($after.Substring($after.IndexOf($end)) -ceq $before.Substring($before.IndexOf($end)) -and $after.Contains("The project's own paragraph.")) $after
+Check 'rerender: the ## Project block is rendered again, and the project''s own link below it kept' ($after.Contains('report a bug or ask for a feature.') -and -not $after.Contains('report a bug.') -and $after.Contains("<!-- /template:readme-project -->`n- [Codecov](https://codecov.io/gh/NCodeGroup/Demo): the coverage.")) $after
+Check 'rerender: every line outside the blocks is as it was' ($after.Substring($after.IndexOf($end)) -ceq $before.Substring($before.IndexOf($end)).Replace('report a bug.', 'report a bug or ask for a feature.') -and $after.Contains("The project's own paragraph.")) $after
 Check 'rerender: lists README.md as modified, and prints no README note' ($r.Output -match '(?m)^  modified  README\.md\r?$' -and -not $r.Output.Contains($note)) $detail
 
 # no-markers: a README.md without the block is the project's alone.
@@ -140,8 +146,24 @@ $r = Invoke-Update $clean
 $detail = "exit $($r.ExitCode)`n$($r.Output.Trim())"
 Check 'clean: an untouched library commits the update with no README note and no change to README.md' ($r.ExitCode -eq 0 -and $r.Output.Contains($committed) -and -not $r.Output.Contains($note) -and $r.Output -notmatch '(?m)^  modified  README\.md\r?$') $detail
 
-# fix-fails: a v0.3.0 whose check only exits 3 stands in for a -Fix that fails; a read-only README.md doesn't stop root.
-$broken = New-Library 'fix-fails' @('--data', 'repository=NCodeGroup/Demo')
+# package: a package readme's block is rendered again, and one without it is left as it was and named (ADR-0061).
+$withPackages = New-Library 'package' @('--data', 'repository=NCodeGroup/Demo') {
+    param($Folder)
+    foreach ($name in 'NCode.Demo', 'NCode.Demo.Extras') {
+        New-Item -ItemType Directory -Force (Join-Path $Folder "src/$name") | Out-Null
+        [IO.File]::WriteAllText((Join-Path $Folder "src/$name/$name.csproj"), "<Project Sdk=`"Microsoft.NET.Sdk`" />`n")
+    }
+    [IO.File]::WriteAllText((Join-Path $Folder 'src/NCode.Demo/README.md'), "<!-- template:package-header -->`n# Hand-edited`n<!-- /template:package-header -->`n`nThe package's own text.`n")
+    [IO.File]::WriteAllText((Join-Path $Folder 'src/NCode.Demo.Extras/README.md'), "# NCode.Demo.Extras`n`nExtras.`n")
+}
+$r = Invoke-Update $withPackages
+$detail = "exit $($r.ExitCode)`n$($r.Output.Trim())"
+$demo = Read-Text (Join-Path $withPackages 'src/NCode.Demo/README.md')
+Check 'package: the update renders an edited package header block again, keeping the readme''s own lines, and commits it' ($r.ExitCode -eq 0 -and $r.Output.Contains($committed) -and -not $r.Status -and $demo.StartsWith("<!-- template:package-header -->`n# NCode.Demo`n`n[![CI](https://github.com/NCodeGroup/Demo/") -and $demo.EndsWith("<!-- /template:package-header -->`n`nThe package's own text.`n")) "$detail`n$demo"
+Check 'package: a package readme without the block is left as it was, and the note names it as a warning, with no gap in README.md' ((Read-Text (Join-Path $withPackages 'src/NCode.Demo.Extras/README.md')) -ceq "# NCode.Demo.Extras`n`nExtras.`n" -and $r.Output.Contains($note) -and $r.Output.Contains('  Warning: src/NCode.Demo.Extras/README.md: has no template package header block') -and -not $r.Output.Contains('  README.md: ')) $detail
+
+# render-fails: a v0.3.0 whose check only exits 3 stands in for a -Render that fails; a read-only README.md doesn't stop root.
+$broken = New-Library 'render-fails' @('--data', 'repository=NCodeGroup/Demo')
 $brokenHead = git -C $broken rev-parse HEAD
 $check = Join-Path $tpl 'template/.template/Test-Readme.ps1'
 [IO.File]::WriteAllText($check, "# Copyright (c) 2026 Marcin Polewski`n# SPDX-License-Identifier: MIT`n`nexit 3`n")
@@ -155,8 +177,8 @@ $detail = "exit $code`n$($output.Trim())"
 # PowerShell's error view colors the message and wraps it into a gutter of "     | " lines at the console's width, as it
 # does on a CI runner, so the check reads it with the escape sequences, the gutters and the line breaks taken out.
 $flat = ($output -replace '\x1b\[[0-9;]*m', '' -replace '(?m)^\s*\|\s?', '' -replace '\s+', ' ')
-Check 'fix-fails: an update whose header render fails exits 1 and names the failure' ($code -eq 1 -and $flat.Contains('Rendering the header block of README.md again failed: .template/Test-Readme.ps1 -Fix exited with code 3.')) $detail
-Check 'fix-fails: it leaves the library at its commit, with a clean status' ((git -C $broken rev-parse HEAD) -eq $brokenHead -and -not (git -C $broken status --porcelain)) $detail
+Check 'render-fails: an update whose block render fails exits 1 and names the failure' ($code -eq 1 -and $flat.Contains("Rendering the template's blocks of README.md again failed: .template/Test-Readme.ps1 -Render exited with code 3.")) $detail
+Check 'render-fails: it leaves the library at its commit, with a clean status' ((git -C $broken rev-parse HEAD) -eq $brokenHead -and -not (git -C $broken status --porcelain)) $detail
 
 ''
 $env:COPIER_CACHE_DIR = $copierCache
