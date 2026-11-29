@@ -244,7 +244,7 @@ exit 0
     }
     $note = @(Get-VisibilityNote 'why' @('CONTRIBUTING.md', 'docs/replies.md'))
     $adoptNote = @(Adoption\Get-VisibilityNote 'why' @('CONTRIBUTING.md', 'docs/replies.md'))
-    Check 'visibility: Get-VisibilityNote names the files and the reason, and the adoption''s copy prints the same lines' ($note.Count -eq 2 -and $note[0] -eq '' -and $note[1].StartsWith('Visibility: GitHub couldn''t say whether this repository is private (why), so CONTRIBUTING.md, docs/replies.md say it is "public for transparency"') -and ($note -join "`n") -ceq ($adoptNote -join "`n")) ($note -join ' | ')
+    Check 'visibility: Get-VisibilityNote names the files and the reason, and the adoption''s copy prints the same lines' ($note.Count -eq 2 -and $note[0] -eq '' -and $note[1].StartsWith('Visibility: GitHub couldn''t say whether this repository is private (why), so the files the run wrote keep') -and $note[1].Contains('"public for transparency": CONTRIBUTING.md, docs/replies.md.') -and ($note -join "`n") -ceq ($adoptNote -join "`n")) ($note -join ' | ')
 }
 $visibility
 

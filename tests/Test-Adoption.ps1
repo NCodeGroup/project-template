@@ -458,7 +458,7 @@ exit 0
                 Check 'plain-public: GitHub answers public, so CONTRIBUTING.md says the repository is public for transparency, with no note' ($contributing.Contains('This repository is public for transparency and') -and -not $flat.Contains('Visibility:')) "$contributing | $visibilityOut"
             }
             else {
-                Check 'plain-unknown: GitHub can''t say, so CONTRIBUTING.md keeps the public wording, and the note names the files and gh''s failure' ($contributing.Contains('This repository is public for transparency and') -and $flat.Contains('Visibility: GitHub couldn''t say whether this repository is private (gh api repos/example/plain-unknown --jq .private failed') -and $flat.Contains('so CONTRIBUTING.md, docs/replies.md say it is "public for transparency"')) "$contributing | $visibilityOut"
+                Check 'plain-unknown: GitHub can''t say, so CONTRIBUTING.md keeps the public wording, and the note names the files and gh''s failure' ($contributing.Contains('This repository is public for transparency and') -and $flat.Contains('Visibility: GitHub couldn''t say whether this repository is private (gh api repos/example/plain-unknown --jq .private failed') -and $flat.Contains('"public for transparency": CONTRIBUTING.md, docs/replies.md.')) "$contributing | $visibilityOut"
             }
         }
     }

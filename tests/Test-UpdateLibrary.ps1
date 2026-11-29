@@ -279,7 +279,7 @@ try {
                 Check 'not-library: GitHub answers public, so docs/replies.md says the repository is public for transparency, with no note' ($replies.Contains('This repository is public for transparency and') -and -not $flat.Contains('Visibility:')) "$replies | $($result.Output)"
             }
             else {
-                Check 'not-library-unknown: GitHub can''t say, so docs/replies.md keeps the public wording, and the note names it and gh''s failure' ($replies.Contains('This repository is public for transparency and') -and $flat.Contains('Visibility: GitHub couldn''t say whether this repository is private (gh api repos/example/not-library-unknown --jq .private failed') -and $flat.Contains('so docs/replies.md say it is "public for transparency"')) "$replies | $($result.Output)"
+                Check 'not-library-unknown: GitHub can''t say, so docs/replies.md keeps the public wording, and the note names it and gh''s failure' ($replies.Contains('This repository is public for transparency and') -and $flat.Contains('Visibility: GitHub couldn''t say whether this repository is private (gh api repos/example/not-library-unknown --jq .private failed') -and $flat.Contains('"public for transparency": docs/replies.md.')) "$replies | $($result.Output)"
             }
         }
         finally { Pop-Location }

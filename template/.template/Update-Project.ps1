@@ -297,7 +297,7 @@ function Get-RepositoryVisibility([string]$Repository) {
 # The note for a maintainers repository whose visibility GitHub couldn't give (Get-RepositoryVisibility): the files the run wrote say it is public for transparency.
 function Get-VisibilityNote([string]$Reason, [string[]]$Files) {
     ''
-    "Visibility: GitHub couldn't say whether this repository is private ($Reason), so $($Files -join ', ') say it is `"public for transparency`", the maintainers policy's wording for a public repository (the template's ADR-0052). If the repository is private, change those words to `"private`" in each; they are the project's."
+    "Visibility: GitHub couldn't say whether this repository is private ($Reason), so the files the run wrote keep the maintainers policy's wording for a public repository, `"public for transparency`": $($Files -join ', '). If the repository is private, change those words to `"private`" in each; they are the project's (the template's ADR-0052)."
 }
 
 # A .NET library's README.md opens with the template's header block and follows its section layout (the template's
