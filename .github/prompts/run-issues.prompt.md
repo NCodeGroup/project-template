@@ -1,12 +1,12 @@
 ---
 description: "Take open issues from plan to landing in one Copilot session — plan, execute, review and open a draft pull request for each in turn, answer my review threads and comments, and land it once I merge"
-argument-hint: "Issues to run, such as #42 #43, or a filter such as label:bug or epic:#12, a milestone or search words, wait:<hours> to change the 24-hour wait for each merge, and push-branch:<name> to push through a session's designated branch"
+argument-hint: "Issues to run, such as #42 #43, or a filter such as label:bug, epic:#12 or epic:<owner/repo>#12, a milestone or search words, wait:<hours> to change the 24-hour wait for each merge, and push-branch:<name> to push through a session's designated branch"
 agent: agent
 model: "Claude Opus 5.5 (copilot)"
 ---
 Take these issues from plan to landing, one queue entry at a time, in this session:
 
-${input:details:Issues to run, such as #42 #43, or a filter such as label:bug or epic:#12, a milestone or search words, wait:<hours> to change the 24-hour wait for each merge, and push-branch:<name> to push through a session's designated branch}
+${input:details:Issues to run, such as #42 #43, or a filter such as label:bug, epic:#12 or epic:<owner/repo>#12, a milestone or search words, wait:<hours> to change the 24-hour wait for each merge, and push-branch:<name> to push through a session's designated branch}
 
 An entry is one issue, or a group of up to three related issues that triage-issues printed on one `/plan-issue` line, which gets one plan, worktree, pull request and release. Below, `<number>` is the number of an entry's first issue, which names its worktree `.claude/worktrees/issue-<number>` and its branch `worktree-issue-<number>`, and `<issues>` is the entry's references, such as `#25 #24 #26`.
 
@@ -37,6 +37,7 @@ A subagent doesn't see this conversation: give it the repository's absolute path
    When it is anything else, stop. Say to require pull requests into `<default>` with a branch protection rule or ruleset, or, where the host can't, to add `- protect: hook` to the Landing section and run `git config core.hooksPath .githooks`, or, in a clone that uses pre-commit or hooks of its own, to save `#!/usr/bin/env sh` and `exec .githooks/pre-push "$@"` as `.git/hooks/pre-push`, or as `.git/hooks/pre-push.legacy` when pre-commit installed its pre-push hook. When it is `unknown`, also say that `gh` is missing, or the host isn't GitHub.
 4. Build the queue:
    - First take a `wait:<hours>` word, such as `wait:72`, out of the request. It sets the wait limit: how long Review the Pull Request waits for a merge with nothing to answer, 24 hours when the request has no such word. The bullets below read the rest of the request.
+   - A word of the request that starts with `epic:`, `epic:#<number>` or `epic:<owner/repo>#<number>`, such as `epic:NCodeGroup/planning#7`, is a filter, never an issue the request names, so a request whose only references are in such a word names no issues: the queue comes from triage-issues, as the bullet below on a request that names no issues says, which follows the epic, in this repository or in another, such as the private planning repository ADR-0057 in `docs/decisions/project-template/` describes, to its open stories in this repository, in the order their "blocked by" links give. When triage stops, because the read of the epic or of its sub-issues failed, the epic isn't an Epic or the filter names no repository it can use, stop the run with its reason. The run summary also lists the epic's open stories in other repositories that triage set aside, each with the command it gives to take them in their own repository.
    - When the request names issues, such as `#42` or `#42 #43`, the queue is those issues in that order, one entry each. Leave out an issue in another repository, such as `owner/repo#42`, and say so: this command lands only this repository's issues.
    - When the request names no issues, delegate `triage-issues` to a subagent, as above, with the request as its arguments. The queue has one entry per `/plan-issue` line it returns, in that order, holding the issues that line names.
    - An issue labelled `good first issue` or `help wanted` is offered to people outside the project: the queue takes it only when the request names it by its number. triage-issues leaves such issues off its `/plan-issue` lines, and the run summary names those it routed `community`.
