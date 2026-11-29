@@ -12,7 +12,7 @@ name: CodeQL
 # template's ADR-0056).
 on:
   push:
-    branches: [main]
+    branches: [{{ default_branch | default('main') }}]
   pull_request:
     types: [opened, synchronize, reopened]
   # The code-scanning rule waits for CodeQL in a merge queue too.
@@ -28,8 +28,8 @@ permissions:
 # The same groups as ci.yml: a newer push to a pull request or a topic branch cancels the run it supersedes, and a run
 # for a default-branch commit or a merge queue entry is never cancelled.
 concurrency:
-  group: codeql-${{ github.ref }}-${{ (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || github.event_name == 'merge_group') && github.sha || 'latest' }}
-  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name != 'merge_group' }}
+{% raw %}  group: codeql-${{ github.ref }}-${{ (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || github.event_name == 'merge_group') && github.sha || 'latest' }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name != 'merge_group' }}{% endraw %}
 
 jobs:
   languages:
@@ -37,8 +37,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      languages: ${{ steps.detect.outputs.languages }}
-      public: ${{ steps.visibility.outputs.public }}
+{% raw %}      languages: ${{ steps.detect.outputs.languages }}
+      public: ${{ steps.visibility.outputs.public }}{% endraw %}
     steps:
       # Code scanning on a private repository needs GitHub Code Security, which GitHub Free doesn't offer, so the upload
       # fails there. The visibility is read from the REST API because a scheduled run's event payload may carry no
@@ -49,7 +49,7 @@ jobs:
         id: visibility
         shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
+{% raw %}          GH_TOKEN: ${{ github.token }}{% endraw %}
         run: |
           $private = gh api "repos/$env:GITHUB_REPOSITORY" --jq .private
           if ($LASTEXITCODE -or $private -notin 'true', 'false') { throw "Couldn't read whether $env:GITHUB_REPOSITORY is private." }
@@ -80,7 +80,7 @@ jobs:
           "CodeQL analyzes: $($languages -join ', ')"
 
   analyze:
-    name: Analyze (${{ matrix.language }})
+{% raw %}    name: Analyze (${{ matrix.language }}){% endraw %}
     needs: languages
     # In a private repository the job is skipped, and a skipped job passes, so the check stays green (the template's
     # ADR-0056).
@@ -96,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: ${{ fromJSON(needs.languages.outputs.languages) }}
+{% raw %}        language: ${{ fromJSON(needs.languages.outputs.languages) }}{% endraw %}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,11 +109,11 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
-          languages: ${{ matrix.language }}
+{% raw %}          languages: ${{ matrix.language }}{% endraw %}
           build-mode: none
           # The extended suite the baseline gave CodeQL's default setup (the template's ADR-0030).
           queries: security-extended
       - name: Analyze
         uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
-          category: /language:${{ matrix.language }}
+{% raw %}          category: /language:${{ matrix.language }}{% endraw %}

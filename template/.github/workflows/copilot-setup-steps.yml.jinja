@@ -10,7 +10,7 @@ name: Copilot Setup Steps
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [{{ default_branch | default('main') }}]
     paths:
       - .github/workflows/copilot-setup-steps.yml
 {%- if stack == 'dotnet' %}

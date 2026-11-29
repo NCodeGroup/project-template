@@ -711,7 +711,7 @@ $codeqlVisibilityNote = & {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
     $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-CodeQLVisibilityNote' }, $true)
     . ([scriptblock]::Create($fn.Extent.Text))
-    $templateCodeql = Get-Content -LiteralPath (Join-Path $repoRoot 'template/.github/workflows/codeql.yml') -Raw
+    $templateCodeql = Get-Content -LiteralPath (Join-Path $repoRoot 'template/.github/workflows/codeql.yml.jinja') -Raw
     $visibilityCases = [ordered]@{
         'no condition'            = @{ Text = "jobs:`n  analyze:`n    runs-on: ubuntu-latest`n"; Want = $true }
         'the read only in a comment' = @{ Text = "jobs:`n  analyze:`n    # gh api repos/x --jq .private`n    runs-on: ubuntu-latest`n"; Want = $true }
