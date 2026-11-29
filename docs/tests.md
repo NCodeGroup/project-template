@@ -361,23 +361,110 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Always
 - `tests/Test-UpdateRewrittenFiles.ps1`: an update of a project that replaced its `ci.yml` prints the `-Data @{ project_owned_files = '.github/workflows/ci.yml' }` to run, one with a lightly edited `ci.yml` doesn't, and one whose version Copier can't render warns with Copier's error and says it skipped the suggestion
   - **For:** Always
-- `tests/Test-PlanState.ps1`: `workflow/Get-PlanState.ps1`, on fixture repositories with a local `origin`, reads a plan's header, steps, `Reviewed:` line and the Landing section of `AGENTS.md`, with each key's default, a value in backticks, a label with a space, a gate command with spaces, a pull-request format section, and a prelude that names a script in the repository, a command with arguments, or something that isn't one command, which it prints as `invalid`; reads the `pre-release` key, `tracked` by default and `invalid` for another value, and prints `pre-release: yes` only while it is `untracked` and neither a tag merged into `HEAD` nor the plan's `Release:` version is 1.0.0 or later, with the changelog backfill skipping its tags below 1.0.0; counts commits ahead of and behind the default branch, and with `-NoFetch` leaves out commits pushed after the last fetch; lists the other plan worktrees; reads an `origin` that isn't on github.com as `host: other`, asking `gh` for none of its pull requests; counts a merged GitHub pull request, read through a stand-in for `gh`, as landed only when its merge commit is on the default branch and its head holds `HEAD` or has its tree, also when an older one merged under a newer open or closed one, and prints its merge commit on the `merge` line; names the base branch in `next` for a request merged into another branch, and `ship-plan` under `integrate: direct`; reads whether the default branch takes changes only through pull requests from a GitHub ruleset or branch protection, through the stand-in; reads every issue on a one-issue and a group plan's `Issue:` line through the stand-in, with `issue-state` open while any is open, and the `Refs:` line apart from them, whose open issues keep no plan open; counts the follow-ups a plan hasn't filed, tracked or dropped, a follow-up marked to act on next among them until it is filed or tracked, which send a merged plan back to `ship-plan` unless the Landing section says `follow-ups: none`; names the version a plan moves to when a newer tag on `origin` or the default branch's changelog, with `## v1.4.0` or Keep a Changelog `## [1.4.0] - <date>` headings, took its release, by a minor or a patch raise; reads the plan's tag as `local` when only the clone has it, which leaves its version free and ships a landed plan again, and as `unknown` when `origin` can't be read; prints the changelog's format, its newest release and the version tags merged into `HEAD` it has no section for; names the files that conflict when the default branch merges into the plan's branch, `none` when it merges cleanly and `unknown` when `git merge-tree` can't merge them, and `ship-plan` as the next command for an open pull request that conflicts; reports `protected: unknown`, not `no`, when GitHub's rules can't be read or the call fails with anything but not found; and names the next command for open, escalated, unreviewed, stale, reviewed, landed, tagged and dirty states, and `finish-plan` for a landed plan without a `Release:` line, which needs no tag; reads GitHub pull requests, issues and releases through `gh api` with a `gh` that refuses GitHub's GraphQL API, as a Claude Code cloud session's does; and, for a plan whose `Pull request:` line names a pull request, as an `/address-feedback` run's plan does, prints its number as `feedback`, reads that pull request's state by its number through `gh api` instead of the branch's own, prints `conflicts: -`, and names `address-feedback <number>` as the next command once its steps are done and reviewed, never `ship-plan`, or a `none` that says `address-feedback` discards the run once that pull request is merged or closed, open steps and all; and, for a plan pushed through a session's push branch, reads the clone's `plan.pushBranch` setting as `push-branch`, `invalid` for a name that isn't a branch or is the default branch, looks the pull request up through that branch, or through the branch it was pushed to once pushed, without the setting, leaves out the pull requests other plans opened from it, finds a merged one so the plan reads as landed, and prints `pr-branch-state` as `new`, `ours`, `landed` for a tip on the default branch or a merged pull request's head, `busy <number>`, `other` or `unknown`, and prints `version-file` as `match`, `mismatch <version>` or `-` for the root `version.json` against the plan's `Release:` version
+- `tests/Test-PlanState.ps1`: `workflow/Get-PlanState.ps1`, on fixture repositories with a local `origin`
+  - Header and steps:
+    - It reads a plan's header, steps and `Reviewed:` line
+    - It counts the follow-ups a plan hasn't filed, tracked or dropped, a follow-up marked to act on next among them until it is filed or tracked, which send a merged plan back to `ship-plan` unless the Landing section says `follow-ups: none`
+  - Landing policy:
+    - It reads the Landing section of `AGENTS.md`, with each key's default, a value in backticks, a label with a space, a gate command with spaces and a pull-request format section
+    - It reads a prelude that names a script in the repository, a command with arguments, or something that isn't one command, which it prints as `invalid`
+    - It reads the `pre-release` key, `tracked` by default and `invalid` for another value
+    - It prints `pre-release: yes` only while the key is `untracked` and neither a tag merged into `HEAD` nor the plan's `Release:` version is 1.0.0 or later, with the changelog backfill skipping its tags below 1.0.0
+    - It reads whether the default branch takes changes only through pull requests from a GitHub ruleset or branch protection, through the stand-in
+    - It reports `protected: unknown`, not `no`, when GitHub's rules can't be read or the call fails with anything but not found
+  - Branch and worktrees:
+    - It counts commits ahead of and behind the default branch, and with `-NoFetch` leaves out commits pushed after the last fetch
+    - It lists the other plan worktrees
+    - It names the files that conflict when the default branch merges into the plan's branch, `none` when it merges cleanly and `unknown` when `git merge-tree` can't merge them
+  - Changelog and release:
+    - It names the version a plan moves to when a newer tag on `origin` or the default branch's changelog, with `## v1.4.0` or Keep a Changelog `## [1.4.0] - <date>` headings, took its release, by a minor or a patch raise
+    - It reads the plan's tag as `local` when only the clone has it, which leaves its version free and ships a landed plan again, and as `unknown` when `origin` can't be read
+    - It prints the changelog's format, its newest release and the version tags merged into `HEAD` it has no section for
+    - It prints `version-file` as `match`, `mismatch <version>` or `-` for the root `version.json` against the plan's `Release:` version
+  - Pull request and issue state:
+    - It reads an `origin` that isn't on github.com as `host: other`, asking `gh` for none of its pull requests
+    - It counts a merged GitHub pull request, read through a stand-in for `gh`, as landed only when its merge commit is on the default branch and its head holds `HEAD` or has its tree, also when an older one merged under a newer open or closed one, and prints its merge commit on the `merge` line
+    - It reads every issue on a one-issue and a group plan's `Issue:` line through the stand-in, with `issue-state` open while any is open, and the `Refs:` line apart from them, whose open issues keep no plan open
+    - It reads GitHub pull requests, issues and releases through `gh api` with a `gh` that refuses GitHub's GraphQL API, as a Claude Code cloud session's does
+  - Next command:
+    - It names the base branch in `next` for a request merged into another branch, and `ship-plan` under `integrate: direct`
+    - It names `ship-plan` as the next command for an open pull request that conflicts
+    - It names the next command for open, escalated, unreviewed, stale, reviewed, landed, tagged and dirty states, and `finish-plan` for a landed plan without a `Release:` line, which needs no tag
+  - For a plan whose `Pull request:` line names a pull request, as an `/address-feedback` run's plan does:
+    - It prints its number as `feedback`
+    - It reads that pull request's state by its number through `gh api` instead of the branch's own
+    - It prints `conflicts: -`
+    - It names `address-feedback <number>` as the next command once its steps are done and reviewed, never `ship-plan`
+    - It names a `none` that says `address-feedback` discards the run once that pull request is merged or closed, open steps and all
+  - For a plan pushed through a session's push branch:
+    - It reads the clone's `plan.pushBranch` setting as `push-branch`, `invalid` for a name that isn't a branch or is the default branch
+    - It looks the pull request up through that branch, or through the branch it was pushed to once pushed, without the setting
+    - It leaves out the pull requests other plans opened from it
+    - It finds a merged one so the plan reads as landed
+    - It prints `pr-branch-state` as `new`, `ours`, `landed` for a tip on the default branch or a merged pull request's head, `busy <number>`, `other` or `unknown`
   - **For:** Always
-- `tests/Test-PlanStateConcurrency.ps1`: `workflow/Get-PlanState.ps1`, on a fixture repository under a `github.com` folder with a stand-in for `gh` that answers after a delay, starts its five `gh` calls at the same time: a run with a two-second delay takes less than the run without it plus seven seconds and prints the same lines, and a release tag only the fetch brings in is still read as published, and when the stand-in fails the protection check while the other calls wait a minute, the script fails with that error at once and leaves no runspace running a call it never received, and no run leaves a runspace open
+- `tests/Test-PlanStateConcurrency.ps1`: `workflow/Get-PlanState.ps1`, on a fixture repository under a `github.com` folder with a stand-in for `gh` that answers after a delay, starts its five `gh` calls at the same time
+  - A run with a two-second delay takes less than the run without it plus seven seconds and prints the same lines
+  - A release tag only the fetch brings in is still read as published
+  - When the stand-in fails the protection check while the other calls wait a minute, the script:
+    - fails with that error at once
+    - leaves no runspace running a call it never received
+  - No run leaves a runspace open
   - **For:** Always
-- `tests/Test-ChangelogBackfill.ps1`: both copies of `Get-ChangelogBackfill`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`, name the version tags merged into `HEAD` that the changelog has no section for, read every release heading form, ignore a prerelease tag and a tag on another branch, skip the tags below 1.0.0 when the Landing section says `pre-release: untracked`, and read the changelog the Landing section names
+- `tests/Test-ChangelogBackfill.ps1`: both copies of `Get-ChangelogBackfill`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`
+  - They name the version tags merged into `HEAD` that the changelog has no section for
+  - They read every release heading form
+  - They ignore a prerelease tag and a tag on another branch
+  - They skip the tags below 1.0.0 when the Landing section says `pre-release: untracked`
+  - They read the changelog the Landing section names
   - **For:** Always
-- `tests/Test-LibraryRelease.ps1`: both copies of `Get-AssemblyVersionFloor`, `Get-NuGetPublisher`, `Update-VersionFile`, `Test-PackageValidationBaseline` and `Get-CSharpFileWithoutHeader`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`, name the assembly version a release of the current major shipped above the pin, and nothing for a project that sets its own, a new major or no tag, and list the workflows besides `publish.yml` that run `nuget push`, and set a `version.json` to the patch after the newest tag, with that assembly version and its precision, name the baseline setting in Directory.Build.props or a project file, and name the C# files without the .editorconfig header, skipping generated code, and, in both copies of `Get-PackageMetadataDrift`, name a package `Description` or `PackageTags` that differs from the newest published package, ignoring whitespace and tag order, and nothing for equal metadata, a package never published or a project that can't be evaluated
+- `tests/Test-LibraryRelease.ps1`: both copies of `Get-AssemblyVersionFloor`, `Get-NuGetPublisher`, `Update-VersionFile`, `Test-PackageValidationBaseline` and `Get-CSharpFileWithoutHeader`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`
+  - They name the assembly version a release of the current major shipped above the pin, and nothing for a project that sets its own, a new major or no tag
+  - They list the workflows besides `publish.yml` that run `nuget push`
+  - They set a `version.json` to the patch after the newest tag, with that assembly version and its precision
+  - They name the baseline setting in Directory.Build.props or a project file
+  - They name the C# files without the .editorconfig header, skipping generated code
+  - In both copies of `Get-PackageMetadataDrift`, they:
+    - name a package `Description` or `PackageTags` that differs from the newest published package, ignoring whitespace and tag order
+    - name nothing for equal metadata, a package never published or a project that can't be evaluated
   - **For:** Always
 - `tests/Test-NuGetLogistics.ps1`: both copies of Get-NuGetLogistics, in .template/Update-Project.ps1 and tools/adopt/Adoption.psm1, name an unimported .props file, GeneratePackageOnBuild, repeated template settings, a .sln, a byte order mark and a project at the root, and nothing for a clean library
   - **For:** Always
-- `tests/Test-UpdateBaseline.ps1`: `build/Update-Baseline.ps1`, offline, raises a lower baseline in a project file or `Directory.Build.props` and leaves an equal or higher one, a value that isn't a version, or no baseline, alone; skips the project files under the repository's own `.claude` folder and, run from a plan's worktree in a clone below a folder named `bin`, raises the worktree's own; adds its `### Changed` entry to an empty `[Unreleased]`, an existing `### Changed`, after `### Added` and before `### Fixed`, in the changelog the Landing section names, keeping CRLF and a byte order mark, and leaves a changelog without a release section alone; replaces the baseline entries an earlier run left in `[Unreleased]` with one, and leaves one in a release section; changes nothing on a second run; removes the baseline suppressions from the `CompatibilitySuppressions.xml` beside a project whose baseline reaches a new major version, deleting a file left with none and keeping a target-framework suppression with CRLF and a byte order mark, and leaves them for a raise within one major version, a project whose own baseline isn't raised, or a timeout; runs the lines of `raise-baseline.yml` that list the suppression files in a Git fixture and checks that the pull request description names the deleted and the edited file; refuses a prerelease; and, against stand-ins for nuget.org and `Start-Sleep`, waits through a failed and an unlisted answer with a 30-second request timeout and back-off with jitter, and gives up after the timeout without changing a file
+- `tests/Test-UpdateBaseline.ps1`: `build/Update-Baseline.ps1`, offline
+  - It raises a lower baseline in a project file or `Directory.Build.props` and leaves an equal or higher one, a value that isn't a version, or no baseline, alone
+  - It skips the project files under the repository's own `.claude` folder and, run from a plan's worktree in a clone below a folder named `bin`, raises the worktree's own
+  - It adds its `### Changed` entry to an empty `[Unreleased]`, an existing `### Changed`, after `### Added` and before `### Fixed`, in the changelog the Landing section names, keeping CRLF and a byte order mark
+  - It leaves a changelog without a release section alone
+  - It replaces the baseline entries an earlier run left in `[Unreleased]` with one, and leaves one in a release section
+  - It changes nothing on a second run
+  - It removes the baseline suppressions from the `CompatibilitySuppressions.xml` beside a project whose baseline reaches a new major version:
+    - deleting a file left with none
+    - keeping a target-framework suppression with CRLF and a byte order mark
+  - It leaves the suppressions for a raise within one major version, a project whose own baseline isn't raised, or a timeout
+  - It runs the lines of `raise-baseline.yml` that list the suppression files in a Git fixture and checks that the pull request description names the deleted and the edited file
+  - It refuses a prerelease
+  - Against stand-ins for nuget.org and `Start-Sleep`, it:
+    - waits through a failed and an unlisted answer with a 30-second request timeout and back-off with jitter
+    - gives up after the timeout without changing a file
   - **For:** Always
-- `tests/Test-ReproducibleBuild.ps1`: `.template/Test-ReproducibleBuild.ps1`, on a generated class library fixture, prints that two packs match entry by entry, deletes the fixture project's `bin` and `obj` folders and leaves those under the fixture's own `.claude`, `artifacts` and `node_modules` folders in place, exits 1 and names the difference when the build takes a value from the clock, and reports that a project with no package has none to compare
+- `tests/Test-ReproducibleBuild.ps1`: `.template/Test-ReproducibleBuild.ps1`, on a generated class library fixture
+  - It prints that two packs match entry by entry
+  - It deletes the fixture project's `bin` and `obj` folders and leaves those under the fixture's own `.claude`, `artifacts` and `node_modules` folders in place
+  - It exits 1 and names the difference when the build takes a value from the clock
+  - It reports that a project with no package has none to compare
   - **For:** Always
-- `tests/Test-CSharpierWrapper.ps1`: both copies of `Get-CSharpierWrapper`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`, name the project's own `build/*.ps1` scripts in which a command runs `csharpier check`, in name order, only when `.config/dotnet-tools.json` names CSharpier, and never a template script or one that only names the check in a comment, comment-based help or a string
+- `tests/Test-CSharpierWrapper.ps1`: both copies of `Get-CSharpierWrapper`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`
+  - They name the project's own `build/*.ps1` scripts in which a command runs `csharpier check`, in name order
+  - They do so only when `.config/dotnet-tools.json` names CSharpier
+  - They never name a template script or one that only names the check in a comment, comment-based help or a string
   - **For:** Always
-- `tests/Test-WorktreeBuildScripts.ps1`: `build/dod.ps1` and `build/Update-PublicApi.ps1`, offline, with stand-ins for `dotnet` and `pwsh`: run from a plan's worktree under `.claude/worktrees/`, `dod.ps1` finds the test project and runs the Coverage stage and `Update-PublicApi.ps1` records the packable project; run in a repository whose own `.claude`, `bin`, `obj` and `artifacts` folders hold projects, `dod.ps1` skips the test projects in all four and `Update-PublicApi.ps1` the projects in `.claude`, `bin` and `obj`
+- `tests/Test-WorktreeBuildScripts.ps1`: `build/dod.ps1` and `build/Update-PublicApi.ps1`, offline, with stand-ins for `dotnet` and `pwsh`
+  - Run from a plan's worktree under `.claude/worktrees/`:
+    - `dod.ps1` finds the test project and runs the Coverage stage
+    - `Update-PublicApi.ps1` records the packable project
+  - Run in a repository whose own `.claude`, `bin`, `obj` and `artifacts` folders hold projects:
+    - `dod.ps1` skips the test projects in all four
+    - `Update-PublicApi.ps1` skips the projects in `.claude`, `bin` and `obj`
   - **For:** Always
 - `tests/Test-GitVersioningReference.ps1`: Remove-GitVersioningReference in tools/adopt/Adoption.psm1 drops a repository's own Nerdbank.GitVersioning reference and a second PackageVersion when build/ProjectTemplate.props references it, and leaves build/ProjectTemplate.props, a repository without one, and a repository whose build/ProjectTemplate.props doesn't reference it or that has none, alone
   - **For:** Always
