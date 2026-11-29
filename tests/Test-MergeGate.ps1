@@ -1,0 +1,374 @@
+<#
+.SYNOPSIS
+    Test the merge gate check, .template\Test-MergeGate.ps1.
+
+.DESCRIPTION
+    A stand-in for gh serves one repository, NCodeGroup/sample, from a state file: its settings, its files on the
+    default branch, its rulesets, the secret of NCode Review's approver, and its issues and labels; it records every call
+    and keeps what a write changes. The test first checks that `gh` resolves to it. It runs the script against a complete
+    public .NET library and checks that every part is present and the exit code is 0, then breaks one part at a time and
+    checks that the part is missing, the summary says the gate is incomplete and the exit code is 1. It checks merge:
+    person (and no AGENTS.md, and a value that is neither person nor auto), an AGENTS.md it can't read, a repository
+    whose plan gives it no ruleset (unenforceable), rulesets it can't read, a ruleset answer without bypass_actors, a
+    private repository, and a ruleset that is not active or does not apply to the default branch.
+    Prints PASS or FAIL per check and exits 1 on any failure. The checks take seconds.
+
+.PARAMETER Work
+    The scratch folder, deleted and recreated. Defaults to project-template-merge-gate-test-<process ID> in the temp
+    folder, the run's own: deleted when every check passes, kept when one fails.
+
+.EXAMPLE
+    .\tests\Test-MergeGate.ps1
+#>
+[CmdletBinding()]
+param(
+    [string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-merge-gate-test-$PID")
+)
+$ErrorActionPreference = 'Stop'
+$ownWork = -not $PSBoundParameters.ContainsKey('Work')
+trap { "Kept the work folder: $Work"; break }
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$failures = [Collections.Generic.List[string]]::new()
+
+function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
+    if ($Ok) { "PASS  $Name" } else { "FAIL  $Name  $Detail"; $failures.Add($Name) }
+}
+function Write-Text([string]$Path, [string]$Text) {
+    [IO.File]::WriteAllText($Path, $Text.Replace("`r`n", "`n"), [Text.UTF8Encoding]::new($false))
+}
+
+if (Test-Path -LiteralPath $Work) { Remove-Item -LiteralPath $Work -Recurse -Force }
+$bin = Join-Path $Work 'bin'
+New-Item -ItemType Directory -Force $bin | Out-Null
+
+# The stand-in for gh. It serves repos/NCodeGroup/sample from state.json and records every call in calls.log.
+#   info              the repository's answer
+#   files             file name -> text, or fail:<code>; a file not in it is a 404
+#   rulesets          a list of rulesets (ids 101, 102, ...), 'upgrade' (HTTP 403, as for a plan without rulesets) or fail:<code>
+#   rulesetFail       fail:<code> refuses every read of one ruleset
+#   secret            present, missing or fail:<code>: the approver's secret in the code-review environment
+#   issues            the repository's issues, or fail:<code> for the read of the open ones
+#   labelExists       whether the merge-gate label exists
+#   issueCreateFail   fail:<code> refuses a new issue
+# Writes persist to state.json. -f k=v, -F k=v and -F k=@file give fields; k[]=v makes a list.
+Write-Text (Join-Path $bin 'gh.ps1') @'
+$log = Join-Path $PSScriptRoot 'calls.log'
+Add-Content -LiteralPath $log -Value ($args -join ' ')
+$stateFile = Join-Path $PSScriptRoot 'state.json'
+$state = Get-Content -Raw -LiteralPath $stateFile | ConvertFrom-Json -AsHashtable
+function Save { Set-Content -LiteralPath $stateFile -Value (ConvertTo-Json -InputObject $state -Depth 20) }
+$include = $false; $method = $null; $path = $null; $fields = [ordered]@{}
+$i = 1
+while ($i -lt $args.Count) {
+    $a = "$($args[$i])"
+    if ($a -ceq '--include') { $include = $true }
+    elseif ($a -ceq '-X') { $i++; $method = "$($args[$i])" }
+    elseif ($a -ceq '-f' -or $a -ceq '-F') {
+        $i++
+        $k, $v = "$($args[$i])" -split '=', 2
+        if ($a -ceq '-F' -and $v.StartsWith('@')) { $v = Get-Content -Raw -LiteralPath $v.Substring(1) }
+        if ($k.EndsWith('[]')) {
+            $k = $k.Substring(0, $k.Length - 2)
+            $fields[$k] = if ($fields.Contains($k)) { @($fields[$k]) + $v } else { @($v) }
+        }
+        else { $fields[$k] = $v }
+    }
+    else { $path = $a }
+    $i++
+}
+if (-not $method) { $method = if ($fields.Count) { 'POST' } else { 'GET' } }
+# Answers with a status and a body; with --include the status line and a header come first, as gh prints them. A status
+# of 300 or more exits 1, as gh does.
+function Out-Answer([int]$Status, $Body) {
+    if ($include) { "HTTP/2.0 $Status Status"; 'Content-Type: application/json'; '' }
+    if ($null -ne $Body) { if ($Body -is [string]) { if ($Body) { $Body } } else { ConvertTo-Json -InputObject $Body -Depth 20 -Compress } }
+    if ($Status -ge 300) { exit 1 }
+    exit 0
+}
+function Get-FailCode($Value) { if ("$Value" -match '^fail:(\d+)$') { [int]$Matches[1] } else { 0 } }
+function Out-Fail([int]$Code) { Out-Answer $Code @{ message = "Stand-in refused with $Code" } }
+$base = 'repos/NCodeGroup/sample'
+$pathOnly, $query = "$path" -split '\?', 2
+if ($pathOnly -eq $base -and $method -eq 'GET') {
+    $code = Get-FailCode $state.info
+    if ($code) { Out-Fail $code }
+    Out-Answer 200 $state.info
+}
+if ($pathOnly -like "$base/contents/*" -and $method -eq 'GET') {
+    $file = $pathOnly.Substring("$base/contents/".Length)
+    $text = $state.files[$file]
+    if ($null -eq $text) { Out-Answer 404 @{ message = 'Not Found' } }
+    $code = Get-FailCode $text
+    if ($code) { Out-Fail $code }
+    Out-Answer 200 @{ type = 'file'; encoding = 'base64'; content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text)) }
+}
+if ($pathOnly -eq "$base/rulesets" -and $method -eq 'GET') {
+    if ("$($state.rulesets)" -eq 'upgrade') { Out-Answer 403 @{ message = 'Upgrade to GitHub Pro or make this repository public to enable this feature.' } }
+    $code = Get-FailCode $state.rulesets
+    if ($code) { Out-Fail $code }
+    $list = @(for ($n = 0; $n -lt @($state.rulesets).Count; $n++) { @{ id = 101 + $n; name = @($state.rulesets)[$n].name } })
+    Out-Answer 200 $list
+}
+if ($pathOnly -match "^$base/rulesets/(\d+)$" -and $method -eq 'GET') {
+    $code = Get-FailCode $state.rulesetFail
+    if ($code) { Out-Fail $code }
+    $index = [int]$Matches[1] - 101
+    if ($index -lt 0 -or $index -ge @($state.rulesets).Count) { Out-Answer 404 @{ message = 'Not Found' } }
+    Out-Answer 200 @($state.rulesets)[$index]
+}
+if ($pathOnly -eq "$base/environments/code-review/secrets/NCODE_REVIEW_APPROVER_PRIVATE_KEY" -and $method -eq 'GET') {
+    $code = Get-FailCode $state.secret
+    if ($code) { Out-Fail $code }
+    if ($state.secret -eq 'present') { Out-Answer 200 @{ name = 'NCODE_REVIEW_APPROVER_PRIVATE_KEY' } }
+    Out-Answer 404 @{ message = 'Not Found' }
+}
+if ($pathOnly -eq "$base/labels/merge-gate" -and $method -eq 'GET') {
+    if ($state.labelExists) { Out-Answer 200 @{ name = 'merge-gate' } }
+    Out-Answer 404 @{ message = 'Not Found' }
+}
+if ($pathOnly -eq "$base/issues" -and $method -eq 'GET') {
+    $code = Get-FailCode $state.issues
+    if ($code) { Out-Fail $code }
+    Out-Answer 200 @($state.issues | Where-Object { $_.state -eq 'open' })
+}
+if ($pathOnly -eq "$base/labels" -and $method -eq 'POST') {
+    $state.labelExists = $true; Save
+    Out-Answer 201 @{ name = "$($fields['name'])" }
+}
+if ($pathOnly -eq "$base/issues" -and $method -eq 'POST') {
+    $code = Get-FailCode $state.issueCreateFail
+    if ($code) { Out-Fail $code }
+    $number = 6
+    foreach ($existing in @($state.issues)) { if ($existing.number -gt $number) { $number = $existing.number } }
+    $number++
+    $issue = @{
+        number = $number; title = "$($fields['title'])"; body = "$($fields['body'])"; state = 'open'
+        labels = @(@($fields['labels']) | Where-Object { $_ } | ForEach-Object { @{ name = $_ } })
+        html_url = "https://github.com/NCodeGroup/sample/issues/$number"; comments = @()
+    }
+    $state.issues = @($state.issues) + $issue; Save
+    Out-Answer 201 $issue
+}
+if ($pathOnly -match "^$base/issues/(\d+)$" -and $method -eq 'PATCH') {
+    $number = [int]$Matches[1]
+    $issue = @($state.issues | Where-Object { $_.number -eq $number })[0]
+    if (-not $issue) { Out-Answer 404 @{ message = 'Not Found' } }
+    foreach ($key in $fields.Keys) { $issue[$key] = $fields[$key] }
+    Save
+    Out-Answer 200 $issue
+}
+if ($pathOnly -match "^$base/issues/(\d+)/comments$" -and $method -eq 'POST') {
+    $number = [int]$Matches[1]
+    $issue = @($state.issues | Where-Object { $_.number -eq $number })[0]
+    if (-not $issue) { Out-Answer 404 @{ message = 'Not Found' } }
+    $issue.comments = @($issue.comments) + "$($fields['body'])"
+    Save
+    Out-Answer 201 @{ body = "$($fields['body'])" }
+}
+Out-Answer 404 @{ message = 'Not Found' }
+'@
+
+function Set-GateState($State) { Write-Text (Join-Path $bin 'state.json') (ConvertTo-Json -InputObject $State -Depth 20) }
+
+# A complete public .NET library's merge gate.
+function New-GateRuleset([string]$Name = 'Protect main') {
+    @{
+        name = $Name; target = 'branch'; enforcement = 'active'
+        conditions = @{ ref_name = @{ include = @('~DEFAULT_BRANCH'); exclude = @() } }
+        bypass_actors = @()
+        rules = @(
+            @{ type = 'deletion' }
+            @{ type = 'non_fast_forward' }
+            @{ type = 'pull_request'; parameters = @{
+                    required_approving_review_count = 1; require_last_push_approval = $true
+                    dismiss_stale_reviews_on_push = $true; required_review_thread_resolution = $true
+                    require_code_owner_review = $false
+                }
+            }
+            @{ type = 'merge_queue'; parameters = @{
+                    merge_method = 'MERGE'; grouping_strategy = 'ALLGREEN'; check_response_timeout_minutes = 60
+                    max_entries_to_build = 5; max_entries_to_merge = 5; min_entries_to_merge = 1; min_entries_to_merge_wait_minutes = 5
+                }
+            }
+            @{ type = 'required_status_checks'; parameters = @{
+                    strict_required_status_checks_policy = $true
+                    required_status_checks = @(
+                        @{ context = 'build-and-test'; integration_id = 15368 }
+                        @{ context = 'reproducible-build'; integration_id = 15368 }
+                        @{ context = 'Check sign-off'; integration_id = 15368 }
+                    )
+                }
+            }
+            @{ type = 'code_scanning'; parameters = @{ code_scanning_tools = @(@{ tool = 'CodeQL'; alerts_threshold = 'errors'; security_alerts_threshold = 'high_or_higher' }) } }
+        )
+    }
+}
+function New-GateState {
+    @{
+        info = @{
+            default_branch = 'main'; private = $false; allow_auto_merge = $true
+            security_and_analysis = @{ secret_scanning = @{ status = 'enabled' }; secret_scanning_push_protection = @{ status = 'enabled' } }
+        }
+        files = @{
+            'AGENTS.md' = "# Sample`n`n## Landing`n`n- merge: auto`n"
+            '.copier-answers.yml' = "# Written by Copier`n_commit: v0.1.0`nstack: dotnet`nnuget_package: true`ncontributions: open`n"
+            '.github/workflows/code-review.yml' = "name: Code review`njobs:`n  review:`n    steps:`n      - uses: example/code-review@v1`n        with:`n          approve: true`n          approver-private-key: `${{ secrets.NCODE_REVIEW_APPROVER_PRIVATE_KEY }}`n"
+        }
+        secret = 'present'
+        rulesets = @(New-GateRuleset)
+        issues = @()
+        labelExists = $false
+    }
+}
+function Remove-Rule($State, [string]$Type) { $State.rulesets[0].rules = @($State.rulesets[0].rules | Where-Object { $_.type -ne $Type }) }
+function Get-Rule($State, [string]$Type) { @($State.rulesets[0].rules | Where-Object { $_.type -eq $Type })[0] }
+
+$gate = Join-Path $repoRoot 'template/.template/Test-MergeGate.ps1'
+$calls = Join-Path $bin 'calls.log'
+# Runs the script on the state last set and returns its lines, exit code and the calls it made.
+function Invoke-Gate([string[]]$Arguments = @()) {
+    if (Test-Path -LiteralPath $calls) { Remove-Item -LiteralPath $calls -Force }
+    $lines = @(& pwsh -NoProfile -File $gate -Repository NCodeGroup/sample @Arguments 2>&1 | ForEach-Object { "$_" })
+    [pscustomobject]@{
+        Lines = $lines
+        Output = $lines -join "`n"
+        ExitCode = $LASTEXITCODE
+        Calls = @(if (Test-Path -LiteralPath $calls) { Get-Content -LiteralPath $calls })
+    }
+}
+function Test-Line($Run, [string]$Prefix) { [bool]@($Run.Lines | Where-Object { $_.StartsWith($Prefix) }).Count }
+function Test-Summary($Run, [string]$Prefix) { $Run.Lines.Count -gt 0 -and $Run.Lines[-1].StartsWith($Prefix) }
+function Test-Read($Run, [string]$What) { [bool]@($Run.Calls | Where-Object { $_ -like "*$What*" }).Count }
+
+# Each part broken alone, in a fresh complete state: the part's label, and what breaks it.
+$bypassActor = @{ actor_id = 5; actor_type = 'RepositoryRole'; bypass_mode = 'always' }
+$missingCases = [ordered]@{
+    'pull requests required' = { param($s) Remove-Rule $s 'pull_request' }
+    'force pushes refused' = { param($s) Remove-Rule $s 'non_fast_forward' }
+    'deletion refused' = { param($s) Remove-Rule $s 'deletion' }
+    'stale approvals dismissed on push' = { param($s) (Get-Rule $s 'pull_request').parameters.dismiss_stale_reviews_on_push = $false }
+    'every conversation resolved' = { param($s) (Get-Rule $s 'pull_request').parameters.required_review_thread_resolution = $false }
+    'one approval, of the last push' = { param($s) (Get-Rule $s 'pull_request').parameters.require_last_push_approval = $false }
+    'no bypass actor' = { param($s) $s.rulesets[0].bypass_actors = @($bypassActor) }
+    'merge queue' = { param($s) Remove-Rule $s 'merge_queue' }
+    'required checks on an up-to-date branch' = { param($s) (Get-Rule $s 'required_status_checks').parameters.strict_required_status_checks_policy = $false }
+    'code scanning by CodeQL' = { param($s) Remove-Rule $s 'code_scanning' }
+}
+
+$savedPath = $env:PATH
+$env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
+try {
+    # The script runs `gh`; it must reach the stand-in, never a real gh with the runner's credentials.
+    $gh = Get-Command gh -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $gh -or $gh.Source -ne (Join-Path $bin 'gh.ps1')) { throw "gh resolves to $(if ($gh) { $gh.Source } else { 'nothing' }), not the stand-in in $bin." }
+
+    # 1. A complete gate.
+    Set-GateState (New-GateState)
+    $r = Invoke-Gate
+    $partLines = @($r.Lines | Select-Object -SkipLast 1)
+    Check 'complete: exits 0 and the last line says the gate is complete' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete') $r.Output
+    Check 'complete: every part line ends present' ($partLines.Count -ge 10 -and @($partLines | Where-Object { $_ -notmatch '^merge gate: .+: present$' }).Count -eq 0) $r.Output
+    Check 'complete: the parts come in order' ($partLines[0] -ceq 'merge gate: pull requests required: present' -and $partLines[6] -ceq 'merge gate: no bypass actor: present' -and $partLines[7] -ceq 'merge gate: merge queue: present') $r.Output
+
+    # 2. Each part broken alone.
+    foreach ($label in $missingCases.Keys) {
+        $s = New-GateState
+        & $missingCases[$label] $s
+        Set-GateState $s
+        $r = Invoke-Gate
+        Check "missing: $label" ($r.ExitCode -eq 1 -and (Test-Line $r "merge gate: ${label}: missing") -and (Test-Summary $r 'merge gate: incomplete (')) $r.Output
+    }
+    $s = New-GateState; Remove-Rule $s 'pull_request'; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'missing: the summary names every missing part' ($r.Lines[-1] -match '^merge gate: incomplete \(\d+ missing: pull requests required, stale approvals dismissed on push, every conversation resolved, one approval, of the last push\)$') $r.Output
+    Check 'missing: a part says how to set it' (Test-Line $r 'merge gate: pull requests required: missing (no active ruleset on main has it; tools/Set-RepositoryBaseline.ps1 sets it)') $r.Output
+    $s = New-GateState; (Get-Rule $s 'pull_request').parameters.require_last_push_approval = $false; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'missing: the approval part names NCode Review''s approver' (Test-Line $r "merge gate: one approval, of the last push: missing (no active ruleset on main has it; tools/Set-RepositoryBaseline.ps1 requires it once NCode Review's approver is set up)") $r.Output
+    $s = New-GateState; $s.rulesets[0].bypass_actors = @($bypassActor); Set-GateState $s
+    $r = Invoke-Gate
+    Check 'missing: the bypass part names the ruleset and the number of actors' (Test-Line $r "merge gate: no bypass actor: missing ('Protect main' lets 1 actor(s) bypass it)") $r.Output
+
+    # 3. Rules count from every active ruleset that applies.
+    $s = New-GateState
+    $second = New-GateRuleset 'Organization rules'
+    $second.rules = @(Get-Rule $s 'merge_queue')
+    Remove-Rule $s 'merge_queue'
+    $s.rulesets = @($s.rulesets[0], $second)
+    Set-GateState $s
+    $r = Invoke-Gate
+    Check 'rulesets: a rule in a second ruleset counts' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete') $r.Output
+    $s = New-GateState; $s.rulesets[0].enforcement = 'evaluate'; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'rulesets: one in evaluate enforcement counts for nothing' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: pull requests required: missing') -and (Test-Line $r 'merge gate: no bypass actor: missing')) $r.Output
+    $s = New-GateState; $s.rulesets[0].conditions.ref_name.include = @('refs/heads/other'); Set-GateState $s
+    $r = Invoke-Gate
+    Check 'rulesets: one on another branch only counts for nothing' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: pull requests required: missing')) $r.Output
+    $s = New-GateState; $s.rulesets[0].conditions.ref_name.include = @('refs/heads/main'); Set-GateState $s
+    $r = Invoke-Gate
+    Check 'rulesets: one that names the default branch counts' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete') $r.Output
+    $s = New-GateState; $s.rulesets[0].conditions.ref_name.include = @('~ALL'); $s.rulesets[0].conditions.ref_name.exclude = @('refs/heads/main'); Set-GateState $s
+    $r = Invoke-Gate
+    Check 'rulesets: one that excludes the default branch counts for nothing' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: pull requests required: missing')) $r.Output
+    $s = New-GateState; $s.rulesets = @(); Set-GateState $s
+    $r = Invoke-Gate
+    Check 'rulesets: none at all misses every part' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: no bypass actor: missing') -and (Test-Line $r 'merge gate: merge queue: missing')) $r.Output
+
+    # 4. The merge key.
+    $s = New-GateState; $s.files['AGENTS.md'] = "# Sample`n`n## Landing`n`n- merge: ``auto```n"; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'merge key: a value in backticks is read' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete') $r.Output
+    $s = New-GateState; $s.files['AGENTS.md'] = "# Sample`r`n`r`n## Landing`r`n`r`n- merge: auto`r`n"; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'merge key: a file with CRLF line ends is read' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete') $r.Output
+    $s = New-GateState; $s.files['AGENTS.md'] = "# Sample`n`n## Landing`n`n- integrate: pull-request`n"; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'merge key: no merge line is person: not required, exit 0, no ruleset read' ($r.ExitCode -eq 0 -and $r.Output -ceq "merge gate: not required (AGENTS.md's Landing section says merge: person)" -and -not (Test-Read $r 'rulesets')) $r.Output
+    $s = New-GateState; $s.files.Remove('AGENTS.md'); Set-GateState $s
+    $r = Invoke-Gate
+    Check 'merge key: no AGENTS.md is person too' ($r.ExitCode -eq 0 -and $r.Output -ceq "merge gate: not required (AGENTS.md's Landing section says merge: person)" -and -not (Test-Read $r 'rulesets')) $r.Output
+    $s = New-GateState; $s.files['AGENTS.md'] = "# Sample`n`n## Landing`n`n- merge: person`n"; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'merge key: merge: person is not required' ($r.ExitCode -eq 0 -and (Test-Summary $r "merge gate: not required (AGENTS.md's Landing section says merge: person)")) $r.Output
+    $s = New-GateState; $s.files['AGENTS.md'] = "# Sample`n`n## Landing`n`n- merge: Auto`n"; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'merge key: Auto is neither person nor auto, so not required' ($r.ExitCode -eq 0 -and $r.Output.Contains('merge: Auto, which is neither person nor auto, so the repository lands as under merge: person)') -and $r.Lines[-1].StartsWith('merge gate: not required (')) $r.Output
+    $s = New-GateState; $s.files['AGENTS.md'] = 'fail:500'; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'merge key: an AGENTS.md it can''t read is unreadable, exit 2' ($r.ExitCode -eq 2 -and (Test-Summary $r "merge gate: unreadable (couldn't read AGENTS.md: HTTP 500")) $r.Output
+
+    # 5. A repository it can't read, rulesets it can't read, and a plan without rulesets.
+    $s = New-GateState; $s.info = 'fail:500'; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'repository: an answer that is not the repository is unreadable, exit 2' ($r.ExitCode -eq 2 -and (Test-Summary $r 'merge gate: unreadable (couldn''t read repos/NCodeGroup/sample')) $r.Output
+    $s = New-GateState; $s.rulesets = 'upgrade'; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'rulesets: a plan without rulesets is unenforceable, exit 1' ($r.ExitCode -eq 1 -and (Test-Summary $r 'merge gate: unenforceable (HTTP 403: Upgrade to GitHub')) $r.Output
+    Check 'rulesets: unenforceable reads nothing else' (-not (Test-Read $r 'rulesets/') -and -not (Test-Read $r 'issues')) ($r.Calls -join ' | ')
+    $s = New-GateState; $s.rulesets = 'fail:500'; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'rulesets: a refused list makes part 1 not readable, exit 2' ($r.ExitCode -eq 2 -and (Test-Line $r "merge gate: pull requests required: not readable (couldn't read the rulesets: HTTP 500") -and (Test-Summary $r 'merge gate: unreadable (')) $r.Output
+    $s = New-GateState; $s.rulesetFail = 'fail:500'; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'rulesets: a refused ruleset makes the parts not readable, exit 2' ($r.ExitCode -eq 2 -and (Test-Line $r "merge gate: merge queue: not readable (couldn't read ruleset 101: HTTP 500")) $r.Output
+    $s = New-GateState; $s.rulesets[0].Remove('bypass_actors'); Set-GateState $s
+    $r = Invoke-Gate
+    Check 'bypass: a ruleset without bypass_actors makes part 7 not readable, exit 2' ($r.ExitCode -eq 2 -and (Test-Line $r "merge gate: no bypass actor: not readable (GitHub shows a ruleset's bypass actors only to someone who can edit it)") -and -not (Test-Line $r 'merge gate: no bypass actor: present')) $r.Output
+    $s = New-GateState; $s.rulesets[0].Remove('bypass_actors'); Remove-Rule $s 'merge_queue'; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'bypass: a missing part and a part not readable together exit 1 and name both' ($r.ExitCode -eq 1 -and $r.Lines[-1] -ceq 'merge gate: incomplete (1 missing: merge queue; 1 not readable: no bypass actor)') $r.Output
+
+    # 6. A private repository runs no CodeQL.
+    $s = New-GateState; $s.info.private = $true; Remove-Rule $s 'code_scanning'; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'private: CodeQL is not required, exit 0' ($r.ExitCode -eq 0 -and (Test-Line $r 'merge gate: code scanning by CodeQL: not required') -and $r.Lines[-1] -ceq 'merge gate: complete') $r.Output
+}
+finally {
+    $env:PATH = $savedPath
+}
+
+''
+if ($failures.Count) { "Kept the work folder: $Work"; "Merge gate tests: FAILED ($($failures.Count))"; exit 1 }
+if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
+'Merge gate tests: PASSED'
+exit 0
