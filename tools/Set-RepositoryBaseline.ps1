@@ -62,7 +62,9 @@
         the policy is maintainers, every run sets the interaction limit collaborators_only for six months, which renews
         it, and prints its new expiry; with -WhatIf it reads the limit and says already set where it is in place, would
         set only where the answer shows none, and not available, with the reason, where it can't read it. An
-        open or curated repository's limit is left as it is. A repository without a policy is closed: one whose answers
+        open or curated repository's limit is left as it is, but where its own collaborators_only limit is in place,
+        which blocks the issues and comments the policy welcomes, it prints a notice with the command that lifts it,
+        -WhatIf too. A repository without a policy is closed: one whose answers
         file has no contributions answer, or one this script doesn't know, and one with neither the file nor a property
         value it knows, is enforced as maintainers, with the interaction limit and all_external_contributors, its
         property left as it is, and the line says why; only an answer of open opens a repository. A repository whose
@@ -1212,7 +1214,9 @@ function Read-ContributionProperty([string]$Name, $Info) {
 # Applies the policy Read-ContributionPolicy read: mirrors an answer into the contribution-policy property and, where
 # the policy is maintainers, sets the interaction limit collaborators_only for six months on every run, so each run
 # renews it, and prints its new expiry; -WhatIf reads the limit first and says already set, would set or not available. An open
-# or curated repository's limit is left as it is, since both welcome issues and comments; the fork approval policy
+# or curated repository's limit is left as it is, since this never loosens a setting, but it is read, -WhatIf too, and a
+# repository-origin collaborators_only limit, such as one an earlier run set while the repository had no answer, gets a
+# notice with the command that lifts it; the fork approval policy
 # follows the policy in Set-SecuritySettings. A repository without a policy is enforced as maintainers, and its
 # property is left as it is, so the organization's visibility gate still names it. One whose policy couldn't be read
 # keeps its property and limit, takes ADR-0039's fork approval policy there, and the line says why.
@@ -1244,6 +1248,17 @@ function Set-ContributionPolicy {
     if ($policy -ne 'maintainers') {
         $why = if ($policy -eq 'open') { 'which takes outside contributions' } else { 'which welcomes issues and comments' }
         Write-Host "${Name}: interaction limit: left as it is (the contribution policy is $policy, $why)"
+        # This never loosens a setting, but a read changes nothing, so a real run and -WhatIf both read the limit: the
+        # repository's own collaborators_only limit, such as one an earlier run set while it had no answer, blocks the
+        # issues and comments the policy welcomes, so the notice gives the command that lifts it (#614).
+        $current = Invoke-HostApi gh "repos/$Owner/$Name/interaction-limits"
+        if ($current.Status -ne 200) { Write-Host "${Name}: interaction limit: not available (couldn't read it: $(Get-FailureReason $current))"; return }
+        $answer = try { $current.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null }
+        if ($null -eq $answer) { Write-Host "${Name}: interaction limit: not available (couldn't read it: an answer that is not JSON)"; return }
+        if ("$($answer.limit)" -eq 'collaborators_only' -and "$($answer.origin)" -eq 'repository') {
+            $until = [regex]::Match("$($current.Body)", '"expires_at"\s*:\s*"(\d{4}-\d{2}-\d{2})').Groups[1].Value
+            Write-Host "${Name}: notice: the interaction limit collaborators_only ($(if ($until) { "until $until" } else { 'with no expiry in the answer' })) blocks the issues and comments its $policy policy welcomes; to lift it, run: gh api -X DELETE repos/$Owner/$Name/interaction-limits"
+        }
         return
     }
     if (-not $PSCmdlet.ShouldProcess($Name, "set $label")) {
