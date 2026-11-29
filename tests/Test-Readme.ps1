@@ -22,8 +22,9 @@
       package      A package without a readme of its own, or whose readme lacks the package header block, is a warning
                    with exit code 0, and a test project, one that sets IsPackable to false and one in a dot-folder
                    aren't packages; -Fix puts the block, the PackageId and Markdown badges with absolute links, at the
-                   top of each readme, keeping CRLF line endings, -Render renders an edited block again, and a lone
-                   marker is named and left as it was (ADR-0059).
+                   top of each readme, keeping CRLF line endings, -Render renders an edited block again, both keep a
+                   package's own badge line below the block,
+                   and a lone marker is named and left as it was (ADR-0059).
       project      A ## Project section without the template's list block, a block edited by hand, and a block outside
                    the section are each a warning with exit code 0; -Fix adds the block right below ## Project, keeping
                    the old links below it, and -Render renders an edited block again (ADR-0059).
@@ -204,6 +205,13 @@ $r = Invoke-Readme $packages
 Check 'package: an edited block is named, as a warning' ($r.ExitCode -eq 0 -and $r.Output.Contains('Warning: src/NCode.Demo.Abstractions/README.md: its package header block differs from what the answers render')) $r.Output
 $r = Invoke-Readme $packages @('-Render')
 Check 'package: -Render renders the edited block again' ($r.ExitCode -eq 0 -and [IO.File]::ReadAllText($contractsReadme) -ceq $contracts -and -not $r.Output.Contains('Warning')) $r.Output
+$ownLine = '[![Coverage](https://codecov.io/gh/NCodeGroup/Demo/branch/main/graph/badge.svg)](https://codecov.io/gh/NCodeGroup/Demo)'
+$withOwn = $contracts.Replace("<!-- /template:package-header -->`n", "<!-- /template:package-header -->`n$ownLine`n")
+[IO.File]::WriteAllText($contractsReadme, $withOwn.Replace("# NCode.Demo.Contracts`n", "# Contracts`n"))
+$r = Invoke-Readme $packages @('-Render')
+$rendered = [IO.File]::ReadAllText($contractsReadme)
+$again = Invoke-Readme $packages @('-Fix')
+Check 'package: -Render and -Fix keep the package''s own badge line right below the block, which the check accepts' ($r.ExitCode -eq 0 -and $rendered -ceq $withOwn -and $again.ExitCode -eq 0 -and [IO.File]::ReadAllText($contractsReadme) -ceq $withOwn -and -not $again.Output.Contains('Warning')) "$($r.Output)`n$($again.Output)`n$rendered"
 $lone = $demo.Replace("<!-- /template:package-header -->`r`n", '')
 [IO.File]::WriteAllText($demoReadme, $lone)
 $r = Invoke-Readme $packages @('-Fix')
