@@ -267,6 +267,9 @@ $cases = @(
     @{ Name = 'python-curated-claims'; Stack = 'python'; Data = @{ contributions = 'curated'; claim_replies = 'true' } }
     @{ Name = 'python-curated'; Stack = 'python'; Data = @{ contributions = 'curated' } }
     @{ Name = 'python-private'; Stack = 'python'; Data = @{ private_repository = 'true' } }
+    @{ Name = 'python-deployable'; Stack = 'python'; Data = @{ container_dockerfile = 'src/api/Dockerfile'; helm_chart = 'charts/api'; e2e_check = 'End-to-end tests' } }
+    @{ Name = 'python-bad-dockerfile'; Stack = 'python'; Data = @{ container_dockerfile = '../Dockerfile' }; Refused = 'A file path from the repository root' }
+    @{ Name = 'python-bad-e2e-check'; Stack = 'python'; Data = @{ e2e_check = 'e2e, smoke' }; Refused = "The check's name" }
     @{ Name = 'dotnet-author-comment'; Stack = 'dotnet'; Data = @{ author_name = 'C# Tools; Inc.' } }
 )
 if ($Only) { $cases = @($cases | Where-Object { $_.Name -in $Only }) }
@@ -502,7 +505,7 @@ foreach ($case in $cases) {
     Check "${name}: CODE_OF_CONDUCT.md, docs/README.md, docs/assurance-case.md and .editorconfig's comments wrap at 120 columns, apart from a line that is one unbreakable token" (-not $wide) ($wide -join ', ')
     # The default_branch answer: the workflows run on it, SECURITY.md's tag identity and a library's README badges name it, and the answers record it only when it isn't main (ADR-0060).
     $wantBranch = if ($case.Data -and $case.Data.Contains('default_branch')) { $case.Data.default_branch } else { 'main' }
-    $branchMisses = @(foreach ($workflow in 'ci.yml', 'tag-release.yml', 'codeql.yml', 'scorecard.yml', 'copilot-setup-steps.yml') {
+    $branchMisses = @(foreach ($workflow in 'ci.yml', 'tag-release.yml', 'codeql.yml', 'scorecard.yml', 'copilot-setup-steps.yml', 'container-image.yml', 'helm-chart.yml') {
         $workflowPath = Join-Path $dest ".github/workflows/$workflow"
         if (-not (Test-Path -LiteralPath $workflowPath)) { continue }
         $workflowText = [IO.File]::ReadAllText($workflowPath)
@@ -1147,6 +1150,32 @@ foreach ($case in $cases) {
     $dependencyWorkflow = Get-Content -LiteralPath (Join-Path $dest '.github\workflows\dependency-review.yml') -Raw
     $uses = [regex]::Matches($dependencyWorkflow, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
     Check "${name}: the dependency review workflow runs on pull requests and in the merge queue in one Dependency review job that reads only contents, reviews a public repository's pull request failing on a moderate vulnerability, passes a merge group and a private repository with its reason, and pins its one action to a full commit SHA with its tag in a comment" ($dependencyWorkflow -match '(?m)^  pull_request:\r?$' -and $dependencyWorkflow -match '(?m)^  merge_group:\r?\n    types: \[checks_requested\]\r?$' -and $dependencyWorkflow -notmatch '(?m)^\s+(paths|paths-ignore|branches|branches-ignore):' -and -not $dependencyWorkflow.Contains('pull_request_target') -and $dependencyWorkflow -match '(?m)^permissions:\r?\n  contents: read\r?$' -and $dependencyWorkflow -notmatch '(?m)^\s+[a-z-]+: write\r?$' -and [regex]::Matches($dependencyWorkflow, '(?m)^    name: ').Count -eq 1 -and $dependencyWorkflow -match '(?m)^    name: Dependency review\r?$' -and $dependencyWorkflow.Contains('fail-on-severity: moderate') -and $dependencyWorkflow.Contains("if: github.event_name == 'merge_group'") -and $dependencyWorkflow.Contains("steps.visibility.outputs.public != 'true'") -and $dependencyWorkflow.Contains("steps.visibility.outputs.public == 'true'") -and $uses.Count -eq 1 -and $uses[0].Groups[1].Value -eq 'actions/dependency-review-action' -and $uses[0].Groups[2].Value -match '^[0-9a-f]{40}$' -and $uses[0].Groups[3].Value -match '^# v\d+\.\d+\.\d+$') $dependencyWorkflow
+    # The container image and Helm chart workflows: rendered only where the answers name a Dockerfile and a chart, and their jobs are required checks.
+    $imageWanted = [bool]($case.Data -and $case.Data.container_dockerfile)
+    $chartWanted = [bool]($case.Data -and $case.Data.helm_chart)
+    $imagePath = Join-Path $dest '.github\workflows\container-image.yml'
+    $chartPath = Join-Path $dest '.github\workflows\helm-chart.yml'
+    Check "${name}: container-image.yml exactly where container_dockerfile names a Dockerfile, and helm-chart.yml exactly where helm_chart names a chart" ((Test-Path -LiteralPath $imagePath) -eq $imageWanted -and (Test-Path -LiteralPath $chartPath) -eq $chartWanted)
+    $deployAnswers = Get-Content -LiteralPath (Join-Path $dest '.copier-answers.yml') -Raw
+    $answerMisses = @(foreach ($key in 'container_dockerfile', 'helm_chart', 'e2e_check') {
+        if ($case.Data -and $case.Data.$key) {
+            if ($deployAnswers -notmatch ('(?m)^' + $key + ': ' + [regex]::Escape($case.Data.$key) + '\r?$')) { $key }
+        }
+        elseif ($deployAnswers -match ('(?m)^' + $key + ':')) { $key }
+    })
+    Check "${name}: .copier-answers.yml records container_dockerfile, helm_chart and e2e_check only where they are set" (-not $answerMisses) ($answerMisses -join ', ')
+    if ($imageWanted) {
+        $imageText = Get-Content -LiteralPath $imagePath -Raw
+        $imageUses = [regex]::Matches($imageText, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
+        $imagePinned = @($imageUses | Where-Object { $_.Groups[2].Value -notmatch '^[0-9a-f]{40}$' -or $_.Groups[3].Value -notmatch '^# v\d+\.\d+\.\d+$' }).Count -eq 0
+        Check "${name}: container-image.yml builds the Dockerfile the answer names in a Container image job and scans it with a pinned Grype, on pushes, pull requests, the merge queue and by hand, reading only contents, with each action pinned to a full commit SHA and its tag in a comment, and a checkout that keeps no token" ($imageText -match '(?m)^    name: Container image\r?$' -and $imageText.Contains("run: docker build --file 'src/api/Dockerfile' --tag container-image:ci .") -and $imageText.Contains('grype-version: v0.122.1') -and $imageText.Contains('severity-cutoff: high') -and $imageText.Contains('only-fixed: true') -and $imageText.Contains('pull_request:') -and $imageText.Contains('merge_group:') -and $imageText.Contains('workflow_dispatch:') -and $imageText -match '(?m)^permissions:\r?\n  contents: read\r?$' -and $imageText -notmatch '(?m)^\s+[a-z-]+: write\r?$' -and $imageUses.Count -gt 0 -and $imagePinned -and [regex]::Matches($imageText, 'persist-credentials: false').Count -eq [regex]::Matches($imageText, 'actions/checkout@').Count) $imageText
+    }
+    if ($chartWanted) {
+        $chartText = Get-Content -LiteralPath $chartPath -Raw
+        $chartUses = [regex]::Matches($chartText, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
+        $chartPinned = @($chartUses | Where-Object { $_.Groups[2].Value -notmatch '^[0-9a-f]{40}$' -or $_.Groups[3].Value -notmatch '^# v\d+\.\d+\.\d+$' }).Count -eq 0
+        Check "${name}: helm-chart.yml lints the chart the answer names and runs helm install --dry-run=server on a pinned kind cluster in a Helm chart job, on pushes, pull requests, the merge queue and by hand, reading only contents, with each action pinned to a full commit SHA and its tag in a comment, and a checkout that keeps no token" ($chartText -match '(?m)^    name: Helm chart\r?$' -and $chartText.Contains("run: helm lint 'charts/api'") -and $chartText.Contains('kubectl create namespace helm-chart') -and $chartText.Contains("helm install helm-chart 'charts/api' --namespace helm-chart --dry-run=server") -and $chartText.Contains('version: v4.3.2') -and $chartText.Contains('checksum-policy: required') -and $chartText.Contains('version: v0.33.0') -and $chartText.Contains('kubectl_version: v1.37.1') -and $chartText.Contains('pull_request:') -and $chartText.Contains('merge_group:') -and $chartText.Contains('workflow_dispatch:') -and $chartText -match '(?m)^permissions:\r?\n  contents: read\r?$' -and $chartText -notmatch '(?m)^\s+[a-z-]+: write\r?$' -and $chartUses.Count -gt 0 -and $chartPinned -and [regex]::Matches($chartText, 'persist-credentials: false').Count -eq [regex]::Matches($chartText, 'actions/checkout@').Count) $chartText
+    }
     # The code review auto-merge workflow: every GitHub project gets it, and it merges nothing where no Dependabot pull
     # request moves the NCode Review pin.
     $autoMerge = Get-Content -LiteralPath (Join-Path $dest '.github\workflows\code-review-auto-merge.yml') -Raw

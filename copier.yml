@@ -215,6 +215,8 @@ _exclude:
     .github/workflows/release-provenance.yml
     .github/workflows/raise-baseline.yml
     {% endif %}
+  - "{% if container_dockerfile is defined and not container_dockerfile %}.github/workflows/container-image.yml{% endif %}"
+  - "{% if helm_chart is defined and not helm_chart %}.github/workflows/helm-chart.yml{% endif %}"
   - |-
     {% if stack is defined and stack != 'dotnet' %}
     .github/actions
@@ -428,6 +430,28 @@ test_command:
     {%- elif stack == 'node' -%}{{ package_manager | default('npm') }} run test
     {%- elif stack == 'powershell' -%}{% if coverage_gate %}Invoke-Pester -Configuration (New-PesterConfiguration -Hashtable @{ Run = @{ Exit = $true }; CodeCoverage = @{ Enabled = $true; OutputFormat = "Cobertura" } }){% else %}Invoke-Pester -CI{% endif %}
     {%- endif -%}
+
+# Not asked when the project is created; recorded only while set, as nuget_publisher is. container_dockerfile and helm_chart render .github/workflows/container-image.yml and helm-chart.yml, and e2e_check names the check a project's own workflow reports for its end-to-end suite; the merge gate requires each check (the template's ADR-0064). .devcontainer/Dockerfile is the dev container's, not an image the repository builds.
+container_dockerfile:
+  type: str
+  help: "The Dockerfile of the container image the repository builds, such as Dockerfile or src/Api/Dockerfile, built with the repository root as its context, or blank for none"
+  default: ""
+  when: "{{ container_dockerfile | default('') | string | length > 0 }}"
+  validator: "{% if container_dockerfile and ((container_dockerfile | regex_replace('^[A-Za-z0-9_][A-Za-z0-9._/-]*$', '')) or '..' in container_dockerfile or container_dockerfile.endswith('/')) %}A file path from the repository root of letters, digits, ., _, - and /, without .., such as src/Api/Dockerfile{% endif %}"
+
+helm_chart:
+  type: str
+  help: "The folder of the Helm chart the repository holds, the one with its Chart.yaml, such as charts/api, or blank for none"
+  default: ""
+  when: "{{ helm_chart | default('') | string | length > 0 }}"
+  validator: "{% if helm_chart and ((helm_chart | regex_replace('^[A-Za-z0-9_.][A-Za-z0-9._/-]*$', '')) or '..' in helm_chart) %}A folder path from the repository root of letters, digits, ., _, - and /, without .., such as charts/api{% endif %}"
+
+e2e_check:
+  type: str
+  help: "The name of the check the project's end-to-end suite reports: the job's name in the project's own workflow that runs it on pull_request and merge_group, such as End-to-end tests, or blank for none"
+  default: ""
+  when: "{{ e2e_check | default('') | string | length > 0 }}"
+  validator: "{% if e2e_check and (e2e_check != (e2e_check | trim) or (e2e_check | regex_replace('^[A-Za-z0-9][A-Za-z0-9 ()._/-]*$', ''))) %}The check's name, of letters, digits, spaces, (, ), ., _, / and -, such as End-to-end tests{% endif %}"
 
 file_headers:
   type: bool
