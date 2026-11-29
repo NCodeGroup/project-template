@@ -597,6 +597,8 @@ jobs:
 '@
 $uploadAfterPublish = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft`n          gh release edit v1.0.0 --draft=false`n          gh release upload v1.0.0 dist/app.tgz`n"
 $draftOnPublished = "on:`n  release:`n    types: [published]`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft`n          gh release upload v1.0.0 dist/app.tgz`n          gh release edit v1.0.0 --draft=false`n"
+$draftNeverPublished = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft`n          gh release upload v1.0.0 dist/app.tgz`n"
+$publishedThenUpload = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --title v1.0.0`n          gh release upload v1.0.0 dist/app.tgz`n          gh release edit v1.0.0 --draft=false`n"
 $repos = @{
     # Open by its property, so its fork approval policy and interaction limit are ADR-0039's and left alone, with
     # web sign-off already on (ADR-0053); a repository without a policy is closed, as cpNoFile shows.
@@ -849,6 +851,9 @@ $repos = @{
     rrDraftUploadImmutable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = $brandPublishYaml }
     rrUploadAfterPublish = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $uploadAfterPublish }
     rrDraftOnPublished = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = $draftOnPublished }
+    # A draft that is never published, and an upload to a release created without --draft.
+    rrDraftNeverPublished = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftNeverPublished }
+    rrPublishedThenUpload = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $publishedThenUpload }
 }
 $orgs = @{
     orgEmpty = @{ policies = @() }
@@ -2199,6 +2204,10 @@ try {
     Check 'real run: an upload after the release is published still gets the notice' ($r.Output.Contains("rrUploadAfterPublish: $immutableNotice.github/workflows/attach.yml")) $r.Output
     $r = Invoke-Baseline @('-Repo', 'rrDraftOnPublished')
     Check 'real run: a release: published trigger still gets the notice, even in the draft order' ($r.Output.Contains("rrDraftOnPublished: $immutableNotice.github/workflows/publish.yml")) $r.Output
+    foreach ($case in @(@{ Name = 'rrDraftNeverPublished'; Says = 'a draft that is never published' }, @{ Name = 'rrPublishedThenUpload'; Says = 'an upload to a release created without --draft' })) {
+        $r = Invoke-Baseline @('-Repo', $case.Name)
+        Check "real run: $($case.Says) still gets the notice" ($r.Output.Contains("$($case.Name): $immutableNotice.github/workflows/attach.yml")) $r.Output
+    }
   }
 }
 finally { $env:PATH = $savedPath }
