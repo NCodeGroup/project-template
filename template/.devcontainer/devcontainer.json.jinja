@@ -1,0 +1,17 @@
+{
+  "name": {{ project_name | tojson }},
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/powershell:2.0.4": {}
+  },
+  "remoteUser": "vscode",
+{%- if stack == 'dotnet' %}
+  "remoteEnv": {
+    "DOTNET_ROOT": "/home/vscode/.dotnet",
+    "PATH": "/home/vscode/.dotnet:${containerEnv:PATH}"
+  },
+{%- endif %}
+  "postCreateCommand": "pwsh -NoProfile -File .template/Initialize-DevContainer.ps1"
+}
