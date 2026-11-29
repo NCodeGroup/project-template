@@ -1960,6 +1960,12 @@ $m += @(Get-MissingText ('template\.claude\commands\plan-issue.md', 'template\.c
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('never runs ahead of that entry', 'naming the blocker'))
 $m += @(Get-MissingText $shipFiles ('link it as a sub-issue of the epic', 'closed the epic''s last open story', 'prompt its retrospective'))
 Check 'workflow: triage, plan-issue, run-issues and ship-plan read and keep the epic hierarchy (ADR-0042)' (-not $m) ($m -join '; ')
+$epicFilterFiles = @(foreach ($root in 'template\', '') { foreach ($c in 'triage-issues', 'run-issues', 'run-issues-all-in') { "$root.claude\commands\$c.md"; "$root.github\prompts\$c.prompt.md"; "$root.github\skills\$c\SKILL.md" } })
+$m = @(Get-MissingText $epicFilterFiles 'epic:<owner/repo>#<number>')
+$m += @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md') ('its own `repos/<owner>/<repo>/issues/<number>` paths', 'when the epic''s `type.name` isn''t `Epic`', 'names no repository this command can use', '`/run-issues epic:<owner/repo>#<number>` with the epic''s repository'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('is a filter, never an issue the request names', 'or `gh api repos/<owner>/<repo>/issues/<number> --jq .body` for an epic in another repository'))
+$m += @(Get-MissingText $rulesJinja '`epic:<owner/repo>#12`')
+Check 'workflow: triage-issues, run-issues and run-issues-all-in in both tools follow epic:<owner/repo>#<number> to an epic in another repository, through its own paths (ADR-0057)' (-not $m) ($m -join '; ')
 # Every planning command includes the planning format, whose board paragraph moves a plan's issues to In progress.
 $planBoardFiles = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template/.claude/commands') -File | Where-Object { $_.Name -like 'plan-*.md' -or $_.Name -eq 'handoff-plan.md' } | ForEach-Object { "template\.claude\commands\$($_.Name)" })
 $boardFiles = $triageFiles + $shipFiles + $planBoardFiles + @('template\.github\skills\plan-issue\SKILL.md')
