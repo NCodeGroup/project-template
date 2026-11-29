@@ -3,17 +3,22 @@
 // People run it while rewriting a Markdown file, and tests/Test-Markdown.ps1 runs the later check and list subcommands:
 //   node tests/node/markdown.mjs compare --base <commit> --old <spec>... --new <path>... [--label <text>]...
 // A <spec> is a base file's <path>, or <path>:<a>-<b> for its lines a to b (1-based, inclusive).
+// The check subcommand reports table rows that are too long and relative links that point nowhere, and exits 1 if any:
+//   node tests/node/markdown.mjs check [--max-row <n>] <file>...
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 const QUOTE = /^\s*>/;
 const DELIMITER = /^\s*\|[\s:|-]*-{3,}[\s:|-]*$/;
 const RANGE = /^(.*):(\d+)-(\d+)$/;
+const FENCE = /^\s{0,3}(```|~~~)/;
+const INLINE_CODE = /`[^`]*`/g;
 
 const USAGE = 'usage: markdown.mjs compare --base <commit> --old <spec>... --new <path>... [--label <text>]...';
+const CHECK_USAGE = 'usage: markdown.mjs check [--max-row <n>] <file>...';
 
 /**
  * Returns the words of the Markdown text as lowercase strings. Headings, blockquotes and table delimiter and header
@@ -96,10 +101,101 @@ function compare(argv, { log, git }) {
   return 1;
 }
 
+/**
+ * Returns { line, level, text, slug } (line is 1-based) for each heading in the Markdown text, skipping fenced code
+ * blocks. The slug is GitHub's anchor: links reduced to their text, lowercase, punctuation removed, whitespace as "-",
+ * and a repeated slug gets "-1", "-2", ... appended.
+ */
+export function headings(text) {
+  const result = [];
+  const seen = new Map();
+  let fenced = false;
+  text.split(/\r?\n/).forEach((line, index) => {
+    if (FENCE.test(line)) {
+      fenced = !fenced;
+      return;
+    }
+    const match = fenced ? null : HEADING.exec(line);
+    if (!match) return;
+    const title = match[2];
+    const base = title
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+      .replace(/\s/g, '-');
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    result.push({ line: index + 1, level: match[1].length, text: title, slug: count === 0 ? base : `${base}-${count}` });
+  });
+  return result;
+}
+
+/**
+ * Returns a problem string for each table row longer than maxRow characters (when maxRow > 0) and each relative link
+ * in the files whose file or heading does not exist. Fenced code blocks and inline code are skipped.
+ */
+export function checkFiles(files, { maxRow = 300 } = {}) {
+  const problems = [];
+  const slugs = new Map();
+  const slugsOf = (path) => {
+    if (!slugs.has(path)) slugs.set(path, new Set(headings(readFileSync(path, 'utf8')).map((heading) => heading.slug)));
+    return slugs.get(path);
+  };
+  for (const file of files) {
+    let fenced = false;
+    readFileSync(file, 'utf8').split(/\r?\n/).forEach((raw, index) => {
+      if (FENCE.test(raw)) {
+        fenced = !fenced;
+        return;
+      }
+      if (fenced) return;
+      const where = `${file}:${index + 1}`;
+      if (maxRow > 0 && raw.startsWith('|') && raw.length > maxRow) {
+        problems.push(`${where}: table row is ${raw.length} characters, over ${maxRow}: rewrite the table as a list with node tests/node/markdown.mjs list`);
+      }
+      for (const [, target] of raw.replace(INLINE_CODE, '').matchAll(/\]\(([^)\s]+)\)/g)) {
+        if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
+        const hash = target.indexOf('#');
+        const path = hash < 0 ? target : target.slice(0, hash);
+        const anchor = hash < 0 ? '' : target.slice(hash + 1);
+        const resolved = path === '' ? resolve(file) : resolve(dirname(file), decodeURIComponent(path));
+        if (!existsSync(resolved)) problems.push(`${where}: link to a missing file: ${target}`);
+        else if (anchor !== '' && resolved.endsWith('.md') && !slugsOf(resolved).has(anchor)) {
+          problems.push(`${where}: link to a missing heading: ${target}`);
+        }
+      }
+    });
+  }
+  return problems;
+}
+
+function check(argv, { log }) {
+  let maxRow = 300;
+  const files = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--max-row' && /^\d+$/.test(argv[i + 1] ?? '')) maxRow = Number(argv[++i]);
+    else if (argv[i].startsWith('--')) files.push(undefined);
+    else files.push(argv[i]);
+  }
+  if (files.length === 0 || files.includes(undefined)) {
+    log(CHECK_USAGE);
+    return 2;
+  }
+  const problems = checkFiles(files, { maxRow });
+  if (problems.length === 0) {
+    log(`ok: ${files.length} files`);
+    return 0;
+  }
+  for (const problem of problems) log(problem);
+  return 1;
+}
+
 /** Runs the subcommand named by argv[0] and returns the exit code: 0 for success, 1 for a finding, 2 for bad arguments. */
 export function main(argv, { log, git }) {
   if (argv[0] === 'compare') return compare(argv.slice(1), { log, git });
+  if (argv[0] === 'check') return check(argv.slice(1), { log });
   log(USAGE);
+  log(CHECK_USAGE);
   return 2;
 }
 
