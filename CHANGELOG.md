@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `tests/Test-Markdown.ps1` and `tests/node/markdown.mjs` fail when a table row in `README.md` or its `docs/` pages is over 300 characters or a relative link there names a missing file or heading; `node tests/node/markdown.mjs list <file> "<heading>" <n>` rewrites a table as a list.
+
+### Changed
+
+- `README.md` reads at full width: its long tables are lists, and the file lists, the questions, the test suites' checks and the repository layout are on their own pages, `docs/files.md`, `docs/questions.md`, `docs/tests.md` and `docs/layout.md`. The README keeps each of their headings with a link to its page, so existing links still land.
+
 ## [0.148.0] - 2026-11-29
 
 ### Added
