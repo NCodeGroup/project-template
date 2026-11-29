@@ -58,7 +58,7 @@ Then, in any Node.js project, run:
 ./.template/Initialize-Nvs.ps1
 ```
 
-It adds nvs to `~/.bashrc` and the PowerShell profile, installs the Node.js release `.node-version` names and links it as the default. `nvs link` adds that version to your user PATH, so `node` and `npm` work in every new terminal — PowerShell, Git Bash, Claude Code's Bash tool and the plans' Done-when commands. To move to another version, change `.node-version` and run the script again.
+It adds nvs to `~/.bashrc` and makes it the `nvs` command in the PowerShell profile, installs the Node.js release `.node-version` names and links it as the default. `nvs link` adds that version to your user PATH, so `node` and `npm` work in every new terminal — PowerShell, Git Bash, Claude Code's Bash tool and the plans' Done-when commands. To move to another version, change `.node-version` and run the script again.
 
 Outside a project, `nvs add lts` and `nvs link lts` do the same for the current LTS release.
 
@@ -126,7 +126,7 @@ An organization's Copilot policy can turn off Copilot CLI, or individual models.
 
 ## Work on a Project
 
-Create one with `.\New-Project.ps1 -Path C:\src\<name> -CreateRemote` ([README](README.md#create-a-project)), open the folder in VS Code, and trust it. Then plan, review `PLAN.md`, execute, and review the result, in whichever tool you like:
+Create one with `.\New-Project.ps1 -Path C:\src\<name> -CreateRemote` ([README](README.md#create-a-project)), open the folder in VS Code, and trust it. On a machine without the stack's tools, open it in a GitHub Codespace or VS Code's Dev Containers instead: the project's `.devcontainer/devcontainer.json` installs PowerShell 7 and the tools and packages its Copilot setup installs ([ADR-0062](template/docs/decisions/project-template/0062-a-projects-dev-container-is-set-up-as-copilots-runner-is.md)). Then plan, review `PLAN.md`, execute, and review the result, in whichever tool you like:
 
 | Phase | Claude Code | Copilot Chat in VS Code | Copilot CLI |
 |---|---|---|---|
