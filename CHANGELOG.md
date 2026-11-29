@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Every planning command posts its plan snapshot on the story alone: it posts nothing to a story's epic in a private repository, such as the planning repository, whose sub-issue list already links the story, and writes none of that epic's security, direction, priority or timing text into the plan the snapshot copies ([#623](https://github.com/NCodeGroup/project-template/issues/623), [ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)).
+- ADR-0050, ADR-0052, ADR-0053 and ADR-0057 and `tools/Set-RepositoryBaseline.ps1` no longer link the contribution-policy epic, which moves to the private planning repository: ADR-0052's tenth decision lists the organization controls the baseline's `-OrganizationPolicy` run reports, which it took from that epic's design ([ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)).
 
 ## [0.144.1] - 2026-11-29
 
