@@ -61,13 +61,15 @@
         custom property, which an owner sets by hand. An answer is mirrored into that property where it differs. Where
         the policy is maintainers, every run sets the interaction limit collaborators_only for six months, which renews
         it, and prints its new expiry; with -WhatIf it reads the limit and says already set where it is in place, would
-        set only where the answer shows none, and not available, with the reason, where it can't read it. An
-        open or curated repository's limit is left as it is. A repository without a policy is closed: one whose answers
-        file has no contributions answer, or one this script doesn't know, and one with neither the file nor a property
-        value it knows, is enforced as maintainers, with the interaction limit and all_external_contributors, its
-        property left as it is, and the line says why; only an answer of open opens a repository. A repository whose
-        answers file, or, without one, whose property, can't be read keeps its property and interaction limit as they
-        are, takes the fork approval policy ADR-0039 gives every repository, and the line says why;
+        set only where the answer shows none, and not available, with the reason, where it can't read it. An open or
+        curated repository's limit is left as it is, but where its own collaborators_only limit is in place, which
+        blocks the issues and comments the policy welcomes, it prints a notice with the command that lifts it, -WhatIf
+        too. A repository without a policy is closed: one whose answers file has no contributions answer, or one this
+        script doesn't know, and one with neither the file nor a property value it knows, is enforced as maintainers,
+        with the interaction limit and all_external_contributors, its property left as it is, and the line says why;
+        only an answer of open opens a repository. A repository whose answers file, or, without one, whose property,
+        can't be read keeps its property and interaction limit as they are, takes the fork approval policy ADR-0039
+        gives every repository, and the line says why;
       - where the contribution policy is open, asks outside contributors to sign off their commits (the template's
         ADR-0053): turns on "Require contributors to sign off on web-based commits" and, once
         .github/workflows/sign-off.yml is on the default branch, adds its "Check sign-off" job to the required checks of
@@ -1209,11 +1211,26 @@ function Read-ContributionProperty([string]$Name, $Info) {
     [pscustomobject]@{ Value = if ($value) { "$value" } else { $null }; Why = $null; Absent = $null }
 }
 
+# The repository's interaction limit, read once: State is 'unreadable', with Why the reason, 'own' where the
+# repository's own collaborators_only limit is in place, or 'none' for no limit, another limit or the organization's;
+# Body is the answer's text, which Get-LimitExpiry reads. A body that isn't JSON is unreadable, not thrown, so the run
+# goes on to the repository's other settings.
+function Read-InteractionLimit([string]$Name) {
+    $read = Invoke-HostApi gh "repos/$Owner/$Name/interaction-limits"
+    if ($read.Status -ne 200) { return [pscustomobject]@{ State = 'unreadable'; Why = Get-FailureReason $read; Body = $null } }
+    $answer = try { $read.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null }
+    if ($null -eq $answer) { return [pscustomobject]@{ State = 'unreadable'; Why = 'an answer that is not JSON'; Body = $read.Body } }
+    $own = "$($answer.limit)" -eq 'collaborators_only' -and "$($answer.origin)" -eq 'repository'
+    [pscustomobject]@{ State = if ($own) { 'own' } else { 'none' }; Why = $null; Body = $read.Body }
+}
+
 # Applies the policy Read-ContributionPolicy read: mirrors an answer into the contribution-policy property and, where
 # the policy is maintainers, sets the interaction limit collaborators_only for six months on every run, so each run
-# renews it, and prints its new expiry; -WhatIf reads the limit first and says already set, would set or not available. An open
-# or curated repository's limit is left as it is, since both welcome issues and comments; the fork approval policy
-# follows the policy in Set-SecuritySettings. A repository without a policy is enforced as maintainers, and its
+# renews it, and prints its new expiry; -WhatIf reads the limit first and says already set, would set or not
+# available. An open or curated repository's limit is left as it is, since this never loosens a setting, but it is read,
+# -WhatIf too, and a repository-origin collaborators_only limit, such as one an earlier run set while the repository had
+# no answer, gets a notice with the command that lifts it; the fork approval policy follows the policy in
+# Set-SecuritySettings. A repository without a policy is enforced as maintainers, and its
 # property is left as it is, so the organization's visibility gate still names it. One whose policy couldn't be read
 # keeps its property and limit, takes ADR-0039's fork approval policy there, and the line says why.
 function Set-ContributionPolicy {
@@ -1244,19 +1261,26 @@ function Set-ContributionPolicy {
     if ($policy -ne 'maintainers') {
         $why = if ($policy -eq 'open') { 'which takes outside contributions' } else { 'which welcomes issues and comments' }
         Write-Host "${Name}: interaction limit: left as it is (the contribution policy is $policy, $why)"
+        # This never loosens a setting, but a read changes nothing, so a real run and -WhatIf both read the limit: the
+        # repository's own collaborators_only limit, such as one an earlier run set while it had no answer, blocks the
+        # issues and comments the policy welcomes, so the notice gives the command that lifts it (the template's
+        # ADR-0052).
+        $limit = Read-InteractionLimit $Name
+        if ($limit.State -eq 'unreadable') { Write-Host "${Name}: interaction limit: not available (couldn't read it: $($limit.Why))"; return }
+        if ($limit.State -eq 'own') {
+            $until = Get-LimitExpiry $limit.Body -Date
+            Write-Host "${Name}: notice: the interaction limit collaborators_only ($(if ($until) { "until $until" } else { 'with no expiry in the answer' })) blocks the issues and comments its $policy policy welcomes; to lift it, run: gh api -X DELETE repos/$Owner/$Name/interaction-limits"
+        }
         return
     }
     if (-not $PSCmdlet.ShouldProcess($Name, "set $label")) {
         # A real run renews the limit every time. -WhatIf reads it first: already set where the repository's own
         # collaborators_only limit is in place, would set only where a 200 answer shows none, and not available, with
         # the reason, where the limit can't be read, so the adoption checklist counts neither as a change to make.
-        $current = Invoke-HostApi gh "repos/$Owner/$Name/interaction-limits"
-        if ($current.Status -ne 200) { Write-Host "${Name}: ${label}: not available (couldn't read it: $(Get-FailureReason $current))"; return }
-        # A body that isn't JSON is reported below, not thrown: the run goes on to the repository's other settings.
-        $answer = try { $current.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null }
-        if ($null -eq $answer) { Write-Host "${Name}: ${label}: not available (couldn't read it: an answer that is not JSON)"; return }
-        if ("$($answer.limit)" -eq 'collaborators_only' -and "$($answer.origin)" -eq 'repository') {
-            Write-Host "${Name}: ${label}: already set (expires $(Get-LimitExpiry $current.Body); every run renews it)"
+        $limit = Read-InteractionLimit $Name
+        if ($limit.State -eq 'unreadable') { Write-Host "${Name}: ${label}: not available (couldn't read it: $($limit.Why))"; return }
+        if ($limit.State -eq 'own') {
+            Write-Host "${Name}: ${label}: already set (expires $(Get-LimitExpiry $limit.Body); every run renews it)"
         }
         else { Write-Host "${Name}: ${label}: would set (every run renews it)" }
         return
@@ -1267,8 +1291,10 @@ function Set-ContributionPolicy {
 }
 
 # The expires_at of an interaction limit answer, read as GitHub wrote it, since ConvertFrom-Json would turn it into a
-# local date; a phrase saying so when the answer gives none.
-function Get-LimitExpiry([string]$Body) {
+# local date; a phrase saying so when the answer gives none. With -Date, only its date, yyyy-mm-dd, or '' when the
+# answer gives none.
+function Get-LimitExpiry([string]$Body, [switch]$Date) {
+    if ($Date) { return [regex]::Match("$Body", '"expires_at"\s*:\s*"([0-9]{4}-[0-9]{2}-[0-9]{2})').Groups[1].Value }
     $expires = [regex]::Match("$Body", '"expires_at"\s*:\s*"([^"]+)"').Groups[1].Value
     if ($expires) { $expires } else { 'on a date the answer didn''t give' }
 }
@@ -1325,8 +1351,8 @@ function Set-SignOffCheck {
 # row 2.5 matches the lines by these labels.
 $issueCreationSetting = 'issue creation restricted to collaborators'
 $contributionSettings = [ordered]@{
-    $issueCreationSetting                       = @{ Policies = @('maintainers'); Step = 'in Settings > General > Features > Issues, choose "Restrict issue creation to collaborators only"' }
-    'pull requests restricted to collaborators' = @{ Policies = @('curated', 'maintainers'); Step = 'in Settings > General > Features > Pull requests, choose "Restrict pull requests to collaborators"' }
+    $issueCreationSetting                       = @{ Policies = @('maintainers'); Step = 'in Settings > General, under "Issue permissions", set "Creation allowed by" to "Collaborators only"' }
+    'pull requests restricted to collaborators' = @{ Policies = @('curated', 'maintainers'); Step = 'in Settings > General, under "Pull request permissions", set "Creation allowed by" to "Collaborators only"' }
     'open pull request limit'                   = @{ Policies = @('open'); Step = 'in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository' }
 }
 function Write-ContributionSettingSteps([string]$Name, $Info, [string]$Policy) {

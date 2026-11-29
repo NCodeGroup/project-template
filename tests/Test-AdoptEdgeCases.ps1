@@ -16,6 +16,8 @@
     - release: tag+release; a library whose AGENTS.md the template writes, with release: tag+release, doesn't.
     A .NET repository named gaps gets a note naming Gaps, the name NCodeGroup's rule gives it (ADR-0045), and a Node.js repository named notes gets none.
     A repository whose own workflow runs CodeQL gets no codeql.yml and no follow-up to reconcile that workflow, and one without gets codeql.yml.
+    An adoption that adds codeql.yml prints the update's note on turning CodeQL's default setup off before the pull
+    request merges, with the origin's commands, and one that keeps a CodeQL workflow of its own prints none.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-adopt-edge-test-<process ID> in the
@@ -101,6 +103,7 @@ $updateScript = [IO.File]::ReadAllText((Join-Path $repoRoot 'template/.template/
 $dispatchWarning = [regex]::Match($updateScript, "(?m)^\s*'(\.github/workflows/publish\.yml has no workflow_dispatch trigger\.(?:[^']|'')*)'\s*$").Groups[1].Value.Replace("''", "'")
 Check 'gaps: warns, word for word as the update does, that the kept publish.yml has no workflow_dispatch trigger' ($dispatchWarning.Length -gt 100 -and $gapsOut.Contains($dispatchWarning)) $gapsOut
 Check 'gaps: the workflow_dispatch warning points at the template''s publish.yml and ADR-0137, not at one release''s changelog section' ($dispatchWarning.EndsWith('as the publish.yml the project template gives a .NET library on GitHub does (the template''s ADR-0137, which such a library has in docs/decisions/project-template/).') -and $dispatchWarning -notmatch '\d+\.\d+\.\d+|CHANGELOG') $dispatchWarning
+Check 'gaps: a codeql.yml of its own, which the adoption keeps, gets no note on turning the default setup off' (-not $gapsOut.Contains('code-scanning/default-setup -f state=not-configured')) $gapsOut
 
 # A library that keeps a publish.yml of its own, which doesn't call the release follow-ups the adoption adds (ADR-0151).
 $libraryPublish = New-Fixture 'library-publish' @{
@@ -114,6 +117,7 @@ $followUpWarning = [regex]::Match($updateScript, "(?m)^\s*'(\.github/workflows/p
 Check 'library-publish: warns, word for word as the update does, that the kept publish.yml doesn''t call the release follow-ups' ($followUpWarning.Length -gt 100 -and $libraryOut.Contains($followUpWarning)) $libraryOut
 Check 'ci-existing: a repository that isn''t a library gets no follow-up warning' (-not $ciOut.Contains('doesn''t call .github/workflows/release-provenance.yml')) $ciOut
 Check 'ci-existing: without a CodeQL workflow of its own, the repository gets codeql.yml' (Test-Path -LiteralPath (Join-Path $ciExisting '.github/workflows/codeql.yml'))
+Check 'ci-existing: an adoption that adds codeql.yml says to turn the default setup off before its pull request merges, for its origin' ($ciOut.Contains('gh api -X PATCH repos/example/ci-existing/code-scanning/default-setup -f state=not-configured') -and $ciOut.Contains('Before you merge that pull request')) $ciOut
 $libraryCalls = New-Fixture 'library-calls' @{
     'README.md'                     = "# Library Calls`n"
     'Lib.csproj'                    = "<Project Sdk=""Microsoft.NET.Sdk"">`n  <PropertyGroup>`n    <TargetFramework>net10.0</TargetFramework>`n  </PropertyGroup>`n</Project>`n"
@@ -164,6 +168,7 @@ Check 'notes: CI installs with the package manager package.json names' ($notesAn
 Check 'notes: the template''s own ci.yml gets neither ci.yml note' (-not $notesOut.Contains('has no workflow_call trigger') -and -not $notesOut.Contains('asks for more than contents: read')) $notesOut
 Check 'notes: a name that fits gets no name note' (-not $notesOut.Contains("doesn't fit NCodeGroup's rule for repository names")) $notesOut
 Check 'notes: a workflow of its own that runs CodeQL keeps codeql.yml out, the report says so, and no follow-up asks to reconcile it' (-not (Test-Path -LiteralPath (Join-Path $notes '.github/workflows/codeql.yml')) -and (Test-Path -LiteralPath (Join-Path $notes '.github/workflows/codeql-analysis.yml')) -and $notesOut.Contains('Skipped .github/workflows/codeql.yml') -and $notesOut.Contains('.github/workflows/codeql-analysis.yml already run CodeQL') -and -not $notesOut.Contains('reconcile .github/workflows/codeql-analysis.yml')) $notesOut
+Check 'notes: a workflow of its own that runs CodeQL gets no note on turning the default setup off' (-not $notesOut.Contains('code-scanning/default-setup -f state=not-configured')) $notesOut
 ''
 $env:COPIER_CACHE_DIR = $copierCache
 if ($failures.Count) { "Kept the work folder: $Work"; "Adopt edge-case tests: FAILED ($($failures.Count))"; exit 1 }
