@@ -116,7 +116,7 @@ The script runs two Copier commands, and resets the project if anything else fai
 
 ## What It Warns About
 
-The update warns about these cases, also when the project is already up to date.
+The update warns about these cases. It warns about the license, the Best Practices badge and NCode Review also when the project is already up to date, and asks for the changelog backfill only when it updates the project.
 
 - **License:** When the `license` answer is blank and the repository has no `LICENSE` or `COPYING` file at its root, the update warns and prints the command that adds Apache-2.0, NCode Group's license.
   - It never chooses a license itself: a project from before the `license` question gets a blank answer ([ADR-0024](../template/docs/decisions/project-template/0024-a-project-is-licensed-under-apache-2-0-unless-it-answers-otherwise.md)).
@@ -214,7 +214,7 @@ A project records where its template came from in `.copier-answers.yml` (`_src_p
 - The template moved from `polewskm/project-template` to `NCodeGroup/project-template`.
   - GitHub redirects the old address, but only while nobody creates a repository at it, so the update script moves a project over.
   - When `_src_path` is `https://github.com/polewskm/project-template.git`, it changes that one line to `https://github.com/NCodeGroup/project-template.git`, clones from there, and commits the change with the update, even when the project is already at the newest version.
-  - A project on an older script gets this with the update that hands over to the newer one ([Update a Project](update-project.md)).
+  - A project on an older script gets this with the update that hands over to the newer one ([How It Runs](#how-it-runs)).
 - A project created or adopted from a local clone of the template, with `-Template .` or a clone's folder, records the clone's `origin` remote, such as `https://github.com/NCodeGroup/project-template.git`, rather than the folder, which no other PC has.
   - It leaves out a user name or token.
   - It records an SSH address on github.com as its `https://` address, which CI and every PC can read.
