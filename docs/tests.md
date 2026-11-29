@@ -146,6 +146,8 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Always
 - Every `tests/Test-*.ps1` script has a `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, so CI runs it
   - **For:** Always
+- `docs/tests.md` names every `tests/Test-*.ps1` script, and `docs/layout.md` gives each its own ``- `tests/<name>`:`` item, so every suite is described
+  - **For:** Always
 - `.github/workflows/test-template.yml` installs Copier with `uv tool install --constraints tests/requirements.txt copier`, `tests/requirements.txt` pins it with `copier==<version>`, and `.github/dependabot.yml` has a `pip` entry for `/tests` that moves the pin
   - **For:** Always
 - `.github/workflows/test-template.yml` sets up Node.js from `.node-version` with `actions/setup-node`, `tests/node/package.json` pins every package exactly, and `.github/dependabot.yml` has an `npm` entry for `/tests/node` that moves them
@@ -418,6 +420,15 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - They skip the tags below 1.0.0 when the Landing section says `pre-release: untracked`
   - They read the changelog the Landing section names
   - **For:** Always
+- `tests/Test-ChangelogHeadings.ps1`: `Get-ChangelogDuplicate` in `workflow/Get-PlanState.ps1`, the check behind its changelog-duplicates line, and this repository's `CHANGELOG.md`
+  - The script defines `Get-ChangelogDuplicate`
+  - On changelogs of different shapes, it names each section and Keep a Changelog heading that a section has twice, and nothing for:
+    - an empty changelog or one heading of each kind per section
+    - the same heading in two sections
+    - a heading before the first section, in a fenced block (backtick or tilde, closed as Markdown closes it), at a fourth level or of another word
+  - It reads CRLF line endings and matches headings case-sensitively
+  - Every section of `CHANGELOG.md` has at most one of each heading, so two pull requests that add the same heading to `## [Unreleased]` fail the check
+  - **For:** Always
 - `tests/Test-LibraryRelease.ps1`: both copies of `Get-AssemblyVersionFloor`, `Get-NuGetPublisher`, `Update-VersionFile`, `Test-PackageValidationBaseline` and `Get-CSharpFileWithoutHeader`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`
   - They name the assembly version a release of the current major shipped above the pin, and nothing for a project that sets its own, a new major or no tag
   - They list the workflows besides `publish.yml` that run `nuget push`
@@ -427,6 +438,40 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - In both copies of `Get-PackageMetadataDrift`, they:
     - name a package `Description` or `PackageTags` that differs from the newest published package, ignoring whitespace and tag order
     - name nothing for equal metadata, a package never published or a project that can't be evaluated
+  - **For:** Always
+- `tests/Test-PublishRelease.ps1`: `template/.template/Publish-Release.ps1`, which this repository's `release.yml` and a project's `tag-release.yml` run, in a clone of a temporary bare repository with a stand-in for `gh` that keeps each release it publishes as a file
+  - It tags the commit with the changelog's newest version and publishes that version's section as the release notes, without its heading or link references, once
+  - A second run changes nothing, and a run after a tag without a release publishes only the release
+  - It tags nothing when the remote has a newer version tag
+  - It publishes no release with `release: tag`, and does nothing with `release: none`
+  - With `-Sign` the tag holds the signature, and without it the tag carries none
+  - It drops the `v` when the remote's version tags have none, ignoring a tag in other Unicode digits
+  - A release lookup that fails other than with a 404 stops it with gh's message, and an unknown `release` value fails naming it
+  - `-WhatIf` pushes and publishes nothing, and `-Policy` prints the release policy and does nothing else
+  - The version from the merged pull request's `Release:` line:
+    - With `pre-release: untracked` and no release heading, it tags the merged commit with that version and publishes the `[Unreleased]` section
+    - It does nothing for another commit's pull request or a description without the line
+    - It accepts a line that agrees with the changelog, fails on one that disagrees, and reads one in other Unicode digits as none
+    - A `version.json` that disagrees with the changelog or isn't JSON fails
+    - It stops with gh's message when the pull request lookup fails
+  - Starting `publish.yml`:
+    - With a `workflow_dispatch` trigger it starts the workflow once, on the tag, after publishing the release, and starts nothing on a second run or without a `publish.yml`
+    - Without the trigger it publishes the release, then fails naming it, and a start that fails names `publish.yml` and the tag
+    - With a `nuget_publisher` answer it starts the workflow the answer names instead, with the tag as input only when its trigger declares one
+    - It fails naming the workflow, the answer and the trigger when the workflow has none, and, after starting the others, naming each workflow the answer names that doesn't exist
+  - The workflows:
+    - `release.yml` runs the script on a push to `main` that changes `CHANGELOG.md`, with `contents: write` and the merged commit
+    - `tag-release.yml` is named Tag and publish release, reads the policy in a read-only job and runs its write job only for `release: tag` or `tag+release`
+    - A merged pull request without a `Release:` line, once the newest section is tagged and published, tags, publishes and starts nothing
+  - The tag and run-id checks of `publish.yml`, `release-provenance.yml` and `raise-baseline.yml`, run in a `pwsh` process of their own:
+    - Each accepts `v1.2.3` and `v1.2.3-rc.1`, and refuses a tag with other Unicode digits, a final line break, a capital V or the Kelvin sign
+    - `release-provenance.yml` accepts only a run id of ASCII digits
+    - `raise-baseline.yml` reads `v1.2.3` as 1.2.3 and `v1.2.3-rc.1` as a prerelease
+  - The issue step of `raise-baseline.yml`, with a stand-in for `gh`:
+    - A new issue gets the type Task and its pull request link
+    - When gh refuses the type, the step warns with gh's message, still writes the link and exits 0
+    - An open issue from an earlier run is reused, with no new issue and no type call
+    - A failed `gh issue` call stops the step with its exit code and writes no summary line
   - **For:** Always
 - `tests/Test-NuGetLogistics.ps1`: both copies of Get-NuGetLogistics, in .template/Update-Project.ps1 and tools/adopt/Adoption.psm1, name an unimported .props file, GeneratePackageOnBuild, repeated template settings, a .sln, a byte order mark and a project at the root, and nothing for a clean library
   - **For:** Always
@@ -545,6 +590,54 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - not `hook` with only pre-commit's pre-push hook or under `protect: none`
   - `Update-Project.ps1`'s note on the removed Commit attribution check names the required check and any file that still calls `.githooks/commit-msg`
   - **For:** Always
+- `tests/Test-EnsurePwsh.ps1`: the SessionStart hook `template/.claude/hooks/ensure-pwsh.sh`, which makes `pwsh` available in a Claude Code cloud session, and this repository's own copy in `.claude/hooks/`
+  - Both copies are identical, have LF line endings and parse as bash
+  - With bash, the script exits 0 and prints nothing:
+    - outside a cloud session, also with `CLAUDE_CODE_REMOTE=false`
+    - in a cloud session that has `pwsh` on the `PATH`
+  - On a system it has no pinned package for, it exits 0 with one explanatory line
+  - The install itself downloads a package from Microsoft, so it isn't run
+  - The bash checks are skipped, with a SKIP line, when bash isn't on the `PATH`
+  - **For:** Claude Code, where `workflow_tools` names `claude`, and this repository
+- `tests/Test-EnsureTools.ps1`: the SessionStart hooks that bootstrap a Claude Code cloud session's tools, `.claude/hooks/session-start.sh` and `template/.claude/hooks/ensure-nvs.sh`
+  - `session-start.sh`:
+    - Both copies are identical, have LF line endings and parse as bash
+    - The template's and this repository's `.claude/settings.json` each run it from `$CLAUDE_PROJECT_DIR` as the one SessionStart hook, with a timeout of at least 600 seconds
+    - With bash, it does nothing outside a cloud session, and exits 0
+    - In a cloud session it runs every `ensure-*.sh` beside it in name order, goes on past one that fails and names it, and skips other files
+    - It stops one that runs past `ENSURE_SCRIPT_TIMEOUT` seconds, names it and runs the next
+  - `ensure-nvs.sh`, with stub `nvs`, `install-nvs.sh` and `node` files:
+    - It has LF line endings and parses as bash
+    - It exits 0, prints nothing and installs nothing outside a cloud session or without a `.node-version`
+    - It accepts the image's matching `node` without installing nvs, and appends the `node` folder to `CLAUDE_ENV_FILE`
+    - It installs nvs and selects the `.node-version` Node.js through `use-node.sh` when the `node` on the `PATH` is another release
+    - It uses an nvs already there without installing it
+    - It exits 0 with one line when installing nvs or selecting Node.js fails
+  - Cloning nvs needs the network, so it isn't run
+  - **For:** Claude Code, where `workflow_tools` names `claude` (`ensure-nvs.sh` also needs `uses_node`), and this repository
+- `tests/Test-NodeSetup.ps1`: the template's Node.js setup scripts `.template/Initialize-Nvs.ps1`, `Use-Node.ps1`, `use-node.sh` and `install-nvs.sh`, copied into fixture project folders
+  - Every check passes `-HomeDirectory` and `-ProfilePath` or sets `NVS_HOME` itself, so nothing touches the real home folder or profile
+  - `Initialize-Nvs.ps1`:
+    - It writes the bash and PowerShell profile blocks once, not twice, and leaves a profile that already names `nvs.ps1` alone
+    - It replaces an earlier PowerShell block that dot-sourced `nvs.ps1`, once, with LF or CRLF line endings
+    - It leaves a current block with CRLF line endings and a profile with the first marker alone, byte for byte
+    - It installs the `.node-version` release by running `nvs.ps1` as the nvs command with `add` and then `link`, never without arguments, which opens nvs's menu
+    - When `nvs.ps1` is missing, it throws the pinned winget text on Windows and writes nothing
+    - Elsewhere it installs nvs through `install-nvs.sh` (a stub here) and then writes the profile blocks, or throws and writes nothing when that fails
+  - `Use-Node.ps1` and `use-node.sh`:
+    - With a stub nvs that puts a stub `node` on the `PATH`, both put it there, `Use-Node.ps1` by running `nvs.ps1` once, with `use 26`
+    - With a stub nvs that does nothing and no `node` on the `PATH`, both fail with a message naming `Initialize-Nvs.ps1`
+    - Both accept a `node` on the `PATH` that is the release `.node-version` names without calling nvs, and select it through a stub nvs otherwise
+    - Both apply the same rule: the major version, an exact version, 26.1 refusing 26.10.0, and a case-sensitive `v`
+    - Both report an empty and a missing `.node-version`
+    - The bash checks run under `-eo pipefail`, as GitHub Actions does, so a refusal still prints its message
+  - `install-nvs.sh`:
+    - It parses as bash and does nothing when the nvs home has `nvs.sh`
+    - It refuses an nvs home that exists without it, and leaves it alone
+    - It, `Initialize-Nvs.ps1` and `USAGE.md` pin the same nvs release
+  - The `Use-Node.ps1` and `use-node.sh` checks run with a `PATH` of the system folders alone, so an nvs or `node` the PC has can't stand in for the stubs
+  - The `use-node.sh` and `install-nvs.sh` checks run only on Linux and macOS, as in CI
+  - **For:** Node.js, when `uses_node`
 - `tests/Test-RepositoryBaseline.ps1`: `tools/Set-RepositoryBaseline.ps1`, on a stand-in for `gh` that records the calls of a `-WhatIf` run too
   - `-WhatIf`:
     - With `-WhatIf` it changes nothing
@@ -631,6 +724,45 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - With `-ForkApprovalOnly`, it runs only the fork approval policy checks
     - With `-ContributionPolicyOnly` it runs only the contribution policy checks, in seconds
     - With `-RealRunOnly` it runs only the checks built from the answers a real `-All` run met: an empty property or rulesets list read as one, an advisory's temporary fork left alone, and a workflow that attaches files to a draft release before publishing it given immutable releases
+  - **For:** Always
+- `tests/Test-AdoptionChecklist.ps1`: `tools/Get-AdoptionChecklist.ps1`, on small git repositories, with stand-ins for `gh`, `copier`, `gitsign`, `node` and the two sibling scripts it runs with `-WhatIf`
+  - It reports every row of the Checklist in `docs/adopt.md` and changes nothing
+  - The frame:
+    - The rows it reports match the 34 rows of the Checklist table
+    - A GitHub repository applies every row but 1.2, and a private one only 0.1, 1.2, 1.4, 2.1, 2.2, 2.3, 2.5, 6.1, 6.5, 7.1 and 7.2
+    - A GitHub repository ends with its count of done, not done, unreadable and not applying rows, and exits 0
+    - A private repository exits 1 with row 6.1 not done
+    - A folder without `.copier-answers.yml` fails, and so does a clone without an `origin` remote, naming the git error
+    - Every stand-in runs from the suite's own `bin` folder
+  - The rows:
+    - Each row's status (done, not done, unreadable or does not apply) and the detail it prints, in repositories that differ in what the row reads
+    - Row 0.1 names what a signed-out repository lacks: `gh`, `copier` and `user.email`
+    - Row 1.3 names `Initialize-Nvs.ps1` until nvs has the `.node-version` release, 24.3.0 in the fixture
+    - Row 1.4 is not done when a pull request reported no checks, and unreadable when its checks couldn't be read
+    - Rows 2.2 and 5.2 name a missing pull request rule on `main` and take the strictest of two rules
+    - Row 2.1 compares the contributions answer, the contribution policy and any interaction limit, naming each that differs or that couldn't be read
+    - Row 2.3 names `.github/workflows/codeql-analysis.yml` for a repository with its own CodeQL workflow, also one with CRLF line endings
+    - Row 2.5 names the steps to take for each contribution policy, and says so when the baseline printed no policy line or an unknown state
+    - Rows 3.1 and 4.7 are not done with no release yet, and row 3.1 does not apply under `release: none`
+    - Row 3.2 reports gitsign's first error line when it can't check a tag offline, and a refused signature as not done
+    - Row 4.1 names the trusted publishing page on nuget.org
+    - Rows 4.3 and 4.6 are done with no stable release yet, and section 4 names `nuget_publisher` when it doesn't apply
+    - Row 7.1 reads versions and addresses as `Get-TemplateUpdate.ps1` does
+    - Every row has a check, and the GitHub repository ends with 28 done, 0 not done, 5 unreadable and 1 not applying
+  - A sibling script or `gh` call that stalls is stopped after its timeout, and rows 2.4 and 6.3 report it unreadable, in under 50 seconds in all
+  - Every command line the stand-ins got is a read
+  - **For:** Always
+- `tests/Test-ScorecardAlerts.ps1`: `tools/Dismiss-ScorecardAlerts.ps1`, against a stand-in for `gh` that serves canned repositories, who has write access to them and their open Scorecard alerts, and records every call
+  - It dismisses the Scorecard alerts one person can't clear, and only those: Branch-Protection, CII-Best-Practices and Contributors
+  - For a repository with one person with write access, and a bot that isn't counted:
+    - `-WhatIf` makes no PATCH, lists every alert, and says would dismiss for those three only
+    - A run lists every alert, then makes exactly three PATCH calls, for those alerts in order
+    - Each PATCH has the state, the won't fix reason and its check's comment of at most 280 characters
+  - A repository with two people with write access is left alone, and the run says so
+  - A list of writers or of alerts that can't be read exits 1 without a PATCH, giving gh's reason
+  - A repository with no open alert says so and exits 0
+  - An alert gh refuses to dismiss is named and counted, exits 1, and the others are still dismissed
+  - A `-Repo` that isn't `<owner>/<repository>` fails without a call
   - **For:** Always
 - `tests/Test-NewProjectRemote.ps1`: `New-Project.ps1 -CreateRemote`, run from a copy beside a stand-in for `tools/Set-RepositoryBaseline.ps1` that records its arguments, with stand-ins for `copier` and `gh` on `PATH`
   - It passes `copier` no `git_host` answer and refuses `-Data @{ git_host = 'gitlab' }` before `copier` runs
