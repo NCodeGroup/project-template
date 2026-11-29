@@ -124,7 +124,7 @@
     tools/Set-RepositoryBaseline.ps1 leaves mutable, it says to delete or leave out that paragraph, also when the
     project is already up to date (the template's ADR-0028).
     With NCode Review, when .github/workflows/code-review.yml pins NCodeGroup/code-review before v1.5.0, passes no approve: true or passes approve: true without approver-private-key, or AGENTS.md's Landing section doesn't say draft: yes, it says what to change, to store the approver's key with tools/Enable-CodeReview.ps1 -ApproverPrivateKeyPath from NCodeGroup/code-review and to run the template's tools/Set-RepositoryBaseline.ps1 again, also when the project is already up to date (the template's ADR-0022 and ADR-0036).
-    When the update adds .github/workflows/codeql.yml, it says to run tools/Set-RepositoryBaseline.ps1 once the update merges, which turns CodeQL's default setup off, since GitHub refuses the workflow's results until then (the template's ADR-0044). It leaves .github/workflows/codeql.yml out of a project whose own workflow already runs CodeQL on pull_request, as tools/Set-RepositoryBaseline.ps1 counts one, and says so (the template's ADR-0047). When the project's .github/workflows/codeql.yml doesn't read the repository's visibility, it names the template's change that skips the Analyze jobs in a private repository, where GitHub Free offers no code scanning (the template's ADR-0056).
+    When the update adds .github/workflows/codeql.yml, it says to run tools/Set-RepositoryBaseline.ps1 once the update merges, which turns CodeQL's default setup off, since GitHub refuses the workflow's results until then (the template's ADR-0044). It leaves .github/workflows/codeql.yml out of a project whose own workflow already runs CodeQL on pull_request, as tools/Set-RepositoryBaseline.ps1 counts one, and says so (the template's ADR-0047). When the project's .github/workflows/codeql.yml has no condition that skips the Analyze jobs in a private repository, it names the template's change that adds it, since GitHub Free offers no code scanning there (the template's ADR-0056).
 
     On Windows it stops before it changes anything when the project's template version has a path Git for Windows
     refuses to check out, such as the uses_node file names of v0.69.0 to v0.75.0, because the update starts with
@@ -911,10 +911,10 @@ function Get-CodeQLWorkflowNote([object[]]$Changes, [string]$Repository) {
     "Once it merges, run tools/Set-RepositoryBaseline.ps1 -Repo $name -Owner $owner from the template's clone, which adds the code-scanning rule."
 }
 
-# codeql.yml is project-owned, so an update can only name the change that keeps CodeQL out of a private repository (the template's ADR-0056).
+# codeql.yml is project-owned, so an update can only name the change that keeps CodeQL out of a private repository (the template's ADR-0056). It looks for the condition that skips the Analyze jobs, an if: line that names needs.languages.outputs.public, so a visibility read that appears only in a comment doesn't count.
 function Get-CodeQLVisibilityNote {
     if (-not (Test-Path -LiteralPath .github/workflows/codeql.yml -PathType Leaf)) { return }
-    if ((Get-Content -LiteralPath .github/workflows/codeql.yml -Raw).Contains('--jq .private')) { return }
+    if ((Get-Content -LiteralPath .github/workflows/codeql.yml -Raw) -match '(?m)^\s+if:.*\bneeds\.languages\.outputs\.public\b') { return }
     ''
     '.github/workflows/codeql.yml runs in a private repository too, where GitHub Free offers no code scanning, so its Analyze jobs fail on every push (the template''s ADR-0056, in docs/decisions/project-template/). The file is the project''s, so the update leaves it as it is: copy the template''s change to it, the languages job''s step "Read whether the repository is public" and its public output, and if: needs.languages.outputs.public == ''true'' on each Analyze job. A skipped job passes, so the check stays green in a private repository, and CodeQL runs as before in a public one.'
 }

@@ -48,8 +48,8 @@
                 off for the origin's repository, or <owner>/<name>, before the merge, the re-run, Set-RepositoryBaseline.ps1
                 and 'Enabled with advanced setup allowed' when the update adds codeql.yml, and says nothing when it
                 modifies it or adds another file.
-      codeql-visibility Get-CodeQLVisibilityNote names the template's change when the project's codeql.yml doesn't
-                read the repository's visibility, and nothing for the template's codeql.yml or without codeql.yml.
+      codeql-visibility Get-CodeQLVisibilityNote names the template's change when the project's codeql.yml has
+                no condition that skips the Analyze jobs, and nothing for the template's codeql.yml or without codeql.yml.
       immutable Get-ImmutableReleaseNote says to delete or leave out SECURITY.md's "Releases are immutable" paragraph
                 when a workflow runs on a release event or uploads release assets, and nothing otherwise, such as
                 for an upload named only in a comment line or a workflow that attaches files to a draft release
@@ -643,6 +643,7 @@ $codeqlVisibilityNote = & {
     $templateCodeql = Get-Content -LiteralPath (Join-Path $repoRoot 'template/.github/workflows/codeql.yml') -Raw
     $visibilityCases = [ordered]@{
         'no condition'            = @{ Text = "jobs:`n  analyze:`n    runs-on: ubuntu-latest`n"; Want = $true }
+        'the read only in a comment' = @{ Text = "jobs:`n  analyze:`n    # gh api repos/x --jq .private`n    runs-on: ubuntu-latest`n"; Want = $true }
         'the template''s codeql.yml' = @{ Text = $templateCodeql; Want = $false }
         'no codeql.yml'           = @{ Text = $null; Want = $false }
     }
