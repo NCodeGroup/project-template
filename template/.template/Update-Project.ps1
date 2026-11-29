@@ -339,6 +339,7 @@ function Get-ReadmeNote {
     }
     finally { $env:GITHUB_ACTIONS = $actions }
     # A gap is "<file>: <gap>", or "Warning: <file>: <gap>" for one that fails CI only from a later template release.
+    # The template's Adopt-Project.ps1 has a deliberate copy of this gap pattern: change both together.
     $gaps = @($output | Where-Object { $_ -match '^(Warning: )?(\S+/)?README\.md: ' })
     if (-not $code -and -not $gaps.Count) { return }
     ''

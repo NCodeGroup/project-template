@@ -460,6 +460,7 @@ try {
                     finally { $env:GITHUB_ACTIONS = $actions }
                     # Only the lines that name a gap are README gaps, "<file>: <gap>" or "Warning: <file>: <gap>" for one that
                     # fails CI only from a later template release: a check that fails without one failed for another reason.
+                    # Get-ReadmeNote in .template/Update-Project.ps1 has a deliberate copy of this gap pattern: change both together.
                     $readmeGaps = @($readmeOutput | Where-Object { $_ -match '^(Warning: )?(\S+/)?README\.md: ' } | ForEach-Object { $_ -replace '^Warning: ', '' -replace '^README\.md: ', '' })
                     if ($readmeGaps.Count) { $followUps.Add("bring README.md to the .NET library layout of the template's ADR-0055 and ADR-0061: put the template's header block at its top with ./.template/Test-Readme.ps1 -Fix, move the old title, description and badges into it, keeping the library's own badges in a centred paragraph right below it, add or reorder ## Installation, ## Quick start, ## Usage and ## Project, delete the ## Project links the template's list block repeats, and give each package a README.md of its own that opens with the package header block, keeping the repository's own text, until ./.template/Test-Readme.ps1 passes with no warning; it names: $($readmeGaps -join ', ')") }
                     elseif ($readmeCode) { $followUps.Add("run ./.template/Test-Readme.ps1, which failed without naming a gap in README.md: $($readmeOutput -join ' ')") }
