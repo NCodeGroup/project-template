@@ -6,10 +6,11 @@
     Renders .NET libraries from a v0.1.0 snapshot of the working tree (tests/New-TemplateSnapshot.ps1) and updates each
     to a v0.2.0 that changes one template-owned file, with the project's own .template/Update-Project.ps1 (the template's
     ADR-0055). Prints PASS or FAIL per check and exits 1 on any failure. Needs Copier, on PATH or through uvx, and Git.
-      rerender    A library whose header block was edited by hand, and whose ## Usage section has a paragraph of its
-                  own, updated with a new project_description, commits the update; the block holds the new
-                  description and not the hand edit, every line outside the block is as it was, and README.md is
-                  listed as modified.
+      rerender    A library whose header block and ## Project block were edited by hand, whose ## Usage section has a
+                  paragraph of its own and whose ## Project section has a link of its own below the block, updated
+                  with a new project_description, commits the update; the header holds the new description and not
+                  the hand edit, the ## Project block is rendered again, every other line is as it was, and README.md
+                  is listed as modified.
       no-markers  A library whose README.md has no block commits the update with README.md byte for byte as it was,
                   and the update names the missing block and /plan-template-update.
       no-markers-actions The same update under GitHub Actions (GITHUB_ACTIONS=true) names the gaps in its note without
@@ -93,6 +94,7 @@ $edited = New-Library 'rerender' @('--data', 'repository=NCodeGroup/Demo', '--da
     param($Folder)
     $readme = Join-Path $Folder 'README.md'
     $text = (Read-Text $readme).Replace('alt="CI"', 'alt="Build"').Replace("## Usage`n", "## Usage`n`nThe project's own paragraph.`n")
+    $text = $text.Replace('report a bug or ask for a feature.', 'report a bug.').Replace('<!-- /template:readme-project -->', "<!-- /template:readme-project -->`n- [Codecov](https://codecov.io/gh/NCodeGroup/Demo): the coverage.")
     [IO.File]::WriteAllText($readme, $text)
 }
 $before = Read-Text (Join-Path $edited 'README.md')
@@ -101,7 +103,8 @@ $detail = "exit $($r.ExitCode)`n$($r.Output.Trim())"
 $after = Read-Text (Join-Path $edited 'README.md')
 Check 'rerender: a library with an edited header block commits the update without a conflict' ($r.ExitCode -eq 0 -and $r.Output.Contains($committed) -and -not $r.Status) $detail
 Check 'rerender: the block holds the new description and not the hand edit' ($after.Contains("  Updated.`n") -and -not $after.Contains('  Old.') -and $after.Contains('alt="CI"') -and -not $after.Contains('alt="Build"')) $after
-Check 'rerender: every line outside the block is as it was' ($after.Substring($after.IndexOf($end)) -ceq $before.Substring($before.IndexOf($end)) -and $after.Contains("The project's own paragraph.")) $after
+Check 'rerender: the ## Project block is rendered again, and the project''s own link below it kept' ($after.Contains('report a bug or ask for a feature.') -and -not $after.Contains('report a bug.') -and $after.Contains("<!-- /template:readme-project -->`n- [Codecov](https://codecov.io/gh/NCodeGroup/Demo): the coverage.")) $after
+Check 'rerender: every line outside the blocks is as it was' ($after.Substring($after.IndexOf($end)) -ceq $before.Substring($before.IndexOf($end)).Replace('report a bug.', 'report a bug or ask for a feature.') -and $after.Contains("The project's own paragraph.")) $after
 Check 'rerender: lists README.md as modified, and prints no README note' ($r.Output -match '(?m)^  modified  README\.md\r?$' -and -not $r.Output.Contains($note)) $detail
 
 # no-markers: a README.md without the block is the project's alone.

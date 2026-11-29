@@ -24,6 +24,9 @@
                    aren't packages; -Fix puts the block, the PackageId and Markdown badges with absolute links, at the
                    top of each readme, keeping CRLF line endings, -Render renders an edited block again, and a lone
                    marker is named and left as it was (ADR-0059).
+      project      A ## Project section without the template's list block, a block edited by hand, and a block outside
+                   the section are each a warning with exit code 0; -Fix adds the block right below ## Project, keeping
+                   the old links below it, and -Render renders an edited block again (ADR-0059).
       not-library  A project that isn't a .NET library has nothing to check.
       ci           A library's CI runs ./.template/Test-Readme.ps1, without -WarnOnly, and gets the script; a Python project's
                    does neither.
@@ -203,6 +206,27 @@ $lone = $demo.Replace("<!-- /template:package-header -->`r`n", '')
 [IO.File]::WriteAllText($demoReadme, $lone)
 $r = Invoke-Readme $packages @('-Fix')
 Check 'package: -Fix leaves a package readme whose closing marker is gone as it was, naming the gap' ($r.ExitCode -eq 0 -and [IO.File]::ReadAllText($demoReadme) -ceq $lone -and $r.Output.Contains("Warning: src/NCode.Demo/README.md: its package header markers aren't one")) $r.Output
+
+# project: the ## Project list's block, which warns for one template release (ADR-0059).
+$projectStart = $good.IndexOf('<!-- template:readme-project -->')
+$projectStop = $good.IndexOf('<!-- /template:readme-project -->') + '<!-- /template:readme-project -->'.Length
+$projectBlock = $good.Substring($projectStart, $projectStop - $projectStart)
+$ownLinks = "- [CONTRIBUTING.md](CONTRIBUTING.md): how to build.`n- [Codecov](https://codecov.io/gh/NCodeGroup/Demo): the coverage."
+$projectFolder = New-Fixture 'project-none' $good.Replace($projectBlock, $ownLinks)
+$r = Invoke-Readme $projectFolder
+Check 'project: a ## Project section without the block is a warning, with exit code 0' ($r.ExitCode -eq 0 -and $r.Output.Contains('Warning: README.md: has no template project list block: <!-- template:readme-project --> … <!-- /template:readme-project --> right below ## Project') -and $r.Output.Contains('README.md follows the .NET library layout.')) $r.Output
+$r = Invoke-Readme $projectFolder @('-Fix')
+$fixedProject = Read-Text $projectFolder
+$again = Invoke-Readme $projectFolder
+Check 'project: -Fix adds the block right below ## Project, keeping the old links below it, and a second run finds no gap' ($r.ExitCode -eq 0 -and $fixedProject.Contains("## Project`n`n$projectBlock`n`n$ownLinks") -and $again.ExitCode -eq 0 -and -not $again.Output.Contains('Warning')) "$($r.Output)`n$fixedProject"
+$projectFolder = New-Fixture 'project-edited' $good.Replace('report a bug or ask for a feature.', 'report a bug.')
+$r = Invoke-Readme $projectFolder
+Check 'project: an edited block is a warning, with exit code 0' ($r.ExitCode -eq 0 -and $r.Output.Contains('Warning: README.md: its project list block differs from what the answers render')) $r.Output
+$r = Invoke-Readme $projectFolder @('-Render')
+Check 'project: -Render renders the edited block again' ($r.ExitCode -eq 0 -and (Read-Text $projectFolder) -ceq $good) $r.Output
+$projectFolder = New-Fixture 'project-moved' $good.Replace("$projectBlock`n", '').Replace("## Usage`n", "## Usage`n`n$projectBlock`n")
+$r = Invoke-Readme $projectFolder
+Check 'project: a block outside ## Project is a warning' ($r.ExitCode -eq 0 -and $r.Output.Contains("Warning: README.md: its project list block isn't in its ## Project section")) $r.Output
 
 # not-library: a Python project has nothing to check.
 $r = Invoke-Readme (New-Fixture 'python' "# Demo`n" "stack: python`nproject_name: Demo`n")
