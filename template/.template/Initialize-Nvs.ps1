@@ -133,8 +133,10 @@ $version = ([IO.File]::ReadAllLines($versionFile) | Select-Object -First 1).Trim
 $env:NVS_HOME = $NvsHome
 # nvs.ps1 takes nvs's arguments, and run without any it opens nvs's interactive menu: it is the nvs command here.
 Set-Alias -Name nvs -Value $nvsScript
+$global:LASTEXITCODE = 0
 nvs add $version
 if (-not $? -or $LASTEXITCODE) { throw "nvs add $version failed." }
+$global:LASTEXITCODE = 0
 nvs link $version
 if (-not $? -or $LASTEXITCODE) { throw "nvs link $version failed." }
 "Installed Node.js $version with nvs and linked it as the default."
