@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - `.template/Initialize-Nvs.ps1` and `.template/Use-Node.ps1` make `nvs.ps1` the `nvs` command instead of dot-sourcing it without arguments, which opened nvs's interactive menu and defined no `nvs` command outside Windows. The PowerShell profile block becomes `Set-Alias nvs` on the next run of `./.template/Initialize-Nvs.ps1`, which replaces an earlier version's block between its markers ([#569](https://github.com/NCodeGroup/project-template/issues/569)).
+
 ## [0.147.0] - 2026-11-29
 
 ### Added
