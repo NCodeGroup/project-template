@@ -29,8 +29,9 @@
     <!-- /template:readme-header -->, a second row under the header, and in a package readme on a line of Markdown
     badges right below <!-- /template:package-header -->; the check accepts both. README.md's ## Project list opens
     with the template's own block, between <!-- template:readme-project --> and
-    <!-- /template:readme-project -->: a link to each file the template writes, and to the documentation site and the
-    issues when their answers are set. The project's own links go below it.
+    <!-- /template:readme-project -->: a link to each file the template writes, CHANGELOG.md linked once it exists and
+    described as a catalog of what the product does only while the project is pre-release, and to the documentation
+    site and the issues when their answers are set. The project's own links go below it.
 
     The check names each gap on a line of its own, "<file>: <gap>". In README.md: no README.md, no block, a block that
     differs from what the answers render, a blank repository answer, which leaves the header without its CI, target
@@ -171,6 +172,29 @@ function Get-ReadmeHeader {
     $end
 }
 
+# Whether the project is pre-release, as .template/Get-PlanState.ps1 reads it (ADR-0015): AGENTS.md's Landing section
+# says `pre-release: untracked` and no tag merged into HEAD is a stable version. Tags that Git can't list, as outside a
+# Git work tree, count as none.
+function Test-PreRelease {
+    $agents = Join-Path $Root 'AGENTS.md'
+    if (-not (Test-Path -LiteralPath $agents -PathType Leaf)) { return $false }
+    $value = 'tracked'
+    $inLanding = $false
+    foreach ($line in Get-Content -LiteralPath $agents) {
+        if ($line -match '^## Landing\s*$') { $inLanding = $true; continue }
+        if ($inLanding -and $line -match '^## ') { break }
+        if ($inLanding -and $line -match '^- pre-release:\s*(\S.*)$') {
+            $value = $Matches[1].Trim()
+            if ($value -match '^`(.+)`$' -or $value -match '^"(.+)"$') { $value = $Matches[1].Trim() }
+            $value = ($value -split '\s+')[0]
+        }
+    }
+    if ($value -ne 'untracked') { return $false }
+    $tags = @(if (Get-Command git -ErrorAction SilentlyContinue) { git -C $Root tag --list --merged HEAD 2>$null })
+    $global:LASTEXITCODE = 0
+    -not @($tags | Where-Object { $_ -match '^v?([0-9]+)\.[0-9]+\.[0-9]+\z' -and $Matches[1] -notmatch '^0+$' }).Count
+}
+
 # The ## Project list's lines, as template/README.md.jinja renders them for a library: change both together. Each link
 # points to a file the template writes; the project's own links go below the block.
 function Get-ReadmeProject {
@@ -186,7 +210,10 @@ function Get-ReadmeProject {
     '- [docs/architecture.md](docs/architecture.md) and [docs/assurance-case.md](docs/assurance-case.md): how the project is built, and why it meets its security requirements.'
     '- [docs/decisions/](docs/decisions/README.md): the decisions behind the design, the project''s and the template''s.'
     '- [docs/replies.md](docs/replies.md): the replies the maintainers post to people outside the project.'
-    '- `CHANGELOG.md`: in the Keep a Changelog format, what the product does until its first stable release, and what changed in each release from then on. The first plan creates it.'
+    $changelogFound = Test-Path -LiteralPath (Join-Path $Root 'CHANGELOG.md') -PathType Leaf
+    $changelogName = if ($changelogFound) { '[CHANGELOG.md](CHANGELOG.md)' } else { '`CHANGELOG.md`' }
+    $changelogWhat = if (Test-PreRelease) { 'what the product does until its first stable release, and what changed in each release from then on' } else { 'what changed in each release' }
+    "- ${changelogName}: in the Keep a Changelog format, $changelogWhat.$(if (-not $changelogFound) { ' The first plan creates it.' })"
     if ($license -cin 'Apache-2.0', 'MIT', 'Proprietary') { '- [LICENSE.txt](LICENSE.txt): the license.' }
     $projectEnd
 }
