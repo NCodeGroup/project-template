@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.153.1] - 2026-11-30
+
+### Changed
+
+- In a pre-release project, one whose `AGENTS.md` Landing section says `pre-release: untracked` and that has no version tag of 1.0.0 or later, `.template/Update-Project.ps1` and `Adopt-Project.ps1` no longer ask a .NET library to set `PackageValidationBaselineVersion`: ADR-0157, which amends ADR-0147, says such a project sets no package validation baseline before its first stable release, so a pre-release break needs no `CompatibilitySuppressions.xml` ([#669](https://github.com/NCodeGroup/project-template/issues/669), [ADR-0157](template/docs/decisions/project-template/0157-a-pre-release-library-sets-no-package-validation-baseline.md)).
+
+### Fixed
+
+- `.template/check-markdown.mjs`, which CI's `Markdown checks` job runs, leaves out the Markdown files under a `vendor/` folder when it lists the files itself, as `.template/Test-FileHeaders.ps1` does, so a vendored copy's links into its source repository no longer fail the job; a file named on the command line is still checked ([#670](https://github.com/NCodeGroup/project-template/issues/670)).
+- `/plan-template-update`'s trial run, and the template-update plans `/plan-issue` makes, in Claude Code, Copilot Chat and Copilot CLI, point the scratch clone's `origin/HEAD` where the project's own points before the update runs, so a trial from a plan worktree no longer records the worktree's branch as `default_branch` and lists the same files and diffs as the update step ([#668](https://github.com/NCodeGroup/project-template/issues/668), [ADR-0060](template/docs/decisions/project-template/0060-a-projects-default-branch-is-an-answer-main-unless-its-origin-names-another.md)).
+- `tools/Get-AdoptionChecklist.ps1`'s row 4.3 asks a tracked library with a `0.y.z` release for its package validation baseline, as `Update-Project.ps1` does, and is done for a pre-release project, which sets none before its first stable release ([#669](https://github.com/NCodeGroup/project-template/issues/669)).
+
 ## [0.153.0] - 2026-11-30
 
 ### Changed
@@ -2530,7 +2542,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.153.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.153.1...HEAD
+[0.153.1]: https://github.com/NCodeGroup/project-template/compare/v0.153.0...v0.153.1
 [0.153.0]: https://github.com/NCodeGroup/project-template/compare/v0.152.0...v0.153.0
 [0.152.0]: https://github.com/NCodeGroup/project-template/compare/v0.151.0...v0.152.0
 [0.151.0]: https://github.com/NCodeGroup/project-template/compare/v0.150.0...v0.151.0

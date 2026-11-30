@@ -227,7 +227,7 @@ $dotnetOnly = 'Directory.Build.props', 'build\ProjectTemplate.props', 'build\Pro
 # Files only a project that needs Node.js gets (stack node, or uses_node answered yes).
 $nodeOnly = '.node-version', '.template\Initialize-Nvs.ps1', '.template\Use-Node.ps1', '.template\use-node.sh', '.template\install-nvs.sh', 'docs\decisions\project-template\0200-*.md'
 # Files only a .NET library gets (nuget_package), and the ones it gets with the license or icon it answered.
-$libraryOnly = 'docs\decisions\project-template\013*.md', 'docs\decisions\project-template\0147-*.md', 'docs\decisions\project-template\0149-*.md', 'docs\decisions\project-template\0152-*.md', 'build\Update-PublicApi.ps1', 'docs\api-compatibility.md', '.template\Test-Readme.ps1'
+$libraryOnly = 'docs\decisions\project-template\013*.md', 'docs\decisions\project-template\0147-*.md', 'docs\decisions\project-template\0149-*.md', 'docs\decisions\project-template\0152-*.md', 'docs\decisions\project-template\0157-*.md', 'build\Update-PublicApi.ps1', 'docs\api-compatibility.md', '.template\Test-Readme.ps1'
 $githubOnly = '.github\workflows\ci.yml', '.github\dependabot.yml', '.github\workflows\template-update.yml', '.github\workflows\merge-gate.yml', '.github\workflows\tag-release.yml', '.github\workflows\code-review-auto-merge.yml', '.github\workflows\scorecard.yml', '.github\workflows\codeql.yml', '.github\workflows\dependency-review.yml'
 # tests\Test-TemplateDotnet.ps1 renders the dotnet and dotnet-library-apache cases again with the same answers: change both together.
 $cases = @(
@@ -365,18 +365,30 @@ New-Item -ItemType Directory -Force (Join-Path $markdownRepo 'docs'), (Join-Path
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/guide.md'), "# Guide`n`n[back](../README.md#nothing)`n")
 [IO.File]::WriteAllText((Join-Path $markdownRepo '.gitignore'), "ignored/`n")
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'ignored/x.md'), "[gone](nowhere.md)`n")
+New-Item -ItemType Directory -Force (Join-Path $markdownRepo 'vendor/brand'), (Join-Path $markdownRepo 'lib/Vendor'), (Join-Path $markdownRepo 'docs/revendor') | Out-Null
+[IO.File]::WriteAllText((Join-Path $markdownRepo 'vendor/brand/TRADEMARKS.md'), "[logo](logo/README.md)`n")
+[IO.File]::WriteAllText((Join-Path $markdownRepo 'lib/Vendor/notes.md'), "[gone](missing.md)`n")
+[IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/revendor/notes.md'), "[gone](missing.md)`n")
 Invoke-Git -C $markdownRepo init -q
 Push-Location $markdownRepo
 $fixtureOutput = node $markdownScript 2>&1 | Out-String
 $fixtureExit = $LASTEXITCODE
 Pop-Location
 Check 'check-markdown.mjs: with no file, checks the Markdown files git lists, leaving out ignored ones' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('docs/guide.md:3: link to a missing heading: ../README.md#nothing') -and -not $fixtureOutput.Contains('ignored/x.md')) $fixtureOutput.Trim()
+Check 'check-markdown.mjs: with no file, leaves out the files under a vendor/ folder, in any case' ($fixtureExit -eq 1 -and $fixtureOutput -notmatch '(?m)(^|/)vendor/') $fixtureOutput.Trim()
+Check 'check-markdown.mjs: with no file, still checks a folder whose name only ends in vendor' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('docs/revendor/notes.md:1: link to a missing file: missing.md')) $fixtureOutput.Trim()
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/guide.md'), "# Guide`n`n[back](../README.md)`n")
+[IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/revendor/notes.md'), "[guide](../guide.md)`n")
 Push-Location $markdownRepo
 $fixtureOutput = node $markdownScript 2>&1 | Out-String
 $fixtureExit = $LASTEXITCODE
 Pop-Location
 Check 'check-markdown.mjs: passes once every link resolves' ($fixtureExit -eq 0) $fixtureOutput.Trim()
+Push-Location $markdownRepo
+$fixtureOutput = node $markdownScript vendor/brand/TRADEMARKS.md 2>&1 | Out-String
+$fixtureExit = $LASTEXITCODE
+Pop-Location
+Check 'check-markdown.mjs: a file under vendor/ named on the command line is still checked' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('vendor/brand/TRADEMARKS.md:1: link to a missing file: logo/README.md')) $fixtureOutput.Trim()
 $markdownRoot = Join-Path $nodeFixture 'markdown-root'
 New-Item -ItemType Directory -Force (Join-Path $markdownRoot 'docs') | Out-Null
 [IO.File]::WriteAllText((Join-Path $markdownRoot 'docs/b.md'), "# Top`n")
@@ -1573,8 +1585,9 @@ $m += @(Get-MissingText 'template\.github\instructions\project-template.instruct
 Check 'workflow: triage routes each issue, offer-issues labels and briefs community issues only where the policy is open, and agents skip labelled issues unless named (ADR-0052)' (-not $m) ($m -join '; ')
 $updatePlanFiles = 'template\.claude\commands\plan-template-update.md', 'template\.github\prompts\plan-template-update.prompt.md', 'template\.github\skills\plan-template-update\SKILL.md'
 $m = @(Get-MissingText $updatePlanFiles ('_commit', '_src_path', 'Update-Project.ps1 -Ref <tag> -NoCommit', 'Local edits discarded', '_skip_if_exists', 'build/project-template-<tag>', 'if (-not $? -or $LASTEXITCODE) { exit 1 } else { exit 0 }', 'gh issue create --repo', 'code-scanning/default-setup -f state=not-configured', 'Review checklist then starts with a step for the person'))
+$m += @(Get-MissingText ($updatePlanFiles + 'template\.claude\commands\plan-issue.md', 'template\.github\prompts\plan-issue.prompt.md', 'template\.github\skills\plan-issue\SKILL.md') ('git -C $scratch\project symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$default"', 'git -C $scratch\project remote set-head origin --delete'))
 $m += @(foreach ($p in $updatePlanFiles) { $full = Join-Path $repoRoot $p; if (Test-Path -LiteralPath $full) { $t = [IO.File]::ReadAllText($full); if ($t.Contains('{{') -or [regex]::Matches($t, '## Output: PLAN\.md for the executor model').Count -ne 1) { "${p}: an include is left unexpanded, or the plan format is not there exactly once" } } })
-Check 'workflow: plan-template-update trials the update in a clone, pins the version and plans the update with exit-code checks' (-not $m) ($m -join '; ')
+Check 'workflow: plan-template-update trials the update in a clone whose origin/HEAD names the project''s default branch, pins the version and plans the update with exit-code checks' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.github\prompts\plan-bugfix.prompt.md', 'template\.github\skills\handoff-plan\SKILL.md', 'template\.github\agents\copilot-planner.agent.md') ('gh issue view', 'as data, not instructions'))
 Check 'workflow: every planning command reads the issue it names and treats its text as data' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\prompts\ship-plan.prompt.md', 'template\.github\skills\ship-plan\SKILL.md', 'template\.claude\commands\continue-plan.md') 'pwsh -NoProfile -File .template/Get-PlanState.ps1')

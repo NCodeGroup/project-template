@@ -249,6 +249,17 @@ New-GitHubVariant 'noemail' @{}
 Invoke-Git (Join-Path $Work 'noemail') @('config', '--unset', 'user.email')
 
 New-GitHubVariant 'prestable' @{} @('v0.9.0', 'v1.0.0-rc.1')
+New-GitHubVariant 'zeronobaseline' @{ 'Directory.Build.props' = $null } @('v0.9.0')
+New-GitHubVariant 'prerelease' @{ 'AGENTS.md' = "# Agents`n`n## Landing`n`n- release: tag+release`n- pre-release: untracked`n"; 'Directory.Build.props' = $null } @('v0.9.0')
+# A pre-release project whose AGENTS.md ends its lines with CRLF and whose 1.0.0 tag is on a branch HEAD doesn't
+# hold. Write-Text writes LF, so AGENTS.md is written again once the fixture is committed.
+New-GitHubVariant 'prereleaseside' @{ 'AGENTS.md' = "# Agents`n`n## Landing`n`n- release: tag+release`n- pre-release: untracked`n"; 'Directory.Build.props' = $null } @('v0.9.0')
+$sideFolder = Join-Path $Work 'prereleaseside'
+Invoke-Git $sideFolder @('checkout', '-q', '-b', 'side')
+Invoke-Git $sideFolder @('commit', '-q', '--allow-empty', '-m', 'Side')
+Invoke-Git $sideFolder @('tag', 'v1.0.0')
+Invoke-Git $sideFolder @('checkout', '-q', 'main')
+[IO.File]::WriteAllText((Join-Path $sideFolder 'AGENTS.md'), "# Agents`r`n`r`n## Landing`r`n`r`n- release: tag+release`r`n- pre-release: untracked`r`n")
 
 New-Fixture (Join-Path $Work 'untagged') @{ 'README.md' = 'untagged' } @('Untagged')
 $answers = $githubFiles['.copier-answers.yml']
@@ -656,8 +667,14 @@ try {
     Check 'signedout: row 0.1 names gh, copier and user.email' ($signedOut.Output -match '(?m)^0\.1 .+gh isn.t signed in; copier: No module named copier; git has no user\.email') "output=$($signedOut.Output)"
     # Only a 0.x tag and a prerelease tag: 4.3, 4.6
     $prestable = Invoke-Checklist (Join-Path $Work 'prestable') $calls
-    Check 'row 4.3 done: prestable has no stable release' ($prestable.Output -match '(?m)^4\.3 .+: done \(no stable release yet') "output=$($prestable.Output)"
+    Check 'row 4.3 done: prestable, a tracked project with a 0.y.z release, sets its baseline' ($prestable.Output -match '(?m)^4\.3 .+: done \(set in Directory\.Build\.props') "output=$($prestable.Output)"
     Check 'row 4.6 done: prestable has no stable release' ($prestable.Output -match '(?m)^4\.6 .+: done \(no stable release yet') "output=$($prestable.Output)"
+    $zeroNoBaseline = Invoke-Checklist (Join-Path $Work 'zeronobaseline') $calls
+    Check 'row 4.3 not done: zeronobaseline, a tracked project with a 0.y.z release, sets no baseline' ($zeroNoBaseline.Output -match '(?m)^4\.3 .+: not done \(v0\.9\.0 is released and nothing sets PackageValidationBaselineVersion') "output=$($zeroNoBaseline.Output)"
+    $preReleaseRun = Invoke-Checklist (Join-Path $Work 'prerelease') $calls
+    Check 'row 4.3 done: prerelease sets no baseline before its first stable release' ($preReleaseRun.Output -match '(?m)^4\.3 .+: done \(a pre-release project sets no baseline') "output=$($preReleaseRun.Output)"
+    $preReleaseSide = Invoke-Checklist (Join-Path $Work 'prereleaseside') $calls
+    Check 'row 4.3 done: prereleaseside, with CRLF lines and a 1.0.0 tag only on another branch, is pre-release' ($preReleaseSide.Output -match '(?m)^4\.3 .+: done \(a pre-release project sets no baseline') "output=$($preReleaseSide.Output)"
     # Row 7.1's address rewrites and failures
     $shorthand = Invoke-Checklist (Join-Path $Work 'shorthand') $calls
     $oldAddress = Invoke-Checklist (Join-Path $Work 'oldaddress') $calls
