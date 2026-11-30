@@ -152,6 +152,8 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Every rendered Markdown file
 - Every `ADR-0NNN` a rendered Markdown file cites names a decision record the project has, in `docs/decisions/` or `docs/decisions/project-template/`; ADR-0016 cites ADR-0137 only in a .NET library on GitHub
   - **For:** Every render
+- No template-owned Markdown page links a heading of a file `copier.yml`'s `_skip_if_exists` makes the project's, which the project may write without that heading
+  - **For:** Every render
 - Workflow files, editor settings, `.gitignore`, `AGENTS.md`, the template rules and `README.md` only for the chosen `workflow_tools`
   - **For:** Every render
 - `.copier-answers.yml` and `.template-version` record the version
