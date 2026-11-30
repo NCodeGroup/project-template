@@ -101,9 +101,10 @@
     release: published trigger still gets the notice. Section 13 runs a private repository whose rulesets GitHub refuses
     for its plan. It gets every other setting, each reported, delete branch on merge among them, the protect: hook fix
     or the hook's protection read from its AGENTS.md, and the CodeQL and Scorecard line. A ruleset 403 that asks for no
-    upgrade still fails. Section 14 runs the merge gate (ADR-0064): under merge: auto the baseline adds a merge queue that
-    merges with a merge commit, never drops one, leaves an owner's ruleset with a notice, and turns on allow auto-merge only
-    once template/.template/Test-MergeGate.ps1 finds every other part present, while merge: person changes nothing. Prints PASS or FAIL per check and exits 1 on any failure.
+    upgrade still fails. Section 14 runs the merge gate (ADR-0064): under merge: auto the baseline adds a merge queue
+    that merges with a merge commit, never drops one, leaves an owner's ruleset with a notice, and turns on allow
+    auto-merge only once template/.template/Test-MergeGate.ps1 finds every other part present, while merge: person
+    changes nothing. Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-baseline-test-<process ID> in the
@@ -897,7 +898,7 @@ $repos = @{
     pfFreeNone = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -Workflows @('AGENTS.md') -WorkflowText @{ 'AGENTS.md' = "# Planning`n`n## Landing`n`n- protect: none`n`n## Conventions`n`n- protect: hook`n" }
     pfFreeDeleteOn = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -DeleteBranch $true
     pfForbidden = New-Repo -Visibility 'private' -RulesetRefusal 'forbidden'
-    # Section 14: the merge gate under merge: auto and merge: person (#656).
+    # Section 14: the merge gate under merge: auto and merge: person (the template's ADR-0064).
     mgComplete = New-GateRepo
     mgNoQueue = New-GateRepo -Rulesets @(New-GateRuleset -NoQueue)
     mgNew = New-GateRepo -Rulesets @()
@@ -2349,7 +2350,7 @@ try {
   }
 
   if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly) {
-    # 14. The merge gate (#656, ADR-0064): the baseline runs template/.template/Test-MergeGate.ps1 as a child process, which
+    # 14. The merge gate (ADR-0064): the baseline runs template/.template/Test-MergeGate.ps1 as a child process, which
     # finds this stand-in's gh on the same PATH.
     # The last body sent to a ruleset other than "Protect release tags": a create sends the whole ruleset, an update its rules.
     function Get-ProtectBody($Run) { ($Run.Bodies | Where-Object { $_.path -like '*/rulesets*' -and $_.body.name -ne 'Protect release tags' } | Select-Object -Last 1).body }
