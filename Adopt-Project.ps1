@@ -583,12 +583,10 @@ try {
         # NCodeGroup's rule for repository names (the template's ADR-0045 and ADR-0046): an adoption refuses nothing, so it names a repository whose name doesn't fit and what its rename touches.
         $nameWarning = Get-RepositoryNameWarning $repo (Get-Answer 'stack')
         if ($nameWarning) { ''; $nameWarning }
-        $ci = if (Test-Path -LiteralPath .github/workflows/ci.yml) { Get-Content -Raw -LiteralPath .github/workflows/ci.yml } else { '' }
-        $checks = if ($ci -match '(?m)^  build-and-test:' -and $ci.Contains('./.template/Test-AdrIndex.ps1')) { " -RequireChecks 'build-and-test'" } else { '' }
         ''
         "Protect the default branch, so changes reach it only through a pull request. From the template's clone, run:"
-        "  $(Join-Path $PSScriptRoot 'tools/Set-RepositoryBaseline.ps1') -Repo $repo -Owner $owner$checks"
-        if (-not $checks) { "  (this repository keeps its own CI: add -RequireChecks auto to require the checks that passed on its latest merged pull request, with -WhatIf first to list them, or -RequireChecks '<the jobs that run on pull requests>', comma-separated)" }
+        "  $(Join-Path $PSScriptRoot 'tools/Set-RepositoryBaseline.ps1') -Repo $repo -Owner $owner"
+        '  (it requires the checks the repository''s .copier-answers.yml implies once their jobs are on its default branch, or, for a repository with its own CI, the jobs that passed on its latest merged pull request; run it with -WhatIf first to see them)'
         if ($codeqlAdded) { Get-CodeQLWorkflowNote @([pscustomobject]@{ Kind = 'added'; File = '.github/workflows/codeql.yml' }) $originRepository }
     }
 
