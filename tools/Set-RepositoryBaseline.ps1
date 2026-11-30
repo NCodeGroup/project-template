@@ -435,13 +435,7 @@ function Get-PassingChecks([string]$Name, [string]$Branch) {
                     $path = $paths["$($check.check_suite.id)"]
                     if ($path -like '.github/workflows/*') {
                         if (-not $workflowCache.ContainsKey($path)) {
-                            $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/${path}?ref=$Branch"
-                            $workflowCache[$path] = if ($read.Status -ne 200) { [pscustomobject]@{ Text = $null; Why = "couldn't read ${path}: $(Get-FailureReason $read)" } }
-                            else {
-                                $text = Get-ContentText $read.Body
-                                if ($null -eq $text) { [pscustomobject]@{ Text = $null; Why = "couldn't read ${path}: the contents API sent no base64 UTF-8 text, such as for a file over 1 MB" } }
-                                else { [pscustomobject]@{ Text = $text; Why = $null } }
-                            }
+                            $workflowCache[$path] = Read-WorkflowFile $Name $Branch $path
                         }
                         $workflow = $workflowCache[$path]
                         if ($workflow.Why) { $why = $workflow.Why }
@@ -1183,6 +1177,15 @@ function Test-CodeQLWorkflow([string]$Text) {
     [bool](((Get-WorkflowEvents $Text) -contains 'pull_request') -and ($code -match '(?m)^[ \t]*(-[ \t]+)?uses:[ \t]*[''"]?github/codeql-action/analyze@'))
 }
 
+# The text of a file on a repository's default branch: Text, or $null with Why, the reason it couldn't be read.
+function Read-WorkflowFile([string]$Name, [string]$Branch, [string]$Path) {
+    $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/${Path}?ref=$Branch"
+    if ($read.Status -ne 200) { return [pscustomobject]@{ Text = $null; Why = "couldn't read ${Path}: $(Get-FailureReason $read)" } }
+    $text = Get-ContentText $read.Body
+    if ($null -eq $text) { return [pscustomobject]@{ Text = $null; Why = "couldn't read ${Path}: the contents API sent no base64 UTF-8 text, such as for a file over 1 MB" } }
+    [pscustomobject]@{ Text = $text; Why = $null }
+}
+
 # The text of each workflow file on a repository's default branch, as an ordered map of path to text. Why is the reason
 # a folder or file couldn't be read, or $null; Texts is then empty.
 function Read-WorkflowTexts([string]$Name, [string]$Branch) {
@@ -1197,11 +1200,9 @@ function Read-WorkflowTexts([string]$Name, [string]$Branch) {
     $texts = [ordered]@{}
     foreach ($item in $items) {
         if ($item.type -ne 'file' -or $item.name -notmatch '\.ya?ml$') { continue }
-        $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/$($item.path)?ref=$Branch"
-        if ($read.Status -ne 200) { return [pscustomobject]@{ Texts = [ordered]@{}; Why = "couldn't read $($item.path): $(Get-FailureReason $read)" } }
-        $text = Get-ContentText $read.Body
-        if ($null -eq $text) { return [pscustomobject]@{ Texts = [ordered]@{}; Why = "couldn't read $($item.path): the contents API sent no base64 UTF-8 text, such as for a file over 1 MB" } }
-        $texts[$item.path] = $text
+        $file = Read-WorkflowFile $Name $Branch $item.path
+        if ($file.Why) { return [pscustomobject]@{ Texts = [ordered]@{}; Why = $file.Why } }
+        $texts[$item.path] = $file.Text
     }
     [pscustomobject]@{ Texts = $texts; Why = $null }
 }
