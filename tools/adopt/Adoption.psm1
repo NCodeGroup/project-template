@@ -687,6 +687,7 @@ function Test-PackageValidationBaseline {
 # When git can't list the tags, it returns $false, so the baseline is still named.
 # template/.template/Update-Project.ps1 has a deliberate copy of this function, since it runs on its own. Change both
 # together; tests keep the two equal.
+# tools/Get-AdoptionChecklist.ps1's Test-PreRelease reads the same rule for its row 4.3: change it too.
 function Test-PreReleaseProject {
     if (-not (Test-Path -LiteralPath AGENTS.md -PathType Leaf)) { return $false }
     $value = 'tracked'

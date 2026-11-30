@@ -119,9 +119,11 @@ function Get-StableTag([switch]$AnyMajor) {
     if ($best) { $best.Tag } else { $null }
 }
 
-# Whether the project is pre-release (ADR-0015, ADR-0147), as template/.template/Update-Project.ps1's
+# Whether the project is pre-release (ADR-0015, ADR-0157), as template/.template/Update-Project.ps1's
 # Test-PreReleaseProject reads it: the Landing section's last pre-release line, in backticks or double quotes and by
-# its first word, says untracked, and no tag is a stable version, with a major of 1 or more.
+# its first word, says untracked, and no tag merged into HEAD is a stable version, with a major of 1 or more. When
+# git can't list the tags, it returns $false. tools/adopt/Adoption.psm1 has the same function: change the three
+# together.
 function Test-PreRelease([string]$Text) {
     $value = 'tracked'
     $inLanding = $false
@@ -134,7 +136,10 @@ function Test-PreRelease([string]$Text) {
             $value = ($value -split '\s+')[0]
         }
     }
-    $value -eq 'untracked' -and -not (Get-StableTag)
+    if ($value -ne 'untracked') { return $false }
+    $r = Invoke-Tool 'git' @('-C', $Path, 'tag', '--list', '--merged', 'HEAD')
+    if ($r.ExitCode) { return $false }
+    -not @($r.Out -split "`n" | Where-Object { $_.Trim() -match '^v?([0-9]+)\.[0-9]+\.[0-9]+\z' -and $Matches[1] -notmatch '^0+$' }).Count
 }
 
 # Runs a read once per run, and gives the same value, or throws the same error, to every row that asks.
@@ -711,7 +716,7 @@ $checks['0.3'] = {
 
 $checks['4.3'] = {
     if (Test-PreRelease (Get-FileText 'AGENTS.md')) {
-        return New-Result 'done' 'a pre-release project sets no baseline before its first stable release (ADR-0147)'
+        return New-Result 'done' 'a pre-release project sets no baseline before its first stable release (ADR-0157)'
     }
     $tag = Get-StableTag -AnyMajor
     if (-not $tag) { return New-Result 'done' 'no release yet, so no baseline is due' }
