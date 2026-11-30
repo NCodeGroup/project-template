@@ -750,6 +750,7 @@ function Set-BranchRuleset {
         else {
             $line = "${Name}: required checks from its .copier-answers.yml: $(if ($manifest.Required.Count) { ($manifest.Required | ForEach-Object { $_.context }) -join ', ' } else { 'none' })"
             if ($manifest.Added.Count) { $line += "; added: $($manifest.Added -join ', ')" }
+            if ($manifest.Removed.Count) { $line += "; removed, since no workflow on $Branch names it: $($manifest.Removed -join ', ')" }
             if ($manifest.Waiting.Count) { $line += "; not yet, since no workflow on $Branch that runs on pull_request defines its job: $($manifest.Waiting -join ', ')" }
             Write-Host $line
         }
@@ -762,7 +763,8 @@ function Set-BranchRuleset {
         return $true
     }
     $checks = @($RequireChecks)
-    if ($manifest) { $checks = @($manifest.Required | ForEach-Object { $_.context }) }    if ($autoChecks) {
+    if ($manifest) { $checks = @($manifest.Required | ForEach-Object { $_.context }) }
+    if ($autoChecks) {
         $found = Get-PassingChecks $Name $Branch
         if (-not $found) { Write-Host "${Name}: skipped (-RequireChecks auto found no pull request merged into $Branch to read checks from; name the jobs with -RequireChecks)"; return $false }
         Write-Host "${Name}: pull request #$($found.Number) passed: $(if ($found.Checks.Count) { $found.Checks -join ', ' } else { 'nothing a ruleset can require' }); left out: $(if ($found.LeftOut.Count) { $found.LeftOut -join ', ' } else { 'nothing' })"
@@ -1173,6 +1175,17 @@ function Test-JobDefined([string]$Text, [string]$Context) {
     $false
 }
 
+# Whether any of $Texts names the check $Context: its text, less a matrix suffix such as " (ubuntu-latest)", or each part of a
+# reusable workflow's "caller / callee" name, appears in the text (ordinal). A check no workflow names never reports (ADR-0068).
+function Test-CheckMentioned([string[]]$Texts, [string]$Context) {
+    $base = $Context -replace '\s+\([^()]*\)$', ''
+    $parts = @($base -split ' / ' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    foreach ($text in $Texts) {
+        foreach ($part in $parts) { if ($text.Contains($part, [StringComparison]::Ordinal)) { return $true } }
+    }
+    $false
+}
+
 # The required checks the repository's manifest gives "Protect main" (ADR-0068), or $null for a repository with no
 # .copier-answers.yml, which keeps today's behavior. Required is every check $Own already requires, in order, plus the checks
 # the answers imply (Get-RequiredContexts, minus the sign-off check) that a workflow on $Branch defines; Added is the
@@ -1198,14 +1211,24 @@ function Get-ManifestChecks([string]$Name, [string]$Branch, $Own) {
     $wanted = @(Get-RequiredContexts $text | Where-Object { $_ -cne $signOffCheck })
     $present = @($wanted | Where-Object { $context = $_; @($workflows.Texts.Values | Where-Object { Test-JobDefined $_ $context }).Count })
     $waiting = @($wanted | Where-Object { $present -cnotcontains $_ })
-    $required = @($kept)
+    # A check no workflow names never reports, so it blocks every merge; the change that removed its job was reviewed as
+    # a change to the gate (ADR-0064, ADR-0068). Only a GitHub Actions check is judged this way: one with no app may come
+    # from an outside CI app, so it stays.
+    $texts = @($workflows.Texts.Values)
+    $required = @()
+    $removed = @()
+    foreach ($entry in $kept) {
+        if ($entry.integration_id -ne $actionsAppId) { $required += $entry }
+        elseif (Test-CheckMentioned $texts $entry.context) { $required += $entry }
+        else { $removed += $entry.context }
+    }
     $added = @()
     foreach ($context in $present) {
         if (@($existing | Where-Object { $_.context -ceq $context -and ($null -eq $_.integration_id -or $_.integration_id -eq $actionsAppId) }).Count) { continue }
         $required += @{ context = $context; integration_id = $actionsAppId }
         $added += $context
     }
-    [pscustomobject]@{ Required = $required; Changed = [bool]$added.Count; Added = $added; Removed = @(); Waiting = $waiting; Why = $null }
+    [pscustomobject]@{ Required = $required; Changed = [bool]($added.Count -or $removed.Count); Added = $added; Removed = $removed; Waiting = $waiting; Why = $null }
 }
 
 # The workflow files of a repository's default branch that run on a release event or upload release assets, which an

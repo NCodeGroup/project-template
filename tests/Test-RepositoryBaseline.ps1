@@ -521,6 +521,7 @@ function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$For
 }
 $mfCi = "name: CI`non:`n  pull_request:`njobs:`n  build-and-test:`n    runs-on: ubuntu-latest`n  markdown:`n    name: Markdown checks`n    runs-on: ubuntu-latest`n"
 $mfReview = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'template/.github/workflows/dependency-review.yml')
+$mfBuild = "on:`n  pull_request:`njobs:`n  build:`n    runs-on: ubuntu-latest`n"
 $mfAnswers = "stack: python`ncontributions: curated`n"
 # A repository for section 15: .copier-answers.yml (a Python stack with curated contributions) and the $Files, each a
 # workflow path mapped to its text; $Rulesets passes to New-Repo.
@@ -533,11 +534,12 @@ function New-ManifestRepo([hashtable]$Files = @{}, $Rulesets = @()) {
 # fork approval policy $Fork; the rest passes to New-Repo.
 # $Crlf writes the file with CRLF line endings. $SignOff puts the template's .github/workflows/sign-off.yml on the default branch too;
 # $SignOffRead fail:<code> refuses its read. $RulesetReadFail and $Limit pass to New-Repo.
-function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '', [switch]$Crlf, $Rulesets = @(), [switch]$SignOff, $WebSignOff = $false, [string]$SignOffRead = '', [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '') {
+function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '', [switch]$Crlf, $Rulesets = @(), [switch]$SignOff, $WebSignOff = $false, [string]$SignOffRead = '', [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [hashtable]$ExtraWorkflows = @{}) {
     $text = "# Written by Copier; never edit by hand.`n_commit: v0.130.0`nauthor_name: NCode Group`n$(if ($Answer) { "contributions: $Answer`n" })stack: dotnet`n"
     if ($Crlf) { $text = $text.Replace("`n", "`r`n") }
-    $files = @('.copier-answers.yml') + @(if ($SignOff) { '.github/workflows/sign-off.yml' })
+    $files = @('.copier-answers.yml') + @(if ($SignOff) { '.github/workflows/sign-off.yml' }) + @($ExtraWorkflows.Keys)
     $texts = @{ '.copier-answers.yml' = $text }
+    foreach ($key in $ExtraWorkflows.Keys) { $texts[$key] = $ExtraWorkflows[$key] }
     if ($SignOff) { $texts['.github/workflows/sign-off.yml'] = if ($SignOffRead) { $SignOffRead } else { Get-Content -Raw (Join-Path $repoRoot 'template/.github/workflows/sign-off.yml') } }
     New-Repo -Workflows $files -WorkflowText $texts -Security @{ 'actions/permissions/fork-pr-contributor-approval' = $Fork } -Properties $Properties -WriteFails $WriteFails -OwnerType $OwnerType -Rulesets $Rulesets -WebSignOff $WebSignOff -RulesetReadFail $RulesetReadFail -HasIssues $HasIssues -Limit $Limit
 }
@@ -553,8 +555,8 @@ function New-GateRuleset([switch]$NoQueue) {
 # otherwise; $AgentsText replaces AGENTS.md's text, or is fail:<code>.
 function New-GateRepo([string]$Merge = '- merge: auto', $Rulesets = @(New-GateRuleset), [string]$Visibility = 'public', [string]$RulesetRefusal = '', $AutoMerge = $false, $AgentsText = $null, [string]$ReviewText = $approverYaml) {
     $agents = if ($null -ne $AgentsText) { $AgentsText } else { "# Sample`n`n## Landing`n`n- integrate: pull-request`n$Merge`n" }
-    $texts = @{ 'AGENTS.md' = $agents; '.copier-answers.yml' = "stack: python`ncontributions: curated`n"; '.github/workflows/code-review.yml' = $ReviewText }
-    New-Repo -Workflows @('AGENTS.md', '.copier-answers.yml', '.github/workflows/code-review.yml') -WorkflowText $texts -Rulesets $Rulesets -Visibility $Visibility -RulesetRefusal $RulesetRefusal -AutoMerge $AutoMerge -ApproverSecret 'present' -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -Writers @('maintainer')
+    $texts = @{ 'AGENTS.md' = $agents; '.copier-answers.yml' = "stack: python`ncontributions: curated`n"; '.github/workflows/code-review.yml' = $ReviewText; '.github/workflows/ci.yml' = $mfCi; '.github/workflows/dependency-review.yml' = $mfReview }
+    New-Repo -Workflows @('AGENTS.md', '.copier-answers.yml', '.github/workflows/code-review.yml', '.github/workflows/ci.yml', '.github/workflows/dependency-review.yml') -WorkflowText $texts -Rulesets $Rulesets -Visibility $Visibility -RulesetRefusal $RulesetRefusal -AutoMerge $AutoMerge -ApproverSecret 'present' -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -Writers @('maintainer')
 }
 function New-Pull([int]$Number, [string]$Sha, [string]$MergedAt) { @{ number = $Number; head = @{ sha = $Sha }; merged_at = if ($MergedAt) { $MergedAt } else { $null } } }
 function New-CheckRun([long]$Id, [string]$Name, [string]$Conclusion = 'success', [long]$Suite = 1, [long]$App = 15368, [string]$Slug = 'github-actions', [string]$Status = 'completed') {
@@ -883,9 +885,9 @@ $repos = @{
     cpForkNotJson = New-ContributionRepo 'curated' -Fork 'notjson'
     cpForkNoPolicy = New-ContributionRepo 'curated' -Fork 'none'
     # An open repository's sign-off (ADR-0053).
-    soReady = New-ContributionRepo 'open' -SignOff -Rulesets @((New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'required_status_checks' -Checks 'build'))
+    soReady = New-ContributionRepo 'open' -SignOff -ExtraWorkflows @{ '.github/workflows/build.yml' = $mfBuild } -Rulesets @((New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'required_status_checks' -Checks 'build'))
     soNoChecks = New-ContributionRepo 'open' -SignOff -Rulesets @((New-Ruleset 'Protect main'))
-    soDone = New-ContributionRepo 'open' -SignOff -WebSignOff $true -Rulesets @((New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'required_status_checks' -Checks 'build', 'Check sign-off'))
+    soDone = New-ContributionRepo 'open' -SignOff -WebSignOff $true -ExtraWorkflows @{ '.github/workflows/build.yml' = $mfBuild } -Rulesets @((New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'required_status_checks' -Checks 'build', 'Check sign-off'))
     soNoWorkflow = New-ContributionRepo 'open' -Rulesets @((New-Ruleset 'Protect main'))
     soOtherRuleset = New-ContributionRepo 'open' -SignOff -Rulesets @((New-Ruleset 'main'))
     soRefused = New-ContributionRepo 'open' -SignOff -Rulesets @((New-Ruleset 'Protect main')) -WriteFails @{ web_commit_signoff_required = 422; 'rulesets/101' = 403 }
@@ -1006,6 +1008,12 @@ $repos.mfWaiting = New-ManifestRepo @{ '.github/workflows/dependency-review.yml'
 $repos.mfSame = New-ManifestRepo $mfBoth @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks -Checks 'build-and-test', 'Markdown checks', 'Dependency review')
 $repos.mfAdd = New-ManifestRepo $mfBoth @($mfAddRuleset)
 $repos.mfUnreadable = New-ManifestRepo @{ '.github/workflows/ci.yml' = 'fail:500' } @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks -Checks 'build-and-test')
+$repos.mfDead = New-ManifestRepo $mfBoth @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks -Checks 'build-and-test', 'Commit attribution')
+$mfNoAppRuleset = New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks -Checks 'build-and-test'
+$mfNoAppRule = @($mfNoAppRuleset.rules | Where-Object { $_.type -eq 'required_status_checks' })[0]
+$mfNoAppRule.parameters.required_status_checks = @($mfNoAppRule.parameters.required_status_checks) + @(@{ context = 'ci/jenkins' })
+$repos.mfNoApp = New-ManifestRepo $mfBoth @($mfNoAppRuleset)
+$repos.mfMatrix = New-ManifestRepo @{ '.github/workflows/ci.yml' = $mfCi + "  lint:`n    strategy:`n      matrix:`n        os: [ubuntu-latest]`n    runs-on: x`n"; '.github/workflows/dependency-review.yml' = $mfReview } @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks -Checks 'build-and-test', 'Markdown checks', 'Dependency review', 'lint (ubuntu-latest)')
 function New-PublicRepo([string]$Name, [bool]$Archived = $false, [bool]$Fork = $false) { @{ name = $Name; archived = $Archived; fork = $Fork; default_branch = 'main' } }
 $orgs.orgHardOn = @{ policies = @(); twoFactor = 'true'
     settings = @{ default_repository_permission = 'read'; members_can_create_public_repositories = $false; members_can_change_repo_visibility = $false; members_can_delete_repositories = $false; members_can_invite_outside_collaborators = $false }
@@ -2419,7 +2427,7 @@ try {
 
     # Get-WorkflowEvents and Test-JobDefined are read from the script with the AST, as in section 8.
     $scriptAst = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null)
-    foreach ($fnName in 'Get-WorkflowEvents', 'Test-JobDefined') {
+    foreach ($fnName in 'Get-WorkflowEvents', 'Test-JobDefined', 'Test-CheckMentioned') {
         $fn = $scriptAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
         if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
     }
@@ -2457,6 +2465,13 @@ try {
     Check 'manifest: a rewrite adds the missing checks and keeps one of another app' ($r.ExitCode -eq 0 -and $kept.Count -eq 1 -and $kept[0].integration_id -eq 999 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|codecov/patch|Markdown checks|Dependency review' -and $r.Output.Contains('added: Markdown checks, Dependency review')) "$($r.ExitCode) $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfUnreadable')
     Check 'manifest: a workflow that can''t be read leaves the required checks as they are' ($r.ExitCode -eq 0 -and $r.Output.Contains('required checks kept as they are (') -and $null -eq $r.Body) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfDead')
+    Check 'manifest: a required check no workflow names is dropped (Commit attribution)' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review' -and $r.Output.Contains('removed, since no workflow on main names it: Commit attribution')) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfNoApp')
+    Check 'manifest: a required check with no app is kept' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -contains 'ci/jenkins') -and -not $r.Output.Contains('removed, since')) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfMatrix')
+    Check 'manifest: a matrix check whose job a workflow names is kept' ($r.ExitCode -eq 0 -and $r.Output.Contains("left alone (already has 'Protect main')") -and $null -eq $r.Body) "$($r.ExitCode) $($r.Output)"
+    Check 'manifest: Test-CheckMentioned reads a caller / callee name' ((Test-CheckMentioned @("jobs:`n  test:`n") 'build / test') -and -not (Test-CheckMentioned @($mfCi) 'Commit attribution')) 'Test-CheckMentioned'
     $r = Invoke-Baseline @('-Repo', 'fresh')
     Check 'manifest: a repository with no .copier-answers.yml reads no manifest' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('required checks from')) "$($r.ExitCode) $($r.Output)"
   }
