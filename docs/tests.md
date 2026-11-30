@@ -114,7 +114,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It reviews a public repository's pull request, failing on a moderate vulnerability, and passes a merge group and a private repository at once
     - Its visibility step is the one `codeql.yml` and `scorecard.yml` run, and its one action is pinned to a full commit SHA with its tag in a comment
   - CI's `Markdown checks` job runs `.template/check-markdown.mjs`, and every relative link and heading anchor in each render's Markdown resolves
-    - On fixtures first, the script names a missing file and a missing heading, skips code, fenced code and links with a scheme, and with no file checks what `git ls-files` lists, leaving out ignored files, and leaves out a file under a `vendor/` folder unless it is named
+    - On fixtures first, the script names a missing file and a missing heading, skips code, fenced code and links with a scheme, and with no file checks what `git ls-files` lists, leaving out ignored files, and leaves out a file under a `vendor/` folder unless it is named, but checks a folder whose name only ends in `vendor`
   - `.github/workflows/container-image.yml` and `.github/workflows/helm-chart.yml` only where `container_dockerfile` and `helm_chart` are set, as in `python-deployable`
     - The image's job builds the Dockerfile the answer names and scans it with a pinned Grype; the chart's job lints the chart and runs `helm install --dry-run=server` on a pinned `kind` cluster
     - Both run on pushes, pull requests, the merge queue and by hand, read only contents, and pin each action to a full commit SHA
@@ -452,7 +452,9 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - They list the workflows besides `publish.yml` that run `nuget push`
   - They set a `version.json` to the patch after the newest tag, with that assembly version and its precision
   - They name the baseline setting in Directory.Build.props or a project file
-  - They find a pre-release project, `pre-release: untracked` in the Landing section, by its last such line, in backticks or double quotes or followed by more words, with no 1.0.0 tag merged, and nothing for a tracked one, one with a 1.0.0 tag, one whose line is outside the Landing section or one without `AGENTS.md`
+  - They find a pre-release project, `pre-release: untracked` in the Landing section, by its last such line, in backticks or double quotes or followed by more words, with CRLF line endings, with no 1.0.0 tag merged, also with one on another branch
+  - They find nothing for a tracked one, one with a 1.0.0 tag, one whose line is outside the Landing section, one without `AGENTS.md` or one whose tags Git can't list
+  - The baseline warning's gate in `.template/Update-Project.ps1` and `Adopt-Project.ps1`, run with stand-ins for nuget.org, names the published version for a tracked project and nothing for a pre-release one
   - They name the C# files without the .editorconfig header, skipping generated code
   - In both copies of `Get-PackageMetadataDrift`, they:
     - name a package `Description` or `PackageTags` that differs from the newest published package, ignoring whitespace and tag order
@@ -774,7 +776,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - Rows 3.1 and 4.7 are not done with no release yet, and row 3.1 does not apply under `release: none`
     - Row 3.2 reports gitsign's first error line when it can't check a tag offline, and a refused signature as not done
     - Row 4.1 names the trusted publishing page on nuget.org
-    - Row 4.6 is done with no stable release yet, row 4.3 asks a tracked project with a `0.y.z` release for its baseline and is done for a pre-release project, and section 4 names `nuget_publisher` when it doesn't apply
+    - Row 4.6 is done with no stable release yet, row 4.3 asks a tracked project with a `0.y.z` release for its baseline and is done for a pre-release project, also one whose `AGENTS.md` has CRLF line endings and whose 1.0.0 tag is only on another branch, and section 4 names `nuget_publisher` when it doesn't apply
     - Row 7.1 reads versions and addresses as `Get-TemplateUpdate.ps1` does
     - Every row has a check, and the GitHub repository ends with 28 done, 0 not done, 5 unreadable and 1 not applying
   - A sibling script or `gh` call that stalls is stopped after its timeout, and rows 2.4 and 6.3 report it unreadable, in under 50 seconds in all
