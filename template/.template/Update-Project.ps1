@@ -1038,7 +1038,10 @@ function Get-CodeQLWorkflowNote([object[]]$Changes, [string]$Repository) {
     "Once it merges, run tools/Set-RepositoryBaseline.ps1 -Repo $name -Owner $owner from the template's clone, which adds the code-scanning rule."
 }
 
-# After every update of a project with a GitHub origin, the command that brings the repository's GitHub settings up to this template version: $Repository is the origin's Owner/Name. The script reads the default branch's .copier-answers.yml, AGENTS.md and workflows, so the command needs no other argument (the template's ADR-0068). Nothing when the origin is not on GitHub.
+# After every update of a project with a GitHub origin, the command that brings the repository's GitHub settings up to
+# this template version: $Repository is the origin's Owner/Name. The script reads the default
+# branch's .copier-answers.yml, AGENTS.md and workflows, so the command needs no other argument (the template's
+# ADR-0068). Nothing when the origin is not on GitHub.
 function Get-BaselineNote([string]$Repository) {
     if (-not $Repository) { return }
     ''
