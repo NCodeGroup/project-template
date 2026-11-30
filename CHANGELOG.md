@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.153.2] - 2026-11-30
+
+### Fixed
+
+- `.template/Test-MergeGate.ps1`, which the `Merge gate` workflow runs, takes a repository whose name starts with a dot, such as an organization's `.github`, from `-Repository`, `GH_REPO` or the clone's `origin`, instead of stopping with `Pass -Repository <owner/name>.`, so the workflow reads the gate, or under `merge: person` closes any `merge-gate` issue, there too; it still refuses the names `.` and `..` ([#680](https://github.com/NCodeGroup/project-template/issues/680)).
+- `.template/Get-PlanState.ps1` reads an `AGENTS.md` Landing section's `planning` repository whose name starts with a dot, such as `NCodeGroup/.github`, instead of printing it as `invalid` ([#680](https://github.com/NCodeGroup/project-template/issues/680)).
+- `tools/outside-contributions.mjs` takes a `--repo` whose name starts with a dot, such as `NCodeGroup/.github` ([#680](https://github.com/NCodeGroup/project-template/issues/680)).
+
 ## [0.153.1] - 2026-11-30
 
 ### Changed
@@ -2542,7 +2550,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.153.1...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.153.2...HEAD
+[0.153.2]: https://github.com/NCodeGroup/project-template/compare/v0.153.1...v0.153.2
 [0.153.1]: https://github.com/NCodeGroup/project-template/compare/v0.153.0...v0.153.1
 [0.153.0]: https://github.com/NCodeGroup/project-template/compare/v0.152.0...v0.153.0
 [0.152.0]: https://github.com/NCodeGroup/project-template/compare/v0.151.0...v0.152.0
