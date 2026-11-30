@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- In a pre-release project, one whose `AGENTS.md` Landing section says `pre-release: untracked` and that has no version tag of 1.0.0 or later, `.template/Update-Project.ps1` and `Adopt-Project.ps1` no longer ask a .NET library to set `PackageValidationBaselineVersion`: ADR-0157, which amends ADR-0147, says such a project sets no package validation baseline before its first stable release, so a pre-release break needs no `CompatibilitySuppressions.xml` ([#669](https://github.com/NCodeGroup/project-template/issues/669), [ADR-0157](template/docs/decisions/project-template/0157-a-pre-release-library-sets-no-package-validation-baseline.md)).
+- In a pre-release project, one whose `AGENTS.md` Landing section says `pre-release: untracked` and that has no version tag of 1.0.0 or later, `.template/Update-Project.ps1` and `Adopt-Project.ps1` no longer ask a .NET library to set `PackageValidationBaselineVersion`: ADR-0157, which amends ADR-0147, says such a project sets no package validation baseline before its first stable release, so a pre-release break needs no `CompatibilitySuppressions.xml`, and `build/Update-Baseline.ps1`'s note on an unset baseline names that exception ([#669](https://github.com/NCodeGroup/project-template/issues/669), [ADR-0157](template/docs/decisions/project-template/0157-a-pre-release-library-sets-no-package-validation-baseline.md)).
 
 ### Fixed
 
