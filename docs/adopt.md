@@ -226,7 +226,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
   - Add to the workflow's detect step any language the default setup analyzed that it doesn't pick.
   - Give a language that needs a build (Go, Swift, Kotlin) an Analyze job of its own.
   - Without the workflow, set up default setup with the repository's languages.
-    - Then run [2.1](#21-run-the-baseline) again with `-RequireChecks` naming the checks it requires, which rewrites "Protect main", adding the code-scanning rule, and switches the setup to the extended query suite ([ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)).
+    - Then run [2.1](#21-run-the-baseline) again, which adds the code-scanning rule to "Protect main" ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)); the default setup's query suite stays as it is, and the run prints the command that switches it to the extended suite.
 - **Check:** with the workflow, `gh api repos/<owner>/<name>/code-scanning/default-setup --jq .state` prints `not-configured` and the workflow's latest run on the default branch passed. Without it, `gh api repos/<owner>/<name>/code-scanning/default-setup --jq '.state + " " + (.languages | join(","))'` prints `configured` and at least one language.
 - **Goes wrong:**
   - An organization's security configuration can turn default setup on with no language, as on NCodeGroup/docs and NCodeGroup/brand.

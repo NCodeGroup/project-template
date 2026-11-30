@@ -46,7 +46,8 @@ The script runs for a new repository, an adopted one and one that is protected a
   - `-NoBaseline` skips it.
   - If it fails, the repository exists and the script says how to run it again.
   - It can leave the code-scanning rule out: where an organization's security configuration turns CodeQL's default setup on, the setup may analyze no language yet right after the first push, and the run says so.
-  - Once CodeQL's languages are set up in the repository's settings, run the baseline again to add the rule, with `-RequireChecks` naming the checks it requires, as ADR-0030 says ([ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)).
+  - Once CodeQL's languages are set up in the repository's settings, run the baseline again, which adds the rule to "Protect main".
+    - [ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md) and [ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md) record it.
   - A new project has `.github/workflows/codeql.yml`, so this run counts it as CodeQL's setup instead: it turns the default setup off and adds the rule ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
 - **A private repository on GitHub Free:** it has no rulesets, because GitHub refuses them with "Upgrade to GitHub Pro or make this repository public to enable this feature."
   - The script reports both rulesets as not available and applies every other setting.
@@ -130,7 +131,8 @@ The script requires no approval, except where NCode Review's approver is set up,
 - GitHub can report a default setup as configured with no language, `"state":"configured","languages":[]`, such as when an organization's enforced security configuration turned default setup on before any CodeQL setup ran: CodeQL then runs on no pull request, and the rule blocks every one with every check green.
   - The script counts such a setup as not configured.
   - It leaves the rule out, says why, and switches no suite, since the switch sends `query_suite` alone and sets up no language.
-  - A later run with `-RequireChecks` adds the rule once the repository's settings give CodeQL a language ([ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)).
+  - A later run adds the rule once the repository's settings give CodeQL a language ([ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)).
+  - A run that leaves "Protect main" otherwise alone adds the rule where it has none and CodeQL runs on pull requests: it sends the ruleset's rules alone and switches no query suite ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
 - A workflow on the default branch that runs CodeQL on `pull_request` counts as CodeQL's setup instead, such as the `.github/workflows/codeql.yml` every GitHub project gets.
   - It does so because CodeQL's default setup analyzes no pull request from a fork, so the rule could never be met for one, and GitHub refuses the workflow's results while the default setup is on.
   - A ruleset the script creates or rewrites then gets the code-scanning rule whatever the default setup says, with no suite switch.

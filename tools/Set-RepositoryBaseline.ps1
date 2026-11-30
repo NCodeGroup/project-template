@@ -18,7 +18,7 @@
         names, which must pass on a branch that is up to date with the default branch. A setup that GitHub reports as configured with no
         language, as an organization's security configuration can leave a new repository, runs CodeQL on no pull
         request, so the rule would block every merge: it counts as not configured, and the script says why and that a
-        later run with -RequireChecks adds the rule once the repository's settings give CodeQL a language (the
+        later run adds the rule once the repository's settings give CodeQL a language (the
         template's ADR-0030);
       - switches CodeQL's default setup, when it read it as configured with a language to analyze, to the extended query
         suite, before it writes the ruleset, so a switch that fails leaves the repository for the next run to retry. The
@@ -146,7 +146,9 @@
     configured but analyzes no language and the rule requires CodeQL, it warns instead that every pull request stays
     blocked, since the rule waits for CodeQL results that never come, and names the fix: set up CodeQL's languages in
     the repository's settings, or remove the rule, which the script never removes. It does both also when the ruleset
-    sits beside one of the owner's. A setup it can't read is reported, and the run goes on.
+    sits beside one of the owner's. A setup it can't read is reported, and the run goes on. In its own "Protect main" it
+    also adds the code-scanning rule where the ruleset has none and CodeQL runs on pull requests, sending the ruleset's
+    rules alone and switching no query suite (the template's ADR-0068).
 
     Each security setting, and auto-merge, is read first and printed as set, already set, would set (-WhatIf) or not
     available, with the reason, and none costs money. Secret scanning and its push protection are left out of a
@@ -879,7 +881,7 @@ function Set-BranchRuleset {
         $codeql = $configured -and [bool]$languages.Count
         if ($codeql) { $suite = Get-SuiteText $setup.Answer }
         if ($languageless) {
-            Write-Host "${Name}: notice: CodeQL's default setup is configured but analyzes no language, so CodeQL would run on no pull request and a code-scanning rule would block every merge: the ruleset gets none, and the setup's query suite is left as it is, since switching it would set up no language. Set up CodeQL's languages in the repository's settings (Settings > Advanced Security > CodeQL analysis); a later run with -RequireChecks then adds the rule."
+            Write-Host "${Name}: notice: CodeQL's default setup is configured but analyzes no language, so CodeQL would run on no pull request and a code-scanning rule would block every merge: the ruleset gets none, and the setup's query suite is left as it is, since switching it would set up no language. Set up CodeQL's languages in the repository's settings (Settings > Advanced Security > CodeQL analysis); a later run then adds the rule."
         }
     }
     else { Write-CodeScanningNotice $Name $own }
