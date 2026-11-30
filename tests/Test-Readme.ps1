@@ -25,12 +25,13 @@
                    README.md whose closing marker is gone as it was, naming the gap.
       package      A package without a readme of its own, or whose readme lacks the package header block, is a gap
                    with exit code 1, which -Fix never writes, and a test project, one that sets IsPackable to false and
-                   one in a dot-folder aren't packages; -Fix puts the block, the PackageId and Markdown badges with
-                   absolute links, at the top of each readme, keeping CRLF line endings, -Render renders an edited block
-                   again, both keep a package's own badge line below the block, the block is the title alone without a
-                   repository answer, its badges read default_branch master when the answers name it, markers inside a
-                   fenced sample don't count, a lone marker is named and left as it was, and -Render adds no block to a
-                   README.md or package readme without one (ADR-0061).
+                   one in a dot-folder, under artifacts/ or in a folder Git ignores aren't packages; -Fix puts the
+                   block, the PackageId and Markdown badges with absolute links, at the top of each readme, keeping CRLF
+                   line endings, -Render renders an edited block again, both keep a package's own badge line below the
+                   block, the block is the title alone without a repository answer, its badges read default_branch
+                   master when the answers name it, markers inside a fenced sample don't count, a lone marker is named
+                   and left as it was, and -Render adds no block to a README.md or package readme without one
+                   (ADR-0061).
       project      A ## Project section without the template's list block, a block edited by hand, and a block outside
                    the section are each a gap with exit code 1; -Fix adds the block right below ## Project, keeping
                    the old links below it, and -Render renders an edited block again (ADR-0061).
@@ -260,6 +261,15 @@ $r = Invoke-Readme $fenced
 $f = Invoke-Readme $fenced @('-Fix')
 $fencedReadme = [IO.File]::ReadAllText((Join-Path $fenced 'src/NCode.Demo/README.md'))
 Check 'package: markers inside a fenced sample don''t count: the readme has no block, and -Fix adds it at the top, leaving the sample as it was' ($r.ExitCode -eq 1 -and $r.Output.Contains('src/NCode.Demo/README.md: has no template package header block') -and -not $r.Output.Contains('Warning') -and $fencedReadme.StartsWith("<!-- template:package-header -->`n# NCode.Demo`n") -and $fencedReadme.EndsWith("<!-- /template:package-header -->`n`n$sample") -and -not $f.Output.Contains('Warning')) "$($r.Output)`n$($f.Output)`n$fencedReadme"
+# A project file under artifacts/ or a folder Git ignores is a build's output, never a package (#673).
+$built = New-Fixture 'package-build-output' $good
+Write-Fixture (Join-Path $built 'artifacts/xml-examples/Examples.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`" />`n"
+Write-Fixture (Join-Path $built 'generated/Gen/Gen.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`" />`n"
+Write-Fixture (Join-Path $built '.gitignore') "generated/`n"
+git -C $built init -q
+if ($LASTEXITCODE) { throw "git init failed in $built" }
+$r = Invoke-Readme $built
+Check 'package: a project file under artifacts/ or a folder Git ignores is no package, so the check passes' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('artifacts/') -and -not $r.Output.Contains('generated/')) $r.Output
 
 # project: the ## Project list's block, whose gaps fail the check (ADR-0061).
 $projectStart = $good.IndexOf('<!-- template:readme-project -->')
