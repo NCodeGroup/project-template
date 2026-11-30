@@ -136,6 +136,9 @@ No license: the license answer is blank and the repository has no LICENSE or COP
   - The default branch then requires one approval, of the last push, once NCode Review's approver is set up or a second person has write access ([ADR-0022](../template/docs/decisions/project-template/0022-ncode-reviews-approval-gates-the-merge.md.jinja), [ADR-0034](../template/docs/decisions/project-template/0034-with-one-writer-the-baseline-requires-no-approval.md)).
   - It requires none with one writer otherwise, since GitHub counts no approval from NCode Review's own app ([ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)).
   - Both files are the project's, so the update changes neither.
+- **Baseline:** Every update of a GitHub project ends with the command that brings its GitHub settings up to this template version: `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>`, run from the template's clone ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
+  - It reads the default branch's `.copier-answers.yml` and workflows, so it needs no other argument.
+  - It adds the required checks the update brought and drops one no workflow names.
 - **Changelog backfill:** When the project has version tags merged into the current branch that its changelog has no section for, such as releases from before it had a changelog, the update ends with a request to backfill them:
 
 ```text

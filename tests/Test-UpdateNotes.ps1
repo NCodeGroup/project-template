@@ -812,6 +812,18 @@ $codeqlNote = & {
 }
 $codeqlNote
 
+# baseline: Get-BaselineNote takes the origin's Owner/Name and reads no folder.
+$baselineNote = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-BaselineNote' }, $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+    $note = (Get-BaselineNote 'NCodeGroup/Buffers') -join "`n"
+    Check 'baseline: an update names the baseline command with the origin''s Owner/Name' $note.Contains('tools/Set-RepositoryBaseline.ps1 -Repo NCodeGroup/Buffers.') "got [$note]"
+    $none = (Get-BaselineNote '') -join "`n"
+    Check 'baseline: no GitHub origin, no note' (-not $none.Trim()) "got [$none]"
+}
+$baselineNote
+
 # codeql-visibility: Get-CodeQLVisibilityNote, run from inside each fixture folder.
 $codeqlVisibilityNote = & {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)

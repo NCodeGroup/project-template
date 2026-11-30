@@ -390,7 +390,7 @@ try {
     $extraAnswers = "stack: dotnet`nnuget_package: true`ncontributions: open`ncontainer_dockerfile: src/api/Dockerfile`nhelm_chart: charts/api`ne2e_check: End-to-end tests`n"
     $s = New-GateState; $s.files['.copier-answers.yml'] = $extraAnswers; Set-GateState $s
     $r = Invoke-Gate
-    $fixCommand = "merge gate: required check Container image: missing (not required; run tools/Set-RepositoryBaseline.ps1 -Repo sample -Owner NCodeGroup -RequireChecks 'build-and-test,Markdown checks,Dependency review,reproducible-build,Check sign-off,Container image,Helm chart,End-to-end tests'"
+    $fixCommand = "merge gate: required check Container image: missing (not required; run tools/Set-RepositoryBaseline.ps1 -Repo NCodeGroup/sample from a project-template clone, which requires each check .copier-answers.yml implies once its job is on main"
     Check 'checks: a Dockerfile, a Helm chart and an end-to-end check in the answers each add a required check, and the command names every context' ($r.ExitCode -eq 1 -and (Test-Line $r $fixCommand) -and (Test-Line $r 'merge gate: required check Helm chart: missing') -and (Test-Line $r 'merge gate: required check End-to-end tests: missing')) $r.Output
     $s = New-GateState; $s.files['.copier-answers.yml'] = $extraAnswers
     $extraChecks = (Get-Rule $s 'required_status_checks').parameters
@@ -563,6 +563,14 @@ try {
     }
     $allFound = @($definitions.Values | Where-Object { $null -ne $_ }).Count -eq $mergeFiles.Count
     Check 'merge key: Test-MergeGate.ps1, Set-RepositoryBaseline.ps1 and Get-AdoptionChecklist.ps1 hold the same Get-MergeValue' ($allFound -and $definitions[0] -ceq $definitions[1] -and $definitions[1] -ceq $definitions[2]) (($definitions.Keys | Where-Object { $null -eq $definitions[$_] }) -join ', ')
+    $contextFiles = 'template/.template/Test-MergeGate.ps1', 'tools/Set-RepositoryBaseline.ps1'
+    $contextDefinitions = foreach ($file in $contextFiles) {
+        $parsed = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot $file), [ref]$null, [ref]$null)
+        $found = $parsed.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-RequiredContexts' }, $true)
+        if ($found) { $found.Extent.Text } else { $null }
+    }
+    $contextDefinitions = @($contextDefinitions)
+    Check 'required contexts: Test-MergeGate.ps1 and Set-RepositoryBaseline.ps1 hold the same Get-RequiredContexts' ($null -ne $contextDefinitions[0] -and $null -ne $contextDefinitions[1] -and $contextDefinitions[0] -ceq $contextDefinitions[1]) (($contextFiles | Where-Object { $null -eq $contextDefinitions[[array]::IndexOf($contextFiles, $_)] }) -join ', ')
     $sample = { param($Line) "# Sample`n`n## Landing`n`n$Line`n" }
     $mergeTexts = @(
         @{ Text = (& $sample '- merge: auto'); Want = 'auto' }

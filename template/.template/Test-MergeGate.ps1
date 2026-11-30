@@ -307,13 +307,12 @@ elseif ($answers.Missing) { Add-Part 'required checks' 'not readable' "no .copie
 else {
     $contexts = @(Get-RequiredContexts $answers.Text)
     $checks = @(Get-RuleParameters 'required_status_checks' | ForEach-Object { @($_.required_status_checks) } | Where-Object { $_ })
-    $owner, $repoName = $Repository -split '/', 2
     foreach ($context in $contexts) {
         $name = "required check $context"
         if ($rulesetsWhy) { Add-Part $name 'not readable' $rulesetsWhy; continue }
         $found = @($checks | Where-Object { $_.context -ceq $context })
         if (-not $found.Count) {
-            Add-Part $name 'missing' "not required; run tools/Set-RepositoryBaseline.ps1 -Repo $repoName -Owner $owner -RequireChecks '$($contexts -join ',')' from a project-template clone"
+            Add-Part $name 'missing' "not required; run tools/Set-RepositoryBaseline.ps1 -Repo $Repository from a project-template clone, which requires each check .copier-answers.yml implies once its job is on $branch"
         }
         elseif (@($found | Where-Object { $_.integration_id -eq 15368 }).Count) { Add-Part $name 'present' }
         else {

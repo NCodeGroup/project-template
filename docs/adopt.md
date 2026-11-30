@@ -107,7 +107,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
     - Answer `code_review` yes for NCode Review and `nuget_package` yes for a .NET library.
     - Answer `contributions` for whether the repository takes outside work: `curated` for a library and `maintainers` otherwise unless you choose, and `open` only when you want outside issues and pull requests ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
   - The script runs `git init -b main`, makes the first commit `Create project from project-template <version>`, creates the repository (public by default) and pushes `main`.
-  - It then runs `tools/Set-RepositoryBaseline.ps1 -RequireChecks 'build-and-test'`, unless you pass `-NoBaseline`.
+  - It then runs `tools/Set-RepositoryBaseline.ps1 -Repo <name> -Owner <owner>`, unless you pass `-NoBaseline`.
   - See [New-Project.ps1](new-project.md).
 - **Check:** `Get-Content .template-version` in the project prints the version; `git log -1 --format=%s` shows the first commit; the repository exists on the host.
 - **Goes wrong:**
@@ -161,7 +161,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
   - Wait for CI, then merge it with a merge commit or by rebasing.
   - The checks that pass here are the ones [2.1](#21-run-the-baseline) requires: the template's CI job is `build-and-test`.
 - **Check:** `gh pr checks <number>` shows every check passed.
-- **Goes wrong:** a job that runs only on a schedule, a release or with `paths` filters never reports on every pull request, so requiring it blocks merges; `-RequireChecks auto` needs a merged pull request, so merge this one before 2.1.
+- **Goes wrong:** a job that runs only on a schedule or a release never reports on every pull request, so requiring it blocks merges; the run itself leaves out a job whose workflow filters `pull_request` by `paths`, and the checks of a repository with its own CI come from its latest merged pull request, so merge this one before 2.1.
 
 ## 2. Protect the Default Branch and Tags
 
@@ -170,7 +170,8 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 - **Applies to:** GitHub
 - **Who:** an admin of the repository (`repo` scope).
 - **Where:** a clone of NCodeGroup/project-template.
-- **Do:** Run `.\tools\Set-RepositoryBaseline.ps1 -Repo <name> -Owner <owner> -RequireChecks 'build-and-test' -WhatIf`, then run it without `-WhatIf`. `-Owner` defaults to NCodeGroup. A repository with its own CI uses `-RequireChecks auto -WhatIf`, which lists the checks that passed on its latest merged pull request and prints the command to trim and run. The script sets:
+- **Do:** Run `.\tools\Set-RepositoryBaseline.ps1 -Repo <owner>/<name> -WhatIf`, then run it without `-WhatIf`. It reads the default branch's `.copier-answers.yml` and workflows and requires the checks they imply; a repository with its own CI gets the checks of its latest merged pull request. The script sets:
+  - the required checks follow [ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md): a rerun adds the ones a template update brought
   - the "Protect main" ruleset: no deletion, no force push, a pull request with every conversation resolved, stale approvals dismissed on push, merge commit or rebase only, the required checks on an up-to-date branch, the code-scanning rule where CodeQL analyzes a language (see [2.3](#23-codeqls-languages)), and the approval that [2.2](#22-when-an-approval-is-required) describes
   - the "Protect release tags" ruleset on `v*`: no deletion, no update
   - delete branch on merge
@@ -225,7 +226,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
   - Add to the workflow's detect step any language the default setup analyzed that it doesn't pick.
   - Give a language that needs a build (Go, Swift, Kotlin) an Analyze job of its own.
   - Without the workflow, set up default setup with the repository's languages.
-    - Then run [2.1](#21-run-the-baseline) again with the same `-RequireChecks`, which adds the code-scanning rule and switches the setup to the extended query suite.
+    - Then run [2.1](#21-run-the-baseline) again, which adds the code-scanning rule to "Protect main" ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)); the default setup's query suite stays as it is, and the run prints the command that switches it to the extended suite.
 - **Check:** with the workflow, `gh api repos/<owner>/<name>/code-scanning/default-setup --jq .state` prints `not-configured` and the workflow's latest run on the default branch passed. Without it, `gh api repos/<owner>/<name>/code-scanning/default-setup --jq '.state + " " + (.languages | join(","))'` prints `configured` and at least one language.
 - **Goes wrong:**
   - An organization's security configuration can turn default setup on with no language, as on NCodeGroup/docs and NCodeGroup/brand.
@@ -281,7 +282,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
     - no bypass actor, the merge queue, the required checks on an up-to-date branch
     - each required check, code scanning by CodeQL, the review bot's approver
     - secret scanning and its push protection, allow auto-merge
-  - Set up what a line names as missing: the required checks with `-RequireChecks`, and NCode Review's approver as [section 5](#5-ncode-review) describes. Then run it again.
+  - Set up what a line names as missing, such as NCode Review's approver as [section 5](#5-ncode-review) describes. Then run it again.
   - "Allow auto-merge" goes on only once every other part is present.
   - `merge-gate.yml` re-checks the gate every week and keeps the `merge-gate` issue open while a part is missing ([ADR-0064](../template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
 - **Check:** 2.1's `-WhatIf` run ends its merge gate lines with `merge gate: complete`.
