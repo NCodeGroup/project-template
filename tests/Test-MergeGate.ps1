@@ -43,7 +43,7 @@ New-Item -ItemType Directory -Force $bin | Out-Null
 
 # The stand-in for gh. It serves repos/NCodeGroup/sample from state.json and records every call in calls.log.
 #   info              the repository's answer
-#   files             file name -> text, or fail:<code>; a file not in it is a 404
+#   files             file name -> text, fail:<code> or notbase64 (an answer that isn't base64); a file not in it is a 404
 #   rulesets          a list of rulesets (ids 101, 102, ...), 'upgrade' (HTTP 403, as for a plan without rulesets) or fail:<code>
 #   rulesetFail       fail:<code> refuses every read of one ruleset
 #   secret            present, missing or fail:<code>: the approver's secret in the code-review environment
@@ -100,6 +100,7 @@ if ($pathOnly -like "$base/contents/*" -and $method -eq 'GET') {
     if ($null -eq $text) { Out-Answer 404 @{ message = 'Not Found' } }
     $code = Get-FailCode $text
     if ($code) { Out-Fail $code }
+    if ($text -eq 'notbase64') { Out-Answer 200 @{ type = 'file'; encoding = 'none'; content = '' } }
     Out-Answer 200 @{ type = 'file'; encoding = 'base64'; content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text)) }
 }
 if ($pathOnly -eq "$base/rulesets" -and $method -eq 'GET') {
@@ -228,9 +229,9 @@ function Get-Rule($State, [string]$Type) { @($State.rulesets[0].rules | Where-Ob
 $gate = Join-Path $repoRoot 'template/.template/Test-MergeGate.ps1'
 $calls = Join-Path $bin 'calls.log'
 # Runs the script on the state last set and returns its lines, exit code and the calls it made.
-function Invoke-Gate([string[]]$Arguments = @()) {
+function Invoke-GateAt([string]$Script, [string[]]$Arguments = @()) {
     if (Test-Path -LiteralPath $calls) { Remove-Item -LiteralPath $calls -Force }
-    $lines = @(& pwsh -NoProfile -File $gate -Repository NCodeGroup/sample @Arguments 2>&1 | ForEach-Object { "$_" })
+    $lines = @(& pwsh -NoProfile -File $Script @Arguments 2>&1 | ForEach-Object { "$_" })
     [pscustomobject]@{
         Lines = $lines
         Output = $lines -join "`n"
@@ -238,6 +239,7 @@ function Invoke-Gate([string[]]$Arguments = @()) {
         Calls = @(if (Test-Path -LiteralPath $calls) { Get-Content -LiteralPath $calls })
     }
 }
+function Invoke-Gate([string[]]$Arguments = @()) { Invoke-GateAt $gate (@('-Repository', 'NCodeGroup/sample') + $Arguments) }
 function Test-Line($Run, [string]$Prefix) { [bool]@($Run.Lines | Where-Object { $_.StartsWith($Prefix) }).Count }
 function Test-Summary($Run, [string]$Prefix) { $Run.Lines.Count -gt 0 -and $Run.Lines[-1].StartsWith($Prefix) }
 function Test-Read($Run, [string]$What) { [bool]@($Run.Calls | Where-Object { $_ -like "*$What*" }).Count }
@@ -423,6 +425,9 @@ try {
     $s = New-GateState; $s.secret = 'fail:403'; Set-GateState $s
     $r = Invoke-Gate
     Check 'approver: a secret it can''t read is not readable, exit 2' ($r.ExitCode -eq 2 -and (Test-Line $r "merge gate: the review bot's approver: not readable")) $r.Output
+    $s = New-GateState; $s.files['.github/workflows/code-review.yml'] = 'notbase64'; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'files: a contents answer that isn''t base64 makes its part not readable, exit 2' ($r.ExitCode -eq 2 -and (Test-Line $r "merge gate: the review bot's approver: not readable (couldn't read .github/workflows/code-review.yml: the contents API sent no base64 UTF-8 text)")) $r.Output
     $s = New-GateState; $s.info.Remove('security_and_analysis'); Set-GateState $s
     $r = Invoke-Gate
     Check 'secret scanning: no security_and_analysis makes both parts not readable, exit 2' ($r.ExitCode -eq 2 -and (Test-Line $r 'merge gate: secret scanning: not readable (GitHub shows it to an admin only)') -and (Test-Line $r 'merge gate: secret scanning push protection: not readable')) $r.Output
@@ -535,6 +540,12 @@ try {
     Set-GateState (New-GateState)
     $r = Invoke-Gate @('-Landing', '-KeepIssue')
     Check 'keep: -Landing with -KeepIssue fails' ($r.ExitCode -ne 0 -and $r.Output.Contains('Pass -Landing or -KeepIssue, not both.')) $r.Output
+    $s = New-GateState; $s.issues = 'fail:500'; Set-GateState $s
+    $r = Invoke-Gate @('-KeepIssue')
+    Check 'keep: an issue read that fails on a complete gate exits 1 and writes nothing' ($r.ExitCode -eq 1 -and -not (Test-Wrote $r)) $r.Output
+    $s = New-GateState; $s.files['.github/workflows/code-review.yml'] = 'notbase64'; $s.issues = @($open); Set-GateState $s
+    $r = Invoke-Gate @('-KeepIssue')
+    Check 'keep: a contents answer that isn''t base64 leaves an open issue as it is' ($r.ExitCode -eq 1 -and -not (Test-Wrote $r)) $r.Output
 
     # 10. The merge key reads the same in every script.
     $mergeFiles = 'template/.template/Test-MergeGate.ps1', 'tools/Set-RepositoryBaseline.ps1', 'tools/Get-AdoptionChecklist.ps1'
@@ -566,6 +577,33 @@ try {
             }
         })
     Check 'merge key: every copy of Get-MergeValue reads the last merge line of the Landing section, strips one pair of backticks or quotes and keeps its case, as Get-PlanState.ps1 does' ($allFound -and -not $mismatches) ($mismatches -join '; ')
+
+    # 11. The repository: -Repository, GH_REPO, then the clone's origin remote.
+    $clone = Join-Path $Work 'clone'
+    New-Item -ItemType Directory -Force (Join-Path $clone '.template') | Out-Null
+    $cloneGate = Join-Path $clone '.template/Test-MergeGate.ps1'
+    Copy-Item -LiteralPath $gate -Destination $cloneGate
+    git -C $clone init -q
+    git -C $clone remote add origin https://github.com/NCodeGroup/sample.git
+    $savedRepo = $env:GH_REPO
+    Remove-Item Env:GH_REPO -ErrorAction SilentlyContinue
+    try {
+        Set-GateState (New-GateState)
+        $r = Invoke-GateAt $cloneGate
+        Check 'repository: with no -Repository and no GH_REPO, the clone''s https origin names it' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete' -and (Test-Read $r 'repos/NCodeGroup/sample')) $r.Output
+        git -C $clone remote set-url origin git@github.com:NCodeGroup/sample.git
+        $r = Invoke-GateAt $cloneGate
+        Check 'repository: an ssh origin names it too' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete' -and (Test-Read $r 'repos/NCodeGroup/sample')) $r.Output
+        git -C $clone remote set-url origin https://example.com/NCodeGroup/sample.git
+        $r = Invoke-GateAt $cloneGate
+        Check 'repository: an origin that isn''t GitHub stops it' ($r.ExitCode -ne 0 -and $r.Output.Contains('Pass -Repository <owner/name>.')) $r.Output
+        $r1 = Invoke-GateAt $gate @('-Repository', 'NCodeGroup/sam ple')
+        $r2 = Invoke-GateAt $gate @('-Repository', '-bad/name')
+        Check 'repository: a malformed -Repository stops it' ($r1.ExitCode -ne 0 -and $r1.Output.Contains('Pass -Repository <owner/name>.') -and $r2.ExitCode -ne 0 -and $r2.Output.Contains('Pass -Repository <owner/name>.')) "$($r1.Output) | $($r2.Output)"
+    }
+    finally {
+        if ($savedRepo) { $env:GH_REPO = $savedRepo }
+    }
 }
 finally {
     $env:PATH = $savedPath
