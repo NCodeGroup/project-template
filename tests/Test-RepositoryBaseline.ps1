@@ -1034,6 +1034,19 @@ $repos.mfFallback = New-Repo -Workflows @($mfFallbackFiles.Keys) -WorkflowText $
     -WorkflowRuns @{ abc = @(@{ check_suite_id = 1; name = 'Build'; event = 'pull_request'; path = '.github/workflows/build.yml' }, @{ check_suite_id = 7; name = 'Docs'; event = 'pull_request'; path = '.github/workflows/docs.yml' }) }
 $mfFallbackNoneFiles = @{ '.copier-answers.yml' = $mfAnswers; '.github/workflows/build.yml' = $mfCompile }
 $repos.mfFallbackNone = New-Repo -Workflows @($mfFallbackNoneFiles.Keys) -WorkflowText $mfFallbackNoneFiles
+# The failure branches of the manifest reads: .copier-answers.yml refused or sent without text, a required checks rule without
+# parameters, and, with -RequireChecks auto, the path-filter workflow of a passing job refused or sent without text.
+$repos.mfAnswersFailed = New-ManifestRepo (@{ '.copier-answers.yml' = 'fail:500' } + $mfBoth) @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Checks 'build-and-test')
+$repos.mfAnswersNoText = New-ManifestRepo (@{ '.copier-answers.yml' = $null } + $mfBoth) @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Checks 'build-and-test')
+$repos.mfBareChecks = New-ManifestRepo $mfBoth @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, bare_required_status_checks, code_scanning)
+$mfFallbackDocsFailedFiles = @{ '.copier-answers.yml' = $mfAnswers; '.github/workflows/build.yml' = $mfCompile; '.github/workflows/docs.yml' = 'fail:500' }
+$repos.mfFallbackDocsFailed = New-Repo -Workflows @($mfFallbackDocsFailedFiles.Keys) -WorkflowText $mfFallbackDocsFailedFiles -Pulls @(New-Pull 9 'abc' '2026-11-01T00:00:00Z') `
+    -CheckRuns @{ abc = @((New-CheckRun 1 'Compile' -Suite 1), (New-CheckRun 2 'Docs' -Suite 7), (New-CheckRun 3 'Check sign-off' -Suite 1)) } `
+    -WorkflowRuns @{ abc = @(@{ check_suite_id = 1; name = 'Build'; event = 'pull_request'; path = '.github/workflows/build.yml' }, @{ check_suite_id = 7; name = 'Docs'; event = 'pull_request'; path = '.github/workflows/docs.yml' }) }
+$mfFallbackDocsNoTextFiles = @{ '.copier-answers.yml' = $mfAnswers; '.github/workflows/build.yml' = $mfCompile; '.github/workflows/docs.yml' = $null }
+$repos.mfFallbackDocsNoText = New-Repo -Workflows @($mfFallbackDocsNoTextFiles.Keys) -WorkflowText $mfFallbackDocsNoTextFiles -Pulls @(New-Pull 9 'abc' '2026-11-01T00:00:00Z') `
+    -CheckRuns @{ abc = @((New-CheckRun 1 'Compile' -Suite 1), (New-CheckRun 2 'Docs' -Suite 7), (New-CheckRun 3 'Check sign-off' -Suite 1)) } `
+    -WorkflowRuns @{ abc = @(@{ check_suite_id = 1; name = 'Build'; event = 'pull_request'; path = '.github/workflows/build.yml' }, @{ check_suite_id = 7; name = 'Docs'; event = 'pull_request'; path = '.github/workflows/docs.yml' }) }
 function New-PublicRepo([string]$Name, [bool]$Archived = $false, [bool]$Fork = $false) { @{ name = $Name; archived = $Archived; fork = $Fork; default_branch = 'main' } }
 $orgs.orgHardOn = @{ policies = @(); twoFactor = 'true'
     settings = @{ default_repository_permission = 'read'; members_can_create_public_repositories = $false; members_can_change_repo_visibility = $false; members_can_delete_repositories = $false; members_can_invite_outside_collaborators = $false }
@@ -2502,6 +2515,20 @@ try {
     Check 'manifest: -RequireChecks auto leaves out a path-filtered job' ($r.ExitCode -eq 0 -and $autoContexts.Count -eq 2 -and $autoContexts -ccontains 'Compile' -and $autoContexts -ccontains 'Check sign-off' -and $autoContexts -cnotcontains 'Docs' -and $r.Output.Contains('filters pull_request by paths')) "$($r.ExitCode) $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfFallbackNone')
     Check 'manifest: no merged pull request leaves no required check' ($r.ExitCode -eq 0 -and $r.Output.Contains('required checks: none yet (') -and @($r.Body.rules | Where-Object type -eq 'required_status_checks').Count -eq 0) "$($r.ExitCode) $($r.Output)"
+    foreach ($case in @(
+            @{ Name = 'mfAnswersFailed'; Why = "couldn't read .copier-answers.yml: HTTP 500: Stand-in refused to read it" }
+            @{ Name = 'mfAnswersNoText'; Why = "couldn't read .copier-answers.yml: the contents API sent no base64 UTF-8 text" }
+            @{ Name = 'mfBareChecks'; Why = 'its required checks rule came without parameters' })) {
+        $r = Invoke-Baseline @('-Repo', $case.Name)
+        Check "manifest: $($case.Name) keeps the required checks as they are, and says why" ($r.ExitCode -eq 0 -and $r.Output.Contains("$($case.Name): required checks kept as they are ($($case.Why))") -and $null -eq $r.Body) "$($r.ExitCode) $($r.Output)"
+    }
+    foreach ($case in @(
+            @{ Name = 'mfFallbackDocsFailed'; Why = "couldn't read .github/workflows/docs.yml: HTTP 500: Stand-in refused to read it" }
+            @{ Name = 'mfFallbackDocsNoText'; Why = "couldn't read .github/workflows/docs.yml: the contents API sent no base64 UTF-8 text, such as for a file over 1 MB" })) {
+        $r = Invoke-Baseline @('-Repo', $case.Name, '-RequireChecks', 'auto')
+        $autoContexts = @(& $contexts $r.Body)
+        Check "manifest: -RequireChecks auto leaves out a job of a workflow $($case.Name) can not read, and says why" ($r.ExitCode -eq 0 -and $autoContexts.Count -eq 2 -and $autoContexts -ccontains 'Compile' -and $autoContexts -ccontains 'Check sign-off' -and $r.Output.Contains("Docs ($($case.Why))")) "$($r.ExitCode) $($r.Output)"
+    }
     $filterCases = [ordered]@{
         'is true for a pull_request with paths' = @($mfDocs, $true)
         'is true for a flow mapping with paths' = @("on:`n  pull_request: { paths: ['docs/**'] }`n", $true)
