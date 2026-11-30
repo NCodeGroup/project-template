@@ -200,7 +200,8 @@ if (-not $Repository) {
     $remote = "$(git -C (Split-Path -Parent $PSScriptRoot) remote get-url origin 2>$null)".Trim()
     if ($remote -match 'github\.com[/:]([^/]+/[^/]+?)(?:\.git)?/?$') { $Repository = $Matches[1] }
 }
-if (-not $Repository -or $Repository -notmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}\z') { throw 'Pass -Repository <owner/name>.' }
+# A name can start with a dot, as an organization's .github does, but is never . or .., which would leave the repos/<owner>/<name> path.
+if (-not $Repository -or $Repository -notmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.\.?\z)[A-Za-z0-9._][A-Za-z0-9._-]{0,99}\z') { throw 'Pass -Repository <owner/name>.' }
 
 $infoRead = Invoke-HostApi "repos/$Repository"
 $info = if ($infoRead.Status -eq 200) { try { $infoRead.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null } }
