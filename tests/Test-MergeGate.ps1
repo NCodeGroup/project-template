@@ -41,7 +41,7 @@ if (Test-Path -LiteralPath $Work) { Remove-Item -LiteralPath $Work -Recurse -For
 $bin = Join-Path $Work 'bin'
 New-Item -ItemType Directory -Force $bin | Out-Null
 
-# The stand-in for gh. It serves repos/NCodeGroup/sample from state.json and records every call in calls.log.
+# The stand-in for gh. It serves repos/NCodeGroup/sample, or the repository that repo below names, from state.json and records every call in calls.log.
 #   repo              the repository it serves, owner/name; NCodeGroup/sample when not set
 #   info              the repository's answer
 #   files             file name -> text, fail:<code> or notbase64 (an answer that isn't base64); a file not in it is a 404
