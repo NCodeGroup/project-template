@@ -365,17 +365,20 @@ New-Item -ItemType Directory -Force (Join-Path $markdownRepo 'docs'), (Join-Path
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/guide.md'), "# Guide`n`n[back](../README.md#nothing)`n")
 [IO.File]::WriteAllText((Join-Path $markdownRepo '.gitignore'), "ignored/`n")
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'ignored/x.md'), "[gone](nowhere.md)`n")
-New-Item -ItemType Directory -Force (Join-Path $markdownRepo 'vendor/brand'), (Join-Path $markdownRepo 'lib/Vendor') | Out-Null
+New-Item -ItemType Directory -Force (Join-Path $markdownRepo 'vendor/brand'), (Join-Path $markdownRepo 'lib/Vendor'), (Join-Path $markdownRepo 'docs/revendor') | Out-Null
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'vendor/brand/TRADEMARKS.md'), "[logo](logo/README.md)`n")
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'lib/Vendor/notes.md'), "[gone](missing.md)`n")
+[IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/revendor/notes.md'), "[gone](missing.md)`n")
 Invoke-Git -C $markdownRepo init -q
 Push-Location $markdownRepo
 $fixtureOutput = node $markdownScript 2>&1 | Out-String
 $fixtureExit = $LASTEXITCODE
 Pop-Location
 Check 'check-markdown.mjs: with no file, checks the Markdown files git lists, leaving out ignored ones' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('docs/guide.md:3: link to a missing heading: ../README.md#nothing') -and -not $fixtureOutput.Contains('ignored/x.md')) $fixtureOutput.Trim()
-Check 'check-markdown.mjs: with no file, leaves out the files under a vendor/ folder, in any case' ($fixtureExit -eq 1 -and $fixtureOutput -notmatch 'vendor/') $fixtureOutput.Trim()
+Check 'check-markdown.mjs: with no file, leaves out the files under a vendor/ folder, in any case' ($fixtureExit -eq 1 -and $fixtureOutput -notmatch '(?m)(^|/)vendor/') $fixtureOutput.Trim()
+Check 'check-markdown.mjs: with no file, still checks a folder whose name only ends in vendor' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('docs/revendor/notes.md:1: link to a missing file: missing.md')) $fixtureOutput.Trim()
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/guide.md'), "# Guide`n`n[back](../README.md)`n")
+[IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/revendor/notes.md'), "[guide](../guide.md)`n")
 Push-Location $markdownRepo
 $fixtureOutput = node $markdownScript 2>&1 | Out-String
 $fixtureExit = $LASTEXITCODE
