@@ -223,7 +223,7 @@ $m = @(foreach ($value in $plannings.Keys) {
         if (-not $landing.Contains(" board=none planning=$($plannings[$value]) prelude=")) { "planning ${value}: landing='$landing'" }
     })
 Check 'local: the Landing section''s planning is none or a plain <owner/repo>, none when the line is missing, and any other value prints as invalid' (-not $m) ($m -join '; ')
-$merges = @(@('person', 'person'), @('auto', 'auto'), @('`auto`', 'auto'), @('Auto', 'invalid'), @('yes', 'invalid'))
+$merges = @(@('person', 'person'), @('auto', 'auto'), @('`auto`', 'auto'), @('Auto', 'invalid'), @('yes', 'invalid'), @('"auto"', 'auto'), @('auto"', 'invalid'), @("person`n- merge: auto", 'auto'))
 $m = @(foreach ($pair in $merges) {
         $value = $pair[0]
         Write-Text (Join-Path $repo 'AGENTS.md') $agentsText.Replace('- prelude: `nvs use 26`', "- prelude: ``nvs use 26```n- merge: $value")
@@ -231,7 +231,7 @@ $m = @(foreach ($pair in $merges) {
         if (-not $landing.EndsWith(" merge=$($pair[1])")) { "merge ${value}: landing='$landing'" }
     })
 Write-Text (Join-Path $repo 'AGENTS.md') $agentsText
-Check 'local: the Landing section''s merge is person or auto, person when the line is missing, and any other value prints as invalid' (-not $m) ($m -join '; ')
+Check 'local: the Landing section''s merge is person or auto, person when the line is missing, the last line when there are two, and any other value prints as invalid' (-not $m) ($m -join '; ')
 $r = Test-State (Get-State $repo) @{ protected = 'unknown' }
 Check 'protected: protect hook without the hook enabled, on another host, is unknown' $r.Ok $r.Detail
 $r = Test-State (Get-State $repo) @{ reviewed = 'current'; next = 'ship-plan' }

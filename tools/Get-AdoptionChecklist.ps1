@@ -79,8 +79,11 @@ function Get-FileText([string]$Relative) {
     else { $null }
 }
 
-# The Landing section's merge value, read as .template/Test-MergeGate.ps1's Get-MergeValue and the baseline's Read-MergeKey read it: a "- merge:" line outside ## Landing counts for nothing (D13).
+# The Landing section's merge value, by the rule workflow/Get-PlanState.ps1 reads every Landing key with (the last line
+# counts); tools/Set-RepositoryBaseline.ps1 and tools/Get-AdoptionChecklist.ps1 hold the same function, and
+# tests/Test-MergeGate.ps1 checks the three are the same text.
 function Get-MergeValue([string]$Text) {
+    $value = 'person'
     $inLanding = $false
     foreach ($line in $Text -split '\r?\n') {
         if ($line -match '^## Landing\s*$') { $inLanding = $true; continue }
@@ -88,10 +91,10 @@ function Get-MergeValue([string]$Text) {
         if ($inLanding -and $line -match '^- merge:\s*(\S.*)$') {
             $value = $Matches[1].Trim()
             if ($value -match '^`(.+)`$' -or $value -match '^"(.+)"$') { $value = $Matches[1].Trim() }
-            return ($value -split '\s+')[0]
+            $value = ($value -split '\s+')[0]
         }
     }
-    'person'
+    $value
 }
 
 # Whether any workflow file, .yml or .yaml, contains the text.

@@ -535,6 +535,37 @@ try {
     Set-GateState (New-GateState)
     $r = Invoke-Gate @('-Landing', '-KeepIssue')
     Check 'keep: -Landing with -KeepIssue fails' ($r.ExitCode -ne 0 -and $r.Output.Contains('Pass -Landing or -KeepIssue, not both.')) $r.Output
+
+    # 10. The merge key reads the same in every script.
+    $mergeFiles = 'template/.template/Test-MergeGate.ps1', 'tools/Set-RepositoryBaseline.ps1', 'tools/Get-AdoptionChecklist.ps1'
+    $definitions = [ordered]@{}
+    foreach ($file in $mergeFiles) {
+        $parsed = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot $file), [ref]$null, [ref]$null)
+        $found = $parsed.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-MergeValue' }, $true)
+        $definitions[$file] = if ($found) { $found.Extent.Text } else { $null }
+    }
+    $allFound = @($definitions.Values | Where-Object { $null -ne $_ }).Count -eq $mergeFiles.Count
+    Check 'merge key: Test-MergeGate.ps1, Set-RepositoryBaseline.ps1 and Get-AdoptionChecklist.ps1 hold the same Get-MergeValue' ($allFound -and $definitions[0] -ceq $definitions[1] -and $definitions[1] -ceq $definitions[2]) (($definitions.Keys | Where-Object { $null -eq $definitions[$_] }) -join ', ')
+    $sample = { param($Line) "# Sample`n`n## Landing`n`n$Line`n" }
+    $mergeTexts = @(
+        @{ Text = (& $sample '- merge: auto'); Want = 'auto' }
+        @{ Text = (& $sample '- merge: `auto`'); Want = 'auto' }
+        @{ Text = (& $sample '- merge: "auto"'); Want = 'auto' }
+        @{ Text = (& $sample '- merge: auto"'); Want = 'auto"' }
+        @{ Text = (& $sample '- merge: Auto'); Want = 'Auto' }
+        @{ Text = (& $sample '- merge: auto').Replace("`n", "`r`n"); Want = 'auto' }
+        @{ Text = (& $sample "- merge: person`n- merge: auto"); Want = 'auto' }
+        @{ Text = "# Sample`n`n## Conventions`n`n- merge: auto`n`n## Landing`n`n- integrate: pull-request`n"; Want = 'person' }
+        @{ Text = ''; Want = 'person' }
+    )
+    $mismatches = @(foreach ($file in $mergeFiles) {
+            if ($null -eq $definitions[$file]) { continue }
+            foreach ($case in $mergeTexts) {
+                $got = & { param($Definition, $Text) . ([scriptblock]::Create($Definition)); Get-MergeValue $Text } $definitions[$file] $case.Text
+                if ($got -cne $case.Want) { "${file}: $($case.Text -replace '\r?\n', ' / ') gave $got" }
+            }
+        })
+    Check 'merge key: every copy of Get-MergeValue reads the last merge line of the Landing section, strips one pair of backticks or quotes and keeps its case, as Get-PlanState.ps1 does' ($allFound -and -not $mismatches) ($mismatches -join '; ')
 }
 finally {
     $env:PATH = $savedPath

@@ -501,26 +501,36 @@ function Read-ProtectHook([string]$Name, $Info) {
     $false
 }
 
+# The Landing section's merge value, by the rule workflow/Get-PlanState.ps1 reads every Landing key with (the last line
+# counts); tools/Set-RepositoryBaseline.ps1 and tools/Get-AdoptionChecklist.ps1 hold the same function, and
+# tests/Test-MergeGate.ps1 checks the three are the same text.
+function Get-MergeValue([string]$Text) {
+    $value = 'person'
+    $inLanding = $false
+    foreach ($line in $Text -split '\r?\n') {
+        if ($line -match '^## Landing\s*$') { $inLanding = $true; continue }
+        if ($inLanding -and $line -match '^## ') { break }
+        if ($inLanding -and $line -match '^- merge:\s*(\S.*)$') {
+            $value = $Matches[1].Trim()
+            if ($value -match '^`(.+)`$' -or $value -match '^"(.+)"$') { $value = $Matches[1].Trim() }
+            $value = ($value -split '\s+')[0]
+        }
+    }
+    $value
+}
+
 # The Landing section's merge value in the default branch's AGENTS.md: Value is person (also with no merge line or no
 # AGENTS.md), auto, or invalid for any other value; on a failed read Value is $null and Why says why.
-# .template/Test-MergeGate.ps1 reads the line the same way.
+# It reads the value with Get-MergeValue, the function .template/Test-MergeGate.ps1 reads it with.
 function Read-MergeKey([string]$Name, $Info) {
     $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/AGENTS.md?ref=$($Info.default_branch)"
     if ($read.Status -eq 404) { return [pscustomobject]@{ Value = 'person'; Why = $null } }
     if ($read.Status -ne 200) { return [pscustomobject]@{ Value = $null; Why = "couldn't read AGENTS.md: $(Get-FailureReason $read)" } }
     $text = Get-ContentText $read.Body
     if ($null -eq $text) { return [pscustomobject]@{ Value = $null; Why = "couldn't read AGENTS.md: the contents API sent no base64 UTF-8 text" } }
-    $inLanding = $false
-    foreach ($line in $text -split '\r?\n') {
-        if ($line -match '^## Landing\s*$') { $inLanding = $true; continue }
-        if ($inLanding -and $line -match '^## ') { break }
-        if ($inLanding -and $line -match '^- merge:\s*(\S.*)$') {
-            $value = ($Matches[1] -replace '[`"]', '').Trim() -split '\s+' | Select-Object -First 1
-            $value = if ($value -cin 'person', 'auto') { $value } else { 'invalid' }
-            return [pscustomobject]@{ Value = $value; Why = $null }
-        }
-    }
-    [pscustomobject]@{ Value = 'person'; Why = $null }
+    $value = Get-MergeValue $text
+    $value = if ($value -cin 'person', 'auto') { $value } else { 'invalid' }
+    [pscustomobject]@{ Value = $value; Why = $null }
 }
 
 function Set-Baseline([string]$Name) {

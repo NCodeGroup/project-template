@@ -903,6 +903,7 @@ $repos = @{
     mgNew = New-GateRepo -Rulesets @()
     mgPerson = New-GateRepo -Merge '' -Rulesets @(New-GateRuleset -NoQueue)
     mgPersonQueue = New-GateRepo -Merge ''
+    mgQuoted = New-GateRepo -Merge '- merge: auto"'
     mgFree = New-GateRepo -Visibility 'private' -RulesetRefusal 'upgrade'
     mgAgentsFail = New-GateRepo -AgentsText 'fail:500'
     mgOwner = New-GateRepo -Rulesets @(New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review')
@@ -2368,6 +2369,8 @@ try {
     Check 'merge gate: merge: person prints no gate line, rewrites its ruleset without a merge queue and allows auto-merge' ($r.Output -notmatch 'merge gate:' -and (Get-ProtectBody $r) -and @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue').Count -eq 0 -and $r.Output.Contains('mgPerson: allow auto-merge: set')) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgPersonQueue', '-RequireChecks', 'build-and-test')
     Check 'merge gate: a rewrite under merge: person keeps a merge queue it finds' ((Get-ProtectBody $r) -and @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue').Count -eq 1) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgQuoted', '-RequireChecks', 'build-and-test')
+    Check 'merge gate: merge: auto" is neither person nor auto, so the baseline adds no merge queue and runs no gate' ($r.Output.Contains("mgQuoted: notice: AGENTS.md's Landing section gives merge a value that is neither person nor auto") -and $r.Output -notmatch 'mgQuoted: merge gate:') "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgFree')
     Check 'merge gate: a repository whose plan gives it no ruleset has an unenforceable gate and allow auto-merge stays off' ($r.Output.Contains('mgFree: merge gate: unenforceable (') -and $r.Output.Contains('mgFree: allow auto-merge: left off') -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgAgentsFail')

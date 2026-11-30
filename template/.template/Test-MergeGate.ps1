@@ -95,9 +95,11 @@ function Get-RepositoryFile([string]$File) {
     @{ Missing = $false; Text = $text; Why = $null }
 }
 
-# The Landing section's merge value, read as Get-LandingValue in workflow/Get-PlanState.ps1 does: the first word, with
-# backticks or double quotes stripped. person without a line.
+# The Landing section's merge value, by the rule workflow/Get-PlanState.ps1 reads every Landing key with (the last line
+# counts); tools/Set-RepositoryBaseline.ps1 and tools/Get-AdoptionChecklist.ps1 hold the same function, and
+# tests/Test-MergeGate.ps1 checks the three are the same text.
 function Get-MergeValue([string]$Text) {
+    $value = 'person'
     $inLanding = $false
     foreach ($line in $Text -split '\r?\n') {
         if ($line -match '^## Landing\s*$') { $inLanding = $true; continue }
@@ -105,10 +107,10 @@ function Get-MergeValue([string]$Text) {
         if ($inLanding -and $line -match '^- merge:\s*(\S.*)$') {
             $value = $Matches[1].Trim()
             if ($value -match '^`(.+)`$' -or $value -match '^"(.+)"$') { $value = $Matches[1].Trim() }
-            return ($value -split '\s+')[0]
+            $value = ($value -split '\s+')[0]
         }
     }
-    'person'
+    $value
 }
 
 # Whether an active branch ruleset applies to the default branch: it names ~DEFAULT_BRANCH, ~ALL or the branch, and its
