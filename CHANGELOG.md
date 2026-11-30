@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.153.0] - 2026-11-30
+
+### Changed
+
+- Under every Landing section `merge` value, `merge: person` included, `/run-issues`, `/run-issues-all-in` and `/run-feedback`, in Claude Code, Copilot Chat and Copilot CLI, recommend no merge while an Actions run on the default branch's newest commit has failed: before each recommendation they read those runs and re-run a failed one once, comment once on the pull request whose recommendation they hold back, naming each failed run, and recommend it once every run on that commit has passed; under `merge: person` they still turn no auto-merge on or off and revert nothing ([#666](https://github.com/NCodeGroup/project-template/issues/666), [ADR-0067](template/docs/decisions/project-template/0067-a-failed-run-on-a-merge-commit-stops-the-line.md)).
+
 ## [0.152.0] - 2026-11-30
 
 ### Added
@@ -2524,7 +2530,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.152.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.153.0...HEAD
+[0.153.0]: https://github.com/NCodeGroup/project-template/compare/v0.152.0...v0.153.0
 [0.152.0]: https://github.com/NCodeGroup/project-template/compare/v0.151.0...v0.152.0
 [0.151.0]: https://github.com/NCodeGroup/project-template/compare/v0.150.0...v0.151.0
 [0.150.0]: https://github.com/NCodeGroup/project-template/compare/v0.149.2...v0.150.0

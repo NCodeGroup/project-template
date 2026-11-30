@@ -522,9 +522,17 @@ foreach ($case in $cases) {
 
     $missing = $common | Where-Object { -not (Test-Path (Join-Path $dest $_)) }
     Check "${name}: common files" (-not $missing) ($missing -join ', ')
-    $markdownFiles = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Force -Filter *.md | ForEach-Object FullName)
-    $markdownOut = & node (Join-Path $dest '.template/check-markdown.mjs') @markdownFiles 2>&1 | Out-String
-    Check "${name}: every relative link and heading anchor in the render's Markdown resolves, as CI's Markdown checks job checks" ($LASTEXITCODE -eq 0 -and $markdownFiles.Count -gt 0) $markdownOut
+    # Windows caps a command line at 32,767 characters, so the files go to node in batches of 100, as paths relative to the render's root, which is the folder CI runs check-markdown.mjs from and the root a link starting with / resolves against.
+    $markdownFiles = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Force -Filter *.md | ForEach-Object { [IO.Path]::GetRelativePath($dest, $_.FullName) })
+    $markdownExit = 0
+    Push-Location -LiteralPath $dest
+    try {
+        $markdownOut = @(for ($i = 0; $i -lt $markdownFiles.Count; $i += 100) {
+                & node .template/check-markdown.mjs @($markdownFiles[$i..([Math]::Min($i + 99, $markdownFiles.Count - 1))]) 2>&1
+                if ($LASTEXITCODE) { $markdownExit = $LASTEXITCODE }
+            }) | Out-String
+    } finally { Pop-Location }
+    Check "${name}: every relative link and heading anchor in the render's Markdown resolves, as CI's Markdown checks job checks" ($markdownExit -eq 0 -and $markdownFiles.Count -gt 0) $markdownOut
     $conduct = [IO.File]::ReadAllText((Join-Path $dest 'CODE_OF_CONDUCT.md'))
     $conductWant = if ($case.Data.conduct_contact) { 'lists, at ' + $case.Data.conduct_contact + ".`nAll complaints" } else { 'choose **Report a vulnerability** and start the title with' }
     Check "${name}: CODE_OF_CONDUCT.md sends a report to the conduct contact, or else to the host's private form" ($conduct.Contains($conductWant) -and $conduct.Contains('version 2.1')) $conductWant
@@ -1943,7 +1951,7 @@ $m += @(foreach ($section in 'Start', 'Run Each Issue', 'Fix Follow-ups in the P
         foreach ($t in 'run-issues.md', 'run-issues-copilot.md') { if (-not ([IO.File]::ReadAllText((Join-Path $workflow "templates\$t")) -match "(?m)^## $([regex]::Escape($section))\s*$")) { "workflow\templates\${t}: has no ## $section" } }
     })
 Check 'workflow: run-issues-all-in reaches Claude Code from run-issues-all-in.md, and Copilot Chat and Copilot CLI from run-issues-all-in-copilot.md; each follows run-issues'' installed file in one pull request, with no question, no caps and protected paths authorized, keeps its guards, and ends at the merge recommendation' (-not $m) ($m -join '; ')
-# Under merge: auto, run-issues, run-issues-all-in and run-feedback land a clean pull request through the landing check and auto-merge, never pressing merge, and stop the line on a failed run on the merge commit; under merge: person every rule holds as written (#655).
+# Under merge: auto, run-issues, run-issues-all-in and run-feedback land a clean pull request through the landing check and auto-merge, never pressing merge, and stop the line on a failed run on the merge commit; under every merge value no run recommends a merge while the default branch is broken (#655, #666).
 $landText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_land-auto.md')).Body.Trim()
 $lineText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body.Trim()
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ($landText, $lineText, '## Land the Pull Request', '## Stop the Line'))
@@ -1952,8 +1960,13 @@ $m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('resolve a rev
 $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('`run-issues`'' Land the Pull Request makes the only exceptions, as change 7 says.', 'the run doesn''t end at the recommendation'))
 $m += @(Get-MissingText 'workflow\templates\_land-auto.md' ('git show "origin/<default>:.template/Test-MergeGate.ps1" > ''<gate script>''', '-Landing -Repository <owner/repo>','never with a `GH_TOKEN` or `GH_REPO` set for it', 'it runs `gh pr merge` only with `--auto`, to turn auto-merge on, or with `--disable-auto`', '--match-head-commit <head sha>', 'enable_pr_auto_merge', 'update_pull_request', 'resolve_review_thread', 'resolveReviewThread', 'Never resolve one because it is outdated', 'Autopilot: notice:', 'whose author''s `user.login` is the login `gh api user --jq .login` prints', 'Another bot''s approval doesn''t count.', 'gh pr ready <pr> --undo'))
 $m += @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('rerun-failed-jobs', 'disable_pr_auto_merge', 'git tag --points-at <merged>', 'revert --no-edit -m 1 <merged>', 'never forced', 'This run''s fix budget for a broken default branch is zero', '/pulls?per_page=100&page=<n>"`, read a page at a time', 'A list with no runs hasn''t completed', 'Protected paths changed:', 'is neither `-` nor `invalid`'))
-$m += @(foreach ($t in $landText, $lineText) { if (-not $t.StartsWith('This section applies only under the `landing` line''s `merge=auto`')) { 'workflow\templates: a landing partial doesn''t open with its merge=auto guard' } })
-Check 'workflow: under merge: auto, run-issues, run-issues-all-in and run-feedback land a clean pull request through the landing check and auto-merge, never pressing merge, and stop the line on a failed run on the merge commit; under merge: person every rule holds as written' (-not $m) ($m -join '; ')
+$m += @(if (-not $landText.StartsWith('This section applies only under the `landing` line''s `merge=auto`')) { 'workflow\templates\_land-auto.md: doesn''t open with its merge=auto guard' })
+$m += @(if (-not $lineText.StartsWith('Items 1, 2 and 4 hold back the merge recommendation under every `merge` value')) { 'workflow\templates\_stop-the-line.md: doesn''t open with its guard' })
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('Before posting it, under every `merge` value, check the default branch as Stop the Line items 1 and 2 say', 'each merge recommendation the line held back'))
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('The line runs, as `run-issues`'' Stop the Line item 4 says, under every `merge` value'))
+$m += @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('the run recommends no merge, under every `merge` value', 'already names `<newest>`', 'Under `merge=auto`, while the default branch is broken, the run also lands nothing more'))
+$m += @(Get-MissingText 'template\AGENTS.md.jinja' 'Under every value, they recommend no merge while an Actions run on the default branch''s newest commit has failed (ADR-0067).')
+Check 'workflow: under merge: auto, run-issues, run-issues-all-in and run-feedback land a clean pull request through the landing check and auto-merge, never pressing merge, and stop the line on a failed run on the merge commit; under every merge value no run recommends a merge while the default branch is broken' (-not $m) ($m -join '; ')
 # A pull request closes the open follow-up issues its work completes, which ship-plan, run-issues and run-feedback look for before each push, and an issue it only partly completes gets a comment once it lands (#428).
 $followUpCheckText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_follow-up-check.md')).Body.Trim()
 $followUpShipFiles = foreach ($root in '', 'template\') { "$root.claude\commands\ship-plan.md"; "$root.github\prompts\ship-plan.prompt.md"; "$root.github\skills\ship-plan\SKILL.md" }
