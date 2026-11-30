@@ -519,6 +519,16 @@ function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$For
         workflows = @($Workflows); workflowText = $WorkflowText; policies = if ($Policies -is [string]) { $Policies } else { @($Policies) }
         writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret; properties = $Properties; rulesetReadFail = $RulesetReadFail; rulesetRefusal = $RulesetRefusal; limit = $Limit }
 }
+$mfCi = "name: CI`non:`n  pull_request:`njobs:`n  build-and-test:`n    runs-on: ubuntu-latest`n  markdown:`n    name: Markdown checks`n    runs-on: ubuntu-latest`n"
+$mfReview = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'template/.github/workflows/dependency-review.yml')
+$mfAnswers = "stack: python`ncontributions: curated`n"
+# A repository for section 15: .copier-answers.yml (a Python stack with curated contributions) and the $Files, each a
+# workflow path mapped to its text; $Rulesets passes to New-Repo.
+function New-ManifestRepo([hashtable]$Files = @{}, $Rulesets = @()) {
+    $texts = @{ '.copier-answers.yml' = $mfAnswers }
+    foreach ($key in $Files.Keys) { $texts[$key] = $Files[$key] }
+    New-Repo -Workflows @($texts.Keys) -WorkflowText $texts -Rulesets $Rulesets
+}
 # A repository whose .copier-answers.yml answers contributions with $Answer ($null for an answers file without it), its
 # fork approval policy $Fork; the rest passes to New-Repo.
 # $Crlf writes the file with CRLF line endings. $SignOff puts the template's .github/workflows/sign-off.yml on the default branch too;
@@ -985,6 +995,17 @@ foreach ($org in $orgs.Values) { if ($org.policies -isnot [string]) { foreach ($
 $repos.gateFull = @{ workflows = @('SECURITY.md'); branchRules = @('deletion', 'pull_request') }
 $repos.gateBare = @{ workflows = @(); branchRules = @('deletion') }
 $repos.gateHidden = @{ workflows = @('fail:403'); branchRules = 'fail:403' }
+# Section 15: repositories whose manifest names the required checks. mfAdd's "Protect main" also requires codecov/patch,
+# a check of another app that no workflow names.
+$mfBoth = @{ '.github/workflows/ci.yml' = $mfCi; '.github/workflows/dependency-review.yml' = $mfReview }
+$mfAddRuleset = New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks -Checks 'build-and-test'
+$mfAddRule = @($mfAddRuleset.rules | Where-Object { $_.type -eq 'required_status_checks' })[0]
+$mfAddRule.parameters.required_status_checks = @($mfAddRule.parameters.required_status_checks) + @(@{ context = 'codecov/patch'; integration_id = 999 })
+$repos.mfNew = New-ManifestRepo $mfBoth
+$repos.mfWaiting = New-ManifestRepo @{ '.github/workflows/dependency-review.yml' = $mfReview }
+$repos.mfSame = New-ManifestRepo $mfBoth @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks -Checks 'build-and-test', 'Markdown checks', 'Dependency review')
+$repos.mfAdd = New-ManifestRepo $mfBoth @($mfAddRuleset)
+$repos.mfUnreadable = New-ManifestRepo @{ '.github/workflows/ci.yml' = 'fail:500' } @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks -Checks 'build-and-test')
 function New-PublicRepo([string]$Name, [bool]$Archived = $false, [bool]$Fork = $false) { @{ name = $Name; archived = $Archived; fork = $Fork; default_branch = 'main' } }
 $orgs.orgHardOn = @{ policies = @(); twoFactor = 'true'
     settings = @{ default_repository_permission = 'read'; members_can_create_public_repositories = $false; members_can_change_repo_visibility = $false; members_can_delete_repositories = $false; members_can_invite_outside_collaborators = $false }
@@ -2417,6 +2438,27 @@ try {
         $got = Test-JobDefined $jobCases[$case][0] $jobCases[$case][1]
         Check "manifest: Test-JobDefined $case" ($got -eq $jobCases[$case][2]) "$got"
     }
+
+    # Required checks from the manifest. $contexts lists the contexts of the "Protect main" body's required checks rule.
+    $contexts = { param($body) @(@($body.rules | Where-Object type -eq 'required_status_checks')[0].parameters.required_status_checks | ForEach-Object { $_.context }) }
+    $r = Invoke-Baseline @('-Repo', 'mfNew')
+    $rule = @($r.Body.rules | Where-Object type -eq 'required_status_checks')[0]
+    Check 'manifest: a repository with no ruleset requires the checks its answers and workflows name' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review' -and @($rule.parameters.required_status_checks | Where-Object { $_.integration_id -ne 15368 }).Count -eq 0) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfNew', '-WhatIf')
+    Check 'manifest: -WhatIf sends no ruleset and shows the checks it would require' ($r.ExitCode -eq 0 -and $null -eq $r.Body -and $r.Bodies.Count -eq 0 -and $r.Output.Contains("create 'Protect main' with 3 required check(s)")) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfNew', '-RequireChecks', 'build-and-test')
+    Check 'manifest: -RequireChecks overrides the manifest' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test' -and -not $r.Output.Contains('required checks from')) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfWaiting')
+    Check 'manifest: a check no workflow defines yet is left out and listed' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'Dependency review' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: build-and-test, Markdown checks')) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfSame')
+    Check 'manifest: a ruleset that requires every check is left alone' ($r.ExitCode -eq 0 -and $r.Output.Contains("left alone (already has 'Protect main')") -and $null -eq $r.Body) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfAdd')
+    $kept = @(@(@($r.Body.rules | Where-Object type -eq 'required_status_checks')[0].parameters.required_status_checks) | Where-Object { $_.context -ceq 'codecov/patch' })
+    Check 'manifest: a rewrite adds the missing checks and keeps one of another app' ($r.ExitCode -eq 0 -and $kept.Count -eq 1 -and $kept[0].integration_id -eq 999 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|codecov/patch|Markdown checks|Dependency review' -and $r.Output.Contains('added: Markdown checks, Dependency review')) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfUnreadable')
+    Check 'manifest: a workflow that can''t be read leaves the required checks as they are' ($r.ExitCode -eq 0 -and $r.Output.Contains('required checks kept as they are (') -and $null -eq $r.Body) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'fresh')
+    Check 'manifest: a repository with no .copier-answers.yml reads no manifest' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('required checks from')) "$($r.ExitCode) $($r.Output)"
   }
 }
 finally { $env:PATH = $savedPath }

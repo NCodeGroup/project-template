@@ -742,8 +742,19 @@ function Set-BranchRuleset {
         return $true
     }
 
-    # A ruleset of this name that exists already is changed only when -RequireChecks asks for new checks.
-    if ($own -and -not $RequireChecks.Count) {
+    # The checks the repository's manifest implies, unless -RequireChecks names them. A ruleset of this name that exists
+    # already is changed only when -RequireChecks asks for new checks or the manifest adds some.
+    $manifest = if (-not $RequireChecks.Count) { Get-ManifestChecks $Name $Branch $own } else { $null }
+    if ($manifest) {
+        if ($manifest.Why) { Write-Host "${Name}: required checks kept as they are ($($manifest.Why))" }
+        else {
+            $line = "${Name}: required checks from its .copier-answers.yml: $(if ($manifest.Required.Count) { ($manifest.Required | ForEach-Object { $_.context }) -join ', ' } else { 'none' })"
+            if ($manifest.Added.Count) { $line += "; added: $($manifest.Added -join ', ')" }
+            if ($manifest.Waiting.Count) { $line += "; not yet, since no workflow on $Branch that runs on pull_request defines its job: $($manifest.Waiting -join ', ')" }
+            Write-Host $line
+        }
+    }
+    if ($own -and -not $RequireChecks.Count -and -not ($manifest -and $manifest.Changed)) {
         Write-Host "${Name}: left alone (already has '$rulesetName')"
         Enable-ThreadResolution $Name $own -Strict -Approver:$Approver -SoleWriter:$SoleWriter -MergeQueue:$MergeQueue
         if ($CodeQLWorkflows.Count) { Disable-DefaultSetup $Name $CodeQLWorkflows }
@@ -751,7 +762,7 @@ function Set-BranchRuleset {
         return $true
     }
     $checks = @($RequireChecks)
-    if ($autoChecks) {
+    if ($manifest) { $checks = @($manifest.Required | ForEach-Object { $_.context }) }    if ($autoChecks) {
         $found = Get-PassingChecks $Name $Branch
         if (-not $found) { Write-Host "${Name}: skipped (-RequireChecks auto found no pull request merged into $Branch to read checks from; name the jobs with -RequireChecks)"; return $false }
         Write-Host "${Name}: pull request #$($found.Number) passed: $(if ($found.Checks.Count) { $found.Checks -join ', ' } else { 'nothing a ruleset can require' }); left out: $(if ($found.LeftOut.Count) { $found.LeftOut -join ', ' } else { 'nothing' })"
@@ -837,7 +848,7 @@ function Set-BranchRuleset {
         $rules += @{ type = 'required_status_checks'; parameters = @{
             strict_required_status_checks_policy = $true
             do_not_enforce_on_create = $false
-            required_status_checks = @($checks | ForEach-Object { @{ context = $_; integration_id = $actionsAppId } })
+            required_status_checks = if ($manifest) { @($manifest.Required) } else { @($checks | ForEach-Object { @{ context = $_; integration_id = $actionsAppId } }) }
         } }
     }
     # A rewrite never loosens: a merge queue the ruleset has stays, under either merge value (the template's ADR-0064).
@@ -1160,6 +1171,41 @@ function Test-JobDefined([string]$Text, [string]$Context) {
         if (-not $jobName -and -not $matrix -and $job.Id -ceq $Context) { return $true }
     }
     $false
+}
+
+# The required checks the repository's manifest gives "Protect main" (ADR-0068), or $null for a repository with no
+# .copier-answers.yml, which keeps today's behavior. Required is every check $Own already requires, in order, plus the checks
+# the answers imply (Get-RequiredContexts, minus the sign-off check) that a workflow on $Branch defines; Added is the
+# checks it adds, Removed those it drops, Waiting those whose job no workflow defines yet, and Changed whether Required
+# differs from what $Own requires. Why, when it isn't $null, says why Required is what $Own requires and nothing changes.
+function Get-ManifestChecks([string]$Name, [string]$Branch, $Own) {
+    $answers = Invoke-HostApi gh "repos/$Owner/$Name/contents/.copier-answers.yml?ref=$Branch"
+    if ($answers.Status -eq 404) { return $null }
+    $rule = if ($Own) { @($Own.rules | Where-Object type -eq 'required_status_checks')[0] } else { $null }
+    $existing = @(if ($rule) { $rule.parameters.required_status_checks })
+    $kept = @($existing | ForEach-Object {
+        $entry = @{ context = $_.context }
+        if ($null -ne $_.integration_id) { $entry.integration_id = $_.integration_id }
+        $entry
+    })
+    $keep = { param($why) [pscustomobject]@{ Required = $kept; Changed = $false; Added = @(); Removed = @(); Waiting = @(); Why = $why } }
+    if ($answers.Status -ne 200) { return & $keep "couldn't read .copier-answers.yml: $(Get-FailureReason $answers)" }
+    $text = Get-ContentText $answers.Body
+    if ($null -eq $text) { return & $keep "couldn't read .copier-answers.yml: the contents API sent no base64 UTF-8 text" }
+    if ($rule -and -not $rule.parameters) { return & $keep 'its required checks rule came without parameters' }
+    $workflows = Read-WorkflowTexts $Name $Branch
+    if ($workflows.Why) { return & $keep $workflows.Why }
+    $wanted = @(Get-RequiredContexts $text | Where-Object { $_ -cne $signOffCheck })
+    $present = @($wanted | Where-Object { $context = $_; @($workflows.Texts.Values | Where-Object { Test-JobDefined $_ $context }).Count })
+    $waiting = @($wanted | Where-Object { $present -cnotcontains $_ })
+    $required = @($kept)
+    $added = @()
+    foreach ($context in $present) {
+        if (@($existing | Where-Object { $_.context -ceq $context -and ($null -eq $_.integration_id -or $_.integration_id -eq $actionsAppId) }).Count) { continue }
+        $required += @{ context = $context; integration_id = $actionsAppId }
+        $added += $context
+    }
+    [pscustomobject]@{ Required = $required; Changed = [bool]$added.Count; Added = $added; Removed = @(); Waiting = $waiting; Why = $null }
 }
 
 # The workflow files of a repository's default branch that run on a release event or upload release assets, which an
