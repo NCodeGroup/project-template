@@ -2471,6 +2471,8 @@ try {
     $jobCases = [ordered]@{
         'defines build-and-test by the job id' = @("on:`n  pull_request:`njobs:`n  build-and-test:`n    runs-on: x`n", 'build-and-test', $true)
         'defines Markdown checks by the job name' = @("on:`n  pull_request:`njobs:`n  markdown:`n    name: Markdown checks`n    runs-on: x`n", 'Markdown checks', $true)
+        'defines build-and-test by the job id with CRLF line endings' = @("on:`r`n  pull_request:`r`njobs:`r`n  build-and-test:`r`n    runs-on: x`r`n", 'build-and-test', $true)
+        'defines Markdown checks by the job name with CRLF line endings' = @("on:`r`n  pull_request:`r`njobs:`r`n  markdown:`r`n    name: Markdown checks`r`n    runs-on: x`r`n", 'Markdown checks', $true)
         'defines Dependency review in the template workflow' = @($dependencyReview, 'Dependency review', $true)
         "doesn't define Markdown checks for a step's name" = @("on:`n  pull_request:`njobs:`n  markdown:`n    runs-on: x`n    steps:`n      - run: x`n        name: Markdown checks`n", 'Markdown checks', $false)
         "doesn't define compile by the id of a named job" = @("on:`n  pull_request:`njobs:`n  compile:`n    name: Compile`n    runs-on: x`n", 'compile', $false)
@@ -2531,6 +2533,7 @@ try {
     }
     $filterCases = [ordered]@{
         'is true for a pull_request with paths' = @($mfDocs, $true)
+        'is true for a pull_request with paths with CRLF line endings' = @($mfDocs.Replace("`n", "`r`n"), $true)
         'is true for a flow mapping with paths' = @("on:`n  pull_request: { paths: ['docs/**'] }`n", $true)
         'is true for quoted pull_request and paths-ignore' = @("on:`n  'pull_request':`n    'paths-ignore': [x]`n", $true)
         'is false for paths on push only' = @("on:`n  push:`n    paths: [x]`n  pull_request:`n", $false)

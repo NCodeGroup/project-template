@@ -682,7 +682,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It gives each repository its own checks with `-All`, and skips a repository with no merged pull request or no check to require
   - The manifest (section 15), the required checks a repository's `.copier-answers.yml` and workflows imply ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)):
     - `-Repo <owner>/<name>` reads that owner's repository, and a different `-Owner` or a letter outside ASCII stops the run
-    - `Test-JobDefined` reads a job's id or name in a workflow that runs on `pull_request`, and not a step's name, a renamed job's id, a matrix job's id or a push-only workflow
+    - `Test-JobDefined` reads a job's id or name in a workflow that runs on `pull_request`, and not a step's name, a renamed job's id, a matrix job's id or a push-only workflow, with LF or CRLF line endings
     - A new "Protect main" requires the checks the answers imply whose jobs are on the default branch
     - `-WhatIf` sends nothing and shows the checks it would require
     - `-RequireChecks` overrides the checks the manifest implies
@@ -695,7 +695,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - `-RequireChecks auto` leaves out a path-filtered job too, and one whose workflow it can't read, saying why
     - With no merged pull request it requires no check
     - A plain run adds the code-scanning rule to a "Protect main" without one where CodeQL runs on pull requests, in one PUT of its rules, switching no suite, and adds none where CodeQL runs on none or its default setup can't be read
-    - `Test-PullRequestPathFilter` reads a `paths` or `paths-ignore` filter on `pull_request` in a block, a flow mapping and quoted keys, and none on `push`, `pull_request_target` or a flow sequence
+    - `Test-PullRequestPathFilter` reads a `paths` or `paths-ignore` filter on `pull_request` in a block, a flow mapping and quoted keys, and none on `push`, `pull_request_target` or a flow sequence, with LF or CRLF line endings
     - A repository without `.copier-answers.yml` prints nothing new
   - Existing rulesets and required rules:
     - It leaves alone the ruleset of a repository whose default branch already requires pull requests or that already has the ruleset, except that it turns on that ruleset's conversation resolution where it is off, sending only its rules, also with -WhatIf and a reported refusal
