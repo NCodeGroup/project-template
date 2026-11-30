@@ -1095,27 +1095,71 @@ function Test-CodeQLWorkflow([string]$Text) {
     [bool](((Get-WorkflowEvents $Text) -contains 'pull_request') -and ($code -match '(?m)^[ \t]*(-[ \t]+)?uses:[ \t]*[''"]?github/codeql-action/analyze@'))
 }
 
-# The workflow files of a repository's default branch whose text $Match accepts. Why is the reason a folder or file
-# couldn't be read, or $null.
-function Find-MatchingWorkflows([string]$Name, [string]$Branch, [scriptblock]$Match) {
+# The text of each workflow file on a repository's default branch, as an ordered map of path to text. Why is the reason
+# a folder or file couldn't be read, or $null; Texts is then empty.
+function Read-WorkflowTexts([string]$Name, [string]$Branch) {
     $list = Invoke-HostApi gh "repos/$Owner/$Name/contents/.github/workflows?ref=$Branch"
-    if ($list.Status -eq 404) { return [pscustomobject]@{ Files = @(); Why = $null } }
+    if ($list.Status -eq 404) { return [pscustomobject]@{ Texts = [ordered]@{}; Why = $null } }
     $items = $null
     if ($list.Status -eq 200) { try { $items = @($list.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $items = $null } }
     if ($list.Status -ne 200 -or $null -eq $items) {
         $reason = if ($list.Status -eq 200) { 'an answer that is not JSON' } else { Get-FailureReason $list }
-        return [pscustomobject]@{ Files = @(); Why = "couldn't read .github/workflows: $reason" }
+        return [pscustomobject]@{ Texts = [ordered]@{}; Why = "couldn't read .github/workflows: $reason" }
     }
-    $files = [Collections.Generic.List[string]]::new()
+    $texts = [ordered]@{}
     foreach ($item in $items) {
         if ($item.type -ne 'file' -or $item.name -notmatch '\.ya?ml$') { continue }
         $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/$($item.path)?ref=$Branch"
-        if ($read.Status -ne 200) { return [pscustomobject]@{ Files = @(); Why = "couldn't read $($item.path): $(Get-FailureReason $read)" } }
+        if ($read.Status -ne 200) { return [pscustomobject]@{ Texts = [ordered]@{}; Why = "couldn't read $($item.path): $(Get-FailureReason $read)" } }
         $text = Get-ContentText $read.Body
-        if ($null -eq $text) { return [pscustomobject]@{ Files = @(); Why = "couldn't read $($item.path): the contents API sent no base64 UTF-8 text, such as for a file over 1 MB" } }
-        if (& $Match $text) { $files.Add($item.path) }
+        if ($null -eq $text) { return [pscustomobject]@{ Texts = [ordered]@{}; Why = "couldn't read $($item.path): the contents API sent no base64 UTF-8 text, such as for a file over 1 MB" } }
+        $texts[$item.path] = $text
     }
-    [pscustomobject]@{ Files = @($files); Why = $null }
+    [pscustomobject]@{ Texts = $texts; Why = $null }
+}
+
+# The workflow files of a repository's default branch whose text $Match accepts. Why is the reason a folder or file
+# couldn't be read, or $null.
+function Find-MatchingWorkflows([string]$Name, [string]$Branch, [scriptblock]$Match) {
+    $read = Read-WorkflowTexts $Name $Branch
+    if ($read.Why) { return [pscustomobject]@{ Files = @(); Why = $read.Why } }
+    [pscustomobject]@{ Files = @($read.Texts.Keys | Where-Object { & $Match $read.Texts[$_] }); Why = $null }
+}
+
+# Whether a job of this workflow reports the check $Context on pull requests (ADR-0068): the workflow runs on
+# pull_request and a job's name: is $Context, or a job with no name: and no strategy: has $Context as its id.
+function Test-JobDefined([string]$Text, [string]$Context) {
+    if ((Get-WorkflowEvents $Text) -notcontains 'pull_request') { return $false }
+    $lines = @($Text -split '\r?\n')
+    $start = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^jobs:[ \t]*(#.*)?$') { $start = $i; break } }
+    if ($start -lt 0) { return $false }
+    $id = $null
+    $block = [Collections.Generic.List[string]]::new()
+    $jobs = [Collections.Generic.List[object]]::new()
+    for ($i = $start + 1; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if ($line -match '^  ([A-Za-z_][A-Za-z0-9_-]*):[ \t]*(#.*)?$') {
+            if ($null -ne $id) { $jobs.Add([pscustomobject]@{ Id = $id; Lines = @($block) }) }
+            $id = $Matches[1]
+            $block = [Collections.Generic.List[string]]::new()
+            continue
+        }
+        if ($line -match '^\S' -and $line -notmatch '^#') { break }
+        if ($null -ne $id) { $block.Add($line) }
+    }
+    if ($null -ne $id) { $jobs.Add([pscustomobject]@{ Id = $id; Lines = @($block) }) }
+    foreach ($job in $jobs) {
+        $jobName = $null
+        $matrix = $false
+        foreach ($line in $job.Lines) {
+            if ($null -eq $jobName -and $line -match '^    name:[ \t]*(.+?)[ \t]*(#.*)?$') { $jobName = $Matches[1] -replace '^([''"])(.*)\1$', '$2' }
+            if ($line -match '^    strategy:') { $matrix = $true }
+        }
+        if ($jobName -ceq $Context) { return $true }
+        if (-not $jobName -and -not $matrix -and $job.Id -ceq $Context) { return $true }
+    }
+    $false
 }
 
 # The workflow files of a repository's default branch that run on a release event or upload release assets, which an

@@ -2395,6 +2395,28 @@ try {
     Check 'manifest: -Repo owner/name reads the repository of that owner' ($r.ExitCode -eq 0 -and $r.Output.Contains('fresh') -and -not $r.Output.Contains('NCodeGroup/NCodeGroup')) "$($r.ExitCode) $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'Other/fresh', '-Owner', 'NCodeGroup')
     Check 'manifest: -Repo owner/name with another -Owner stops the run' ($r.ExitCode -ne 0 -and $r.Output.Contains('names the owner Other, but -Owner says NCodeGroup')) "$($r.ExitCode) $($r.Output)"
+
+    # Get-WorkflowEvents and Test-JobDefined are read from the script with the AST, as in section 8.
+    $scriptAst = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null)
+    foreach ($fnName in 'Get-WorkflowEvents', 'Test-JobDefined') {
+        $fn = $scriptAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
+        if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
+    }
+    $dependencyReview = Get-Content -LiteralPath (Join-Path $repoRoot 'template/.github/workflows/dependency-review.yml') -Raw
+    $jobCases = [ordered]@{
+        'defines build-and-test by the job id' = @("on:`n  pull_request:`njobs:`n  build-and-test:`n    runs-on: x`n", 'build-and-test', $true)
+        'defines Markdown checks by the job name' = @("on:`n  pull_request:`njobs:`n  markdown:`n    name: Markdown checks`n    runs-on: x`n", 'Markdown checks', $true)
+        'defines Dependency review in the template workflow' = @($dependencyReview, 'Dependency review', $true)
+        "doesn't define Markdown checks for a step's name" = @("on:`n  pull_request:`njobs:`n  markdown:`n    runs-on: x`n    steps:`n      - run: x`n        name: Markdown checks`n", 'Markdown checks', $false)
+        "doesn't define compile by the id of a named job" = @("on:`n  pull_request:`njobs:`n  compile:`n    name: Compile`n    runs-on: x`n", 'compile', $false)
+        "doesn't define lint by the id of a matrix job" = @("on:`n  pull_request:`njobs:`n  lint:`n    strategy:`n      matrix:`n        os: [a, b]`n    runs-on: x`n", 'lint', $false)
+        "doesn't define build-and-test in an on: push workflow" = @("on: push`njobs:`n  build-and-test:`n    runs-on: x`n", 'build-and-test', $false)
+        "doesn't define anything in a text with no jobs:" = @("on:`n  pull_request:`n", 'build-and-test', $false)
+    }
+    foreach ($case in $jobCases.Keys) {
+        $got = Test-JobDefined $jobCases[$case][0] $jobCases[$case][1]
+        Check "manifest: Test-JobDefined $case" ($got -eq $jobCases[$case][2]) "$got"
+    }
   }
 }
 finally { $env:PATH = $savedPath }
