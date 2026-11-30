@@ -83,6 +83,7 @@ never brings a number the project already uses
 | [0065](0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md) | Under the Landing section's `merge: auto`, an agent marks a clean pull request ready and turns on auto-merge, and the ruleset and merge queue decide the merge; it never presses merge, bypasses a rule or force-pushes, and a repository whose gate can't be enforced never says it; `merge: person`, the default, keeps 0006 (amends 0006, 0022 and 0033) |
 | [0066](0066-under-merge-auto-an-agent-resolves-a-thread-once-its-remediation-is-confirmed.md) | Under `merge: auto`, an agent resolves a review bot's thread once its fix is pushed and the bot's next review doesn't raise it again, or once its answer is given and the bot approves the last push, and anyone else's thread only after its author replies or reacts (amends 0014) |
 | [0067](0067-a-failed-run-on-a-merge-commit-stops-the-line.md) | While an Actions run on the default branch's newest merge commit has failed, an agent merges nothing more in that repository, until a pull request that fixes forward or reverts the merge, through the same gate, makes it green again |
+| [0068](0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md) | A repository's `.copier-answers.yml`, `AGENTS.md` and workflows are its manifest: `tools/Set-RepositoryBaseline.ps1 -Repo <name>` derives its required checks from them and needs no other argument |
 {%- if stack == 'dotnet' %}
 
 ## .NET
