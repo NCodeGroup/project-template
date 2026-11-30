@@ -551,7 +551,8 @@ foreach ($case in $cases) {
             }) | Out-String
     } finally { Pop-Location }
     Check "${name}: every relative link and heading anchor in the render's Markdown resolves, as CI's Markdown checks job checks" ($markdownExit -eq 0 -and $markdownFiles.Count -gt 0) $markdownOut
-    # A template-owned page links a file _skip_if_exists makes the project's by the file alone, since the project may write it without the heading (#674).
+    # A template-owned page links a file _skip_if_exists makes the project's by the file alone, since the project
+    # may write it without the heading (#674).
     $headingLinks = @(foreach ($page in @($markdownFiles | ForEach-Object { $_.Replace('\', '/') } | Where-Object { $_ -notin $skipIfExists })) {
             $pageText = [IO.File]::ReadAllText((Join-Path $dest $page))
             foreach ($m in [regex]::Matches($pageText, '\]\(([^)\s#]+\.md)#[^)\s]*\)')) {
