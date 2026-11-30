@@ -452,7 +452,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - They list the workflows besides `publish.yml` that run `nuget push`
   - They set a `version.json` to the patch after the newest tag, with that assembly version and its precision
   - They name the baseline setting in Directory.Build.props or a project file
-  - They find a pre-release project, `pre-release: untracked` in the Landing section with no 1.0.0 tag merged, and nothing for a tracked one, one with a 1.0.0 tag, one whose line is outside the Landing section or one without `AGENTS.md`
+  - They find a pre-release project, `pre-release: untracked` in the Landing section, by its last such line, in backticks or double quotes or followed by more words, with no 1.0.0 tag merged, and nothing for a tracked one, one with a 1.0.0 tag, one whose line is outside the Landing section or one without `AGENTS.md`
   - They name the C# files without the .editorconfig header, skipping generated code
   - In both copies of `Get-PackageMetadataDrift`, they:
     - name a package `Description` or `PackageTags` that differs from the newest published package, ignoring whitespace and tag order

@@ -321,6 +321,10 @@ $landing = "# Agents`n`n## Landing`n`n- release: tag+release`n- pre-release: {0}
 $preReleaseCases = [ordered]@{
     'untracked with only 0.y.z tags gives true'          = @{ Agents = ($landing -f 'untracked'); Tags = @('v0.17.0', 'v0.18.0'); Expect = $true }
     'untracked in backticks gives true'                  = @{ Agents = ($landing -f '`untracked`'); Tags = @('0.2.0'); Expect = $true }
+    'untracked in double quotes gives true'              = @{ Agents = ($landing -f '"untracked"'); Tags = @('v0.1.0'); Expect = $true }
+    'untracked followed by more words gives true'        = @{ Agents = ($landing -f 'untracked until 1.0'); Tags = @('v0.1.0'); Expect = $true }
+    'a later tracked line wins'                          = @{ Agents = "# Agents`n`n## Landing`n`n- pre-release: untracked`n- pre-release: tracked`n"; Tags = @('v0.1.0'); Expect = $false }
+    'a later untracked line wins'                        = @{ Agents = "# Agents`n`n## Landing`n`n- pre-release: tracked`n- pre-release: untracked`n"; Tags = @('v0.1.0'); Expect = $true }
     'untracked with a 1.0.0 tag merged gives false'      = @{ Agents = ($landing -f 'untracked'); Tags = @('v0.18.0', 'v1.0.0'); Expect = $false }
     'tracked gives false'                                = @{ Agents = ($landing -f 'tracked'); Tags = @('v0.18.0'); Expect = $false }
     'untracked outside the Landing section gives false'  = @{ Agents = "# Agents`n`n## Notes`n`n- pre-release: untracked`n`n## Landing`n`n- release: tag`n"; Tags = @('v0.1.0'); Expect = $false }
