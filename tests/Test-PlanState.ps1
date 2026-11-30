@@ -153,7 +153,7 @@ Check 'next: finished steps without a review run review-plan-diff' $r.Ok $r.Deta
 
 # 5. Reviewed at the current HEAD, with no AGENTS.md.
 Write-Text $planFile (New-PlanText 'x' (Get-Head $repo))
-$r = Test-State (Get-State $repo) @{ landing = 'integrate=pull-request release=none changelog=CHANGELOG.md pre-release=tracked draft=no follow-ups=issues follow-up-label=follow-up gate=none protect=none pr-format=none review-bots=ncode-review max-review-rounds=3 board=none planning=none prelude=none' }
+$r = Test-State (Get-State $repo) @{ landing = 'integrate=pull-request release=none changelog=CHANGELOG.md pre-release=tracked draft=no follow-ups=issues follow-up-label=follow-up gate=none protect=none pr-format=none review-bots=ncode-review max-review-rounds=3 board=none planning=none prelude=none merge=person' }
 Check 'local: the default landing policy applies without AGENTS.md' $r.Ok $r.Detail
 $r = Test-State (Get-State $repo) @{ reviewed = 'current'; pr = '-'; merge = '-'; next = 'ship-plan' }
 Check 'next: a reviewed plan is shipped' $r.Ok $r.Detail
@@ -189,11 +189,11 @@ Write-Text $planFile (New-PlanText 'x' (Get-Head $repo))
 Push-Location $repo
 try { Invoke-Git commit -q --allow-empty -m 'Re-plan step 2: B' }
 finally { Pop-Location }
-$r = Test-State (Get-State $repo) @{ landing = 'integrate=direct release=tag+release changelog=docs/CHANGES.md pre-release=tracked draft=yes follow-ups=owner/backlog follow-up-label="tech debt" gate="./build/dod.ps1 -Fast -Affected" protect=hook pr-format="AGENTS.md#Pull requests" review-bots=ncode-review,coderabbitai max-review-rounds=5 board=none planning=none prelude="nvs use 26"' }
+$r = Test-State (Get-State $repo) @{ landing = 'integrate=direct release=tag+release changelog=docs/CHANGES.md pre-release=tracked draft=yes follow-ups=owner/backlog follow-up-label="tech debt" gate="./build/dod.ps1 -Fast -Affected" protect=hook pr-format="AGENTS.md#Pull requests" review-bots=ncode-review,coderabbitai max-review-rounds=5 board=none planning=none prelude="nvs use 26" merge=person' }
 Check 'local: reads the Landing section of AGENTS.md' $r.Ok $r.Detail
 $agentsText = [IO.File]::ReadAllText((Join-Path $repo 'AGENTS.md'))
 Write-Text (Join-Path $repo 'AGENTS.md') $agentsText.Replace('- review-bots: ncode-review[bot], coderabbitai', '- review-bots: none').Replace('- max-review-rounds: `5`', '- max-review-rounds: many')
-$r = Test-State (Get-State $repo -NoFetch) @{ landing = 'integrate=direct release=tag+release changelog=docs/CHANGES.md pre-release=tracked draft=yes follow-ups=owner/backlog follow-up-label="tech debt" gate="./build/dod.ps1 -Fast -Affected" protect=hook pr-format="AGENTS.md#Pull requests" review-bots=none max-review-rounds=3 board=none planning=none prelude="nvs use 26"' }
+$r = Test-State (Get-State $repo -NoFetch) @{ landing = 'integrate=direct release=tag+release changelog=docs/CHANGES.md pre-release=tracked draft=yes follow-ups=owner/backlog follow-up-label="tech debt" gate="./build/dod.ps1 -Fast -Affected" protect=hook pr-format="AGENTS.md#Pull requests" review-bots=none max-review-rounds=3 board=none planning=none prelude="nvs use 26" merge=person' }
 Check 'local: review-bots none names no bot, and a max-review-rounds that is not a whole number reads as 3' $r.Ok $r.Detail
 $landingBase = 'integrate=direct release=tag+release changelog=docs/CHANGES.md pre-release=tracked draft=yes follow-ups=owner/backlog follow-up-label="tech debt" gate="./build/dod.ps1 -Fast -Affected" protect=hook pr-format="AGENTS.md#Pull requests"'
 $cases = @(
@@ -205,7 +205,7 @@ $cases = @(
 )
 $m = @(foreach ($case in $cases) {
         Write-Text (Join-Path $repo 'AGENTS.md') $agentsText.Replace('- review-bots: ncode-review[bot], coderabbitai', $case.Bots).Replace('- max-review-rounds: `5`', "- max-review-rounds: $($case.Rounds)")
-        $r = Test-State (Get-State $repo -NoFetch) @{ landing = "$landingBase $($case.Want) board=none planning=none prelude=`"nvs use 26`"" }
+        $r = Test-State (Get-State $repo -NoFetch) @{ landing = "$landingBase $($case.Want) board=none planning=none prelude=`"nvs use 26`" merge=person" }
         if (-not $r.Ok) { "'$($case.Bots)' and max-review-rounds $($case.Rounds): $($r.Detail)" }
     })
 Check 'local: an empty review-bots keeps the default, one with no login is none, and max-review-rounds takes 1 to 999, else 3' (-not $m) ($m -join '; ')
@@ -223,7 +223,15 @@ $m = @(foreach ($value in $plannings.Keys) {
         if (-not $landing.Contains(" board=none planning=$($plannings[$value]) prelude=")) { "planning ${value}: landing='$landing'" }
     })
 Check 'local: the Landing section''s planning is none or a plain <owner/repo>, none when the line is missing, and any other value prints as invalid' (-not $m) ($m -join '; ')
+$merges = @(@('person', 'person'), @('auto', 'auto'), @('`auto`', 'auto'), @('Auto', 'invalid'), @('yes', 'invalid'), @('"auto"', 'auto'), @('auto"', 'invalid'), @("person`n- merge: auto", 'auto'))
+$m = @(foreach ($pair in $merges) {
+        $value = $pair[0]
+        Write-Text (Join-Path $repo 'AGENTS.md') $agentsText.Replace('- prelude: `nvs use 26`', "- prelude: ``nvs use 26```n- merge: $value")
+        $landing = (Get-State $repo -NoFetch)['landing']
+        if (-not $landing.EndsWith(" merge=$($pair[1])")) { "merge ${value}: landing='$landing'" }
+    })
 Write-Text (Join-Path $repo 'AGENTS.md') $agentsText
+Check 'local: the Landing section''s merge is person or auto, person when the line is missing, the last line when there are two, and any other value prints as invalid' (-not $m) ($m -join '; ')
 $r = Test-State (Get-State $repo) @{ protected = 'unknown' }
 Check 'protected: protect hook without the hook enabled, on another host, is unknown' $r.Ok $r.Detail
 $r = Test-State (Get-State $repo) @{ reviewed = 'current'; next = 'ship-plan' }
@@ -260,12 +268,12 @@ $preludes = [ordered]@{
 foreach ($value in $preludes.Keys) {
     Write-Text $agentsFile $agentsText.Replace('- prelude: `nvs use 26`', "- prelude: $value")
     $landing = (Get-State $repo -NoFetch)['landing']
-    $expected = "prelude=$($preludes[$value])"
+    $expected = "prelude=$($preludes[$value]) merge=person"
     Check "local: the Landing section's prelude $value prints as $expected" ($landing.EndsWith(" $expected")) "landing='$landing'"
 }
 Write-Text $agentsFile ($agentsText -replace '(?m)^- prelude:[^\r\n]*(\r?\n)?', '')
 $landing = (Get-State $repo -NoFetch)['landing']
-Check 'local: a Landing section without a prelude line prints prelude=none' ($landing.EndsWith(' prelude=none') -and $landing.StartsWith('integrate=direct ')) "landing='$landing'"
+Check 'local: a Landing section without a prelude line prints prelude=none' ($landing.EndsWith(' prelude=none merge=person') -and $landing.StartsWith('integrate=direct ')) "landing='$landing'"
 Write-Text $agentsFile $agentsText
 Remove-Item -LiteralPath (Join-Path $repo 'build') -Recurse -Force
 
@@ -427,6 +435,7 @@ if ($args[0] -eq 'api') {
     if (-not $property) { $status = 404; $body = '{"message":"Not Found"}' }
     elseif ($property.Value -is [string] -and $property.Value -eq 'fail:none') { exit 1 }
     elseif ($property.Value -is [string] -and $property.Value.StartsWith('fail:')) { $status = [int]$property.Value.Substring(5); $body = '{"message":"Error"}' }
+    elseif ($property.Value -is [string] -and $property.Value.StartsWith('deny:')) { $status = 403; $body = ConvertTo-Json -Compress -InputObject @{ message = $property.Value.Substring(5) } }
     elseif ($property.Value -is [string] -and $property.Value.StartsWith('raw:')) { $body = $property.Value.Substring(4) }
     else { $body = ConvertTo-Json -InputObject $property.Value -Depth 5 }
     if ($include) { "HTTP/2.0 $status Status"; 'Content-Type: application/json'; '' }
@@ -602,6 +611,20 @@ try {
     Set-HostApi @{ 'repos/{owner}/{repo}/rules/branches/main' = @(@{ type = 'deletion' }); 'repos/{owner}/{repo}/branches/main/protection/required_pull_request_reviews' = 'fail:502' }
     $r = Test-State (Get-State $gh.Repo) @{ protected = 'unknown' }
     Check 'protected: a GitHub branch protection call that fails with anything but not found is unknown, not no' $r.Ok $r.Detail
+
+    $ghAgents = Join-Path $gh.Repo 'AGENTS.md'
+    $ghAgentsText = if (Test-Path -LiteralPath $ghAgents) { [IO.File]::ReadAllText($ghAgents) } else { $null }
+    Write-Text $ghAgents "# Sample`n`n## Landing`n`n- merge: auto`n"
+    Set-HostApi @{ 'repos/{owner}/{repo}/rulesets' = 'deny:Upgrade to GitHub Pro or make this repository public to enable this feature.' }
+    $landing = (Get-State $gh.Repo -NoFetch)['landing']
+    Check 'merge: auto turns unenforceable when GitHub refuses the rulesets with 403 and asks to upgrade' ($landing.EndsWith(' merge=unenforceable')) "landing='$landing'"
+    Set-HostApi @{ 'repos/{owner}/{repo}/rulesets' = 'fail:403' }
+    $landing = (Get-State $gh.Repo -NoFetch)['landing']
+    Check 'merge: auto stays auto when GitHub refuses the rulesets with 403 and no upgrade message' ($landing.EndsWith(' merge=auto')) "landing='$landing'"
+    Set-HostApi @{ 'repos/{owner}/{repo}/rulesets' = @() }
+    $landing = (Get-State $gh.Repo -NoFetch)['landing']
+    Check 'merge: auto stays auto when GitHub answers the rulesets' ($landing.EndsWith(' merge=auto')) "landing='$landing'"
+    if ($null -ne $ghAgentsText) { Write-Text $ghAgents $ghAgentsText } else { Remove-Item -LiteralPath $ghAgents -Force }
     Set-HostApi @{}
 
     # 16. The issues of a one-issue plan and a group plan.

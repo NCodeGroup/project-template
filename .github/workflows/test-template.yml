@@ -45,6 +45,8 @@ jobs:
             run: ./tests/Test-UpdateRewrittenFiles.ps1
           - name: Test the template update notice
             run: ./tests/Test-TemplateUpdate.ps1
+          - name: Test the merge gate check
+            run: ./tests/Test-MergeGate.ps1
           - name: Analyze the PowerShell scripts
             run: ./tests/Test-ScriptAnalyzer.ps1
           - name: Test updating a rendered project

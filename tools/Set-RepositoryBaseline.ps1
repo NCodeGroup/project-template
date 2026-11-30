@@ -55,7 +55,11 @@
       - turns on "Allow auto-merge" where it is off, so the template's code-review-auto-merge.yml workflow can turn on
         auto-merge for a Dependabot pull request that only moves the NCode Review pin. Allowing it merges nothing by
         itself: a pull request merges itself only once someone, or that workflow, turns it on, and still waits for what
-        the ruleset requires and merges only as it allows;
+        the ruleset requires and merges only as it allows. Under merge: auto in the default branch's AGENTS.md, it does
+        so only once template/.template/Test-MergeGate.ps1 finds every other part of the merge gate present (the
+        template's ADR-0064);
+      - under merge: auto, adds a merge queue that merges with a merge commit to its "Protect main" ruleset, keeps one it
+        finds under either value, and prints a notice for a ruleset of the owner's without one;
       - applies the repository's contribution policy (the template's ADR-0052): the contributions answer in the default
         branch's .copier-answers.yml, or, for a repository without that file, its organization's contribution-policy
         custom property, which an owner sets by hand. An answer is mirrored into that property where it differs. Where
@@ -258,6 +262,17 @@ if ($All -and $RequireChecks.Count -and -not $autoChecks) { throw '-RequireCheck
 
 $rulesetName = 'Protect main'
 $tagRulesetName = 'Protect release tags'
+# The merge queue a merge: auto repository's "Protect main" gets (the template's ADR-0064): it merges with a merge commit,
+# as the Landing section's integrate line does (ADR-0013), and waits for every check.
+$mergeQueueRule = @{ type = 'merge_queue'; parameters = @{
+    merge_method = 'MERGE'
+    grouping_strategy = 'ALLGREEN'
+    check_response_timeout_minutes = 60
+    max_entries_to_build = 5
+    max_entries_to_merge = 5
+    min_entries_to_merge = 1
+    min_entries_to_merge_wait_minutes = 5
+} }
 # Why the script turns off approval of the last push where no approval is required (ADR-0031).
 $lastPushWhy = 'which blocks every merge while no approval is required'
 # Why the script requires no approval where one person can write (ADR-0034).
@@ -303,7 +318,7 @@ function Get-GhPagedItems([string]$Path, [string]$Key = '') {
 function Invoke-HostApi([string]$Cli, [string]$Path) {
     $lines = @(& $Cli api --include $Path 2>$null)
     $status = $null
-    if ($lines.Count -and $lines[0] -match '^HTTP/\S+\s+(\d{3})\b') { $status = [int]$Matches[1] }
+    if ($lines.Count -and $lines[0] -cmatch '^HTTP/\S+\s+([0-9]{3})\b') { $status = [int]$Matches[1] }
     $blank = -1
     for ($i = 0; $i -lt $lines.Count; $i++) { if (-not $lines[$i].Trim()) { $blank = $i; break } }
     $body = if ($blank -ge 0 -and $blank -lt $lines.Count - 1) { $lines[($blank + 1)..($lines.Count - 1)] -join "`n" } else { '' }
@@ -323,7 +338,7 @@ function Invoke-HostWrite([string]$Method, [string]$Path, [hashtable]$Body) {
     try { $lines = @(& gh api -X $Method --include $Path @inputArgs 2>$null) }
     finally { if ($file) { Remove-Item -LiteralPath $file -Force } }
     $status = $null
-    if ($lines.Count -and $lines[0] -match '^HTTP/\S+\s+(\d{3})\b') { $status = [int]$Matches[1] }
+    if ($lines.Count -and $lines[0] -cmatch '^HTTP/\S+\s+([0-9]{3})\b') { $status = [int]$Matches[1] }
     $blank = -1
     for ($i = 0; $i -lt $lines.Count; $i++) { if (-not $lines[$i].Trim()) { $blank = $i; break } }
     $text = if ($blank -ge 0 -and $blank -lt $lines.Count - 1) { $lines[($blank + 1)..($lines.Count - 1)] -join "`n" } else { '' }
@@ -408,10 +423,10 @@ function Read-ReviewApproval([string]$Name, [string]$Branch) {
     if ($read.Status -ne 200) { return [pscustomobject]@{ Approver = $false; Why = Get-FailureReason $read; ApproverApp = $false; ApproverWhy = $null } }
     $text = Get-ContentText $read.Body
     if ($null -eq $text) { return [pscustomobject]@{ Approver = $false; Why = 'the contents API sent no base64 UTF-8 text'; ApproverApp = $false; ApproverWhy = $null } }
-    $approver = $text -match '(?m)^\s+approve:\s*["'']?true["'']?\s*(#.*)?$'
+    $approver = $text -match '(?m)^[ \t]+approve:[ \t]*["'']?true["'']?[ \t]*(?:#[^\r\n]*)?\r?$'
     $app = $false
     $appWhy = $null
-    if ($approver -and $text -match '(?m)^\s+approver-private-key:\s*\S') {
+    if ($approver -and $text -match '(?m)^[ \t]+approver-private-key:[ \t]*(?:"[^"\r\n]+"|''[^''\r\n]+''|[^\s#"''])') {
         $secret = Invoke-HostApi gh "repos/$Owner/$Name/environments/code-review/secrets/NCODE_REVIEW_APPROVER_PRIVATE_KEY"
         if ($secret.Status -eq 200) { $app = $true }
         elseif ($secret.Status -eq 404) { $appWhy = 'its code-review environment has no NCODE_REVIEW_APPROVER_PRIVATE_KEY: run tools/Enable-CodeReview.ps1 -ApproverPrivateKeyPath from NCodeGroup/code-review' }
@@ -486,11 +501,44 @@ function Read-ProtectHook([string]$Name, $Info) {
     $false
 }
 
+# The Landing section's merge value, by the rule workflow/Get-PlanState.ps1 reads every Landing key with (the last line
+# counts); tools/Set-RepositoryBaseline.ps1 and tools/Get-AdoptionChecklist.ps1 hold the same function, and
+# tests/Test-MergeGate.ps1 checks the three are the same text.
+function Get-MergeValue([string]$Text) {
+    $value = 'person'
+    $inLanding = $false
+    foreach ($line in $Text -split '\r?\n') {
+        if ($line -match '^## Landing\s*$') { $inLanding = $true; continue }
+        if ($inLanding -and $line -match '^## ') { break }
+        if ($inLanding -and $line -match '^- merge:\s*(\S.*)$') {
+            $value = $Matches[1].Trim()
+            if ($value -match '^`(.+)`$' -or $value -match '^"(.+)"$') { $value = $Matches[1].Trim() }
+            $value = ($value -split '\s+')[0]
+        }
+    }
+    $value
+}
+
+# The Landing section's merge value in the default branch's AGENTS.md: Value is person (also with no merge line or no
+# AGENTS.md), auto, or invalid for any other value; on a failed read Value is $null and Why says why.
+# It reads the value with Get-MergeValue, the function .template/Test-MergeGate.ps1 reads it with.
+function Read-MergeKey([string]$Name, $Info) {
+    $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/AGENTS.md?ref=$($Info.default_branch)"
+    if ($read.Status -eq 404) { return [pscustomobject]@{ Value = 'person'; Why = $null } }
+    if ($read.Status -ne 200) { return [pscustomobject]@{ Value = $null; Why = "couldn't read AGENTS.md: $(Get-FailureReason $read)" } }
+    $text = Get-ContentText $read.Body
+    if ($null -eq $text) { return [pscustomobject]@{ Value = $null; Why = "couldn't read AGENTS.md: the contents API sent no base64 UTF-8 text" } }
+    $value = Get-MergeValue $text
+    $value = if ($value -cin 'person', 'auto') { $value } else { 'invalid' }
+    [pscustomobject]@{ Value = $value; Why = $null }
+}
+
 function Set-Baseline([string]$Name) {
     $info = Invoke-GhJson @('api', "repos/$Owner/$Name")
     if ($info.archived -or $info.fork) { Write-Host "${Name}: skipped (archived or fork)"; return }
     $advisory = Get-AdvisoryForkReason $Name $info
     if ($advisory) { Write-Host "${Name}: left alone ($advisory)"; return }
+    $merge = Read-MergeKey $Name $info
     if ($info.private) { Write-Host "${Name}: CodeQL and Scorecard: off in a private repository (the template's codeql.yml and scorecard.yml run only in a public one, since GitHub Free offers code scanning only there; their skipped jobs pass, so their checks stay green; the template's ADR-0056)" }
     $read = Read-Rulesets $Name
     if ($null -ne $read.Refusal) {
@@ -505,7 +553,7 @@ function Set-Baseline([string]$Name) {
         }
         $state = if ($null -eq $info.delete_branch_on_merge) { "couldn't read it: the repository's answer doesn't include it" } else { [bool]$info.delete_branch_on_merge }
         Set-SecuritySetting $Name 'delete branch on merge' $state PATCH "repos/$Owner/$Name" @{ delete_branch_on_merge = $true }
-        Set-RepositorySettings $Name $info
+        Set-RepositorySettings $Name $info $merge
         return
     }
     $rulesets = @($read.Rulesets)
@@ -527,17 +575,17 @@ function Set-Baseline([string]$Name) {
     # A repository skipped for its default branch gets nothing else either: the reason printed says what to fix first.
     $codeqlWorkflows = Find-CodeQLWorkflows $Name $info.default_branch
     if ($codeqlWorkflows.Why) { Write-Host "${Name}: couldn't read the workflows to look for one that runs CodeQL on pull requests ($($codeqlWorkflows.Why)); CodeQL's default setup decides the code-scanning rule" }
-    if (-not (Set-BranchRuleset $Name $info.default_branch $rulesets -Approver $approver -SoleWriter ($soleWriter -and -not $review.ApproverApp) -CodeQLWorkflows @($codeqlWorkflows.Files))) { return }
+    if (-not (Set-BranchRuleset $Name $info.default_branch $rulesets -Approver $approver -SoleWriter ($soleWriter -and -not $review.ApproverApp) -CodeQLWorkflows @($codeqlWorkflows.Files) -MergeQueue ($merge.Value -eq 'auto'))) { return }
     Set-TagRuleset $Name $rulesets
-    Set-RepositorySettings $Name $info
+    Set-RepositorySettings $Name $info $merge
     if ($soleWriter) { Write-ScorecardNotice $Name $info }
 }
 
 # Every setting that comes after the rulesets, for a repository with rulesets or without.
-function Set-RepositorySettings([string]$Name, $Info) {
+function Set-RepositorySettings([string]$Name, $Info, $Merge) {
     $contribution = Read-ContributionPolicy $Name $Info
     Set-SecuritySettings $Name $Info $contribution.Policy
-    Set-AutoMerge $Name $Info
+    Set-AutoMerge $Name $Info $Merge
     Set-ContributionPolicy $Name $contribution
     if ($contribution.Policy -eq 'open') { Set-SignOffCheck $Name $Info }
     Write-ContributionSettingSteps $Name $Info $contribution.Policy
@@ -646,7 +694,7 @@ function Disable-DefaultSetup {
 # repository, which then changes nothing, and $true otherwise: done, shown by -WhatIf, or left alone.
 function Set-BranchRuleset {
     [CmdletBinding(SupportsShouldProcess)]
-    param([string]$Name, [string]$Branch, [object[]]$Rulesets, [bool]$Approver = $false, [bool]$SoleWriter = $false, [string[]]$CodeQLWorkflows = @())
+    param([string]$Name, [string]$Branch, [object[]]$Rulesets, [bool]$Approver = $false, [bool]$SoleWriter = $false, [string[]]$CodeQLWorkflows = @(), [bool]$MergeQueue = $false)
     $own = $null
     $others = @()
     foreach ($full in $Rulesets) {
@@ -657,9 +705,13 @@ function Set-BranchRuleset {
         if ($full.rules.type -contains 'pull_request') { $others += $full }
     }
     if ($others.Count) {
-        foreach ($full in $others) { Write-Host "${Name}: left alone ('$($full.name)' already requires pull requests)"; Enable-ThreadResolution $Name $full; if ($SoleWriter) { Write-SoleWriterNotice $Name $full } }
+        foreach ($full in $others) { Write-Host "${Name}: left alone ('$($full.name)' already requires pull requests)"; Enable-ThreadResolution $Name $full; if ($SoleWriter) { Write-SoleWriterNotice $Name $full }
+            if ($MergeQueue -and $full.rules.type -notcontains 'merge_queue') {
+                Write-Host "${Name}: notice: '$($full.name)' has no merge queue, which the merge gate of a merge: auto repository needs; the baseline changes no ruleset but its own, so add one in that ruleset's settings, merging with a merge commit (the template's ADR-0064)"
+            }
+        }
         if ($own) {
-            Enable-ThreadResolution $Name $own -Strict -Approver:$Approver -SoleWriter:$SoleWriter
+            Enable-ThreadResolution $Name $own -Strict -Approver:$Approver -SoleWriter:$SoleWriter -MergeQueue:$MergeQueue
             if ($CodeQLWorkflows.Count) { Disable-DefaultSetup $Name $CodeQLWorkflows }
             elseif ($own.rules.type -contains 'code_scanning') { Write-CodeScanningNotice $Name $own }
         }
@@ -670,7 +722,7 @@ function Set-BranchRuleset {
     # A ruleset of this name that exists already is changed only when -RequireChecks asks for new checks.
     if ($own -and -not $RequireChecks.Count) {
         Write-Host "${Name}: left alone (already has '$rulesetName')"
-        Enable-ThreadResolution $Name $own -Strict -Approver:$Approver -SoleWriter:$SoleWriter
+        Enable-ThreadResolution $Name $own -Strict -Approver:$Approver -SoleWriter:$SoleWriter -MergeQueue:$MergeQueue
         if ($CodeQLWorkflows.Count) { Disable-DefaultSetup $Name $CodeQLWorkflows }
         elseif ($own.rules.type -contains 'code_scanning') { Write-CodeScanningNotice $Name $own }
         return $true
@@ -765,6 +817,10 @@ function Set-BranchRuleset {
             required_status_checks = @($checks | ForEach-Object { @{ context = $_; integration_id = $actionsAppId } })
         } }
     }
+    # A rewrite never loosens: a merge queue the ruleset has stays, under either merge value (the template's ADR-0064).
+    $keptQueue = if ($own) { @($own.rules | Where-Object type -eq 'merge_queue') } else { @() }
+    if ($keptQueue.Count) { $rules += $keptQueue[0] }
+    elseif ($MergeQueue) { $rules += $mergeQueueRule }
     $body = @{
         name = $rulesetName
         target = 'branch'
@@ -780,7 +836,8 @@ function Set-BranchRuleset {
     elseif ($codeql) { ", and a code-scanning rule (CodeQL's default setup analyzes $($languages -join ', '))" }
     elseif ($languageless) { ", and no code-scanning rule (CodeQL's default setup analyzes no language)" }
     else { ", and no code-scanning rule (CodeQL's default setup is not configured)" }
-    $summary = "$Name ($Branch): $verb '$rulesetName' with $($checks.Count) required check(s)$(if ($checks.Count) { ': ' + ($checks -join ', ') })$scanning$(if ($Approver) { ', at least one required approval, as NCode Review approves' })$(if ($lowered) { ", and requires no approval and no approval of the last push, $soleWhy" } elseif ($lastPushOff) { ", and turns off approval of the last push, $lastPushWhy" })$(if ($setupOff) { "; turn off CodeQL's default setup$(if ($setupLanguages.Count) { ", which analyzes $($setupLanguages -join ', '),"}) so $($CodeQLWorkflows -join ', ') can upload CodeQL's results" })$(if ($suite) { "; switch CodeQL from $suite to extended" })"
+    $queue = if (-not $keptQueue.Count -and $MergeQueue) { ', and a merge queue that merges with a merge commit (merge: auto)' }
+    $summary = "$Name ($Branch): $verb '$rulesetName' with $($checks.Count) required check(s)$(if ($checks.Count) { ': ' + ($checks -join ', ') })$scanning$queue$(if ($Approver) { ', at least one required approval, as NCode Review approves' })$(if ($lowered) { ", and requires no approval and no approval of the last push, $soleWhy" } elseif ($lastPushOff) { ", and turns off approval of the last push, $lastPushWhy" })$(if ($setupOff) { "; turn off CodeQL's default setup$(if ($setupLanguages.Count) { ", which analyzes $($setupLanguages -join ', '),"}) so $($CodeQLWorkflows -join ', ') can upload CodeQL's results" })$(if ($suite) { "; switch CodeQL from $suite to extended" })"
     if (-not $PSCmdlet.ShouldProcess($Name, "$verb ruleset and delete-branch-on-merge")) {
         Write-Host "would: $summary"
         if ($autoChecks) {
@@ -869,7 +926,7 @@ function Write-SoleWriterNotice([string]$Name, $Ruleset, [switch]$Refused) {
 # (one person can write) it requires no approval and no approval of the last push, which block every merge (ADR-0034).
 function Enable-ThreadResolution {
     [CmdletBinding(SupportsShouldProcess)]
-    param([string]$Name, $Ruleset, [switch]$Strict, [switch]$Approver, [switch]$SoleWriter)
+    param([string]$Name, $Ruleset, [switch]$Strict, [switch]$Approver, [switch]$SoleWriter, [switch]$MergeQueue)
     $rule = @($Ruleset.rules | Where-Object type -eq 'pull_request')[0]
     if (-not $rule) { return }
     $raise = $Strict -and $Approver
@@ -878,8 +935,9 @@ function Enable-ThreadResolution {
     $needApproval = $raise -and ([int]$rule.parameters.required_approving_review_count -lt 1 -or $rule.parameters.require_last_push_approval -ne $true)
     $needLastPushOff = $Strict -and -not $Approver -and $rule.parameters.require_last_push_approval -eq $true -and [int]$rule.parameters.required_approving_review_count -lt 1
     $needLower = $Strict -and $SoleWriter -and [int]$rule.parameters.required_approving_review_count -ge 1
-    if (-not $needThreads -and -not $needStale -and -not $needApproval -and -not $needLastPushOff -and -not $needLower) { Write-LastPushNotice $Name $Ruleset; return }
-    $label = "'$($Ruleset.name)': " + (@(if ($needThreads) { 'require every conversation resolved' }; if ($needStale) { 'dismiss stale reviews on push' }; if ($needApproval) { 'require at least one approval, of the last push' }; if ($needLastPushOff) { "turn off approval of the last push, $lastPushWhy" }; if ($needLower) { "require no approval and no approval of the last push, $soleWhy" }) -join ', and ')
+    $needQueue = $Strict -and $MergeQueue -and -not (@($Ruleset.rules.type) -contains 'merge_queue')
+    if (-not $needThreads -and -not $needStale -and -not $needApproval -and -not $needLastPushOff -and -not $needLower -and -not $needQueue) { Write-LastPushNotice $Name $Ruleset; return }
+    $label = "'$($Ruleset.name)': " + (@(if ($needThreads) { 'require every conversation resolved' }; if ($needStale) { 'dismiss stale reviews on push' }; if ($needApproval) { 'require at least one approval, of the last push' }; if ($needLastPushOff) { "turn off approval of the last push, $lastPushWhy" }; if ($needLower) { "require no approval and no approval of the last push, $soleWhy" }; if ($needQueue) { 'add a merge queue that merges with a merge commit (merge: auto)' }) -join ', and ')
     if ($null -eq $rule.parameters) { Write-Host "${Name}: ${label}: not set (its pull request rule came without parameters; turn it on in the ruleset's settings on GitHub)"; return }
     if ($needThreads) { $rule.parameters | Add-Member -NotePropertyName required_review_thread_resolution -NotePropertyValue $true -Force }
     if ($Strict) { $rule.parameters | Add-Member -NotePropertyName dismiss_stale_reviews_on_push -NotePropertyValue $true -Force }
@@ -892,6 +950,7 @@ function Enable-ThreadResolution {
         $rule.parameters | Add-Member -NotePropertyName required_approving_review_count -NotePropertyValue ([Math]::Max([int]$rule.parameters.required_approving_review_count, 1)) -Force
         $rule.parameters | Add-Member -NotePropertyName require_last_push_approval -NotePropertyValue $true -Force
     }
+    if ($needQueue) { $Ruleset.rules = @($Ruleset.rules) + $mergeQueueRule }
     Write-LastPushNotice $Name $Ruleset
     if (-not $PSCmdlet.ShouldProcess($Name, "update $label")) { Write-Host "${Name}: ${label}: would set"; return }
     $result = Invoke-HostWrite PUT "repos/$Owner/$Name/rulesets/$($Ruleset.id)" @{ rules = @($Ruleset.rules) }
@@ -1221,10 +1280,40 @@ function Set-SecuritySettings([string]$Name, $Info, [string]$Policy = '') {
 
 # "Allow auto-merge", which the template's code-review-auto-merge.yml needs to have a Dependabot bump of NCode Review
 # merge itself once the required checks pass. GitHub reports it with the repository only to someone who may change it,
-# so an answer without it is reported, not written.
-function Set-AutoMerge([string]$Name, $Info) {
+# so an answer without it is reported, not written. Under merge: auto in AGENTS.md's Landing section it is turned on only
+# once the merge gate is complete (template/.template/Test-MergeGate.ps1 -WithoutAutoMerge, which checks every part of
+# the gate but this setting); until then it is left off, and one already on is left on with a notice, since
+# code-review-auto-merge.yml needs it and the landing stage checks the gate itself (the template's ADR-0064). Under
+# merge: person it is turned on as before. A merge value the script couldn't read leaves it as it is.
+function Set-AutoMerge([string]$Name, $Info, $Merge) {
     $state = if ($null -eq $Info.allow_auto_merge) { "couldn't read it: the repository's answer doesn't include it" } else { [bool]$Info.allow_auto_merge }
-    Set-SecuritySetting $Name 'allow auto-merge' $state PATCH "repos/$Owner/$Name" @{ allow_auto_merge = $true }
+    if ($Merge.Why) {
+        Write-Host "${Name}: allow auto-merge: left as it is ($($Merge.Why), so the baseline can't tell merge: person from merge: auto)"
+        return
+    }
+    if ($Merge.Value -eq 'invalid') {
+        Write-Host "${Name}: notice: AGENTS.md's Landing section gives merge a value that is neither person nor auto, so the baseline treats the repository as merge: person"
+    }
+    if ($Merge.Value -ne 'auto') {
+        Set-SecuritySetting $Name 'allow auto-merge' $state PATCH "repos/$Owner/$Name" @{ allow_auto_merge = $true }
+        return
+    }
+    $gate = Join-Path (Split-Path -Parent $PSScriptRoot) 'template/.template/Test-MergeGate.ps1'
+    $lines = @(& pwsh -NoProfile -File $gate -Repository "$Owner/$Name" -WithoutAutoMerge 2>&1 | ForEach-Object { "$_" })
+    $code = $LASTEXITCODE
+    foreach ($line in $lines) { Write-Host "${Name}: $line" }
+    $global:LASTEXITCODE = 0
+    if ($code -eq 0) {
+        Set-SecuritySetting $Name 'allow auto-merge' $state PATCH "repos/$Owner/$Name" @{ allow_auto_merge = $true }
+        return
+    }
+    $why = if ($lines.Count) { $lines[-1] -replace '^merge gate: ', '' } else { "the gate's check printed nothing" }
+    if ($state -eq $true) {
+        Write-Host "${Name}: notice: allow auto-merge is on, though the merge gate is not complete ($why); the baseline never turns it off, since code-review-auto-merge.yml needs it, and the landing stage checks the gate itself and lands nothing through auto-merge until it is complete (the template's ADR-0064)"
+    }
+    else {
+        Write-Host "${Name}: allow auto-merge: left off (the merge gate is not complete: $why; the baseline turns it on once every other part is present, the template's ADR-0064)"
+    }
 }
 
 # The contribution policies ADR-0052 names, the two that take no outside pull request, and the custom property's name.

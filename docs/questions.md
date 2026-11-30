@@ -154,6 +154,15 @@ Project-owned files take the answers once, when the project is created; template
 - `project_owned_files`
   - **Default:** None; not asked, set with `Update-Project.ps1 -Data`
   - **Affects:** Files the project owns, merged or template-owned: updates leave them alone and show the template's changes to them ([Project-Owned Files](files.md#project-owned-files))
+- `container_dockerfile`
+  - **Default:** Blank; not asked, set with `.\.template\Update-Project.ps1 -Data @{ container_dockerfile = 'Dockerfile' }` or `New-Project.ps1 -Data`, and recorded only while it is set
+  - **Affects:** `.github/workflows/container-image.yml`, whose `Container image` job builds the image with the repository root as its context and scans it with Grype; the merge gate requires that check ([The Merge Gate](repository-baseline.md#the-merge-gate)). Copier refuses a path with `..` or a character other than letters, digits, `.`, `_`, `-` and `/`
+- `helm_chart`
+  - **Default:** Blank; not asked, set with `.\.template\Update-Project.ps1 -Data @{ helm_chart = 'charts/api' }` or `New-Project.ps1 -Data`, and recorded only while it is set
+  - **Affects:** `.github/workflows/helm-chart.yml`, whose `Helm chart` job lints the chart and runs `helm install --dry-run=server` on a `kind` cluster, with the chart's default values; the merge gate requires that check ([The Merge Gate](repository-baseline.md#the-merge-gate))
+- `e2e_check`
+  - **Default:** Blank; not asked, set with `.\.template\Update-Project.ps1 -Data @{ e2e_check = 'End-to-end tests' }` or `New-Project.ps1 -Data`, and recorded only while it is set
+  - **Affects:** The check the merge gate requires for the project's end-to-end suite: the name of the job, in a workflow of the project's own, that runs the suite on `pull_request` and `merge_group`; the template renders no job for it ([The Merge Gate](repository-baseline.md#the-merge-gate)). Copier refuses characters other than letters, digits, spaces, `(`, `)`, `.`, `_`, `/` and `-`
 - `best_practices_project`
   - **Default:** None; not asked, set with `Update-Project.ps1 -Data @{ best_practices_project = '<number>' }` once the project is registered
   - **Affects:** The project's number at bestpractices.dev.

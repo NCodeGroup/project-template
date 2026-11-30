@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.151.0] - 2026-11-30
+
+### Added
+
+- `.template/Test-MergeGate.ps1` checks a `merge: auto` repository's merge gate part by part: its default-branch ruleset with no bypass actor, the merge queue, the stack's required checks from GitHub Actions on an up-to-date branch, CodeQL's code-scanning rule, NCode Review's approver, secret scanning and "Allow auto-merge", each present, missing, not readable or not required; a private repository on GitHub Free is unenforceable ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- `.template/Test-MergeGate.ps1 -Landing`, for the landing stage, exits 1 unless the gate is complete and no `merge-gate` issue is open, also for a part it can't read ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- `.github/workflows/merge-gate.yml` checks the gate every week and after each change to the default branch's workflows, and keeps one open issue labeled `merge-gate` while a part is missing; a part its token should read but can't, such as a ruleset or a file whose read failed, fails the run and leaves the issue as it is, while the parts it never sees, among them an approver secret read that answers 404, don't ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- Under `merge: auto`, `tools/Set-RepositoryBaseline.ps1` adds a merge queue that merges with a merge commit to "Protect main", prints the gate's parts, and turns on "Allow auto-merge" only once every other part is present ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- `Get-PlanState.ps1`'s landing line names the Landing section's `merge` key: `person`, `auto`, `invalid`, or `unenforceable` where GitHub refuses the repository's rulesets for its plan ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- `tools/Get-AdoptionChecklist.ps1` and `docs/adopt.md` have row 2.6, The Merge Gate, for a `merge: auto` repository ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- CI's `Markdown checks` job runs `.template/check-markdown.mjs`, which fails on a relative link or heading anchor in a tracked Markdown file that points nowhere; an update adds it to a project's `ci.yml`, so a broken link it names needs fixing ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- `.github/workflows/dependency-review.yml` fails a pull request that adds a dependency with a known vulnerability of moderate severity or above; a merge group passes at once, and so does a private repository, where GitHub Free offers no dependency review; it reads the repository's dependency graph, which GitHub turns on for a public repository, so a public repository that turned the graph off fails the check until it is back on ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- The `container_dockerfile` and `helm_chart` answers render `.github/workflows/container-image.yml`, which builds the image and scans it with Grype, and `.github/workflows/helm-chart.yml`, which runs `helm install --dry-run=server` on a `kind` cluster ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- The `e2e_check` answer names the check a project's end-to-end suite reports in its own workflow ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- `.template/Test-MergeGate.ps1` requires `Markdown checks` and `Dependency review` in every repository, and `Container image`, `Helm chart` and the `e2e_check` check where the answers name them ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+
+### Changed
+
+- A rewrite of the "Protect main" ruleset by `tools/Set-RepositoryBaseline.ps1` keeps a merge queue it finds ([#656](https://github.com/NCodeGroup/project-template/issues/656)).
+- A .NET library's README `## Project` block names `CHANGELOG.md` as code, not as a link, since a new library has no changelog until its first plan writes one ([#656](https://github.com/NCodeGroup/project-template/issues/656)).
+
+### Fixed
+
+- `tools/Set-RepositoryBaseline.ps1` and the note `.\.template\Update-Project.ps1` prints for the same file read `approve: true` and `approver-private-key` in `.github/workflows/code-review.yml` only on their own line, so an empty `approver-private-key:`, one that holds only a comment, or an `approve:` whose `true` is on the next line no longer counts NCode Review's approver as set up, which made "Protect main" require an approval the approver couldn't give ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0036](template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)).
+
 ## [0.150.0] - 2026-11-29
 
 ### Changed
@@ -2484,7 +2509,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.150.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.151.0...HEAD
+[0.151.0]: https://github.com/NCodeGroup/project-template/compare/v0.150.0...v0.151.0
 [0.150.0]: https://github.com/NCodeGroup/project-template/compare/v0.149.2...v0.150.0
 [0.149.2]: https://github.com/NCodeGroup/project-template/compare/v0.149.1...v0.149.2
 [0.149.1]: https://github.com/NCodeGroup/project-template/compare/v0.149.0...v0.149.1

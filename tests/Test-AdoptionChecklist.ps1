@@ -221,6 +221,9 @@ New-GitHubVariant 'blank' @{
     '.github/workflows/empty.yml' = ''
 }
 
+New-GitHubVariant 'mergeauto' @{ 'AGENTS.md' = "# Agents`n`n## Landing`n`n- release: tag+release`n- merge: auto`n" }
+New-GitHubVariant 'mergeoutside' @{ 'AGENTS.md' = "# Agents`n`n## Conventions`n`n- merge: auto`n`n## Landing`n`n- release: tag+release`n" }
+
 New-GitHubVariant 'publisher' @{
     '.copier-answers.yml' = "$($githubFiles['.copier-answers.yml'])`nnuget_publisher: publish-nuget.yml`n"
 }
@@ -354,15 +357,15 @@ try {
     $section = ($section -split '(?m)^## ', 2)[0]
     $documented = @([regex]::Matches($section, '(?m)^\| \[(\d\.\d)\]\(') | ForEach-Object { $_.Groups[1].Value })
     $listed = Get-Steps $gh
-    Check 'frame: the rows match docs/adopt.md''s checklist' ($documented.Count -eq 34 -and ($listed -join ',') -eq ($documented -join ',')) "documented=$($documented -join ',') listed=$($listed -join ',')"
+    Check 'frame: the rows match docs/adopt.md''s checklist' ($documented.Count -eq 35 -and ($listed -join ',') -eq ($documented -join ',')) "documented=$($documented -join ',') listed=$($listed -join ',')"
 
-    $expected = @($documented | Where-Object { $_ -notin '1.2' })
-    Check 'frame: github applies every row but 1.2' ((Get-Applying $gh) -join ',' -eq ($expected -join ',')) "applies=$((Get-Applying $gh) -join ',') output=$($gh.Output)"
+    $expected = @($documented | Where-Object { $_ -notin '1.2', '2.6' })
+    Check 'frame: github applies every row but 1.2 and 2.6' ((Get-Applying $gh) -join ',' -eq ($expected -join ',')) "applies=$((Get-Applying $gh) -join ',') output=$($gh.Output)"
 
     $expected = '0.1', '1.2', '1.4', '2.1', '2.2', '2.3', '2.5', '6.1', '6.5', '7.1', '7.2'
     Check 'frame: private applies only 0.1, 1.2, 1.4, 2.1, 2.2, 2.3, 2.5, 6.1, 6.5, 7.1 and 7.2' ((Get-Applying $pr) -join ',' -eq ($expected -join ',')) "applies=$((Get-Applying $pr) -join ',') output=$($pr.Output)"
 
-    Check 'frame: github ends with its count and exits 0' ($gh.ExitCode -eq 0 -and $gh.Output -match '(?m)^NCodeGroup/sample: \d+ done, 0 not done, \d+ unreadable, 1 do not apply\r?$') "exit=$($gh.ExitCode) output=$($gh.Output)"
+    Check 'frame: github ends with its count and exits 0' ($gh.ExitCode -eq 0 -and $gh.Output -match '(?m)^NCodeGroup/sample: \d+ done, 0 not done, \d+ unreadable, 2 do not apply\r?$') "exit=$($gh.ExitCode) output=$($gh.Output)"
 
     $bare = Invoke-Checklist (Join-Path $Work 'bare') $calls
     Check 'frame: a folder without .copier-answers.yml fails' ($bare.ExitCode -eq 1 -and $bare.Output -match [regex]::Escape('.copier-answers.yml')) "exit=$($bare.ExitCode) output=$($bare.Output)"
@@ -499,6 +502,25 @@ try {
     Check 'row 2.5: a repository without a policy names maintainers'' two steps' ((& $row25 $defaultPolicyRun).Contains('under "Issue permissions", set "Creation allowed by" to "Collaborators only"') -and (& $row25 $defaultPolicyRun).Contains('under "Pull request permissions", set "Creation allowed by" to "Collaborators only"')) (& $row25 $defaultPolicyRun)
     Check 'row 2.5: a policy the baseline couldn''t read says it printed none of the settings' ((& $row25 $nonePolicyRun).Contains('couldn''t read the contribution policy')) (& $row25 $nonePolicyRun)
 
+    # Row 2.6: the merge gate, from the baseline's merge gate lines, where AGENTS.md says merge: auto.
+    $mergeFixture = Join-Path $Work 'mergeauto'
+    $gateComplete = Invoke-Override $mergeFixture @{ $baselineKey = Answer @('sample: merge gate: merge queue: present', 'sample: merge gate: complete') }
+    $gateIncomplete = Invoke-Override $mergeFixture @{ $baselineKey = Answer @('sample: merge gate: merge queue: missing', 'sample: merge gate: incomplete (1 missing: merge queue)') }
+    $gateUnenforceable = Invoke-Override $mergeFixture @{ $baselineKey = Answer @('sample: merge gate: unenforceable (HTTP 403: Upgrade to GitHub Pro; the template''s ADR-0064)') }
+    $gateUnreadable = Invoke-Override $mergeFixture @{ $baselineKey = Answer @('sample: merge gate: unreadable (couldn''t read AGENTS.md: HTTP 500)') }
+    $gateNoLine = Invoke-Override $mergeFixture @{ $baselineKey = Answer @('sample: allow auto-merge: already set') }
+    foreach ($row in @(
+            @('2.6', 'done', 'complete', $gateComplete), @('2.6', 'not done', 'incomplete', $gateIncomplete),
+            @('2.6', 'not done', 'unenforceable', $gateUnenforceable), @('2.6', 'unreadable', 'unreadable', $gateUnreadable),
+            @('2.6', 'unreadable', 'no merge gate line', $gateNoLine), @('2.6', 'does not apply', 'github', $gh))) {
+        $step, $want, $label, $run = $row
+        Check "row $step ${want}: $label" ((Get-Status $run $step) -eq $want) "status=$(Get-Status $run $step) output=$($run.Output)"
+    }
+    Check 'row 2.6 not done: incomplete names what is missing' ($gateIncomplete.Output.Contains('incomplete (1 missing: merge queue)')) $gateIncomplete.Output
+    Check 'row 2.6 unreadable: no merge gate line says so' ($gateNoLine.Output.Contains('the baseline printed no merge gate line')) $gateNoLine.Output
+    $gateOutside = Invoke-Override (Join-Path $Work 'mergeoutside') @{ $baselineKey = Answer @('sample: merge gate: complete') }
+    Check 'row 2.6 does not apply: a - merge: auto line outside the Landing section counts for nothing' ((Get-Status $gateOutside '2.6') -eq 'does not apply' -and $gateOutside.Output.Contains("AGENTS.md's Landing says merge: person")) $gateOutside.Output
+
     # Rows the approval, CodeQL and NCode Review secrets show: 2.2, 5.2, 2.3, 5.1, 0.3
     $nokey = Invoke-Override (Join-Path $Work 'github') @{
         'gh secret list --env code-review --repo NCodeGroup/sample --json name' = Answer $null 1 'gh: Not Found (HTTP 404)'
@@ -595,7 +617,7 @@ try {
         $step, $want, $label, $run = $row
         Check "row $step ${want}: $label" ((Get-Status $run $step) -eq $want) "status=$(Get-Status $run $step) output=$($run.Output)"
     }
-    Check 'row 7.3 every row checked: github' ($gh.Output -notmatch 'no check for this row yet' -and $gh.Output -match '(?m)^NCodeGroup/sample: 28 done, 0 not done, 5 unreadable, 1 do not apply\r?$') "output=$($gh.Output)"
+    Check 'row 7.3 every row checked: github' ($gh.Output -notmatch 'no check for this row yet' -and $gh.Output -match '(?m)^NCodeGroup/sample: 28 done, 0 not done, 5 unreadable, 2 do not apply\r?$') "output=$($gh.Output)"
     # Values left blank, and an empty workflow file: 3.1, 5.1, 6.2
     $blank = Invoke-Checklist (Join-Path $Work 'blank') $calls
     Check 'row 3.1 does not apply: blank reads release: none' ($blank.Output -match '(?m)^3\.1 .+: does not apply \(AGENTS\.md.s Landing says release: none\)') "output=$($blank.Output)"

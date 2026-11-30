@@ -211,7 +211,7 @@ foreach ($linkCase in $linkCases.Keys) {
 }
 
 $common = 'AGENTS.md', 'README.md', '.copier-answers.yml', '.template-version', '.gitignore', '.gitattributes', '.editorconfig',
-    '.github\instructions\project-template.instructions.md', '.template\Update-Project.ps1', '.template\Get-PlanState.ps1', '.template\Get-TemplateUpdate.ps1', '.template\Publish-Release.ps1', '.template\Test-AdrIndex.ps1', '.template\Test-Coverage.ps1', '.template\Test-FileHeaders.ps1', '.template\Initialize-DevContainer.ps1', '.devcontainer\devcontainer.json', '.devcontainer\Dockerfile', '.vscode\settings.json', '.vscode\extensions.json',
+    '.github\instructions\project-template.instructions.md', '.template\Update-Project.ps1', '.template\Get-PlanState.ps1', '.template\Get-TemplateUpdate.ps1', '.template\Test-MergeGate.ps1', '.template\Publish-Release.ps1', '.template\Test-AdrIndex.ps1', '.template\Test-Coverage.ps1', '.template\Test-FileHeaders.ps1', '.template\check-markdown.mjs', '.template\Initialize-DevContainer.ps1', '.devcontainer\devcontainer.json', '.devcontainer\Dockerfile', '.vscode\settings.json', '.vscode\extensions.json',
     'docs\decisions\README.md', 'docs\decisions\0000-template.md', 'docs\decisions\project-template\README.md', 'docs\README.md', 'docs\designs\_template.md', 'SECURITY.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'GOVERNANCE.md', 'ROADMAP.md', 'docs\architecture.md', 'docs\assurance-case.md', 'docs\best-practices-badge.md', 'docs\best-practices-criteria.md'
 $allTools = 'claude', 'copilot', 'local'
 $toolFiles = @{
@@ -228,7 +228,7 @@ $dotnetOnly = 'Directory.Build.props', 'build\ProjectTemplate.props', 'build\Pro
 $nodeOnly = '.node-version', '.template\Initialize-Nvs.ps1', '.template\Use-Node.ps1', '.template\use-node.sh', '.template\install-nvs.sh', 'docs\decisions\project-template\0200-*.md'
 # Files only a .NET library gets (nuget_package), and the ones it gets with the license or icon it answered.
 $libraryOnly = 'docs\decisions\project-template\013*.md', 'docs\decisions\project-template\0147-*.md', 'docs\decisions\project-template\0149-*.md', 'docs\decisions\project-template\0152-*.md', 'build\Update-PublicApi.ps1', 'docs\api-compatibility.md', '.template\Test-Readme.ps1'
-$githubOnly = '.github\workflows\ci.yml', '.github\dependabot.yml', '.github\workflows\template-update.yml', '.github\workflows\tag-release.yml', '.github\workflows\code-review-auto-merge.yml', '.github\workflows\scorecard.yml', '.github\workflows\codeql.yml'
+$githubOnly = '.github\workflows\ci.yml', '.github\dependabot.yml', '.github\workflows\template-update.yml', '.github\workflows\merge-gate.yml', '.github\workflows\tag-release.yml', '.github\workflows\code-review-auto-merge.yml', '.github\workflows\scorecard.yml', '.github\workflows\codeql.yml', '.github\workflows\dependency-review.yml'
 # tests\Test-TemplateDotnet.ps1 renders the dotnet and dotnet-library-apache cases again with the same answers: change both together.
 $cases = @(
     @{ Name = 'dotnet'; Stack = 'dotnet' }
@@ -267,6 +267,9 @@ $cases = @(
     @{ Name = 'python-curated-claims'; Stack = 'python'; Data = @{ contributions = 'curated'; claim_replies = 'true' } }
     @{ Name = 'python-curated'; Stack = 'python'; Data = @{ contributions = 'curated' } }
     @{ Name = 'python-private'; Stack = 'python'; Data = @{ private_repository = 'true' } }
+    @{ Name = 'python-deployable'; Stack = 'python'; Data = @{ container_dockerfile = 'src/api/Dockerfile'; helm_chart = 'charts/api'; e2e_check = 'End-to-end tests' } }
+    @{ Name = 'python-bad-dockerfile'; Stack = 'python'; Data = @{ container_dockerfile = '../Dockerfile' }; Refused = 'A file path from the repository root' }
+    @{ Name = 'python-bad-e2e-check'; Stack = 'python'; Data = @{ e2e_check = 'e2e, smoke' }; Refused = "The check's name" }
     @{ Name = 'dotnet-author-comment'; Stack = 'dotnet'; Data = @{ author_name = 'C# Tools; Inc.' } }
 )
 if ($Only) { $cases = @($cases | Where-Object { $_.Name -in $Only }) }
@@ -338,6 +341,70 @@ Check 'tests/node/check-devcontainer.mjs: names an action without a stand-in, a 
 [IO.File]::WriteAllText($fixtureSetup, $fixtureSetupSteps.Replace('node-version-file: .node-version', 'node-version-file: other').Replace("if: hashFiles('package-lock.json') != ''", "if: github.event_name == 'push'"))
 $fixtureOutput = node "$repoRoot/tests/node/check-devcontainer.mjs" $fixtureProject 2>&1 | Out-String
 Check 'tests/node/check-devcontainer.mjs: names an input the stand-in doesn''t assume and a condition other than hashFiles(...), and exits 1' ($LASTEXITCODE -eq 1 -and $fixtureOutput.Contains('its node-version-file is other') -and $fixtureOutput.Contains("its if: github.event_name == 'push' has no stand-in; .template/Initialize-DevContainer.ps1 mirrors only hashFiles") -and ([regex]::Matches($fixtureOutput, '(?m)^step ').Count -eq 2)) $fixtureOutput.Trim()
+# check-markdown.mjs: a fixture with a missing file and a missing heading among links it skips, then one whose links resolve, then a git repository.
+$markdownFixture = Join-Path $nodeFixture 'markdown'
+New-Item -ItemType Directory -Force $markdownFixture | Out-Null
+$markdownScript = Join-Path $repoRoot 'template/.template/check-markdown.mjs'
+$markdownA = Join-Path $markdownFixture 'a.md'; $markdownB = Join-Path $markdownFixture 'b.md'
+[IO.File]::WriteAllText($markdownB, "# B`n")
+$markdownLines = @(
+    '# Title', '', '## Second part', '',
+    '[ok](b.md) [anchor](#second-part) [web](https://example.com/x.md) [mail](mailto:a@example.com)',
+    'a code span `[code](missing-code.md)`',
+    '```', '[fenced](missing-fence.md)', '```',
+    '[broken](missing.md) [bad anchor](b.md#nowhere)'
+)
+[IO.File]::WriteAllText($markdownA, ($markdownLines -join "`n") + "`n")
+$fixtureOutput = node $markdownScript $markdownA $markdownB 2>&1 | Out-String
+Check 'check-markdown.mjs: names a missing file and a missing heading, skips code, fenced code and links with a scheme, and exits 1' ($LASTEXITCODE -eq 1 -and $fixtureOutput.Contains('link to a missing file: missing.md') -and $fixtureOutput.Contains('link to a missing heading: b.md#nowhere') -and ([regex]::Matches($fixtureOutput, ': link to a missing').Count -eq 2) -and -not $fixtureOutput.Contains('missing-code.md') -and -not $fixtureOutput.Contains('missing-fence.md') -and -not $fixtureOutput.Contains('example.com') -and -not $fixtureOutput.Contains('mailto:')) $fixtureOutput.Trim()
+$fixtureOutput = node $markdownScript $markdownB 2>&1 | Out-String
+Check 'check-markdown.mjs: a file whose links resolve passes' ($LASTEXITCODE -eq 0 -and $fixtureOutput.Contains('every relative link resolves')) $fixtureOutput.Trim()
+$markdownRepo = Join-Path $nodeFixture 'markdown-git'
+New-Item -ItemType Directory -Force (Join-Path $markdownRepo 'docs'), (Join-Path $markdownRepo 'ignored') | Out-Null
+[IO.File]::WriteAllText((Join-Path $markdownRepo 'README.md'), "[guide](docs/guide.md)`n")
+[IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/guide.md'), "# Guide`n`n[back](../README.md#nothing)`n")
+[IO.File]::WriteAllText((Join-Path $markdownRepo '.gitignore'), "ignored/`n")
+[IO.File]::WriteAllText((Join-Path $markdownRepo 'ignored/x.md'), "[gone](nowhere.md)`n")
+Invoke-Git -C $markdownRepo init -q
+Push-Location $markdownRepo
+$fixtureOutput = node $markdownScript 2>&1 | Out-String
+$fixtureExit = $LASTEXITCODE
+Pop-Location
+Check 'check-markdown.mjs: with no file, checks the Markdown files git lists, leaving out ignored ones' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('docs/guide.md:3: link to a missing heading: ../README.md#nothing') -and -not $fixtureOutput.Contains('ignored/x.md')) $fixtureOutput.Trim()
+[IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/guide.md'), "# Guide`n`n[back](../README.md)`n")
+Push-Location $markdownRepo
+$fixtureOutput = node $markdownScript 2>&1 | Out-String
+$fixtureExit = $LASTEXITCODE
+Pop-Location
+Check 'check-markdown.mjs: passes once every link resolves' ($fixtureExit -eq 0) $fixtureOutput.Trim()
+$markdownRoot = Join-Path $nodeFixture 'markdown-root'
+New-Item -ItemType Directory -Force (Join-Path $markdownRoot 'docs') | Out-Null
+[IO.File]::WriteAllText((Join-Path $markdownRoot 'docs/b.md'), "# Top`n")
+$markdownRootLines = @(
+    '# A',
+    '[root](/docs/b.md) [case](docs/b.md#TOP)',
+    '[gone](docs/b.md#gone) [missing root](/docs/none.md) [scheme-relative](//example.com/x.md)'
+)
+[IO.File]::WriteAllText((Join-Path $markdownRoot 'a.md'), ($markdownRootLines -join "`n") + "`n")
+Push-Location $markdownRoot
+$fixtureOutput = node $markdownScript a.md docs/b.md 2>&1 | Out-String
+$fixtureExit = $LASTEXITCODE
+Pop-Location
+Check 'check-markdown.mjs: resolves a leading / against the repository root, matches an anchor whatever its case and skips a // link' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('a.md:3: link to a missing heading: docs/b.md#gone') -and $fixtureOutput.Contains('a.md:3: link to a missing file: /docs/none.md') -and -not $fixtureOutput.Contains('a.md:2:') -and -not $fixtureOutput.Contains('example.com')) $fixtureOutput.Trim()
+$markdownFences = Join-Path $nodeFixture 'markdown-fences'
+New-Item -ItemType Directory -Force $markdownFences | Out-Null
+$markdownFencesB = Join-Path $markdownFences 'b.md'; $markdownFencesA = Join-Path $markdownFences 'a.md'
+[IO.File]::WriteAllText($markdownFencesB, (@('# B', '', '## Two Words') -join "`r`n") + "`r`n")
+$markdownFencesLines = @(
+    '# A', '[ok](b.md#two-words)',
+    '~~~', '[tilde](missing-tilde.md)', '~~~',
+    '````', '```', '[four](missing-four.md)', '```', '````',
+    '[after](missing-after.md)',
+    '```', '[unclosed](missing-unclosed.md)'
+)
+[IO.File]::WriteAllText($markdownFencesA, ($markdownFencesLines -join "`r`n") + "`r`n")
+$fixtureOutput = node $markdownScript $markdownFencesA $markdownFencesB 2>&1 | Out-String
+Check 'check-markdown.mjs: reads CRLF files, skips a ~~~ fence, a four-backtick fence holding a three-backtick line and an unclosed fence, and names a broken link after a closed fence' ($LASTEXITCODE -eq 1 -and ([regex]::Matches($fixtureOutput, ': link to a missing').Count -eq 1) -and $fixtureOutput.Contains('a.md:11: link to a missing file: missing-after.md') -and -not $fixtureOutput.Contains('missing-tilde.md') -and -not $fixtureOutput.Contains('missing-four.md') -and -not $fixtureOutput.Contains('missing-unclosed.md') -and -not $fixtureOutput.Contains('two-words')) $fixtureOutput.Trim()
 # The step that reads whether the repository is public is in codeql.yml and scorecard.yml: the two copies must match, and the body runs against a stand-in for gh.
 function Get-VisibilityStepBody([string]$Path) {
     $lines = @((Get-Content -LiteralPath $Path -Raw) -split "`r?`n")
@@ -357,9 +424,10 @@ function Get-VisibilityStepBody([string]$Path) {
 }
 $codeqlBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/codeql.yml.jinja')
 $scorecardBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/scorecard.yml.jinja')
-Check 'visibility step: codeql.yml and scorecard.yml run the same body' ($codeqlBody -and $codeqlBody -ceq $scorecardBody) "codeql.yml: $codeqlBody`nscorecard.yml: $scorecardBody"
-$m = @('codeql.yml', 'scorecard.yml' | Where-Object { -not [IO.File]::ReadAllText((Join-Path $repoRoot "template/.github/workflows/$_.jinja")).Contains('(the template''s tests/Test-Template.ps1 checks it).') })
-Check 'visibility step: codeql.yml and scorecard.yml cite the template''s test, which a project doesn''t have (#636)' (-not $m) ($m -join ', ')
+$dependencyBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/dependency-review.yml')
+Check 'visibility step: codeql.yml, scorecard.yml and dependency-review.yml run the same body' ($codeqlBody -and $codeqlBody -ceq $scorecardBody -and $dependencyBody -ceq $codeqlBody) "codeql.yml: $codeqlBody`nscorecard.yml: $scorecardBody`ndependency-review.yml: $dependencyBody"
+$m = @('codeql.yml.jinja', 'scorecard.yml.jinja', 'dependency-review.yml' | Where-Object { -not [IO.File]::ReadAllText((Join-Path $repoRoot "template/.github/workflows/$_")).Contains('(the template''s tests/Test-Template.ps1 checks it).') })
+Check 'visibility step: codeql.yml, scorecard.yml and dependency-review.yml cite the template''s test, which a project doesn''t have (#636)' (-not $m) ($m -join ', ')
 $visibilityFolder = Join-Path $Work 'visibility-step'
 New-Item -ItemType Directory -Force $visibilityFolder | Out-Null
 $visibilityCases = @(
@@ -454,6 +522,9 @@ foreach ($case in $cases) {
 
     $missing = $common | Where-Object { -not (Test-Path (Join-Path $dest $_)) }
     Check "${name}: common files" (-not $missing) ($missing -join ', ')
+    $markdownFiles = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Force -Filter *.md | ForEach-Object FullName)
+    $markdownOut = & node (Join-Path $dest '.template/check-markdown.mjs') @markdownFiles 2>&1 | Out-String
+    Check "${name}: every relative link and heading anchor in the render's Markdown resolves, as CI's Markdown checks job checks" ($LASTEXITCODE -eq 0 -and $markdownFiles.Count -gt 0) $markdownOut
     $conduct = [IO.File]::ReadAllText((Join-Path $dest 'CODE_OF_CONDUCT.md'))
     $conductWant = if ($case.Data.conduct_contact) { 'lists, at ' + $case.Data.conduct_contact + ".`nAll complaints" } else { 'choose **Report a vulnerability** and start the title with' }
     Check "${name}: CODE_OF_CONDUCT.md sends a report to the conduct contact, or else to the host's private form" ($conduct.Contains($conductWant) -and $conduct.Contains('version 2.1')) $conductWant
@@ -462,7 +533,7 @@ foreach ($case in $cases) {
     Check "${name}: CODE_OF_CONDUCT.md, docs/README.md, docs/assurance-case.md and .editorconfig's comments wrap at 120 columns, apart from a line that is one unbreakable token" (-not $wide) ($wide -join ', ')
     # The default_branch answer: the workflows run on it, SECURITY.md's tag identity and a library's README badges name it, and the answers record it only when it isn't main (ADR-0060).
     $wantBranch = if ($case.Data -and $case.Data.Contains('default_branch')) { $case.Data.default_branch } else { 'main' }
-    $branchMisses = @(foreach ($workflow in 'ci.yml', 'tag-release.yml', 'codeql.yml', 'scorecard.yml', 'copilot-setup-steps.yml') {
+    $branchMisses = @(foreach ($workflow in 'ci.yml', 'tag-release.yml', 'codeql.yml', 'scorecard.yml', 'copilot-setup-steps.yml', 'container-image.yml', 'helm-chart.yml') {
         $workflowPath = Join-Path $dest ".github/workflows/$workflow"
         if (-not (Test-Path -LiteralPath $workflowPath)) { continue }
         $workflowText = [IO.File]::ReadAllText($workflowPath)
@@ -1014,6 +1085,7 @@ foreach ($case in $cases) {
     Check "${name}: every CI job has a timeout, 30 minutes for the build" ([regex]::Matches($ci, '(?m)^    runs-on: ').Count -eq [regex]::Matches($ci, '(?m)^    timeout-minutes: \d+\r?$').Count -and $ci -match '(?m)^  build-and-test:\r?\n    runs-on: ubuntu-latest\r?\n    timeout-minutes: 30\r?$') $ci
     $ciUses = [regex]::Matches($ci, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
     Check "${name}: CI pins each action to a full commit SHA, with its tag in a comment" ($ciUses.Count -gt 0 -and -not ($ciUses | Where-Object { $_.Groups[2].Value -notmatch '^[0-9a-f]{40}$' -or $_.Groups[3].Value -notmatch '^# v\d+\.\d+\.\d+$' })) $ci
+    Check "${name}: CI's Markdown checks job runs .template/check-markdown.mjs in 5 minutes" ($ci -match '(?m)^  markdown:\r?\n    name: Markdown checks\r?\n    runs-on: ubuntu-latest\r?\n    timeout-minutes: 5\r?$' -and $ci.Contains('        run: node .template/check-markdown.mjs')) $ci
     # Security updates arrive as one pull request per ecosystem too.
     $grouped = [regex]::Matches($dependabot, '(?m)^    groups:\r?$').Count
     $securityGroups = [regex]::Matches($dependabot, '(?m)^      [\w-]+-security:\r?\n        applies-to: security-updates\r?\n        patterns: \["\*"\]\r?$').Count
@@ -1028,6 +1100,10 @@ foreach ($case in $cases) {
     $uses = [regex]::Matches($notice, '(?m)^\s+- uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
     Check "${name}: the template update workflow runs weekly and by hand, with only contents: read and issues: write, and runs .template/Get-TemplateUpdate.ps1" ($notice.Contains("- cron: '0 7 * * 1'") -and $notice.Contains('workflow_dispatch:') -and $notice -match '(?m)^permissions:\r?\n  contents: read\r?\n\r?\n' -and $notice -match '(?m)^    permissions:\r?\n      contents: read\r?\n      issues: write\r?\n' -and $notice.Contains('GH_TOKEN: ${{ github.token }}') -and $notice.Contains('run: ./.template/Get-TemplateUpdate.ps1')) $notice
     Check "${name}: the template update workflow pins each action to a full commit SHA, with its tag in a comment, and persists no credentials" ($uses.Count -gt 0 -and -not ($uses | Where-Object { $_.Groups[2].Value -notmatch '^[0-9a-f]{40}$' -or $_.Groups[3].Value -notmatch '^# v\d+\.\d+\.\d+$' }) -and [regex]::Matches($notice, '(?m)^\s+persist-credentials: false\r?$').Count -eq $uses.Count) $notice
+    $gate = Get-Content -LiteralPath (Join-Path $dest '.github\workflows\merge-gate.yml') -Raw
+    $gateUses = [regex]::Matches($gate, '(?m)^\s+- uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
+    Check "${name}: the merge gate workflow runs weekly, on a push to the default branch that changes the workflows, AGENTS.md or the answers, and by hand, with only contents: read and issues: write, and runs .template/Test-MergeGate.ps1 -KeepIssue" ($gate.Contains("- cron: '23 6 * * 2'") -and $gate -match '(?m)^    branches: \[(main|master)\]\r?$' -and $gate.Contains("- '.github/workflows/**'") -and $gate.Contains("- 'AGENTS.md'") -and $gate.Contains("- '.copier-answers.yml'") -and $gate.Contains('workflow_dispatch:') -and $gate -match '(?m)^permissions:\r?\n  contents: read\r?\n\r?\n' -and $gate -match '(?m)^    permissions:\r?\n      contents: read\r?\n      issues: write\r?\n' -and $gate.Contains('GH_TOKEN: ${{ github.token }}') -and $gate.Contains('run: ./.template/Test-MergeGate.ps1 -KeepIssue')) $gate
+    Check "${name}: the merge gate workflow pins each action to a full commit SHA, with its tag in a comment, and persists no credentials" ($gateUses.Count -gt 0 -and -not ($gateUses | Where-Object { $_.Groups[2].Value -notmatch '^[0-9a-f]{40}$' -or $_.Groups[3].Value -notmatch '^# v\d+\.\d+\.\d+$' }) -and [regex]::Matches($gate, '(?m)^\s+persist-credentials: false\r?$').Count -eq $gateUses.Count) $gate
     $releaseWorkflow = Get-Content -LiteralPath (Join-Path $dest '.github\workflows\tag-release.yml') -Raw
     $uses = [regex]::Matches($releaseWorkflow, '(?m)^\s+- uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
     Check "${name}: the release workflow pins each action to a full commit SHA, with its tag in a comment" ($uses.Count -gt 0 -and -not ($uses | Where-Object { $_.Groups[2].Value -notmatch '^[0-9a-f]{40}$' -or $_.Groups[3].Value -notmatch '^# v\d+\.\d+\.\d+$' })) $releaseWorkflow
@@ -1097,6 +1173,37 @@ foreach ($case in $cases) {
             finally { Pop-Location }
             Check "${name}: the CodeQL workflow's detect step picks the languages for $scenario" ($detect -and -not $detectError -and $detected -eq $detectCases[$scenario].Expected) "output=$detected error=$detectError"
         }
+    }
+    # The dependency review workflow: every GitHub project gets it, and its one job is the merge gate's required check.
+    # Its if: conditions are checked as text on purpose: the suite can't evaluate GitHub's expressions, and the workflow's header says when each step runs.
+    $dependencyWorkflow = Get-Content -LiteralPath (Join-Path $dest '.github\workflows\dependency-review.yml') -Raw
+    $uses = [regex]::Matches($dependencyWorkflow, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
+    Check "${name}: the dependency review workflow runs on pull requests and in the merge queue in one Dependency review job that reads only contents, reviews a public repository's pull request failing on a moderate vulnerability, passes a merge group and a private repository with its reason, and pins its one action to a full commit SHA with its tag in a comment" ($dependencyWorkflow -match '(?m)^  pull_request:\r?$' -and $dependencyWorkflow -match '(?m)^  merge_group:\r?\n    types: \[checks_requested\]\r?$' -and $dependencyWorkflow -notmatch '(?m)^\s+(paths|paths-ignore|branches|branches-ignore):' -and -not $dependencyWorkflow.Contains('pull_request_target') -and $dependencyWorkflow -match '(?m)^permissions:\r?\n  contents: read\r?$' -and $dependencyWorkflow -notmatch '(?m)^\s+[a-z-]+: write\r?$' -and [regex]::Matches($dependencyWorkflow, '(?m)^    name: ').Count -eq 1 -and $dependencyWorkflow -match '(?m)^    name: Dependency review\r?$' -and $dependencyWorkflow.Contains('fail-on-severity: moderate') -and $dependencyWorkflow.Contains("if: github.event_name == 'merge_group'") -and $dependencyWorkflow.Contains("steps.visibility.outputs.public != 'true'") -and $dependencyWorkflow.Contains("steps.visibility.outputs.public == 'true'") -and $uses.Count -eq 1 -and $uses[0].Groups[1].Value -eq 'actions/dependency-review-action' -and $uses[0].Groups[2].Value -match '^[0-9a-f]{40}$' -and $uses[0].Groups[3].Value -match '^# v\d+\.\d+\.\d+$') $dependencyWorkflow
+    # The container image and Helm chart workflows: rendered only where the answers name a Dockerfile and a chart, and their jobs are required checks.
+    $imageWanted = [bool]($case.Data -and $case.Data.container_dockerfile)
+    $chartWanted = [bool]($case.Data -and $case.Data.helm_chart)
+    $imagePath = Join-Path $dest '.github\workflows\container-image.yml'
+    $chartPath = Join-Path $dest '.github\workflows\helm-chart.yml'
+    Check "${name}: container-image.yml exactly where container_dockerfile names a Dockerfile, and helm-chart.yml exactly where helm_chart names a chart" ((Test-Path -LiteralPath $imagePath) -eq $imageWanted -and (Test-Path -LiteralPath $chartPath) -eq $chartWanted)
+    $deployAnswers = Get-Content -LiteralPath (Join-Path $dest '.copier-answers.yml') -Raw
+    $answerMisses = @(foreach ($key in 'container_dockerfile', 'helm_chart', 'e2e_check') {
+        if ($case.Data -and $case.Data.$key) {
+            if ($deployAnswers -notmatch ('(?m)^' + $key + ': ' + [regex]::Escape($case.Data.$key) + '\r?$')) { $key }
+        }
+        elseif ($deployAnswers -match ('(?m)^' + $key + ':')) { $key }
+    })
+    Check "${name}: .copier-answers.yml records container_dockerfile, helm_chart and e2e_check only where they are set" (-not $answerMisses) ($answerMisses -join ', ')
+    if ($imageWanted) {
+        $imageText = Get-Content -LiteralPath $imagePath -Raw
+        $imageUses = [regex]::Matches($imageText, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
+        $imagePinned = @($imageUses | Where-Object { $_.Groups[2].Value -notmatch '^[0-9a-f]{40}$' -or $_.Groups[3].Value -notmatch '^# v\d+\.\d+\.\d+$' }).Count -eq 0
+        Check "${name}: container-image.yml builds the Dockerfile the answer names in a Container image job and scans it with a pinned Grype, on pushes, pull requests, the merge queue and by hand, reading only contents, with each action pinned to a full commit SHA and its tag in a comment, and a checkout that keeps no token" ($imageText -match '(?m)^    name: Container image\r?$' -and $imageText.Contains("run: docker build --file 'src/api/Dockerfile' --tag container-image:ci .") -and $imageText.Contains('grype-version: v0.122.1') -and $imageText.Contains('severity-cutoff: high') -and $imageText.Contains('only-fixed: true') -and $imageText.Contains('pull_request:') -and $imageText.Contains('merge_group:') -and $imageText.Contains('workflow_dispatch:') -and $imageText -match '(?m)^permissions:\r?\n  contents: read\r?$' -and $imageText -notmatch '(?m)^\s+[a-z-]+: write\r?$' -and $imageUses.Count -gt 0 -and $imagePinned -and [regex]::Matches($imageText, 'persist-credentials: false').Count -eq [regex]::Matches($imageText, 'actions/checkout@').Count) $imageText
+    }
+    if ($chartWanted) {
+        $chartText = Get-Content -LiteralPath $chartPath -Raw
+        $chartUses = [regex]::Matches($chartText, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
+        $chartPinned = @($chartUses | Where-Object { $_.Groups[2].Value -notmatch '^[0-9a-f]{40}$' -or $_.Groups[3].Value -notmatch '^# v\d+\.\d+\.\d+$' }).Count -eq 0
+        Check "${name}: helm-chart.yml lints the chart the answer names and runs helm install --dry-run=server on a pinned kind cluster in a Helm chart job, on pushes, pull requests, the merge queue and by hand, reading only contents, with each action pinned to a full commit SHA and its tag in a comment, and a checkout that keeps no token" ($chartText -match '(?m)^    name: Helm chart\r?$' -and $chartText.Contains("run: helm lint 'charts/api'") -and $chartText.Contains('kubectl create namespace helm-chart') -and $chartText.Contains("helm install helm-chart 'charts/api' --namespace helm-chart --dry-run=server") -and $chartText.Contains('version: v4.3.2') -and $chartText.Contains('checksum-policy: required') -and $chartText.Contains('version: v0.33.0') -and $chartText.Contains('kubectl_version: v1.37.1') -and $chartText.Contains('pull_request:') -and $chartText.Contains('merge_group:') -and $chartText.Contains('workflow_dispatch:') -and $chartText -match '(?m)^permissions:\r?\n  contents: read\r?$' -and $chartText -notmatch '(?m)^\s+[a-z-]+: write\r?$' -and $chartUses.Count -gt 0 -and $chartPinned -and [regex]::Matches($chartText, 'persist-credentials: false').Count -eq [regex]::Matches($chartText, 'actions/checkout@').Count) $chartText
     }
     # The code review auto-merge workflow: every GitHub project gets it, and it merges nothing where no Dependabot pull
     # request moves the NCode Review pin.

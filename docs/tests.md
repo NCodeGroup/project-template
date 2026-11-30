@@ -107,6 +107,18 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - `.github/workflows/template-update.yml` on GitHub only
     - The update notice workflow runs weekly and on demand with only `contents: read` and `issues: write`
     - It pins each action to a full commit SHA with its tag in a comment
+  - `.github/workflows/merge-gate.yml` on GitHub only
+    - It runs weekly, on a push that changes the workflows, and by hand, with only `contents: read` and `issues: write`
+  - `.github/workflows/dependency-review.yml` on GitHub only
+    - It runs on pull requests and in the merge queue in one `Dependency review` job that reads only contents
+    - It reviews a public repository's pull request, failing on a moderate vulnerability, and passes a merge group and a private repository at once
+    - Its visibility step is the one `codeql.yml` and `scorecard.yml` run, and its one action is pinned to a full commit SHA with its tag in a comment
+  - CI's `Markdown checks` job runs `.template/check-markdown.mjs`, and every relative link and heading anchor in each render's Markdown resolves
+    - On fixtures first, the script names a missing file and a missing heading, skips code, fenced code and links with a scheme, and with no file checks what `git ls-files` lists, leaving out ignored files
+  - `.github/workflows/container-image.yml` and `.github/workflows/helm-chart.yml` only where `container_dockerfile` and `helm_chart` are set, as in `python-deployable`
+    - The image's job builds the Dockerfile the answer names and scans it with a pinned Grype; the chart's job lints the chart and runs `helm install --dry-run=server` on a pinned `kind` cluster
+    - Both run on pushes, pull requests, the merge queue and by hand, read only contents, and pin each action to a full commit SHA
+    - `.copier-answers.yml` records `container_dockerfile`, `helm_chart` and `e2e_check` only where they are set, and Copier refuses a path with `..` and a check name with a comma
   - `.github/workflows/code-review-auto-merge.yml` on GitHub only:
     - It runs on `pull_request_target` for Dependabot's pull requests from the repository itself
     - It holds no permission but its job's `contents: write` and `pull-requests: write`
@@ -576,6 +588,13 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - It closes the notice for a project ahead of the newest tag
   - It fails on a template it can't read, or when a `gh` call fails, without reporting a change
   - **For:** Always
+- `tests/Test-MergeGate.ps1`: `.template/Test-MergeGate.ps1`, on a stand-in for `gh` that serves one repository's settings, files, rulesets and issues
+  - It names each part of the gate that is missing, not readable or not required, and prints the summary and exits with the code for it
+  - It handles `merge: person`, an invalid value and an unenforceable gate
+  - It requires `Markdown checks` and `Dependency review` everywhere, and `Container image`, `Helm chart` and the `e2e_check` check where the answers name them
+  - `-Landing` refuses every missing part, an open `merge-gate` issue and anything it can't read
+  - `-KeepIssue` opens, updates and closes the issue, and leaves it as it is, exiting 1, when a part its token should read can't be read
+  - **For:** Always
 - `tests/Test-GitHooks.ps1`: the `.githooks/pre-push` hook and the scripts that set it up and report on it
   - `.githooks/pre-push` refuses a push to `main` only while the Landing section says `protect: hook`, and lets a branch and a tag through
   - `Update-Project.ps1` and `Adopt-Project.ps1`:
@@ -729,8 +748,8 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
 - `tests/Test-AdoptionChecklist.ps1`: `tools/Get-AdoptionChecklist.ps1`, on small git repositories, with stand-ins for `gh`, `copier`, `gitsign`, `node` and the two sibling scripts it runs with `-WhatIf`
   - It reports every row of the Checklist in `docs/adopt.md` and changes nothing
   - The frame:
-    - The rows it reports match the 34 rows of the Checklist table
-    - A GitHub repository applies every row but 1.2, and a private one only 0.1, 1.2, 1.4, 2.1, 2.2, 2.3, 2.5, 6.1, 6.5, 7.1 and 7.2
+    - The rows it reports match the 35 rows of the Checklist table
+    - A GitHub repository applies every row but 1.2 and 2.6, and a private one only 0.1, 1.2, 1.4, 2.1, 2.2, 2.3, 2.5, 6.1, 6.5, 7.1 and 7.2
     - A GitHub repository ends with its count of done, not done, unreadable and not applying rows, and exits 0
     - A private repository exits 1 with row 6.1 not done
     - A folder without `.copier-answers.yml` fails, and so does a clone without an `origin` remote, naming the git error
@@ -744,6 +763,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - Row 2.1 compares the contributions answer, the contribution policy and any interaction limit, naming each that differs or that couldn't be read
     - Row 2.3 names `.github/workflows/codeql-analysis.yml` for a repository with its own CodeQL workflow, also one with CRLF line endings
     - Row 2.5 names the steps to take for each contribution policy, and says so when the baseline printed no policy line or an unknown state
+    - Row 2.6 applies only where the Landing section says `merge: auto`, and a `- merge: auto` line outside it counts for nothing
     - Rows 3.1 and 4.7 are not done with no release yet, and row 3.1 does not apply under `release: none`
     - Row 3.2 reports gitsign's first error line when it can't check a tag offline, and a refused signature as not done
     - Row 4.1 names the trusted publishing page on nuget.org

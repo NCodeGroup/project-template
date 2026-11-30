@@ -79,6 +79,24 @@ function Get-FileText([string]$Relative) {
     else { $null }
 }
 
+# The Landing section's merge value, by the rule workflow/Get-PlanState.ps1 reads every Landing key with (the last line
+# counts); tools/Set-RepositoryBaseline.ps1 and tools/Get-AdoptionChecklist.ps1 hold the same function, and
+# tests/Test-MergeGate.ps1 checks the three are the same text.
+function Get-MergeValue([string]$Text) {
+    $value = 'person'
+    $inLanding = $false
+    foreach ($line in $Text -split '\r?\n') {
+        if ($line -match '^## Landing\s*$') { $inLanding = $true; continue }
+        if ($inLanding -and $line -match '^## ') { break }
+        if ($inLanding -and $line -match '^- merge:\s*(\S.*)$') {
+            $value = $Matches[1].Trim()
+            if ($value -match '^`(.+)`$' -or $value -match '^"(.+)"$') { $value = $Matches[1].Trim() }
+            $value = ($value -split '\s+')[0]
+        }
+    }
+    $value
+}
+
 # Whether any workflow file, .yml or .yaml, contains the text.
 function Test-WorkflowText([string]$Text) {
     $folder = Join-Path $Path '.github/workflows'
@@ -254,6 +272,7 @@ $originPath = $Matches['path']
 $owner, $name = $originPath -split '/'
 $slug = "$owner/$name"
 $release = if ((Get-FileText 'AGENTS.md') -match '(?m)^- release:[ \t]*(\S+)') { $Matches[1] } else { 'none' }
+$merge = Get-MergeValue (Get-FileText 'AGENTS.md')
 $rootSubject = @(Get-GitLines @('log', '--max-parents=0', '--format=%s'))[-1]
 
 # The rows of docs/adopt.md's section 8 Checklist, titled as its headings are.
@@ -264,6 +283,7 @@ $rows = @(
     @('1.4', 'First Push and First Pull Request'),
     @('2.1', 'Run the Baseline'), @('2.2', 'When an Approval Is Required'), @('2.3', "CodeQL's Languages"),
     @('2.4', 'Scorecard'), @('2.5', 'Contribution Settings Without an API'),
+    @('2.6', 'The Merge Gate'),
     @('3.1', 'How a Release Happens'), @('3.2', 'Signed Tags'), @('3.3', 'Immutable Releases'),
     @('4.1', 'Trusted Publishing on nuget.org'), @('4.2', 'The nuget Environment and NUGET_USER'),
     @('4.3', 'The First Package Validation Baseline'), @('4.4', 'Publish a Release'),
@@ -291,6 +311,7 @@ function Get-NotApplying([string]$Step) {
     if ($Step -eq '1.2' -and $created) { return 'created from the template, as 1.1' }
     if ($Step -eq '1.3' -and (Get-Answer 'uses_node') -ne 'true') { return 'not a Node.js project' }
     if (($Step -in '2.4', '3.2') -and (Get-Repo).visibility -ne 'public') { return 'not a public repository' }
+    if ($Step -eq '2.6' -and $merge -cne 'auto') { return "AGENTS.md's Landing says merge: $merge" }
     if ($section -eq '3' -and $release -ne 'tag+release') { return "AGENTS.md's Landing says release: $release" }
     if ($section -eq '4') {
         if ((Get-Answer 'nuget_package') -ne 'true') { return 'not a .NET library' }
@@ -524,6 +545,20 @@ $checks['2.5'] = {
         else { New-Result 'unreadable' "unknown $label state: $state" }
     })
     Join-Result $parts
+}
+
+# The merge gate (ADR-0064), from the baseline's lines that match ': merge gate: ': the baseline prints one for each part
+# and the summary last. None is unreadable; the last one's text after 'merge gate: ' is done when it is complete, not
+# done when it starts with incomplete or unenforceable (with that text as the detail), and unreadable otherwise.
+$checks['2.6'] = {
+    $lines = @(Get-BaselineLines | Where-Object { $_ -match ': merge gate: ' })
+    if (-not $lines.Count) { return New-Result 'unreadable' 'the baseline printed no merge gate line' }
+    # Matches the line again to fill $Matches.
+    $null = "$($lines[-1])" -match ': merge gate: (.+)\z'
+    $text = $Matches[1].Trim()
+    if ($text -eq 'complete') { New-Result 'done' }
+    elseif ($text.StartsWith('incomplete') -or $text.StartsWith('unenforceable')) { New-Result 'not done' $text }
+    else { New-Result 'unreadable' $text }
 }
 
 $checks['3.3'] = {

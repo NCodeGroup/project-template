@@ -98,6 +98,7 @@
 - `tests/Test-WorktreeBuildScripts.ps1`: Test `build/dod.ps1` and `build/Update-PublicApi.ps1` offline, run from a plan's worktree and from a repository whose own `.claude`, `bin` and `obj` folders hold projects
 - `tests/Test-GitVersioningReference.ps1`: Remove-GitVersioningReference in tools/adopt/Adoption.psm1 drops a repository's own Nerdbank.GitVersioning reference and a second PackageVersion when build/ProjectTemplate.props references it, and leaves build/ProjectTemplate.props, a repository without one, and a repository whose build/ProjectTemplate.props doesn't reference it or that has none, alone
 - `tests/Test-TemplateUpdate.ps1`: Test the weekly template update notice every GitHub project runs
+- `tests/Test-MergeGate.ps1`: Test the merge gate check every GitHub project runs
 - `tests/Test-GitHooks.ps1`: Test the pre-push hook, the note on enabling the hooks, and the update's note on the removed Commit attribution check
 - `tests/Test-EnsurePwsh.ps1`: Test the `SessionStart` hook that makes `pwsh` available in a Claude Code cloud session
 - `tests/Test-EnsureTools.ps1`: Test the `SessionStart` hooks that bootstrap a Claude Code cloud session's tools
@@ -176,6 +177,7 @@
   - Runs `tests/Test-NuGetLogistics.ps1`, `tests/Test-UpdateBaseline.ps1`, `tests/Test-ReproducibleBuild.ps1`, `tests/Test-CSharpierWrapper.ps1`, `tests/Test-WorktreeBuildScripts.ps1`, `tests/Test-GitVersioningReference.ps1`, `tests/Test-ChangelogHeadings.ps1`, `tests/Test-PlanStateConcurrency.ps1`, `tests/Test-DecisionIndex.ps1` and `tests/Test-EnsurePwsh.ps1`.
   - Runs `tests/Test-EnsureTools.ps1`, `tests/Test-PublishRelease.ps1`, `tests/Test-ScorecardAlerts.ps1`, `tests/Test-AdoptionChecklist.ps1`, `tests/Test-NewProjectRemote.ps1`, `tests/Test-AgentRunner.ps1`, `tests/Test-WindowsFileNames.ps1`, `tests/Test-BestPracticesCriteria.ps1`, `tests/Test-UpdateWindowsCheckout.ps1` and `tests/Test-BrandIcon.ps1`.
   - Runs `tests/Test-UpdateNotes.ps1`, `tests/Test-Coverage.ps1`, `tests/Test-FileHeaders.ps1`, `tests/Test-Readme.ps1`, `tests/Test-DotnetVersionProse.ps1`, `tests/Test-KanbanBoard.ps1`, `tests/Test-SignOff.ps1`, `tests/Test-OutsideContributions.ps1`, `tests/Test-ClaimReplies.ps1` and `tests/Test-Markdown.ps1`.
+  - Runs `tests/Test-MergeGate.ps1`.
   - Sets up the end-to-end fixtures:
     - With `tests/e2e/Test-RunIssues.ps1 -SetupOnly`, also with `-Scenario max-rounds`, `-Scenario review-with-footer`, `-Scenario push-branch`, `-Scenario fix-now` and `-Scenario blocked-board`.
     - With `tests/e2e/Test-AddressFeedback.ps1 -SetupOnly`, also with `-Scenario rest`, `-Scenario resume-claude` and `-Scenario resume-copilot`.
