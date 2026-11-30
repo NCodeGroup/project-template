@@ -316,7 +316,8 @@ foreach ($name in $baselineCases.Keys) {
     }
 }
 
-# Test-PreReleaseProject: whether AGENTS.md's Landing section says pre-release: untracked and no stable tag is merged into HEAD (ADR-0015, ADR-0147).
+# Test-PreReleaseProject: whether AGENTS.md's Landing section says pre-release: untracked and no stable tag is merged
+# into HEAD (ADR-0015, ADR-0157).
 $landing = "# Agents`n`n## Landing`n`n- release: tag+release`n- pre-release: {0}`n`n## Other`n"
 $preReleaseCases = [ordered]@{
     'untracked with only 0.y.z tags gives true'          = @{ Agents = ($landing -f 'untracked'); Tags = @('v0.17.0', 'v0.18.0'); Expect = $true }
