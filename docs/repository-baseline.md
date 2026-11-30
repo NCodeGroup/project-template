@@ -215,8 +215,8 @@ Under `merge: person`, the default, the baseline changes nothing for the gate. A
   - Where `AGENTS.md` can't be read, it leaves the setting as it is and says so.
 - A private repository on GitHub Free is `unenforceable`: GitHub refuses it the rulesets the gate needs, so it can't say `merge: auto` and a person merges its pull requests ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
 - `.github/workflows/merge-gate.yml` runs the same check with the workflow's token every week, after a change to the workflows, `AGENTS.md` or `.copier-answers.yml`, and by hand.
-  - It keeps one open issue labeled `merge-gate` while a part is missing, and closes it once nothing is missing.
-  - The workflow's token can't read the approver's secret or "Allow auto-merge", so those parts show as `not readable` there, and the baseline checks them with an admin's token.
+  - It keeps one open issue labeled `merge-gate` while a part is missing, and closes it once nothing is missing and every part it can't read is one the workflow's token never sees.
+  - The workflow's token can't read the approver's secret, secret scanning's settings, "Allow auto-merge" or a ruleset's bypass list, so those parts show as `not readable` there, and the baseline checks them with an admin's token. Any other part it can't read, such as a ruleset or a file whose read failed, fails the run and leaves the issue as it is.
 - The landing stage runs `.template/Test-MergeGate.ps1 -Landing`, which exits 1 for a missing part, an open `merge-gate` issue, a part it can't read, and a repository that doesn't say `merge: auto`.
 
 ## The Contribution Policy

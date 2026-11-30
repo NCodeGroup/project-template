@@ -593,7 +593,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - It handles `merge: person`, an invalid value and an unenforceable gate
   - It requires `Markdown checks` and `Dependency review` everywhere, and `Container image`, `Helm chart` and the `e2e_check` check where the answers name them
   - `-Landing` refuses every missing part, an open `merge-gate` issue and anything it can't read
-  - `-KeepIssue` opens, updates and closes the issue
+  - `-KeepIssue` opens, updates and closes the issue, and leaves it as it is, exiting 1, when a part its token should read can't be read
   - **For:** Always
 - `tests/Test-GitHooks.ps1`: the `.githooks/pre-push` hook and the scripts that set it up and report on it
   - `.githooks/pre-push` refuses a push to `main` only while the Landing section says `protect: hook`, and lets a branch and a tag through

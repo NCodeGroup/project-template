@@ -480,10 +480,33 @@ try {
     $r = Invoke-Gate @('-KeepIssue')
     $after = @((Get-SavedState).issues)[0]
     Check 'keep: merge: person closes an open issue' ($r.ExitCode -eq 0 -and $after.state -eq 'closed' -and @($after.comments)[0].StartsWith("AGENTS.md's Landing section doesn't say merge: auto")) "$($r.Output)"
-    $s = New-GateState; $s.info.Remove('allow_auto_merge'); $s.issues = @($open); Set-GateState $s
+    $s = New-GateState; $s.rulesets[0].Remove('bypass_actors'); $s.info.Remove('security_and_analysis'); $s.info.Remove('allow_auto_merge'); $s.secret = 'fail:403'; $s.issues = @($open); Set-GateState $s
     $r = Invoke-Gate @('-KeepIssue')
     $after = @((Get-SavedState).issues)[0]
-    Check 'keep: a gate with parts only not readable closes the issue' ($r.ExitCode -eq 0 -and $r.Output.Contains('Closed #7.') -and $after.state -eq 'closed') "$($r.Output)"
+    Check 'keep: parts only the workflow''s token can''t see close the issue' ($r.ExitCode -eq 0 -and $r.Output.Contains('Closed #7.') -and $after.state -eq 'closed') "$($r.Output)"
+    $leaves = @(
+        ,@('a rulesets list it can''t read', { param($s) $s.rulesets = 'fail:500' })
+        ,@('a ruleset it can''t read', { param($s) $s.rulesetFail = 'fail:500' })
+        ,@('a code-review.yml it can''t read', { param($s) $s.files['.github/workflows/code-review.yml'] = 'fail:500' })
+        ,@('no .copier-answers.yml', { param($s) $s.files.Remove('.copier-answers.yml') })
+    )
+    foreach ($case in $leaves) {
+        $s = New-GateState; & ($case[1]) $s; $s.issues = @($open); Set-GateState $s
+        $r = Invoke-Gate @('-KeepIssue')
+        $after = @((Get-SavedState).issues)[0]
+        Check "keep: $($case[0]) leaves an open issue as it is and exits 1" ($r.ExitCode -eq 1 -and -not (Test-Wrote $r) -and $after.state -eq 'open' -and $r.Output.Contains('Left any open merge-gate issue as it is')) "$($r.Output)"
+    }
+    $s = New-GateState; $s.secret = 'fail:500'; $s.issues = @($open); Set-GateState $s
+    $r = Invoke-Gate @('-KeepIssue')
+    $after = @((Get-SavedState).issues)[0]
+    Check 'keep: an approver''s secret read that fails is one the token can''t see and closes the issue' ($r.ExitCode -eq 0 -and $r.Output.Contains('Closed #7.') -and $after.state -eq 'closed') "$($r.Output)"
+    $s = New-GateState; $s.secret = 'missing'; $s.issues = @($open); Set-GateState $s
+    $r = Invoke-Gate @('-KeepIssue')
+    $after = @((Get-SavedState).issues)[0]
+    Check 'keep: an approver''s secret read that answers 404 is one the token can''t see, opens no issue and closes an open one' ($r.ExitCode -eq 0 -and (Test-Line $r "merge gate: the review bot's approver: not readable") -and @((Get-SavedState).issues).Count -eq 1 -and $after.state -eq 'closed') "$($r.Output)"
+    $s = New-GateState; $s.secret = 'missing'; Set-GateState $s
+    $r = Invoke-Gate @('-KeepIssue')
+    Check 'keep: an approver''s secret read that answers 404 with no issue open creates none' ($r.ExitCode -eq 0 -and (Test-Line $r "merge gate: the review bot's approver: not readable") -and @((Get-SavedState).issues).Count -eq 0 -and -not (Test-Wrote $r)) "$($r.Output)"
     $s = New-GateState; $s.files['AGENTS.md'] = 'fail:500'; $s.issues = @($open); Set-GateState $s
     $r = Invoke-Gate @('-KeepIssue')
     Check 'keep: an AGENTS.md it can''t read exits 1 and writes nothing' ($r.ExitCode -eq 1 -and -not (Test-Wrote $r)) $r.Output

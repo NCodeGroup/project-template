@@ -37,9 +37,10 @@
 
 .PARAMETER KeepIssue
     For the merge-gate workflow: keeps one open merge-gate issue while a part is missing or the gate is unenforceable,
-    and closes every open one when the gate is complete, not required or has parts only not readable (the workflow's
-    token can't read the approver's secret or allow auto-merge). Exits 0 once the issue is kept, and 1 when it can't read
-    the repository or AGENTS.md; a failed issue call throws. Not with -Landing.
+    and closes every open one when the gate is complete or not required, or when the only parts it can't read are ones
+    the workflow's token never sees (the approver's secret, secret scanning's settings, "Allow auto-merge" and a
+    ruleset's bypass list). Exits 0 once the issue is kept, and 1, writing nothing, when it can't read the repository,
+    AGENTS.md or any other part; a failed issue call throws. Not with -Landing.
 
 .EXAMPLE
     ./.template/Test-MergeGate.ps1 -Repository NCodeGroup/Buffers
@@ -238,8 +239,8 @@ $applying = @($rulesets | Where-Object { Test-OnBranch $_ $branch })
 $rules = @($applying | ForEach-Object { @($_.rules) } | Where-Object { $_ })
 
 $parts = [System.Collections.Generic.List[object]]::new()
-function Add-Part([string]$Name, [string]$State, [string]$Detail = '') {
-    $parts.Add([pscustomobject]@{ Name = $Name; State = $State; Detail = $Detail })
+function Add-Part([string]$Name, [string]$State, [string]$Detail = '', [bool]$TokenBlind = $false) {
+    $parts.Add([pscustomobject]@{ Name = $Name; State = $State; Detail = $Detail; TokenBlind = $TokenBlind })
 }
 # A ruleset part: not readable when the rulesets weren't, present when $Present, else missing with the usual detail.
 function Add-RulesetPart([string]$Name, [bool]$Present, [string]$Fix = 'tools/Set-RepositoryBaseline.ps1 sets it') {
@@ -279,7 +280,7 @@ else {
     $withActors = @($applying | Where-Object { $_.PSObject.Properties['bypass_actors'] -and @($_.bypass_actors).Count })
     $without = @($applying | Where-Object { -not $_.PSObject.Properties['bypass_actors'] })
     if ($withActors.Count) { Add-Part 'no bypass actor' 'missing' "'$($withActors[0].name)' lets $(@($withActors[0].bypass_actors).Count) actor(s) bypass it" }
-    elseif ($without.Count) { Add-Part 'no bypass actor' 'not readable' "GitHub shows a ruleset's bypass actors only to someone who can edit it" }
+    elseif ($without.Count) { Add-Part 'no bypass actor' 'not readable' "GitHub shows a ruleset's bypass actors only to someone who can edit it" $true }
     else { Add-Part 'no bypass actor' 'present' }
 }
 
@@ -325,15 +326,19 @@ elseif ($review.Text -notmatch '(?m)^\s+approve:\s*["'']?true["'']?\s*(#.*)?$' -
 else {
     $secret = Invoke-HostApi "repos/$Repository/environments/code-review/secrets/NCODE_REVIEW_APPROVER_PRIVATE_KEY"
     if ($secret.Status -eq 200) { Add-Part "the review bot's approver" 'present' }
+    elseif ($secret.Status -eq 404 -and $KeepIssue) {
+        # GitHub may answer a token without the secrets permission 404 rather than 403 (D30).
+        Add-Part "the review bot's approver" 'not readable' "the workflow's token can't tell a missing NCODE_REVIEW_APPROVER_PRIVATE_KEY from one it may not see; tools/Set-RepositoryBaseline.ps1 and the landing stage read it with a maintainer's token" $true
+    }
     elseif ($secret.Status -eq 404) { Add-Part "the review bot's approver" 'missing' 'its code-review environment has no NCODE_REVIEW_APPROVER_PRIVATE_KEY: run tools/Enable-CodeReview.ps1 -ApproverPrivateKeyPath from NCodeGroup/code-review' }
-    else { Add-Part "the review bot's approver" 'not readable' "couldn't read the approver's secret: $(Get-FailureReason $secret)" }
+    else { Add-Part "the review bot's approver" 'not readable' "couldn't read the approver's secret: $(Get-FailureReason $secret)" $true }
 }
 
 # Parts 13 and 14: secret scanning, as the repository's answer shows it to an admin.
 $analysis = $info.PSObject.Properties['security_and_analysis']
 foreach ($pair in @(@('secret scanning', 'secret_scanning'), @('secret scanning push protection', 'secret_scanning_push_protection'))) {
     $setting = if ($analysis -and $analysis.Value) { $analysis.Value.PSObject.Properties[$pair[1]] }
-    if (-not $setting -or -not $setting.Value) { Add-Part $pair[0] 'not readable' 'GitHub shows it to an admin only' }
+    if (-not $setting -or -not $setting.Value) { Add-Part $pair[0] 'not readable' 'GitHub shows it to an admin only' $true }
     elseif ("$($setting.Value.status)" -eq 'enabled') { Add-Part $pair[0] 'present' }
     else { Add-Part $pair[0] 'missing' 'tools/Set-RepositoryBaseline.ps1 turns it on in a public repository' }
 }
@@ -341,7 +346,7 @@ foreach ($pair in @(@('secret scanning', 'secret_scanning'), @('secret scanning 
 # Part 15: "Allow auto-merge", which the baseline turns on only once every other part is present.
 if (-not $WithoutAutoMerge) {
     $autoMerge = $info.PSObject.Properties['allow_auto_merge']
-    if (-not $autoMerge -or $null -eq $autoMerge.Value) { Add-Part 'allow auto-merge' 'not readable' 'GitHub shows it only to someone who may change it' }
+    if (-not $autoMerge -or $null -eq $autoMerge.Value) { Add-Part 'allow auto-merge' 'not readable' 'GitHub shows it only to someone who may change it' $true }
     elseif ($autoMerge.Value -eq $true) { Add-Part 'allow auto-merge' 'present' }
     else { Add-Part 'allow auto-merge' 'missing' 'tools/Set-RepositoryBaseline.ps1 turns it on once every other part is present' }
 }
@@ -377,7 +382,14 @@ if ($missing.Count) {
 }
 if ($unreadable.Count) {
     Write-Output "merge gate: unreadable ($($unreadable.Count) not readable: $(($unreadable.Name) -join ', '))"
-    if ($KeepIssue) { Close-GateIssues $closedComment; exit 0 }
+    # Closing an issue says the gate is complete (the template's ADR-0064), which only a read the workflow's token can
+    # never make may leave unsaid.
+    if ($KeepIssue) {
+        $seen = @($unreadable | Where-Object { -not $_.TokenBlind })
+        if (-not $seen.Count) { Close-GateIssues $closedComment; exit 0 }
+        Write-Output "Left any open merge-gate issue as it is: the workflow's token should read $(($seen.Name) -join ', '), but couldn't, so this run can't tell whether the gate is complete."
+        exit 1
+    }
     exit (Get-ExitCode 2)
 }
 Write-Output 'merge gate: complete'
