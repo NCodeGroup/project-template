@@ -11,8 +11,8 @@
                    template writes no LICENSE.txt for and default_branch master, each pass the check, so
                    template/README.md.jinja and the script render the same header; the first has every badge and the
                    second only the two NuGet ones, the third's CI and target framework badges read master, and under
-                   GitHub Actions the second's blank repository is an ::error:: annotation; a fourth, rendered with pre_release
-                   tracked, passes the check without the pre-release wording.
+                   GitHub Actions the second's blank repository is an ::error:: annotation; a fourth, rendered with
+                   pre_release tracked, passes the check without the pre-release wording.
       gaps         A README.md without the block, one with an edited block, a blank repository answer, a missing
                    section, sections out of order and a lone or doubled marker, a heading inside a ``` fence, also a
                    four-backtick fence around a ``` sample, are each named, with exit code 1 and a last line that names

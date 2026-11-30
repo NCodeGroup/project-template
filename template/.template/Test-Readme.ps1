@@ -17,13 +17,12 @@
 
     Each package ships the README.md beside its project file as the readme nuget.org shows. A package is a .csproj
     outside a folder whose name starts with a dot and outside bin, obj, node_modules and artifacts, that Git doesn't
-    ignore, whose name doesn't end in .Tests and that doesn't set IsPackable to false; its id is its PackageId, or
-    else the file's name. Its readme
-    opens with the package header block, between <!-- template:package-header --> and <!-- /template:package-header -->:
-    the package id as a # title and one Markdown line of badges, CI, the package's own target framework, documentation
-    and license, each only when its answer is set, linking to the default_branch answer's branch, main without one. It
-    is plain Markdown, because nuget.org renders only part of README.md's HTML and shows images only from the hosts it
-    allows. Below it come what the package is for, how to install it and an example.
+    ignore, whose name doesn't end in .Tests and that doesn't set IsPackable to false; its id is its PackageId, or else
+    the file's name. Its readme opens with the package header block, between <!-- template:package-header --> and
+    <!-- /template:package-header -->: the package id as a # title and one Markdown line of badges, CI, the package's
+    own target framework, documentation and license, each only when its answer is set, linking to the default_branch
+    answer's branch, main without one. It is plain Markdown, because nuget.org renders only part of README.md's HTML and
+    shows images only from the hosts it allows. Below it come what the package is for, how to install it and an example.
 
     Each block is the template's, and every update renders it again; every other line is the project's. A library's own
     badges, such as a coverage badge, go in a centred paragraph of their own, <p align="center"> … </p>, right below

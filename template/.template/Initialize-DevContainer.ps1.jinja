@@ -25,8 +25,8 @@
 {%- if stack == 'node' %}{% if package_manager == 'bun' %}
     The workflow's Bun setup has one too: Bun comes from npm.
 {%- endif %}{% endif %}
-    A step the project adds to copilot-setup-steps.yml doesn't reach this
-    script: add it to devcontainer.json's postCreateCommand, which is the project's.
+    A step the project adds to copilot-setup-steps.yml doesn't reach this script: add it to devcontainer.json's
+    postCreateCommand, which is the project's.
 
 .EXAMPLE
     pwsh -NoProfile -File .template/Initialize-DevContainer.ps1
