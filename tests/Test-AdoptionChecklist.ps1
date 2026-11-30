@@ -357,10 +357,10 @@ try {
     $section = ($section -split '(?m)^## ', 2)[0]
     $documented = @([regex]::Matches($section, '(?m)^\| \[(\d\.\d)\]\(') | ForEach-Object { $_.Groups[1].Value })
     $listed = Get-Steps $gh
-    Check 'frame: the rows match docs/adopt.md''s checklist' ($documented.Count -eq 35-and ($listed -join ',') -eq ($documented -join ',')) "documented=$($documented -join ',') listed=$($listed -join ',')"
+    Check 'frame: the rows match docs/adopt.md''s checklist' ($documented.Count -eq 35 -and ($listed -join ',') -eq ($documented -join ',')) "documented=$($documented -join ',') listed=$($listed -join ',')"
 
     $expected = @($documented | Where-Object { $_ -notin '1.2', '2.6' })
-    Check 'frame: github applies every row but 1.2 and 2.6'((Get-Applying $gh) -join ',' -eq ($expected -join ',')) "applies=$((Get-Applying $gh) -join ',') output=$($gh.Output)"
+    Check 'frame: github applies every row but 1.2 and 2.6' ((Get-Applying $gh) -join ',' -eq ($expected -join ',')) "applies=$((Get-Applying $gh) -join ',') output=$($gh.Output)"
 
     $expected = '0.1', '1.2', '1.4', '2.1', '2.2', '2.3', '2.5', '6.1', '6.5', '7.1', '7.2'
     Check 'frame: private applies only 0.1, 1.2, 1.4, 2.1, 2.2, 2.3, 2.5, 6.1, 6.5, 7.1 and 7.2' ((Get-Applying $pr) -join ',' -eq ($expected -join ',')) "applies=$((Get-Applying $pr) -join ',') output=$($pr.Output)"

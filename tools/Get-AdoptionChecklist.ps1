@@ -553,6 +553,7 @@ $checks['2.5'] = {
 $checks['2.6'] = {
     $lines = @(Get-BaselineLines | Where-Object { $_ -match ': merge gate: ' })
     if (-not $lines.Count) { return New-Result 'unreadable' 'the baseline printed no merge gate line' }
+    # Matches the line again to fill $Matches.
     $null = "$($lines[-1])" -match ': merge gate: (.+)\z'
     $text = $Matches[1].Trim()
     if ($text -eq 'complete') { New-Result 'done' }
