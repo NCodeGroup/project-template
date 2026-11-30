@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `.template/Test-MergeGate.ps1`, which the `Merge gate` workflow runs, takes a repository whose name starts with a dot, such as an organization's `.github`, from `-Repository`, `GH_REPO` or the clone's `origin`, instead of stopping with `Pass -Repository <owner/name>.`, so the workflow reads the gate, or under `merge: person` closes any `merge-gate` issue, there too; it still refuses the names `.` and `..` ([#680](https://github.com/NCodeGroup/project-template/issues/680)).
 - `.template/Get-PlanState.ps1` reads an `AGENTS.md` Landing section's `planning` repository whose name starts with a dot, such as `NCodeGroup/.github`, instead of printing it as `invalid` ([#680](https://github.com/NCodeGroup/project-template/issues/680)).
 - `tools/outside-contributions.mjs` takes a `--repo` whose name starts with a dot, such as `NCodeGroup/.github` ([#680](https://github.com/NCodeGroup/project-template/issues/680)).
+- The commands that use a repository name read from an issue, its Repositories callout, an `epic:` word or a `/decompose-issue` row (`/plan-issue`, `/run-issues`, `/triage-issues`, `/decompose-issue`, `/ship-plan` and `/plan-template-update`) take one whose name starts with a dot, such as `NCodeGroup/.github`, instead of naming it as one they didn't use; they still refuse `.` and `..` ([#680](https://github.com/NCodeGroup/project-template/issues/680)).
 
 ## [0.153.1] - 2026-11-30
 
