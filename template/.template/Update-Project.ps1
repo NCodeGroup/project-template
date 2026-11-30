@@ -1263,6 +1263,7 @@ function Test-PackageValidationBaseline {
 # of AGENTS.md's Landing section says untracked, in backticks or double quotes and by its first word, and no tag merged
 # into HEAD is a stable version, v1.2.3 or 1.2.3 with a major version of 1 or more. A pre-release project sets no
 # package validation baseline before its first stable release (ADR-0147).
+# When git can't list the tags, it returns $false, so the baseline is still named.
 # tools/adopt/Adoption.psm1 in the template has a deliberate copy of this function, not shared code: this script runs on
 # its own, from an older template's copy. Change both together; tests/Test-LibraryRelease.ps1 keeps the two equal.
 function Test-PreReleaseProject {
@@ -1279,7 +1280,9 @@ function Test-PreReleaseProject {
         }
     }
     if ($value -ne 'untracked') { return $false }
-    -not @(git tag --list --merged HEAD 2>$null | Where-Object { $_ -match '^v?([0-9]+)\.[0-9]+\.[0-9]+\z' -and $Matches[1] -notmatch '^0+$' }).Count
+    $tags = @(git tag --list --merged HEAD 2>$null)
+    if ($LASTEXITCODE) { return $false }
+    -not @($tags | Where-Object { $_ -match '^v?([0-9]+)\.[0-9]+\.[0-9]+\z' -and $Matches[1] -notmatch '^0+$' }).Count
 }
 
 # A deliberate copy of tools/adopt/Adoption.psm1's Update-VersionFile: change both, or tests\Test-LibraryRelease.ps1 fails.
