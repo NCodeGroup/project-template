@@ -191,7 +191,15 @@ function Test-PreRelease {
         }
     }
     if ($value -ne 'untracked') { return $false }
-    $tags = @(if (Get-Command git -ErrorAction SilentlyContinue) { git -C $Root tag --list --merged HEAD 2>$null })
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return $true }
+    $tags = @(git -C $Root tag --list --merged HEAD 2>$null)
+    if ($LASTEXITCODE) {
+        # Outside a Git work tree there are no tags; anywhere else a failure is named, since it reads the project as
+        # pre-release.
+        git -C $Root rev-parse --is-inside-work-tree 2>$null | Out-Null
+        if (-not $LASTEXITCODE) { Write-Warning "git tag --list --merged HEAD failed in $Root, so the changelog line reads the project as pre-release." }
+        $tags = @()
+    }
     $global:LASTEXITCODE = 0
     -not @($tags | Where-Object { $_ -match '^v?([0-9]+)\.[0-9]+\.[0-9]+\z' -and $Matches[1] -notmatch '^0+$' }).Count
 }
