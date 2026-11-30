@@ -534,14 +534,14 @@ function New-ManifestRepo([hashtable]$Files = @{}, $Rulesets = @()) {
 # fork approval policy $Fork; the rest passes to New-Repo.
 # $Crlf writes the file with CRLF line endings. $SignOff puts the template's .github/workflows/sign-off.yml on the default branch too;
 # $SignOffRead fail:<code> refuses its read. $RulesetReadFail and $Limit pass to New-Repo.
-function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '', [switch]$Crlf, $Rulesets = @(), [switch]$SignOff, $WebSignOff = $false, [string]$SignOffRead = '', [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [hashtable]$ExtraWorkflows = @{}) {
+function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '', [switch]$Crlf, $Rulesets = @(), [switch]$SignOff, $WebSignOff = $false, [string]$SignOffRead = '', [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [hashtable]$ExtraWorkflows = @{}, [string]$CodeQL = 'configured') {
     $text = "# Written by Copier; never edit by hand.`n_commit: v0.130.0`nauthor_name: NCode Group`n$(if ($Answer) { "contributions: $Answer`n" })stack: dotnet`n"
     if ($Crlf) { $text = $text.Replace("`n", "`r`n") }
     $files = @('.copier-answers.yml') + @(if ($SignOff) { '.github/workflows/sign-off.yml' }) + @($ExtraWorkflows.Keys)
     $texts = @{ '.copier-answers.yml' = $text }
     foreach ($key in $ExtraWorkflows.Keys) { $texts[$key] = $ExtraWorkflows[$key] }
     if ($SignOff) { $texts['.github/workflows/sign-off.yml'] = if ($SignOffRead) { $SignOffRead } else { Get-Content -Raw (Join-Path $repoRoot 'template/.github/workflows/sign-off.yml') } }
-    New-Repo -Workflows $files -WorkflowText $texts -Security @{ 'actions/permissions/fork-pr-contributor-approval' = $Fork } -Properties $Properties -WriteFails $WriteFails -OwnerType $OwnerType -Rulesets $Rulesets -WebSignOff $WebSignOff -RulesetReadFail $RulesetReadFail -HasIssues $HasIssues -Limit $Limit
+    New-Repo -Workflows $files -WorkflowText $texts -Security @{ 'actions/permissions/fork-pr-contributor-approval' = $Fork } -Properties $Properties -WriteFails $WriteFails -OwnerType $OwnerType -Rulesets $Rulesets -WebSignOff $WebSignOff -RulesetReadFail $RulesetReadFail -HasIssues $HasIssues -Limit $Limit -CodeQL $CodeQL -Languages $(if ($CodeQL -eq 'configured') { @('actions', 'csharp') } else { @() })
 }
 $allSecurityOn = @{ 'actions/permissions/workflow' = 'on'; 'vulnerability-alerts' = 'on'; 'automated-security-fixes' = 'on'; 'private-vulnerability-reporting' = 'on'; 'immutable-releases' = 'on' }
 # The complete "Protect main" of section 14, with a merge queue unless -NoQueue: every part of the merge gate that a Python
@@ -696,33 +696,35 @@ $repos = @{
     ownedThenOursScanUnreadable = New-Repo -CodeQL 'fail:403' -Rulesets @((New-Ruleset 'owner rules'), (New-Ruleset 'Protect main' $scanTypes))
     legacy = New-Repo -Branch master
     owned = New-Repo -Rulesets @((New-Ruleset 'main'))
-    ours = New-Repo -Rulesets @((New-Ruleset 'Protect main'))
-    oursCodeOwner = New-Repo -Rulesets @((New-Ruleset 'Protect main' -CodeOwner $true))
-    oursBlocked = New-Repo -Rulesets @((New-Ruleset 'Protect main' -LastPush $true))
+    ours = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main'))
+    # A Protect main without a code-scanning rule, with CodeQL's default setup configured: a rewrite adds the rule (section 5's update check).
+    oursUpdate = New-Repo -Rulesets @((New-Ruleset 'Protect main'))
+    oursCodeOwner = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main' -CodeOwner $true))
+    oursBlocked = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main' -LastPush $true))
     ownedBlocked = New-Repo -Rulesets @((New-Ruleset 'owner rules' -LastPush $true))
-    oursBlockedLoose = New-Repo -Rulesets @((New-Ruleset 'Protect main' -Threads $false -Stale $false -LastPush $true))
-    oursBlockedRefused = New-Repo -Rulesets @((New-Ruleset 'Protect main' -LastPush $true)) -WriteFails @{ 'rulesets/101' = 403 }
+    oursBlockedLoose = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main' -Threads $false -Stale $false -LastPush $true))
+    oursBlockedRefused = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main' -LastPush $true)) -WriteFails @{ 'rulesets/101' = 403 }
     ownedThenOursBlocked = New-Repo -Rulesets @((New-Ruleset 'owner rules' -LastPush $true), (New-Ruleset 'Protect main' -LastPush $true))
-    oursApproved = New-Repo -Rulesets @((New-Ruleset 'Protect main' -LastPush $true -Approvals 2))
-    oursApprovedOff = New-Repo -Rulesets @((New-Ruleset 'Protect main' -LastPush $false -Approvals 2))
-    oursOneApproval = New-Repo -Rulesets @((New-Ruleset 'Protect main' -LastPush $true -Approvals 1))
-    oursOneApprovalOff = New-Repo -Rulesets @((New-Ruleset 'Protect main' -LastPush $false -Approvals 1))
+    oursApproved = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main' -LastPush $true -Approvals 2))
+    oursApprovedOff = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main' -LastPush $false -Approvals 2))
+    oursOneApproval = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main' -LastPush $true -Approvals 1))
+    oursOneApprovalOff = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main' -LastPush $false -Approvals 1))
     ownedLoose = New-Repo -Rulesets @((New-Ruleset 'main' -Threads $false))
-    oursLoose = New-Repo -Rulesets @((New-Ruleset 'Protect main' -Threads $false))
-    oursStaleLoose = New-Repo -Rulesets @((New-Ruleset 'Protect main' -Threads $true -Stale $false))
+    oursLoose = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main' -Threads $false))
+    oursStaleLoose = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main' -Threads $true -Stale $false))
     ownedStaleLoose = New-Repo -Rulesets @((New-Ruleset 'owner rules' -Threads $true -Stale $false))
     ownedThenOursStaleLoose = New-Repo -Rulesets @((New-Ruleset 'owner rules' -Threads $true -Stale $false), (New-Ruleset 'Protect main' -Threads $true -Stale $false))
-    oursApprover = New-Repo -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml } -Rulesets @((New-Ruleset 'Protect main'))
-    oursBlockedApprover = New-Repo -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml } -Rulesets @((New-Ruleset 'Protect main' -LastPush $true))
+    oursApprover = New-Repo -CodeQL 'not-configured' -Languages @() -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml } -Rulesets @((New-Ruleset 'Protect main'))
+    oursBlockedApprover = New-Repo -CodeQL 'not-configured' -Languages @() -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml } -Rulesets @((New-Ruleset 'Protect main' -LastPush $true))
     ownedApprover = New-Repo -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml } -Rulesets @((New-Ruleset 'owner rules'))
     # One person with write access (ADR-0034): GitHub counts no approval from the author or from NCode Review.
     soleApprover = New-Repo -Writers @('maintainer') -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml }
-    soleOursApproved = New-Repo -Writers @('maintainer') -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml } -Rulesets @((New-Ruleset 'Protect main' -LastPush $true -Approvals 1))
-    soleOursTwo = New-Repo -Writers @('maintainer') -Rulesets @((New-Ruleset 'Protect main' -Approvals 2))
-    soleOursRefused = New-Repo -Writers @('maintainer') -Rulesets @((New-Ruleset 'Protect main' -LastPush $true -Approvals 1)) -WriteFails @{ 'rulesets/101' = 403 }
+    soleOursApproved = New-Repo -CodeQL 'not-configured' -Languages @() -Writers @('maintainer') -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml } -Rulesets @((New-Ruleset 'Protect main' -LastPush $true -Approvals 1))
+    soleOursTwo = New-Repo -CodeQL 'not-configured' -Languages @() -Writers @('maintainer') -Rulesets @((New-Ruleset 'Protect main' -Approvals 2))
+    soleOursRefused = New-Repo -CodeQL 'not-configured' -Languages @() -Writers @('maintainer') -Rulesets @((New-Ruleset 'Protect main' -LastPush $true -Approvals 1)) -WriteFails @{ 'rulesets/101' = 403 }
     soleOwned = New-Repo -Writers @('maintainer') -Rulesets @((New-Ruleset 'owner rules' -Approvals 1))
     writersUnreadable = New-Repo -Writers 'fail:403' -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml }
-    writersUnreadableOurs = New-Repo -Writers 'fail:403' -Rulesets @((New-Ruleset 'Protect main' -LastPush $true -Approvals 1))
+    writersUnreadableOurs = New-Repo -CodeQL 'not-configured' -Languages @() -Writers 'fail:403' -Rulesets @((New-Ruleset 'Protect main' -LastPush $true -Approvals 1))
     solePrivate = New-Repo -Writers @('maintainer') -Visibility 'private'
     twoOwnedApproval = New-Repo -Rulesets @((New-Ruleset 'owner rules' -Approvals 1))
     # NCode Review's approver app is set up (ADR-0036): one writer, the input, and the secret, missing or unreadable.
@@ -737,13 +739,13 @@ $repos = @{
     looseRefused = New-Repo -Rulesets @((New-Ruleset 'main' -Threads $false)) -WriteFails @{ 'rulesets/101' = 403 }
     ownedBare = New-Repo -Rulesets @($bareRuleset)
     twoOwnedLoose = New-Repo -Rulesets @((New-Ruleset 'owner rules' -Threads $false), (New-Ruleset 'team rules' -Threads $false))
-    ownedThenOursLoose = New-Repo -Rulesets @((New-Ruleset 'owner rules' -Threads $false), (New-Ruleset 'Protect main' -Threads $false))
+    ownedThenOursLoose = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'owner rules' -Threads $false), (New-Ruleset 'Protect main' -Threads $false))
     tags = New-Repo -Rulesets @((@{ name = 'release-tags'; target = 'tag'; enforcement = 'active'; conditions = @{ ref_name = @{ include = @('refs/tags/v*'); exclude = @() } }; rules = @(@{ type = 'deletion' }) }))
     noPullRequest = New-Repo -Rulesets @((New-Ruleset 'no force push' @('non_fast_forward')))
     old = New-Repo -Archived $true
     forked = New-Repo -Fork $true
     autoChecks = New-Repo -Pulls $autoPulls -CheckRuns $autoRuns -WorkflowRuns $autoWorkflowRuns
-    oursAuto = New-Repo -Rulesets @((New-Ruleset 'Protect main')) -Pulls $autoPulls -CheckRuns $autoRuns -WorkflowRuns $autoWorkflowRuns
+    oursAuto = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main')) -Pulls $autoPulls -CheckRuns $autoRuns -WorkflowRuns $autoWorkflowRuns
     noMergedPull = New-Repo -Pulls @((New-Pull 4 'sha4' ''))
     nothingPassed = New-Repo -Pulls @((New-Pull 5 'sha5' '2026-10-02T10:00:00Z')) -CheckRuns @{ sha5 = @((New-CheckRun 1 'lint' 'skipped'), (New-CheckRun 2 'Code review' 'neutral' -Suite 50 -App 5534990 -Slug 'ncode-review'), (New-CheckRun 3 'CodeQL' -Suite 60 -App 57789 -Slug 'github-advanced-security')) } -WorkflowRuns @{ sha5 = $prWorkflowRuns }
     noCheckRuns = New-Repo -Pulls @((New-Pull 8 'sha8' '2026-10-05T10:00:00Z')) -CheckRuns @{ sha8 = @() } -WorkflowRuns @{ sha8 = @() }
@@ -763,7 +765,7 @@ $repos = @{
     # Security settings: every one on already; a private repository, where private vulnerability reporting can't be
     # read; settings the API refuses to change; a workflow token setting it won't read; and some on, some off. complete
     # and partial are open by their property, with web sign-off on, so only the settings these tests name change.
-    complete = New-Repo -Properties 'open' -WebSignOff $true -Rulesets @((New-Ruleset 'Protect main'), (New-TagRuleset 'Protect release tags')) -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -AutoMerge $true
+    complete = New-Repo -CodeQL 'not-configured' -Languages @() -Properties 'open' -WebSignOff $true -Rulesets @((New-Ruleset 'Protect main'), (New-TagRuleset 'Protect release tags')) -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -AutoMerge $true
     private = New-Repo -Visibility 'private' -Security @{ 'private-vulnerability-reporting' = 'fail:422' }
     refused = New-Repo -WriteFails @{ 'actions/permissions/workflow' = 409; 'secret_scanning_push_protection' = 422; 'automated-security-fixes' = 422; 'allow_auto_merge' = 403 }
     workflowUnreadable = New-Repo -Security @{ 'actions/permissions/workflow' = 'fail:403' }
@@ -885,19 +887,19 @@ $repos = @{
     cpForkNotJson = New-ContributionRepo 'curated' -Fork 'notjson'
     cpForkNoPolicy = New-ContributionRepo 'curated' -Fork 'none'
     # An open repository's sign-off (ADR-0053).
-    soReady = New-ContributionRepo 'open' -SignOff -ExtraWorkflows @{ '.github/workflows/build.yml' = $mfBuild } -Rulesets @((New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'required_status_checks' -Checks 'build'))
-    soNoChecks = New-ContributionRepo 'open' -SignOff -Rulesets @((New-Ruleset 'Protect main'))
-    soDone = New-ContributionRepo 'open' -SignOff -WebSignOff $true -ExtraWorkflows @{ '.github/workflows/build.yml' = $mfBuild } -Rulesets @((New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'required_status_checks' -Checks 'build', 'Check sign-off'))
-    soNoWorkflow = New-ContributionRepo 'open' -Rulesets @((New-Ruleset 'Protect main'))
+    soReady = New-ContributionRepo 'open' -CodeQL 'not-configured' -SignOff -ExtraWorkflows @{ '.github/workflows/build.yml' = $mfBuild } -Rulesets @((New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'required_status_checks' -Checks 'build'))
+    soNoChecks = New-ContributionRepo 'open' -CodeQL 'not-configured' -SignOff -Rulesets @((New-Ruleset 'Protect main'))
+    soDone = New-ContributionRepo 'open' -CodeQL 'not-configured' -SignOff -WebSignOff $true -ExtraWorkflows @{ '.github/workflows/build.yml' = $mfBuild } -Rulesets @((New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'required_status_checks' -Checks 'build', 'Check sign-off'))
+    soNoWorkflow = New-ContributionRepo 'open' -CodeQL 'not-configured' -Rulesets @((New-Ruleset 'Protect main'))
     soOtherRuleset = New-ContributionRepo 'open' -SignOff -Rulesets @((New-Ruleset 'main'))
-    soRefused = New-ContributionRepo 'open' -SignOff -Rulesets @((New-Ruleset 'Protect main')) -WriteFails @{ web_commit_signoff_required = 422; 'rulesets/101' = 403 }
-    soUnread = New-ContributionRepo 'open' -SignOff -WebSignOff $null -Rulesets @((New-Ruleset 'Protect main'))
-    soWorkflowUnread = New-ContributionRepo 'open' -SignOff -SignOffRead 'fail:500' -Rulesets @((New-Ruleset 'Protect main'))
-    soRulesetsUnread = New-ContributionRepo 'open' -SignOff -RulesetReadFail 'list:500' -Rulesets @((New-Ruleset 'Protect main'))
-    soRulesetUnread = New-ContributionRepo 'open' -SignOff -RulesetReadFail 'detail:403' -Rulesets @((New-Ruleset 'Protect main'))
-    soBareChecks = New-ContributionRepo 'open' -SignOff -Rulesets @((New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'bare_required_status_checks'))
-    soCurated = New-ContributionRepo 'curated' -SignOff -Rulesets @((New-Ruleset 'Protect main'))
-    soMaintainers = New-ContributionRepo 'maintainers' -SignOff -Rulesets @((New-Ruleset 'Protect main'))
+    soRefused = New-ContributionRepo 'open' -CodeQL 'not-configured' -SignOff -Rulesets @((New-Ruleset 'Protect main')) -WriteFails @{ web_commit_signoff_required = 422; 'rulesets/101' = 403 }
+    soUnread = New-ContributionRepo 'open' -CodeQL 'not-configured' -SignOff -WebSignOff $null -Rulesets @((New-Ruleset 'Protect main'))
+    soWorkflowUnread = New-ContributionRepo 'open' -CodeQL 'not-configured' -SignOff -SignOffRead 'fail:500' -Rulesets @((New-Ruleset 'Protect main'))
+    soRulesetsUnread = New-ContributionRepo 'open' -CodeQL 'not-configured' -SignOff -RulesetReadFail 'list:500' -Rulesets @((New-Ruleset 'Protect main'))
+    soRulesetUnread = New-ContributionRepo 'open' -CodeQL 'not-configured' -SignOff -RulesetReadFail 'detail:403' -Rulesets @((New-Ruleset 'Protect main'))
+    soBareChecks = New-ContributionRepo 'open' -CodeQL 'not-configured' -SignOff -Rulesets @((New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'bare_required_status_checks'))
+    soCurated = New-ContributionRepo 'curated' -CodeQL 'not-configured' -SignOff -Rulesets @((New-Ruleset 'Protect main'))
+    soMaintainers = New-ContributionRepo 'maintainers' -CodeQL 'not-configured' -SignOff -Rulesets @((New-Ruleset 'Protect main'))
     # Section 12: the answers of the real run of 2026-11-28.
     rrEmptyProperties = New-Repo -Properties 'empty'
     rrNotJsonProperties = New-Repo -Properties 'notjson'
@@ -1309,6 +1311,7 @@ try {
         $r9 = Invoke-Baseline @('-Repo', $name)
         Check "last push: a plain run on $name writes no ruleset and prints no notice or turn-off" (-not @($r9.Bodies | Where-Object { $_.method -eq 'PUT' -and $_.path -like '*/rulesets/*' }).Count -and ($r9.Changes -join '|') -notmatch "$name/rulesets/101" -and $r9.Output -notmatch 'notice:|turn off|turns off') "$($r9.Changes -join '|') $($r9.Output)"
     }
+    $r = Invoke-Baseline @('-Repo', 'oursUpdate', '-RequireChecks', 'test')
     $scan = @(($r.Body.rules | Where-Object type -eq 'code_scanning').parameters.code_scanning_tools)
     $r2 = Invoke-Baseline @('-Repo', 'oursWithoutCodeQL', '-RequireChecks', 'test')
     Check 'update: a ruleset with a code-scanning rule keeps it, whatever the default setup says (advanced setup runs CodeQL too)' ((@($r2.Body.rules.type) -contains 'code_scanning') -and $r2.Output -match 'keeps its code-scanning rule') "$(@($r2.Body.rules.type) -join ',') $($r2.Output)"
