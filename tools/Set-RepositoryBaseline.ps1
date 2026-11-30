@@ -280,6 +280,8 @@ if ($All -and $RequireChecks.Count -and -not $autoChecks) { throw '-RequireCheck
 
 $rulesetName = 'Protect main'
 $tagRulesetName = 'Protect release tags'
+# The code-scanning rule the baseline adds: CodeQL's alerts at warning level or above, and security alerts of any severity, block a pull request (ADR-0030).
+$codeScanningRule = @{ type = 'code_scanning'; parameters = @{ code_scanning_tools = @(@{ tool = 'CodeQL'; alerts_threshold = 'errors_and_warnings'; security_alerts_threshold = 'all' }) } }
 # The merge queue a merge: auto repository's "Protect main" gets (the template's ADR-0064): it merges with a merge commit,
 # as the Landing section's integrate line does (ADR-0013), and waits for every check.
 $mergeQueueRule = @{ type = 'merge_queue'; parameters = @{
@@ -681,6 +683,18 @@ function Read-DefaultSetup([string]$Name) {
     [pscustomobject]@{ Status = $setup.Status; Answer = $answer; Why = $why }
 }
 
+# Whether CodeQL's default setup is configured with at least one language, so CodeQL runs on pull requests: $true or
+# $false. A setup it can't read counts as not configured, and the line says why (ADR-0068).
+function Test-DefaultSetupAnalyzes([string]$Name) {
+    $setup = Read-DefaultSetup $Name
+    if ($setup.Why) {
+        Write-Host "${Name}: couldn't read CodeQL's default setup to tell whether CodeQL runs on pull requests ($($setup.Why)); '$rulesetName' gets no code-scanning rule"
+        return $false
+    }
+    if ($setup.Status -ne 404 -and $setup.Answer.state -eq 'configured' -and @(Get-SetupLanguages $setup.Answer).Count) { return $true }
+    $false
+}
+
 # The query suite a configured default setup runs, worded for the notice and the summary, or $null when it runs the
 # extended one or isn't configured.
 function Get-SuiteText($Answer) {
@@ -729,20 +743,36 @@ function Set-DefaultSetupOff([string]$Name) { Invoke-HostWrite PATCH "repos/$Own
 
 # CodeQL's default setup analyzes no pull request from a fork, and GitHub refuses a CodeQL workflow's results while it is
 # on, so where the default branch has a workflow that runs CodeQL on pull requests it is turned off (ADR-0044). It is
-# reported like a security setting: a run that leaves the ruleset alone never fails on a refusal.
+# reported like a security setting: a run that leaves the ruleset alone never fails on a refusal. Returns $true when the
+# default setup is off afterwards (already, would be, or now), and $false when it couldn't be read or turned off.
 function Disable-DefaultSetup {
     [CmdletBinding(SupportsShouldProcess)]
     param([string]$Name, [string[]]$Files)
     $label = "CodeQL's default setup off, so $($Files -join ', ') analyzes every pull request, a fork's too"
     $setup = Read-DefaultSetup $Name
-    if ($setup.Why) { Write-Host "${Name}: ${label}: not available (couldn't read it: $($setup.Why))"; return }
-    if ($setup.Status -eq 404 -or $setup.Answer.state -ne 'configured') { Write-Host "${Name}: ${label}: already set"; return }
+    if ($setup.Why) { Write-Host "${Name}: ${label}: not available (couldn't read it: $($setup.Why))"; return $false }
+    if ($setup.Status -eq 404 -or $setup.Answer.state -ne 'configured') { Write-Host "${Name}: ${label}: already set"; return $true }
     $analyzed = @(Get-SetupLanguages $setup.Answer)
     $note = if ($analyzed.Count) { " (it analyzes $($analyzed -join ', '); add any of those the workflow doesn't analyze to it)" } else { '' }
-    if (-not $PSCmdlet.ShouldProcess($Name, "turn off $label")) { Write-Host "${Name}: ${label}: would set$note"; return }
+    if (-not $PSCmdlet.ShouldProcess($Name, "turn off $label")) { Write-Host "${Name}: ${label}: would set$note"; return $true }
     $result = Set-DefaultSetupOff $Name
-    if ($result.Status -ge 200 -and $result.Status -lt 300) { Write-Host "${Name}: ${label}: set$note" }
-    else { Write-Host "${Name}: ${label}: not available ($(Get-FailureReason $result)). $defaultSetupHint." }
+    if ($result.Status -ge 200 -and $result.Status -lt 300) { Write-Host "${Name}: ${label}: set$note"; $true }
+    else { Write-Host "${Name}: ${label}: not available ($(Get-FailureReason $result)). $defaultSetupHint."; $false }
+}
+
+# The script's own "Protect main" on a run that leaves it otherwise alone (ADR-0068): its thread, review and queue
+# settings, the code-scanning rule where it has none and CodeQL runs on pull requests, and the default setup switched off
+# where a workflow runs CodeQL. Returns nothing.
+function Update-OwnRuleset([string]$Name, $Ruleset, [string[]]$CodeQLWorkflows, [bool]$Approver, [bool]$SoleWriter, [bool]$MergeQueue) {
+    $hasScan = @($Ruleset.rules.type) -contains 'code_scanning'
+    $scan = $false
+    if ($CodeQLWorkflows.Count) {
+        $off = Disable-DefaultSetup $Name $CodeQLWorkflows
+        $scan = -not $hasScan -and $off
+    }
+    elseif (-not $hasScan) { $scan = Test-DefaultSetupAnalyzes $Name }
+    Enable-ThreadResolution $Name $Ruleset -Strict -Approver:$Approver -SoleWriter:$SoleWriter -MergeQueue:$MergeQueue -CodeScanning:$scan
+    if (-not $CodeQLWorkflows.Count -and $hasScan) { Write-CodeScanningNotice $Name $Ruleset }
 }
 
 # The default branch's ruleset, the suite switch and delete-branch-on-merge. Returns $false when it skips the
@@ -765,12 +795,8 @@ function Set-BranchRuleset {
                 Write-Host "${Name}: notice: '$($full.name)' has no merge queue, which the merge gate of a merge: auto repository needs; the baseline changes no ruleset but its own, so add one in that ruleset's settings, merging with a merge commit (the template's ADR-0064)"
             }
         }
-        if ($own) {
-            Enable-ThreadResolution $Name $own -Strict -Approver:$Approver -SoleWriter:$SoleWriter -MergeQueue:$MergeQueue
-            if ($CodeQLWorkflows.Count) { Disable-DefaultSetup $Name $CodeQLWorkflows }
-            elseif ($own.rules.type -contains 'code_scanning') { Write-CodeScanningNotice $Name $own }
-        }
-        elseif ($CodeQLWorkflows.Count) { Disable-DefaultSetup $Name $CodeQLWorkflows }
+        if ($own) { Update-OwnRuleset $Name $own $CodeQLWorkflows $Approver $SoleWriter $MergeQueue }
+        elseif ($CodeQLWorkflows.Count) { $null = Disable-DefaultSetup $Name $CodeQLWorkflows }
         return $true
     }
 
@@ -804,9 +830,7 @@ function Set-BranchRuleset {
     }
     if ($own -and -not $RequireChecks.Count -and -not ($manifest -and $manifest.Changed)) {
         Write-Host "${Name}: left alone (already has '$rulesetName')"
-        Enable-ThreadResolution $Name $own -Strict -Approver:$Approver -SoleWriter:$SoleWriter -MergeQueue:$MergeQueue
-        if ($CodeQLWorkflows.Count) { Disable-DefaultSetup $Name $CodeQLWorkflows }
-        elseif ($own.rules.type -contains 'code_scanning') { Write-CodeScanningNotice $Name $own }
+        Update-OwnRuleset $Name $own $CodeQLWorkflows $Approver $SoleWriter $MergeQueue
         return $true
     }
     $checks = @($RequireChecks)
@@ -887,9 +911,7 @@ function Set-BranchRuleset {
     )
     if ($kept.Count) { $rules += $kept[0] }
     elseif ($codeql) {
-        $rules += @{ type = 'code_scanning'; parameters = @{
-            code_scanning_tools = @(@{ tool = 'CodeQL'; alerts_threshold = 'errors_and_warnings'; security_alerts_threshold = 'all' })
-        } }
+        $rules += $codeScanningRule
     }
     if ($checks.Count) {
         # Strict: the checks must have run on the branch as it would merge, so two pull requests that each pass can't
@@ -1007,9 +1029,10 @@ function Write-SoleWriterNotice([string]$Name, $Ruleset, [switch]$Refused) {
 # too (the project's review passes approve: true) it requires at least one approval, of the last push, as a new ruleset
 # does, keeping a larger count; it never turns on approval of the last push without an approval. With -SoleWriter too
 # (one person can write) it requires no approval and no approval of the last push, which block every merge (ADR-0034).
+# With -CodeScanning too, it adds the code-scanning rule where the ruleset has none (ADR-0068).
 function Enable-ThreadResolution {
     [CmdletBinding(SupportsShouldProcess)]
-    param([string]$Name, $Ruleset, [switch]$Strict, [switch]$Approver, [switch]$SoleWriter, [switch]$MergeQueue)
+    param([string]$Name, $Ruleset, [switch]$Strict, [switch]$Approver, [switch]$SoleWriter, [switch]$MergeQueue, [switch]$CodeScanning)
     $rule = @($Ruleset.rules | Where-Object type -eq 'pull_request')[0]
     if (-not $rule) { return }
     $raise = $Strict -and $Approver
@@ -1019,8 +1042,9 @@ function Enable-ThreadResolution {
     $needLastPushOff = $Strict -and -not $Approver -and $rule.parameters.require_last_push_approval -eq $true -and [int]$rule.parameters.required_approving_review_count -lt 1
     $needLower = $Strict -and $SoleWriter -and [int]$rule.parameters.required_approving_review_count -ge 1
     $needQueue = $Strict -and $MergeQueue -and -not (@($Ruleset.rules.type) -contains 'merge_queue')
-    if (-not $needThreads -and -not $needStale -and -not $needApproval -and -not $needLastPushOff -and -not $needLower -and -not $needQueue) { Write-LastPushNotice $Name $Ruleset; return }
-    $label = "'$($Ruleset.name)': " + (@(if ($needThreads) { 'require every conversation resolved' }; if ($needStale) { 'dismiss stale reviews on push' }; if ($needApproval) { 'require at least one approval, of the last push' }; if ($needLastPushOff) { "turn off approval of the last push, $lastPushWhy" }; if ($needLower) { "require no approval and no approval of the last push, $soleWhy" }; if ($needQueue) { 'add a merge queue that merges with a merge commit (merge: auto)' }) -join ', and ')
+    $needScan = $Strict -and $CodeScanning -and -not (@($Ruleset.rules.type) -contains 'code_scanning')
+    if (-not $needThreads -and -not $needStale -and -not $needApproval -and -not $needLastPushOff -and -not $needLower -and -not $needQueue -and -not $needScan) { Write-LastPushNotice $Name $Ruleset; return }
+    $label = "'$($Ruleset.name)': " + (@(if ($needThreads) { 'require every conversation resolved' }; if ($needStale) { 'dismiss stale reviews on push' }; if ($needApproval) { 'require at least one approval, of the last push' }; if ($needLastPushOff) { "turn off approval of the last push, $lastPushWhy" }; if ($needLower) { "require no approval and no approval of the last push, $soleWhy" }; if ($needQueue) { 'add a merge queue that merges with a merge commit (merge: auto)' }; if ($needScan) { 'add the code-scanning rule, since CodeQL runs on pull requests' }) -join ', and ')
     if ($null -eq $rule.parameters) { Write-Host "${Name}: ${label}: not set (its pull request rule came without parameters; turn it on in the ruleset's settings on GitHub)"; return }
     if ($needThreads) { $rule.parameters | Add-Member -NotePropertyName required_review_thread_resolution -NotePropertyValue $true -Force }
     if ($Strict) { $rule.parameters | Add-Member -NotePropertyName dismiss_stale_reviews_on_push -NotePropertyValue $true -Force }
@@ -1034,6 +1058,7 @@ function Enable-ThreadResolution {
         $rule.parameters | Add-Member -NotePropertyName require_last_push_approval -NotePropertyValue $true -Force
     }
     if ($needQueue) { $Ruleset.rules = @($Ruleset.rules) + $mergeQueueRule }
+    if ($needScan) { $Ruleset.rules = @($Ruleset.rules) + $codeScanningRule }
     Write-LastPushNotice $Name $Ruleset
     if (-not $PSCmdlet.ShouldProcess($Name, "update $label")) { Write-Host "${Name}: ${label}: would set"; return }
     $result = Invoke-HostWrite PUT "repos/$Owner/$Name/rulesets/$($Ruleset.id)" @{ rules = @($Ruleset.rules) }

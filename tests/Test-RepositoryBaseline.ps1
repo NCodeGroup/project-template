@@ -1005,15 +1005,23 @@ $mfAddRule = @($mfAddRuleset.rules | Where-Object { $_.type -eq 'required_status
 $mfAddRule.parameters.required_status_checks = @($mfAddRule.parameters.required_status_checks) + @(@{ context = 'codecov/patch'; integration_id = 999 })
 $repos.mfNew = New-ManifestRepo $mfBoth
 $repos.mfWaiting = New-ManifestRepo @{ '.github/workflows/dependency-review.yml' = $mfReview }
-$repos.mfSame = New-ManifestRepo $mfBoth @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks -Checks 'build-and-test', 'Markdown checks', 'Dependency review')
+$repos.mfSame = New-ManifestRepo $mfBoth @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Checks 'build-and-test', 'Markdown checks', 'Dependency review')
 $repos.mfAdd = New-ManifestRepo $mfBoth @($mfAddRuleset)
-$repos.mfUnreadable = New-ManifestRepo @{ '.github/workflows/ci.yml' = 'fail:500' } @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks -Checks 'build-and-test')
+$repos.mfUnreadable = New-ManifestRepo @{ '.github/workflows/ci.yml' = 'fail:500' } @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Checks 'build-and-test')
 $repos.mfDead = New-ManifestRepo $mfBoth @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks -Checks 'build-and-test', 'Commit attribution')
 $mfNoAppRuleset = New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks -Checks 'build-and-test'
 $mfNoAppRule = @($mfNoAppRuleset.rules | Where-Object { $_.type -eq 'required_status_checks' })[0]
 $mfNoAppRule.parameters.required_status_checks = @($mfNoAppRule.parameters.required_status_checks) + @(@{ context = 'ci/jenkins' })
 $repos.mfNoApp = New-ManifestRepo $mfBoth @($mfNoAppRuleset)
-$repos.mfMatrix = New-ManifestRepo @{ '.github/workflows/ci.yml' = $mfCi + "  lint:`n    strategy:`n      matrix:`n        os: [ubuntu-latest]`n    runs-on: x`n"; '.github/workflows/dependency-review.yml' = $mfReview } @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks -Checks 'build-and-test', 'Markdown checks', 'Dependency review', 'lint (ubuntu-latest)')
+$repos.mfMatrix = New-ManifestRepo @{ '.github/workflows/ci.yml' = $mfCi + "  lint:`n    strategy:`n      matrix:`n        os: [ubuntu-latest]`n    runs-on: x`n"; '.github/workflows/dependency-review.yml' = $mfReview } @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Checks 'build-and-test', 'Markdown checks', 'Dependency review', 'lint (ubuntu-latest)')
+# A plain run adds the code-scanning rule to a "Protect main" without one where CodeQL runs on pull requests: through the
+# default setup (mfScan), or through a workflow with the default setup then turned off (mfScanWorkflow).
+$repos.mfScan = New-Repo -Rulesets @((New-Ruleset 'Protect main'))
+$repos.mfScanNone = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main'))
+$repos.mfScanNoLanguage = New-Repo -Languages @() -Rulesets @((New-Ruleset 'Protect main'))
+$repos.mfScanUnreadable = New-Repo -CodeQL 'fail:403' -Rulesets @((New-Ruleset 'Protect main'))
+$repos.mfScanWorkflow = New-Repo -Rulesets @((New-Ruleset 'Protect main')) -Workflows @('.github/workflows/codeql.yml') -WorkflowText @{ '.github/workflows/codeql.yml' = $codeqlYaml }
+$repos.mfScanWorkflowRefused = New-Repo -Rulesets @((New-Ruleset 'Protect main')) -Workflows @('.github/workflows/codeql.yml') -WorkflowText @{ '.github/workflows/codeql.yml' = $codeqlYaml } -WriteFails @{ 'code-scanning/default-setup' = 422 }
 # No workflow defines a job the answers imply, so mfFallback's checks come from its merged pull request #9: Compile (build.yml)
 # passes, Docs (docs.yml, which filters pull_request by paths) is left out, and Check sign-off is left to Set-SignOffCheck.
 $mfCompile = "on: pull_request`njobs:`n  compile:`n    name: Compile`n    runs-on: ubuntu-latest`n"
@@ -2503,6 +2511,29 @@ try {
     }
     $r = Invoke-Baseline @('-Repo', 'fresh')
     Check 'manifest: a repository with no .copier-answers.yml reads no manifest' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('required checks from')) "$($r.ExitCode) $($r.Output)"
+
+    # A plain run adds the code-scanning rule to "Protect main" where it has none and CodeQL runs on pull requests, in one
+    # PUT of the ruleset's rules, and never switches the query suite.
+    $r = Invoke-Baseline @('-Repo', 'mfScan')
+    $put = @($r.Bodies | Where-Object { $_.method -eq 'PUT' -and $_.path -eq 'repos/NCodeGroup/mfScan/rulesets/101' })
+    $scanRules = if ($put.Count -eq 1) { @($put[0].body.rules | Where-Object type -eq 'code_scanning') } else { @() }
+    Check 'manifest: a plain run adds the code-scanning rule to a Protect main without one, in one PUT of its rules and no suite switch' ($r.ExitCode -eq 0 -and $put.Count -eq 1 -and (@($put[0].body.PSObject.Properties.Name) -join '|') -ceq 'rules' -and $scanRules.Count -eq 1 -and $scanRules[0].parameters.code_scanning_tools[0].tool -ceq 'CodeQL' -and $scanRules[0].parameters.code_scanning_tools[0].alerts_threshold -ceq 'errors_and_warnings' -and $scanRules[0].parameters.code_scanning_tools[0].security_alerts_threshold -ceq 'all' -and ($r.Changes -join '|') -notmatch 'query_suite=extended' -and $r.Output.Contains('add the code-scanning rule, since CodeQL runs on pull requests: set')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfScan', '-WhatIf')
+    Check 'manifest: -WhatIf sends no body and says it would add the code-scanning rule' ($r.ExitCode -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Output.Contains(': would set')) "$($r.Changes -join '|') $($r.Output)"
+    $noScan = { param($run, $name) -not @($run.Bodies | Where-Object { $_.path -eq "repos/NCodeGroup/$name/rulesets/101" }).Count }
+    $r1 = Invoke-Baseline @('-Repo', 'mfScanNone')
+    $r2 = Invoke-Baseline @('-Repo', 'mfScanNoLanguage')
+    Check 'manifest: a plain run adds no code-scanning rule where CodeQL is not configured or analyzes no language' ($r1.ExitCode -eq 0 -and $r2.ExitCode -eq 0 -and (& $noScan $r1 'mfScanNone') -and (& $noScan $r2 'mfScanNoLanguage')) "$($r1.Changes -join '|') $($r1.Output) $($r2.Changes -join '|') $($r2.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfScanUnreadable')
+    Check 'manifest: a default setup that can''t be read adds no code-scanning rule and says why' ($r.ExitCode -eq 0 -and (& $noScan $r 'mfScanUnreadable') -and $r.Output.Contains("couldn't read CodeQL's default setup to tell whether CodeQL runs on pull requests")) "$($r.ExitCode) $($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfScanWorkflow')
+    $patchAt = [array]::IndexOf(@($r.Changes), 'BODY PATCH repos/NCodeGroup/mfScanWorkflow/code-scanning/default-setup')
+    $putAt = [array]::IndexOf(@($r.Changes), 'BODY PUT repos/NCodeGroup/mfScanWorkflow/rulesets/101')
+    $put = @($r.Bodies | Where-Object { $_.method -eq 'PUT' -and $_.path -eq 'repos/NCodeGroup/mfScanWorkflow/rulesets/101' })
+    Check 'manifest: a CodeQL workflow turns the default setup off first, then the rule is added' ($r.ExitCode -eq 0 -and $patchAt -ge 0 -and $putAt -gt $patchAt -and $put.Count -eq 1 -and @($put[0].body.rules.type) -contains 'code_scanning') "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfScanWorkflowRefused')
+    $put = @($r.Bodies | Where-Object { $_.method -eq 'PUT' -and $_.path -eq 'repos/NCodeGroup/mfScanWorkflowRefused/rulesets/101' -and @($_.body.rules.type) -contains 'code_scanning' })
+    Check 'manifest: a refused default-setup switch-off adds no code-scanning rule' ($r.ExitCode -eq 0 -and $put.Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
   }
 }
 finally { $env:PATH = $savedPath }
