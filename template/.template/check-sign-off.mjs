@@ -1,8 +1,8 @@
 // Checks that every commit in an outside contributor's pull request carries a Signed-off-by: line naming its author,
-// which certifies the Developer Certificate of Origin (the template's ADR-0053). .github/workflows/sign-off.yml runs it,
-// only where the contributions answer is open. An outside contributor is an author whose association with the
-// repository is not OWNER, MEMBER or COLLABORATOR, and isn't a bot: their pull requests pass with no read. A merge commit,
-// such as one that brings the base branch in, is the merger's, and is skipped.
+// which certifies the Developer Certificate of Origin (the template's ADR-0053). .github/workflows/sign-off.yml runs
+// it, only where the contributions answer is open. An outside contributor is an author whose association with the
+// repository is not OWNER, MEMBER or COLLABORATOR, and isn't a bot: their pull requests pass with no read. A merge
+// commit, such as one that brings the base branch in, is the merger's, and is skipped.
 //
 // It reads the pull request's commits through the REST API with the job's read-only token, page by page: GitHub lists
 // at most 250 commits for a pull request, and a pull request with more is refused, so nothing is passed unread. A line

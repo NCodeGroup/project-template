@@ -18,7 +18,8 @@ import { pathToFileURL } from 'node:url';
 const OUTSIDERS = new Set(['NONE', 'FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR']);
 const MAX_LENGTH = 200;
 const PAGE_SIZE = 100;
-// An issue with more comments than this is left unanswered rather than answered unread: a claim on such an issue is rare.
+// An issue with more comments than this is left unanswered rather than answered unread: a claim on such an issue is
+// rare.
 const MAX_PAGES = 30;
 const REPLY_HEADING = '## Answering a Claim';
 const ANSWERER = 'github-actions[bot]';
@@ -59,8 +60,9 @@ export function isClaim(body) {
 }
 
 // The text of the one fenced text block under docs/replies.md's "Answering a Claim" heading, or throws with what is
-// wrong. Fences are tracked as Markdown has them, a run of three or more backticks or tildes that only a bare run of the
-// same character, at least as long, closes, so a heading line inside a fenced sample neither starts nor ends a section.
+// wrong. Fences are tracked as Markdown has them, a run of three or more backticks or tildes that only a bare run of
+// the same character, at least as long, closes, so a heading line inside a fenced sample neither starts nor ends a
+// section.
 export function readClaimReply(markdown) {
   const lines = String(markdown ?? '').split(/\r?\n/);
   const blocks = [];
