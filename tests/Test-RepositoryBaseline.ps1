@@ -129,11 +129,14 @@
 .PARAMETER MergeGateOnly
     Runs only section 14, the merge queue and "Allow auto-merge" under merge: auto and merge: person, which takes seconds where the whole suite takes minutes.
 
+.PARAMETER ManifestOnly
+    Runs only section 15, the required checks the repository's manifest implies, which takes seconds where the whole suite takes minutes.
+
 .EXAMPLE
     .\tests\Test-RepositoryBaseline.ps1
 #>
 [CmdletBinding()]
-param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-baseline-test-$PID"), [switch]$ForkApprovalOnly, [switch]$CodeQLWorkflowOnly, [switch]$ContributionPolicyOnly, [switch]$RealRunOnly, [switch]$PrivateFreeOnly, [switch]$MergeGateOnly)
+param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-baseline-test-$PID"), [switch]$ForkApprovalOnly, [switch]$CodeQLWorkflowOnly, [switch]$ContributionPolicyOnly, [switch]$RealRunOnly, [switch]$PrivateFreeOnly, [switch]$MergeGateOnly, [switch]$ManifestOnly)
 $ErrorActionPreference = 'Stop'
 $ownWork = -not $PSBoundParameters.ContainsKey('Work')
 trap { "Kept the work folder: $Work"; break }
@@ -1061,7 +1064,7 @@ function Read-PrintedCommand([string]$Output) {
 $savedPath = $env:PATH
 $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
 try {
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly -and -not $ManifestOnly) {
     # 1. -WhatIf.
     $r = Invoke-Baseline @('-Repo', 'fresh', '-WhatIf')
     Check 'whatif: changes nothing' ($r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Output -match "would: fresh \(main\): create 'Protect main'") "changes=$($r.Changes -join '|') output=$($r.Output)"
@@ -1934,7 +1937,7 @@ try {
     }
   }
 
-  if (-not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly) {
+  if (-not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly -and -not $ManifestOnly) {
     # 9. The approval policy for fork pull request workflows, on a repository and, with -OrganizationPolicy, the organization.
     $forkLabel = 'fork pull request workflows approved only for first-time contributors new to GitHub'
     $forkSegment = 'actions/permissions/fork-pr-contributor-approval'
@@ -1994,7 +1997,7 @@ try {
     Check 'fork approval: a refused organization write fails the run, and the event policy is still created' ($r.ExitCode -eq 1 -and $r.Output -match [regex]::Escape("organization orgForkRefused: ${orgForkLabel}: not available (HTTP 403") -and ($r.Changes -join '|') -eq "BODY PUT orgs/orgForkRefused/$forkSegment|BODY POST orgs/orgForkRefused/actions/policies") "$($r.Changes -join '|') $($r.Output)"
   }
 
-  if (-not $ForkApprovalOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly) {
+  if (-not $ForkApprovalOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly -and -not $ManifestOnly) {
     # 10. A workflow that runs CodeQL on pull requests (ADR-0044). Where the ruleset is left alone, CodeQL's default setup
     # is turned off and reported like a security setting; a refusal never fails the run.
     $codeqlLabel = "CodeQL's default setup off, so .github/workflows/codeql.yml analyzes every pull request, a fork's too"
@@ -2044,7 +2047,7 @@ try {
     Check 'codeql workflow: a default setup that can''t be read, with no ruleset, skips the repository with the reason and writes nothing' ($r.Output.Contains("codeqlFreshUnreadable: skipped (couldn't read CodeQL's default setup: HTTP 403") -and $r.Output -notmatch 'FAILED' -and $r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
   }
 
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly -and -not $ManifestOnly) {
     # 11. The contribution policy (ADR-0052): the property, the interaction limit and the fork approval policy.
     $propertyPath = { param($name) "repos/NCodeGroup/$name/properties/values" }
     $limitPath = { param($name) "repos/NCodeGroup/$name/interaction-limits" }
@@ -2268,7 +2271,7 @@ try {
     }
   }
 
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly -and -not $ManifestOnly) {
     # 12. The answers a real -All -Owner NCodeGroup run met on 2026-11-28.
     $r = Invoke-Baseline @('-Repo', 'rrEmptyProperties')
     Check 'real run: an empty property list with no answers file is enforced as maintainers' ($r.Output.Contains('rrEmptyProperties: contribution policy: maintainers, as for every repository without one (it has no .copier-answers.yml and no contribution-policy property)') -and $r.Changes -contains 'BODY PUT repos/NCodeGroup/rrEmptyProperties/interaction-limits') $r.Output
@@ -2317,7 +2320,7 @@ try {
     }
   }
 
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $MergeGateOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $MergeGateOnly -and -not $ManifestOnly) {
     # 13. A private repository on GitHub Free (#618).
     $rulesetsLine = "branch and tag rulesets ('Protect main', 'Protect release tags'): not available (HTTP 403: Upgrade to GitHub Pro or make this repository public to enable this feature.; GitHub Free offers no rulesets on a private repository"
     $hookFix = "notice: main can't be protected on GitHub's side"
@@ -2349,7 +2352,7 @@ try {
     Check 'private free: pfForbidden, a 403 that asks for no upgrade, still fails the repository' ($r.ExitCode -eq 1 -and $r.Output.Contains('pfForbidden: FAILED: gh api repos/NCodeGroup/pfForbidden/rulesets failed') -and -not $r.Output.Contains('pfForbidden: branch and tag rulesets')) $r.Output
   }
 
-  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly) {
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $ManifestOnly) {
     # 14. The merge gate (ADR-0064): the baseline runs template/.template/Test-MergeGate.ps1 as a child process, which
     # finds this stand-in's gh on the same PATH.
     # The last body sent to a ruleset other than "Protect release tags": a create sends the whole ruleset, an update its rules.
@@ -2384,6 +2387,14 @@ try {
     Check 'merge gate: an empty approver-private-key followed by another input sets up no approver' (-not $r.Output.Contains('mgEmptyKey: NCode Review approves as the NCode Review Approver') -and $r.Output.Contains('mgEmptyKey: code-review.yml passes approve: true, but one person has write access') -and $r.Output.Contains("mgEmptyKey: merge gate: the review bot's approver: missing (code-review.yml doesn't pass approve: true and approver-private-key)")) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgApproveNextLine')
     Check 'merge gate: approve: with true on the next line passes no approve: true' (-not $r.Output.Contains('mgApproveNextLine: NCode Review approves as the NCode Review Approver') -and -not $r.Output.Contains('mgApproveNextLine: code-review.yml passes approve: true') -and $r.Output.Contains("mgApproveNextLine: merge gate: the review bot's approver: missing (")) "$($r.Changes -join '|') $($r.Output)"
+  }
+
+  if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly) {
+    # 15. The repository's manifest (the template's ADR-0068).
+    $r = Invoke-Baseline @('-Repo', 'NCodeGroup/fresh', '-WhatIf')
+    Check 'manifest: -Repo owner/name reads the repository of that owner' ($r.ExitCode -eq 0 -and $r.Output.Contains('fresh') -and -not $r.Output.Contains('NCodeGroup/NCodeGroup')) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'Other/fresh', '-Owner', 'NCodeGroup')
+    Check 'manifest: -Repo owner/name with another -Owner stops the run' ($r.ExitCode -ne 0 -and $r.Output.Contains('names the owner Other, but -Owner says NCodeGroup')) "$($r.ExitCode) $($r.Output)"
   }
 }
 finally { $env:PATH = $savedPath }

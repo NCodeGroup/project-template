@@ -226,6 +226,7 @@
     the run. require_2FA and secure_2FA in docs/best-practices-criteria.md stay Unmet until an owner confirms it.
 
 .EXAMPLE
+    .\tools\Set-RepositoryBaseline.ps1 -Repo NCodeGroup/Buffers   # reads the repository's manifest; no other argument
     .\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -WhatIf     # shows what it would do, and each setting's state
     .\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -RequireChecks 'build-and-test'
     .\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -RequireChecks auto -WhatIf   # lists the checks it would require
@@ -236,6 +237,7 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Owner', Justification = 'Get-Targets and Set-Baseline, nested functions, use it.')]
 [CmdletBinding(SupportsShouldProcess)]
 param(
+    # The repository's name, or <owner>/<name>, which sets -Owner too.
     [string]$Repo,
     [switch]$All,
     # Names of the jobs a pull request must pass, as the checks list shows them, separated by commas (pwsh -File passes
@@ -252,6 +254,11 @@ param(
     [Alias('Org')][string]$Owner = 'NCodeGroup'
 )
 $ErrorActionPreference = 'Stop'
+if ($Repo -match '^([A-Za-z0-9][A-Za-z0-9-]*)/([A-Za-z0-9._-]+)\z') {
+    if ($PSBoundParameters.ContainsKey('Owner') -and $Owner -cne $Matches[1]) { throw "-Repo $Repo names the owner $($Matches[1]), but -Owner says ${Owner}: pass one of them." }
+    $Owner = $Matches[1]
+    $Repo = $Matches[2]
+}
 if ($OrganizationPolicy -and ($Repo -or $All -or $RequireChecks.Count -or $SkipImmutableReleases)) { throw '-OrganizationPolicy sets the organization''s policy alone: pass it with -Owner only.' }
 if (-not $Repo -and -not $All -and -not $OrganizationPolicy) { throw 'Pass -Repo <name> or -All, or -OrganizationPolicy.' }
 if ($Repo -and $All) { throw 'Pass -Repo or -All, not both.' }
