@@ -774,7 +774,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - Rows 3.1 and 4.7 are not done with no release yet, and row 3.1 does not apply under `release: none`
     - Row 3.2 reports gitsign's first error line when it can't check a tag offline, and a refused signature as not done
     - Row 4.1 names the trusted publishing page on nuget.org
-    - Rows 4.3 and 4.6 are done with no stable release yet, and section 4 names `nuget_publisher` when it doesn't apply
+    - Row 4.6 is done with no stable release yet, row 4.3 asks a tracked project with a `0.y.z` release for its baseline and is done for a pre-release project, and section 4 names `nuget_publisher` when it doesn't apply
     - Row 7.1 reads versions and addresses as `Get-TemplateUpdate.ps1` does
     - Every row has a check, and the GitHub repository ends with 28 done, 0 not done, 5 unreadable and 1 not applying
   - A sibling script or `gh` call that stalls is stopped after its timeout, and rows 2.4 and 6.3 report it unreadable, in under 50 seconds in all

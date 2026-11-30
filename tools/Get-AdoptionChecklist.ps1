@@ -107,15 +107,34 @@ function Test-WorkflowText([string]$Text) {
     $false
 }
 
-# The highest stable tag, v<major>.<minor>.<patch> with a major of 1 or more; $null when there is none.
-function Get-StableTag {
+# The highest stable tag, v<major>.<minor>.<patch> with a major of 1 or more, or of any major with -AnyMajor; $null
+# when there is none.
+function Get-StableTag([switch]$AnyMajor) {
     $best = $null
     foreach ($tag in Get-GitLines @('tag', '--list')) {
-        if ("$tag" -notmatch '^v?([0-9]+)\.[0-9]+\.[0-9]+\z' -or [int]$Matches[1] -lt 1) { continue }
+        if ("$tag" -notmatch '^v?([0-9]+)\.[0-9]+\.[0-9]+\z' -or (-not $AnyMajor -and [int]$Matches[1] -lt 1)) { continue }
         $version = [version]("$tag" -replace '^v')
         if (-not $best -or $version -gt $best.Version) { $best = [pscustomobject]@{ Tag = "$tag"; Version = $version } }
     }
     if ($best) { $best.Tag } else { $null }
+}
+
+# Whether the project is pre-release (ADR-0015, ADR-0147), as template/.template/Update-Project.ps1's
+# Test-PreReleaseProject reads it: the Landing section's last pre-release line, in backticks or double quotes and by
+# its first word, says untracked, and no tag is a stable version, with a major of 1 or more.
+function Test-PreRelease([string]$Text) {
+    $value = 'tracked'
+    $inLanding = $false
+    foreach ($line in $Text -split '\r?\n') {
+        if ($line -match '^## Landing\s*$') { $inLanding = $true; continue }
+        if ($inLanding -and $line -match '^## ') { break }
+        if ($inLanding -and $line -match '^- pre-release:\s*(\S.*)$') {
+            $value = $Matches[1].Trim()
+            if ($value -match '^`(.+)`$' -or $value -match '^"(.+)"$') { $value = $Matches[1].Trim() }
+            $value = ($value -split '\s+')[0]
+        }
+    }
+    $value -eq 'untracked' -and -not (Get-StableTag)
 }
 
 # Runs a read once per run, and gives the same value, or throws the same error, to every row that asks.
@@ -691,8 +710,11 @@ $checks['0.3'] = {
 }
 
 $checks['4.3'] = {
-    $tag = Get-StableTag
-    if (-not $tag) { return New-Result 'done' 'no stable release yet, so no baseline is due' }
+    if (Test-PreRelease (Get-FileText 'AGENTS.md')) {
+        return New-Result 'done' 'a pre-release project sets no baseline before its first stable release (ADR-0147)'
+    }
+    $tag = Get-StableTag -AnyMajor
+    if (-not $tag) { return New-Result 'done' 'no release yet, so no baseline is due' }
     $r = Invoke-Tool 'git' @('-C', $Path, 'grep', '-l', 'PackageValidationBaselineVersion')
     if ($r.ExitCode -gt 1 -or $r.ExitCode -lt 0) { throw "git grep failed: $($r.Error)" }
     $files = @($r.Out -split "`n" | Where-Object { $_.Trim() })

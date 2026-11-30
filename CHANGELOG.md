@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `.template/check-markdown.mjs`, which CI's `Markdown checks` job runs, leaves out the Markdown files under a `vendor/` folder when it lists the files itself, as `.template/Test-FileHeaders.ps1` does, so a vendored copy's links into its source repository no longer fail the job; a file named on the command line is still checked ([#670](https://github.com/NCodeGroup/project-template/issues/670)).
 - `/plan-template-update`'s trial run, and the template-update plans `/plan-issue` makes, in Claude Code, Copilot Chat and Copilot CLI, point the scratch clone's `origin/HEAD` where the project's own points before the update runs, so a trial from a plan worktree no longer records the worktree's branch as `default_branch` and lists the same files and diffs as the update step ([#668](https://github.com/NCodeGroup/project-template/issues/668), [ADR-0060](template/docs/decisions/project-template/0060-a-projects-default-branch-is-an-answer-main-unless-its-origin-names-another.md)).
+- `tools/Get-AdoptionChecklist.ps1`'s row 4.3 asks a tracked library with a `0.y.z` release for its package validation baseline, as `Update-Project.ps1` does, and is done for a pre-release project, which sets none before its first stable release ([#669](https://github.com/NCodeGroup/project-template/issues/669)).
 
 ## [0.153.0] - 2026-11-30
 
