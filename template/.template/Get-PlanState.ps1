@@ -214,7 +214,7 @@ function Test-RequestLanded([string]$Merge, [string]$Head, [string]$Default) {
 function Invoke-HostApi([string]$Cli, [string]$Path) {
     $lines = @(& $Cli api --include $Path 2>$null)
     $status = $null
-    if ($lines.Count -and $lines[0] -match '^HTTP/\S+\s+(\d{3})\b') { $status = [int]$Matches[1] }
+    if ($lines.Count -and $lines[0] -cmatch '^HTTP/\S+\s+([0-9]{3})\b') { $status = [int]$Matches[1] }
     $blank = -1
     for ($i = 0; $i -lt $lines.Count; $i++) { if (-not $lines[$i].Trim()) { $blank = $i; break } }
     $body = if ($blank -ge 0 -and $blank -lt $lines.Count - 1) { $lines[($blank + 1)..($lines.Count - 1)] -join "`n" } else { '' }
@@ -408,6 +408,8 @@ try {
         # A private repository on GitHub Free can't have the ruleset the merge gate needs (ADR-0064, ADR-0056): GitHub
         # refuses its rulesets with HTTP 403 and a message that asks to upgrade. Any other answer keeps auto.
         $rulesets = Invoke-HostApi gh 'repos/{owner}/{repo}/rulesets'
+        # A 403 whose body is not JSON has no message, so it keeps auto too. That is safe: auto only lets the landing
+        # stage try, and its .template/Test-MergeGate.ps1 -Landing still refuses a gate it can't read.
         $message = try { "$(($rulesets.Body | ConvertFrom-Json -ErrorAction Stop).message)" } catch { '' }
         if ($rulesets.Status -eq 403 -and $message -like '*Upgrade to GitHub*') { $policy['merge'] = 'unenforceable' }
     }

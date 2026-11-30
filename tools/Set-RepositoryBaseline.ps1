@@ -318,7 +318,7 @@ function Get-GhPagedItems([string]$Path, [string]$Key = '') {
 function Invoke-HostApi([string]$Cli, [string]$Path) {
     $lines = @(& $Cli api --include $Path 2>$null)
     $status = $null
-    if ($lines.Count -and $lines[0] -match '^HTTP/\S+\s+(\d{3})\b') { $status = [int]$Matches[1] }
+    if ($lines.Count -and $lines[0] -cmatch '^HTTP/\S+\s+([0-9]{3})\b') { $status = [int]$Matches[1] }
     $blank = -1
     for ($i = 0; $i -lt $lines.Count; $i++) { if (-not $lines[$i].Trim()) { $blank = $i; break } }
     $body = if ($blank -ge 0 -and $blank -lt $lines.Count - 1) { $lines[($blank + 1)..($lines.Count - 1)] -join "`n" } else { '' }
@@ -338,7 +338,7 @@ function Invoke-HostWrite([string]$Method, [string]$Path, [hashtable]$Body) {
     try { $lines = @(& gh api -X $Method --include $Path @inputArgs 2>$null) }
     finally { if ($file) { Remove-Item -LiteralPath $file -Force } }
     $status = $null
-    if ($lines.Count -and $lines[0] -match '^HTTP/\S+\s+(\d{3})\b') { $status = [int]$Matches[1] }
+    if ($lines.Count -and $lines[0] -cmatch '^HTTP/\S+\s+([0-9]{3})\b') { $status = [int]$Matches[1] }
     $blank = -1
     for ($i = 0; $i -lt $lines.Count; $i++) { if (-not $lines[$i].Trim()) { $blank = $i; break } }
     $text = if ($blank -ge 0 -and $blank -lt $lines.Count - 1) { $lines[($blank + 1)..($lines.Count - 1)] -join "`n" } else { '' }
