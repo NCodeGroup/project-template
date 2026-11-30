@@ -7,28 +7,53 @@ A repository on GitHub should take changes only through pull requests, whatever 
 ## Run It
 
 ```powershell
-.\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -WhatIf     # shows what it would do, and each setting's state
-.\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -RequireChecks 'build-and-test'
+.\tools\Set-RepositoryBaseline.ps1 -Repo NCodeGroup/Buffers -WhatIf     # shows what it would do, and each setting's state
+.\tools\Set-RepositoryBaseline.ps1 -Repo NCodeGroup/Buffers     # reads the manifest; no other argument
 .\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -RequireChecks auto -WhatIf   # lists the checks it would require
 .\tools\Set-RepositoryBaseline.ps1 -All -Owner NCodeGroup
 ```
+
+## The Manifest
+
+A repository's manifest is what it already has on its default branch: `.copier-answers.yml`, the Landing section of `AGENTS.md` and its workflows. The script needs only the repository's name and reads the rest from there ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
+
+- **What the manifest decides:**
+  - The required checks.
+  - The contribution policy.
+  - The merge queue, under `merge: auto`.
+  - The protect hook.
+  - The approvals, from `code-review.yml`.
+  - The CodeQL and release-asset workflows.
+- **What GitHub decides live:** the repository's visibility, its writers, the approver secret and the plan.
+  - The derived checks are the same for a public and a private repository.
+  - What differs by visibility: a private repository on GitHub Free gets no rulesets, and the pre-push hook protects it ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
+  - Only a public repository gets secret scanning and push protection, CodeQL, Scorecard and the `pull_request_target` event policy.
+- **The required checks, without `-RequireChecks`:** a repository with a `.copier-answers.yml` gets them in three parts.
+  - First, the checks its answers imply: the list `.template/Test-MergeGate.ps1` checks, which is `build-and-test`, `Markdown checks` and `Dependency review`, plus `reproducible-build` for a .NET library, `Container image`, `Helm chart` and the `e2e_check` answer's check.
+    - `Check sign-off` is left out, since the contribution policy adds it.
+    - Each check counts once a workflow on the default branch that runs on `pull_request` defines its job.
+  - Second, a check "Protect main" already requires stays while another app, or none, reports it, or a workflow on the default branch names it.
+    - A GitHub Actions check no workflow names is dropped, since it never reports and blocks every merge.
+  - Third, where that leaves none, the GitHub Actions jobs that passed on the latest merged pull request, leaving out a job whose workflow filters `pull_request` by paths.
+  - A file it can't read leaves the checks as they are, and a repository without `.copier-answers.yml` keeps its checks.
+- **Overrides:** `-RequireChecks '<names>'` names the checks, and `-RequireChecks auto` reads the latest merged pull request, as Required Checks says.
 
 ## When It Runs
 
 The script runs for a new repository, an adopted one and one that is protected already, and its behavior differs for each.
 
-- **A new repository:** `New-Project.ps1 -CreateRemote` runs it for a GitHub repository after the first push, requiring the template's `build-and-test` job.
+- **A new repository:** `New-Project.ps1 -CreateRemote` runs it for a GitHub repository after the first push with `-Repo` and `-Owner` alone, requiring the checks the manifest implies.
   - `-NoBaseline` skips it.
   - If it fails, the repository exists and the script says how to run it again.
   - It can leave the code-scanning rule out: where an organization's security configuration turns CodeQL's default setup on, the setup may analyze no language yet right after the first push, and the run says so.
-  - Once CodeQL's languages are set up in the repository's settings, run the baseline again with `-RequireChecks build-and-test` to add the rule ([ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)).
+  - Once CodeQL's languages are set up in the repository's settings, run the baseline again, which adds the rule to "Protect main".
+    - [ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md) and [ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md) record it.
   - A new project has `.github/workflows/codeql.yml`, so this run counts it as CodeQL's setup instead: it turns the default setup off and adds the rule ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
 - **A private repository on GitHub Free:** it has no rulesets, because GitHub refuses them with "Upgrade to GitHub Pro or make this repository public to enable this feature."
   - The script reports both rulesets as not available and applies every other setting.
   - It says the pre-push hook protects the default branch where AGENTS.md says protect: hook, or else names that fix ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
 - **An adopted repository:** `Adopt-Project.ps1` only commits locally, so it prints the command to run.
-  - The command carries the same `-RequireChecks` when the repository's CI is the template's.
-  - When the CI isn't the template's, `Adopt-Project.ps1` prints a reminder to pass `-RequireChecks auto` or name its own jobs.
+  - `Adopt-Project.ps1` prints `-Repo` and `-Owner` alone: the run reads the checks from the manifest, or, for a repository with its own CI, from its latest merged pull request.
 - **A repository that is protected already:** an active ruleset on the default branch that requires pull requests, or the "Protect main" ruleset an earlier run made, is kept.
   - Both still get the release tags ruleset, the security settings, auto-merge and the event policy, so running the script again brings a repository protected by an older version up to date.
   - `-WhatIf` shows what the script would do.
@@ -82,10 +107,11 @@ The script requires no approval, except where NCode Review's approver is set up,
 
 ### Required Checks
 
-- `-RequireChecks` adds the CI jobs a pull request must pass as required status checks.
+- Without `-RequireChecks`, a repository with a `.copier-answers.yml` gets the checks [the manifest](#the-manifest) implies, and each run keeps them current.
+- `-RequireChecks` overrides that: it names the CI jobs a pull request must pass as required status checks.
 - It requires them on a branch that is up to date with the default branch.
 - Name only jobs that run on pull requests with `-RequireChecks`, because a job that runs on a release or a schedule never reports on a pull request, and requiring it would block every merge.
-- **`-RequireChecks auto`:** it names the jobs for you.
+- **`-RequireChecks auto`:** it names the jobs for you, from the latest merged pull request, and leaves out a job whose workflow filters `pull_request` by `paths` or `paths-ignore`.
   - It reads the check runs on the head commit of the latest pull request merged into the default branch, which it finds among every closed pull request.
   - It requires the GitHub Actions jobs that ran there for the `pull_request` event and passed.
   - It leaves out, with the reason, the review bot's advisory `Code review`, which the person who merges waits for instead ([ADR-0019](../template/docs/decisions/project-template/0019-nothing-requires-the-code-review-check-the-person-who-merges-waits-for-it.md.jinja)), and its `pull_request_target` job.
@@ -96,7 +122,7 @@ The script requires no approval, except where NCode Review's approver is set up,
   - A job whose name has a comma is listed apart, since `-RequireChecks` would split it.
   - `-All -RequireChecks auto` reads each repository's own pull request.
   - The list comes from one pull request, and every run says so.
-  - A job whose workflow has `paths` or `branches` filters reports nothing on a pull request the filters skip, and that pull request can't merge, so run `-WhatIf` first and leave such jobs out.
+  - A job whose workflow has a `branches` filter reports nothing on a pull request the filter skips, and that pull request can't merge, so run `-WhatIf` first and leave such jobs out; `auto` leaves out a job whose `pull_request` filters by `paths` or `paths-ignore` itself.
 
 ### CodeQL and Code Scanning
 
@@ -105,7 +131,8 @@ The script requires no approval, except where NCode Review's approver is set up,
 - GitHub can report a default setup as configured with no language, `"state":"configured","languages":[]`, such as when an organization's enforced security configuration turned default setup on before any CodeQL setup ran: CodeQL then runs on no pull request, and the rule blocks every one with every check green.
   - The script counts such a setup as not configured.
   - It leaves the rule out, says why, and switches no suite, since the switch sends `query_suite` alone and sets up no language.
-  - A later run with `-RequireChecks` adds the rule once the repository's settings give CodeQL a language ([ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)).
+  - A later run adds the rule once the repository's settings give CodeQL a language ([ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)).
+  - A run that leaves "Protect main" otherwise alone adds the rule where it has none and CodeQL runs on pull requests: it sends the ruleset's rules alone and switches no query suite ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
 - A workflow on the default branch that runs CodeQL on `pull_request` counts as CodeQL's setup instead, such as the `.github/workflows/codeql.yml` every GitHub project gets.
   - It does so because CodeQL's default setup analyzes no pull request from a fork, so the rule could never be met for one, and GitHub refuses the workflow's results while the default setup is on.
   - A ruleset the script creates or rewrites then gets the code-scanning rule whatever the default setup says, with no suite switch.
@@ -209,7 +236,7 @@ Under `merge: person`, the default, the baseline changes nothing for the gate. A
   - The check the `e2e_check` answer names, for an end-to-end suite: the template renders no job for it, so the project's own workflow runs the suite on `pull_request` and `merge_group` under that job name.
   - Without a `.copier-answers.yml` the stack is unknown, so the part is `not readable`.
   - CodeQL counts through the code-scanning rule in a public repository and is `not required` in a private one, which runs no CodeQL ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
-  - The script adds no required check unasked, since a check that never reports blocks every merge: `-RequireChecks` does, and a `missing` line prints the command.
+  - The script adds a required check only once its job is on the default branch, since a check that never reports blocks every merge: `-RequireChecks` overrides, and a `missing` line prints the command.
 - It turns "Allow auto-merge" on only when the check exits 0, so nothing is missing or not readable.
   - Where it is already on, it stays on with a notice, since `code-review-auto-merge.yml` needs it under either value; the landing stage checks the gate itself.
   - Where `AGENTS.md` can't be read, it leaves the setting as it is and says so.

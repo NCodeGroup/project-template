@@ -9,17 +9,16 @@
       - adds a "Protect main" ruleset on the default branch, the same shape as project-template's: no deletion, no force
         push, a pull request required (no approvals, since the organization has one maintainer, except where
         code-review.yml passes approve: true and a second person has write access, or NCode Review's approver is set up,
-        as below) with every conversation
-        resolved, with stale reviews dismissed on push, so a review finding from the bot, CodeQL or a person can't be
-        merged past, merge-commit or rebase merges only, never squash, so each commit of a plan stays on the branch,
-        when CodeQL's default setup is configured for the repository and analyzes at least one language a code-scanning
-        rule that blocks a pull request whose CodeQL results add an alert at warning level or above or a security alert
-        of any severity, and, when -RequireChecks names them, those CI jobs as required status checks, which must pass
-        on a branch that is up to date with the default branch. A setup that GitHub reports as configured with no
-        language, as an organization's security configuration can leave a new repository, runs CodeQL on no pull
-        request, so the rule would block every merge: it counts as not configured, and the script says why and that a
-        later run with -RequireChecks adds the rule once the repository's settings give CodeQL a language (the
-        template's ADR-0030);
+        as below) with every conversation resolved, with stale reviews dismissed on push, so a review finding from the
+        bot, CodeQL or a person can't be merged past, merge-commit or rebase merges only, never squash, so each commit
+        of a plan stays on the branch, when CodeQL's default setup is configured for the repository and analyzes at
+        least one language a code-scanning rule that blocks a pull request whose CodeQL results add an alert at warning
+        level or above or a security alert of any severity, and the required status checks the repository's manifest
+        implies, or that -RequireChecks names, which must pass on a branch that is up to date with the default branch. A
+        setup that GitHub reports as configured with no language, as an organization's security configuration can leave
+        a new repository, runs CodeQL on no pull request, so the rule would block every merge: it counts as not
+        configured, and the script says why and that a later run adds the rule once the repository's settings give
+        CodeQL a language (the template's ADR-0030);
       - switches CodeQL's default setup, when it read it as configured with a language to analyze, to the extended query
         suite, before it writes the ruleset, so a switch that fails leaves the repository for the next run to retry. The
         switch sends the query suite alone and names no language, so it never runs on a setup that analyzes none;
@@ -124,29 +123,31 @@
     ADR-0035).
 
     A repository that already has an active ruleset requiring pull requests on its default branch keeps it, because its
-    owner shaped that ruleset. It still turns on "require conversation resolution" in each such ruleset, and in a "Protect
-    main" ruleset an older version of this script made, when it is off, sending only the ruleset's rules with those
-    parameters changed, so no pull request merges past an unresolved discussion (in the "Protect main" ruleset it also
-    turns on dismissing stale reviews on push and, where code-review.yml passes approve: true, requires at least one
-    approval, of the last push, and turns off approval of the last push where no approval is required); -WhatIf shows
-    it, and a refusal is reported without failing the run. A ruleset of the owner's that requires approval of the last
-    push but no approving review blocks every merge where only the author can approve: the script changes no ruleset
-    but its own, so it prints a notice with the command that turns that off, which -All -WhatIf lists for every
-    repository. A ruleset it made earlier is kept too; pass -RequireChecks to update that one's required checks
-    in place. Either way the repository still gets the tag ruleset and the security settings, so a second run
-    brings a repository protected by an older version of this script up to date. A ruleset named "Protect release tags",
-    whatever its state, is left alone, and so is an active tag ruleset on v* tags that already refuses both deletion and
-    update. An archived repository, a fork and a security advisory's temporary private fork (a private repository named
-    <parent>-ghsa-xxxx-xxxx-xxxx beside its <parent>, which GitHub owns) are skipped, and so is a repository whose
-    default branch it skips with a reason (CodeQL's default setup can't be read, or -RequireChecks auto finds nothing to
-    require): it changes nothing there. A "Protect main" ruleset that already has a code-scanning rule, such as one an
-    older version of this script made, keeps that rule and its alert thresholds, and its repository's CodeQL suite is
-    never switched: the script reads the default setup and, when it runs a suite other than extended, prints a notice
-    with the command that switches it by hand, which can start blocking merges on new alerts. When the setup is
-    configured but analyzes no language and the rule requires CodeQL, it warns instead that every pull request stays
-    blocked, since the rule waits for CodeQL results that never come, and names the fix: set up CodeQL's languages in
-    the repository's settings, or remove the rule, which the script never removes. It does both also when the ruleset
-    sits beside one of the owner's. A setup it can't read is reported, and the run goes on.
+    owner shaped that ruleset. It still turns on "require conversation resolution" in each such ruleset, and in a
+    "Protect main" ruleset an older version of this script made, when it is off, sending only the ruleset's rules with
+    those parameters changed, so no pull request merges past an unresolved discussion (in the "Protect main" ruleset it
+    also turns on dismissing stale reviews on push and, where code-review.yml passes approve: true, requires at least
+    one approval, of the last push, and turns off approval of the last push where no approval is required); -WhatIf
+    shows it, and a refusal is reported without failing the run. A ruleset of the owner's that requires approval of the
+    last push but no approving review blocks every merge where only the author can approve: the script changes no
+    ruleset but its own, so it prints a notice with the command that turns that off, which -All -WhatIf lists for every
+    repository. A ruleset it made earlier is kept too, its required checks brought in line with the manifest as above,
+    or with -RequireChecks. Either way the repository still gets the tag ruleset and the security settings, so a second
+    run brings a repository protected by an older version of this script up to date. A ruleset named "Protect release
+    tags", whatever its state, is left alone, and so is an active tag ruleset on v* tags that already refuses both
+    deletion and update. An archived repository, a fork and a security advisory's temporary private fork (a private
+    repository named <parent>-ghsa-xxxx-xxxx-xxxx beside its <parent>, which GitHub owns) are skipped, and so is a
+    repository whose default branch it skips with a reason (CodeQL's default setup can't be read, or -RequireChecks auto
+    finds nothing to require): it changes nothing there. A "Protect main" ruleset that already has a code-scanning rule,
+    such as one an older version of this script made, keeps that rule and its alert thresholds, and its repository's
+    CodeQL suite is never switched: the script reads the default setup and, when it runs a suite other than extended,
+    prints a notice with the command that switches it by hand, which can start blocking merges on new alerts. When the
+    setup is configured but analyzes no language and the rule requires CodeQL, it warns instead that every pull request
+    stays blocked, since the rule waits for CodeQL results that never come, and names the fix: set up CodeQL's languages
+    in the repository's settings, or remove the rule, which the script never removes. It does both also when the ruleset
+    sits beside one of the owner's. A setup it can't read is reported, and the run goes on. In its own "Protect main" it
+    also adds the code-scanning rule where the ruleset has none and CodeQL runs on pull requests, sending the ruleset's
+    rules alone and switching no query suite (the template's ADR-0068).
 
     Each security setting, and auto-merge, is read first and printed as set, already set, would set (-WhatIf) or not
     available, with the reason, and none costs money. Secret scanning and its push protection are left out of a
@@ -156,19 +157,30 @@
     commit SHA is left out: it fails every workflow that names an action by tag, and an adopted repository's workflows
     may.
 
+    Without -RequireChecks, a repository whose default branch has .copier-answers.yml, its manifest with AGENTS.md's
+    Landing section and its workflows, gets the checks that file implies, as template/.template/Test-MergeGate.ps1
+    lists them (Check sign-off aside, which the contribution policy adds), each once a workflow on the default branch
+    that runs on pull_request defines its job. Every run adds the missing ones to its "Protect main", keeps a check it
+    already requires that another app, or none, reports or a workflow on the default branch still names, and drops one
+    no workflow names, since it never reports and blocks every merge. Where that leaves none, it requires the jobs
+    -RequireChecks auto would. A file it can't read leaves the checks as they are, and the line says why. A repository
+    without .copier-answers.yml keeps its checks unless -RequireChecks names them (the template's ADR-0068).
+
     Name only jobs that run on pull requests. A job that runs on a release or a schedule never reports on a pull
     request, so requiring it would block every merge.
 
-    -RequireChecks auto names them for you, for each repository: it reads the check runs on the head commit of the latest
-    pull request merged into the default branch and requires the GitHub Actions jobs that a pull_request event ran there
-    and that passed (a job that ran more than once counts by its latest run). It leaves out, and lists with the reason,
-    the review bot's advisory "Code review" and its pull_request_target job (the template's ADR-0019), CodeQL and its CodeQL languages job (the code-scanning rule covers them)
-    and its Analyze jobs, a check another app reports, and any job that was skipped, neutral, failed or didn't finish,
-    since a skipped required check counts as passing. A repository with no merged pull request, or none of whose checks
-    qualify, is skipped with the reason and nothing changed. With -WhatIf it lists the checks and prints the command
-    that names them, to edit and run; a job whose name has a comma is listed apart, since -RequireChecks would split it.
-    The list comes from one pull request: a job whose workflow has paths or branches filters reports nothing on a pull
-    request the filters skip, and that pull request can't merge, so run -WhatIf first and leave such jobs out.
+    -RequireChecks auto names them for you, for each repository: it reads the check runs on the head commit of the
+    latest pull request merged into the default branch and requires the GitHub Actions jobs that a pull_request event
+    ran there and that passed (a job that ran more than once counts by its latest run). It leaves out a job whose
+    workflow filters pull_request by paths or paths-ignore. It also leaves out, and lists with the reason, the review
+    bot's advisory "Code review" and its pull_request_target job (the template's ADR-0019), CodeQL and its CodeQL
+    languages job (the code-scanning rule covers them) and its Analyze jobs, a check another app reports, and any job
+    that was skipped, neutral, failed or didn't finish, since a skipped required check counts as passing. A repository
+    with no merged pull request, or none of whose checks qualify, is skipped with the reason and nothing changed. With
+    -WhatIf it lists the checks and prints the command that names them, to edit and run; a job whose name has a comma is
+    listed apart, since -RequireChecks would split it. The list comes from one pull request: a job whose workflow has
+    paths or branches filters reports nothing on a pull request the filters skip, and that pull request can't merge, so
+    run -WhatIf first and leave such jobs out.
 
     GitHub Free doesn't offer organization rulesets, so this applies them to each repository. New-Project.ps1 runs it
     for a repository it creates; Adopt-Project.ps1 prints the command to run.
@@ -226,6 +238,7 @@
     the run. require_2FA and secure_2FA in docs/best-practices-criteria.md stay Unmet until an owner confirms it.
 
 .EXAMPLE
+    .\tools\Set-RepositoryBaseline.ps1 -Repo NCodeGroup/Buffers   # reads the repository's manifest; no other argument
     .\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -WhatIf     # shows what it would do, and each setting's state
     .\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -RequireChecks 'build-and-test'
     .\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -RequireChecks auto -WhatIf   # lists the checks it would require
@@ -236,11 +249,13 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Owner', Justification = 'Get-Targets and Set-Baseline, nested functions, use it.')]
 [CmdletBinding(SupportsShouldProcess)]
 param(
+    # The repository's name, or <owner>/<name>, which sets -Owner too.
     [string]$Repo,
     [switch]$All,
-    # Names of the jobs a pull request must pass, as the checks list shows them, separated by commas (pwsh -File passes
-    # one value for a parameter, so a list has to arrive as one string). Only with -Repo. Or auto, alone, which reads them
-    # from each repository's latest merged pull request, and works with -All too.
+    # Overrides the checks the manifest implies: the names of the jobs a pull request must pass, as the checks list shows
+    # them, separated by commas (pwsh -File passes one value for a parameter, so a list has to arrive as one string).
+    # Only with -Repo. Or auto, alone, which reads them from each repository's latest merged pull request, and works
+    # with -All too.
     [string[]]$RequireChecks = @(),
     # Sets the organization's default workflow token, fork pull request approval policy and Actions event policy for the
     # code-review workflows of every repository, instead of each repository's own. Only with -Owner; an organization
@@ -252,6 +267,12 @@ param(
     [Alias('Org')][string]$Owner = 'NCodeGroup'
 )
 $ErrorActionPreference = 'Stop'
+if ($Repo -cmatch '^([A-Za-z0-9][A-Za-z0-9-]*)/([A-Za-z0-9._-]+)\z') {
+    if ($PSBoundParameters.ContainsKey('Owner') -and $Owner -cne $Matches[1]) { throw "-Repo $Repo names the owner $($Matches[1]), but -Owner says ${Owner}: pass one of them." }
+    $Owner = $Matches[1]
+    $Repo = $Matches[2]
+}
+elseif ($Repo.Contains('/')) { throw "-Repo $Repo is not <owner>/<name>: an owner has only ASCII letters, digits and hyphens, and a name only ASCII letters, digits, '.', '_' and '-'." }
 if ($OrganizationPolicy -and ($Repo -or $All -or $RequireChecks.Count -or $SkipImmutableReleases)) { throw '-OrganizationPolicy sets the organization''s policy alone: pass it with -Owner only.' }
 if (-not $Repo -and -not $All -and -not $OrganizationPolicy) { throw 'Pass -Repo <name> or -All, or -OrganizationPolicy.' }
 if ($Repo -and $All) { throw 'Pass -Repo or -All, not both.' }
@@ -262,6 +283,8 @@ if ($All -and $RequireChecks.Count -and -not $autoChecks) { throw '-RequireCheck
 
 $rulesetName = 'Protect main'
 $tagRulesetName = 'Protect release tags'
+# The code-scanning rule the baseline adds: CodeQL's alerts at warning level or above, and security alerts of any severity, block a pull request (ADR-0030).
+$codeScanningRule = @{ type = 'code_scanning'; parameters = @{ code_scanning_tools = @(@{ tool = 'CodeQL'; alerts_threshold = 'errors_and_warnings'; security_alerts_threshold = 'all' }) } }
 # The merge queue a merge: auto repository's "Protect main" gets (the template's ADR-0064): it merges with a merge commit,
 # as the Landing section's integrate line does (ADR-0013), and waits for every check.
 $mergeQueueRule = @{ type = 'merge_queue'; parameters = @{
@@ -383,8 +406,11 @@ function Get-PassingChecks([string]$Name, [string]$Branch) {
     $sha = $latest.head.sha
     $runs = Get-GhPagedItems "repos/$Owner/$Name/commits/$sha/check-runs?per_page=100" 'check_runs'
     $events = @{}
+    $paths = @{}
+    $workflowCache = @{}
     foreach ($run in Get-GhPagedItems "repos/$Owner/$Name/actions/runs?head_sha=$sha&per_page=100" 'workflow_runs') {
         $events["$($run.check_suite_id)"] = "$($run.event)"
+        $paths["$($run.check_suite_id)"] = "$($run.path)"
     }
     $passed = [Collections.Generic.List[string]]::new()
     $leftOut = [Collections.Generic.List[string]]::new()
@@ -404,6 +430,18 @@ function Get-PassingChecks([string]$Name, [string]$Branch) {
                 $check = $ours | Sort-Object { [long]$_.id } -Descending | Select-Object -First 1
                 if ($check.status -ne 'completed') { $why = "$($check.status)" }
                 elseif ($check.conclusion -ne 'success') { $why = "$($check.conclusion)" }
+                else {
+                    # A job of a workflow that filters pull_request by paths reports nothing on a pull request the filter skips.
+                    $path = $paths["$($check.check_suite.id)"]
+                    if ($path -like '.github/workflows/*') {
+                        if (-not $workflowCache.ContainsKey($path)) {
+                            $workflowCache[$path] = Read-WorkflowFile $Name $Branch $path
+                        }
+                        $workflow = $workflowCache[$path]
+                        if ($workflow.Why) { $why = $workflow.Why }
+                        elseif (Test-PullRequestPathFilter $workflow.Text) { $why = "its workflow, $path, filters pull_request by paths, so it reports nothing on a pull request the filters skip" }
+                    }
+                }
             }
         }
         if ($why) { $leftOut.Add("$checkName ($why)") } else { $passed.Add($checkName) }
@@ -533,6 +571,22 @@ function Read-MergeKey([string]$Name, $Info) {
     [pscustomobject]@{ Value = $value; Why = $null }
 }
 
+# The checks the repository's .copier-answers.yml implies: the jobs the template renders for it and the check its e2e_check answer names. template/.template/Test-MergeGate.ps1 has the same function; tests/Test-MergeGate.ps1 checks the two are the same text.
+function Get-RequiredContexts([string]$AnswersText) {
+    function Read-Answer([string]$Key) {
+        $line = [regex]::Match($AnswersText, "(?m)^${Key}:[ \t]*([^\r\n]*?)[ \t]*\r?$")
+        if ($line.Success) { ($line.Groups[1].Value -replace '\s+#.*$', '').Trim().Trim('"', "'") }
+    }
+    $contexts = @('build-and-test', 'Markdown checks', 'Dependency review')
+    if ((Read-Answer 'stack') -ceq 'dotnet' -and (Read-Answer 'nuget_package') -ceq 'true') { $contexts += 'reproducible-build' }
+    if ((Read-Answer 'contributions') -ceq 'open') { $contexts += 'Check sign-off' }
+    if (Read-Answer 'container_dockerfile') { $contexts += 'Container image' }
+    if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
+    $e2e = Read-Answer 'e2e_check'
+    if ($e2e) { $contexts += $e2e }
+    $contexts
+}
+
 function Set-Baseline([string]$Name) {
     $info = Invoke-GhJson @('api', "repos/$Owner/$Name")
     if ($info.archived -or $info.fork) { Write-Host "${Name}: skipped (archived or fork)"; return }
@@ -626,6 +680,18 @@ function Read-DefaultSetup([string]$Name) {
     [pscustomobject]@{ Status = $setup.Status; Answer = $answer; Why = $why }
 }
 
+# Whether CodeQL's default setup is configured with at least one language, so CodeQL runs on pull requests: $true or
+# $false. A setup it can't read counts as not configured, and the line says why (ADR-0068).
+function Test-DefaultSetupAnalyzes([string]$Name) {
+    $setup = Read-DefaultSetup $Name
+    if ($setup.Why) {
+        Write-Host "${Name}: couldn't read CodeQL's default setup to tell whether CodeQL runs on pull requests ($($setup.Why)); '$rulesetName' gets no code-scanning rule"
+        return $false
+    }
+    if ($setup.Status -ne 404 -and $setup.Answer.state -eq 'configured' -and @(Get-SetupLanguages $setup.Answer).Count) { return $true }
+    $false
+}
+
 # The query suite a configured default setup runs, worded for the notice and the summary, or $null when it runs the
 # extended one or isn't configured.
 function Get-SuiteText($Answer) {
@@ -674,20 +740,36 @@ function Set-DefaultSetupOff([string]$Name) { Invoke-HostWrite PATCH "repos/$Own
 
 # CodeQL's default setup analyzes no pull request from a fork, and GitHub refuses a CodeQL workflow's results while it is
 # on, so where the default branch has a workflow that runs CodeQL on pull requests it is turned off (ADR-0044). It is
-# reported like a security setting: a run that leaves the ruleset alone never fails on a refusal.
+# reported like a security setting: a run that leaves the ruleset alone never fails on a refusal. Returns $true when the
+# default setup is off afterwards (already, would be, or now), and $false when it couldn't be read or turned off.
 function Disable-DefaultSetup {
     [CmdletBinding(SupportsShouldProcess)]
     param([string]$Name, [string[]]$Files)
     $label = "CodeQL's default setup off, so $($Files -join ', ') analyzes every pull request, a fork's too"
     $setup = Read-DefaultSetup $Name
-    if ($setup.Why) { Write-Host "${Name}: ${label}: not available (couldn't read it: $($setup.Why))"; return }
-    if ($setup.Status -eq 404 -or $setup.Answer.state -ne 'configured') { Write-Host "${Name}: ${label}: already set"; return }
+    if ($setup.Why) { Write-Host "${Name}: ${label}: not available (couldn't read it: $($setup.Why))"; return $false }
+    if ($setup.Status -eq 404 -or $setup.Answer.state -ne 'configured') { Write-Host "${Name}: ${label}: already set"; return $true }
     $analyzed = @(Get-SetupLanguages $setup.Answer)
     $note = if ($analyzed.Count) { " (it analyzes $($analyzed -join ', '); add any of those the workflow doesn't analyze to it)" } else { '' }
-    if (-not $PSCmdlet.ShouldProcess($Name, "turn off $label")) { Write-Host "${Name}: ${label}: would set$note"; return }
+    if (-not $PSCmdlet.ShouldProcess($Name, "turn off $label")) { Write-Host "${Name}: ${label}: would set$note"; return $true }
     $result = Set-DefaultSetupOff $Name
-    if ($result.Status -ge 200 -and $result.Status -lt 300) { Write-Host "${Name}: ${label}: set$note" }
-    else { Write-Host "${Name}: ${label}: not available ($(Get-FailureReason $result)). $defaultSetupHint." }
+    if ($result.Status -ge 200 -and $result.Status -lt 300) { Write-Host "${Name}: ${label}: set$note"; $true }
+    else { Write-Host "${Name}: ${label}: not available ($(Get-FailureReason $result)). $defaultSetupHint."; $false }
+}
+
+# The script's own "Protect main" on a run that leaves it otherwise alone (ADR-0068): its thread, review and queue
+# settings, the code-scanning rule where it has none and CodeQL runs on pull requests, and the default setup switched off
+# where a workflow runs CodeQL. Returns nothing.
+function Update-OwnRuleset([string]$Name, $Ruleset, [string[]]$CodeQLWorkflows, [bool]$Approver, [bool]$SoleWriter, [bool]$MergeQueue) {
+    $hasScan = @($Ruleset.rules.type) -contains 'code_scanning'
+    $scan = $false
+    if ($CodeQLWorkflows.Count) {
+        $off = Disable-DefaultSetup $Name $CodeQLWorkflows
+        $scan = -not $hasScan -and $off
+    }
+    elseif (-not $hasScan) { $scan = Test-DefaultSetupAnalyzes $Name }
+    Enable-ThreadResolution $Name $Ruleset -Strict -Approver:$Approver -SoleWriter:$SoleWriter -MergeQueue:$MergeQueue -CodeScanning:$scan
+    if (-not $CodeQLWorkflows.Count -and $hasScan) { Write-CodeScanningNotice $Name $Ruleset }
 }
 
 # The default branch's ruleset, the suite switch and delete-branch-on-merge. Returns $false when it skips the
@@ -710,24 +792,46 @@ function Set-BranchRuleset {
                 Write-Host "${Name}: notice: '$($full.name)' has no merge queue, which the merge gate of a merge: auto repository needs; the baseline changes no ruleset but its own, so add one in that ruleset's settings, merging with a merge commit (the template's ADR-0064)"
             }
         }
-        if ($own) {
-            Enable-ThreadResolution $Name $own -Strict -Approver:$Approver -SoleWriter:$SoleWriter -MergeQueue:$MergeQueue
-            if ($CodeQLWorkflows.Count) { Disable-DefaultSetup $Name $CodeQLWorkflows }
-            elseif ($own.rules.type -contains 'code_scanning') { Write-CodeScanningNotice $Name $own }
-        }
-        elseif ($CodeQLWorkflows.Count) { Disable-DefaultSetup $Name $CodeQLWorkflows }
+        if ($own) { Update-OwnRuleset $Name $own $CodeQLWorkflows $Approver $SoleWriter $MergeQueue }
+        elseif ($CodeQLWorkflows.Count) { $null = Disable-DefaultSetup $Name $CodeQLWorkflows }
         return $true
     }
 
-    # A ruleset of this name that exists already is changed only when -RequireChecks asks for new checks.
-    if ($own -and -not $RequireChecks.Count) {
+    # The checks the repository's manifest implies, unless -RequireChecks names them. A ruleset of this name that exists
+    # already is changed only when -RequireChecks asks for new checks or the manifest adds some.
+    $manifest = if (-not $RequireChecks.Count) { Get-ManifestChecks $Name $Branch $own } else { $null }
+    if ($manifest) {
+        if ($manifest.Why) { Write-Host "${Name}: required checks kept as they are ($($manifest.Why))" }
+        else {
+            $line = "${Name}: required checks from its .copier-answers.yml: $(if ($manifest.Required.Count) { ($manifest.Required | ForEach-Object { $_.context }) -join ', ' } else { 'none' })"
+            if ($manifest.Added.Count) { $line += "; added: $($manifest.Added -join ', ')" }
+            if ($manifest.Removed.Count) { $line += "; removed, since no workflow on $Branch names it: $($manifest.Removed -join ', ')" }
+            if ($manifest.Waiting.Count) { $line += "; not yet, since no workflow on $Branch that runs on pull_request defines its job: $($manifest.Waiting -join ', ')" }
+            Write-Host $line
+        }
+    }
+    # With no check from the manifest, the jobs that passed on the latest merged pull request stand in, minus the sign-off
+    # check, which Set-SignOffCheck owns; a repository with no such pull request yet is not skipped, and a later run adds them.
+    if ($manifest -and -not $manifest.Why -and -not $manifest.Required.Count) {
+        $found = Get-PassingChecks $Name $Branch
+        $fallback = if ($found) { @($found.Checks | Where-Object { $_ -cne $signOffCheck }) } else { @() }
+        if ($fallback.Count) {
+            $manifest.Required = @($fallback | ForEach-Object { @{ context = $_; integration_id = $actionsAppId } })
+            $manifest.Changed = $true
+            Write-Host "${Name}: required checks: no job its .copier-answers.yml implies is on $Branch, so they come from pull request #$($found.Number): $($fallback -join ', '); left out: $(if ($found.LeftOut.Count) { $found.LeftOut -join ', ' } else { 'nothing' })"
+        }
+        else {
+            $none = if ($found) { "no check that passed on pull request #$($found.Number) can be required" } else { "no pull request merged into $Branch to read checks from" }
+            Write-Host "${Name}: required checks: none yet ($none); a later run adds them"
+        }
+    }
+    if ($own -and -not $RequireChecks.Count -and -not ($manifest -and $manifest.Changed)) {
         Write-Host "${Name}: left alone (already has '$rulesetName')"
-        Enable-ThreadResolution $Name $own -Strict -Approver:$Approver -SoleWriter:$SoleWriter -MergeQueue:$MergeQueue
-        if ($CodeQLWorkflows.Count) { Disable-DefaultSetup $Name $CodeQLWorkflows }
-        elseif ($own.rules.type -contains 'code_scanning') { Write-CodeScanningNotice $Name $own }
+        Update-OwnRuleset $Name $own $CodeQLWorkflows $Approver $SoleWriter $MergeQueue
         return $true
     }
     $checks = @($RequireChecks)
+    if ($manifest) { $checks = @($manifest.Required | ForEach-Object { $_.context }) }
     if ($autoChecks) {
         $found = Get-PassingChecks $Name $Branch
         if (-not $found) { Write-Host "${Name}: skipped (-RequireChecks auto found no pull request merged into $Branch to read checks from; name the jobs with -RequireChecks)"; return $false }
@@ -772,7 +876,7 @@ function Set-BranchRuleset {
         $codeql = $configured -and [bool]$languages.Count
         if ($codeql) { $suite = Get-SuiteText $setup.Answer }
         if ($languageless) {
-            Write-Host "${Name}: notice: CodeQL's default setup is configured but analyzes no language, so CodeQL would run on no pull request and a code-scanning rule would block every merge: the ruleset gets none, and the setup's query suite is left as it is, since switching it would set up no language. Set up CodeQL's languages in the repository's settings (Settings > Advanced Security > CodeQL analysis); a later run with -RequireChecks then adds the rule."
+            Write-Host "${Name}: notice: CodeQL's default setup is configured but analyzes no language, so CodeQL would run on no pull request and a code-scanning rule would block every merge: the ruleset gets none, and the setup's query suite is left as it is, since switching it would set up no language. Set up CodeQL's languages in the repository's settings (Settings > Advanced Security > CodeQL analysis); a later run then adds the rule."
         }
     }
     else { Write-CodeScanningNotice $Name $own }
@@ -804,9 +908,7 @@ function Set-BranchRuleset {
     )
     if ($kept.Count) { $rules += $kept[0] }
     elseif ($codeql) {
-        $rules += @{ type = 'code_scanning'; parameters = @{
-            code_scanning_tools = @(@{ tool = 'CodeQL'; alerts_threshold = 'errors_and_warnings'; security_alerts_threshold = 'all' })
-        } }
+        $rules += $codeScanningRule
     }
     if ($checks.Count) {
         # Strict: the checks must have run on the branch as it would merge, so two pull requests that each pass can't
@@ -814,7 +916,7 @@ function Set-BranchRuleset {
         $rules += @{ type = 'required_status_checks'; parameters = @{
             strict_required_status_checks_policy = $true
             do_not_enforce_on_create = $false
-            required_status_checks = @($checks | ForEach-Object { @{ context = $_; integration_id = $actionsAppId } })
+            required_status_checks = if ($manifest) { @($manifest.Required) } else { @($checks | ForEach-Object { @{ context = $_; integration_id = $actionsAppId } }) }
         } }
     }
     # A rewrite never loosens: a merge queue the ruleset has stays, under either merge value (the template's ADR-0064).
@@ -924,9 +1026,10 @@ function Write-SoleWriterNotice([string]$Name, $Ruleset, [switch]$Refused) {
 # too (the project's review passes approve: true) it requires at least one approval, of the last push, as a new ruleset
 # does, keeping a larger count; it never turns on approval of the last push without an approval. With -SoleWriter too
 # (one person can write) it requires no approval and no approval of the last push, which block every merge (ADR-0034).
+# With -CodeScanning too, it adds the code-scanning rule where the ruleset has none (ADR-0068).
 function Enable-ThreadResolution {
     [CmdletBinding(SupportsShouldProcess)]
-    param([string]$Name, $Ruleset, [switch]$Strict, [switch]$Approver, [switch]$SoleWriter, [switch]$MergeQueue)
+    param([string]$Name, $Ruleset, [switch]$Strict, [switch]$Approver, [switch]$SoleWriter, [switch]$MergeQueue, [switch]$CodeScanning)
     $rule = @($Ruleset.rules | Where-Object type -eq 'pull_request')[0]
     if (-not $rule) { return }
     $raise = $Strict -and $Approver
@@ -936,8 +1039,9 @@ function Enable-ThreadResolution {
     $needLastPushOff = $Strict -and -not $Approver -and $rule.parameters.require_last_push_approval -eq $true -and [int]$rule.parameters.required_approving_review_count -lt 1
     $needLower = $Strict -and $SoleWriter -and [int]$rule.parameters.required_approving_review_count -ge 1
     $needQueue = $Strict -and $MergeQueue -and -not (@($Ruleset.rules.type) -contains 'merge_queue')
-    if (-not $needThreads -and -not $needStale -and -not $needApproval -and -not $needLastPushOff -and -not $needLower -and -not $needQueue) { Write-LastPushNotice $Name $Ruleset; return }
-    $label = "'$($Ruleset.name)': " + (@(if ($needThreads) { 'require every conversation resolved' }; if ($needStale) { 'dismiss stale reviews on push' }; if ($needApproval) { 'require at least one approval, of the last push' }; if ($needLastPushOff) { "turn off approval of the last push, $lastPushWhy" }; if ($needLower) { "require no approval and no approval of the last push, $soleWhy" }; if ($needQueue) { 'add a merge queue that merges with a merge commit (merge: auto)' }) -join ', and ')
+    $needScan = $Strict -and $CodeScanning -and -not (@($Ruleset.rules.type) -contains 'code_scanning')
+    if (-not $needThreads -and -not $needStale -and -not $needApproval -and -not $needLastPushOff -and -not $needLower -and -not $needQueue -and -not $needScan) { Write-LastPushNotice $Name $Ruleset; return }
+    $label = "'$($Ruleset.name)': " + (@(if ($needThreads) { 'require every conversation resolved' }; if ($needStale) { 'dismiss stale reviews on push' }; if ($needApproval) { 'require at least one approval, of the last push' }; if ($needLastPushOff) { "turn off approval of the last push, $lastPushWhy" }; if ($needLower) { "require no approval and no approval of the last push, $soleWhy" }; if ($needQueue) { 'add a merge queue that merges with a merge commit (merge: auto)' }; if ($needScan) { 'add the code-scanning rule, since CodeQL runs on pull requests' }) -join ', and ')
     if ($null -eq $rule.parameters) { Write-Host "${Name}: ${label}: not set (its pull request rule came without parameters; turn it on in the ruleset's settings on GitHub)"; return }
     if ($needThreads) { $rule.parameters | Add-Member -NotePropertyName required_review_thread_resolution -NotePropertyValue $true -Force }
     if ($Strict) { $rule.parameters | Add-Member -NotePropertyName dismiss_stale_reviews_on_push -NotePropertyValue $true -Force }
@@ -951,6 +1055,7 @@ function Enable-ThreadResolution {
         $rule.parameters | Add-Member -NotePropertyName require_last_push_approval -NotePropertyValue $true -Force
     }
     if ($needQueue) { $Ruleset.rules = @($Ruleset.rules) + $mergeQueueRule }
+    if ($needScan) { $Ruleset.rules = @($Ruleset.rules) + $codeScanningRule }
     Write-LastPushNotice $Name $Ruleset
     if (-not $PSCmdlet.ShouldProcess($Name, "update $label")) { Write-Host "${Name}: ${label}: would set"; return }
     $result = Invoke-HostWrite PUT "repos/$Owner/$Name/rulesets/$($Ruleset.id)" @{ rules = @($Ruleset.rules) }
@@ -1072,27 +1177,176 @@ function Test-CodeQLWorkflow([string]$Text) {
     [bool](((Get-WorkflowEvents $Text) -contains 'pull_request') -and ($code -match '(?m)^[ \t]*(-[ \t]+)?uses:[ \t]*[''"]?github/codeql-action/analyze@'))
 }
 
-# The workflow files of a repository's default branch whose text $Match accepts. Why is the reason a folder or file
-# couldn't be read, or $null.
-function Find-MatchingWorkflows([string]$Name, [string]$Branch, [scriptblock]$Match) {
+# The text of a file on a repository's default branch: Text, or $null with Why, the reason it couldn't be read.
+function Read-WorkflowFile([string]$Name, [string]$Branch, [string]$Path) {
+    $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/${Path}?ref=$Branch"
+    if ($read.Status -ne 200) { return [pscustomobject]@{ Text = $null; Why = "couldn't read ${Path}: $(Get-FailureReason $read)" } }
+    $text = Get-ContentText $read.Body
+    if ($null -eq $text) { return [pscustomobject]@{ Text = $null; Why = "couldn't read ${Path}: the contents API sent no base64 UTF-8 text, such as for a file over 1 MB" } }
+    [pscustomobject]@{ Text = $text; Why = $null }
+}
+
+# The text of each workflow file on a repository's default branch, as an ordered map of path to text. Why is the reason
+# a folder or file couldn't be read, or $null; Texts is then empty.
+function Read-WorkflowTexts([string]$Name, [string]$Branch) {
     $list = Invoke-HostApi gh "repos/$Owner/$Name/contents/.github/workflows?ref=$Branch"
-    if ($list.Status -eq 404) { return [pscustomobject]@{ Files = @(); Why = $null } }
+    if ($list.Status -eq 404) { return [pscustomobject]@{ Texts = [ordered]@{}; Why = $null } }
     $items = $null
     if ($list.Status -eq 200) { try { $items = @($list.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $items = $null } }
     if ($list.Status -ne 200 -or $null -eq $items) {
         $reason = if ($list.Status -eq 200) { 'an answer that is not JSON' } else { Get-FailureReason $list }
-        return [pscustomobject]@{ Files = @(); Why = "couldn't read .github/workflows: $reason" }
+        return [pscustomobject]@{ Texts = [ordered]@{}; Why = "couldn't read .github/workflows: $reason" }
     }
-    $files = [Collections.Generic.List[string]]::new()
+    $texts = [ordered]@{}
     foreach ($item in $items) {
         if ($item.type -ne 'file' -or $item.name -notmatch '\.ya?ml$') { continue }
-        $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/$($item.path)?ref=$Branch"
-        if ($read.Status -ne 200) { return [pscustomobject]@{ Files = @(); Why = "couldn't read $($item.path): $(Get-FailureReason $read)" } }
-        $text = Get-ContentText $read.Body
-        if ($null -eq $text) { return [pscustomobject]@{ Files = @(); Why = "couldn't read $($item.path): the contents API sent no base64 UTF-8 text, such as for a file over 1 MB" } }
-        if (& $Match $text) { $files.Add($item.path) }
+        $file = Read-WorkflowFile $Name $Branch $item.path
+        if ($file.Why) { return [pscustomobject]@{ Texts = [ordered]@{}; Why = $file.Why } }
+        $texts[$item.path] = $file.Text
     }
-    [pscustomobject]@{ Files = @($files); Why = $null }
+    [pscustomobject]@{ Texts = $texts; Why = $null }
+}
+
+# The workflow files of a repository's default branch whose text $Match accepts. Why is the reason a folder or file
+# couldn't be read, or $null.
+function Find-MatchingWorkflows([string]$Name, [string]$Branch, [scriptblock]$Match) {
+    $read = Read-WorkflowTexts $Name $Branch
+    if ($read.Why) { return [pscustomobject]@{ Files = @(); Why = $read.Why } }
+    [pscustomobject]@{ Files = @($read.Texts.Keys | Where-Object { & $Match $read.Texts[$_] }); Why = $null }
+}
+
+# Whether a job of this workflow reports the check $Context on pull requests (ADR-0068): the workflow runs on
+# pull_request and a job's name: is $Context, or a job with no name: and no strategy: has $Context as its id.
+function Test-JobDefined([string]$Text, [string]$Context) {
+    if ((Get-WorkflowEvents $Text) -notcontains 'pull_request') { return $false }
+    $lines = @($Text -split '\r?\n')
+    $start = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^jobs:[ \t]*(#.*)?$') { $start = $i; break } }
+    if ($start -lt 0) { return $false }
+    $id = $null
+    $block = [Collections.Generic.List[string]]::new()
+    $jobs = [Collections.Generic.List[object]]::new()
+    for ($i = $start + 1; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if ($line -match '^  ([A-Za-z_][A-Za-z0-9_-]*):[ \t]*(#.*)?$') {
+            if ($null -ne $id) { $jobs.Add([pscustomobject]@{ Id = $id; Lines = @($block) }) }
+            $id = $Matches[1]
+            $block = [Collections.Generic.List[string]]::new()
+            continue
+        }
+        if ($line -match '^\S' -and $line -notmatch '^#') { break }
+        if ($null -ne $id) { $block.Add($line) }
+    }
+    if ($null -ne $id) { $jobs.Add([pscustomobject]@{ Id = $id; Lines = @($block) }) }
+    foreach ($job in $jobs) {
+        $jobName = $null
+        $matrix = $false
+        foreach ($line in $job.Lines) {
+            if ($null -eq $jobName -and $line -match '^    name:[ \t]*(.+?)[ \t]*(#.*)?$') { $jobName = $Matches[1] -replace '^([''"])(.*)\1$', '$2' }
+            if ($line -match '^    strategy:') { $matrix = $true }
+        }
+        if ($jobName -ceq $Context) { return $true }
+        if (-not $jobName -and -not $matrix -and $job.Id -ceq $Context) { return $true }
+    }
+    $false
+}
+
+# Whether the workflow's pull_request trigger filters by paths, so a job of it reports nothing on a pull request the filter
+# skips; an unrecognized form counts as filtered (ADR-0068).
+function Test-PullRequestPathFilter([string]$Text) {
+    $lines = @($Text -split '\r?\n')
+    $start = -1
+    $rest = ''
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^(["'']?)on\1:(.*)$') { $start = $i; $rest = ($Matches[2] -replace '(^|\s)#.*$', '').Trim(); break }
+    }
+    if ($start -lt 0) { return $false }
+    if ($rest.StartsWith('{')) {
+        # A flow mapping that goes on past the on: line is a form this doesn't read, so it counts as filtered.
+        if (-not $rest.EndsWith('}')) { return $true }
+        return [bool]($rest -match 'pull_request' -and $rest -match 'paths')
+    }
+    for ($i = $start + 1; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if ($line -match '^\s*(#.*)?$') { continue }
+        if ($line -match '^\S') { break }
+        if ($line -notmatch '^(\s+)(["'']?)pull_request\2[ \t]*:(.*)$') { continue }
+        $indent = $Matches[1].Length
+        $after = ($Matches[3] -replace '(^|\s)#.*$', '').Trim()
+        if ($after -match 'paths') { return $true }
+        for ($j = $i + 1; $j -lt $lines.Count; $j++) {
+            $inner = $lines[$j]
+            if ($inner -match '^\s*(#.*)?$') { continue }
+            $null = $inner -match '^(\s*)'
+            if ($Matches[1].Length -le $indent) { break }
+            if ($inner -match '^\s+(["'']?)paths(-ignore)?\1[ \t]*:') { return $true }
+        }
+        return $false
+    }
+    $false
+}
+
+# Whether any of $Texts names the check $Context: its text, less a matrix suffix such as " (ubuntu-latest)", or each
+# part of a reusable workflow's "caller / callee" name, appears in the text (ordinal), or a name: built with ${{ }}
+# expressions frames it, such as "Build ${{ matrix.os }}" for "Build ubuntu-latest". A check no workflow names never
+# reports (ADR-0068).
+function Test-CheckMentioned([string[]]$Texts, [string]$Context) {
+    $base = $Context -replace '\s+\([^()]*\)$', ''
+    $parts = @($base -split ' / ' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    foreach ($text in $Texts) {
+        foreach ($part in $parts) { if ($text.Contains($part, [StringComparison]::Ordinal)) { return $true } }
+        foreach ($nameLine in [regex]::Matches($text, '(?m)^[ \t]+name:[ \t]*(.*\$\{\{.*?)[ \t]*\r?$')) {
+            $value = ($nameLine.Groups[1].Value -replace '[ \t]+#.*$', '') -replace '^([''"])(.*)\1$', '$2'
+            $pattern = '^' + ((@($value -split '\$\{\{.*?\}\}') | ForEach-Object { [regex]::Escape($_) }) -join '.+') + '\z'
+            foreach ($part in $parts) { if ($part -cmatch $pattern) { return $true } }
+        }
+    }
+    $false
+}
+
+# The required checks the repository's manifest gives "Protect main" (ADR-0068), or $null for a repository with no
+# .copier-answers.yml, which keeps today's behavior. Required is every check $Own already requires, in order, plus the checks
+# the answers imply (Get-RequiredContexts, minus the sign-off check) that a workflow on $Branch defines; Added is the
+# checks it adds, Removed those it drops, Waiting those whose job no workflow defines yet, and Changed whether Required
+# differs from what $Own requires. Why, when it isn't $null, says why Required is what $Own requires and nothing changes.
+function Get-ManifestChecks([string]$Name, [string]$Branch, $Own) {
+    $answers = Invoke-HostApi gh "repos/$Owner/$Name/contents/.copier-answers.yml?ref=$Branch"
+    if ($answers.Status -eq 404) { return $null }
+    $rule = if ($Own) { @($Own.rules | Where-Object type -eq 'required_status_checks')[0] } else { $null }
+    $existing = @(if ($rule) { $rule.parameters.required_status_checks })
+    $kept = @($existing | ForEach-Object {
+        $entry = @{ context = $_.context }
+        if ($null -ne $_.integration_id) { $entry.integration_id = $_.integration_id }
+        $entry
+    })
+    $keep = { param($why) [pscustomobject]@{ Required = $kept; Changed = $false; Added = @(); Removed = @(); Waiting = @(); Why = $why } }
+    if ($answers.Status -ne 200) { return & $keep "couldn't read .copier-answers.yml: $(Get-FailureReason $answers)" }
+    $text = Get-ContentText $answers.Body
+    if ($null -eq $text) { return & $keep "couldn't read .copier-answers.yml: the contents API sent no base64 UTF-8 text" }
+    if ($rule -and -not $rule.parameters) { return & $keep 'its required checks rule came without parameters' }
+    $workflows = Read-WorkflowTexts $Name $Branch
+    if ($workflows.Why) { return & $keep $workflows.Why }
+    $wanted = @(Get-RequiredContexts $text | Where-Object { $_ -cne $signOffCheck })
+    $present = @($wanted | Where-Object { $context = $_; @($workflows.Texts.Values | Where-Object { Test-JobDefined $_ $context }).Count })
+    $waiting = @($wanted | Where-Object { $present -cnotcontains $_ })
+    # A check no workflow names never reports, so it blocks every merge; the change that removed its job was reviewed as
+    # a change to the gate (ADR-0064, ADR-0068). Only a GitHub Actions check is judged this way: one with no app may come
+    # from an outside CI app, so it stays.
+    $texts = @($workflows.Texts.Values)
+    $required = @()
+    $removed = @()
+    foreach ($entry in $kept) {
+        if ($entry.integration_id -ne $actionsAppId) { $required += $entry }
+        elseif (Test-CheckMentioned $texts $entry.context) { $required += $entry }
+        else { $removed += $entry.context }
+    }
+    $added = @()
+    foreach ($context in $present) {
+        if (@($existing | Where-Object { $_.context -ceq $context -and ($null -eq $_.integration_id -or $_.integration_id -eq $actionsAppId) }).Count) { continue }
+        $required += @{ context = $context; integration_id = $actionsAppId }
+        $added += $context
+    }
+    [pscustomobject]@{ Required = $required; Changed = [bool]($added.Count -or $removed.Count); Added = $added; Removed = $removed; Waiting = $waiting; Why = $null }
 }
 
 # The workflow files of a repository's default branch that run on a release event or upload release assets, which an

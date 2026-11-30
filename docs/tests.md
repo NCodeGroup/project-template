@@ -606,6 +606,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - It names each part of the gate that is missing, not readable or not required, and prints the summary and exits with the code for it
   - It handles `merge: person`, an invalid value and an unenforceable gate
   - It requires `Markdown checks` and `Dependency review` everywhere, and `Container image`, `Helm chart` and the `e2e_check` check where the answers name them
+  - `Get-RequiredContexts` is the same text in `Test-MergeGate.ps1` and `Set-RepositoryBaseline.ps1`
   - `-Landing` refuses every missing part, an open `merge-gate` issue and anything it can't read
   - `-KeepIssue` opens, updates and closes the issue, and leaves it as it is, exiting 1, when a part its token should read can't be read
   - **For:** Always
@@ -684,6 +685,24 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It lists them and a command that names them, quoted so it parses, curly quotes too, with `-WhatIf`
     - It says in every run that they come from one pull request
     - It gives each repository its own checks with `-All`, and skips a repository with no merged pull request or no check to require
+  - The manifest (section 15), the required checks a repository's `.copier-answers.yml` and workflows imply ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)):
+    - `-Repo <owner>/<name>` reads that owner's repository, and a different `-Owner` or a letter outside ASCII stops the run
+    - `Test-JobDefined` reads a job's id or name in a workflow that runs on `pull_request`, and not a step's name, a renamed job's id, a matrix job's id or a push-only workflow, with LF or CRLF line endings
+    - A new "Protect main" requires the checks the answers imply whose jobs are on the default branch
+    - `-WhatIf` sends nothing and shows the checks it would require
+    - `-RequireChecks` overrides the checks the manifest implies
+    - A check whose job no workflow defines yet waits and is listed
+    - An up-to-date ruleset is left alone
+    - A rewrite adds the missing checks and keeps another app's check
+    - A workflow or `.copier-answers.yml` it can't read, or a required checks rule without parameters, keeps the required checks as they are, and the line says why
+    - A GitHub Actions check no workflow names is dropped, a matrix check whose job is named is kept, and a check with no app is kept
+    - `Test-CheckMentioned` finds a reusable workflow's `caller / callee` check and a job name built with a `${{ }}` expression
+    - With no job from the manifest, it requires the passing jobs of the latest merged pull request, without `Check sign-off` or a job whose workflow filters `pull_request` by paths
+    - `-RequireChecks auto` leaves out a path-filtered job too, and one whose workflow it can't read, saying why
+    - With no merged pull request it requires no check
+    - A plain run adds the code-scanning rule to a "Protect main" without one where CodeQL runs on pull requests, in one PUT of its rules, switching no suite, and adds none where CodeQL runs on none or its default setup can't be read
+    - `Test-PullRequestPathFilter` reads a `paths` or `paths-ignore` filter on `pull_request` in a block, a flow mapping and quoted keys, and none on `push`, `pull_request_target` or a flow sequence, counts a flow mapping that goes on past the `on:` line as filtered, with LF or CRLF line endings
+    - A repository without `.copier-answers.yml` prints nothing new
   - Existing rulesets and required rules:
     - It leaves alone the ruleset of a repository whose default branch already requires pull requests or that already has the ruleset, except that it turns on that ruleset's conversation resolution where it is off, sending only its rules, also with -WhatIf and a reported refusal
     - It updates the ruleset it made when `-RequireChecks` is given
@@ -754,6 +773,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It prints the step for each setting with no REST API that the policy asks for, in a `-WhatIf` run too, `maintainers`' for a repository without a policy, with no sign-off, none for one whose policy can't be read and no issue creation step with the issues off
     - With `-OrganizationPolicy` it creates or rewrites the organization's property and fails the run when it can't
   - Narrowed runs:
+    - With `-ManifestOnly` it runs only section 15, the manifest checks, in seconds
     - With `-CodeQLWorkflowOnly`, it runs only those checks
     - With `-ForkApprovalOnly`, it runs only the fork approval policy checks
     - With `-ContributionPolicyOnly` it runs only the contribution policy checks, in seconds
@@ -809,7 +829,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - a refusal in an existing empty folder leaves it empty
     - a `-Path` that ends in a separator names the repository without it
     - `-Data @{ stack = 'dotnet' }` with `Disposables` reaches `gh repo create`
-  - It runs `Set-RepositoryBaseline.ps1 -Repo <name> -Owner <owner> -RequireChecks 'build-and-test'` after `gh repo create`, with the signed-in user or `-Owner`, and the push
+  - It runs `Set-RepositoryBaseline.ps1 -Repo <name> -Owner <owner>` after `gh repo create`, with the signed-in user or `-Owner`, and the push, and no `-RequireChecks`, since the baseline reads the checks from the repository's manifest
   - It skips it with `-NoBaseline`
   - It succeeds when the baseline fails, or `gh` can't read the signed-in user, naming `<owner>` to fill in, with a warning that gives the command to run it again
   - The real baseline script takes the parameters it passes
@@ -929,6 +949,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - `Get-RepositoryVisibility` and `Get-VisibilityNote` in the update and their copies in `tools/adopt/Adoption.psm1` are the same and read a stand-in `gh`'s true, false, other answer and failure, a blank repository and a missing `gh` the same way
   - `Get-DevContainerLeftOut` and its copy in `tools/adopt/Adoption.psm1` leave out the template's dev container files a repository lacks beside a configuration of its own, `.devcontainer.json` or a `devcontainer.json` in `.devcontainer/` or a folder of it, and nothing beside the template's or a deleted one
   - `Get-DevContainerNote` prints the paragraph that points `README.md` to an added dev container unless it names `.devcontainer`
+  - The update ends a GitHub project's notes with the command `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>`, naming the origin's owner and repository, and prints nothing for a project with no GitHub origin ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md))
   - **For:** Always
 - `tests/Test-Coverage.ps1`: `.template/Test-Coverage.ps1` reads and merges Cobertura and LCOV reports, leaves out test code and the template's files, fails below 90% of the statements or 80% of the branches and names the least covered files, fails without a report, and passes a report that measures no code or no branches
   - **For:** Always
