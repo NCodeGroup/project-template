@@ -6,10 +6,11 @@
     Builds one fixture folder per case and runs the script with -SkipNugetCheck: the file edits, the changelog entry and
     the earlier baseline entries it replaces, the baseline suppressions it removes from CompatibilitySuppressions.xml at
     a new major version, the pull request description raise-baseline.yml writes from them, run in a Git fixture, the
-    cases that change nothing, a project file under the repository's own .claude folder, a run from a plan's worktree
-    in a clone below a folder named bin, a custom changelog file named by AGENTS.md, CRLF and byte order mark
-    preservation, a prerelease version, a version in other Unicode digits or with a final line break, and a changelog
-    whose only release heading is in other digits. Prints PASS or FAIL per check and exits 1 on any failure.
+    lines of raise-baseline.yml that make the raise again on the newest default branch, run in a clone whose origin
+    moved on, the cases that change nothing, a project file under the repository's own .claude folder, a run from a
+    plan's worktree in a clone below a folder named bin, a custom changelog file named by AGENTS.md, CRLF and byte
+    order mark preservation, a prerelease version, a version in other Unicode digits or with a final line break, and
+    a changelog whose only release heading is in other digits. Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-update-baseline-test-<process ID> in the
@@ -203,8 +204,77 @@ finally { Pop-Location; $env:VERSION = $savedVersion }
 $ok = $lines.Count -eq 5 -and $out.Count -eq 1 -and $body.StartsWith('Raises `PackageValidationBaselineVersion` to 5.0.2,') -and $body.Contains('Deletes `src/Fixture.A/CompatibilitySuppressions.xml`: the baseline reached a new major version') -and $body.Contains('from `src/Fixture.B/CompatibilitySuppressions.xml`, keeping the others.')
 Check 'raise-baseline.yml: the pull request description names the suppression files the script deleted and edited' $ok "Lines: $($lines.Count); body: $body"
 
+# The workflow's lines that make the raise again on the newest default branch, run in a clone whose origin moved on.
+$refreshLines = @(Get-Content -LiteralPath $workflow | ForEach-Object { $_.Trim() })
+$from = [Array]::FindIndex($refreshLines, [Predicate[string]] { param($l) $l -match '^git -c "http\.https://github\.com/\.extraheader=AUTHORIZATION: basic \$auth" fetch ' })
+$to = [Array]::FindIndex($refreshLines, [Predicate[string]] { param($l) $l.StartsWith('if (-not $set)') })
+$refresh = if ($from -ge 0 -and $to -gt $from) { @($refreshLines[$from..$to]) } else { @() }
+Check 'raise-baseline.yml: has the lines that make the raise again on the newest default branch' ($refresh.Count -ge 5) "lines: $($refresh.Count)"
+$gitIdentity = @('-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=NUL')
+function Invoke-Git([string]$Folder, [string[]]$GitArguments) {
+    $out = & git -C $Folder @GitArguments 2>&1
+    if ($LASTEXITCODE) { throw "git $($GitArguments -join ' ') failed with exit code ${LASTEXITCODE}: $out" }
+}
+function New-RaiseClone([string]$Name) {
+    $origin = Join-Path $Work "$Name-origin.git"
+    git init -q --bare -b main $origin
+    if ($LASTEXITCODE) { throw "git init failed with exit code $LASTEXITCODE." }
+    $seed = New-Case "$Name-seed" @{
+        $csproj                        = Get-Project '5.0.1'
+        'CHANGELOG.md'                 = "$changelogHead`n$changelogTail"
+        'build/Update-Baseline.ps1'    = [IO.File]::ReadAllText($script)
+        '.github/workflows/ci.yml'     = "name: CI`n"
+    }
+    Invoke-Git $seed @('init', '-q', '-b', 'main')
+    Invoke-Git $seed @('remote', 'add', 'origin', $origin)
+    Invoke-Git $seed @('add', '-A')
+    Invoke-Git $seed ($gitIdentity + @('commit', '-q', '-m', 'Fixture'))
+    Invoke-Git $seed @('push', '-q', 'origin', 'main')
+    $job = Join-Path $Work "$Name-job"
+    git clone -q --depth 1 ([uri]::new($origin)).AbsoluteUri $job
+    if ($LASTEXITCODE) { throw "git clone failed with exit code $LASTEXITCODE." }
+    & (Join-Path $job 'build/Update-Baseline.ps1') -Version 5.0.2 -SkipNugetCheck 6>$null | Out-Null
+    @{ Seed = $seed; Job = $job }
+}
+function Invoke-Refresh([string]$Job) {
+    $stepScript = Join-Path $Work "refresh-$([IO.Path]::GetFileName($Job)).ps1"
+    $summaryFile = Join-Path $Work "refresh-$([IO.Path]::GetFileName($Job)).summary.md"
+    Write-Text $stepScript ((@('$auth = ''eA==''') + $refresh + '"set=$set"') -join "`n")
+    Write-Text $summaryFile ''
+    $saved = @{}
+    foreach ($name in 'DEFAULT_BRANCH', 'VERSION', 'GITHUB_STEP_SUMMARY') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+    $env:DEFAULT_BRANCH = 'main'
+    $env:VERSION = '5.0.2'
+    $env:GITHUB_STEP_SUMMARY = $summaryFile
+    Push-Location -LiteralPath $Job
+    try { $output = @(pwsh -NoProfile -File $stepScript 2>&1 | ForEach-Object { "$_" }); $code = $LASTEXITCODE }
+    finally {
+        Pop-Location
+        foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+    }
+    @{ Code = $code; Output = $output -join "`n"; Summary = [IO.File]::ReadAllText($summaryFile) }
+}
+
+$c = New-RaiseClone 'refresh-moved'
+Write-Text (Join-Path $c.Seed '.github/workflows/ci.yml') "name: CI`n# changed`n"
+Invoke-Git $c.Seed @('add', '-A')
+Invoke-Git $c.Seed ($gitIdentity + @('commit', '-q', '-m', 'Change the workflow'))
+Invoke-Git $c.Seed @('push', '-q', 'origin', 'main')
+$r = Invoke-Refresh $c.Job
+$ok = $r.Code -eq 0 -and $r.Output.Contains('set=5.0.2') -and "$(git -C $c.Job rev-parse HEAD)" -eq "$(git -C $c.Seed rev-parse HEAD)" -and (Read-Text $c.Job '.github/workflows/ci.yml').Contains('# changed') -and (Read-Text $c.Job $csproj) -ceq (Get-Project '5.0.2')
+Check 'raise-baseline.yml: a workflow change merged while the raise step waited is in the base of the branch it pushes' $ok "Code: $($r.Code); output: $($r.Output)"
+
+$c = New-RaiseClone 'refresh-raised'
+Write-Text (Join-Path $c.Seed $csproj) (Get-Project '5.0.2')
+Invoke-Git $c.Seed @('add', '-A')
+Invoke-Git $c.Seed ($gitIdentity + @('commit', '-q', '-m', 'Raise the baseline'))
+Invoke-Git $c.Seed @('push', '-q', 'origin', 'main')
+$r = Invoke-Refresh $c.Job
+$ok = $r.Code -eq 0 -and $r.Summary.Contains('nothing to push') -and -not $r.Output.Contains('set=5.0.2') -and -not "$(git -C $c.Job status --porcelain)"
+Check 'raise-baseline.yml: a default branch that already has the version leaves nothing to push' $ok "Code: $($r.Code); summary: $($r.Summary); output: $($r.Output)"
+
 $changelog = "$changelogHead`n$changelogTail"
-$plain = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><PackageId>Fixture.A</PackageId></PropertyGroup></Project>' + "`n"
+$plain ='<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><PackageId>Fixture.A</PackageId></PropertyGroup></Project>' + "`n"
 $folder = New-Case 'no-setting' @{ $csproj = $plain; 'CHANGELOG.md' = $changelog }
 $out = Invoke-Baseline $folder
 $ok = $out.Count -eq 0 -and (Read-Text $folder $csproj) -ceq $plain -and (Read-Text $folder 'CHANGELOG.md') -ceq $changelog
