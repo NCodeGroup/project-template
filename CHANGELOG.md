@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.152.0] - 2026-11-30
+
+### Added
+
+- Under the Landing section's `merge: auto`, `/run-issues`, `/run-issues-all-in` and `/run-feedback`, in Claude Code, Copilot Chat and Copilot CLI, land a clean pull request themselves: they run `.template/Test-MergeGate.ps1 -Landing` with the session's own login and, only when it exits 0, mark the pull request ready and turn on auto-merge with a merge commit, else a rebase, else a squash, as the repository's settings and the default branch's rules allow; they never press merge, merge through a bypass, change a ruleset, dismiss a review or force-push ([#655](https://github.com/NCodeGroup/project-template/issues/655), [ADR-0065](template/docs/decisions/project-template/0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md)).
+- When the landing check exits 1, they land nothing, comment once with the parts it found missing or couldn't read, and leave the pull request clean, with the merge recommended, for a person; under `merge: invalid` or `merge: unenforceable` they land as under `merge: person` and say why ([#655](https://github.com/NCodeGroup/project-template/issues/655), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+- Under `merge: auto`, they resolve a review bot's thread once its next review confirms the fix or its approval of the last push is in, and any other author's thread only once that author replies to or reacts to the answer; until then the thread holds the merge, and they comment once to say so ([#655](https://github.com/NCodeGroup/project-template/issues/655), [ADR-0066](template/docs/decisions/project-template/0066-under-merge-auto-an-agent-resolves-a-thread-once-its-remediation-is-confirmed.md)).
+- Under `merge: auto`, after the merge they run `/finish-plan` and wait for every Actions run on the merge commit, release and publication included; a run that fails again after one re-run stops the line: they land nothing more in the repository, turn off the auto-merge they turned on elsewhere there, and open a pull request that reverts the merge, unless it was a tagged release, which a re-run on its tag or the next version fixes ([#655](https://github.com/NCodeGroup/project-template/issues/655), [ADR-0067](template/docs/decisions/project-template/0067-a-failed-run-on-a-merge-commit-stops-the-line.md)).
+- A new project's `AGENTS.md` Landing section describes the `merge` key and has `- merge: person` ([#655](https://github.com/NCodeGroup/project-template/issues/655), [ADR-0065](template/docs/decisions/project-template/0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md)).
+
+### Changed
+
+- `/ship-plan` describes the Landing section's `merge` key beside `draft`, with its four values, and lands the same under each ([#655](https://github.com/NCodeGroup/project-template/issues/655)).
+- Under `merge: auto`, `/run-issues-all-in` goes on past the merge recommendation to land the pull request, and runs `/finish-plan` itself ([#655](https://github.com/NCodeGroup/project-template/issues/655), [ADR-0033](template/docs/decisions/project-template/0033-an-all-in-run-lifts-the-autopilots-limits-on-the-maintainers-word.md)).
+
 ## [0.151.0] - 2026-11-30
 
 ### Added
@@ -2509,7 +2524,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.151.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.152.0...HEAD
+[0.152.0]: https://github.com/NCodeGroup/project-template/compare/v0.151.0...v0.152.0
 [0.151.0]: https://github.com/NCodeGroup/project-template/compare/v0.150.0...v0.151.0
 [0.150.0]: https://github.com/NCodeGroup/project-template/compare/v0.149.2...v0.150.0
 [0.149.2]: https://github.com/NCodeGroup/project-template/compare/v0.149.1...v0.149.2
