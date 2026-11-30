@@ -278,8 +278,9 @@ $pushFrom = [Array]::FindIndex($refreshLines, [Predicate[string]] { param($l) $l
 $push = if ($pushFrom -ge 0) { @($refreshLines[$pushFrom..($pushFrom + 1)]) } else { @() }
 $c = New-RaiseClone 'push-refused'
 Invoke-Git $c.Job @('remote', 'set-url', 'origin', (Join-Path $Work 'push-refused-gone.git'))
+Invoke-Git $c.Job @('switch', '-q', '-c', 'baseline-5.0.2')
 $pushScript = Join-Path $Work 'push-refused.ps1'
-Set-Content -LiteralPath $pushScript -Value ((@('$ErrorActionPreference = ''Stop''', '$auth = ''eA==''', '$branch = ''baseline-5.0.2''') + $push) -join "`n")
+Set-Content -LiteralPath $pushScript -Value ((@('$ErrorActionPreference = ''Stop''', '$auth = ''eA==''', '$branch = ''baseline-5.0.2''', 'try {') + $push + '} catch { [Console]::Out.WriteLine($_.Exception.Message); exit 1 }') -join "`n")
 Push-Location -LiteralPath $c.Job
 try { $pushOut = (& pwsh -NoProfile -File $pushScript 2>&1 | ForEach-Object { "$_" }) -join "`n"; $pushCode = $LASTEXITCODE }
 finally { Pop-Location }
