@@ -439,7 +439,7 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 - With `merge: auto` in the Landing section, `/run-issues`, `/run-issues-all-in` and `/run-feedback` land a clean pull request themselves.
   - They run the default branch's copy of `.template/Test-MergeGate.ps1 -Landing` first, never the pull request's, and land only when it exits 0; otherwise they comment once with the parts it found missing or couldn't read, and leave the pull request for you.
   - They mark it ready and turn on auto-merge with a merge commit, else a rebase, else a squash, as the repository and its rules allow, and never press merge.
-  - They resolve a review bot's thread once its next review confirms the fix, and anyone else's thread only once its author replies or reacts.
+  - They resolve a review bot's thread once its next review confirms the fix, or, when they answered that nothing changed, once its approval of the last push is in, and anyone else's thread only once its author replies or reacts.
   - After the merge they run `/finish-plan` and wait for every Actions run on the merge commit; a run that fails again after one re-run stops every agent's landing in the repository, and they open a pull request that reverts the merge.
   - `merge: person`, the default, keeps the merge yours, and a template update never changes it ([ADR-0065](template/docs/decisions/project-template/0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md)).
 - With `gate: <command>` it runs that command before it pushes and stops when it fails.
