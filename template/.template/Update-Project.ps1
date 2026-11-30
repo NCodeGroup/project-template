@@ -1259,6 +1259,24 @@ function Test-PackageValidationBaseline {
     @(Get-ChildItem -LiteralPath . -Filter *.csproj -File -Recurse -ErrorAction SilentlyContinue | Where-Object { [IO.Path]::GetRelativePath($root, $_.FullName) -notmatch '(^|[\\/])(bin|obj|node_modules|artifacts|\.git|\.claude)[\\/]' -and (Get-Content -LiteralPath $_.FullName -Raw) -match 'PackageValidationBaselineVersion' }).Count -gt 0
 }
 
+# Whether the project is pre-release (ADR-0015), as .template/Get-PlanState.ps1 reads it: AGENTS.md's Landing section
+# says "- pre-release: untracked" and no tag merged into HEAD is a stable version, v1.2.3 or 1.2.3 with a major version
+# of 1 or more. A pre-release project sets no package validation baseline before its first stable release (ADR-0147).
+# tools/adopt/Adoption.psm1 in the template has a deliberate copy of this function, not shared code: this script runs on
+# its own, from an older template's copy. Change both together; tests/Test-LibraryRelease.ps1 keeps the two equal.
+function Test-PreReleaseProject {
+    if (-not (Test-Path -LiteralPath AGENTS.md -PathType Leaf)) { return $false }
+    $untracked = $false
+    $inLanding = $false
+    foreach ($line in Get-Content -LiteralPath AGENTS.md) {
+        if ($line -match '^## Landing\s*$') { $inLanding = $true; continue }
+        if ($inLanding -and $line -match '^## ') { break }
+        if ($inLanding -and $line -match '^- pre-release:\s*`?untracked`?\s*$') { $untracked = $true }
+    }
+    if (-not $untracked) { return $false }
+    -not @(git tag --list --merged HEAD 2>$null | Where-Object { $_ -match '^v?([0-9]+)\.[0-9]+\.[0-9]+\z' -and $Matches[1] -notmatch '^0+$' }).Count
+}
+
 # A deliberate copy of tools/adopt/Adoption.psm1's Update-VersionFile: change both, or tests\Test-LibraryRelease.ps1 fails.
 function Update-VersionFile {
     $path = Join-Path (Get-Location) 'version.json'
@@ -1783,9 +1801,9 @@ try {
         ''
         '.github/workflows/publish.yml doesn''t call .github/workflows/release-provenance.yml or .github/workflows/raise-baseline.yml, or both, which no longer start on workflow_run, since GitHub starts none for the run tag-release.yml starts: until it calls each, no release gets the provenance or the baseline pull request the missing one makes. Add the provenance and baseline jobs of the template''s publish.yml (the template''s ADR-0151). To attest an earlier release while its Publish packages run''s artifact is kept (14 days): gh workflow run release-provenance.yml -f tag=<tag> -f run-id=<run id>'
     }
-    # A library without a package validation baseline (ADR-0147): name the published version to set.
+    # A library without a package validation baseline (ADR-0147): name the published version to set, except in a pre-release project, which sets none before its first stable release.
     if ((Get-Answer 'nuget_package') -eq 'true') {
-        if (-not (Test-PackageValidationBaseline)) {
+        if (-not (Test-PackageValidationBaseline) -and -not (Test-PreReleaseProject)) {
             foreach ($published in @(Get-PublishedPackageVersion)) {
                 Write-Warning "$($published.Id) is published on nuget.org at $($published.Version). The template now validates every pack against the last published package (ADR-0147): set <PackageValidationBaselineVersion>$($published.Version)</PackageValidationBaselineVersion> in Directory.Build.props after the import, or in the project's file."
             }
