@@ -447,11 +447,12 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - It reads CRLF line endings and matches headings case-sensitively
   - Every section of `CHANGELOG.md` has at most one of each heading, so two pull requests that add the same heading to `## [Unreleased]` fail the check
   - **For:** Always
-- `tests/Test-LibraryRelease.ps1`: both copies of `Get-AssemblyVersionFloor`, `Get-NuGetPublisher`, `Update-VersionFile`, `Test-PackageValidationBaseline` and `Get-CSharpFileWithoutHeader`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`
+- `tests/Test-LibraryRelease.ps1`: both copies of `Get-AssemblyVersionFloor`, `Get-NuGetPublisher`, `Update-VersionFile`, `Test-PackageValidationBaseline`, `Test-PreReleaseProject` and `Get-CSharpFileWithoutHeader`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`
   - They name the assembly version a release of the current major shipped above the pin, and nothing for a project that sets its own, a new major or no tag
   - They list the workflows besides `publish.yml` that run `nuget push`
   - They set a `version.json` to the patch after the newest tag, with that assembly version and its precision
   - They name the baseline setting in Directory.Build.props or a project file
+  - They find a pre-release project, `pre-release: untracked` in the Landing section with no 1.0.0 tag merged, and nothing for a tracked one, one with a 1.0.0 tag, one whose line is outside the Landing section or one without `AGENTS.md`
   - They name the C# files without the .editorconfig header, skipping generated code
   - In both copies of `Get-PackageMetadataDrift`, they:
     - name a package `Description` or `PackageTags` that differs from the newest published package, ignoring whitespace and tag order
