@@ -328,6 +328,9 @@ $preReleaseCases = [ordered]@{
     'untracked with a 1.0.0 tag merged gives false'      = @{ Agents = ($landing -f 'untracked'); Tags = @('v0.18.0', 'v1.0.0'); Expect = $false }
     'tracked gives false'                                = @{ Agents = ($landing -f 'tracked'); Tags = @('v0.18.0'); Expect = $false }
     'untracked outside the Landing section gives false'  = @{ Agents = "# Agents`n`n## Notes`n`n- pre-release: untracked`n`n## Landing`n`n- release: tag`n"; Tags = @('v0.1.0'); Expect = $false }
+    'untracked with CRLF line endings gives true'        = @{ Agents = (($landing -f 'untracked') -replace "`n", "`r`n"); Tags = @('v0.1.0'); Expect = $true }
+    'untracked with a 1.0.0 tag only on another branch gives true' = @{ Agents = ($landing -f 'untracked'); Tags = @('v0.1.0'); SideTag = 'v1.0.0'; Expect = $true }
+    'untracked in a repository with no commit gives false' = @{ Agents = ($landing -f 'untracked'); Tags = @(); NoCommit = $true; Expect = $false }
     'no AGENTS.md gives false'                           = @{ Agents = $null; Tags = @(); Expect = $false }
 }
 $preReleaseIndex = 0
@@ -341,8 +344,15 @@ foreach ($name in $preReleaseCases.Keys) {
         try {
             Invoke-Git init -q -b main
             if ($case.Agents) { Write-Text (Join-Path $folder 'AGENTS.md') $case.Agents }
-            Save-Commit 'Start'
-            foreach ($tag in $case.Tags) { Save-Commit "Release $tag" $tag }
+            if (-not $case.NoCommit) {
+                Save-Commit 'Start'
+                foreach ($tag in $case.Tags) { Save-Commit "Release $tag" $tag }
+            }
+            if ($case.SideTag) {
+                Invoke-Git checkout -q -b side
+                Save-Commit 'Side' $case.SideTag
+                Invoke-Git checkout -q main
+            }
             $result = & $sources[$source] 'Test-PreReleaseProject'
         }
         finally { Pop-Location }
