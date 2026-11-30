@@ -6,10 +6,13 @@
 
 ## Context
 
-`tools/Set-RepositoryBaseline.ps1` asked for `-RequireChecks`, and a maintainer had to work out the right checks for each
-repository. A run without it never updated an existing "Protect main" ruleset, so a repository drifted from its
-workflows. The repository already says what it needs: its answers file, the Landing section of its `AGENTS.md` and the
-workflows on its default branch.
+The default branch takes changes only through pull requests whose required checks pass
+([ADR-0005](0005-the-default-branch-accepts-changes-only-through-pull-requests.md)), and the merge gate is held to that
+all the time ([ADR-0064](0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+The checks a ruleset should require differ by repository and follow its workflows: a required check whose job is gone
+never reports and blocks every merge, and a job the ruleset doesn't require gates nothing. A ruleset that nothing keeps
+current drifts from the workflows as each template update changes them. The repository already says what it needs: its
+answers file, the Landing section of its `AGENTS.md` and the workflows on its default branch.
 
 ## Decision
 
@@ -57,8 +60,7 @@ workflows on its default branch.
 
 - One command, with the repository's name, sets up every repository.
 - A template update reaches GitHub settings once someone runs that command.
-- A scheduled run that does this without a person is future work. It needs an admin App token, which is a new privileged
-  secret.
+- Nothing runs the baseline without a person: a scheduled run needs an admin App token, which is a privileged secret.
 
 ## References
 
