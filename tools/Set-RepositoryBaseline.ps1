@@ -1285,13 +1285,20 @@ function Test-PullRequestPathFilter([string]$Text) {
     $false
 }
 
-# Whether any of $Texts names the check $Context: its text, less a matrix suffix such as " (ubuntu-latest)", or each part of a
-# reusable workflow's "caller / callee" name, appears in the text (ordinal). A check no workflow names never reports (ADR-0068).
+# Whether any of $Texts names the check $Context: its text, less a matrix suffix such as " (ubuntu-latest)", or each
+# part of a reusable workflow's "caller / callee" name, appears in the text (ordinal), or a name: built with ${{ }}
+# expressions frames it, such as "Build ${{ matrix.os }}" for "Build ubuntu-latest". A check no workflow names never
+# reports (ADR-0068).
 function Test-CheckMentioned([string[]]$Texts, [string]$Context) {
     $base = $Context -replace '\s+\([^()]*\)$', ''
     $parts = @($base -split ' / ' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     foreach ($text in $Texts) {
         foreach ($part in $parts) { if ($text.Contains($part, [StringComparison]::Ordinal)) { return $true } }
+        foreach ($nameLine in [regex]::Matches($text, '(?m)^[ \t]+name:[ \t]*(.*\$\{\{.*?)[ \t]*\r?$')) {
+            $value = ($nameLine.Groups[1].Value -replace '[ \t]+#.*$', '') -replace '^([''"])(.*)\1$', '$2'
+            $pattern = '^' + ((@($value -split '\$\{\{.*?\}\}') | ForEach-Object { [regex]::Escape($_) }) -join '.+') + '\z'
+            foreach ($part in $parts) { if ($part -cmatch $pattern) { return $true } }
+        }
     }
     $false
 }

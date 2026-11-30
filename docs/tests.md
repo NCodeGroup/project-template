@@ -691,6 +691,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - A rewrite adds the missing checks and keeps another app's check
     - A workflow or `.copier-answers.yml` it can't read, or a required checks rule without parameters, keeps the required checks as they are, and the line says why
     - A GitHub Actions check no workflow names is dropped, a matrix check whose job is named is kept, and a check with no app is kept
+    - `Test-CheckMentioned` finds a reusable workflow's `caller / callee` check and a job name built with a `${{ }}` expression
     - With no job from the manifest, it requires the passing jobs of the latest merged pull request, without `Check sign-off` or a job whose workflow filters `pull_request` by paths
     - `-RequireChecks auto` leaves out a path-filtered job too, and one whose workflow it can't read, saying why
     - With no merged pull request it requires no check

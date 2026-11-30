@@ -2510,6 +2510,8 @@ try {
     $r = Invoke-Baseline @('-Repo', 'mfMatrix')
     Check 'manifest: a matrix check whose job a workflow names is kept' ($r.ExitCode -eq 0 -and $r.Output.Contains("left alone (already has 'Protect main')") -and $null -eq $r.Body) "$($r.ExitCode) $($r.Output)"
     Check 'manifest: Test-CheckMentioned reads a caller / callee name' ((Test-CheckMentioned @("jobs:`n  test:`n") 'build / test') -and -not (Test-CheckMentioned @($mfCi) 'Commit attribution')) 'Test-CheckMentioned'
+    $dynamic = "jobs:`n  build:`n    name: Build `${{ matrix.os }}`n    runs-on: x`n"
+    Check 'manifest: Test-CheckMentioned reads a job name built with an expression' ((Test-CheckMentioned @($dynamic) 'Build ubuntu-latest') -and -not (Test-CheckMentioned @($dynamic) 'Lint ubuntu-latest')) 'Test-CheckMentioned'
     $r = Invoke-Baseline @('-Repo', 'mfFallback')
     Check 'manifest: the fallback requires the passing jobs, without sign-off or path-filtered ones' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'Compile' -and $r.Output.Contains('Docs (its workflow, .github/workflows/docs.yml, filters pull_request by paths') -and $r.Output.Contains('come from pull request #9')) "$($r.ExitCode) $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfFallback', '-RequireChecks', 'auto')
