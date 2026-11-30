@@ -86,12 +86,21 @@ export function checkLinks(files) {
       const where = `${file}:${index + 1}`;
       for (const [, target] of raw.replace(INLINE_CODE, '').matchAll(/\]\(([^)\s]+)\)/g)) {
         if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
+        // A link starting with // is a scheme-relative URL, not a file.
+        if (target.startsWith('//')) continue;
         const hash = target.indexOf('#');
         const path = hash < 0 ? target : target.slice(0, hash);
         const anchor = hash < 0 ? '' : target.slice(hash + 1);
-        const resolved = path === '' ? resolve(file) : resolve(dirname(file), decodePath(path));
+        // On GitHub a link starting with / is relative to the repository root, which is the current directory here.
+        const resolved =
+          path === ''
+            ? resolve(file)
+            : path.startsWith('/')
+              ? resolve(process.cwd(), decodePath(path).slice(1))
+              : resolve(dirname(file), decodePath(path));
         if (!existsSync(resolved)) problems.push(`${where}: link to a missing file: ${target}`);
-        else if (anchor !== '' && resolved.endsWith('.md') && !slugsOf(resolved).has(anchor)) {
+        // GitHub lowercases a link's fragment when it resolves it, so "#TOP" finds "## Top".
+        else if (anchor !== '' && resolved.endsWith('.md') && !slugsOf(resolved).has(decodePath(anchor).toLowerCase())) {
           problems.push(`${where}: link to a missing heading: ${target}`);
         }
       }

@@ -377,6 +377,20 @@ $fixtureOutput = node $markdownScript 2>&1 | Out-String
 $fixtureExit = $LASTEXITCODE
 Pop-Location
 Check 'check-markdown.mjs: passes once every link resolves' ($fixtureExit -eq 0) $fixtureOutput.Trim()
+$markdownRoot = Join-Path $nodeFixture 'markdown-root'
+New-Item -ItemType Directory -Force (Join-Path $markdownRoot 'docs') | Out-Null
+[IO.File]::WriteAllText((Join-Path $markdownRoot 'docs/b.md'), "# Top`n")
+$markdownRootLines = @(
+    '# A',
+    '[root](/docs/b.md) [case](docs/b.md#TOP)',
+    '[gone](docs/b.md#gone) [missing root](/docs/none.md) [scheme-relative](//example.com/x.md)'
+)
+[IO.File]::WriteAllText((Join-Path $markdownRoot 'a.md'), ($markdownRootLines -join "`n") + "`n")
+Push-Location $markdownRoot
+$fixtureOutput = node $markdownScript a.md docs/b.md 2>&1 | Out-String
+$fixtureExit = $LASTEXITCODE
+Pop-Location
+Check 'check-markdown.mjs: resolves a leading / against the repository root, matches an anchor whatever its case and skips a // link' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('a.md:3: link to a missing heading: docs/b.md#gone') -and $fixtureOutput.Contains('a.md:3: link to a missing file: /docs/none.md') -and -not $fixtureOutput.Contains('a.md:2:') -and -not $fixtureOutput.Contains('example.com')) $fixtureOutput.Trim()
 # The step that reads whether the repository is public is in codeql.yml and scorecard.yml: the two copies must match, and the body runs against a stand-in for gh.
 function Get-VisibilityStepBody([string]$Path) {
     $lines = @((Get-Content -LiteralPath $Path -Raw) -split "`r?`n")
