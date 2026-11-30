@@ -819,8 +819,8 @@ function Add-NewFile([string]$Folder) {
     if ($LASTEXITCODE) { throw 'Staging the files the update added failed.' }
 }
 
-# Stage the update's changes to tracked files, deletions included, and the files it added (Add-NewFile); never git add
-# -A.
+# Stage the update's changes to tracked files, deletions included, and the files it added (Add-NewFile); never git
+# add -A.
 function Add-UpdateChange([string]$Folder) {
     git add -u
     if ($LASTEXITCODE) { throw 'Staging the update failed.' }
@@ -1039,9 +1039,9 @@ function Get-CodeQLWorkflowNote([object[]]$Changes, [string]$Repository) {
 }
 
 # After every update of a project with a GitHub origin, the command that brings the repository's GitHub settings up to
-# this template version: $Repository is the origin's Owner/Name. The script reads the default
-# branch's .copier-answers.yml, AGENTS.md and workflows, so the command needs no other argument (the template's
-# ADR-0068). Nothing when the origin is not on GitHub.
+# this template version: $Repository is the origin's Owner/Name. The script reads the default branch's
+# .copier-answers.yml, AGENTS.md and workflows, so the command needs no other argument (the template's ADR-0068).
+# Nothing when the origin is not on GitHub.
 function Get-BaselineNote([string]$Repository) {
     if (-not $Repository) { return }
     ''
@@ -1088,8 +1088,8 @@ function Get-CSharpFileWithoutHeader {
 }
 
 # The changelog AGENTS.md's Landing section names (CHANGELOG.md by default) as File, and as Range the version tags
-# merged into HEAD that have no release heading in it: <oldest>..<newest>, the tag alone, or
-# -. .template/Get-PlanState.ps1 prints Range as changelog-backfill.
+# merged into HEAD that have no release heading in it: <oldest>..<newest>, the tag alone, or -.
+# .template/Get-PlanState.ps1 prints Range as changelog-backfill.
 # With pre-release: untracked in the Landing section, a tag below 1.0.0 needs no section.
 # This is a deliberate copy of that logic, not shared code: Update-Project.ps1 runs on its own, from an older template's
 # copy, before any workflow script exists to dot-source.
@@ -1151,11 +1151,11 @@ function Get-CodeQLWorkflow {
     $found | Sort-Object
 }
 
-# The repository's own dev container: each configuration Codespaces and VS Code's Dev Containers
-# read, .devcontainer.json, .devcontainer/devcontainer.json and .devcontainer/<folder>/devcontainer.json, sorted, as
-# Configs; and as Files, when there is one, the files of the template's dev container the repository lacks, other than
-# those it deleted, which $Deleted names. A repository with a configuration of its own keeps it alone, without those
-# files beside it (the template's ADR-0062), so Files is what to leave out; it is empty without a configuration.
+# The repository's own dev container: each configuration Codespaces and VS Code's Dev Containers read,
+# .devcontainer.json, .devcontainer/devcontainer.json and .devcontainer/<folder>/devcontainer.json, sorted, as Configs;
+# and as Files, when there is one, the files of the template's dev container the repository lacks, other than those it
+# deleted, which $Deleted names. A repository with a configuration of its own keeps it alone, without those files beside
+# it (the template's ADR-0062), so Files is what to leave out; it is empty without a configuration.
 # tools/adopt/Adoption.psm1 has a deliberate copy of this function for the template's Adopt-Project.ps1. Change both
 # together; tests/Test-UpdateNotes.ps1 runs both copies through the same cases.
 function Get-DevContainerLeftOut([string[]]$Deleted = @()) {
@@ -1461,8 +1461,8 @@ try {
     try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { Write-Verbose "Couldn't set the console's output encoding: $_" }
     if (-not (Test-Path -LiteralPath .copier-answers.yml)) { throw "$project has no .copier-answers.yml, so it wasn't created from the template." }
     if (git status --porcelain) { throw "$project has uncommitted changes. Commit or stash them first." }
-    # copier.yml's license validator refuses a NuGet library without a license: stop before anything changes, naming the
-    # -Data that gives one.
+    # copier.yml's license validator refuses a NuGet library without a license: stop before anything changes, naming
+    # the -Data that gives one.
     $nugetAnswer = if ($Data.ContainsKey('nuget_package')) { "$($Data['nuget_package'])" } else { Get-Answer 'nuget_package' }
     $licenseAnswer = if ($Data.ContainsKey('license')) { "$($Data['license'])" } else { Get-Answer 'license' }
     # The contributions answer before the update: blank for a project from before the question, which takes its default.
@@ -1659,12 +1659,11 @@ try {
         Invoke-Copier recopy --force --quiet --vcs-ref :current: @recopyData @exclude
         $reset = @(Get-Change)
         # A file that the project's version skips, which the target version doesn't skip, merge or let the project own,
-        # was never updated:
-        # one the project's version listed under _skip_if_exists, such as NCodeGroup.png, or one it skipped only through
-        # a name without a /, which Copier matches in every folder, such as docs/decisions/project-template/README.md.
-        # Copier would carry the project's copy over as a local edit, so reset it to the project's version, as the
-        # recopy does the other template-owned files, and the update replaces it;
-        # after $reset, so it is listed as refreshed, not as an edit. Compared by bytes, since a file such as
+        # was never updated: one the project's version listed under _skip_if_exists, such as NCodeGroup.png, or one it
+        # skipped only through a name without a /, which Copier matches in every folder, such as
+        # docs/decisions/project-template/README.md. Copier would carry the project's copy over as a local edit, so
+        # reset it to the project's version, as the recopy does the other template-owned files, and the update replaces
+        # it; after $reset, so it is listed as refreshed, not as an edit. Compared by bytes, since a file such as
         # NCodeGroup.png isn't text.
         $stale = @(Get-RenderedFile $TemplateClone $from | Select-Object -Unique | Where-Object { (Test-CopierPattern $_ $skipFrom) -and -not (Test-CopierPattern $_ $skipTo) -and $_ -notin $merged -and $_ -notin $ownedFiles -and (Test-Path -LiteralPath $_ -PathType Leaf) })
         $refreshed = @()

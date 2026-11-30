@@ -188,8 +188,8 @@ function Get-ChangelogBackfill([string[]]$Lines, [object[]]$Tags, [switch]$Untra
     if ($missing.Count -eq 0) { '-' } elseif ($missing.Count -eq 1) { $missing[0].Tag } else { "$($missing[0].Tag)..$($missing[-1].Tag)" }
 }
 
-# The Keep a Changelog headings that a changelog section has more than once, as "<section> <heading>" joined by ", ", or
-# -.
+# The Keep a Changelog headings that a changelog section has more than once, as "<section> <heading>" joined by ", ",
+# or -.
 function Get-ChangelogDuplicate([string[]]$Lines) {
     $found = [Collections.Generic.List[string]]::new()
     $section = $null; $seen = @{}; $fence = $null
