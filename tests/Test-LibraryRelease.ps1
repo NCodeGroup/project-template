@@ -360,6 +360,27 @@ foreach ($name in $preReleaseCases.Keys) {
     }
 }
 
+# The baseline warning's gate in .template/Update-Project.ps1 and Adopt-Project.ps1, its own if statement run with
+# stand-ins for the checks it calls and for nuget.org: it names the published version only outside a pre-release
+# project.
+$gateStubs = @'
+param([bool]$PreRelease)
+function Test-PackageValidationBaseline { $false }
+function Test-PreReleaseProject { $PreRelease }
+function Get-PublishedPackageVersion { [pscustomobject]@{ Id = 'Fixture.A'; Version = '0.3.0' } }
+$followUps = [Collections.Generic.List[string]]::new()
+'@
+foreach ($gateScript in 'template\.template\Update-Project.ps1', 'Adopt-Project.ps1') {
+    $gateAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot $gateScript), [ref]$null, [ref]$null)
+    $gate = $gateAst.FindAll({ param($n) $n -is [Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -match '^-not \(Test-PackageValidationBaseline\)' }, $true) | Select-Object -First 1
+    $named = @{}
+    foreach ($preRelease in $true, $false) {
+        $named[$preRelease] = if ($gate) { @(& ([scriptblock]::Create($gateStubs + "`n" + $gate.Extent.Text + "`n`$followUps")) $preRelease 3>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match 'PackageValidationBaselineVersion>0\.3\.0<' }).Count } else { -1 }
+    }
+    Check "${gateScript}: the baseline gate names the published version for a tracked project" ($named[$false] -eq 1) "Got $($named[$false]); -1 means the gate wasn't found"
+    Check "${gateScript}: the baseline gate names nothing for a pre-release project" ($named[$true] -eq 0) "Got $($named[$true]); -1 means the gate wasn't found"
+}
+
 # Get-CSharpFileWithoutHeader: the C# files that don't start with the header .editorconfig sets.
 $editorconfig = "[*.cs]`nfile_header_template = Copyright $([char]0xA9) Ada\nSPDX-License-Identifier: MIT`n"
 $header = "// Copyright $([char]0xA9) Ada`n// SPDX-License-Identifier: MIT`n"
