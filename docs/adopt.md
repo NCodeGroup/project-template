@@ -417,6 +417,7 @@ This section is for a .NET library on GitHub with the template's `publish.yml`, 
   - It does nothing until [4.3](#43-the-first-package-validation-baseline)'s first baseline is set.
 - **Check:** the pull request from `baseline-<version>` is merged and the issue is closed.
 - **Goes wrong:** no workflow opens the pull request itself, since Actions may not create pull requests (see [0.2](#02-the-organizations-actions-policy)); after a run that failed after its push, `gh workflow run raise-baseline.yml -f tag=<tag> --repo <owner>/<name>` finds the branch and issue and writes the link again; pre-releases raise nothing.
+  - A push GitHub refuses because a workflow change merged into the default branch just before it is finished by re-running the failed job.
 
 ### 4.7 Check the Package
 

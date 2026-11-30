@@ -406,6 +406,8 @@ Any other name, such as a file that version no longer renders, stops the update 
   - Left out where the `nuget_publisher` answer names the library's own publishing workflow (ADR-0139, [ADR-0151](../template/docs/decisions/project-template/0151-release-follow-ups-are-jobs-publish-calls.md))
 - `.github/workflows/raise-baseline.yml` (.NET, `nuget_package`): Called by `publish.yml` after it publishes a stable release, or by hand with a tag
   - It runs `build/Update-Baseline.ps1`
+  - Once nuget.org lists the version, it makes the raise again on the default branch as it is then, so the branch keeps every pull request merged during the wait
+    - A workflow change merged in the moment before the push makes GitHub refuse it, since the job's token can't change a workflow; re-running the failed job finishes the work
   - It pushes `baseline-<version>` and opens an issue whose link opens its pull request
     - The pull request names each `CompatibilitySuppressions.xml` the script deleted or edited
   - Its checkout keeps no credential

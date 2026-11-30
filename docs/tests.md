@@ -508,6 +508,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - keeping a target-framework suppression with CRLF and a byte order mark
   - It leaves the suppressions for a raise within one major version, a project whose own baseline isn't raised, or a timeout
   - It runs the lines of `raise-baseline.yml` that list the suppression files in a Git fixture and checks that the pull request description names the deleted and the edited file
+  - It runs the lines of `raise-baseline.yml` that make the raise again on the default branch in a clone whose origin took a workflow change during the wait: the branch starts from the newest commit, with the raise, and a default branch that already has the version leaves nothing to push
   - It refuses a prerelease
   - Against stand-ins for nuget.org and `Start-Sleep`, it:
     - waits through a failed and an unlisted answer with a 30-second request timeout and back-off with jitter
