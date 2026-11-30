@@ -1,6 +1,6 @@
 # 0147. Each pack is validated against the last published package
 
-- **Status:** Accepted (amended by 0150)
+- **Status:** Accepted (amended by 0150 and 0157)
 - **Date:** 2026-11-14
 
 ## Context
@@ -25,20 +25,14 @@ published to nuget.org.
   change cannot download, and a template-owned file cannot be edited per project. A baseline that is one release behind
   still compares against a real release and only misses the breaks since then, so a late raise is safe: raise it in the
   first change after a release reaches nuget.org.
-- A pre-release project ([ADR-0015](0015-a-pre-release-project-describes-the-product-as-it-is.md)), whose `AGENTS.md`
-  Landing section says `pre-release: untracked` and whose branch has no version tag of 1.0.0 or later merged, sets no
-  baseline before its first stable release. Its public members change or go in place, and a baseline would fail each
-  such pack until a `CompatibilitySuppressions.xml` recorded the break, though no consumer is owed compatibility.
-  Package validation still compares its target frameworks. Once its first stable release reaches nuget.org, it sets the
-  baseline as any project does.
 - Validation runs on `dotnet pack`, so `build/dod.ps1 -Fast`, which does not pack, skips it; the full gate, CI and
   `publish.yml` run it.
 - An intended break in a new major version is recorded with `-p:ApiCompatGenerateSuppressionFile=true`, which writes
   `CompatibilitySuppressions.xml`. It is reviewed like the `PublicAPI.*.txt` diff and deleted when the baseline moves to
   that major's first release.
 - The project's update and adoption scripts never edit `Directory.Build.props` for this. They look up the newest
-  stable version of each packable project's package on nuget.org and say which version to set. They say nothing for a
-  package that was never published, a lookup that fails or a pre-release project.
+  stable version of each packable project's package on nuget.org and say which version to set. A package that was never
+  published, or a lookup that fails, says nothing.
 
 ## Options considered
 
@@ -56,8 +50,6 @@ published to nuget.org.
 - A project that never sets a baseline still gets the target-framework check.
 - Following a release, the first change raises the baseline, and a major version records its intended breaks in
   `CompatibilitySuppressions.xml`.
-- A pre-release library records no break in `CompatibilitySuppressions.xml`, and its update and adoption name no
-  baseline until a version tag of 1.0.0 or later is merged into its branch.
 
 ## References
 
@@ -65,5 +57,3 @@ published to nuget.org.
 - [Package validation](https://learn.microsoft.com/dotnet/fundamentals/apicompat/package-validation/overview)
 - [ADR-0131](0131-public-api-is-tracked-and-evolves-compatibly.md): the public API surface is tracked and evolves
   backward-compatibly.
-- [ADR-0015](0015-a-pre-release-project-describes-the-product-as-it-is.md): a pre-release project describes the product
-  as it is and keeps no compatibility.

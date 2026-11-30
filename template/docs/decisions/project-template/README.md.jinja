@@ -151,12 +151,13 @@ never brings a number the project already uses
 | [0137](0137-the-release-workflow-starts-package-publishing.md) | A release the Tag and publish release workflow publishes starts `publish.yml` through `workflow_dispatch` (amends 0135) |
 | [0138](0138-package-versions-come-from-version-json-through-nerdbank-gitversioning.md) | Package versions come from `version.json` through Nerdbank.GitVersioning (amends 0135 and 0136) |
 | [0139](0139-releases-carry-build-provenance.md) | Releases carry build provenance: `release-provenance.yml` attests the packages and attaches them to the release (amends 0135; amended by 0151) |
-| [0147](0147-packages-are-validated-against-the-last-published-package.md) | Each pack is validated against the last published package, so a binary break fails before it ships (extends 0131; amended by 0150) |
+| [0147](0147-packages-are-validated-against-the-last-published-package.md) | Each pack is validated against the last published package, so a binary break fails before it ships (extends 0131; amended by 0150 and 0157) |
 | [0149](0149-stale-nuget-logistics-are-named-not-fixed.md) | Adoption and update name the stale NuGet logistics of an older library and fix none (extends 0147) |
 | [0150](0150-a-workflow-raises-the-package-validation-baseline-after-each-release.md) | Once a release is on nuget.org, `build/Update-Baseline.ps1` raises the package validation baseline; on GitHub, `raise-baseline.yml` opens its pull request (amends 0147; amended by 0022, 0034, 0036, 0040 and 0151) |
 | [0151](0151-release-follow-ups-are-jobs-publish-calls.md) | `publish.yml` calls `release-provenance.yml` and `raise-baseline.yml` as jobs after it publishes, since `workflow_run` never fires for the run `tag-release.yml` starts (amends 0139 and 0150) |
 | [0152](0152-a-packages-project-page-is-its-documentation-site.md) | A package's project page is the documentation site `docs/site/site.config.json` names, else the repository, unless the project sets `PackageProjectUrl` (extends 0130) |
 | [0154](0154-a-library-build-takes-nothing-from-the-clock-and-ci-builds-it-twice.md) | A library's `Copyright` names no year, and CI builds its packages twice and compares them entry by entry, so a tag rebuilds to the same packages in any year (extends 0147; amended by 0040) |
+| [0157](0157-a-pre-release-library-sets-no-package-validation-baseline.md) | A pre-release project sets no package validation baseline before its first stable release, so no pre-release break needs a suppression (amends 0147) |
 {%- endif %}
 {%- if uses_node or stack == 'node' %}
 
