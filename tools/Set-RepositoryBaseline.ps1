@@ -390,8 +390,11 @@ function Get-PassingChecks([string]$Name, [string]$Branch) {
     $sha = $latest.head.sha
     $runs = Get-GhPagedItems "repos/$Owner/$Name/commits/$sha/check-runs?per_page=100" 'check_runs'
     $events = @{}
+    $paths = @{}
+    $workflowCache = @{}
     foreach ($run in Get-GhPagedItems "repos/$Owner/$Name/actions/runs?head_sha=$sha&per_page=100" 'workflow_runs') {
         $events["$($run.check_suite_id)"] = "$($run.event)"
+        $paths["$($run.check_suite_id)"] = "$($run.path)"
     }
     $passed = [Collections.Generic.List[string]]::new()
     $leftOut = [Collections.Generic.List[string]]::new()
@@ -411,6 +414,24 @@ function Get-PassingChecks([string]$Name, [string]$Branch) {
                 $check = $ours | Sort-Object { [long]$_.id } -Descending | Select-Object -First 1
                 if ($check.status -ne 'completed') { $why = "$($check.status)" }
                 elseif ($check.conclusion -ne 'success') { $why = "$($check.conclusion)" }
+                else {
+                    # A job of a workflow that filters pull_request by paths reports nothing on a pull request the filter skips.
+                    $path = $paths["$($check.check_suite.id)"]
+                    if ($path -like '.github/workflows/*') {
+                        if (-not $workflowCache.ContainsKey($path)) {
+                            $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/${path}?ref=$Branch"
+                            $workflowCache[$path] = if ($read.Status -ne 200) { [pscustomobject]@{ Text = $null; Why = "couldn't read ${path}: $(Get-FailureReason $read)" } }
+                            else {
+                                $text = Get-ContentText $read.Body
+                                if ($null -eq $text) { [pscustomobject]@{ Text = $null; Why = "couldn't read ${path}: the contents API sent no base64 UTF-8 text, such as for a file over 1 MB" } }
+                                else { [pscustomobject]@{ Text = $text; Why = $null } }
+                            }
+                        }
+                        $workflow = $workflowCache[$path]
+                        if ($workflow.Why) { $why = $workflow.Why }
+                        elseif (Test-PullRequestPathFilter $workflow.Text) { $why = "its workflow, $path, filters pull_request by paths, so it reports nothing on a pull request the filters skip" }
+                    }
+                }
             }
         }
         if ($why) { $leftOut.Add("$checkName ($why)") } else { $passed.Add($checkName) }
@@ -753,6 +774,21 @@ function Set-BranchRuleset {
             if ($manifest.Removed.Count) { $line += "; removed, since no workflow on $Branch names it: $($manifest.Removed -join ', ')" }
             if ($manifest.Waiting.Count) { $line += "; not yet, since no workflow on $Branch that runs on pull_request defines its job: $($manifest.Waiting -join ', ')" }
             Write-Host $line
+        }
+    }
+    # With no check from the manifest, the jobs that passed on the latest merged pull request stand in, minus the sign-off
+    # check, which Set-SignOffCheck owns; a repository with no such pull request yet is not skipped, and a later run adds them.
+    if ($manifest -and -not $manifest.Why -and -not $manifest.Required.Count) {
+        $found = Get-PassingChecks $Name $Branch
+        $fallback = if ($found) { @($found.Checks | Where-Object { $_ -cne $signOffCheck }) } else { @() }
+        if ($fallback.Count) {
+            $manifest.Required = @($fallback | ForEach-Object { @{ context = $_; integration_id = $actionsAppId } })
+            $manifest.Changed = $true
+            Write-Host "${Name}: required checks: no job its .copier-answers.yml implies is on $Branch, so they come from pull request #$($found.Number): $($fallback -join ', '); left out: $(if ($found.LeftOut.Count) { $found.LeftOut -join ', ' } else { 'nothing' })"
+        }
+        else {
+            $none = if ($found) { "no check that passed on pull request #$($found.Number) can be required" } else { "no pull request merged into $Branch to read checks from" }
+            Write-Host "${Name}: required checks: none yet ($none); a later run adds them"
         }
     }
     if ($own -and -not $RequireChecks.Count -and -not ($manifest -and $manifest.Changed)) {
@@ -1171,6 +1207,37 @@ function Test-JobDefined([string]$Text, [string]$Context) {
         }
         if ($jobName -ceq $Context) { return $true }
         if (-not $jobName -and -not $matrix -and $job.Id -ceq $Context) { return $true }
+    }
+    $false
+}
+
+# Whether the workflow's pull_request trigger filters by paths, so a job of it reports nothing on a pull request the filter
+# skips; an unrecognized form counts as filtered (ADR-0068).
+function Test-PullRequestPathFilter([string]$Text) {
+    $lines = @($Text -split '\r?\n')
+    $start = -1
+    $rest = ''
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^(["'']?)on\1:(.*)$') { $start = $i; $rest = ($Matches[2] -replace '(^|\s)#.*$', '').Trim(); break }
+    }
+    if ($start -lt 0) { return $false }
+    if ($rest.StartsWith('{')) { return [bool]($rest -match 'pull_request' -and $rest -match 'paths') }
+    for ($i = $start + 1; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if ($line -match '^\s*(#.*)?$') { continue }
+        if ($line -match '^\S') { break }
+        if ($line -notmatch '^(\s+)(["'']?)pull_request\2[ \t]*:(.*)$') { continue }
+        $indent = $Matches[1].Length
+        $after = ($Matches[3] -replace '(^|\s)#.*$', '').Trim()
+        if ($after -match 'paths') { return $true }
+        for ($j = $i + 1; $j -lt $lines.Count; $j++) {
+            $inner = $lines[$j]
+            if ($inner -match '^\s*(#.*)?$') { continue }
+            $null = $inner -match '^(\s*)'
+            if ($Matches[1].Length -le $indent) { break }
+            if ($inner -match '^\s+(["'']?)paths(-ignore)?\1[ \t]*:') { return $true }
+        }
+        return $false
     }
     $false
 }

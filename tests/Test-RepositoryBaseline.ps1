@@ -1014,6 +1014,16 @@ $mfNoAppRule = @($mfNoAppRuleset.rules | Where-Object { $_.type -eq 'required_st
 $mfNoAppRule.parameters.required_status_checks = @($mfNoAppRule.parameters.required_status_checks) + @(@{ context = 'ci/jenkins' })
 $repos.mfNoApp = New-ManifestRepo $mfBoth @($mfNoAppRuleset)
 $repos.mfMatrix = New-ManifestRepo @{ '.github/workflows/ci.yml' = $mfCi + "  lint:`n    strategy:`n      matrix:`n        os: [ubuntu-latest]`n    runs-on: x`n"; '.github/workflows/dependency-review.yml' = $mfReview } @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks -Checks 'build-and-test', 'Markdown checks', 'Dependency review', 'lint (ubuntu-latest)')
+# No workflow defines a job the answers imply, so mfFallback's checks come from its merged pull request #9: Compile (build.yml)
+# passes, Docs (docs.yml, which filters pull_request by paths) is left out, and Check sign-off is left to Set-SignOffCheck.
+$mfCompile = "on: pull_request`njobs:`n  compile:`n    name: Compile`n    runs-on: ubuntu-latest`n"
+$mfDocs = "on:`n  pull_request:`n    paths: ['docs/**']`njobs:`n  docs:`n    name: Docs`n"
+$mfFallbackFiles = @{ '.copier-answers.yml' = $mfAnswers; '.github/workflows/build.yml' = $mfCompile; '.github/workflows/docs.yml' = $mfDocs }
+$repos.mfFallback = New-Repo -Workflows @($mfFallbackFiles.Keys) -WorkflowText $mfFallbackFiles -Pulls @(New-Pull 9 'abc' '2026-11-01T00:00:00Z') `
+    -CheckRuns @{ abc = @((New-CheckRun 1 'Compile' -Suite 1), (New-CheckRun 2 'Docs' -Suite 7), (New-CheckRun 3 'Check sign-off' -Suite 1)) } `
+    -WorkflowRuns @{ abc = @(@{ check_suite_id = 1; name = 'Build'; event = 'pull_request'; path = '.github/workflows/build.yml' }, @{ check_suite_id = 7; name = 'Docs'; event = 'pull_request'; path = '.github/workflows/docs.yml' }) }
+$mfFallbackNoneFiles = @{ '.copier-answers.yml' = $mfAnswers; '.github/workflows/build.yml' = $mfCompile }
+$repos.mfFallbackNone = New-Repo -Workflows @($mfFallbackNoneFiles.Keys) -WorkflowText $mfFallbackNoneFiles
 function New-PublicRepo([string]$Name, [bool]$Archived = $false, [bool]$Fork = $false) { @{ name = $Name; archived = $Archived; fork = $Fork; default_branch = 'main' } }
 $orgs.orgHardOn = @{ policies = @(); twoFactor = 'true'
     settings = @{ default_repository_permission = 'read'; members_can_create_public_repositories = $false; members_can_change_repo_visibility = $false; members_can_delete_repositories = $false; members_can_invite_outside_collaborators = $false }
@@ -2427,7 +2437,7 @@ try {
 
     # Get-WorkflowEvents and Test-JobDefined are read from the script with the AST, as in section 8.
     $scriptAst = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null)
-    foreach ($fnName in 'Get-WorkflowEvents', 'Test-JobDefined', 'Test-CheckMentioned') {
+    foreach ($fnName in 'Get-WorkflowEvents', 'Test-JobDefined', 'Test-CheckMentioned', 'Test-PullRequestPathFilter') {
         $fn = $scriptAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
         if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
     }
@@ -2472,6 +2482,25 @@ try {
     $r = Invoke-Baseline @('-Repo', 'mfMatrix')
     Check 'manifest: a matrix check whose job a workflow names is kept' ($r.ExitCode -eq 0 -and $r.Output.Contains("left alone (already has 'Protect main')") -and $null -eq $r.Body) "$($r.ExitCode) $($r.Output)"
     Check 'manifest: Test-CheckMentioned reads a caller / callee name' ((Test-CheckMentioned @("jobs:`n  test:`n") 'build / test') -and -not (Test-CheckMentioned @($mfCi) 'Commit attribution')) 'Test-CheckMentioned'
+    $r = Invoke-Baseline @('-Repo', 'mfFallback')
+    Check 'manifest: the fallback requires the passing jobs, without sign-off or path-filtered ones' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'Compile' -and $r.Output.Contains('Docs (its workflow, .github/workflows/docs.yml, filters pull_request by paths') -and $r.Output.Contains('come from pull request #9')) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfFallback', '-RequireChecks', 'auto')
+    $autoContexts = @(& $contexts $r.Body)
+    Check 'manifest: -RequireChecks auto leaves out a path-filtered job' ($r.ExitCode -eq 0 -and $autoContexts.Count -eq 2 -and $autoContexts -ccontains 'Compile' -and $autoContexts -ccontains 'Check sign-off' -and $autoContexts -cnotcontains 'Docs' -and $r.Output.Contains('filters pull_request by paths')) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfFallbackNone')
+    Check 'manifest: no merged pull request leaves no required check' ($r.ExitCode -eq 0 -and $r.Output.Contains('required checks: none yet (') -and @($r.Body.rules | Where-Object type -eq 'required_status_checks').Count -eq 0) "$($r.ExitCode) $($r.Output)"
+    $filterCases = [ordered]@{
+        'is true for a pull_request with paths' = @($mfDocs, $true)
+        'is true for a flow mapping with paths' = @("on:`n  pull_request: { paths: ['docs/**'] }`n", $true)
+        'is true for quoted pull_request and paths-ignore' = @("on:`n  'pull_request':`n    'paths-ignore': [x]`n", $true)
+        'is false for paths on push only' = @("on:`n  push:`n    paths: [x]`n  pull_request:`n", $false)
+        'is false for paths on pull_request_target' = @("on:`n  pull_request_target:`n    paths: [x]`n", $false)
+        'is false for a list of events' = @("on: [pull_request]`n", $false)
+    }
+    foreach ($case in $filterCases.Keys) {
+        $got = Test-PullRequestPathFilter $filterCases[$case][0]
+        Check "manifest: Test-PullRequestPathFilter $case" ($got -eq $filterCases[$case][1]) "$got"
+    }
     $r = Invoke-Baseline @('-Repo', 'fresh')
     Check 'manifest: a repository with no .copier-answers.yml reads no manifest' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('required checks from')) "$($r.ExitCode) $($r.Output)"
   }
