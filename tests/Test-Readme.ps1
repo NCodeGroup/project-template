@@ -11,7 +11,8 @@
                    template writes no LICENSE.txt for and default_branch master, each pass the check, so
                    template/README.md.jinja and the script render the same header; the first has every badge and the
                    second only the two NuGet ones, the third's CI and target framework badges read master, and under
-                   GitHub Actions the second's blank repository is an ::error:: annotation.
+                   GitHub Actions the second's blank repository is an ::error:: annotation; a fourth, rendered with pre_release
+                   tracked, passes the check without the pre-release wording.
       gaps         A README.md without the block, one with an edited block, a blank repository answer, a missing
                    section, sections out of order and a lone or doubled marker, a heading inside a ``` fence, also a
                    four-backtick fence around a ``` sample, are each named, with exit code 1 and a last line that names
@@ -33,6 +34,9 @@
       project      A ## Project section without the template's list block, a block edited by hand, and a block outside
                    the section are each a gap with exit code 1; -Fix adds the block right below ## Project, keeping
                    the old links below it, and -Render renders an edited block again (ADR-0061).
+      changelog    The ## Project block's changelog line links CHANGELOG.md once it exists, and speaks of a pre-release
+                   catalog only while the project is pre-release: the Landing section's pre-release line says untracked
+                   and no tag is a stable version (#675).
       badges       A library's own badges in a centred paragraph right below the header block pass the check, and -Fix
                    on an edited block keeps them (ADR-0061).
       not-library  A project that isn't a .NET library has nothing to check.
@@ -102,6 +106,7 @@ $full = New-Library 'full' @('--data', 'repository=NCodeGroup/Demo', '--data', '
 $bare = New-Library 'bare' @()
 $noIcon = New-Library 'no-icon' @('--data', 'package_icon=', '--data', 'license=MIT OR Apache-2.0', '--data', 'repository=NCodeGroup/Demo', '--data', 'default_branch=master')
 $answers = [IO.File]::ReadAllText((Join-Path $full '.copier-answers.yml'))
+$agentsText = [IO.File]::ReadAllText((Join-Path $full 'AGENTS.md'))
 Check 'render: the full case''s description is folded in the answers file, so the check reads a folded value' ($answers -match '(?m)^project_description: .+\r?\n\s+\S') $answers
 $r = Invoke-Readme $full
 Check 'render: a library with every answer passes the check, with no warning' ($r.ExitCode -eq 0 -and $r.Output.Contains('follows the .NET library layout') -and -not $r.Output.Contains('Warning')) $r.Output
@@ -118,6 +123,9 @@ $r = Invoke-Readme $noIcon
 $text = Read-Text $noIcon
 Check 'render: a library without an icon and with a license the template writes no LICENSE.txt for passes the check, with no icon or license badge' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('Warning') -and -not $text.Contains('<img src=') -and -not $text.Contains('alt="License"') -and $text.Contains('alt="OpenSSF Scorecard"')) $r.Output
 Check 'render: a library whose default_branch is master records it, and its CI and target framework badges read master, as the check renders them' ($r.ExitCode -eq 0 -and $text.Contains('ci.yml?query=branch%3Amaster') -and $text.Contains('badge.svg?branch=master') -and $text.Contains('NCodeGroup%2FDemo%2Fmaster%2Fsrc') -and -not $text.Contains('branch=main') -and (Select-String -LiteralPath (Join-Path $noIcon '.copier-answers.yml') -Pattern '^default_branch: master$' -Quiet) -and -not (Select-String -LiteralPath (Join-Path $full '.copier-answers.yml') -Pattern '^default_branch:' -Quiet) -and (Read-Text $full).Contains('badge.svg?branch=main')) $text
+$trackedLibrary = New-Library 'tracked' @('--data', 'pre_release=tracked', '--data', 'repository=NCodeGroup/Demo', '--data', 'license=MIT')
+$r = Invoke-Readme $trackedLibrary
+Check 'render: a library rendered with pre_release tracked passes the check, and its changelog line names no pre-release catalog' ($r.ExitCode -eq 0 -and (Read-Text $trackedLibrary).Contains('- `CHANGELOG.md`: in the Keep a Changelog format, what changed in each release. The first plan creates it.')) $r.Output
 
 # ci: the CI step and the script, a library's only.
 $ci = [IO.File]::ReadAllText((Join-Path $full '.github/workflows/ci.yml'))
@@ -128,9 +136,10 @@ Check 'ci: a library''s CI runs the check, failing on a gap, and the library get
 
 # gaps: hand-written fixtures from the full case's answers and README.
 $good = Read-Text $full
-function New-Fixture([string]$Name, [string]$Readme, [string]$Answers = $answers) {
+function New-Fixture([string]$Name, [string]$Readme, [string]$Answers = $answers, [string]$Agents = $agentsText) {
     $folder = Join-Path $Work "fixture-$Name"
     Write-Fixture (Join-Path $folder '.copier-answers.yml') $Answers
+    if ($Agents) { Write-Fixture (Join-Path $folder 'AGENTS.md') $Agents }
     if ($Readme -cne '<none>') { Write-Fixture (Join-Path $folder 'README.md') $Readme }
     $folder
 }
@@ -272,6 +281,32 @@ Check 'project: -Render renders the edited block again' ($r.ExitCode -eq 0 -and 
 $projectFolder = New-Fixture 'project-moved' $good.Replace("$projectBlock`n", '').Replace("## Usage`n", "## Usage`n`n$projectBlock`n")
 $r = Invoke-Readme $projectFolder
 Check 'project: a block outside ## Project is a gap, with exit code 1' ($r.ExitCode -eq 1 -and $r.Output.Contains("README.md: its project list block isn't in its ## Project section") -and -not $r.Output.Contains('Warning')) $r.Output
+
+# changelog: the ## Project block's changelog line links CHANGELOG.md once it exists and speaks of a pre-release catalog
+# only while the project is pre-release (#675).
+$preLine = 'in the Keep a Changelog format, what the product does until its first stable release, and what changed in each release from then on.'
+$trackedLine = 'in the Keep a Changelog format, what changed in each release.'
+$changelogCases = [ordered]@{
+    'pre-release without a changelog' = @{ Pre = 'untracked'; File = $false; Tag = ''; Line = "- ``CHANGELOG.md``: $preLine The first plan creates it." }
+    'pre-release with a changelog' = @{ Pre = 'untracked'; File = $true; Tag = ''; Line = "- [CHANGELOG.md](CHANGELOG.md): $preLine" }
+    'tracked without a changelog' = @{ Pre = 'tracked'; File = $false; Tag = ''; Line = "- ``CHANGELOG.md``: $trackedLine The first plan creates it." }
+    'tracked with a changelog' = @{ Pre = 'tracked'; File = $true; Tag = ''; Line = "- [CHANGELOG.md](CHANGELOG.md): $trackedLine" }
+    'untracked with a 1.0.0 tag and a changelog' = @{ Pre = 'untracked'; File = $true; Tag = 'v1.0.0'; Line = "- [CHANGELOG.md](CHANGELOG.md): $trackedLine" }
+}
+foreach ($case in $changelogCases.Keys) {
+    $c = $changelogCases[$case]
+    $folder = New-Fixture "changelog-$($case -replace '[^A-Za-z0-9]+', '-')" $good $answers ($agentsText.Replace('- pre-release: untracked', "- pre-release: $($c.Pre)"))
+    if ($c.File) { Write-Fixture (Join-Path $folder 'CHANGELOG.md') "# Changelog`n" }
+    if ($c.Tag) {
+        & git -C $folder init -q
+        & git -C $folder -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m Start
+        & git -C $folder tag $c.Tag
+    }
+    $first = Invoke-Readme $folder @('-Render')
+    $second = Invoke-Readme $folder
+    $readme = Read-Text $folder
+    Check "changelog: $case renders its line, and the check then passes" ($first.ExitCode -eq 0 -and $readme.Contains("`n$($c.Line)`n") -and @([regex]::Matches($readme, '(?m)^- (`CHANGELOG\.md`|\[CHANGELOG\.md\])')).Count -eq 1 -and $second.ExitCode -eq 0) "$($first.Output)`n$($second.Output)`n$readme"
+}
 
 # badges: a library's own badges in a centred paragraph right below the header block pass the check and survive -Fix
 # (ADR-0061).
