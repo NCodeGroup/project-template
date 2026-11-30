@@ -391,6 +391,20 @@ $fixtureOutput = node $markdownScript a.md docs/b.md 2>&1 | Out-String
 $fixtureExit = $LASTEXITCODE
 Pop-Location
 Check 'check-markdown.mjs: resolves a leading / against the repository root, matches an anchor whatever its case and skips a // link' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('a.md:3: link to a missing heading: docs/b.md#gone') -and $fixtureOutput.Contains('a.md:3: link to a missing file: /docs/none.md') -and -not $fixtureOutput.Contains('a.md:2:') -and -not $fixtureOutput.Contains('example.com')) $fixtureOutput.Trim()
+$markdownFences = Join-Path $nodeFixture 'markdown-fences'
+New-Item -ItemType Directory -Force $markdownFences | Out-Null
+$markdownFencesB = Join-Path $markdownFences 'b.md'; $markdownFencesA = Join-Path $markdownFences 'a.md'
+[IO.File]::WriteAllText($markdownFencesB, (@('# B', '', '## Two Words') -join "`r`n") + "`r`n")
+$markdownFencesLines = @(
+    '# A', '[ok](b.md#two-words)',
+    '~~~', '[tilde](missing-tilde.md)', '~~~',
+    '````', '```', '[four](missing-four.md)', '```', '````',
+    '[after](missing-after.md)',
+    '```', '[unclosed](missing-unclosed.md)'
+)
+[IO.File]::WriteAllText($markdownFencesA, ($markdownFencesLines -join "`r`n") + "`r`n")
+$fixtureOutput = node $markdownScript $markdownFencesA $markdownFencesB 2>&1 | Out-String
+Check 'check-markdown.mjs: reads CRLF files, skips a ~~~ fence, a four-backtick fence holding a three-backtick line and an unclosed fence, and names a broken link after a closed fence' ($LASTEXITCODE -eq 1 -and ([regex]::Matches($fixtureOutput, ': link to a missing').Count -eq 1) -and $fixtureOutput.Contains('a.md:11: link to a missing file: missing-after.md') -and -not $fixtureOutput.Contains('missing-tilde.md') -and -not $fixtureOutput.Contains('missing-four.md') -and -not $fixtureOutput.Contains('missing-unclosed.md') -and -not $fixtureOutput.Contains('two-words')) $fixtureOutput.Trim()
 # The step that reads whether the repository is public is in codeql.yml and scorecard.yml: the two copies must match, and the body runs against a stand-in for gh.
 function Get-VisibilityStepBody([string]$Path) {
     $lines = @((Get-Content -LiteralPath $Path -Raw) -split "`r?`n")
@@ -1161,6 +1175,7 @@ foreach ($case in $cases) {
         }
     }
     # The dependency review workflow: every GitHub project gets it, and its one job is the merge gate's required check.
+    # Its if: conditions are checked as text on purpose: the suite can't evaluate GitHub's expressions, and the workflow's header says when each step runs.
     $dependencyWorkflow = Get-Content -LiteralPath (Join-Path $dest '.github\workflows\dependency-review.yml') -Raw
     $uses = [regex]::Matches($dependencyWorkflow, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
     Check "${name}: the dependency review workflow runs on pull requests and in the merge queue in one Dependency review job that reads only contents, reviews a public repository's pull request failing on a moderate vulnerability, passes a merge group and a private repository with its reason, and pins its one action to a full commit SHA with its tag in a comment" ($dependencyWorkflow -match '(?m)^  pull_request:\r?$' -and $dependencyWorkflow -match '(?m)^  merge_group:\r?\n    types: \[checks_requested\]\r?$' -and $dependencyWorkflow -notmatch '(?m)^\s+(paths|paths-ignore|branches|branches-ignore):' -and -not $dependencyWorkflow.Contains('pull_request_target') -and $dependencyWorkflow -match '(?m)^permissions:\r?\n  contents: read\r?$' -and $dependencyWorkflow -notmatch '(?m)^\s+[a-z-]+: write\r?$' -and [regex]::Matches($dependencyWorkflow, '(?m)^    name: ').Count -eq 1 -and $dependencyWorkflow -match '(?m)^    name: Dependency review\r?$' -and $dependencyWorkflow.Contains('fail-on-severity: moderate') -and $dependencyWorkflow.Contains("if: github.event_name == 'merge_group'") -and $dependencyWorkflow.Contains("steps.visibility.outputs.public != 'true'") -and $dependencyWorkflow.Contains("steps.visibility.outputs.public == 'true'") -and $uses.Count -eq 1 -and $uses[0].Groups[1].Value -eq 'actions/dependency-review-action' -and $uses[0].Groups[2].Value -match '^[0-9a-f]{40}$' -and $uses[0].Groups[3].Value -match '^# v\d+\.\d+\.\d+$') $dependencyWorkflow
