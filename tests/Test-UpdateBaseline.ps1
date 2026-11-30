@@ -286,7 +286,7 @@ finally { Pop-Location }
 $ok = $push.Count -eq 2 -and $pushCode -ne 0 -and $pushOut.Contains('re-run the failed job, which makes the raise again on the newest default branch')
 Check 'raise-baseline.yml: a refused push fails and says that re-running the failed job finishes the work' $ok $pushOut
 
-$changelog ="$changelogHead`n$changelogTail"
+$changelog = "$changelogHead`n$changelogTail"
 $plain = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><PackageId>Fixture.A</PackageId></PropertyGroup></Project>' + "`n"
 $folder = New-Case 'no-setting' @{ $csproj = $plain; 'CHANGELOG.md' = $changelog }
 $out = Invoke-Baseline $folder
