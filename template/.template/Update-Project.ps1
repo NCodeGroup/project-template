@@ -1269,7 +1269,7 @@ function Test-PackageValidationBaseline {
 # Whether the project is pre-release (ADR-0015), as .template/Get-PlanState.ps1 reads it: the last "- pre-release:" line
 # of AGENTS.md's Landing section says untracked, in backticks or double quotes and by its first word, and no tag merged
 # into HEAD is a stable version, v1.2.3 or 1.2.3 with a major version of 1 or more. A pre-release project sets no
-# package validation baseline before its first stable release (ADR-0147).
+# package validation baseline before its first stable release (ADR-0157).
 # When git can't list the tags, it returns $false, so the baseline is still named.
 # tools/adopt/Adoption.psm1 in the template has a deliberate copy of this function, not shared code: this script runs on
 # its own, from an older template's copy. Change both together; tests/Test-LibraryRelease.ps1 keeps the two equal.
@@ -1817,7 +1817,7 @@ try {
         '.github/workflows/publish.yml doesn''t call .github/workflows/release-provenance.yml or .github/workflows/raise-baseline.yml, or both, which no longer start on workflow_run, since GitHub starts none for the run tag-release.yml starts: until it calls each, no release gets the provenance or the baseline pull request the missing one makes. Add the provenance and baseline jobs of the template''s publish.yml (the template''s ADR-0151). To attest an earlier release while its Publish packages run''s artifact is kept (14 days): gh workflow run release-provenance.yml -f tag=<tag> -f run-id=<run id>'
     }
     # A library without a package validation baseline (ADR-0147): name the published version to set, except in a
-    # pre-release project, which sets none before its first stable release.
+    # pre-release project, which sets none before its first stable release (ADR-0157).
     if ((Get-Answer 'nuget_package') -eq 'true') {
         if (-not (Test-PackageValidationBaseline) -and -not (Test-PreReleaseProject)) {
             foreach ($published in @(Get-PublishedPackageVersion)) {

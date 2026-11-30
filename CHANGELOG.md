@@ -21,6 +21,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `-RequireChecks auto` leaves out a job whose workflow filters `pull_request` by `paths` or `paths-ignore`, and names it with the reason, since it reports nothing on a pull request the filters skip ([ADR-0068](template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
 - `New-Project.ps1 -CreateRemote` runs the baseline with `-Repo` and `-Owner` alone, so a new repository requires `build-and-test`, `Markdown checks` and `Dependency review`, and a library `reproducible-build` too; `Adopt-Project.ps1`, `.template/Test-MergeGate.ps1` and the Commit attribution update note print the baseline command without `-RequireChecks` ([ADR-0068](template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
 
+## [0.153.2] - 2026-11-30
+
+### Fixed
+
+- `build/Update-Baseline.ps1`, which `.github/workflows/raise-baseline.yml` runs after each release, says in its note on an unset package validation baseline that a pre-release project sets none before its first stable release, and `.github/instructions/project-template.instructions.md` names ADR-0157 for that rule ([#669](https://github.com/NCodeGroup/project-template/issues/669), [ADR-0157](template/docs/decisions/project-template/0157-a-pre-release-library-sets-no-package-validation-baseline.md)).
+
 ## [0.153.1] - 2026-11-30
 
 ### Changed
@@ -2558,7 +2564,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
 [unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.154.0...HEAD
-[0.154.0]: https://github.com/NCodeGroup/project-template/compare/v0.153.1...v0.154.0
+[0.154.0]: https://github.com/NCodeGroup/project-template/compare/v0.153.2...v0.154.0
+[0.153.2]: https://github.com/NCodeGroup/project-template/compare/v0.153.1...v0.153.2
 [0.153.1]: https://github.com/NCodeGroup/project-template/compare/v0.153.0...v0.153.1
 [0.153.0]: https://github.com/NCodeGroup/project-template/compare/v0.152.0...v0.153.0
 [0.152.0]: https://github.com/NCodeGroup/project-template/compare/v0.151.0...v0.152.0
