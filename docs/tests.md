@@ -114,7 +114,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It reviews a public repository's pull request, failing on a moderate vulnerability, and passes a merge group and a private repository at once
     - Its visibility step is the one `codeql.yml` and `scorecard.yml` run, and its one action is pinned to a full commit SHA with its tag in a comment
   - CI's `Markdown checks` job runs `.template/check-markdown.mjs`, and every relative link and heading anchor in each render's Markdown resolves
-    - On fixtures first, the script names a missing file and a missing heading, skips code, fenced code and links with a scheme, and with no file checks what `git ls-files` lists, leaving out ignored files
+    - On fixtures first, the script names a missing file and a missing heading, skips code, fenced code and links with a scheme, and with no file checks what `git ls-files` lists, leaving out ignored files, and leaves out a file under a `vendor/` folder unless it is named
   - `.github/workflows/container-image.yml` and `.github/workflows/helm-chart.yml` only where `container_dockerfile` and `helm_chart` are set, as in `python-deployable`
     - The image's job builds the Dockerfile the answer names and scans it with a pinned Grype; the chart's job lints the chart and runs `helm install --dry-run=server` on a pinned `kind` cluster
     - Both run on pushes, pull requests, the merge queue and by hand, read only contents, and pin each action to a full commit SHA
