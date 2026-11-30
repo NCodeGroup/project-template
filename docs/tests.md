@@ -681,7 +681,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It says in every run that they come from one pull request
     - It gives each repository its own checks with `-All`, and skips a repository with no merged pull request or no check to require
   - The manifest (section 15), the required checks a repository's `.copier-answers.yml` and workflows imply ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)):
-    - `-Repo <owner>/<name>` reads that owner's repository, and a different `-Owner` stops the run
+    - `-Repo <owner>/<name>` reads that owner's repository, and a different `-Owner` or a letter outside ASCII stops the run
     - `Test-JobDefined` reads a job's id or name in a workflow that runs on `pull_request`, and not a step's name, a renamed job's id, a matrix job's id or a push-only workflow
     - A new "Protect main" requires the checks the answers imply whose jobs are on the default branch
     - `-WhatIf` sends nothing and shows the checks it would require

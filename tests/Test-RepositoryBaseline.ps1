@@ -2445,6 +2445,8 @@ try {
     Check 'manifest: -Repo owner/name reads the repository of that owner' ($r.ExitCode -eq 0 -and $r.Output.Contains('fresh') -and -not $r.Output.Contains('NCodeGroup/NCodeGroup')) "$($r.ExitCode) $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'Other/fresh', '-Owner', 'NCodeGroup')
     Check 'manifest: -Repo owner/name with another -Owner stops the run' ($r.ExitCode -ne 0 -and $r.Output.Contains('names the owner Other, but -Owner says NCodeGroup')) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', "$([char]0x212A)elvin/fresh")
+    Check 'manifest: -Repo owner/name with a letter outside ASCII stops the run' ($r.ExitCode -ne 0 -and $r.Output.Contains('is not <owner>/<name>') -and -not @($r.Changes).Count) "$($r.ExitCode) $($r.Output)"
 
     # Get-WorkflowEvents and Test-JobDefined are read from the script with the AST, as in section 8.
     $scriptAst = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null)

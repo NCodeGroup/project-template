@@ -267,11 +267,12 @@ param(
     [Alias('Org')][string]$Owner = 'NCodeGroup'
 )
 $ErrorActionPreference = 'Stop'
-if ($Repo -match '^([A-Za-z0-9][A-Za-z0-9-]*)/([A-Za-z0-9._-]+)\z') {
+if ($Repo -cmatch '^([A-Za-z0-9][A-Za-z0-9-]*)/([A-Za-z0-9._-]+)\z') {
     if ($PSBoundParameters.ContainsKey('Owner') -and $Owner -cne $Matches[1]) { throw "-Repo $Repo names the owner $($Matches[1]), but -Owner says ${Owner}: pass one of them." }
     $Owner = $Matches[1]
     $Repo = $Matches[2]
 }
+elseif ($Repo.Contains('/')) { throw "-Repo $Repo is not <owner>/<name>: an owner has only ASCII letters, digits and hyphens, and a name only ASCII letters, digits, '.', '_' and '-'." }
 if ($OrganizationPolicy -and ($Repo -or $All -or $RequireChecks.Count -or $SkipImmutableReleases)) { throw '-OrganizationPolicy sets the organization''s policy alone: pass it with -Owner only.' }
 if (-not $Repo -and -not $All -and -not $OrganizationPolicy) { throw 'Pass -Repo <name> or -All, or -OrganizationPolicy.' }
 if ($Repo -and $All) { throw 'Pass -Repo or -All, not both.' }
