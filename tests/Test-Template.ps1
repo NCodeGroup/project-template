@@ -993,6 +993,10 @@ foreach ($case in $cases) {
     $devScriptErrors = $null
     [Management.Automation.Language.Parser]::ParseFile((Join-Path $dest '.template/Initialize-DevContainer.ps1'), [ref]$null, [ref]$devScriptErrors) | Out-Null
     Check "${name}: .template/Initialize-DevContainer.ps1 parses" (-not $devScriptErrors) (($devScriptErrors | ForEach-Object Message) -join '; ')
+    $devHelp = [IO.File]::ReadAllText((Join-Path $dest '.template/Initialize-DevContainer.ps1'))
+    $devHelp = $devHelp.Substring(0, [Math]::Max(0, $devHelp.IndexOf('#>')))
+    $standIns = @(foreach ($standIn in '.template/Initialize-Nvs.ps1', 'build/Install-Dotnet.ps1') { if ($devHelp.Contains($standIn) -ne (Test-Path -LiteralPath (Join-Path $dest $standIn))) { $standIn } })
+    Check "${name}: .template/Initialize-DevContainer.ps1's help names .template/Initialize-Nvs.ps1 and build/Install-Dotnet.ps1 only where the render has them" (-not $standIns) ($standIns -join ', ')
     $dependabotEntries = @([IO.File]::ReadAllText((Join-Path $dest '.github/dependabot.yml')) -split '(?m)^  - (?=package-ecosystem: )' | Select-Object -Skip 1)
     $devDockerEntry = @($dependabotEntries | Where-Object { $_.StartsWith("package-ecosystem: docker`n    directory: /.devcontainer`n") })
     $devFeatureEntry = @($dependabotEntries | Where-Object { $_.StartsWith("package-ecosystem: devcontainers`n    directory: /`n") })
