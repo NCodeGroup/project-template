@@ -540,6 +540,22 @@ function Read-MergeKey([string]$Name, $Info) {
     [pscustomobject]@{ Value = $value; Why = $null }
 }
 
+# The checks the repository's .copier-answers.yml implies: the jobs the template renders for it and the check its e2e_check answer names. template/.template/Test-MergeGate.ps1 has the same function; tests/Test-MergeGate.ps1 checks the two are the same text.
+function Get-RequiredContexts([string]$AnswersText) {
+    function Read-Answer([string]$Key) {
+        $line = [regex]::Match($AnswersText, "(?m)^${Key}:[ \t]*([^\r\n]*?)[ \t]*\r?$")
+        if ($line.Success) { ($line.Groups[1].Value -replace '\s+#.*$', '').Trim().Trim('"', "'") }
+    }
+    $contexts = @('build-and-test', 'Markdown checks', 'Dependency review')
+    if ((Read-Answer 'stack') -ceq 'dotnet' -and (Read-Answer 'nuget_package') -ceq 'true') { $contexts += 'reproducible-build' }
+    if ((Read-Answer 'contributions') -ceq 'open') { $contexts += 'Check sign-off' }
+    if (Read-Answer 'container_dockerfile') { $contexts += 'Container image' }
+    if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
+    $e2e = Read-Answer 'e2e_check'
+    if ($e2e) { $contexts += $e2e }
+    $contexts
+}
+
 function Set-Baseline([string]$Name) {
     $info = Invoke-GhJson @('api', "repos/$Owner/$Name")
     if ($info.archived -or $info.fork) { Write-Host "${Name}: skipped (archived or fork)"; return }

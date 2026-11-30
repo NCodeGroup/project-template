@@ -562,6 +562,14 @@ try {
     }
     $allFound = @($definitions.Values | Where-Object { $null -ne $_ }).Count -eq $mergeFiles.Count
     Check 'merge key: Test-MergeGate.ps1, Set-RepositoryBaseline.ps1 and Get-AdoptionChecklist.ps1 hold the same Get-MergeValue' ($allFound -and $definitions[0] -ceq $definitions[1] -and $definitions[1] -ceq $definitions[2]) (($definitions.Keys | Where-Object { $null -eq $definitions[$_] }) -join ', ')
+    $contextFiles = 'template/.template/Test-MergeGate.ps1', 'tools/Set-RepositoryBaseline.ps1'
+    $contextDefinitions = foreach ($file in $contextFiles) {
+        $parsed = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot $file), [ref]$null, [ref]$null)
+        $found = $parsed.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-RequiredContexts' }, $true)
+        if ($found) { $found.Extent.Text } else { $null }
+    }
+    $contextDefinitions = @($contextDefinitions)
+    Check 'required contexts: Test-MergeGate.ps1 and Set-RepositoryBaseline.ps1 hold the same Get-RequiredContexts' ($null -ne $contextDefinitions[0] -and $null -ne $contextDefinitions[1] -and $contextDefinitions[0] -ceq $contextDefinitions[1]) (($contextFiles | Where-Object { $null -eq $contextDefinitions[[array]::IndexOf($contextFiles, $_)] }) -join ', ')
     $sample = { param($Line) "# Sample`n`n## Landing`n`n$Line`n" }
     $mergeTexts = @(
         @{ Text = (& $sample '- merge: auto'); Want = 'auto' }
