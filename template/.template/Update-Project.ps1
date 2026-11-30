@@ -1809,7 +1809,8 @@ try {
         ''
         '.github/workflows/publish.yml doesn''t call .github/workflows/release-provenance.yml or .github/workflows/raise-baseline.yml, or both, which no longer start on workflow_run, since GitHub starts none for the run tag-release.yml starts: until it calls each, no release gets the provenance or the baseline pull request the missing one makes. Add the provenance and baseline jobs of the template''s publish.yml (the template''s ADR-0151). To attest an earlier release while its Publish packages run''s artifact is kept (14 days): gh workflow run release-provenance.yml -f tag=<tag> -f run-id=<run id>'
     }
-    # A library without a package validation baseline (ADR-0147): name the published version to set, except in a pre-release project, which sets none before its first stable release.
+    # A library without a package validation baseline (ADR-0147): name the published version to set, except in a
+    # pre-release project, which sets none before its first stable release.
     if ((Get-Answer 'nuget_package') -eq 'true') {
         if (-not (Test-PackageValidationBaseline) -and -not (Test-PreReleaseProject)) {
             foreach ($published in @(Get-PublishedPackageVersion)) {
