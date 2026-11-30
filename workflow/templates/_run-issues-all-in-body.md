@@ -39,7 +39,7 @@ Calling this command is my answer to every question `run-issues` asks at the sta
 
    I merge, then run `/finish-plan issue-<number>`. A comment after the recommendation gets no answer from this run: `/run-feedback <pull request>` takes it.
 
-   Under the `landing` line's `merge=auto`, the run doesn't end at the recommendation (ADR-0065): it goes on with `run-issues`' Land the Pull Request at that check and at each later one, every five minutes, and waits for the merge without a time limit. Once the pull request merges, it follows `ship-plan` and `finish-plan` as `run-issues`' Run Each Issue item 3 says, confirms the merge commit as its Stop the Line item 3 says, and then ends. When Land the Pull Request leaves the pull request for me, as its item 5 says, or I turn auto-merge off, the run ends as the bullets above say.
+   Under the `landing` line's `merge=auto`, the run doesn't end at the recommendation (ADR-0065): it goes on with `run-issues`' Land the Pull Request at that check and at each later one, every five minutes, and waits for the merge without a time limit. Once the pull request merges, it follows `ship-plan` and `finish-plan` as `run-issues`' Run Each Issue item 3 says, confirms the merge commit as its Stop the Line item 3 says, and then ends. When Land the Pull Request leaves the pull request for me, as its items 5 and 6 say, or I turn auto-merge off, the run ends as the bullets above say.
 8. **Report.** Follow `run-issues`' Report for the one entry, then add:
    - Each follow-up and finding fixed, with its step and commit.
    - Each one left, with why.
