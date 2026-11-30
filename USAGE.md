@@ -330,6 +330,7 @@ Only the planning session posts; the executor never calls `gh`.
 - It ends once the pull request is clean and the merge is recommended, without waiting for the merge:
   - Merge it, then run `/finish-plan issue-<number>`.
   - A comment after the recommendation is `/run-feedback`'s to take.
+- Under `merge: auto`, it doesn't stop at the recommendation: it lands the pull request, as [Land a Plan](#land-a-plan) says, and runs `/finish-plan` itself.
 
 [ADR-0033](template/docs/decisions/project-template/0033-an-all-in-run-lifts-the-autopilots-limits-on-the-maintainers-word.md) records why.
 
@@ -435,6 +436,12 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 - With `draft: yes` in the Landing section, or `/ship-plan draft`, it opens the pull request as a draft.
   - The default stays `draft: no`, so a template update never changes how an existing project lands.
   - `/run-issues` opens its pull requests as drafts either way.
+- With `merge: auto` in the Landing section, `/run-issues`, `/run-issues-all-in` and `/run-feedback` land a clean pull request themselves.
+  - They run `.template/Test-MergeGate.ps1 -Landing` first and land only when it exits 0; otherwise they comment once with the parts it found missing or couldn't read, and leave the pull request for you.
+  - They mark it ready and turn on auto-merge with a merge commit, else a rebase, else a squash, as the repository and its rules allow, and never press merge.
+  - They resolve a review bot's thread once its next review confirms the fix, and anyone else's thread only once its author replies or reacts.
+  - After the merge they run `/finish-plan` and wait for every Actions run on the merge commit; a run that fails again after one re-run stops every agent's landing in the repository, and they open a pull request that reverts the merge.
+  - `merge: person`, the default, keeps the merge yours, and a template update never changes it ([ADR-0065](template/docs/decisions/project-template/0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md)).
 - With `gate: <command>` it runs that command before it pushes and stops when it fails.
 - With `prelude: <command>`, such as `prelude: ./build/env.ps1`, it runs that command first in the gate's PowerShell, dot-sourced.
   - It puts tools such as Node installed through nvs on `PATH`, as the executors do before each Done-when command.
