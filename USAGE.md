@@ -437,7 +437,7 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
   - The default stays `draft: no`, so a template update never changes how an existing project lands.
   - `/run-issues` opens its pull requests as drafts either way.
 - With `merge: auto` in the Landing section, `/run-issues`, `/run-issues-all-in` and `/run-feedback` land a clean pull request themselves.
-  - They run `.template/Test-MergeGate.ps1 -Landing` first and land only when it exits 0; otherwise they comment once with the parts it found missing or couldn't read, and leave the pull request for you.
+  - They run the default branch's copy of `.template/Test-MergeGate.ps1 -Landing` first, never the pull request's, and land only when it exits 0; otherwise they comment once with the parts it found missing or couldn't read, and leave the pull request for you.
   - They mark it ready and turn on auto-merge with a merge commit, else a rebase, else a squash, as the repository and its rules allow, and never press merge.
   - They resolve a review bot's thread once its next review confirms the fix, and anyone else's thread only once its author replies or reacts.
   - After the merge they run `/finish-plan` and wait for every Actions run on the merge commit; a run that fails again after one re-run stops every agent's landing in the repository, and they open a pull request that reverts the merge.
