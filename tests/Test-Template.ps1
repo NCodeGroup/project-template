@@ -522,6 +522,10 @@ $refusedNames = @($cases | Where-Object Refused | ForEach-Object Name)
 $failedRenders = @($renders | Where-Object { $_.ExitCode -ne 0 -and $_.Name -notin $refusedNames })
 if ($failedRenders) { throw (($failedRenders | ForEach-Object { "copier copy for $($_.Name) exited with code $($_.ExitCode): $($_.Output)" }) -join "`n") }
 
+$copierLines = @(Get-Content -LiteralPath (Join-Path $repoRoot 'copier.yml'))
+$skipAt = [Array]::IndexOf($copierLines, '_skip_if_exists:')
+$skipIfExists = @(for ($i = $skipAt + 1; $i -lt $copierLines.Count -and $copierLines[$i] -match '^  - /(.+)$'; $i++) { $Matches[1] })
+
 foreach ($case in $cases) {
     $name = $case.Name
     if ($case.Refused) {
@@ -547,6 +551,15 @@ foreach ($case in $cases) {
             }) | Out-String
     } finally { Pop-Location }
     Check "${name}: every relative link and heading anchor in the render's Markdown resolves, as CI's Markdown checks job checks" ($markdownExit -eq 0 -and $markdownFiles.Count -gt 0) $markdownOut
+    # A template-owned page links a file _skip_if_exists makes the project's by the file alone, since the project may write it without the heading (#674).
+    $headingLinks = @(foreach ($page in @($markdownFiles | ForEach-Object { $_.Replace('\', '/') } | Where-Object { $_ -notin $skipIfExists })) {
+            $pageText = [IO.File]::ReadAllText((Join-Path $dest $page))
+            foreach ($m in [regex]::Matches($pageText, '\]\(([^)\s#]+\.md)#[^)\s]*\)')) {
+                $target = [IO.Path]::GetRelativePath($dest, [IO.Path]::GetFullPath([IO.Path]::Combine($dest, (Split-Path -Parent $page), $m.Groups[1].Value))).Replace('\', '/')
+                if ($target -in $skipIfExists) { "${page}: $($m.Value)" }
+            }
+        })
+    Check "${name}: no template-owned Markdown page links a heading of a file copier.yml's _skip_if_exists makes the project's" ($skipIfExists.Count -gt 10 -and -not $headingLinks) ($headingLinks -join ', ')
     $conduct = [IO.File]::ReadAllText((Join-Path $dest 'CODE_OF_CONDUCT.md'))
     $conductWant = if ($case.Data.conduct_contact) { 'lists, at ' + $case.Data.conduct_contact + ".`nAll complaints" } else { 'choose **Report a vulnerability** and start the title with' }
     Check "${name}: CODE_OF_CONDUCT.md sends a report to the conduct contact, or else to the host's private form" ($conduct.Contains($conductWant) -and $conduct.Contains('version 2.1')) $conductWant
