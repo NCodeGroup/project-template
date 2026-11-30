@@ -389,7 +389,7 @@ try {
     $extraAnswers = "stack: dotnet`nnuget_package: true`ncontributions: open`ncontainer_dockerfile: src/api/Dockerfile`nhelm_chart: charts/api`ne2e_check: End-to-end tests`n"
     $s = New-GateState; $s.files['.copier-answers.yml'] = $extraAnswers; Set-GateState $s
     $r = Invoke-Gate
-    $fixCommand = "merge gate: required check Container image: missing (not required; run tools/Set-RepositoryBaseline.ps1 -Repo sample -Owner NCodeGroup -RequireChecks 'build-and-test,Markdown checks,Dependency review,reproducible-build,Check sign-off,Container image,Helm chart,End-to-end tests'"
+    $fixCommand = "merge gate: required check Container image: missing (not required; run tools/Set-RepositoryBaseline.ps1 -Repo NCodeGroup/sample from a project-template clone, which requires each check .copier-answers.yml implies once its job is on main"
     Check 'checks: a Dockerfile, a Helm chart and an end-to-end check in the answers each add a required check, and the command names every context' ($r.ExitCode -eq 1 -and (Test-Line $r $fixCommand) -and (Test-Line $r 'merge gate: required check Helm chart: missing') -and (Test-Line $r 'merge gate: required check End-to-end tests: missing')) $r.Output
     $s = New-GateState; $s.files['.copier-answers.yml'] = $extraAnswers
     $extraChecks = (Get-Rule $s 'required_status_checks').parameters
