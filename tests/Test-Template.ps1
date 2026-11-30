@@ -365,18 +365,27 @@ New-Item -ItemType Directory -Force (Join-Path $markdownRepo 'docs'), (Join-Path
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/guide.md'), "# Guide`n`n[back](../README.md#nothing)`n")
 [IO.File]::WriteAllText((Join-Path $markdownRepo '.gitignore'), "ignored/`n")
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'ignored/x.md'), "[gone](nowhere.md)`n")
+New-Item -ItemType Directory -Force (Join-Path $markdownRepo 'vendor/brand'), (Join-Path $markdownRepo 'lib/vendor') | Out-Null
+[IO.File]::WriteAllText((Join-Path $markdownRepo 'vendor/brand/TRADEMARKS.md'), "[logo](logo/README.md)`n")
+[IO.File]::WriteAllText((Join-Path $markdownRepo 'lib/vendor/notes.md'), "[gone](missing.md)`n")
 Invoke-Git -C $markdownRepo init -q
 Push-Location $markdownRepo
 $fixtureOutput = node $markdownScript 2>&1 | Out-String
 $fixtureExit = $LASTEXITCODE
 Pop-Location
 Check 'check-markdown.mjs: with no file, checks the Markdown files git lists, leaving out ignored ones' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('docs/guide.md:3: link to a missing heading: ../README.md#nothing') -and -not $fixtureOutput.Contains('ignored/x.md')) $fixtureOutput.Trim()
+Check 'check-markdown.mjs: with no file, leaves out the files under a vendor/ folder' ($fixtureExit -eq 1 -and -not $fixtureOutput.Contains('vendor/')) $fixtureOutput.Trim()
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'docs/guide.md'), "# Guide`n`n[back](../README.md)`n")
 Push-Location $markdownRepo
 $fixtureOutput = node $markdownScript 2>&1 | Out-String
 $fixtureExit = $LASTEXITCODE
 Pop-Location
 Check 'check-markdown.mjs: passes once every link resolves' ($fixtureExit -eq 0) $fixtureOutput.Trim()
+Push-Location $markdownRepo
+$fixtureOutput = node $markdownScript vendor/brand/TRADEMARKS.md 2>&1 | Out-String
+$fixtureExit = $LASTEXITCODE
+Pop-Location
+Check 'check-markdown.mjs: a file under vendor/ named on the command line is still checked' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('vendor/brand/TRADEMARKS.md:1: link to a missing file: logo/README.md')) $fixtureOutput.Trim()
 $markdownRoot = Join-Path $nodeFixture 'markdown-root'
 New-Item -ItemType Directory -Force (Join-Path $markdownRoot 'docs') | Out-Null
 [IO.File]::WriteAllText((Join-Path $markdownRoot 'docs/b.md'), "# Top`n")
