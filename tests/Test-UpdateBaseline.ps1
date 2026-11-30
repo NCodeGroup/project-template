@@ -274,7 +274,7 @@ $ok = $r.Code -eq 0 -and $r.Summary.Contains('nothing to push') -and -not $r.Out
 Check 'raise-baseline.yml: a default branch that already has the version leaves nothing to push' $ok "Code: $($r.Code); summary: $($r.Summary); output: $($r.Output)"
 
 $changelog = "$changelogHead`n$changelogTail"
-$plain ='<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><PackageId>Fixture.A</PackageId></PropertyGroup></Project>' + "`n"
+$plain = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><PackageId>Fixture.A</PackageId></PropertyGroup></Project>' + "`n"
 $folder = New-Case 'no-setting' @{ $csproj = $plain; 'CHANGELOG.md' = $changelog }
 $out = Invoke-Baseline $folder
 $ok = $out.Count -eq 0 -and (Read-Text $folder $csproj) -ceq $plain -and (Read-Text $folder 'CHANGELOG.md') -ceq $changelog
