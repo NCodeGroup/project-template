@@ -49,7 +49,7 @@ stable release.
 4. No compatibility is kept: a breaking change needs no deprecation step, compatibility shim, migration path or major
    version, in the public API, settings, wire formats, stored documents or the database schema. Commit subjects and pull
    request titles carry no conventional-commit `!` marker and no `BREAKING CHANGE:` footer.{% if stack == 'dotnet' %} The .NET records
-   ADR-0108{% if nuget_package %}, ADR-0131, ADR-0136{% endif %} and ADR-0143 say how their rules apply.{% endif %}
+   ADR-0108{% if nuget_package %}, ADR-0131, ADR-0136, ADR-0147{% endif %} and ADR-0143 say how their rules apply.{% endif %}
 5. Decision records keep their `Status` and `Supersedes` lines: relating decisions is not change tracking.
 6. The first stable release ends it: the plan whose `Release:` line names the first stable version moves the catalog
    into that version's section, the first release's notes, and from then on Keep a Changelog records every change and
