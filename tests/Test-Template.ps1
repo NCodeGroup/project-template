@@ -526,6 +526,24 @@ $copierLines = @(Get-Content -LiteralPath (Join-Path $repoRoot 'copier.yml'))
 $skipAt = [Array]::IndexOf($copierLines, '_skip_if_exists:')
 $skipIfExists = @(for ($i = $skipAt + 1; $i -lt $copierLines.Count -and $copierLines[$i] -match '^  - /(.+)$'; $i++) { $Matches[1] })
 
+# Returns "<page>: <link>" for each link with a # anchor, in a page $Owned doesn't list, to a .md file $Owned lists.
+function Get-ProjectHeadingLink([string]$Root, [string[]]$Pages, [string[]]$Owned) {
+    foreach ($page in @($Pages | Where-Object { $_ -notin $Owned })) {
+        $pageText = [IO.File]::ReadAllText((Join-Path $Root $page))
+        foreach ($m in [regex]::Matches($pageText, '\]\(([^)\s#]+\.md)#[^)\s]*\)')) {
+            $target = [IO.Path]::GetRelativePath($Root, [IO.Path]::GetFullPath([IO.Path]::Combine($Root, (Split-Path -Parent $page), $m.Groups[1].Value))).Replace('\', '/')
+            if ($target -in $Owned) { "${page}: $($m.Value)" }
+        }
+    }
+}
+
+$headingFixture = Join-Path $Work 'heading-link-fixture'
+New-Item -ItemType Directory -Force -Path (Join-Path $headingFixture 'docs') | Out-Null
+Set-Content -LiteralPath (Join-Path $headingFixture 'docs/page.md') -Value 'See [SECURITY.md](../SECURITY.md#verify-a-release) and [the guide](guide.md#setup).'
+Set-Content -LiteralPath (Join-Path $headingFixture 'SECURITY.md') -Value ''
+$r = @(Get-ProjectHeadingLink $headingFixture @('docs/page.md', 'SECURITY.md') @('SECURITY.md'))
+Check 'the heading-link check names a template-owned page that links a heading of a project-owned file' ($r.Count -eq 1 -and $r[0] -eq 'docs/page.md: ](../SECURITY.md#verify-a-release)') ($r -join ', ')
+
 foreach ($case in $cases) {
     $name = $case.Name
     if ($case.Refused) {
@@ -553,13 +571,7 @@ foreach ($case in $cases) {
     Check "${name}: every relative link and heading anchor in the render's Markdown resolves, as CI's Markdown checks job checks" ($markdownExit -eq 0 -and $markdownFiles.Count -gt 0) $markdownOut
     # A template-owned page links a file _skip_if_exists makes the project's by the file alone, since the project
     # may write it without the heading (#674).
-    $headingLinks = @(foreach ($page in @($markdownFiles | ForEach-Object { $_.Replace('\', '/') } | Where-Object { $_ -notin $skipIfExists })) {
-            $pageText = [IO.File]::ReadAllText((Join-Path $dest $page))
-            foreach ($m in [regex]::Matches($pageText, '\]\(([^)\s#]+\.md)#[^)\s]*\)')) {
-                $target = [IO.Path]::GetRelativePath($dest, [IO.Path]::GetFullPath([IO.Path]::Combine($dest, (Split-Path -Parent $page), $m.Groups[1].Value))).Replace('\', '/')
-                if ($target -in $skipIfExists) { "${page}: $($m.Value)" }
-            }
-        })
+    $headingLinks = @(Get-ProjectHeadingLink $dest ($markdownFiles | ForEach-Object { $_.Replace('\', '/') }) $skipIfExists)
     Check "${name}: no template-owned Markdown page links a heading of a file copier.yml's _skip_if_exists makes the project's" ($skipIfExists.Count -gt 10 -and -not $headingLinks) ($headingLinks -join ', ')
     $conduct = [IO.File]::ReadAllText((Join-Path $dest 'CODE_OF_CONDUCT.md'))
     $conductWant = if ($case.Data.conduct_contact) { 'lists, at ' + $case.Data.conduct_contact + ".`nAll complaints" } else { 'choose **Report a vulnerability** and start the title with' }
