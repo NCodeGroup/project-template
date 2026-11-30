@@ -378,7 +378,8 @@ This section is for a .NET library on GitHub with the template's `publish.yml`, 
 - **Where:** the project's `Directory.Build.props`, after its import, or a packable project's `.csproj`.
 - **Do:**
   - Before the first release there is no baseline, so package validation still compares target frameworks.
-  - After the first stable release reaches nuget.org, set `<PackageValidationBaselineVersion>` once, by hand, to the last version on nuget.org.
+  - A pre-release project, with `pre-release: untracked` and no 1.0.0 tag, sets none before its first stable release, and the scripts name no version until then ([ADR-0157](../template/docs/decisions/project-template/0157-a-pre-release-library-sets-no-package-validation-baseline.md)).
+  - After the first release reaches nuget.org, a `0.y.z` one included, set `<PackageValidationBaselineVersion>` once, by hand, to the last version on nuget.org.
     - `.template\Update-Project.ps1` and `Adopt-Project.ps1` name the version to set ([ADR-0147](../template/docs/decisions/project-template/0147-packages-are-validated-against-the-last-published-package.md)).
   - From then on [4.6](#46-raise-the-baseline-after-a-stable-release) raises it.
 - **Check:** `git grep PackageValidationBaselineVersion` shows it; `./build/dod.ps1` passes (`-Fast` doesn't pack, so it doesn't validate).

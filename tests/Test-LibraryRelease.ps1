@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Test Get-AssemblyVersionFloor, Get-NuGetPublisher, Update-VersionFile, Test-PackageValidationBaseline and Get-CSharpFileWithoutHeader, the library release checks in .template\Update-Project.ps1 and tools\adopt\Adoption.psm1.
+    Test Get-AssemblyVersionFloor, Get-NuGetPublisher, Update-VersionFile, Test-PackageValidationBaseline, Test-PreReleaseProject and Get-CSharpFileWithoutHeader, the library release checks in .template\Update-Project.ps1 and tools\adopt\Adoption.psm1.
 
 .DESCRIPTION
     Builds fixture repositories whose version tags shipped different assembly versions, and a folder of workflows that push to
@@ -8,7 +8,7 @@
     tag and assembly version that Get-AssemblyVersionFloor returns, the workflows that Get-NuGetPublisher names, and the
     version.json that Update-VersionFile fills (the patch after the newest tag and the assembly version with its precision),
     taking no version from a tag or an AssemblyVersion in other Unicode digits,
-    whether Test-PackageValidationBaseline finds a package validation baseline, and the C# files that
+    whether Test-PackageValidationBaseline finds a package validation baseline, whether Test-PreReleaseProject finds a pre-release project, and the C# files that
     Get-CSharpFileWithoutHeader names for lacking the .editorconfig header.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
@@ -125,7 +125,7 @@ Write-Text (Join-Path $others '.github/workflows/ci.yml') "- run: dotnet pack`n"
 
 $updateFunctions = @{}
 $updateAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
-foreach ($function in 'Get-AssemblyVersionFloor', 'Get-NuGetPublisher', 'Get-PublishedPackageVersion', 'Get-PackageMetadataDrift', 'Update-VersionFile', 'Get-CSharpFileWithoutHeader', 'Test-PackageValidationBaseline') {
+foreach ($function in 'Get-AssemblyVersionFloor', 'Get-NuGetPublisher', 'Get-PublishedPackageVersion', 'Get-PackageMetadataDrift', 'Update-VersionFile', 'Get-CSharpFileWithoutHeader', 'Test-PackageValidationBaseline', 'Test-PreReleaseProject') {
     $updateFunctions[$function] = $updateAst.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $function }, $true) | Select-Object -First 1
 }
 Import-Module (Join-Path $repoRoot 'tools\adopt\Adoption.psm1') -Force
@@ -314,6 +314,71 @@ foreach ($name in $baselineCases.Keys) {
         finally { Pop-Location }
         Check "${source}: Test-PackageValidationBaseline: $name" ($result -eq $case.Expect) "Got '$result'; expected '$($case.Expect)'"
     }
+}
+
+# Test-PreReleaseProject: whether AGENTS.md's Landing section says pre-release: untracked and no stable tag is merged into HEAD (ADR-0015, ADR-0147).
+$landing = "# Agents`n`n## Landing`n`n- release: tag+release`n- pre-release: {0}`n`n## Other`n"
+$preReleaseCases = [ordered]@{
+    'untracked with only 0.y.z tags gives true'          = @{ Agents = ($landing -f 'untracked'); Tags = @('v0.17.0', 'v0.18.0'); Expect = $true }
+    'untracked in backticks gives true'                  = @{ Agents = ($landing -f '`untracked`'); Tags = @('0.2.0'); Expect = $true }
+    'untracked in double quotes gives true'              = @{ Agents = ($landing -f '"untracked"'); Tags = @('v0.1.0'); Expect = $true }
+    'untracked followed by more words gives true'        = @{ Agents = ($landing -f 'untracked until 1.0'); Tags = @('v0.1.0'); Expect = $true }
+    'a later tracked line wins'                          = @{ Agents = "# Agents`n`n## Landing`n`n- pre-release: untracked`n- pre-release: tracked`n"; Tags = @('v0.1.0'); Expect = $false }
+    'a later untracked line wins'                        = @{ Agents = "# Agents`n`n## Landing`n`n- pre-release: tracked`n- pre-release: untracked`n"; Tags = @('v0.1.0'); Expect = $true }
+    'untracked with a 1.0.0 tag merged gives false'      = @{ Agents = ($landing -f 'untracked'); Tags = @('v0.18.0', 'v1.0.0'); Expect = $false }
+    'tracked gives false'                                = @{ Agents = ($landing -f 'tracked'); Tags = @('v0.18.0'); Expect = $false }
+    'untracked outside the Landing section gives false'  = @{ Agents = "# Agents`n`n## Notes`n`n- pre-release: untracked`n`n## Landing`n`n- release: tag`n"; Tags = @('v0.1.0'); Expect = $false }
+    'untracked with CRLF line endings gives true'        = @{ Agents = (($landing -f 'untracked') -replace "`n", "`r`n"); Tags = @('v0.1.0'); Expect = $true }
+    'untracked with a 1.0.0 tag only on another branch gives true' = @{ Agents = ($landing -f 'untracked'); Tags = @('v0.1.0'); SideTag = 'v1.0.0'; Expect = $true }
+    'untracked in a repository with no commit gives false' = @{ Agents = ($landing -f 'untracked'); Tags = @(); NoCommit = $true; Expect = $false }
+    'no AGENTS.md gives false'                           = @{ Agents = $null; Tags = @(); Expect = $false }
+}
+$preReleaseIndex = 0
+foreach ($name in $preReleaseCases.Keys) {
+    $preReleaseIndex++
+    $case = $preReleaseCases[$name]
+    foreach ($source in $sources.Keys) {
+        $folder = Join-Path $Work "pre-release-$source-$preReleaseIndex"
+        New-Item -ItemType Directory -Path $folder -Force | Out-Null
+        Push-Location $folder
+        try {
+            Invoke-Git init -q -b main
+            if ($case.Agents) { Write-Text (Join-Path $folder 'AGENTS.md') $case.Agents }
+            if (-not $case.NoCommit) {
+                Save-Commit 'Start'
+                foreach ($tag in $case.Tags) { Save-Commit "Release $tag" $tag }
+            }
+            if ($case.SideTag) {
+                Invoke-Git checkout -q -b side
+                Save-Commit 'Side' $case.SideTag
+                Invoke-Git checkout -q main
+            }
+            $result = & $sources[$source] 'Test-PreReleaseProject'
+        }
+        finally { Pop-Location }
+        Check "${source}: Test-PreReleaseProject: $name" ($result -eq $case.Expect) "Got '$result'; expected '$($case.Expect)'"
+    }
+}
+
+# The baseline warning's gate in .template/Update-Project.ps1 and Adopt-Project.ps1, its own if statement run with
+# stand-ins for the checks it calls and for nuget.org: it names the published version only outside a pre-release
+# project.
+$gateStubs = @'
+param([bool]$PreRelease)
+function Test-PackageValidationBaseline { $false }
+function Test-PreReleaseProject { $PreRelease }
+function Get-PublishedPackageVersion { [pscustomobject]@{ Id = 'Fixture.A'; Version = '0.3.0' } }
+$followUps = [Collections.Generic.List[string]]::new()
+'@
+foreach ($gateScript in 'template\.template\Update-Project.ps1', 'Adopt-Project.ps1') {
+    $gateAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot $gateScript), [ref]$null, [ref]$null)
+    $gate = $gateAst.FindAll({ param($n) $n -is [Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -match '^-not \(Test-PackageValidationBaseline\)' }, $true) | Select-Object -First 1
+    $named = @{}
+    foreach ($preRelease in $true, $false) {
+        $named[$preRelease] = if ($gate) { @(& ([scriptblock]::Create($gateStubs + "`n" + $gate.Extent.Text + "`n`$followUps")) $preRelease 3>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match 'PackageValidationBaselineVersion>0\.3\.0<' }).Count } else { -1 }
+    }
+    Check "${gateScript}: the baseline gate names the published version for a tracked project" ($named[$false] -eq 1) "Got $($named[$false]); -1 means the gate wasn't found"
+    Check "${gateScript}: the baseline gate names nothing for a pre-release project" ($named[$true] -eq 0) "Got $($named[$true]); -1 means the gate wasn't found"
 }
 
 # Get-CSharpFileWithoutHeader: the C# files that don't start with the header .editorconfig sets.
