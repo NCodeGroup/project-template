@@ -162,6 +162,7 @@
   - `pwsh-steps.mjs`, which lists the steps that run under `pwsh` for the PowerShell parse check.
   - `check-exclude.mjs`, which renders `copier.yml`'s `_exclude` patterns without answers.
   - `check-devcontainer.mjs`, which fails when a step of a render's `copilot-setup-steps.yml` has no counterpart in its dev container's setup.
+  - `comment-width.mjs`, which finds the comment lines past 120 columns in a render and wraps them in the template's sources, with its `node --test` cases in `comment-width.test.mjs`.
   - `markdown.mjs`, which `tests/Test-Markdown.ps1` runs:
     - Checks the table rows, long lines and relative links of `README.md`, `USAGE.md`, `CONTRIBUTING.md` and the `docs/` pages.
     - Rewrites a table as a list.

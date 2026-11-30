@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Render the template for every stack and check the result: expected files, LF line endings, valid JSON, no leftover Jinja, no Markdown line that joins two list items, no citation of a template decision record the project doesn't have, and no line past 120 columns in CODE_OF_CONDUCT.md, docs/README.md, docs/assurance-case.md or a comment of .editorconfig, apart from a line that is one unbreakable token, such as a long link. tests\Test-TemplateDotnet.ps1 builds the .NET layer. tests\Test-ProjectUpdate.ps1 and tests\Test-ProjectUpdateHooks.ps1 test a rendered project's update.
+    Render the template for every stack and check the result: expected files, LF line endings, valid JSON, no leftover Jinja, no Markdown line that joins two list items, no citation of a template decision record the project doesn't have, and no line past 120 columns in CODE_OF_CONDUCT.md, docs/README.md, docs/assurance-case.md or a comment of .editorconfig, apart from a line that is one unbreakable token, such as a long link, and no comment line past 120 columns in any rendered file, which tests/node/comment-width.mjs finds. tests\Test-TemplateDotnet.ps1 builds the .NET layer. tests\Test-ProjectUpdate.ps1 and tests\Test-ProjectUpdateHooks.ps1 test a rendered project's update.
 
 .DESCRIPTION
     Tests a committed, tagged (v0.1.0) snapshot of the current working tree in the work folder (-Work), so
@@ -493,6 +493,8 @@ New-Item -ItemType Directory -Force (Join-Path $wideFixture 'docs') | Out-Null
 [IO.File]::WriteAllText((Join-Path $wideFixture '.editorconfig'), ('# ' + ('word ' * 26).TrimEnd() + "`n" + 'key = ' + ('value ' * 22).TrimEnd() + "`n"))
 $wideNamed = @(Get-WideLine $wideFixture)
 Check 'wrap check: it names a long line with spaces and a long .editorconfig comment, and neither a long unbreakable link nor a long setting' (($wideNamed -join ', ') -ceq 'docs/README.md:1 (129 columns), .editorconfig:1 (131 columns)') ($wideNamed -join ', ')
+$commentOutput = node --test "$repoRoot/tests/node/comment-width.test.mjs" 2>&1 | Out-String
+Check 'tests/node/comment-width.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $commentOutput.Trim()
 $copierCommand = @(if (Get-Command copier -ErrorAction SilentlyContinue) { 'copier' } elseif (Get-Command uvx -ErrorAction SilentlyContinue) { 'uvx', '--from', 'copier', 'copier' } else { throw 'Copier not found. Install it with: uv tool install copier' })
 # Render every case at once, then check each: the renders don't depend on each other, and each takes seconds.
 $renders = @($cases | ForEach-Object -ThrottleLimit ([Environment]::ProcessorCount) -Parallel {
@@ -520,6 +522,28 @@ $refusedNames = @($cases | Where-Object Refused | ForEach-Object Name)
 $failedRenders = @($renders | Where-Object { $_.ExitCode -ne 0 -and $_.Name -notin $refusedNames })
 if ($failedRenders) { throw (($failedRenders | ForEach-Object { "copier copy for $($_.Name) exited with code $($_.ExitCode): $($_.Output)" }) -join "`n") }
 
+$copierLines = @(Get-Content -LiteralPath (Join-Path $repoRoot 'copier.yml'))
+$skipAt = [Array]::IndexOf($copierLines, '_skip_if_exists:')
+$skipIfExists = @(for ($i = $skipAt + 1; $i -lt $copierLines.Count -and $copierLines[$i] -match '^  - /(.+)$'; $i++) { $Matches[1] })
+
+# Returns "<page>: <link>" for each link with a # anchor, in a page $Owned doesn't list, to a .md file $Owned lists.
+function Get-ProjectHeadingLink([string]$Root, [string[]]$Pages, [string[]]$Owned) {
+    foreach ($page in @($Pages | Where-Object { $_ -notin $Owned })) {
+        $pageText = [IO.File]::ReadAllText((Join-Path $Root $page))
+        foreach ($m in [regex]::Matches($pageText, '\]\(([^)\s#]+\.md)#[^)\s]*\)')) {
+            $target = [IO.Path]::GetRelativePath($Root, [IO.Path]::GetFullPath([IO.Path]::Combine($Root, (Split-Path -Parent $page), $m.Groups[1].Value))).Replace('\', '/')
+            if ($target -in $Owned) { "${page}: $($m.Value)" }
+        }
+    }
+}
+
+$headingFixture = Join-Path $Work 'heading-link-fixture'
+New-Item -ItemType Directory -Force -Path (Join-Path $headingFixture 'docs') | Out-Null
+Set-Content -LiteralPath (Join-Path $headingFixture 'docs/page.md') -Value 'See [SECURITY.md](../SECURITY.md#verify-a-release) and [the guide](guide.md#setup).'
+Set-Content -LiteralPath (Join-Path $headingFixture 'SECURITY.md') -Value ''
+$r = @(Get-ProjectHeadingLink $headingFixture @('docs/page.md', 'SECURITY.md') @('SECURITY.md'))
+Check 'the heading-link check names a template-owned page that links a heading of a project-owned file' ($r.Count -eq 1 -and $r[0] -eq 'docs/page.md: ](../SECURITY.md#verify-a-release)') ($r -join ', ')
+
 foreach ($case in $cases) {
     $name = $case.Name
     if ($case.Refused) {
@@ -545,12 +569,18 @@ foreach ($case in $cases) {
             }) | Out-String
     } finally { Pop-Location }
     Check "${name}: every relative link and heading anchor in the render's Markdown resolves, as CI's Markdown checks job checks" ($markdownExit -eq 0 -and $markdownFiles.Count -gt 0) $markdownOut
+    # A template-owned page links a file _skip_if_exists makes the project's by the file alone, since the project
+    # may write it without the heading (#674).
+    $headingLinks = @(Get-ProjectHeadingLink $dest ($markdownFiles | ForEach-Object { $_.Replace('\', '/') }) $skipIfExists)
+    Check "${name}: no template-owned Markdown page links a heading of a file copier.yml's _skip_if_exists makes the project's" ($skipIfExists.Count -gt 10 -and -not $headingLinks) ($headingLinks -join ', ')
     $conduct = [IO.File]::ReadAllText((Join-Path $dest 'CODE_OF_CONDUCT.md'))
     $conductWant = if ($case.Data.conduct_contact) { 'lists, at ' + $case.Data.conduct_contact + ".`nAll complaints" } else { 'choose **Report a vulnerability** and start the title with' }
     Check "${name}: CODE_OF_CONDUCT.md sends a report to the conduct contact, or else to the host's private form" ($conduct.Contains($conductWant) -and $conduct.Contains('version 2.1')) $conductWant
     $wide = @(Get-WideLine $dest)
 
     Check "${name}: CODE_OF_CONDUCT.md, docs/README.md, docs/assurance-case.md and .editorconfig's comments wrap at 120 columns, apart from a line that is one unbreakable token" (-not $wide) ($wide -join ', ')
+    $commentWide = node "$repoRoot/tests/node/comment-width.mjs" check $dest 2>&1 | Out-String
+    Check "${name}: no comment line in a rendered file runs past 120 columns, apart from one that is a single unbreakable token (tests/node/comment-width.mjs wrap wraps one in the template's source)" ($LASTEXITCODE -eq 0) $commentWide.Trim()
     # The default_branch answer: the workflows run on it, SECURITY.md's tag identity and a library's README badges name it, and the answers record it only when it isn't main (ADR-0060).
     $wantBranch = if ($case.Data -and $case.Data.Contains('default_branch')) { $case.Data.default_branch } else { 'main' }
     $branchMisses = @(foreach ($workflow in 'ci.yml', 'tag-release.yml', 'codeql.yml', 'scorecard.yml', 'copilot-setup-steps.yml', 'container-image.yml', 'helm-chart.yml') {
@@ -989,6 +1019,10 @@ foreach ($case in $cases) {
     $devScriptErrors = $null
     [Management.Automation.Language.Parser]::ParseFile((Join-Path $dest '.template/Initialize-DevContainer.ps1'), [ref]$null, [ref]$devScriptErrors) | Out-Null
     Check "${name}: .template/Initialize-DevContainer.ps1 parses" (-not $devScriptErrors) (($devScriptErrors | ForEach-Object Message) -join '; ')
+    $devHelp = [IO.File]::ReadAllText((Join-Path $dest '.template/Initialize-DevContainer.ps1'))
+    $devHelp = $devHelp.Substring(0, [Math]::Max(0, $devHelp.IndexOf('#>')))
+    $standIns = @(foreach ($standIn in '.template/Initialize-Nvs.ps1', 'build/Install-Dotnet.ps1') { if ($devHelp.Contains($standIn) -ne (Test-Path -LiteralPath (Join-Path $dest $standIn))) { $standIn } })
+    Check "${name}: .template/Initialize-DevContainer.ps1's help names .template/Initialize-Nvs.ps1 and build/Install-Dotnet.ps1 only where the render has them" (-not $standIns) ($standIns -join ', ')
     $dependabotEntries = @([IO.File]::ReadAllText((Join-Path $dest '.github/dependabot.yml')) -split '(?m)^  - (?=package-ecosystem: )' | Select-Object -Skip 1)
     $devDockerEntry = @($dependabotEntries | Where-Object { $_.StartsWith("package-ecosystem: docker`n    directory: /.devcontainer`n") })
     $devFeatureEntry = @($dependabotEntries | Where-Object { $_.StartsWith("package-ecosystem: devcontainers`n    directory: /`n") })

@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.154.1] - 2026-11-30
+
+### Fixed
+
+- `.github/workflows/raise-baseline.yml` makes the baseline raise again on the default branch as it is once nuget.org lists the version, so a pull request merged during the wait, such as Dependabot's change to a workflow file, no longer gets the push of `baseline-<version>` refused; when one merges in the moment before the push, the failure says that re-running the failed job finishes the work ([#679](https://github.com/NCodeGroup/project-template/issues/679)).
+- The template's files wrap their comment lines at 120 columns, `codeql.yml`'s visibility-step comment among them, so a review no longer flags lines a project can't change, and the template's tests fail on a rendered comment line past 120 columns ([#678](https://github.com/NCodeGroup/project-template/issues/678)).
+- `.template/Initialize-DevContainer.ps1`'s help names only the stand-ins its stack's setup runs: `.template/Initialize-Nvs.ps1` only where the project uses Node.js, and `build/Install-Dotnet.ps1` only in a .NET project ([#677](https://github.com/NCodeGroup/project-template/issues/677)).
+- A .NET library's `## Project` block, which `.template/Test-Readme.ps1` and each update render, links `CHANGELOG.md` once it exists, without "The first plan creates it.", and describes the changelog as what the product does until its first stable release only while the project is pre-release ([#675](https://github.com/NCodeGroup/project-template/issues/675), [ADR-0061](template/docs/decisions/project-template/0061-a-librarys-package-readmes-and-project-list-are-template-owned-blocks.md)).
+- `docs/best-practices-criteria.md` links `SECURITY.md`, `GOVERNANCE.md` and `docs/assurance-case.md`, which are the project's, without a heading anchor, so CI's `Markdown checks` job no longer fails where the project's `SECURITY.md` has no Verify a Release section ([#674](https://github.com/NCodeGroup/project-template/issues/674)).
+- `.template/Test-Readme.ps1` no longer counts a project file under `artifacts/` or a folder Git ignores as a package, so a build's output, such as a generated XML documentation examples project, no longer fails the README check ([#673](https://github.com/NCodeGroup/project-template/issues/673)).
+
 ## [0.154.0] - 2026-11-30
 
 ### Added
@@ -2572,7 +2583,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.154.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.154.1...HEAD
+[0.154.1]: https://github.com/NCodeGroup/project-template/compare/v0.154.0...v0.154.1
 [0.154.0]: https://github.com/NCodeGroup/project-template/compare/v0.153.3...v0.154.0
 [0.153.3]: https://github.com/NCodeGroup/project-template/compare/v0.153.2...v0.153.3
 [0.153.2]: https://github.com/NCodeGroup/project-template/compare/v0.153.1...v0.153.2

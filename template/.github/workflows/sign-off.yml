@@ -1,10 +1,11 @@
 name: Sign-off
 
 # Checks that every commit in an outside contributor's pull request carries a Signed-off-by: line naming its author,
-# which certifies the Developer Certificate of Origin, as CONTRIBUTING.md asks. An outside contributor is an author whose
-# association with the repository is not OWNER, MEMBER or COLLABORATOR, and isn't a bot; their pull requests pass at
-# once. The template renders this file only where the contributions answer is open, and tools/Set-RepositoryBaseline.ps1
-# makes its "Check sign-off" job a required check there, once this file is on the default branch
+# which certifies the Developer Certificate of Origin, as CONTRIBUTING.md asks. An outside contributor is an author
+# whose association with the repository is not OWNER, MEMBER or COLLABORATOR, and isn't a bot; their pull requests pass
+# at once. The template renders this file only where the contributions answer is open, and
+# tools/Set-RepositoryBaseline.ps1 makes its "Check sign-off" job a required check there, once this file is on the
+# default branch
 # (docs/decisions/project-template/0053-an-open-repository-asks-outside-contributors-to-sign-off-their-commits.md).
 #
 # It runs on pull_request with a read-only token, a fork's pull request included, and reads the commits through the
@@ -16,8 +17,8 @@ name: Sign-off
 # It runs on merge_group too, as ci.yml does, so a merge queue that requires the check gets it: there the job passes at
 # once, since each pull request in the group was checked before it was queued.
 #
-# The template owns this file, so a template update replaces it. Actions are pinned to a full commit SHA, with the tag in
-# a comment; Dependabot's github-actions entry keeps them current.
+# The template owns this file, so a template update replaces it. Actions are pinned to a full commit SHA, with the tag
+# in a comment; Dependabot's github-actions entry keeps them current.
 
 on:
   pull_request:

@@ -11,8 +11,8 @@ name: Claim replies
 # the script through an environment variable, is matched against the claim phrases and never run. The token reads the
 # checkout and writes issue comments, and nothing else.
 #
-# The template owns this file, so a template update replaces it. Actions are pinned to a full commit SHA, with the tag in
-# a comment; Dependabot's github-actions entry keeps them current.
+# The template owns this file, so a template update replaces it. Actions are pinned to a full commit SHA, with the tag
+# in a comment; Dependabot's github-actions entry keeps them current.
 
 on:
   issue_comment:

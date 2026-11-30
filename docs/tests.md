@@ -137,18 +137,22 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Node.js with npm, pnpm, Yarn and Bun
 - The dev container:
   - the Dockerfile's one `FROM` names the stack's image by tag and digest
-  - `devcontainer.json` pins each Feature to a version and runs `.template/Initialize-DevContainer.ps1`, which parses
+  - `devcontainer.json` pins each Feature to a version and runs `.template/Initialize-DevContainer.ps1`, which parses and whose help names `.template/Initialize-Nvs.ps1` and `build/Install-Dotnet.ps1` only where the render has them
   - Dependabot's docker and devcontainers entries
   - the pointers in `README.md` and `CONTRIBUTING.md`
   - every step of `copilot-setup-steps.yml` mirrored in the setup, which `tests/node/check-devcontainer.mjs` checks, on fixtures first
   - **For:** Every stack; the mirror where Copilot is in `workflow_tools`
 - LF line endings, no leftover Jinja, valid JSON, valid YAML
   - **For:** Every rendered file
+- No comment line past 120 columns, apart from one that is a single unbreakable token, as `tests/node/comment-width.mjs` finds them, after its `node --test` cases pass
+  - **For:** Every rendered file
 - Every `shell: pwsh` `run:` block of a workflow or action parses as PowerShell (`${{ }}` expressions set aside), in each render and in this repository's own `.github` workflows
   - **For:** Every rendered file, and this repository
 - No line that joins two list items, such as `remains.- Secrets`
   - **For:** Every rendered Markdown file
 - Every `ADR-0NNN` a rendered Markdown file cites names a decision record the project has, in `docs/decisions/` or `docs/decisions/project-template/`; ADR-0016 cites ADR-0137 only in a .NET library on GitHub
+  - **For:** Every render
+- No template-owned Markdown page links a heading of a file `copier.yml`'s `_skip_if_exists` makes the project's, which the project may write without that heading
   - **For:** Every render
 - Workflow files, editor settings, `.gitignore`, `AGENTS.md`, the template rules and `README.md` only for the chosen `workflow_tools`
   - **For:** Every render
@@ -508,6 +512,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - keeping a target-framework suppression with CRLF and a byte order mark
   - It leaves the suppressions for a raise within one major version, a project whose own baseline isn't raised, or a timeout
   - It runs the lines of `raise-baseline.yml` that list the suppression files in a Git fixture and checks that the pull request description names the deleted and the edited file
+  - It runs the lines of `raise-baseline.yml` that make the raise again on the default branch in a clone whose origin took a workflow change during the wait: the branch starts from the newest commit, with the raise, and a default branch that already has the version leaves nothing to push
   - It refuses a prerelease
   - Against stand-ins for nuget.org and `Start-Sleep`, it:
     - waits through a failed and an unlisted answer with a 30-second request timeout and back-off with jitter
@@ -964,7 +969,9 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - `-WarnOnly` exits 0
   - `-Fix` renders an edited block again and adds a missing one, keeping CRLF endings and a library's own badges below the header
   - A package readme's and the `## Project` block's gaps also exit 1
+  - A project file under `artifacts/` or a folder Git ignores is no package
   - `-Render` adds no block
+  - The `## Project` block links `CHANGELOG.md` once it exists, and speaks of what the product does until its first stable release only while `AGENTS.md` says `pre-release: untracked` and no stable version is tagged; a library rendered with `pre_release` tracked gets the same line from the Jinja
   - Only a library's CI runs the check, without `-WarnOnly`
   - **For:** Always
 
