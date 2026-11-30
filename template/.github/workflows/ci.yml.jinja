@@ -113,8 +113,8 @@ jobs:
       - name: Check the decision index
         run: ./.template/Test-AdrIndex.ps1
 {%- if stack == 'dotnet' and nuget_package %}
-      # A library's README opens with the header the template renders and follows its section layout (ADR-0055): a gap
-      # fails. A package readme's header block and the ## Project block warn for one template release first (ADR-0061).
+      # A library's README opens with the header the template renders and follows its section layout (ADR-0055), and
+      # its package readmes and ## Project list open with the template's blocks (ADR-0061): a gap in any fails.
       - name: Check the README layout
         run: ./.template/Test-Readme.ps1
 {%- endif %}

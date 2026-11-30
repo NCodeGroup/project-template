@@ -39,12 +39,11 @@
     that opened it, and one that never closes runs to the end of the file. In README.md's ## Project section: no project
     list block, a block that differs, or a block outside the section. In a package readme: no readme, so the package
     ships README.md and its HTML header, no block, or a block that differs. Markers that aren't one opening line
-    followed by one closing line are a gap too. The ## Project block's gaps and a package readme's are warnings,
-    "Warning: <file>: <gap>", for one template release before they fail CI (the template's ADR-0061). Under GitHub
-    Actions each gap is an ::error:: or ::warning:: annotation. It exits 1 when README.md has a gap, ending with a line
-    that names the fix, ./.template/Test-Readme.ps1 -Fix for the header block and /plan-template-update for the rest,
-    else 0; with -WarnOnly it prints every gap as a warning and exits 0. Outside a .NET library there is nothing to
-    check.
+    followed by one closing line are a gap too. Under GitHub Actions each gap is an ::error:: annotation. It exits 1
+    when README.md or a package readme has a gap, ending with a line that names the fix,
+    ./.template/Test-Readme.ps1 -Fix for the blocks and /plan-template-update for the rest, else 0; with -WarnOnly it
+    prints every gap as a warning, "Warning: <file>: <gap>" or a ::warning:: annotation, and exits 0. Outside a .NET
+    library there is nothing to check.
 
     With -Fix, it renders each block again between its markers, puts the header block at the top of a README.md that
     has none, the ## Project block right below a ## Project heading that has none and the package header block at the
@@ -363,10 +362,10 @@ if ((Get-Answer 'stack') -ne 'dotnet' -or (Get-Answer 'nuget_package') -ne 'true
     exit 0
 }
 
-# Each gap: the file it is in, relative to the root, the phrase, and whether it is a warning for now (ADR-0061).
+# Each gap: the file it is in, relative to the root, and the phrase.
 $gaps = [Collections.Generic.List[object]]::new()
-function Add-Gap([string]$Path, [string[]]$Text, [switch]$Warn) {
-    foreach ($phrase in $Text) { if ($phrase) { $gaps.Add([pscustomobject]@{ Path = $Path; Text = $phrase; Warn = [bool]$Warn }) } }
+function Add-Gap([string]$Path, [string[]]$Text) {
+    foreach ($phrase in $Text) { if ($phrase) { $gaps.Add([pscustomobject]@{ Path = $Path; Text = $phrase }) } }
 }
 
 $readme = Join-Path $Root 'README.md'
@@ -388,13 +387,12 @@ else {
         Write-Doc $doc $lines -FinalNewline:$added
     }
     Add-Gap 'README.md' @(Get-ReadmeGap $lines $header)
-    # The ## Project block warns for one template release before it fails CI (ADR-0061).
-    Add-Gap 'README.md' @(Get-ProjectGap $lines $projectList) -Warn
+    Add-Gap 'README.md' @(Get-ProjectGap $lines $projectList)
 }
 
 foreach ($package in @(Get-PackageProject)) {
     if (-not (Test-Path -LiteralPath $package.Full -PathType Leaf)) {
-        Add-Gap $package.Path "is missing, so the $($package.Id) package ships README.md, whose HTML header nuget.org renders only in part: write it, then ./.template/Test-Readme.ps1 -Fix puts the package header block at its top" -Warn
+        Add-Gap $package.Path "is missing, so the $($package.Id) package ships README.md, whose HTML header nuget.org renders only in part: write it, then ./.template/Test-Readme.ps1 -Fix puts the package header block at its top"
         continue
     }
     $packageHeader = @(Get-PackageHeader $package)
@@ -403,17 +401,16 @@ foreach ($package in @(Get-PackageProject)) {
     $markers = Get-MarkerState $lines $packageBegin $packageEnd
     if (($Fix -or $Render) -and $markers.State -eq 'pair') { $lines = Join-Block $lines $markers $packageHeader; Write-Doc $doc $lines }
     elseif ($Fix -and $markers.State -eq 'none') { $lines = $packageHeader + @('') + $lines; Write-Doc $doc $lines -FinalNewline }
-    Add-Gap $package.Path @(Get-BlockGap $lines $packageBegin $packageEnd $packageHeader 'package header' 'at its top') -Warn
+    Add-Gap $package.Path @(Get-BlockGap $lines $packageBegin $packageEnd $packageHeader 'package header' 'at its top')
 }
 
 $actions = $env:GITHUB_ACTIONS -eq 'true'
 foreach ($gap in $gaps) {
-    $prefix = if ($gap.Warn -or $WarnOnly) { if ($actions) { '::warning::' } else { 'Warning: ' } } elseif ($actions) { '::error::' } else { '' }
+    $prefix = if ($WarnOnly) { if ($actions) { '::warning::' } else { 'Warning: ' } } elseif ($actions) { '::error::' } else { '' }
     "$prefix$($gap.Path): $($gap.Text)"
 }
-$errors = @($gaps | Where-Object { -not $_.Warn })
-if (-not $errors.Count) { 'README.md follows the .NET library layout.' }
+if (-not $gaps.Count) { 'README.md follows the .NET library layout.' }
 elseif (-not $WarnOnly) {
-    "README.md doesn't follow the .NET library layout (the template's ADR-0055): ./.template/Test-Readme.ps1 -Fix renders its header block, and /plan-template-update plans the step that adds or reorders its sections, keeping the project's own text."
+    "The READMEs don't follow the .NET library layout (the template's ADR-0055 and ADR-0061): ./.template/Test-Readme.ps1 -Fix renders their blocks and adds the ones they lack, and /plan-template-update plans the step that adds or reorders README.md's sections and writes each missing package readme, keeping the project's own text."
 }
-exit $(if ($errors.Count -and -not $WarnOnly -and -not $Fix -and -not $Render) { 1 } else { 0 })
+exit $(if ($gaps.Count -and -not $WarnOnly -and -not $Fix -and -not $Render) { 1 } else { 0 })

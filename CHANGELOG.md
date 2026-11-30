@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.150.0] - 2026-11-29
+## [0.151.0] - 2026-11-30
 
 ### Added
 
@@ -26,6 +26,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A rewrite of the "Protect main" ruleset by `tools/Set-RepositoryBaseline.ps1` keeps a merge queue it finds ([#656](https://github.com/NCodeGroup/project-template/issues/656)).
 - A .NET library's README `## Project` block names `CHANGELOG.md` as code, not as a link, since a new library has no changelog until its first plan writes one ([#656](https://github.com/NCodeGroup/project-template/issues/656)).
+
+## [0.150.0] - 2026-11-29
+
+### Changed
+
+- **Breaking:** A .NET library's CI fails on a gap in a package readme or in `README.md`'s `## Project` block, as it does on one in `README.md`'s header block and sections: `./.template/Test-Readme.ps1` names a package without a `README.md` of its own, a package readme without the package header block or with one edited by hand, and a `## Project` section without the template's list block, with one edited by hand or with the block outside it, each an `::error::` annotation, and its last line names the fix for the package readmes too. `.\.template\Update-Project.ps1` and `Adopt-Project.ps1` name these gaps without a `Warning:` prefix. A library with such a gap: run `./.template/Test-Readme.ps1`, which names each, then `./.template/Test-Readme.ps1 -Fix`, which adds the blocks, and write each missing package readme, with what the package is for, `## Installation` and an example; `/plan-template-update` plans the step ([#647](https://github.com/NCodeGroup/project-template/issues/647), [ADR-0061](template/docs/decisions/project-template/0061-a-librarys-package-readmes-and-project-list-are-template-owned-blocks.md)).
 
 ## [0.149.2] - 2026-11-29
 
@@ -2499,7 +2505,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.150.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.151.0...HEAD
+[0.151.0]: https://github.com/NCodeGroup/project-template/compare/v0.150.0...v0.151.0
 [0.150.0]: https://github.com/NCodeGroup/project-template/compare/v0.149.2...v0.150.0
 [0.149.2]: https://github.com/NCodeGroup/project-template/compare/v0.149.1...v0.149.2
 [0.149.1]: https://github.com/NCodeGroup/project-template/compare/v0.149.0...v0.149.1
