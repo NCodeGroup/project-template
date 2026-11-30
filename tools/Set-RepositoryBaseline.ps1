@@ -1260,7 +1260,11 @@ function Test-PullRequestPathFilter([string]$Text) {
         if ($lines[$i] -match '^(["'']?)on\1:(.*)$') { $start = $i; $rest = ($Matches[2] -replace '(^|\s)#.*$', '').Trim(); break }
     }
     if ($start -lt 0) { return $false }
-    if ($rest.StartsWith('{')) { return [bool]($rest -match 'pull_request' -and $rest -match 'paths') }
+    if ($rest.StartsWith('{')) {
+        # A flow mapping that goes on past the on: line is a form this doesn't read, so it counts as filtered.
+        if (-not $rest.EndsWith('}')) { return $true }
+        return [bool]($rest -match 'pull_request' -and $rest -match 'paths')
+    }
     for ($i = $start + 1; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
         if ($line -match '^\s*(#.*)?$') { continue }

@@ -2535,6 +2535,8 @@ try {
         'is true for a pull_request with paths' = @($mfDocs, $true)
         'is true for a pull_request with paths with CRLF line endings' = @($mfDocs.Replace("`n", "`r`n"), $true)
         'is true for a flow mapping with paths' = @("on:`n  pull_request: { paths: ['docs/**'] }`n", $true)
+        'is true for a flow mapping that goes on past the on: line' = @("on: {`n  pull_request: { paths: ['docs/**'] }`n}`n", $true)
+        'is false for a one-line flow mapping without paths' = @("on: { pull_request: {} }`n", $false)
         'is true for quoted pull_request and paths-ignore' = @("on:`n  'pull_request':`n    'paths-ignore': [x]`n", $true)
         'is false for paths on push only' = @("on:`n  push:`n    paths: [x]`n  pull_request:`n", $false)
         'is false for paths on pull_request_target' = @("on:`n  pull_request_target:`n    paths: [x]`n", $false)

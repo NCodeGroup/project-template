@@ -695,7 +695,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - `-RequireChecks auto` leaves out a path-filtered job too, and one whose workflow it can't read, saying why
     - With no merged pull request it requires no check
     - A plain run adds the code-scanning rule to a "Protect main" without one where CodeQL runs on pull requests, in one PUT of its rules, switching no suite, and adds none where CodeQL runs on none or its default setup can't be read
-    - `Test-PullRequestPathFilter` reads a `paths` or `paths-ignore` filter on `pull_request` in a block, a flow mapping and quoted keys, and none on `push`, `pull_request_target` or a flow sequence, with LF or CRLF line endings
+    - `Test-PullRequestPathFilter` reads a `paths` or `paths-ignore` filter on `pull_request` in a block, a flow mapping and quoted keys, and none on `push`, `pull_request_target` or a flow sequence, counts a flow mapping that goes on past the `on:` line as filtered, with LF or CRLF line endings
     - A repository without `.copier-answers.yml` prints nothing new
   - Existing rulesets and required rules:
     - It leaves alone the ruleset of a repository whose default branch already requires pull requests or that already has the ruleset, except that it turns on that ruleset's conversation resolution where it is off, sending only its rules, also with -WhatIf and a reported refusal
