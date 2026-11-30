@@ -173,9 +173,9 @@ function Get-ReadmeHeader {
     $end
 }
 
-# Whether the project is pre-release, as .template/Get-PlanState.ps1 reads it (ADR-0015): AGENTS.md's Landing section
-# says `pre-release: untracked` and no tag merged into HEAD is a stable version. Tags that Git can't list, as outside a
-# Git work tree, count as none.
+# Whether the project is pre-release, as .template/Get-PlanState.ps1 reads it (ADR-0015), a deliberate copy of its rule,
+# so change both together: AGENTS.md's Landing section says `pre-release: untracked` and no tag merged into HEAD is a
+# stable version. Tags that Git can't list, as outside a Git work tree, count as none.
 function Test-PreRelease {
     $agents = Join-Path $Root 'AGENTS.md'
     if (-not (Test-Path -LiteralPath $agents -PathType Leaf)) { return $false }

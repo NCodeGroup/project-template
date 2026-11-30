@@ -627,7 +627,8 @@ try {
     $changelogDuplicates = Get-ChangelogDuplicate $changelogLines
     $versionFile = Get-VersionFileState (Join-Path $folder 'version.json') $release
     # Pre-release: the Landing section says untracked, no stable version (1.0.0 or later) is tagged in HEAD's history,
-    # and the plan's Release: version isn't stable.
+    # and the plan's Release: version isn't stable. .template/Test-Readme.ps1's Test-PreRelease copies the first two
+    # parts for a library's ## Project block: change both together.
     $preRelease = 'no'
     if ($policy['pre-release'] -eq 'untracked') {
         $stableTags = @($mergedTags | Where-Object { $_.Version.Major -ge 1 })
