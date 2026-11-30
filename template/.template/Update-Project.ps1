@@ -528,8 +528,8 @@ function Get-CodeReviewNote {
         $lowest = @($versions | Sort-Object)[0]
         if ($lowest -lt [version]'1.5.0') { $findings.Add(".github/workflows/code-review.yml pins NCodeGroup/code-review v$lowest") }
     }
-    if ($text -notmatch '(?m)^\s+approve:\s*[''"]?true[''"]?\s*(?:#.*)?$') { $findings.Add('.github/workflows/code-review.yml passes no approve: true') }
-    elseif ($text -notmatch '(?m)^\s+approver-private-key:\s*\S') { $findings.Add('.github/workflows/code-review.yml has no approver-private-key input') }
+    if ($text -notmatch '(?m)^[ \t]+approve:[ \t]*["'']?true["'']?[ \t]*(?:#[^\r\n]*)?\r?$') { $findings.Add('.github/workflows/code-review.yml passes no approve: true') }
+    elseif ($text -notmatch '(?m)^[ \t]+approver-private-key:[ \t]*(?:"[^"\r\n]+"|''[^''\r\n]+''|[^\s#"''])') { $findings.Add('.github/workflows/code-review.yml has no approver-private-key input') }
     if (Test-Path -LiteralPath AGENTS.md) {
         $draft = $null
         $inLanding = $false

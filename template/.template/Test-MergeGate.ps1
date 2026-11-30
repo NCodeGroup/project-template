@@ -320,7 +320,7 @@ else {
 $review = Get-RepositoryFile '.github/workflows/code-review.yml'
 if ($review.Why) { Add-Part "the review bot's approver" 'not readable' $review.Why }
 elseif ($review.Missing) { Add-Part "the review bot's approver" 'missing' 'no .github/workflows/code-review.yml' }
-elseif ($review.Text -notmatch '(?m)^\s+approve:\s*["'']?true["'']?\s*(#.*)?$' -or $review.Text -notmatch '(?m)^\s+approver-private-key:\s*\S') {
+elseif ($review.Text -notmatch '(?m)^[ \t]+approve:[ \t]*["'']?true["'']?[ \t]*(?:#[^\r\n]*)?\r?$' -or $review.Text -notmatch '(?m)^[ \t]+approver-private-key:[ \t]*(?:"[^"\r\n]+"|''[^''\r\n]+''|[^\s#"''])') {
     Add-Part "the review bot's approver" 'missing' "code-review.yml doesn't pass approve: true and approver-private-key"
 }
 else {

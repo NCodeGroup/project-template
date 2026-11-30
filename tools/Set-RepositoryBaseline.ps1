@@ -423,10 +423,10 @@ function Read-ReviewApproval([string]$Name, [string]$Branch) {
     if ($read.Status -ne 200) { return [pscustomobject]@{ Approver = $false; Why = Get-FailureReason $read; ApproverApp = $false; ApproverWhy = $null } }
     $text = Get-ContentText $read.Body
     if ($null -eq $text) { return [pscustomobject]@{ Approver = $false; Why = 'the contents API sent no base64 UTF-8 text'; ApproverApp = $false; ApproverWhy = $null } }
-    $approver = $text -match '(?m)^\s+approve:\s*["'']?true["'']?\s*(#.*)?$'
+    $approver = $text -match '(?m)^[ \t]+approve:[ \t]*["'']?true["'']?[ \t]*(?:#[^\r\n]*)?\r?$'
     $app = $false
     $appWhy = $null
-    if ($approver -and $text -match '(?m)^\s+approver-private-key:\s*\S') {
+    if ($approver -and $text -match '(?m)^[ \t]+approver-private-key:[ \t]*(?:"[^"\r\n]+"|''[^''\r\n]+''|[^\s#"''])') {
         $secret = Invoke-HostApi gh "repos/$Owner/$Name/environments/code-review/secrets/NCODE_REVIEW_APPROVER_PRIVATE_KEY"
         if ($secret.Status -eq 200) { $app = $true }
         elseif ($secret.Status -eq 404) { $appWhy = 'its code-review environment has no NCODE_REVIEW_APPROVER_PRIVATE_KEY: run tools/Enable-CodeReview.ps1 -ApproverPrivateKeyPath from NCodeGroup/code-review' }

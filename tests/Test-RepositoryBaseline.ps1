@@ -537,9 +537,9 @@ function New-GateRuleset([switch]$NoQueue) {
 # $Merge line (none for ''), a Python stack with curated contributions, a code-review.yml that passes approve: true and the
 # approver's key, the approver's secret, and both secret scanning settings on. $Rulesets is the complete one unless it says
 # otherwise; $AgentsText replaces AGENTS.md's text, or is fail:<code>.
-function New-GateRepo([string]$Merge = '- merge: auto', $Rulesets = @(New-GateRuleset), [string]$Visibility = 'public', [string]$RulesetRefusal = '', $AutoMerge = $false, $AgentsText = $null) {
+function New-GateRepo([string]$Merge = '- merge: auto', $Rulesets = @(New-GateRuleset), [string]$Visibility = 'public', [string]$RulesetRefusal = '', $AutoMerge = $false, $AgentsText = $null, [string]$ReviewText = $approverYaml) {
     $agents = if ($null -ne $AgentsText) { $AgentsText } else { "# Sample`n`n## Landing`n`n- integrate: pull-request`n$Merge`n" }
-    $texts = @{ 'AGENTS.md' = $agents; '.copier-answers.yml' = "stack: python`ncontributions: curated`n"; '.github/workflows/code-review.yml' = $approverYaml }
+    $texts = @{ 'AGENTS.md' = $agents; '.copier-answers.yml' = "stack: python`ncontributions: curated`n"; '.github/workflows/code-review.yml' = $ReviewText }
     New-Repo -Workflows @('AGENTS.md', '.copier-answers.yml', '.github/workflows/code-review.yml') -WorkflowText $texts -Rulesets $Rulesets -Visibility $Visibility -RulesetRefusal $RulesetRefusal -AutoMerge $AutoMerge -ApproverSecret 'present' -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -Writers @('maintainer')
 }
 function New-Pull([int]$Number, [string]$Sha, [string]$MergedAt) { @{ number = $Number; head = @{ sha = $Sha }; merged_at = if ($MergedAt) { $MergedAt } else { $null } } }
@@ -907,6 +907,8 @@ $repos = @{
     mgAgentsFail = New-GateRepo -AgentsText 'fail:500'
     mgOwner = New-GateRepo -Rulesets @(New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review')
     mgIncompleteOn = New-GateRepo -Rulesets @(New-GateRuleset -NoQueue) -AutoMerge $true
+    mgEmptyKey = New-GateRepo -ReviewText ($approveYaml + "          approver-private-key:`n          model: sonnet`n")
+    mgApproveNextLine = New-GateRepo -ReviewText $approverYaml.Replace('approve: true', "approve:`n            true")
     # The temporary private fork GitHub made for a Buffers security advisory, private with fork false, as GitHub answers it,
     # beside its parent; a public lookalike, and a private one without a parent repository.
     Buffers = New-Repo
@@ -2374,6 +2376,10 @@ try {
     Check 'merge gate: a ruleset of the owner''s without a merge queue gets a notice and no change' ($r.Output.Contains("mgOwner: notice: 'Main rules' has no merge queue") -and -not (Get-ProtectBody $r) -and -not @($r.Changes | Where-Object { $_ -like '*mgOwner/rulesets/101*' }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgIncompleteOn')
     Check 'merge gate: allow auto-merge already on is left on, with a notice, while the gate is incomplete' ($r.Output.Contains('mgIncompleteOn: notice: allow auto-merge is on, though the merge gate is not complete') -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgEmptyKey')
+    Check 'merge gate: an empty approver-private-key followed by another input sets up no approver' (-not $r.Output.Contains('mgEmptyKey: NCode Review approves as the NCode Review Approver') -and $r.Output.Contains('mgEmptyKey: code-review.yml passes approve: true, but one person has write access') -and $r.Output.Contains("mgEmptyKey: merge gate: the review bot's approver: missing (code-review.yml doesn't pass approve: true and approver-private-key)")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgApproveNextLine')
+    Check 'merge gate: approve: with true on the next line passes no approve: true' (-not $r.Output.Contains('mgApproveNextLine: NCode Review approves as the NCode Review Approver') -and -not $r.Output.Contains('mgApproveNextLine: code-review.yml passes approve: true') -and $r.Output.Contains("mgApproveNextLine: merge gate: the review bot's approver: missing (")) "$($r.Changes -join '|') $($r.Output)"
   }
 }
 finally { $env:PATH = $savedPath }

@@ -404,6 +404,22 @@ try {
     $s = New-GateState; $s.files['.github/workflows/code-review.yml'] = $s.files['.github/workflows/code-review.yml'].Replace('approve: true', 'approve: false'); Set-GateState $s
     $r = Invoke-Gate
     Check 'approver: approve: false is missing' ($r.ExitCode -eq 1 -and (Test-Line $r "merge gate: the review bot's approver: missing (code-review.yml doesn't pass approve: true")) $r.Output
+    $approverMissing = "merge gate: the review bot's approver: missing (code-review.yml doesn't pass approve: true and approver-private-key)"
+    $keyLine = 'approver-private-key: ${{ secrets.NCODE_REVIEW_APPROVER_PRIVATE_KEY }}'
+    $keyCases = [ordered]@{
+        'an empty approver-private-key followed by another input' = @{ From = $keyLine; To = "approver-private-key:`n          model: sonnet" }
+        'an approver-private-key that is only a comment'          = @{ From = $keyLine; To = 'approver-private-key: # none' }
+        'an approver-private-key of two quotes'                   = @{ From = $keyLine; To = "approver-private-key: ''" }
+        'approve: with true on the next line'                     = @{ From = 'approve: true'; To = "approve:`n            true" }
+    }
+    foreach ($case in $keyCases.Keys) {
+        $s = New-GateState; $s.files['.github/workflows/code-review.yml'] = $s.files['.github/workflows/code-review.yml'].Replace($keyCases[$case].From, $keyCases[$case].To); Set-GateState $s
+        $r = Invoke-Gate
+        Check "approver: $case is missing" ($r.ExitCode -eq 1 -and (Test-Line $r $approverMissing)) $r.Output
+    }
+    $s = New-GateState; $s.files['.github/workflows/code-review.yml'] = $s.files['.github/workflows/code-review.yml'].Replace("`n", "`r`n"); Set-GateState $s
+    $r = Invoke-Gate
+    Check 'approver: a code-review.yml with CRLF line ends passes both inputs' ($r.ExitCode -eq 0 -and $r.Output.TrimEnd().EndsWith('merge gate: complete')) $r.Output
     $s = New-GateState; $s.secret = 'fail:403'; Set-GateState $s
     $r = Invoke-Gate
     Check 'approver: a secret it can''t read is not readable, exit 2' ($r.ExitCode -eq 2 -and (Test-Line $r "merge gate: the review bot's approver: not readable")) $r.Output
