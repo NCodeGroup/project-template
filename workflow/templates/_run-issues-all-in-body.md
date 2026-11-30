@@ -46,4 +46,4 @@ Calling this command is my answer to every question `run-issues` asks at the sta
    - Each protected path the pull request changes.
    - Each stop the progress checks made, with the reviews and commits that showed no progress.
    - Under `merge=auto`: whether auto-merge was turned on, with its method, each notice posted, by URL, and the merge commit, with whether its runs passed and the revert pull request when one failed.
-   - When the pull request was recommended, end with what I run after I merge it: `/finish-plan issue-<number>`. `/continue-plan issue-<number>` says first when `/ship-plan issue-<number>` still has something to do, such as a tag the host's workflow didn't make or a follow-up filed in another repository.
+   - When the pull request was recommended and the run didn't land it, as under `merge=person` or when Land the Pull Request left it for me, end with what I run after I merge it: `/finish-plan issue-<number>`. `/continue-plan issue-<number>` says first when `/ship-plan issue-<number>` still has something to do, such as a tag the host's workflow didn't make or a follow-up filed in another repository.
