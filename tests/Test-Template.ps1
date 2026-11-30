@@ -522,9 +522,17 @@ foreach ($case in $cases) {
 
     $missing = $common | Where-Object { -not (Test-Path (Join-Path $dest $_)) }
     Check "${name}: common files" (-not $missing) ($missing -join ', ')
-    $markdownFiles = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Force -Filter *.md | ForEach-Object FullName)
-    $markdownOut = & node (Join-Path $dest '.template/check-markdown.mjs') @markdownFiles 2>&1 | Out-String
-    Check "${name}: every relative link and heading anchor in the render's Markdown resolves, as CI's Markdown checks job checks" ($LASTEXITCODE -eq 0 -and $markdownFiles.Count -gt 0) $markdownOut
+    # Windows caps a command line at 32,767 characters, so the files go to node in batches of 100, as paths relative to the render's root, which is the folder CI runs check-markdown.mjs from and the root a link starting with / resolves against.
+    $markdownFiles = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Force -Filter *.md | ForEach-Object { [IO.Path]::GetRelativePath($dest, $_.FullName) })
+    $markdownExit = 0
+    Push-Location -LiteralPath $dest
+    try {
+        $markdownOut = @(for ($i = 0; $i -lt $markdownFiles.Count; $i += 100) {
+                & node .template/check-markdown.mjs @($markdownFiles[$i..([Math]::Min($i + 99, $markdownFiles.Count - 1))]) 2>&1
+                if ($LASTEXITCODE) { $markdownExit = $LASTEXITCODE }
+            }) | Out-String
+    } finally { Pop-Location }
+    Check "${name}: every relative link and heading anchor in the render's Markdown resolves, as CI's Markdown checks job checks" ($markdownExit -eq 0 -and $markdownFiles.Count -gt 0) $markdownOut
     $conduct = [IO.File]::ReadAllText((Join-Path $dest 'CODE_OF_CONDUCT.md'))
     $conductWant = if ($case.Data.conduct_contact) { 'lists, at ' + $case.Data.conduct_contact + ".`nAll complaints" } else { 'choose **Report a vulnerability** and start the title with' }
     Check "${name}: CODE_OF_CONDUCT.md sends a report to the conduct contact, or else to the host's private form" ($conduct.Contains($conductWant) -and $conduct.Contains('version 2.1')) $conductWant
