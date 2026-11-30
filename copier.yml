@@ -151,6 +151,7 @@ _exclude:
     docs/decisions/project-template/0150-a-workflow-raises-the-package-validation-baseline-after-each-release.md
     docs/decisions/project-template/0152-a-packages-project-page-is-its-documentation-site.md
     docs/decisions/project-template/0154-a-library-build-takes-nothing-from-the-clock-and-ci-builds-it-twice.md
+    docs/decisions/project-template/0157-a-pre-release-library-sets-no-package-validation-baseline.md
     {% endif %}
   - |-
     {% if stack is defined and nuget_package is defined and not (stack == 'dotnet' and nuget_package) %}
