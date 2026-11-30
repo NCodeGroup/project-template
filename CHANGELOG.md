@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.153.2] - 2026-11-30
+
+### Fixed
+
+- `build/Update-Baseline.ps1`, which `.github/workflows/raise-baseline.yml` runs after each release, says in its note on an unset package validation baseline that a pre-release project sets none before its first stable release, and `.github/instructions/project-template.instructions.md` names ADR-0157 for that rule ([#669](https://github.com/NCodeGroup/project-template/issues/669), [ADR-0157](template/docs/decisions/project-template/0157-a-pre-release-library-sets-no-package-validation-baseline.md)).
+
 ## [0.153.1] - 2026-11-30
 
 ### Changed
@@ -2542,7 +2548,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.153.1...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.153.2...HEAD
+[0.153.2]: https://github.com/NCodeGroup/project-template/compare/v0.153.1...v0.153.2
 [0.153.1]: https://github.com/NCodeGroup/project-template/compare/v0.153.0...v0.153.1
 [0.153.0]: https://github.com/NCodeGroup/project-template/compare/v0.152.0...v0.153.0
 [0.152.0]: https://github.com/NCodeGroup/project-template/compare/v0.151.0...v0.152.0

@@ -683,7 +683,7 @@ function Test-PackageValidationBaseline {
 # Whether the project is pre-release (ADR-0015), as .template/Get-PlanState.ps1 reads it: the last "- pre-release:" line
 # of AGENTS.md's Landing section says untracked, in backticks or double quotes and by its first word, and no tag merged
 # into HEAD is a stable version, v1.2.3 or 1.2.3 with a major version of 1 or more. A pre-release project sets no
-# package validation baseline before its first stable release (ADR-0147).
+# package validation baseline before its first stable release (ADR-0157).
 # When git can't list the tags, it returns $false, so the baseline is still named.
 # template/.template/Update-Project.ps1 has a deliberate copy of this function, since it runs on its own. Change both
 # together; tests keep the two equal.

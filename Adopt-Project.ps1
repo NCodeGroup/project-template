@@ -461,7 +461,7 @@ try {
                 $followUps.Add('add -p:PublicRelease=true to the dotnet test and dotnet pack commands of .github/workflows/publish.yml, which packs the version version.json holds only with it (ADR-0138)')
             }
             # A library without a package validation baseline: name the published version to set, except in a
-            # pre-release project (ADR-0147).
+            # pre-release project (ADR-0157).
             if ((Get-Answer 'nuget_package') -eq 'true') {
                 if (-not (Test-PackageValidationBaseline) -and -not (Test-PreReleaseProject)) {
                     foreach ($published in @(Get-PublishedPackageVersion)) {
