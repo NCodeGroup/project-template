@@ -6,7 +6,7 @@
 //   node tests/node/comment-width.mjs wrap <path>...
 // A <path> is a file, or a folder walked recursively. check reports each wide line and exits 1 if any.
 // tests/Test-Template.ps1 runs check on each render and runs tests/node/comment-width.test.mjs.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,7 +35,10 @@ const BLOCKS = {
 };
 const LEADING = ['<#', '#>', '#', '//', '/**', '/*', '*/', '*', '<!--', '-->'];
 
-const CHECK_USAGE = 'usage: comment-width.mjs check <path>...';
+const USAGE = 'usage: comment-width.mjs check|wrap <path>...';
+const WORD = /(?:\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\}|\S)+/g;
+const LIST_MARKER = /^([-*+]|\d+[.)])\s+/;
+const SENTENCE_END = /[.:;!?]['"`)\]]*$/;
 
 /** Returns `powershell`, `hash`, `slash`, `xml` or null for the file at the path, by its base name. */
 export function syntaxOf(path) {
@@ -99,26 +102,142 @@ function walk(folder) {
   return files;
 }
 
-function check(paths, { log }) {
-  let failed = false;
+/** Returns `{ file, shown }` for each file with a comment syntax under the paths (a file, or a folder walked). */
+function collect(paths) {
+  const found = [];
   for (const path of paths) {
     const isFolder = statSync(path).isDirectory();
-    const files = isFolder ? walk(path) : [path];
-    for (const file of files) {
+    for (const file of isFolder ? walk(path) : [path]) {
       if (!syntaxOf(file)) continue;
-      const shown = isFolder ? file.slice(path.length).replace(/^[\\/]+/, '').replaceAll('\\', '/') : file;
-      for (const { line, columns } of findWide(readFileSync(file, 'utf8'), file)) {
-        log(`${shown}:${line} (${columns} columns)`);
-        failed = true;
-      }
+      found.push({ file, shown: isFolder ? file.slice(path.length).replace(/^[\\/]+/, '').replaceAll('\\', '/') : file });
+    }
+  }
+  return found;
+}
+
+function check(paths, { log }) {
+  let failed = false;
+  for (const { file, shown } of collect(paths)) {
+    for (const { line, columns } of findWide(readFileSync(file, 'utf8'), file)) {
+      log(`${shown}:${line} (${columns} columns)`);
+      failed = true;
     }
   }
   return failed ? 1 : 0;
 }
 
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Returns the lines that wrapping the wide comment line at the index gives, and how many lines it took. */
+function wrapParagraph(lines, kinds, index, syntax, max) {
+  const kind = kinds[index];
+  const close = BLOCKS[syntax]?.close;
+  const first = lines[index];
+  let match;
+  if (kind === 'line') match = /^(\s*(?:#|\/\/)\s*)(.*)$/.exec(first);
+  else if (kind === 'open') match = new RegExp(`^(\\s*${escapeRegExp(BLOCKS[syntax].open)}\\**\\s*)(.*)$`).exec(first);
+  else match = /^(\s*(?:\*\s+)?)(.*)$/.exec(first);
+  let firstPrefix = match[1];
+  let text = match[2].trimEnd();
+  const indent = /^\s*/.exec(first)[0];
+  let contPrefix = firstPrefix;
+  const out = [];
+  let ownCloser = false;
+  if (kind === 'open') {
+    if (syntax === 'slash') {
+      out.push(indent + /^\s*(\/\*\**)/.exec(first)[1]);
+      firstPrefix = `${indent} * `;
+      ownCloser = true;
+    }
+    contPrefix = syntax === 'slash' ? firstPrefix : indent + ' '.repeat(firstPrefix.length - indent.length);
+  }
+  const words = [];
+  let closed = false;
+  const take = (value) => {
+    let rest = value;
+    if (close && rest.endsWith(close)) {
+      rest = rest.slice(0, -close.length).trimEnd();
+      closed = true;
+    }
+    words.push(...(rest.match(WORD) ?? []));
+    if (closed && !ownCloser && words.at(-1) !== close) words.push(close);
+  };
+  const listMarker = LIST_MARKER.exec(text);
+  if (listMarker) contPrefix += ' '.repeat(listMarker[0].length);
+  take(text);
+  let taken = 1;
+  while (!closed && !SENTENCE_END.test(text.trim())) {
+    const next = index + taken;
+    if (next >= lines.length) break;
+    const sameKind = kind === 'line' ? kinds[next] === 'line' : kinds[next] === 'block';
+    const line = lines[next];
+    if (!sameKind || !line.startsWith(contPrefix)) break;
+    const rest = line.slice(contPrefix.length);
+    if (rest === '' || /^\s/.test(rest) || LIST_MARKER.test(rest) || /^\.[A-Z]/.test(rest)) break;
+    if (rest.startsWith('SPDX-') || rest.startsWith('Copyright ')) break;
+    if (close) {
+      const at = rest.indexOf(close);
+      if ((at !== -1 && at !== rest.length - close.length) || rest === close) break;
+    }
+    text = rest.trimEnd();
+    take(text);
+    taken++;
+  }
+  const rows = [{ prefix: firstPrefix, words: [] }];
+  for (const word of words) {
+    let current = rows[rows.length - 1];
+    if (current.words.length > 0 && (current.prefix + current.words.join(' ') + ' ' + word).length > max) {
+      // A line never starts with a word that starts with a dot, which PowerShell would read as a help keyword.
+      const moved = word.startsWith('.') && current.words.length > 1 ? [current.words.pop()] : [];
+      current = { prefix: contPrefix, words: moved };
+      rows.push(current);
+    }
+    current.words.push(word);
+  }
+  out.push(...rows.map((row) => row.prefix + row.words.join(' ')));
+  if (ownCloser && closed) out.push(`${indent} */`);
+  return { out, taken };
+}
+
+/** Returns the text with each wide comment line, and the lines that continue its paragraph, wrapped to the width. */
+export function wrap(text, path, max = MAX) {
+  const syntax = syntaxOf(path);
+  if (!syntax || findWide(text, path, max).length === 0) return text;
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split('\n').map((line) => line.replace(/\r$/, ''));
+  const kinds = classify(lines, syntax);
+  const wide = new Set(findWide(text, path, max).map(({ line }) => line - 1));
+  const result = [];
+  for (let index = 0; index < lines.length; ) {
+    if (!wide.has(index)) {
+      result.push(lines[index]);
+      index++;
+      continue;
+    }
+    const { out, taken } = wrapParagraph(lines, kinds, index, syntax, max);
+    result.push(...out);
+    index += taken;
+  }
+  return result.join(eol);
+}
+
+function wrapFiles(paths, { log }) {
+  for (const { file, shown } of collect(paths)) {
+    const text = readFileSync(file, 'utf8');
+    const wrapped = wrap(text, file);
+    if (wrapped === text) continue;
+    writeFileSync(file, wrapped);
+    log(shown);
+  }
+  return 0;
+}
+
 export function main(argv, { log }) {
   if (argv[0] === 'check' && argv.length > 1) return check(argv.slice(1), { log });
-  log(CHECK_USAGE);
+  if (argv[0] === 'wrap' && argv.length > 1) return wrapFiles(argv.slice(1), { log });
+  log(USAGE);
   return 2;
 }
 
