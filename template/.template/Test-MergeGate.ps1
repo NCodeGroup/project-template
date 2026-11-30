@@ -61,7 +61,7 @@ function Get-ExitCode([int]$Code) { if (($Landing -or $KeepIssue) -and $Code) { 
 function Invoke-HostApi([string]$Path) {
     $lines = @(& gh api --include $Path 2>$null)
     $status = $null
-    if ($lines.Count -and $lines[0] -match '^HTTP/\S+\s+(\d{3})\b') { $status = [int]$Matches[1] }
+    if ($lines.Count -and $lines[0] -cmatch '^HTTP/\S+\s+([0-9]{3})\b') { $status = [int]$Matches[1] }
     $blank = -1
     for ($i = 0; $i -lt $lines.Count; $i++) { if (-not $lines[$i].Trim()) { $blank = $i; break } }
     $body = if ($blank -ge 0 -and $blank -lt $lines.Count - 1) { $lines[($blank + 1)..($lines.Count - 1)] -join "`n" } else { '' }
@@ -123,14 +123,20 @@ function Test-OnBranch($Ruleset, [string]$Branch) {
     [bool]($include -contains '~DEFAULT_BRANCH' -or $include -contains '~ALL' -or $include -contains "refs/heads/$Branch")
 }
 
-# A write through gh's REST API; a call that exits non-zero throws.
+# A write through gh's REST API; a call that exits non-zero throws. Stderr is kept for the failure message only, so a
+# warning can't spoil the JSON the call returns.
 function Invoke-GhWrite([string[]]$Arguments) {
     $answer = @(& gh api @Arguments 2>&1)
-    if ($LASTEXITCODE) { throw "gh api $($Arguments -join ' ') failed: $($answer -join ' ')" }
-    $answer -join "`n"
+    $exitCode = $LASTEXITCODE
+    $stderr = @($answer | Where-Object { $_ -is [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+    $stdout = @($answer | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] })
+    if ($exitCode) { throw "gh api $($Arguments -join ' ') failed: $((@($stderr) + @($stdout)) -join ' ')" }
+    $stdout -join "`n"
 }
 
 # The open merge-gate issues, oldest first, without pull requests; a read that fails throws.
+# One page of 100 is enough: -KeepIssue keeps at most one open, -Landing needs only one to refuse, and a later run
+# closes any past the first page.
 function Get-OpenGateIssues {
     $read = Invoke-HostApi "repos/$Repository/issues?labels=merge-gate&state=open&per_page=100"
     if ($read.Status -ne 200) { throw "couldn't read the open merge-gate issues: $(Get-FailureReason $read)" }
@@ -183,7 +189,10 @@ function Set-GateIssue([string[]]$MissingLines, [string[]]$UnreadableLines) {
         $url = try { "$(($created | ConvertFrom-Json -ErrorAction Stop).html_url)" } catch { '' }
         Write-Output "Opened $(if ($url) { $url } else { "an issue in $Repository" })."
     }
-    finally { Remove-Item -LiteralPath $file.FullName -Force -ErrorAction SilentlyContinue }
+    finally {
+        Remove-Item -LiteralPath $file.FullName -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $file.FullName) { Write-Warning "Couldn't remove the temporary file $($file.FullName)." }
+    }
 }
 $closedComment = 'The merge gate is complete, so this issue is done. The merge-gate workflow opens a new one if a part goes missing.'
 
@@ -250,7 +259,8 @@ function Add-RulesetPart([string]$Name, [bool]$Present, [string]$Fix = 'tools/Se
     elseif ($Present) { Add-Part $Name 'present' }
     else { Add-Part $Name 'missing' "no active ruleset on $branch has it; $Fix" }
 }
-# The jobs the template renders for the repository, and the end-to-end check its e2e_check answer names, from its .copier-answers.yml (the template's ADR-0064).
+# The jobs the template renders for the repository, and the end-to-end check its e2e_check answer names, from its
+# .copier-answers.yml (the template's ADR-0064).
 function Get-RequiredContexts([string]$AnswersText) {
     function Read-Answer([string]$Key) {
         $line = [regex]::Match($AnswersText, "(?m)^${Key}:[ \t]*([^\r\n]*?)[ \t]*\r?$")
@@ -275,7 +285,7 @@ Add-RulesetPart 'stale approvals dismissed on push' ([bool]@($pullRequests | Whe
 Add-RulesetPart 'every conversation resolved' ([bool]@($pullRequests | Where-Object { $_.required_review_thread_resolution -eq $true }).Count)
 Add-RulesetPart 'one approval, of the last push' ([bool]@($pullRequests | Where-Object { [int]$_.required_approving_review_count -ge 1 -and $_.require_last_push_approval -eq $true }).Count) "tools/Set-RepositoryBaseline.ps1 requires it once NCode Review's approver is set up"
 
-# D5: a ruleset answer without bypass_actors, which GitHub sends to someone who can't edit it, is never present.
+# A ruleset answer without bypass_actors, which GitHub sends to someone who can't edit the ruleset, is never present.
 if ($rulesetsWhy) { Add-Part 'no bypass actor' 'not readable' $rulesetsWhy }
 elseif (-not $applying.Count) { Add-Part 'no bypass actor' 'missing' "no active ruleset on $branch has it; tools/Set-RepositoryBaseline.ps1 sets it" }
 else {
@@ -289,7 +299,7 @@ else {
 Add-RulesetPart 'merge queue' ([bool]@($rules | Where-Object type -eq 'merge_queue').Count)
 Add-RulesetPart 'required checks on an up-to-date branch' ([bool]@(Get-RuleParameters 'required_status_checks' | Where-Object { $_.strict_required_status_checks_policy -eq $true }).Count) 'run tools/Set-RepositoryBaseline.ps1 with -RequireChecks'
 
-# Part 10: the jobs the template renders, each required from GitHub Actions (D4).
+# Part 10: the jobs the template renders, each required from GitHub Actions (the template's ADR-0064).
 $answers = Get-RepositoryFile '.copier-answers.yml'
 if ($answers.Why) { Add-Part 'required checks' 'not readable' $answers.Why }
 elseif ($answers.Missing) { Add-Part 'required checks' 'not readable' "no .copier-answers.yml names the repository's stack, so the gate can't tell which checks it needs" }
@@ -329,7 +339,7 @@ else {
     $secret = Invoke-HostApi "repos/$Repository/environments/code-review/secrets/NCODE_REVIEW_APPROVER_PRIVATE_KEY"
     if ($secret.Status -eq 200) { Add-Part "the review bot's approver" 'present' }
     elseif ($secret.Status -eq 404 -and $KeepIssue) {
-        # GitHub may answer a token without the secrets permission 404 rather than 403 (D30).
+        # GitHub may answer a token without the secrets permission 404 rather than 403.
         Add-Part "the review bot's approver" 'not readable' "the workflow's token can't tell a missing NCODE_REVIEW_APPROVER_PRIVATE_KEY from one it may not see; tools/Set-RepositoryBaseline.ps1 and the landing stage read it with a maintainer's token" $true
     }
     elseif ($secret.Status -eq 404) { Add-Part "the review bot's approver" 'missing' 'its code-review environment has no NCODE_REVIEW_APPROVER_PRIVATE_KEY: run tools/Enable-CodeReview.ps1 -ApproverPrivateKeyPath from NCodeGroup/code-review' }
@@ -355,18 +365,12 @@ if (-not $WithoutAutoMerge) {
 
 # Part 16, only with -Landing: no open merge-gate issue.
 if ($Landing) {
-    $issuesRead = Invoke-HostApi "repos/$Repository/issues?labels=merge-gate&state=open&per_page=100"
-    $open = $null
-    if ($issuesRead.Status -eq 200) { try { $open = @($issuesRead.Body | ConvertFrom-Json -ErrorAction Stop) } catch { $open = $null } }
-    if ($null -eq $open) {
-        $why = if ($issuesRead.Status -eq 200) { 'an answer that is not JSON' } else { Get-FailureReason $issuesRead }
-        Add-Part 'no open merge-gate issue' 'not readable' "couldn't read the open merge-gate issues: $why"
-    }
-    else {
-        $issues = @($open | Where-Object { $_ -and -not $_.PSObject.Properties['pull_request'] } | Sort-Object { [int]$_.number })
+    try {
+        $issues = @(Get-OpenGateIssues)
         if ($issues.Count) { Add-Part 'no open merge-gate issue' 'missing' "#$($issues[0].number) is open: $($issues[0].html_url)" }
         else { Add-Part 'no open merge-gate issue' 'present' }
     }
+    catch { Add-Part 'no open merge-gate issue' 'not readable' $_.Exception.Message }
 }
 
 foreach ($part in $parts) { Write-Output "merge gate: $($part.Name): $($part.State)$(if ($part.Detail) { " ($($part.Detail))" })" }

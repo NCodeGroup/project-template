@@ -50,6 +50,7 @@ New-Item -ItemType Directory -Force $bin | Out-Null
 #   issues            the repository's issues, or fail:<code> for the read of the open ones
 #   labelExists       whether the merge-gate label exists
 #   issueCreateFail   fail:<code> refuses a new issue
+#   issueCreateWarn   true writes a warning to stderr before a new issue is answered
 # Writes persist to state.json. -f k=v, -F k=v and -F k=@file give fields; k[]=v makes a list.
 Write-Text (Join-Path $bin 'gh.ps1') @'
 $log = Join-Path $PSScriptRoot 'calls.log'
@@ -139,6 +140,7 @@ if ($pathOnly -eq "$base/labels" -and $method -eq 'POST') {
 if ($pathOnly -eq "$base/issues" -and $method -eq 'POST') {
     $code = Get-FailCode $state.issueCreateFail
     if ($code) { Out-Fail $code }
+    if ($state.issueCreateWarn) { Write-Error 'warning: the stand-in wrote to stderr' -ErrorAction Continue }
     $number = 6
     foreach ($existing in @($state.issues)) { if ($existing.number -gt $number) { $number = $existing.number } }
     $number++
@@ -460,7 +462,7 @@ try {
     Check 'landing: an open item with pull_request set counts as none' ($r.ExitCode -eq 0 -and (Test-Line $r 'merge gate: no open merge-gate issue: present')) $r.Output
     $s = New-GateState; $s.issues = 'fail:500'; Set-GateState $s
     $r = Invoke-Gate @('-Landing')
-    Check 'landing: issues it can''t read exit 1' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: no open merge-gate issue: not readable')) $r.Output
+    Check 'landing: issues it can''t read exit 1' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: no open merge-gate issue: not readable') -and (Test-Line $r "merge gate: no open merge-gate issue: not readable (couldn't read the open merge-gate issues: HTTP 500")) $r.Output
     $s = New-GateState; $s.rulesets[0].Remove('bypass_actors'); Set-GateState $s
     $r = Invoke-Gate @('-Landing')
     Check 'landing: a ruleset without bypass_actors exits 1' ($r.ExitCode -eq 1) $r.Output
@@ -546,6 +548,9 @@ try {
     $s = New-GateState; $s.files['.github/workflows/code-review.yml'] = 'notbase64'; $s.issues = @($open); Set-GateState $s
     $r = Invoke-Gate @('-KeepIssue')
     Check 'keep: a contents answer that isn''t base64 leaves an open issue as it is' ($r.ExitCode -eq 1 -and -not (Test-Wrote $r)) $r.Output
+    $s = New-GateState; Remove-Rule $s 'merge_queue'; $s.issueCreateWarn = $true; Set-GateState $s
+    $r = Invoke-Gate @('-KeepIssue')
+    Check 'keep: a warning on stderr leaves the new issue''s URL readable' ($r.ExitCode -eq 0 -and $r.Output.Contains('Opened https://github.com/NCodeGroup/sample/issues/7.')) $r.Output
 
     # 10. The merge key reads the same in every script.
     $mergeFiles = 'template/.template/Test-MergeGate.ps1', 'tools/Set-RepositoryBaseline.ps1', 'tools/Get-AdoptionChecklist.ps1'
