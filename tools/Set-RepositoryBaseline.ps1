@@ -14,8 +14,8 @@
         merged past, merge-commit or rebase merges only, never squash, so each commit of a plan stays on the branch,
         when CodeQL's default setup is configured for the repository and analyzes at least one language a code-scanning
         rule that blocks a pull request whose CodeQL results add an alert at warning level or above or a security alert
-        of any severity, and, when -RequireChecks names them, those CI jobs as required status checks, which must pass
-        on a branch that is up to date with the default branch. A setup that GitHub reports as configured with no
+        of any severity, and the required status checks the repository's manifest implies, or that -RequireChecks
+        names, which must pass on a branch that is up to date with the default branch. A setup that GitHub reports as configured with no
         language, as an organization's security configuration can leave a new repository, runs CodeQL on no pull
         request, so the rule would block every merge: it counts as not configured, and the script says why and that a
         later run with -RequireChecks adds the rule once the repository's settings give CodeQL a language (the
@@ -132,8 +132,8 @@
     it, and a refusal is reported without failing the run. A ruleset of the owner's that requires approval of the last
     push but no approving review blocks every merge where only the author can approve: the script changes no ruleset
     but its own, so it prints a notice with the command that turns that off, which -All -WhatIf lists for every
-    repository. A ruleset it made earlier is kept too; pass -RequireChecks to update that one's required checks
-    in place. Either way the repository still gets the tag ruleset and the security settings, so a second run
+    repository. A ruleset it made earlier is kept too, its required checks brought in line with the manifest
+    as above, or with -RequireChecks. Either way the repository still gets the tag ruleset and the security settings, so a second run
     brings a repository protected by an older version of this script up to date. A ruleset named "Protect release tags",
     whatever its state, is left alone, and so is an active tag ruleset on v* tags that already refuses both deletion and
     update. An archived repository, a fork and a security advisory's temporary private fork (a private repository named
@@ -156,12 +156,22 @@
     commit SHA is left out: it fails every workflow that names an action by tag, and an adopted repository's workflows
     may.
 
+    Without -RequireChecks, a repository whose default branch has .copier-answers.yml, its manifest with AGENTS.md's
+    Landing section and its workflows, gets the checks that file implies, as template/.template/Test-MergeGate.ps1
+    lists them (Check sign-off aside, which the contribution policy adds), each once a workflow on the default branch
+    that runs on pull_request defines its job. Every run adds the missing ones to its "Protect main", keeps a check it
+    already requires that another app, or none, reports or a workflow on the default branch still names, and drops one
+    no workflow names, since it never reports and blocks every merge. Where that leaves none, it requires the jobs
+    -RequireChecks auto would. A file it can't read leaves the checks as they are, and the line says why. A repository
+    without .copier-answers.yml keeps its checks unless -RequireChecks names them (the template's ADR-0068).
+
     Name only jobs that run on pull requests. A job that runs on a release or a schedule never reports on a pull
     request, so requiring it would block every merge.
 
     -RequireChecks auto names them for you, for each repository: it reads the check runs on the head commit of the latest
     pull request merged into the default branch and requires the GitHub Actions jobs that a pull_request event ran there
-    and that passed (a job that ran more than once counts by its latest run). It leaves out, and lists with the reason,
+    and that passed (a job that ran more than once counts by its latest run). It leaves out a job whose workflow
+    filters pull_request by paths or paths-ignore. It also leaves out, and lists with the reason,
     the review bot's advisory "Code review" and its pull_request_target job (the template's ADR-0019), CodeQL and its CodeQL languages job (the code-scanning rule covers them)
     and its Analyze jobs, a check another app reports, and any job that was skipped, neutral, failed or didn't finish,
     since a skipped required check counts as passing. A repository with no merged pull request, or none of whose checks
@@ -240,9 +250,10 @@ param(
     # The repository's name, or <owner>/<name>, which sets -Owner too.
     [string]$Repo,
     [switch]$All,
-    # Names of the jobs a pull request must pass, as the checks list shows them, separated by commas (pwsh -File passes
-    # one value for a parameter, so a list has to arrive as one string). Only with -Repo. Or auto, alone, which reads them
-    # from each repository's latest merged pull request, and works with -All too.
+    # Overrides the checks the manifest implies: the names of the jobs a pull request must pass, as the checks list shows
+    # them, separated by commas (pwsh -File passes one value for a parameter, so a list has to arrive as one string).
+    # Only with -Repo. Or auto, alone, which reads them from each repository's latest merged pull request, and works
+    # with -All too.
     [string[]]$RequireChecks = @(),
     # Sets the organization's default workflow token, fork pull request approval policy and Actions event policy for the
     # code-review workflows of every repository, instead of each repository's own. Only with -Owner; an organization
