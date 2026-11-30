@@ -7,10 +7,11 @@
     the earlier baseline entries it replaces, the baseline suppressions it removes from CompatibilitySuppressions.xml at
     a new major version, the pull request description raise-baseline.yml writes from them, run in a Git fixture, the
     lines of raise-baseline.yml that make the raise again on the newest default branch, run in a clone whose origin
-    moved on, the cases that change nothing, a project file under the repository's own .claude folder, a run from a
-    plan's worktree in a clone below a folder named bin, a custom changelog file named by AGENTS.md, CRLF and byte
-    order mark preservation, a prerelease version, a version in other Unicode digits or with a final line break, and
-    a changelog whose only release heading is in other digits. Prints PASS or FAIL per check and exits 1 on any failure.
+    moved on, and its push, run against an origin that refuses it, the cases that change nothing, a project file under
+    the repository's own .claude folder, a run from a plan's worktree in a clone below a folder named bin, a custom
+    changelog file named by AGENTS.md, CRLF and byte order mark preservation, a prerelease version, a version in other
+    Unicode digits or with a final line break, and a changelog whose only release heading is in other digits. Prints
+    PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-update-baseline-test-<process ID> in the
@@ -273,7 +274,19 @@ $r = Invoke-Refresh $c.Job
 $ok = $r.Code -eq 0 -and $r.Summary.Contains('nothing to push') -and -not $r.Output.Contains('set=5.0.2') -and -not "$(git -C $c.Job status --porcelain)"
 Check 'raise-baseline.yml: a default branch that already has the version leaves nothing to push' $ok "Code: $($r.Code); summary: $($r.Summary); output: $($r.Output)"
 
-$changelog = "$changelogHead`n$changelogTail"
+$pushFrom = [Array]::FindIndex($refreshLines, [Predicate[string]] { param($l) $l -match '^git -c "http\.https://github\.com/\.extraheader=AUTHORIZATION: basic \$auth" push origin \$branch$' })
+$push = if ($pushFrom -ge 0) { @($refreshLines[$pushFrom..($pushFrom + 1)]) } else { @() }
+$c = New-RaiseClone 'push-refused'
+Invoke-Git $c.Job @('remote', 'set-url', 'origin', (Join-Path $Work 'push-refused-gone.git'))
+$pushScript = Join-Path $Work 'push-refused.ps1'
+Set-Content -LiteralPath $pushScript -Value ((@('$ErrorActionPreference = ''Stop''', '$auth = ''eA==''', '$branch = ''baseline-5.0.2''') + $push) -join "`n")
+Push-Location -LiteralPath $c.Job
+try { $pushOut = (& pwsh -NoProfile -File $pushScript 2>&1 | ForEach-Object { "$_" }) -join "`n"; $pushCode = $LASTEXITCODE }
+finally { Pop-Location }
+$ok = $push.Count -eq 2 -and $pushCode -ne 0 -and $pushOut.Contains('re-run the failed job, which makes the raise again on the newest default branch')
+Check 'raise-baseline.yml: a refused push fails and says that re-running the failed job finishes the work' $ok $pushOut
+
+$changelog ="$changelogHead`n$changelogTail"
 $plain = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><PackageId>Fixture.A</PackageId></PropertyGroup></Project>' + "`n"
 $folder = New-Case 'no-setting' @{ $csproj = $plain; 'CHANGELOG.md' = $changelog }
 $out = Invoke-Baseline $folder
