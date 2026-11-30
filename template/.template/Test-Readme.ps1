@@ -16,8 +16,9 @@
     ## Project.
 
     Each package ships the README.md beside its project file as the readme nuget.org shows. A package is a .csproj
-    outside a folder whose name starts with a dot and outside bin, obj and node_modules, whose name doesn't end
-    in .Tests and that doesn't set IsPackable to false; its id is its PackageId, or else the file's name. Its readme
+    outside a folder whose name starts with a dot and outside bin, obj, node_modules and artifacts, that Git doesn't
+    ignore, whose name doesn't end in .Tests and that doesn't set IsPackable to false; its id is its PackageId, or
+    else the file's name. Its readme
     opens with the package header block, between <!-- template:package-header --> and <!-- /template:package-header -->:
     the package id as a # title and one Markdown line of badges, CI, the package's own target framework, documentation
     and license, each only when its answer is set, linking to the default_branch answer's branch, main without one. It
@@ -246,7 +247,8 @@ function Get-PackageHeader([pscustomobject]$Package) {
 }
 
 # Each package: its id, its project file and its readme, relative to the root with / separators, and the readme's full
-# path. A project file at the root shares README.md, which the check reads as README.md, so it is left out.
+# path. A project file at the root shares README.md, which the check reads as README.md, so it is left out, as is one
+# under artifacts or in a folder Git ignores.
 function Get-PackageProject {
     $folders = [Collections.Generic.Queue[string]]::new()
     $folders.Enqueue($Root)
@@ -254,7 +256,7 @@ function Get-PackageProject {
     while ($folders.Count) {
         foreach ($item in @(Get-ChildItem -LiteralPath $folders.Dequeue() -Force)) {
             if ($item.PSIsContainer) {
-                if (-not $item.LinkType -and -not $item.Name.StartsWith('.') -and $item.Name -notin 'bin', 'obj', 'node_modules') { $folders.Enqueue($item.FullName) }
+                if (-not $item.LinkType -and -not $item.Name.StartsWith('.') -and $item.Name -notin 'bin', 'obj', 'node_modules', 'artifacts') { $folders.Enqueue($item.FullName) }
                 continue
             }
             if ($item.Extension -ne '.csproj' -or $item.BaseName.EndsWith('.Tests')) { continue }
@@ -270,7 +272,14 @@ function Get-PackageProject {
                 })
         }
     }
-    $packages | Sort-Object Project
+    # A project file Git ignores is a build's output. Outside a Git work tree, or without git, none is left out.
+    $ignored = @()
+    if ($packages.Count -and (Get-Command git -ErrorAction SilentlyContinue)) {
+        $ignored = @($packages.Project | git -C $Root check-ignore --stdin 2>$null)
+        if ($LASTEXITCODE -notin 0, 1) { $ignored = @() }
+        $global:LASTEXITCODE = 0
+    }
+    $packages | Where-Object { $_.Project -notin $ignored } | Sort-Object Project
 }
 
 # A file's text as lines, without the empty string a final newline leaves after the split, with what it takes to write

@@ -948,6 +948,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - `-WarnOnly` exits 0
   - `-Fix` renders an edited block again and adds a missing one, keeping CRLF endings and a library's own badges below the header
   - A package readme's and the `## Project` block's gaps also exit 1
+  - A project file under `artifacts/` or a folder Git ignores is no package
   - `-Render` adds no block
   - The `## Project` block links `CHANGELOG.md` once it exists, and speaks of what the product does until its first stable release only while `AGENTS.md` says `pre-release: untracked` and no stable version is tagged; a library rendered with `pre_release` tracked gets the same line from the Jinja
   - Only a library's CI runs the check, without `-WarnOnly`
