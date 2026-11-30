@@ -210,7 +210,10 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Always
 - `_merge-only-push.md` has each generated copy of `run-issues` and `run-feedback` comment `/review` after a push that only merges the default branch in, whatever the rounds, and count it as no round of review feedback, and `ship-plan` comments `/review` after each push to an open pull request
   - **For:** Always
-- `_land-auto.md` and `_stop-the-line.md` are in each generated copy of `run-issues` and `run-feedback`, and `run-issues-all-in` names their sections: under `merge: auto` a clean pull request lands only after `.template/Test-MergeGate.ps1 -Landing` exits 0, by marking it ready and turning on auto-merge, never by pressing merge, and a failed run on the merge commit stops every landing; each partial opens with its `merge=auto` guard, and the rules that keep `merge: person` as it was are still there word for word
+- `_land-auto.md` and `_stop-the-line.md` are in each generated copy of `run-issues` and `run-feedback`, and `run-issues-all-in` names their sections
+  - Under `merge: auto`, a clean pull request lands only after `.template/Test-MergeGate.ps1 -Landing` exits 0, by marking it ready and turning on auto-merge, never by pressing merge
+  - A failed run on the merge commit stops every landing
+  - Each partial opens with its `merge=auto` guard, and the rules that keep `merge: person` as it was are still there word for word
   - **For:** Always
 - Every generated copy of each workflow command or agent whose text runs `gh pr`, `gh issue`, `gh release` or `gh api graphql` includes `workflow/templates/_github-rest.md`, the REST forms of those commands for a session that refuses GitHub's GraphQL API, with the review-thread route and the reply route
   - **For:** Always
