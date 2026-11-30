@@ -50,11 +50,17 @@ test('--help returns 0, makes no call and logs the usage', async () => {
 });
 
 test('neither or both of --owner and --repo, a bad --repo or --days out of range returns 1 with no call', async () => {
-  for (const argv of [[], ['--owner', 'Org', '--repo', 'Org/a'], ['--repo', 'nameonly'], ['--owner', 'Org', '--days', '0'], ['--owner', 'Org', '--days', '366'], ['--owner', 'Org', '--days', 'x']]) {
+  for (const argv of [[], ['--owner', 'Org', '--repo', 'Org/a'], ['--repo', 'nameonly'], ['--owner', 'Org', '--days', '0'], ['--owner', 'Org', '--days', '366'], ['--owner', 'Org', '--days', 'x'], ['--repo', 'Org/.'], ['--repo', 'Org/..']]) {
     const s = stand();
     assert.equal(await main(argv, s), 1, argv.join(' '));
     assert.equal(s.calls.length, 0, argv.join(' '));
   }
+});
+
+test('--repo takes a repository whose name starts with a dot', async () => {
+  const s = stand({ 'repos/Org/.github/contents/.copier-answers.yml': answers('contributions: curated\n') });
+  assert.equal(await main(['--repo', 'Org/.github'], s), 0);
+  assert.match(s.lines.join('\n'), /Org\/\.github: curated, from its \.copier-answers\.yml, not reported/);
 });
 
 test('gh not signed in returns 1 and says to sign in', async () => {
