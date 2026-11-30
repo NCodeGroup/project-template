@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Render the template for every stack and check the result: expected files, LF line endings, valid JSON, no leftover Jinja, no Markdown line that joins two list items, no citation of a template decision record the project doesn't have, and no line past 120 columns in CODE_OF_CONDUCT.md, docs/README.md, docs/assurance-case.md or a comment of .editorconfig, apart from a line that is one unbreakable token, such as a long link. tests\Test-TemplateDotnet.ps1 builds the .NET layer. tests\Test-ProjectUpdate.ps1 and tests\Test-ProjectUpdateHooks.ps1 test a rendered project's update.
+    Render the template for every stack and check the result: expected files, LF line endings, valid JSON, no leftover Jinja, no Markdown line that joins two list items, no citation of a template decision record the project doesn't have, and no line past 120 columns in CODE_OF_CONDUCT.md, docs/README.md, docs/assurance-case.md or a comment of .editorconfig, apart from a line that is one unbreakable token, such as a long link, and no comment line past 120 columns in any rendered file, which tests/node/comment-width.mjs finds. tests\Test-TemplateDotnet.ps1 builds the .NET layer. tests\Test-ProjectUpdate.ps1 and tests\Test-ProjectUpdateHooks.ps1 test a rendered project's update.
 
 .DESCRIPTION
     Tests a committed, tagged (v0.1.0) snapshot of the current working tree in the work folder (-Work), so
@@ -493,6 +493,8 @@ New-Item -ItemType Directory -Force (Join-Path $wideFixture 'docs') | Out-Null
 [IO.File]::WriteAllText((Join-Path $wideFixture '.editorconfig'), ('# ' + ('word ' * 26).TrimEnd() + "`n" + 'key = ' + ('value ' * 22).TrimEnd() + "`n"))
 $wideNamed = @(Get-WideLine $wideFixture)
 Check 'wrap check: it names a long line with spaces and a long .editorconfig comment, and neither a long unbreakable link nor a long setting' (($wideNamed -join ', ') -ceq 'docs/README.md:1 (129 columns), .editorconfig:1 (131 columns)') ($wideNamed -join ', ')
+$commentOutput = node --test "$repoRoot/tests/node/comment-width.test.mjs" 2>&1 | Out-String
+Check 'tests/node/comment-width.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $commentOutput.Trim()
 $copierCommand = @(if (Get-Command copier -ErrorAction SilentlyContinue) { 'copier' } elseif (Get-Command uvx -ErrorAction SilentlyContinue) { 'uvx', '--from', 'copier', 'copier' } else { throw 'Copier not found. Install it with: uv tool install copier' })
 # Render every case at once, then check each: the renders don't depend on each other, and each takes seconds.
 $renders = @($cases | ForEach-Object -ThrottleLimit ([Environment]::ProcessorCount) -Parallel {
@@ -551,6 +553,8 @@ foreach ($case in $cases) {
     $wide = @(Get-WideLine $dest)
 
     Check "${name}: CODE_OF_CONDUCT.md, docs/README.md, docs/assurance-case.md and .editorconfig's comments wrap at 120 columns, apart from a line that is one unbreakable token" (-not $wide) ($wide -join ', ')
+    $commentWide = node "$repoRoot/tests/node/comment-width.mjs" check $dest 2>&1 | Out-String
+    Check "${name}: no comment line in a rendered file runs past 120 columns, apart from one that is a single unbreakable token (tests/node/comment-width.mjs wrap wraps one in the template's source)" ($LASTEXITCODE -eq 0) $commentWide.Trim()
     # The default_branch answer: the workflows run on it, SECURITY.md's tag identity and a library's README badges name it, and the answers record it only when it isn't main (ADR-0060).
     $wantBranch = if ($case.Data -and $case.Data.Contains('default_branch')) { $case.Data.default_branch } else { 'main' }
     $branchMisses = @(foreach ($workflow in 'ci.yml', 'tag-release.yml', 'codeql.yml', 'scorecard.yml', 'copilot-setup-steps.yml', 'container-image.yml', 'helm-chart.yml') {

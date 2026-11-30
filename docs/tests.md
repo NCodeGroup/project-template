@@ -144,6 +144,8 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Every stack; the mirror where Copilot is in `workflow_tools`
 - LF line endings, no leftover Jinja, valid JSON, valid YAML
   - **For:** Every rendered file
+- No comment line past 120 columns, apart from one that is a single unbreakable token, as `tests/node/comment-width.mjs` finds them, after its `node --test` cases pass
+  - **For:** Every rendered file
 - Every `shell: pwsh` `run:` block of a workflow or action parses as PowerShell (`${{ }}` expressions set aside), in each render and in this repository's own `.github` workflows
   - **For:** Every rendered file, and this repository
 - No line that joins two list items, such as `remains.- Secrets`
