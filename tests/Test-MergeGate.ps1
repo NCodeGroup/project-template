@@ -617,6 +617,8 @@ try {
         $r1 = Invoke-GateAt $gate @('-Repository', 'NCodeGroup/.')
         $r2 = Invoke-GateAt $gate @('-Repository', 'NCodeGroup/..')
         Check 'repository: a name of . or .. stops it' ($r1.ExitCode -ne 0 -and $r1.Output.Contains('Pass -Repository <owner/name>.') -and $r2.ExitCode -ne 0 -and $r2.Output.Contains('Pass -Repository <owner/name>.')) "$($r1.Output) | $($r2.Output)"
+        $r = Invoke-GateAt $gate @('-Repository', "`u{212A}anban-org/sample")
+        Check 'repository: a -Repository with a letter outside ASCII, such as the Kelvin sign, stops it' ($r.ExitCode -ne 0 -and $r.Output.Contains('Pass -Repository <owner/name>.')) $r.Output
     }
     finally {
         if ($savedRepo) { $env:GH_REPO = $savedRepo }
