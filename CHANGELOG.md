@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.154.0] - 2026-11-30
+
+### Added
+
+- `tools/Set-RepositoryBaseline.ps1 -Repo <name>` needs no other argument: without `-RequireChecks`, it requires the checks the default branch's `.copier-answers.yml` implies, as `.template/Test-MergeGate.ps1` lists them, each once a workflow on the default branch that runs on `pull_request` defines its job; every run adds the missing ones to "Protect main", keeps a check another app, or none, reports or a workflow still names, and drops one no workflow names, since it never reports and blocks every merge ([ADR-0068](template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
+- Where none of those jobs is on the default branch, such as in an adopted repository with its own CI, it requires the GitHub Actions jobs that passed on the latest merged pull request, as `-RequireChecks auto` does ([ADR-0068](template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
+- `-Repo` takes `<owner>/<name>` too, such as `-Repo NCodeGroup/Buffers` ([ADR-0068](template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
+- `.template/Update-Project.ps1` ends a GitHub project's update with the command that brings its GitHub settings up to the new version, `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>` ([ADR-0068](template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
+
+### Changed
+
+- `-RequireChecks auto` leaves out a job whose workflow filters `pull_request` by `paths` or `paths-ignore`, and names it with the reason, since it reports nothing on a pull request the filters skip ([ADR-0068](template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
+- `New-Project.ps1 -CreateRemote` runs the baseline with `-Repo` and `-Owner` alone, so a new repository requires `build-and-test`, `Markdown checks` and `Dependency review`, and a library `reproducible-build` too; `Adopt-Project.ps1`, `.template/Test-MergeGate.ps1` and the Commit attribution update note print the baseline command without `-RequireChecks` ([ADR-0068](template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
+
 ## [0.153.0] - 2026-11-30
 
 ### Changed
@@ -2530,7 +2544,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.153.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.154.0...HEAD
+[0.154.0]: https://github.com/NCodeGroup/project-template/compare/v0.153.0...v0.154.0
 [0.153.0]: https://github.com/NCodeGroup/project-template/compare/v0.152.0...v0.153.0
 [0.152.0]: https://github.com/NCodeGroup/project-template/compare/v0.151.0...v0.152.0
 [0.151.0]: https://github.com/NCodeGroup/project-template/compare/v0.150.0...v0.151.0
