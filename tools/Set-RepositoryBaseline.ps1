@@ -9,17 +9,16 @@
       - adds a "Protect main" ruleset on the default branch, the same shape as project-template's: no deletion, no force
         push, a pull request required (no approvals, since the organization has one maintainer, except where
         code-review.yml passes approve: true and a second person has write access, or NCode Review's approver is set up,
-        as below) with every conversation
-        resolved, with stale reviews dismissed on push, so a review finding from the bot, CodeQL or a person can't be
-        merged past, merge-commit or rebase merges only, never squash, so each commit of a plan stays on the branch,
-        when CodeQL's default setup is configured for the repository and analyzes at least one language a code-scanning
-        rule that blocks a pull request whose CodeQL results add an alert at warning level or above or a security alert
-        of any severity, and the required status checks the repository's manifest implies, or that -RequireChecks
-        names, which must pass on a branch that is up to date with the default branch. A setup that GitHub reports as configured with no
-        language, as an organization's security configuration can leave a new repository, runs CodeQL on no pull
-        request, so the rule would block every merge: it counts as not configured, and the script says why and that a
-        later run adds the rule once the repository's settings give CodeQL a language (the
-        template's ADR-0030);
+        as below) with every conversation resolved, with stale reviews dismissed on push, so a review finding from the
+        bot, CodeQL or a person can't be merged past, merge-commit or rebase merges only, never squash, so each commit
+        of a plan stays on the branch, when CodeQL's default setup is configured for the repository and analyzes at
+        least one language a code-scanning rule that blocks a pull request whose CodeQL results add an alert at warning
+        level or above or a security alert of any severity, and the required status checks the repository's manifest
+        implies, or that -RequireChecks names, which must pass on a branch that is up to date with the default branch. A
+        setup that GitHub reports as configured with no language, as an organization's security configuration can leave
+        a new repository, runs CodeQL on no pull request, so the rule would block every merge: it counts as not
+        configured, and the script says why and that a later run adds the rule once the repository's settings give
+        CodeQL a language (the template's ADR-0030);
       - switches CodeQL's default setup, when it read it as configured with a language to analyze, to the extended query
         suite, before it writes the ruleset, so a switch that fails leaves the repository for the next run to retry. The
         switch sends the query suite alone and names no language, so it never runs on a setup that analyzes none;
@@ -124,28 +123,28 @@
     ADR-0035).
 
     A repository that already has an active ruleset requiring pull requests on its default branch keeps it, because its
-    owner shaped that ruleset. It still turns on "require conversation resolution" in each such ruleset, and in a "Protect
-    main" ruleset an older version of this script made, when it is off, sending only the ruleset's rules with those
-    parameters changed, so no pull request merges past an unresolved discussion (in the "Protect main" ruleset it also
-    turns on dismissing stale reviews on push and, where code-review.yml passes approve: true, requires at least one
-    approval, of the last push, and turns off approval of the last push where no approval is required); -WhatIf shows
-    it, and a refusal is reported without failing the run. A ruleset of the owner's that requires approval of the last
-    push but no approving review blocks every merge where only the author can approve: the script changes no ruleset
-    but its own, so it prints a notice with the command that turns that off, which -All -WhatIf lists for every
-    repository. A ruleset it made earlier is kept too, its required checks brought in line with the manifest
-    as above, or with -RequireChecks. Either way the repository still gets the tag ruleset and the security settings, so a second run
-    brings a repository protected by an older version of this script up to date. A ruleset named "Protect release tags",
-    whatever its state, is left alone, and so is an active tag ruleset on v* tags that already refuses both deletion and
-    update. An archived repository, a fork and a security advisory's temporary private fork (a private repository named
-    <parent>-ghsa-xxxx-xxxx-xxxx beside its <parent>, which GitHub owns) are skipped, and so is a repository whose
-    default branch it skips with a reason (CodeQL's default setup can't be read, or -RequireChecks auto finds nothing to
-    require): it changes nothing there. A "Protect main" ruleset that already has a code-scanning rule, such as one an
-    older version of this script made, keeps that rule and its alert thresholds, and its repository's CodeQL suite is
-    never switched: the script reads the default setup and, when it runs a suite other than extended, prints a notice
-    with the command that switches it by hand, which can start blocking merges on new alerts. When the setup is
-    configured but analyzes no language and the rule requires CodeQL, it warns instead that every pull request stays
-    blocked, since the rule waits for CodeQL results that never come, and names the fix: set up CodeQL's languages in
-    the repository's settings, or remove the rule, which the script never removes. It does both also when the ruleset
+    owner shaped that ruleset. It still turns on "require conversation resolution" in each such ruleset, and in a
+    "Protect main" ruleset an older version of this script made, when it is off, sending only the ruleset's rules with
+    those parameters changed, so no pull request merges past an unresolved discussion (in the "Protect main" ruleset it
+    also turns on dismissing stale reviews on push and, where code-review.yml passes approve: true, requires at least
+    one approval, of the last push, and turns off approval of the last push where no approval is required); -WhatIf
+    shows it, and a refusal is reported without failing the run. A ruleset of the owner's that requires approval of the
+    last push but no approving review blocks every merge where only the author can approve: the script changes no
+    ruleset but its own, so it prints a notice with the command that turns that off, which -All -WhatIf lists for every
+    repository. A ruleset it made earlier is kept too, its required checks brought in line with the manifest as above,
+    or with -RequireChecks. Either way the repository still gets the tag ruleset and the security settings, so a second
+    run brings a repository protected by an older version of this script up to date. A ruleset named "Protect release
+    tags", whatever its state, is left alone, and so is an active tag ruleset on v* tags that already refuses both
+    deletion and update. An archived repository, a fork and a security advisory's temporary private fork (a private
+    repository named <parent>-ghsa-xxxx-xxxx-xxxx beside its <parent>, which GitHub owns) are skipped, and so is a
+    repository whose default branch it skips with a reason (CodeQL's default setup can't be read, or -RequireChecks auto
+    finds nothing to require): it changes nothing there. A "Protect main" ruleset that already has a code-scanning rule,
+    such as one an older version of this script made, keeps that rule and its alert thresholds, and its repository's
+    CodeQL suite is never switched: the script reads the default setup and, when it runs a suite other than extended,
+    prints a notice with the command that switches it by hand, which can start blocking merges on new alerts. When the
+    setup is configured but analyzes no language and the rule requires CodeQL, it warns instead that every pull request
+    stays blocked, since the rule waits for CodeQL results that never come, and names the fix: set up CodeQL's languages
+    in the repository's settings, or remove the rule, which the script never removes. It does both also when the ruleset
     sits beside one of the owner's. A setup it can't read is reported, and the run goes on. In its own "Protect main" it
     also adds the code-scanning rule where the ruleset has none and CodeQL runs on pull requests, sending the ruleset's
     rules alone and switching no query suite (the template's ADR-0068).
@@ -170,17 +169,18 @@
     Name only jobs that run on pull requests. A job that runs on a release or a schedule never reports on a pull
     request, so requiring it would block every merge.
 
-    -RequireChecks auto names them for you, for each repository: it reads the check runs on the head commit of the latest
-    pull request merged into the default branch and requires the GitHub Actions jobs that a pull_request event ran there
-    and that passed (a job that ran more than once counts by its latest run). It leaves out a job whose workflow
-    filters pull_request by paths or paths-ignore. It also leaves out, and lists with the reason,
-    the review bot's advisory "Code review" and its pull_request_target job (the template's ADR-0019), CodeQL and its CodeQL languages job (the code-scanning rule covers them)
-    and its Analyze jobs, a check another app reports, and any job that was skipped, neutral, failed or didn't finish,
-    since a skipped required check counts as passing. A repository with no merged pull request, or none of whose checks
-    qualify, is skipped with the reason and nothing changed. With -WhatIf it lists the checks and prints the command
-    that names them, to edit and run; a job whose name has a comma is listed apart, since -RequireChecks would split it.
-    The list comes from one pull request: a job whose workflow has paths or branches filters reports nothing on a pull
-    request the filters skip, and that pull request can't merge, so run -WhatIf first and leave such jobs out.
+    -RequireChecks auto names them for you, for each repository: it reads the check runs on the head commit of the
+    latest pull request merged into the default branch and requires the GitHub Actions jobs that a pull_request event
+    ran there and that passed (a job that ran more than once counts by its latest run). It leaves out a job whose
+    workflow filters pull_request by paths or paths-ignore. It also leaves out, and lists with the reason, the review
+    bot's advisory "Code review" and its pull_request_target job (the template's ADR-0019), CodeQL and its CodeQL
+    languages job (the code-scanning rule covers them) and its Analyze jobs, a check another app reports, and any job
+    that was skipped, neutral, failed or didn't finish, since a skipped required check counts as passing. A repository
+    with no merged pull request, or none of whose checks qualify, is skipped with the reason and nothing changed. With
+    -WhatIf it lists the checks and prints the command that names them, to edit and run; a job whose name has a comma is
+    listed apart, since -RequireChecks would split it. The list comes from one pull request: a job whose workflow has
+    paths or branches filters reports nothing on a pull request the filters skip, and that pull request can't merge, so
+    run -WhatIf first and leave such jobs out.
 
     GitHub Free doesn't offer organization rulesets, so this applies them to each repository. New-Project.ps1 runs it
     for a repository it creates; Adopt-Project.ps1 prints the command to run.
