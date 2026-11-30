@@ -3,7 +3,7 @@
     Test the merge gate check, .template\Test-MergeGate.ps1.
 
 .DESCRIPTION
-    A stand-in for gh serves one repository, NCodeGroup/sample, from a state file: its settings, its files on the
+    A stand-in for gh serves one repository, NCodeGroup/sample, or the one its state names, such as NCodeGroup/.github, from a state file: its settings, its files on the
     default branch, its rulesets, the secret of NCode Review's approver, and its issues and labels; it records every call
     and keeps what a write changes. The test first checks that `gh` resolves to it. It runs the script against a complete
     public .NET library and checks that every part is present and the exit code is 0, then breaks one part at a time and
@@ -41,7 +41,8 @@ if (Test-Path -LiteralPath $Work) { Remove-Item -LiteralPath $Work -Recurse -For
 $bin = Join-Path $Work 'bin'
 New-Item -ItemType Directory -Force $bin | Out-Null
 
-# The stand-in for gh. It serves repos/NCodeGroup/sample from state.json and records every call in calls.log.
+# The stand-in for gh. It serves repos/NCodeGroup/sample, or the repository that repo below names, from state.json and records every call in calls.log.
+#   repo              the repository it serves, owner/name; NCodeGroup/sample when not set
 #   info              the repository's answer
 #   files             file name -> text, fail:<code> or notbase64 (an answer that isn't base64); a file not in it is a 404
 #   rulesets          a list of rulesets (ids 101, 102, ...), 'upgrade' (HTTP 403, as for a plan without rulesets) or fail:<code>
@@ -88,7 +89,7 @@ function Out-Answer([int]$Status, $Body) {
 }
 function Get-FailCode($Value) { if ("$Value" -match '^fail:(\d+)$') { [int]$Matches[1] } else { 0 } }
 function Out-Fail([int]$Code) { Out-Answer $Code @{ message = "Stand-in refused with $Code" } }
-$base = 'repos/NCodeGroup/sample'
+$base = "repos/$(if ($state.repo) { $state.repo } else { 'NCodeGroup/sample' })"
 $pathOnly, $query = "$path" -split '\?', 2
 if ($pathOnly -eq $base -and $method -eq 'GET') {
     $code = Get-FailCode $state.info
@@ -605,6 +606,19 @@ try {
         $r1 = Invoke-GateAt $gate @('-Repository', 'NCodeGroup/sam ple')
         $r2 = Invoke-GateAt $gate @('-Repository', '-bad/name')
         Check 'repository: a malformed -Repository stops it' ($r1.ExitCode -ne 0 -and $r1.Output.Contains('Pass -Repository <owner/name>.') -and $r2.ExitCode -ne 0 -and $r2.Output.Contains('Pass -Repository <owner/name>.')) "$($r1.Output) | $($r2.Output)"
+        git -C $clone remote set-url origin https://github.com/NCodeGroup/.github
+        $s = New-GateState; $s.repo = 'NCodeGroup/.github'; $s.files['AGENTS.md'] = "# Sample`n`n## Landing`n`n- merge: person`n"; $s.issues = @(@{ number = 7; title = 'The merge gate is incomplete'; body = 'old'; state = 'open'; html_url = 'https://github.com/NCodeGroup/.github/issues/7'; labels = @(@{ name = 'merge-gate' }); comments = @() }); Set-GateState $s
+        $r = Invoke-GateAt $cloneGate @('-KeepIssue')
+        $after = @((Get-SavedState).issues)[0]
+        Check 'repository: a clone whose origin names a repository that starts with a dot, such as .github, closes an open merge-gate issue under merge: person' ($r.ExitCode -eq 0 -and $r.Output.Contains('Closed #7.') -and $after.state -eq 'closed' -and (Test-Read $r 'repos/NCodeGroup/.github')) $r.Output
+        $s = New-GateState; $s.repo = 'NCodeGroup/.github'; Set-GateState $s
+        $r = Invoke-GateAt $gate @('-Repository', 'NCodeGroup/.github')
+        Check 'repository: a -Repository that starts with a dot reads the gate' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete') $r.Output
+        $r1 = Invoke-GateAt $gate @('-Repository', 'NCodeGroup/.')
+        $r2 = Invoke-GateAt $gate @('-Repository', 'NCodeGroup/..')
+        Check 'repository: a name of . or .. stops it' ($r1.ExitCode -ne 0 -and $r1.Output.Contains('Pass -Repository <owner/name>.') -and $r2.ExitCode -ne 0 -and $r2.Output.Contains('Pass -Repository <owner/name>.')) "$($r1.Output) | $($r2.Output)"
+        $r = Invoke-GateAt $gate @('-Repository', "`u{212A}anban-org/sample")
+        Check 'repository: a -Repository with a letter outside ASCII, such as the Kelvin sign, stops it' ($r.ExitCode -ne 0 -and $r.Output.Contains('Pass -Repository <owner/name>.')) $r.Output
     }
     finally {
         if ($savedRepo) { $env:GH_REPO = $savedRepo }

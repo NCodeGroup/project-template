@@ -91,7 +91,7 @@ export async function main(argv, { gh, log, now = () => Date.now() }) {
   const invalid =
     (values.owner === undefined) === (values.repo.length === 0) ||
     (values.owner !== undefined && !/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(values.owner)) ||
-    values.repo.some((name) => !/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(name)) ||
+    values.repo.some((name) => !/^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._][A-Za-z0-9._-]*$/.test(name)) ||
     !(/^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= MAX_DAYS);
   if (invalid) {
     log(USAGE);
