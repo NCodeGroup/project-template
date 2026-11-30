@@ -117,8 +117,8 @@ jobs:
           if ($deleted.Count) { $body += "`n`n" + ('Deletes {0}: the baseline reached a new major version, and its suppressions all compared with the previous one, which package validation would now reject as unnecessary.' -f (($deleted | ForEach-Object { '`' + $_ + '`' }) -join ', ')) }
           if ($edited.Count) { $body += "`n`n" + ('Removes the suppressions that compared with the previous major version from {0}, keeping the others.' -f (($edited | ForEach-Object { '`' + $_ + '`' }) -join ', ')) }
           $title = "Raise the package validation baseline to $env:VERSION"
-          # The branch's open issue, from an earlier run that stopped before its link was written, or a new one. gh prints
-          # the new issue's URL last.
+          # The branch's open issue, from an earlier run that stopped before its link was written, or a new one. gh
+          # prints the new issue's URL last.
           $issueTitle = "Open the pull request that raises the package validation baseline to $env:VERSION"
           $open = @(gh issue list --state open --search "in:title $issueTitle" --json 'number,title' | ConvertFrom-Json | Where-Object title -eq $issueTitle)
           if ($LASTEXITCODE) { throw "gh issue list failed with exit code $LASTEXITCODE." }
