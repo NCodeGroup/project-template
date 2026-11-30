@@ -137,7 +137,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Node.js with npm, pnpm, Yarn and Bun
 - The dev container:
   - the Dockerfile's one `FROM` names the stack's image by tag and digest
-  - `devcontainer.json` pins each Feature to a version and runs `.template/Initialize-DevContainer.ps1`, which parses
+  - `devcontainer.json` pins each Feature to a version and runs `.template/Initialize-DevContainer.ps1`, which parses and whose help names `.template/Initialize-Nvs.ps1` and `build/Install-Dotnet.ps1` only where the render has them
   - Dependabot's docker and devcontainers entries
   - the pointers in `README.md` and `CONTRIBUTING.md`
   - every step of `copilot-setup-steps.yml` mirrored in the setup, which `tests/node/check-devcontainer.mjs` checks, on fixtures first
