@@ -29,7 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- `tools/Set-RepositoryBaseline.ps1` reads `approve: true` and `approver-private-key` in `.github/workflows/code-review.yml` only on their own line, so an empty `approver-private-key:`, one that holds only a comment, or an `approve:` whose `true` is on the next line no longer counts NCode Review's approver as set up, which made "Protect main" require an approval the approver couldn't give ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0036](template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)).
+- `tools/Set-RepositoryBaseline.ps1` and the note `.\.template\Update-Project.ps1` prints for the same file read `approve: true` and `approver-private-key` in `.github/workflows/code-review.yml` only on their own line, so an empty `approver-private-key:`, one that holds only a comment, or an `approve:` whose `true` is on the next line no longer counts NCode Review's approver as set up, which made "Protect main" require an approval the approver couldn't give ([#656](https://github.com/NCodeGroup/project-template/issues/656), [ADR-0036](template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)).
 
 ## [0.150.0] - 2026-11-29
 
