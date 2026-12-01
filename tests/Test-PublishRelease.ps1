@@ -21,7 +21,10 @@
     the tag, after publishing the release when publish.yml has a workflow_dispatch trigger, starts nothing on a second
     run or without a publish.yml, and fails naming the trigger when publish.yml has none, and fails naming publish.yml
     and the tag when starting it fails. Also checks that it starts publish-image.yml the same way, beside publish.yml,
-    and fails naming its trigger when it has none. Also checks that with a nuget_publisher answer in .copier-answers.yml it starts
+    and fails naming its trigger when it has none. Also runs publish-image.yml's tag check, its name step, which names the
+    image from the repository or the container_image answer, lowercased, and refuses a name the registry doesn't take, and
+    its record step, with a stand-in for gh: it uploads image.json once, uploads nothing for a release that records the
+    same digest, fails without rewriting one that records another and fails naming a failed upload. Also checks that with a nuget_publisher answer in .copier-answers.yml it starts
     the workflow the answer names instead of publish.yml, with the tag as input only when its workflow_dispatch trigger
     declares a tag input, and fails naming the workflow, the answer and the trigger when it has none. It also fails,
     after starting the others, naming the answer and each workflow it names that doesn't exist. Also checks that
@@ -211,10 +214,11 @@ try {
         @(Get-Content -LiteralPath (Join-Path $workflowDir $File) | ForEach-Object { $_.Trim() } | Where-Object { $line = $_; $Starts | Where-Object { $line.StartsWith($_) } })
     }
     $publishTag = @(Get-WorkflowLine 'publish.yml' 'if ($env:TAG -')
+    $imageTag = @(Get-WorkflowLine 'publish-image.yml.jinja' 'if ($env:TAG -')
     $provenanceTag = @(Get-WorkflowLine 'release-provenance.yml' 'if ($env:TAG -')
     $provenanceRun = @(Get-WorkflowLine 'release-provenance.yml' 'if ($env:RUN_ID -')
     $baselineTag = @(Get-WorkflowLine 'raise-baseline.yml' 'if ($env:TAG -', 'throw "The tag ''')
-    Check 'tag check: the workflows have the lines this test runs' ($publishTag.Count -eq 1 -and $provenanceTag.Count -eq 1 -and $provenanceRun.Count -eq 1 -and $baselineTag.Count -eq 3) "$($publishTag.Count), $($provenanceTag.Count), $($provenanceRun.Count), $($baselineTag.Count)"
+    Check 'tag check: the workflows have the lines this test runs' ($publishTag.Count -eq 1 -and $imageTag.Count -eq 1 -and $provenanceTag.Count -eq 1 -and $provenanceRun.Count -eq 1 -and $baselineTag.Count -eq 3) "$($publishTag.Count), $($provenanceTag.Count), $($provenanceRun.Count), $($baselineTag.Count)"
 
     $tagCases = [ordered]@{
         'v1.2.3'             = 'v1.2.3'
@@ -224,8 +228,8 @@ try {
         'a capital V'        = 'V1.2.3'
         'the Kelvin sign'    = "v1.2.3-$([char]0x212A)"
     }
-    foreach ($file in 'publish.yml', 'release-provenance.yml') {
-        $lines = @(if ($file -eq 'publish.yml') { $publishTag } else { $provenanceTag })
+    foreach ($file in 'publish.yml', 'publish-image.yml.jinja', 'release-provenance.yml') {
+        $lines = @(switch ($file) { 'publish.yml' { $publishTag } 'publish-image.yml.jinja' { $imageTag } default { $provenanceTag } })
         $wrong = foreach ($case in $tagCases.Keys) {
             $result = Invoke-StepLine ($lines + '"matched=$($Matches[1])"') @{ TAG = $tagCases[$case] }
             $ok = switch ($case) {
@@ -310,6 +314,85 @@ exit 2
     $reused = Invoke-IssueStep "[pscustomobject]@{ number = 7; title = 'Open the pull request that raises the package validation baseline to 1.2.3' }"
     $detail = "exit $($reused.Code); calls: $($reused.Calls -join ' | ')"
     Check 'issue step: an open issue from an earlier run is reused, with no new issue and no type call' ($reused.Code -eq 0 -and -not @($reused.Calls | Where-Object { $_.StartsWith('issue create') -or $_.StartsWith('api ') }).Count -and @($reused.Calls | Where-Object { $_.StartsWith('issue edit 7 --body') }).Count -eq 1) $detail
+
+    # publish-image.yml's name step, from naming the image to writing its output, run in a pwsh process of its own.
+    $imageLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'publish-image.yml.jinja') | ForEach-Object { $_.Trim() })
+    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$name = if ($env:IMAGE_NAME)') })
+    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"image=$image"') })
+    $imageStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
+    Check 'image step: publish-image.yml has the lines this test runs' ($imageStep.Count -eq 4) "lines: $($imageStep.Count)"
+    $imageCases = @(
+        @{ Name = 'repository name'; Vars = @{ IMAGE_NAME = ''; REPOSITORY_NAME = 'Project.Template'; OWNER = 'NCodeGroup' }; Output = 'image=ghcr.io/ncodegroup/project.template' }
+        @{ Name = 'container_image answer'; Vars = @{ IMAGE_NAME = 'platform/api'; REPOSITORY_NAME = 'Project.Template'; OWNER = 'NCodeGroup' }; Output = 'image=ghcr.io/ncodegroup/platform/api' }
+        @{ Name = 'leading dot'; Vars = @{ IMAGE_NAME = ''; REPOSITORY_NAME = '.github'; OWNER = 'NCodeGroup' }; Refused = 'container_image' }
+        @{ Name = 'trailing slash'; Vars = @{ IMAGE_NAME = 'api/'; REPOSITORY_NAME = 'r'; OWNER = 'NCodeGroup' } }
+        @{ Name = 'two dots'; Vars = @{ IMAGE_NAME = 'a..b'; REPOSITORY_NAME = 'r'; OWNER = 'NCodeGroup' } }
+        @{ Name = 'non-ASCII letter'; Vars = @{ IMAGE_NAME = ''; REPOSITORY_NAME = "caf$([char]0x00E9)"; OWNER = 'NCodeGroup' } }
+    )
+    $wrong = foreach ($case in $imageCases) {
+        $result = Invoke-StepLine $imageStep $case.Vars
+        $ok = if ($case.Output) { $result.Code -eq 0 -and ($result.GitHubOutput -split "`r?`n") -contains $case.Output }
+        else { $result.Code -ne 0 -and (-not $case.Refused -or $result.Output.Contains($case.Refused)) }
+        if (-not $ok) { "$($case.Name): code $($result.Code), $($result.GitHubOutput.Trim()), $($result.Output)" }
+    }
+    Check 'image step: publish-image.yml names the image from the repository or the container_image answer, lowercased, and refuses a name the registry doesn''t take' (-not $wrong) (@($wrong) -join ' | ')
+
+    # publish-image.yml's record step, from building the record to the summary line, run with a stand-in for gh.
+    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$record = [ordered]@{') })
+    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"Recorded ') })
+    $recordStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
+    Check 'record step: publish-image.yml has the lines this test runs' ($recordStep.Count -gt 0 -and @($recordStep | Where-Object { $_.StartsWith('gh release upload') }).Count -eq 1) "lines: $($recordStep.Count)"
+    # A stand-in for gh that logs every call to PUBLISH_IMAGE_TEST_LOG: the release lookup prints
+    # PUBLISH_IMAGE_TEST_RELEASE, reading asset 77 prints PUBLISH_IMAGE_TEST_HELD, and `release upload` exits 1 when
+    # PUBLISH_IMAGE_TEST_UPLOAD_FAIL is set and else copies the file to PUBLISH_IMAGE_TEST_UPLOADED.
+    $recordGh = Join-Path $temp 'record-gh.ps1'
+    $recordLog = Join-Path $temp 'record-gh.log'
+    $recordUploaded = Join-Path $temp 'record-uploaded.json'
+    Set-Content -LiteralPath $recordGh -Encoding utf8NoBOM -Value @'
+Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value ($args -join ' ')
+if ($args[0] -eq 'api' -and $args[1] -eq 'repos/o/r/releases/tags/v1.2.3') { $env:PUBLISH_IMAGE_TEST_RELEASE; exit 0 }
+if ($args[0] -eq 'api' -and $args[1] -eq '-H' -and $args[3] -eq 'repos/o/r/releases/assets/77') { $env:PUBLISH_IMAGE_TEST_HELD; exit 0 }
+if ($args[0] -eq 'release' -and $args[1] -eq 'upload') {
+    if ($env:PUBLISH_IMAGE_TEST_UPLOAD_FAIL) { exit 1 }
+    Copy-Item -LiteralPath $args[3] -Destination $env:PUBLISH_IMAGE_TEST_UPLOADED
+    exit 0
+}
+exit 2
+'@
+    $recordFolder = Join-Path $temp 'record-step'
+    New-Item -ItemType Directory -Path $recordFolder | Out-Null
+    $digest = "sha256:$('a' * 64)"
+    $expected = '{"image":"ghcr.io/o/r","tag":"1.2.3","digest":"' + $digest + '"}'
+    function Invoke-RecordStep([string]$Release, [string]$Held = '', [string]$UploadFail = '') {
+        foreach ($file in $recordLog, $recordUploaded) { if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file } }
+        $variables = @{
+            GH_REPO = 'o/r'; TAG = 'v1.2.3'; VERSION = '1.2.3'; IMAGE = 'ghcr.io/o/r'; DIGEST = $digest
+            PUBLISH_IMAGE_TEST_LOG = $recordLog; PUBLISH_IMAGE_TEST_RELEASE = $Release; PUBLISH_IMAGE_TEST_HELD = $Held
+            PUBLISH_IMAGE_TEST_UPLOAD_FAIL = $UploadFail; PUBLISH_IMAGE_TEST_UPLOADED = $recordUploaded
+        }
+        Push-Location -LiteralPath $recordFolder
+        try { $result = Invoke-StepLine (@("function gh { & pwsh -NoProfile -File '$recordGh' @args }") + $recordStep) $variables } finally { Pop-Location }
+        $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $recordLog) { Get-Content -LiteralPath $recordLog })
+        $result | Add-Member -NotePropertyName Uploaded -NotePropertyValue $(if (Test-Path -LiteralPath $recordUploaded) { Get-Content -Raw -LiteralPath $recordUploaded })
+        $result
+    }
+    $uploads = { param($r) @($r.Calls | Where-Object { $_.StartsWith('release upload') }).Count }
+
+    $recorded = Invoke-RecordStep '{"assets":[]}'
+    $detail = "exit $($recorded.Code); calls: $($recorded.Calls -join ' | '); output: $($recorded.Output)"
+    Check 'record step: a release without image.json gets the record uploaded once, with the summary line' ($recorded.Code -eq 0 -and (& $uploads $recorded) -eq 1 -and $recorded.Uploaded -ceq $expected -and $recorded.Summary.Contains("Recorded ghcr.io/o/r:1.2.3 at $digest on the release v1.2.3.")) "$detail; uploaded: $($recorded.Uploaded)"
+
+    $held = Invoke-RecordStep '{"assets":[{"id":77,"name":"image.json"}]}' $expected
+    $detail = "exit $($held.Code); calls: $($held.Calls -join ' | '); output: $($held.Output)"
+    Check 'record step: a release that holds the same record uploads nothing and says there is nothing to record' ($held.Code -eq 0 -and (& $uploads $held) -eq 0 -and $held.Output.Contains('nothing to record')) $detail
+
+    $other = Invoke-RecordStep '{"assets":[{"id":77,"name":"image.json"}]}' ('{"image":"ghcr.io/o/r","tag":"1.2.3","digest":"sha256:' + ('b' * 64) + '"}')
+    $detail = "exit $($other.Code); calls: $($other.Calls -join ' | '); output: $($other.Output)"
+    Check 'record step: a release that holds another digest fails, uploads nothing and says the record is never rewritten' ($other.Code -ne 0 -and (& $uploads $other) -eq 0 -and $other.Output.Contains('never rewritten')) $detail
+
+    $failedUpload = Invoke-RecordStep '{"assets":[]}' '' '1'
+    $detail = "exit $($failedUpload.Code); calls: $($failedUpload.Calls -join ' | '); output: $($failedUpload.Output)"
+    Check 'record step: a failed upload fails the step and says gh release upload failed' ($failedUpload.Code -ne 0 -and $failedUpload.Output.Contains('gh release upload failed')) $detail
 
     $work = New-Clone 'full' '- release: tag+release'
     $head = (& git -C $work rev-parse HEAD)
