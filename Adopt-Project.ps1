@@ -648,4 +648,5 @@ finally {
     try { [Console]::OutputEncoding = $outputEncoding } catch { Write-Verbose "Couldn't restore the console's output encoding: $_" }
     $env:COPIER_CACHE_DIR = $copierCacheBefore
     if (Test-Path -LiteralPath $copierCache) { Remove-Item -LiteralPath $copierCache -Recurse -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $copierCache) { Write-Warning "Couldn't delete the adoption's Copier cache folder; delete it by hand: $copierCache" }
 }

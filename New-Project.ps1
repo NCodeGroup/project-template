@@ -75,6 +75,7 @@ function Invoke-Copier {
     finally {
         $env:COPIER_CACHE_DIR = $cacheBefore
         if (Test-Path -LiteralPath $cache) { Remove-Item -LiteralPath $cache -Recurse -Force -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $cache) { Write-Warning "Couldn't delete Copier's cache folder for this project; delete it by hand: $cache" }
     }
 }
 

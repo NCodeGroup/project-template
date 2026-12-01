@@ -2051,4 +2051,5 @@ finally {
     if ($ownClone -and $TemplateClone -and (Test-Path -LiteralPath $TemplateClone)) { Remove-Item -LiteralPath $TemplateClone -Recurse -Force -ErrorAction SilentlyContinue }
     $env:COPIER_CACHE_DIR = $copierCacheBefore
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $scratch) { Write-Warning "Couldn't delete the update's temporary folder, which holds Copier's copy of the template; delete it by hand: $scratch" }
 }
