@@ -273,6 +273,7 @@ $cases = @(
     @{ Name = 'python-bad-image'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile'; container_image = 'Platform/API' }; Refused = 'A name of lowercase letters' }
     @{ Name = 'python-images-unnamed'; Stack = 'python'; Data = @{ container_dockerfile = 'src/api/Dockerfile, src/worker/Dockerfile' }; Refused = 'With several Dockerfiles, the container_image answer names each image' }
     @{ Name = 'python-images-miscount'; Stack = 'python'; Data = @{ container_dockerfile = 'src/api/Dockerfile, src/worker/Dockerfile'; container_image = 'api' }; Refused = 'One name for each Dockerfile' }
+    @{ Name = 'python-image-no-dockerfile'; Stack = 'python'; Data = @{ container_image = 'api' }; Refused = 'Names an image only for a Dockerfile' }
     @{ Name = 'python-images-twice'; Stack = 'python'; Data = @{ container_dockerfile = 'src/api/Dockerfile, src/worker/Dockerfile'; container_image = 'api, api' }; Refused = 'Each image''s name once' }
     @{ Name = 'python-images-same-dockerfile'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile, Dockerfile'; container_image = 'api, worker' }; Refused = 'Each Dockerfile once' }
     @{ Name = 'python-bad-e2e-check'; Stack = 'python'; Data = @{ e2e_check = 'e2e, smoke' }; Refused = "The check's name" }

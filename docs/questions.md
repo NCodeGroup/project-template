@@ -165,7 +165,7 @@ Project-owned files take the answers once, when the project is created; template
 - `container_image`
   - **Default:** Blank, for the repository's name, which only one image can take; not asked, set with `.\.template\Update-Project.ps1 -Data @{ container_image = 'api' }`, or `'api, worker'` for several images, or `New-Project.ps1 -Data`, and recorded only while it is set
   - **Affects:** The names `publish-image.yml` pushes, `ghcr.io/<owner>/<name>:<version>` for each name, paired with the `container_dockerfile` answer's Dockerfiles in order, else `ghcr.io/<owner>/<repository>:<version>`, lowercased
-    - Copier refuses a name the registry doesn't take, a name given twice and a number of names other than the number of Dockerfiles.
+    - Copier refuses a name the registry doesn't take, a name given twice, a number of names other than the number of Dockerfiles, and a name with no `container_dockerfile` answer.
 - `helm_chart`
   - **Default:** Blank; not asked, set with `.\.template\Update-Project.ps1 -Data @{ helm_chart = 'charts/api' }` or `New-Project.ps1 -Data`, and recorded only while it is set
   - **Affects:** `.github/workflows/helm-chart.yml`, whose `Helm chart` job lints the chart and runs `helm install --dry-run=server` on a `kind` cluster, with the chart's default values; the merge gate requires that check ([The Merge Gate](repository-baseline.md#the-merge-gate))
