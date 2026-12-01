@@ -30,8 +30,9 @@
     runs its visibility step with a stand-in for gh: a public package gets no warning, a private one a warning and a
     summary line naming its page under orgs/ or users/, and a failed read, an answer without visibility or one that
     isn't JSON a notice naming the call, each exiting 0. Also runs publish-image.yml's gates from its lines: in a
-    temporary repository, its default-branch check passes a tag on main, refuses one off it, naming main, and names git
-    merge-base's exit code when git can't compare; with a stand-in for gh, its release check passes a mutable release
+    temporary repository, its default-branch check passes a tag on main, writing the commit it checked, refuses one off
+    it, naming main, as publish.yml's does, and names git merge-base's exit code when git can't compare; with a
+    stand-in for gh, its release check passes a mutable release
     and refuses an immutable or missing one; and with stand-ins for the registry and docker, its push step pushes only
     after a 404, pushes nothing for a tag the registry holds, writes the digest it reads, and fails, writing no digest,
     on any other status, a tag missing after the push, a digest that isn't sha256 or a failed docker push. Also runs
@@ -521,10 +522,10 @@ exit 2
     & git -C $ancestry update-ref refs/remotes/origin/main HEAD
     & git -C $ancestry -c user.name=Test -c user.email=test@example.com commit -q --allow-empty -m 'Off main'
     & git -C $ancestry tag v1.0.1
-    function Invoke-AncestryStep([string]$Tag, [string]$Branch = 'main') {
+    function Invoke-AncestryStep([string]$Tag, [string]$Branch = 'main', [string[]]$Lines = $ancestryStep) {
         & git -C $ancestry checkout -q --detach $Tag
         Push-Location -LiteralPath $ancestry
-        try { Invoke-StepLine (@($stop) + $ancestryStep) @{ DEFAULT_BRANCH = $Branch } } finally { Pop-Location }
+        try { Invoke-StepLine (@($stop) + $Lines) @{ DEFAULT_BRANCH = $Branch } } finally { Pop-Location }
     }
     $onMain = Invoke-AncestryStep 'v1.0.0'
     Check 'image gates: the default-branch check passes a tag whose commit main holds' ($onMain.Code -eq 0 -and -not $onMain.Output.Trim()) "exit $($onMain.Code); output: $($onMain.Output)"
@@ -532,6 +533,18 @@ exit 2
     Check 'image gates: the default-branch check refuses a tag whose commit main doesn''t hold, naming main' ($offMain.Code -ne 0 -and $offMain.Output.Contains('names a commit that isn''t on main')) "exit $($offMain.Code); output: $($offMain.Output)"
     $noBranch = Invoke-AncestryStep 'v1.0.0' 'gone'
     Check 'image gates: the default-branch check fails naming git merge-base and its exit code when git can''t compare' ($noBranch.Code -ne 0 -and $noBranch.Output.Contains('git merge-base failed with exit code 128') -and -not $noBranch.Output.Contains('isn''t on')) "exit $($noBranch.Code); output: $($noBranch.Output)"
+    # The check's last line hands the commit it checked to the build jobs, which build that commit, not the tag.
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('git merge-base --is-ancestor HEAD') })
+    $commitLine = @(if ($at -ge 0 -and $imageLines[$at + 3].StartsWith('"commit=')) { $imageLines[$at + 3] })
+    $checked = Invoke-AncestryStep 'v1.0.0' 'main' ($ancestryStep + $commitLine)
+    $onMainCommit = (& git -C $ancestry rev-parse v1.0.0) -join ''
+    Check 'image gates: the default-branch check writes the commit it checked' ($commitLine.Count -eq 1 -and $checked.Code -eq 0 -and $checked.GitHubOutput.Trim() -ceq "commit=$onMainCommit") "exit $($checked.Code); output: $($checked.Output); GITHUB_OUTPUT: $($checked.GitHubOutput)"
+    # publish.yml, which packs a .NET library's packages, has the same default-branch check.
+    $publishLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'publish.yml') | ForEach-Object { $_.Trim() })
+    $at = [Array]::FindIndex($publishLines, [Predicate[string]] { param($l) $l.StartsWith('git merge-base --is-ancestor HEAD') })
+    $publishAncestry = if ($at -ge 0 -and $publishLines[$at + 2].StartsWith('if ($LASTEXITCODE) { throw "git merge-base failed')) { @($publishLines[$at..($at + 2)]) } else { @() }
+    $publishOffMain = Invoke-AncestryStep 'v1.0.1' 'main' $publishAncestry
+    Check 'publish gates: publish.yml''s default-branch check refuses a tag whose commit main doesn''t hold, naming main' ($publishAncestry.Count -eq 3 -and $publishOffMain.Code -ne 0 -and $publishOffMain.Output.Contains('names a commit that isn''t on main')) "lines: $($publishAncestry.Count); exit $($publishOffMain.Code); output: $($publishOffMain.Output)"
 
     # A stand-in for gh that answers the release lookup with PUBLISH_IMAGE_TEST_RELEASE or, when that is empty, as gh
     # answers a 404: the error's body, gh's message on stderr and exit code 1.
