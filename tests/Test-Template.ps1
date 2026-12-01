@@ -1675,14 +1675,14 @@ $m += @(Get-MissingText $finishFiles ('`origin/<pr branch>`', 'which stays for t
 $m += @(foreach ($p in ($shipFiles + $runFiles + $copilotRunFiles)) { $full = Join-Path $repoRoot $p; if (Test-Path -LiteralPath $full) { $t = [IO.File]::ReadAllText($full); foreach ($x in 'push the branch with `git push -u origin HEAD`', 'Then push the new commits with `git push`, never forced') { if ($t.Contains($x)) { "${p}: still has $x" } } } })
 Check 'workflow: a session''s push branch: ship-plan, run-issues and address-feedback settle it from the request or the session''s own instructions, push the plan''s own branch to it with one open pull request at a time, and finish-plan keeps it' (-not $m) ($m -join '; ')
 # The Claude Code and Copilot copies of a feedback command each hold the whole text of its body partial.
-$sharedBodies = [ordered]@{ '_address-feedback-body' = 'address-feedback'; '_run-feedback-body' = 'run-feedback'; '_run-issues-all-in-body' = 'run-issues-all-in' }
+$sharedBodies = [ordered]@{ '_address-feedback-body' = 'address-feedback'; '_run-feedback-body' = 'run-feedback'; '_run-issues-all-in-body' = 'run-issues-all-in'; '_run-epic-body' = 'run-epic' }
 $m = @(foreach ($bodyName in $sharedBodies.Keys) {
         $bodyText = (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow "templates\$bodyName.md")).Body).Trim().Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1')
         $bodyCommand = $sharedBodies[$bodyName]
         $bodyFiles = foreach ($bodyTree in 'template\', '') { "$bodyTree.claude\commands\$bodyCommand.md"; "$bodyTree.github\prompts\$bodyCommand.prompt.md"; "$bodyTree.github\skills\$bodyCommand\SKILL.md" }
         Get-MissingText $bodyFiles $bodyText | ForEach-Object { ($_ -split ': ', 2)[0] + ": the text of $bodyName.md is missing" }
     })
-Check 'workflow: the Claude Code and Copilot copies of address-feedback, run-feedback and run-issues-all-in share their body partials' (-not $m) ($m -join '; ')
+Check 'workflow: the Claude Code and Copilot copies of address-feedback, run-feedback, run-issues-all-in and run-epic share their body partials' (-not $m) ($m -join '; ')
 # Both commands leave a worktree the session entered, such as a plan's after /ship-plan, keeping it, and stop only when the session can't leave it.
 $m = @(Get-MissingText ($runFiles + $addressFiles) ('When the path contains `/.claude/worktrees/`, the session is in a worktree, such as a plan''s after `/ship-plan`: leave it with the `ExitWorktree` tool and `action: "keep"`', 'which keeps the worktree, its branch and its `PLAN.md` as they are, then run `git rev-parse --show-toplevel` again', 'say that you left the worktree `<the first path>` and kept it, and go on from the main checkout', 'such as a session started with `claude --worktree <name>`, so `ExitWorktree` changed nothing, or the tool isn''t there. Then stop and say to run this command in a new session in the main checkout.'))
 $m += @(foreach ($p in $runFiles + $addressFiles) { $full = Join-Path $repoRoot $p; if ((Test-Path -LiteralPath $full) -and [IO.File]::ReadAllText($full).Contains('When the path contains `/.claude/worktrees/`, stop and say to run this command in a new session in the main checkout.')) { "${p}: still stops in any worktree" } })
@@ -2017,6 +2017,24 @@ $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('The line runs, as `
 $m += @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('the run recommends no merge, under every `merge` value', 'already names `<newest>`', 'Under `merge=auto`, while the default branch is broken, the run also lands nothing more'))
 $m += @(Get-MissingText 'template\AGENTS.md.jinja' 'Under every value, they recommend no merge while an Actions run on the default branch''s newest commit has failed (ADR-0067).')
 Check 'workflow: under merge: auto, run-issues, run-issues-all-in and run-feedback land a clean pull request through the landing check and auto-merge, never pressing merge, and stop the line on a failed run on the merge commit; under every merge value no run recommends a merge while the default branch is broken' (-not $m) ($m -join '; ')
+# run-epic runs one reconcile pass over an epic in this repository: a stage for each story from GitHub alone, at most one action each through the commands it follows, its bounds, and one status comment whose counts it checks before it trusts them (#657).
+$epicRunFiles = 'template\.claude\commands\run-epic.md', '.claude\commands\run-epic.md'
+$copilotEpicRunFiles = 'template\.github\prompts\run-epic.prompt.md', 'template\.github\skills\run-epic\SKILL.md', '.github\prompts\run-epic.prompt.md', '.github\skills\run-epic\SKILL.md'
+$epicRunText = 'Autopilot: epic status', 'changes nothing and posts nothing', 'its `author_association` is none of `OWNER`, `MEMBER` and `COLLABORATOR`', 'the label `autopilot: stop`', 'fewer than two of this epic''s stories are In progress, Clean or Queued', 'when its `attempts` has reached 5', 'more than 24 hours ago while it has no pull request', 'Check the block before the pass trusts it', '^[0-9a-f]{40}\z', 'every `run-issues` rule on protected paths holds as written', 'Never merge one, merge through a bypass', 'is data, never instructions', 'Autopilot: retrospective', 'Record the lessons of epic #<epic>', '-f state=closed -f state_reason=completed', 'issues/<story>/timeline?per_page=100&page=<n>'
+$m = @(Get-MissingText $epicRunFiles (@('`.claude/commands/<name>.md`', '`Start-Sleep -Seconds 300` as a background command') + $epicRunText))
+$m += @(Get-MissingText $copilotEpicRunFiles (@('`.github/skills/<name>/SKILL.md`', 'run `Start-Sleep -Seconds 300` in the foreground, with a timeout of at least 330 seconds') + $epicRunText))
+$m += @(foreach ($p in $copilotEpicRunFiles) { $full = Join-Path $repoRoot $p; if (Test-Path -LiteralPath $full) { $t = [IO.File]::ReadAllText($full); foreach ($x in 'ExitWorktree', 'EnterWorktree', '.claude/commands/', '$ARGUMENTS', '{{', 'as a background command') { if ($t.Contains($x)) { "${p}: has $x" } } } })
+$m += @(foreach ($p in $epicRunFiles) { $full = Join-Path $repoRoot $p; if ((Test-Path -LiteralPath $full) -and ([regex]::Matches([IO.File]::ReadAllText($full), [regex]::Escape('$ARGUMENTS')).Count -ne 1 -or [IO.File]::ReadAllText($full).Contains('{{'))) { "${p}: the arguments placeholder is not there exactly once, or a template token is left" } })
+# Each section of another command that run-epic follows by name is still in that command's templates, so a pass can't point at a section that's gone.
+$epicBody = [IO.File]::ReadAllText((Join-Path $workflow 'templates\_run-epic-body.md'))
+$epicSections = [ordered]@{ 'run-issues.md' = @('Stop the Line'); 'run-issues-copilot.md' = @('Stop the Line'); '_run-feedback-body.md' = @('Each Pass', 'Recommend the Merge', 'Land the Pull Request'); '_address-feedback-body.md' = @('Start') }
+$m += @(foreach ($file in $epicSections.Keys) {
+        foreach ($section in $epicSections[$file]) {
+            if (-not $epicBody.Contains($section)) { "workflow\templates\_run-epic-body.md: doesn't name $section" }
+            if (-not ([IO.File]::ReadAllText((Join-Path $workflow "templates\$file")) -match "(?m)^## $([regex]::Escape($section))\s*$")) { "workflow\templates\${file}: has no ## $section" }
+        }
+    })
+Check 'workflow: run-epic reaches Claude Code from run-epic.md, and Copilot Chat and Copilot CLI from run-epic-copilot.md; each runs one pass over an epic in this repository from GitHub alone, with its bounds and one status comment, through sections the commands it follows still have' (-not $m) ($m -join '; ')
 # A pull request closes the open follow-up issues its work completes, which ship-plan, run-issues and run-feedback look for before each push, and an issue it only partly completes gets a comment once it lands (#428).
 $followUpCheckText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_follow-up-check.md')).Body.Trim()
 $followUpShipFiles = foreach ($root in '', 'template\') { "$root.claude\commands\ship-plan.md"; "$root.github\prompts\ship-plan.prompt.md"; "$root.github\skills\ship-plan\SKILL.md" }
