@@ -936,6 +936,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - says what `code-review.yml` and `AGENTS.md` lack for NCode Review's approval
     - works out the `nuget_publisher` and `release_policy` answers
   - `tools/adopt/Adoption.psm1`'s copies print and answer the same
+  - `Get-PreReleaseAnswer` and its copy in `tools/adopt/Adoption.psm1` are the same and each file's only reader of the Landing section's `pre-release` line: `untracked` from its last such line, in backticks or double quotes or followed by more words, with CRLF line endings, and `tracked` for any other value, no line, a line outside the Landing section or no `AGENTS.md`
   - The update names the files that reference Nerdbank.GitVersioning themselves only when `build/ProjectTemplate.props` references it too
   - With `release: tag+release`, the update names each workflow the `nuget_publisher` answer names that has no `workflow_dispatch` trigger
   - Run offline, the update takes a blank `license` answer from `package_license`, saying so, unless `-Data` gives a license
