@@ -184,6 +184,8 @@ To plan an update instead of running it, run `/plan-template-update` in the proj
 - It runs `Update-Project.ps1 -NoCommit` on a clone of the project in a temporary folder, whose `origin` and `origin/HEAD` it points where the project's own point, so the trial reads the same GitHub repository and default branch as the update and prints the same notes, and plans from what that trial changed.
 - The plan's first step runs the update with `-Ref` pinned to the target and `-NoCommit`, so it is committed as a plan step, and a result that differs from the trial escalates.
 - The next steps run the project's checks and fix the project's own files that still describe the old template.
+- It judges the open follow-up issues against the update and names each one the update completes, or partly completes, under the plan's Decisions.
+  - `/ship-plan` looks at every open follow-up for a template update, not only those filed since the plan's branch, and closes each one the update completes with its pull request.
 - The last step runs the project's tests.
 - Every check is judged by its exit code.
 - The planning session files an issue here for each gap in the template that the trial shows.

@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.155.0] - 2026-12-01
+## [0.156.0] - 2026-12-01
 
 ### Added
 
@@ -17,6 +17,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - `/run-issues` and `/run-feedback`, in every runtime, and `/run-issues-all-in`, which posts `/run-issues`' recommendation, open their merge recommendation with the line `Autopilot: ready to merge at <head commit>.` and find an earlier one by that line, posted by the run's own login or by an owner, member or collaborator, so they and `/run-epic` know exactly whether a pull request's head was already recommended ([#657](https://github.com/NCodeGroup/project-template/issues/657)).
+
+## [0.155.0] - 2026-12-01
+
+### Changed
+
+- `/plan-template-update` judges the project's open follow-up issues against the update, takes any project-owned hunk one asks for, and names under Decisions each one the update completes or partly completes. The follow-up check of `/ship-plan`, `/run-feedback` and a push made without `/ship-plan` looks at every open follow-up, not only those filed since the branch left the default branch, when the branch changes `.copier-answers.yml`'s `_commit:` line, so a template update's pull request closes a follow-up it completes, such as one waiting for a pinned version's cooldown to pass ([#698](https://github.com/NCodeGroup/project-template/issues/698)).
 
 ## [0.154.5] - 2026-12-01
 
@@ -2628,7 +2634,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.155.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.156.0...HEAD
+[0.156.0]: https://github.com/NCodeGroup/project-template/compare/v0.155.0...v0.156.0
 [0.155.0]: https://github.com/NCodeGroup/project-template/compare/v0.154.5...v0.155.0
 [0.154.5]: https://github.com/NCodeGroup/project-template/compare/v0.154.4...v0.154.5
 [0.154.4]: https://github.com/NCodeGroup/project-template/compare/v0.154.3...v0.154.4

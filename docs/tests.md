@@ -202,7 +202,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
 - `ship-plan` and `run-issues` delete agent attribution lines from a pull request's title and description before `gh pr create` or `gh pr edit` sends them, through `workflow/templates/_pr-attribution.md`
   - **For:** Always
 - `ship-plan`, `run-issues` and `run-feedback` find the open follow-up issues that the branch's work completes, through `workflow/templates/_follow-up-check.md`
-  - They look at the open follow-up issues created since the branch left the default branch
+  - They look at the open follow-up issues created since the branch left the default branch, or at every open one for a template update, whose branch changes `.copier-answers.yml`'s `_commit:` line
   - When each looks:
     - `ship-plan`: before it opens a plan's pull request, each time it pushes to an open one and before it pushes to the default branch with `integrate: direct`
     - `run-issues`: when it refreshes the description
@@ -210,6 +210,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - They close those issues with `Closes` lines, or, with `integrate: direct`, a comment and a close once the commits land
   - One only partly completed gets a comment and a rewritten body once the work lands
   - The project rules say the same for a push made without `/ship-plan`
+  - `plan-template-update` names under Decisions each open follow-up issue the update completes or partly completes
   - **For:** Always
 - `_review-request.md` posts a `/review` comment after each push of fix steps and leaves it as posted, footer and all, which each generated copy of `run-issues` and `run-feedback` keeps, and no generated copy reads back, edits or deletes a `/review` comment, or asks for one in an `Autopilot:` comment
   - **For:** Always
