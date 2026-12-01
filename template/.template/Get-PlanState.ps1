@@ -275,9 +275,9 @@ function Test-PlanCommit([string]$Commit, [string]$Default) {
 }
 
 # Fetches, in one call, the head of each merged pull request whose merge commit is on the default branch and whose head
-# this clone lacks, such as the merge of the default branch that GitHub's Update branch makes, which no fetch of origin's
-# branches brings in once GitHub deletes the branch. It fetches refs/pull/<number>/head, which GitHub keeps, into no ref
-# of the clone. A failure is ignored: a head still missing counts as not holding HEAD.
+# this clone lacks, such as the merge of the default branch that GitHub's Update branch makes, which no fetch of
+# origin's branches brings in once GitHub deletes the branch. It fetches refs/pull/<number>/head, which GitHub keeps,
+# into no ref of the clone. A failure is ignored: a head still missing counts as not holding HEAD.
 function Receive-RequestHead([object[]]$Requests, [string]$Default) {
     $refspecs = @(foreach ($request in $Requests) {
             if ($request.State -ne 'MERGED' -or -not $request.Merge -or -not $request.Head -or $request.Number -notmatch '^[0-9]+$') { continue }
