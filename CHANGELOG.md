@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `/run-epic` starts only on an epic and stories filed by an owner, member or collaborator, starts the stories in the epic's order, keeps at most two in progress, and stops a story after five fix attempts, after 24 hours without a pull request, or when the story or the epic has the `autopilot: stop` label. While an Actions run on the default branch's newest commit has failed, it starts no story and lands nothing ([#657](https://github.com/NCodeGroup/project-template/issues/657), [ADR-0067](template/docs/decisions/project-template/0067-a-failed-run-on-a-merge-commit-stops-the-line.md)).
 - Once every story is Done, `/run-epic` posts the epic's retrospective, files one issue that puts its lessons in an instruction file or a decision record, and closes the epic ([#657](https://github.com/NCodeGroup/project-template/issues/657), [ADR-0042](template/docs/decisions/project-template/0042-work-is-planned-as-epics-stories-and-plan-steps-on-a-kanban-flow.md)).
 
+### Changed
+
+- `/run-issues`, `/run-issues-all-in` and `/run-feedback` open their merge recommendation with the line `Autopilot: ready to merge at <head sha>.`, so `/run-epic` finds exactly whether a pull request's head was already recommended ([#657](https://github.com/NCodeGroup/project-template/issues/657)).
+
 ## [0.154.3] - 2026-12-01
 
 ### Fixed
