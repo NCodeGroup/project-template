@@ -1,4 +1,4 @@
-# 0069. A story blocked by a release starts once the release is published
+# 0070. A story blocked by a release starts once the release is published
 
 - **Status:** Accepted
 - **Date:** 2026-12-01

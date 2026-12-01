@@ -11,12 +11,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - `/run-epic <owner/repo>#<number>` runs an epic in another repository, such as the planning repository, across the repositories its Repositories callout names and no other. It reads the stories and their "blocked by" links through each repository's own REST paths, stops on a cycle, attaches each repository or uses the clone beside this one, and stops a story in any other repository ([#658](https://github.com/NCodeGroup/project-template/issues/658), [ADR-0050](template/docs/decisions/project-template/0050-an-issue-names-the-repositories-its-work-needs.md)).
-- `/run-epic` holds a story until its blocker's release is published: tagged, every run on the tag passed, and on nuget.org for a package. The story's plan then takes that version as its first step ([#658](https://github.com/NCodeGroup/project-template/issues/658), [ADR-0069](template/docs/decisions/project-template/0069-a-story-blocked-by-a-release-starts-once-the-release-is-published.md)).
+- `/run-epic` holds a story until its blocker's release is published: tagged, every run on the tag passed, and on nuget.org for a package. The story's plan then takes that version as its first step ([#658](https://github.com/NCodeGroup/project-template/issues/658), [ADR-0070](template/docs/decisions/project-template/0070-a-story-blocked-by-a-release-starts-once-the-release-is-published.md)).
 - In a Claude Code cloud session, `/run-epic` hands each repository's actions to a child session of its own, reads each one's result from a comment on the story, subscribes to each open pull request, checks in every hour and plans again a story whose child session was lost. It reports each story it stops once, by a push notification or a comment on the epic ([#658](https://github.com/NCodeGroup/project-template/issues/658)).
 
 ### Changed
 
 - `/run-epic`'s status comment has a `Line in <repository>:` line for each repository, the limit of two holds in each story's repository, and under `merge: auto` a story's `/run-issues-all-in` run ends at the merge recommendation, which a later pass lands ([#658](https://github.com/NCodeGroup/project-template/issues/658)).
+
+## [0.156.1] - 2026-12-01
+
+### Fixed
+
+- Stop the Line, in `/run-issues`, `/run-issues-all-in`, `/run-feedback` and `/run-epic`, in every runtime, leaves Dependabot's update jobs, the Actions runs whose `path` starts with `dynamic/dependabot/`, out of the runs on the default branch's newest commit: such a job builds, releases, publishes and deploys nothing of the commit and can't be re-run, so a failed one no longer holds back a merge recommendation, and the run's report names it as an update that needs a person ([#702](https://github.com/NCodeGroup/project-template/issues/702), [ADR-0069](template/docs/decisions/project-template/0069-a-dependabot-update-job-doesnt-stop-the-line.md)).
+- `/plan-template-update` takes the hunk an open follow-up asks for in a project-owned file when an earlier update deferred it, such as one that waited for a pinned version's cooldown: it compares the file with the target's version of it, since no later trial shows that hunk, and takes it once the reason the follow-up waited has passed ([#701](https://github.com/NCodeGroup/project-template/issues/701)).
 
 ## [0.156.0] - 2026-12-01
 
@@ -2647,7 +2654,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
 [unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.157.0...HEAD
-[0.157.0]: https://github.com/NCodeGroup/project-template/compare/v0.156.0...v0.157.0
+[0.157.0]: https://github.com/NCodeGroup/project-template/compare/v0.156.1...v0.157.0
+[0.156.1]: https://github.com/NCodeGroup/project-template/compare/v0.156.0...v0.156.1
 [0.156.0]: https://github.com/NCodeGroup/project-template/compare/v0.155.0...v0.156.0
 [0.155.0]: https://github.com/NCodeGroup/project-template/compare/v0.154.5...v0.155.0
 [0.154.5]: https://github.com/NCodeGroup/project-template/compare/v0.154.4...v0.154.5

@@ -456,6 +456,7 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
   - `merge: person`, the default, keeps the merge yours, and a template update never changes it ([ADR-0065](template/docs/decisions/project-template/0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md)).
 - Under either `merge` value, `/run-issues`, `/run-issues-all-in` and `/run-feedback` recommend no merge while an Actions run on the default branch's newest commit has failed ([ADR-0067](template/docs/decisions/project-template/0067-a-failed-run-on-a-merge-commit-stops-the-line.md)).
   They re-run it once, comment once on the pull request whose recommendation they hold back, and recommend it once every run on that commit has passed.
+  A Dependabot update job, a run whose `path` starts with `dynamic/dependabot/`, doesn't count: they name a failed one in their report instead ([ADR-0069](template/docs/decisions/project-template/0069-a-dependabot-update-job-doesnt-stop-the-line.md)).
 - With `gate: <command>` it runs that command before it pushes and stops when it fails.
 - With `prelude: <command>`, such as `prelude: ./build/env.ps1`, it runs that command first in the gate's PowerShell, dot-sourced.
   - It puts tools such as Node installed through nvs on `PATH`, as the executors do before each Done-when command.
