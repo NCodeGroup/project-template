@@ -526,6 +526,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - A release holding another record, with another digest, one image as a single object or the images in another order, fails, uploads nothing and says `never rewritten`
     - A missing entry, or one for another image or tag or without a `sha256` digest, fails naming the image and the entry's file before the release is read
     - A failed upload fails and says `gh release upload failed`
+    - A failed release lookup or a failed read of the held `image.json` fails naming `gh api`, and uploads nothing
     - A public package gets no warning, notice or summary line; a private one gets a warning and a summary line naming its page, under `orgs/` for an organization and `users/` for a user, with a `/` in its name written `%2F`
     - A failed read, an answer without `visibility` and one that isn't JSON each get a notice naming the call, and the step exits 0
     - The attest job's digest step hands the entry's digest on as `DIGEST`, and refuses an entry for another image or without a `sha256` digest

@@ -59,6 +59,7 @@
     workflow file fails naming the file and the commands that finish the release, saying in a run that signs that the
     tag they make is unsigned, and leaves no tag, and that a push refused for another reason fails with git's output.
     Also checks that the push step fails on a 200 without a sha256 digest, pushing nothing, and names a failed docker load, login or tag, pushing nothing.
+    Also checks that the record step fails naming gh api on a failed release lookup or a failed read of the held image.json, uploading nothing.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -370,14 +371,23 @@ exit 2
     Check 'record step: publish-image.yml has the lines this test runs' ($recordStep.Count -gt 0 -and @($recordStep | Where-Object { $_.StartsWith('gh release upload') }).Count -eq 1) "lines: $($recordStep.Count)"
     # A stand-in for gh that logs every call to PUBLISH_IMAGE_TEST_LOG: the release lookup prints
     # PUBLISH_IMAGE_TEST_RELEASE, reading asset 77 prints PUBLISH_IMAGE_TEST_HELD, and `release upload` exits 1 when
-    # PUBLISH_IMAGE_TEST_UPLOAD_FAIL is set and else copies the file to PUBLISH_IMAGE_TEST_UPLOADED.
+    # PUBLISH_IMAGE_TEST_UPLOAD_FAIL is set and else copies the file to PUBLISH_IMAGE_TEST_UPLOADED. Each of the two reads
+    # exits 1 when its PUBLISH_IMAGE_TEST_LOOKUP_FAIL or PUBLISH_IMAGE_TEST_HELD_FAIL variable is set.
     $recordGh = Join-Path $temp 'record-gh.ps1'
     $recordLog = Join-Path $temp 'record-gh.log'
     $recordUploaded = Join-Path $temp 'record-uploaded.json'
     Set-Content -LiteralPath $recordGh -Encoding utf8NoBOM -Value @'
 Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value ($args -join ' ')
-if ($args[0] -eq 'api' -and $args[1] -eq 'repos/o/r/releases/tags/v1.2.3') { $env:PUBLISH_IMAGE_TEST_RELEASE; exit 0 }
-if ($args[0] -eq 'api' -and $args[1] -eq '-H' -and $args[3] -eq 'repos/o/r/releases/assets/77') { $env:PUBLISH_IMAGE_TEST_HELD; exit 0 }
+if ($args[0] -eq 'api' -and $args[1] -eq 'repos/o/r/releases/tags/v1.2.3') {
+    if ($env:PUBLISH_IMAGE_TEST_LOOKUP_FAIL) { '{"message":"Server Error","status":"500"}'; exit 1 }
+    $env:PUBLISH_IMAGE_TEST_RELEASE
+    exit 0
+}
+if ($args[0] -eq 'api' -and $args[1] -eq '-H' -and $args[3] -eq 'repos/o/r/releases/assets/77') {
+    if ($env:PUBLISH_IMAGE_TEST_HELD_FAIL) { exit 1 }
+    $env:PUBLISH_IMAGE_TEST_HELD
+    exit 0
+}
 if ($args[0] -eq 'release' -and $args[1] -eq 'upload') {
     if ($env:PUBLISH_IMAGE_TEST_UPLOAD_FAIL) { exit 1 }
     Copy-Item -LiteralPath $args[3] -Destination $env:PUBLISH_IMAGE_TEST_UPLOADED
@@ -393,7 +403,7 @@ exit 2
     $bothEntries = @{ '1' = $apiEntry; '2' = $workerEntry }
     $twoImages = '{"include":[{"key":"1","image":"ghcr.io/o/api","dockerfile":"src/api/Dockerfile"},{"key":"2","image":"ghcr.io/o/worker","dockerfile":"src/worker/Dockerfile"}]}'
     $expected = '{"images":[' + $apiEntry + ',' + $workerEntry + ']}'
-    function Invoke-RecordStep([string]$Release, [hashtable]$Entries = $bothEntries, [string]$Matrix = $twoImages, [string]$Held = '', [string]$UploadFail = '') {
+    function Invoke-RecordStep([string]$Release, [hashtable]$Entries = $bothEntries, [string]$Matrix = $twoImages, [string]$Held = '', [string]$UploadFail = '', [string]$LookupFail = '', [string]$HeldFail = '') {
         foreach ($file in $recordLog, $recordUploaded) { if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file } }
         if (Test-Path -LiteralPath $recordFolder) { Remove-Item -LiteralPath $recordFolder -Recurse -Force }
         New-Item -ItemType Directory -Path $recordFolder | Out-Null
@@ -405,6 +415,7 @@ exit 2
             GH_REPO = 'o/r'; TAG = 'v1.2.3'; VERSION = '1.2.3'; MATRIX = $Matrix
             PUBLISH_IMAGE_TEST_LOG = $recordLog; PUBLISH_IMAGE_TEST_RELEASE = $Release; PUBLISH_IMAGE_TEST_HELD = $Held
             PUBLISH_IMAGE_TEST_UPLOAD_FAIL = $UploadFail; PUBLISH_IMAGE_TEST_UPLOADED = $recordUploaded
+            PUBLISH_IMAGE_TEST_LOOKUP_FAIL = $LookupFail; PUBLISH_IMAGE_TEST_HELD_FAIL = $HeldFail
         }
         Push-Location -LiteralPath $recordFolder
         try { $result = Invoke-StepLine (@("function gh { & pwsh -NoProfile -File '$recordGh' @args }") + $recordStep) $variables } finally { Pop-Location }
@@ -452,6 +463,14 @@ exit 2
     $failedUpload = Invoke-RecordStep '{"assets":[]}' -UploadFail '1'
     $detail = "exit $($failedUpload.Code); calls: $($failedUpload.Calls -join ' | '); output: $($failedUpload.Output)"
     Check 'record step: a failed upload fails the step and says gh release upload failed' ($failedUpload.Code -ne 0 -and $failedUpload.Output.Contains('gh release upload failed')) $detail
+
+    $failedLookup = Invoke-RecordStep '{"assets":[]}' -LookupFail '1'
+    $detail = "exit $($failedLookup.Code); calls: $($failedLookup.Calls -join ' | '); output: $($failedLookup.Output)"
+    Check 'record step: a failed release lookup fails the step, naming gh api and the release, and uploads nothing' ($failedLookup.Code -ne 0 -and $failedLookup.Output.Contains('gh api couldn''t read the release v1.2.3 (exit code 1)') -and (& $uploads $failedLookup) -eq 0) $detail
+
+    $failedRead = Invoke-RecordStep '{"assets":[{"id":77,"name":"image.json"}]}' -Held $expected -HeldFail '1'
+    $detail = "exit $($failedRead.Code); calls: $($failedRead.Calls -join ' | '); output: $($failedRead.Output)"
+    Check 'record step: a failed read of the held image.json fails the step, naming gh api, and uploads nothing' ($failedRead.Code -ne 0 -and $failedRead.Output.Contains('gh api couldn''t read the release''s image.json (exit code 1)') -and (& $uploads $failedRead) -eq 0) $detail
 
     # publish-image.yml's visibility step, from naming the package to its final exit 0, run with a stand-in for gh and
     # the $ErrorActionPreference that GitHub's pwsh shell sets.
