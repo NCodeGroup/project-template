@@ -362,7 +362,7 @@ if ("$($args[0])" -eq 'api' -and "$($args[1])" -match '^repos/[^/]+/[^/]+/commit
     }
     if ($jq -match '^\[\.check_runs\[\] \| select\(\.app\.slug == "([^"]+)" and \.status == "completed" and \.conclusion == "neutral" and \(\(\.output\.title // "Review"\) \| startswith\("Review"\) \| not\)\)\] \| length$') {
         $slug = $Matches[1]
-        "$(@($runs | Where-Object { $_.app.slug -eq $slug -and $_.status -eq 'completed' -and $_.conclusion -eq 'neutral' -and -not ("$($_.output.title)" -eq '' -or "$($_.output.title)".StartsWith('Review')) }).Count)"
+        "$(@($runs | Where-Object { $_.app.slug -eq $slug -and $_.status -eq 'completed' -and $_.conclusion -eq 'neutral' -and -not ([string]$(if ($null -eq $_.output -or $null -eq $_.output.title) { 'Review' } else { $_.output.title })).StartsWith('Review') }).Count)"
         exit 0
     }
     Stop-Call UNSUPPORTED "gh stand-in: unsupported --jq for check runs: $jq"
