@@ -2080,6 +2080,10 @@ $m += @(Get-MissingText $rulesJinja ('or every open one when the branch changes 
 $m += @(Get-MissingText 'USAGE.md' 'For a template update, whose branch changes `.copier-answers.yml`''s `_commit:` line')
 $m += @(Get-MissingText 'docs\update-project.md' 'names each one the update completes, or partly completes, under the plan''s Decisions')
 Check 'workflow: a template update''s follow-up check judges every open follow-up, and plan-template-update names those the update completes under Decisions (#698)' (-not $m) ($m -join '; ')
+# A follow-up an earlier update deferred asks for a hunk no later trial shows, so plan-template-update compares the project-owned file with the target's version of it and takes the hunk once the reason it waited has passed (#701).
+$m = @(Get-MissingText ($updateFollowUpFiles + 'workflow\templates\plan-template-update.md') ('compare that file with the target''s version of it', 'When the reason the issue waited has passed'))
+$m += @(Get-MissingText 'docs\update-project.md' 'compares the project-owned file with the target''s version of it')
+Check 'workflow: plan-template-update takes a deferred follow-up''s hunk from the target''s version of a project-owned file once the reason it waited has passed (#701)' (-not $m) ($m -join '; ')
 # A plan gets a Release: line only when it changes what a release ships, and ship-plan lands one without it with no tag and no release (#439).
 $m = @(Get-MissingText ('workflow\templates\_plan-format.md', 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-issue\SKILL.md') ('add the `Release:` line when the plan changes something a release ships', 'gets no `Release:` line: its changelog entries go under `## [Unreleased]`'))
 $m += @(Get-MissingText $followUpShipFiles ('When `release` isn''t `none` and `<version>` is `-`, the plan has no `Release:` line', '8. Publish when `release` is `tag+release`, `<version>` isn''t `-` and `published` isn''t `yes`.'))
