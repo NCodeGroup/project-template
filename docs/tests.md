@@ -120,6 +120,13 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - The image's job builds the Dockerfile the answer names and scans it with a pinned Grype; the chart's job lints the chart and runs `helm install --dry-run=server` on a pinned `kind` cluster
     - Both run on pushes, pull requests, the merge queue and by hand, read only contents, and pin each action to a full commit SHA
     - `.copier-answers.yml` records `container_dockerfile`, `helm_chart` and `e2e_check` only where they are set, and Copier refuses a path with `..` and a check name with a comma
+    - `.github/workflows/publish-image.yml` only where `container_dockerfile` is set
+      - It has four jobs, `build` with `contents: read`, `publish` with `packages: write`, `attest` with attestations, id-token and packages write and contents read, and `record` with `contents: write`
+      - It runs on `release: published`, by hand and through `workflow_dispatch` with the tag as input, and pins each action to a full commit SHA with its tag in a comment
+      - Its scan action, Grype version and thresholds equal `container-image.yml`'s, it pushes only the version's tag and it ends by recording `image.json` on the release
+      - There `SECURITY.md` says how to verify the image and leaves out the immutable-releases paragraph, and the rules have a Container image bullet
+      - `AGENTS.md` names `publish-image.yml`, and a render with `container_dockerfile` gets `release: tag+release`
+      - Copier refuses a `container_image` the registry doesn't take, as in `python-bad-image`
   - `.github/workflows/code-review-auto-merge.yml` on GitHub only:
     - It runs on `pull_request_target` for Dependabot's pull requests from the repository itself
     - It holds no permission but its job's `contents: write` and `pull-requests: write`
@@ -497,14 +504,22 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - Without the trigger it publishes the release, then fails naming it, and a start that fails names `publish.yml` and the tag
     - With a `nuget_publisher` answer it starts the workflow the answer names instead, with the tag as input only when its trigger declares one
     - It fails naming the workflow, the answer and the trigger when the workflow has none, and, after starting the others, naming each workflow the answer names that doesn't exist
+    - It starts `publish-image.yml` once, on the tag with the tag as input, beside `publish.yml`, and without the trigger publishes the release, then fails naming it
   - The workflows:
     - `release.yml` runs the script on a push to `main` that changes `CHANGELOG.md`, with `contents: write` and the merged commit
     - `tag-release.yml` is named Tag and publish release, reads the policy in a read-only job and runs its write job only for `release: tag` or `tag+release`
     - A merged pull request without a `Release:` line, once the newest section is tagged and published, tags, publishes and starts nothing
-  - The tag and run-id checks of `publish.yml`, `release-provenance.yml` and `raise-baseline.yml`, run in a `pwsh` process of their own:
+  - The tag and run-id checks of `publish.yml`, `publish-image.yml`, `release-provenance.yml` and `raise-baseline.yml`, run in a `pwsh` process of their own:
     - Each accepts `v1.2.3` and `v1.2.3-rc.1`, and refuses a tag with other Unicode digits, a final line break, a capital V or the Kelvin sign
     - `release-provenance.yml` accepts only a run id of ASCII digits
     - `raise-baseline.yml` reads `v1.2.3` as 1.2.3 and `v1.2.3-rc.1` as a prerelease
+  - The image and record steps of `publish-image.yml`, with a stand-in for `gh`:
+    - The name is the repository's, or the `container_image` answer after the owner, lowercased
+    - It refuses a name the registry doesn't take, such as a repository called `.github`, a name ending in a slash, one with `..` or one with other Unicode letters
+    - A release without an `image.json` gets one upload of the exact compact record, and writes its summary line
+    - A release holding that record uploads nothing, exits 0 and says `nothing to record`
+    - A release holding another digest fails, uploads nothing and says `never rewritten`
+    - A failed upload fails and says `gh release upload failed`
   - The issue step of `raise-baseline.yml`, with a stand-in for `gh`:
     - A new issue gets the type Task and its pull request link
     - When gh refuses the type, the step warns with gh's message, still writes the link and exits 0
