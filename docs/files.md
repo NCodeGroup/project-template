@@ -8,12 +8,12 @@ Replaced on every update. A project never edits them; an edit is discarded by th
 
 - `.github/instructions/project-template.instructions.md`: The plan-then-execute rules and base conventions, for every agent, among them the languages tooling is written in: Node.js first, then Go, then PowerShell 7 (ADR-0021). Copilot loads it on its own; Claude Code imports it through the first entry in `AGENTS.md`
 - `CLAUDE.md`: Imports `AGENTS.md` for Claude Code and adds Claude-specific notes
-- `.claude/commands/` (30), `.claude/agents/plan-executor.md`: Claude Code's commands and subagent — generated
-  - The commands: `/plan-feature`, `/plan-bugfix`, `/plan-issue`, `/triage-issues`, `/offer-issues`, `/decompose-issue`, `/run-issues`, `/run-issues-all-in`, `/address-feedback`, `/run-feedback`, `/plan-template-update`, `/orchestrate-plan`, `/replan-step`, `/review-plan-diff`, `/ship-plan`, `/continue-plan`, `/finish-plan`, `/audit-conventions`, `/best-practices`, …
+- `.claude/commands/` (31), `.claude/agents/plan-executor.md`: Claude Code's commands and subagent — generated
+  - The commands: `/plan-feature`, `/plan-bugfix`, `/plan-issue`, `/triage-issues`, `/offer-issues`, `/decompose-issue`, `/run-issues`, `/run-issues-all-in`, `/address-feedback`, `/run-feedback`, `/run-epic`, `/plan-template-update`, `/orchestrate-plan`, `/replan-step`, `/review-plan-diff`, `/ship-plan`, `/continue-plan`, `/finish-plan`, `/audit-conventions`, `/best-practices`, …
   - The Sonnet subagent that executes steps
   - Each plan runs in its own git worktree, so several sessions work at once
-- `.github/agents/` (8 + 1), `.github/prompts/` (31): Copilot Chat in VS Code: the Copilot agents (planner, implementer on Claude Sonnet 5.5, reviewer, orchestrator), the Hybrid agents (the same, with the Local Implementer on the shack PC's model), and the same commands as prompt files — generated
-- `.github/skills/` (30), `.github/agents/plan-executor.agent.md`: Copilot CLI: the same commands as skills, and the agent `/orchestrate-plan` delegates to — generated
+- `.github/agents/` (8 + 1), `.github/prompts/` (32): Copilot Chat in VS Code: the Copilot agents (planner, implementer on Claude Sonnet 5.5, reviewer, orchestrator), the Hybrid agents (the same, with the Local Implementer on the shack PC's model), and the same commands as prompt files — generated
+- `.github/skills/` (31), `.github/agents/plan-executor.agent.md`: Copilot CLI: the same commands as skills, and the agent `/orchestrate-plan` delegates to — generated
 - `build/ProjectTemplate.props` (.NET): What it sets:
   - Latest C#, nullable reference types, implicit usings, warnings as errors
   - The .NET analyzers at `latest-recommended` with code style enforced in the build

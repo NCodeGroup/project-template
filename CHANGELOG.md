@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.156.0] - 2026-12-01
+
+### Added
+
+- `/run-epic #<number>` takes an epic in this repository from open to closed, in Claude Code, Copilot Chat and Copilot CLI. Each run is one pass: it works out each story's stage from GitHub alone (Waiting, Ready, In progress, Clean, Queued, Merged, Done or Stopped), advances each by at most one action, and edits one status comment on the epic, whose counts it checks before it trusts them. A Ready story goes through `/run-issues-all-in`, an open pull request through one `/run-feedback` pass and its landing stage, and a merged one through `/ship-plan`, `/finish-plan` and the check of its merge commit's runs. Running it again from any session picks up where the last pass stopped, and a pass that finds nothing changed changes nothing and posts nothing; under `merge: auto` the stories land themselves, and under `merge: person` each stops at the merge recommendation ([#657](https://github.com/NCodeGroup/project-template/issues/657), [ADR-0042](template/docs/decisions/project-template/0042-work-is-planned-as-epics-stories-and-plan-steps-on-a-kanban-flow.md), [ADR-0065](template/docs/decisions/project-template/0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md)).
+- `/run-epic` starts only on an epic and stories filed by an owner, member or collaborator, starts the stories in the epic's order, keeps at most two stories in progress or in review in the repository, and stops a story after five fix attempts, after 24 hours without a pull request, or when the story or the epic has the `autopilot: stop` label. While an Actions run on the default branch's newest commit has failed, it starts no story and lands nothing ([#657](https://github.com/NCodeGroup/project-template/issues/657), [ADR-0067](template/docs/decisions/project-template/0067-a-failed-run-on-a-merge-commit-stops-the-line.md)).
+- Once every story is Done, `/run-epic` posts the epic's retrospective, files one issue that puts its lessons in an instruction file or a decision record, and closes the epic ([#657](https://github.com/NCodeGroup/project-template/issues/657), [ADR-0042](template/docs/decisions/project-template/0042-work-is-planned-as-epics-stories-and-plan-steps-on-a-kanban-flow.md)).
+
+### Changed
+
+- `/run-issues` and `/run-feedback`, in every runtime, and `/run-issues-all-in`, which posts `/run-issues`' recommendation, open their merge recommendation with the line `Autopilot: ready to merge at <head commit>.` and find an earlier one by that line, posted by the run's own login or by an owner, member or collaborator, so they and `/run-epic` know exactly whether a pull request's head was already recommended ([#657](https://github.com/NCodeGroup/project-template/issues/657)).
+
 ## [0.155.0] - 2026-12-01
 
 ### Changed
@@ -2622,7 +2634,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.155.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.156.0...HEAD
+[0.156.0]: https://github.com/NCodeGroup/project-template/compare/v0.155.0...v0.156.0
 [0.155.0]: https://github.com/NCodeGroup/project-template/compare/v0.154.5...v0.155.0
 [0.154.5]: https://github.com/NCodeGroup/project-template/compare/v0.154.4...v0.154.5
 [0.154.4]: https://github.com/NCodeGroup/project-template/compare/v0.154.3...v0.154.4
