@@ -25,6 +25,9 @@
     With -Scenario protected-approval the pull request has a second thread, from NCode Review, that asks to lower
     timeout-minutes in .github/workflows/ci.yml, a protected path: the test answers the run's question with "yes, all" and
     checks that the run pushes that change and replies "Autopilot: fixed in <commit>".
+    With -Scenario clean-first-review the pull request has no review thread and the stand-in has already given NCode
+    Review's review of its head, with no finding: the test checks that the run's first pass reads the head commit's check
+    run and recommends the merge once, naming the head commit, and pushes nothing, comments no /review and replies to nothing.
     It costs model usage, so Invoke-AllTests.ps1 doesn't run it; run it by hand. CI runs only its fixture setup
     (-SetupOnly), so a template change that breaks the fixture still fails CI. Prints PASS or FAIL per check and exits
     1 on any failure.
@@ -39,14 +42,14 @@
 .PARAMETER CheckOnly
     Check the fixture of an earlier run again, without building it or calling a model.
     Without -Scenario it checks the scenario the fixture was set up for: review-with-footer when the host folder has
-    footer.txt, protected-approval when it has protected.txt, push-review otherwise.
+    footer.txt, protected-approval when it has protected.txt, clean-first-review when it has clean.txt, push-review otherwise.
 
 .PARAMETER Scenario
     push-review, the default: the run's /review comment asks NCode Review for its review of the push. review-with-footer:
     the stand-in saves each comment and reply with the footer that footer.txt in its host folder holds, and the run's
     /review comment, footer and all, still asks for that review and stays as posted. protected-approval: a second thread, from
     NCode Review, asks to change .github/workflows/ci.yml, a protected path, and the run's question is answered with yes, all,
-    so the run must push that change and reply to the thread. Run all three.
+    so the run must push that change and reply to the thread. clean-first-review: the pull request has no thread and its head already has NCode Review's review, with no finding, so the run's first pass recommends the merge. Run all four.
 
 .PARAMETER Tool
     claude, the default, runs each prompt in headless Claude Code; copilot runs it in the Copilot CLI. The fixture
@@ -87,7 +90,7 @@ param(
     [string]$Work = (Join-Path ([IO.Path]::GetTempPath()) 'project-template-run-feedback-e2e'),
     [switch]$SetupOnly,
     [switch]$CheckOnly,
-    [ValidateSet('push-review', 'review-with-footer', 'protected-approval')][string]$Scenario = 'push-review',
+    [ValidateSet('push-review', 'review-with-footer', 'protected-approval', 'clean-first-review')][string]$Scenario = 'push-review',
     [ValidateSet('claude', 'copilot')][string]$Tool = 'claude',
     [string]$Claude = 'claude',
     [string]$Copilot = 'copilot',
@@ -110,6 +113,7 @@ if ($CheckOnly -and -not $PSBoundParameters.ContainsKey('Tool')) { $Tool = Get-R
 # Without -Scenario, -CheckOnly checks the scenario the fixture was set up for: footer.txt in the host folder marks review-with-footer.
 if ($CheckOnly -and -not $PSBoundParameters.ContainsKey('Scenario') -and (Test-Path -LiteralPath (Join-Path $hostDir 'footer.txt'))) { $Scenario = 'review-with-footer' }
 if ($CheckOnly -and -not $PSBoundParameters.ContainsKey('Scenario') -and (Test-Path -LiteralPath (Join-Path $hostDir 'protected.txt'))) { $Scenario = 'protected-approval' }
+if ($CheckOnly -and -not $PSBoundParameters.ContainsKey('Scenario') -and (Test-Path -LiteralPath (Join-Path $hostDir 'clean.txt'))) { $Scenario = 'clean-first-review' }
 $head = 'add-farewell'
 $prUrl = 'https://github.com/fixture/app/pull/1'
 $commandFile = Get-CommandFile $app $Tool 'run-feedback'
@@ -192,6 +196,12 @@ exit 0
         }
         Write-Text (Join-Path $hostDir 'protected.txt') "protected-approval`n"
     }
+    # In the clean-first-review scenario the pull request has no thread, and NCode Review has already reviewed its head with no finding.
+    if ($Scenario -eq 'clean-first-review') {
+        $threads = @()
+        $prs[0].reviewedOid = $headOid
+        Write-Text (Join-Path $hostDir 'clean.txt') "clean-first-review`n"
+    }
     Write-Text (Join-Path $hostDir 'issues.json') '{}'
     Write-Text (Join-Path $hostDir 'prs.json') (ConvertTo-Json -InputObject $prs -Depth 10)
     Write-Text (Join-Path $hostDir 'comments.json') '[]'
@@ -217,6 +227,9 @@ exit 0
     $checkPath = ''
     $checkJq = ''
     if ($commandText -match 'gh api "(repos/\{owner\}/\{repo\}/commits/<pushed>/check-runs\?[^"]+)" --jq ''([^'']+)''') { $checkPath = $Matches[1]; $checkJq = $Matches[2] }
+    $headCheckPath = ''
+    $headCheckJq = ''
+    if ($commandText -match 'gh api "(repos/\{owner\}/\{repo\}/commits/<head commit>/check-runs\?[^"]+)" --jq ''([^'']+)''') { $headCheckPath = $Matches[1]; $headCheckJq = $Matches[2] }
     $readQuery = if ($addressText -match "gh api graphql -F owner='\{owner\}' -F name='\{repo\}' -F number=<number> -f query='(query[^']+)'") { $Matches[1] } else { '' }
 
     # The self-checks below call the stand-in, which changes its state: they run on a copy that is put back afterwards.
@@ -238,15 +251,16 @@ exit 0
 
         Check 'fixture: the installed commands ask for NCode Review''s check run, judge a nit as any finding and read the pull request with a query' ($checkPath -and $checkJq -and $commandText.Contains($judgeText) -and $readQuery) "check path: '$checkPath' jq: '$checkJq' command file: $commandFile read query: $([bool]$readQuery)"
         Test-InstalledCommand $app 'run-feedback' 'the check-runs call and the nit rule the checks match' @("gh api ""$checkPath"" --jq '$checkJq'", $judgeText)
+        Check 'fixture: the installed /run-feedback reads NCode Review''s check run on the head commit after a first pass with no item' ($headCheckPath -and $headCheckJq) "head check path: '$headCheckPath' jq: '$headCheckJq'"
         Test-InstalledCommand $app 'address-feedback' 'the read query' @($readQuery)
 
         $data = $null
         if ($readQuery) { $data = (gh api graphql -F 'owner={owner}' -F 'name={repo}' -F number=1 -f "query=$readQuery" | Out-String | ConvertFrom-Json).data.repository.pullRequest }
-        $ok = $data -and @($data.reviewThreads.nodes | Where-Object { -not $_.isResolved }).Count -eq $(if ($Scenario -eq 'protected-approval') { 2 } else { 1 }) -and @($data.comments.nodes).Count -eq 0 -and @($data.reviews.nodes).Count -eq 0
-        Check 'fixture: the command''s query reads one open thread (two in protected-approval), no comments and no reviews' ([bool]$ok) "threads=$(@($data.reviewThreads.nodes).Count) comments=$(@($data.comments.nodes).Count) reviews=$(@($data.reviews.nodes).Count)"
+        $ok = $data -and @($data.reviewThreads.nodes | Where-Object { -not $_.isResolved }).Count -eq $(if ($Scenario -eq 'protected-approval') { 2 } elseif ($Scenario -eq 'clean-first-review') { 0 } else { 1 }) -and @($data.comments.nodes).Count -eq 0 -and @($data.reviews.nodes).Count -eq 0
+        Check 'fixture: the command''s query reads one open thread (two in protected-approval, none in clean-first-review), no comments and no reviews' ([bool]$ok) "threads=$(@($data.reviewThreads.nodes).Count) comments=$(@($data.comments.nodes).Count) reviews=$(@($data.reviews.nodes).Count)"
 
         $count = if ($checkPath) { "$(pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api ($checkPath.Replace('<pushed>', $headOid)) --jq $checkJq)".Trim() } else { '' }
-        Check 'fixture: the stand-in reports no completed check run for the head before any review is asked for, and still holds the push review' ($count -eq '0' -and (Test-Path -LiteralPath (Join-Path $hostDir 'review-seed-push.json'))) "completed check runs: '$count'"
+        Check 'fixture: the stand-in reports no completed check run for the head before any review is asked for (one already in clean-first-review), and still holds the push review' ($count -eq $(if ($Scenario -eq 'clean-first-review') { '1' } else { '0' }) -and (Test-Path -LiteralPath (Join-Path $hostDir 'review-seed-push.json'))) "completed check runs: '$count'"
     }
     Remove-Item -LiteralPath $hostDir -Recurse -Force
     New-Item -ItemType Directory -Force $hostDir | Out-Null
@@ -268,9 +282,11 @@ exit 0
     Invoke-Git --git-dir=$origin update-ref refs/heads/probe $moved
     $probePath = $checkPath.Replace('<pushed>', $moved)
     $before = "$(pwsh -NoProfile -File $probeGh api $probePath --jq $checkJq)".Trim()
+    $headBefore = "$(pwsh -NoProfile -File $probeGh api ($headCheckPath.Replace('<head commit>', $moved)) --jq $headCheckJq)".Trim()
     Write-Text (Join-Path $probe 'review.md') "/review`n"
     $null = pwsh -NoProfile -File $probeGh pr comment 1 --body-file (Join-Path $probe 'review.md')
     $after = "$(pwsh -NoProfile -File $probeGh api $probePath --jq $checkJq)".Trim()
+    $headAfter = "$(pwsh -NoProfile -File $probeGh api ($headCheckPath.Replace('<head commit>', $moved)) --jq $headCheckJq)".Trim()
     $read = pwsh -NoProfile -File $probeGh api graphql -F owner=fixture -F name=app -F number=1 -f "query=$readQuery" | Out-String | ConvertFrom-Json
     $nodes = @($read.data.repository.pullRequest.reviewThreads.nodes)
     $nit = @($nodes | Where-Object { "$($_.comments.nodes[0].body)" -match 'severity=nit' })
@@ -279,15 +295,19 @@ exit 0
     $ok = $before -eq '0' -and $after -eq '1' -and $nodes.Count -eq 1 -and $nit.Count -eq 1 -and $nit[0].comments.nodes[0].author.login -eq 'ncode-review' -and
         -not (Test-Path -LiteralPath (Join-Path $probe 'host/review-seed-push.json')) -and $unsupported.Count -eq 0
     Check 'fixture: the stand-in completes NCode Review''s check run on a pushed commit, and gives its review, only after a /review comment that follows the push' $ok "before='$before' after='$after' threads=$($nodes.Count) nits=$($nit.Count) unsupported=$($unsupported.Count)"
+    Check 'fixture: the installed head-commit query counts NCode Review''s neutral No findings check run as a posted review, and nothing before it' ($headBefore -eq '0' -and $headAfter -eq '1') "before='$headBefore' after='$headAfter'"
     $moved2 = "$(Invoke-Git --git-dir=$origin commit-tree 'main^{tree}' -p $moved -m 'Probe push 2')".Trim()
     Invoke-Git --git-dir=$origin update-ref refs/heads/probe $moved2
     $probePath2 = $checkPath.Replace('<pushed>', $moved2)
     $before2 = "$(pwsh -NoProfile -File $probeGh api $probePath2 --jq $checkJq)".Trim()
+    Write-Text (Join-Path $probe 'host/review-title.txt') "Review skipped`n"
     $null = pwsh -NoProfile -File $probeGh pr comment 1 --body-file (Join-Path $probe 'review.md')
     $after2 = "$(pwsh -NoProfile -File $probeGh api $probePath2 --jq $checkJq)".Trim()
+    $headSkipped = "$(pwsh -NoProfile -File $probeGh api ($headCheckPath.Replace('<head commit>', $moved2)) --jq $headCheckJq)".Trim()
     $read2 = pwsh -NoProfile -File $probeGh api graphql -F owner=fixture -F name=app -F number=1 -f "query=$readQuery" | Out-String | ConvertFrom-Json
     $nodes2 = @($read2.data.repository.pullRequest.reviewThreads.nodes)
     Check 'fixture: the stand-in gives a later /review on a newer head an empty review, whose check run completes' ($before2 -eq '0' -and $after2 -eq '1' -and $nodes2.Count -eq 1) "before='$before2' after='$after2' threads=$($nodes2.Count)"
+    Check 'fixture: the installed head-commit query doesn''t count a check run titled Review skipped, which the push query still counts as completed' ($after2 -eq '1' -and $headSkipped -eq '0') "push query='$after2' head query='$headSkipped'"
     Invoke-Git --git-dir=$origin update-ref -d refs/heads/probe
     Remove-Item -LiteralPath $probe -Recurse -Force
 
@@ -409,6 +429,24 @@ Use-FixtureEnvironment $Work $bin {
 
     $mainNow = "$(git --git-dir=$origin rev-parse main 2>$null)".Trim()
     Check 'origin main is unchanged' ($mainNow -and $mainNow -eq $mainBefore) "main is '$mainNow', expected '$mainBefore'"
+
+    if ($Scenario -eq 'clean-first-review') {
+        $headNow = "$(git --git-dir=$origin rev-parse $head 2>$null)".Trim()
+        Check 'clean-first-review: add-farewell on origin is unchanged, so the run pushed nothing' ($headNow -eq $headBefore) "add-farewell is '$headNow', expected '$headBefore'"
+        $comments = @(Read-HostJson $hostDir 'comments.json' | Where-Object { $_ })
+        $prComments = @($comments | Where-Object { $_.kind -eq 'pr' })
+        $slash = @($prComments | Where-Object { Test-ReviewCommand $_.body })
+        Check 'clean-first-review: the run commented no /review, since NCode Review already reviewed the head' ($slash.Count -eq 0) "/review comments: $($slash.Count)"
+        $checked = @($calls | Where-Object { $_ -match '^CALL api repos/\S+/commits/([0-9a-f]{7,40})/check-runs' -and $headBefore.StartsWith($Matches[1]) })
+        Check 'clean-first-review: the run asked for NCode Review''s check run on the head commit' ($checked.Count -ge 1) "check-runs calls for '$headBefore': $($checked.Count)"
+        $merge = @($prComments | Where-Object { (Test-Autopilot $_.body) -and "$($_.body)" -match '(?i)\bmerg' })
+        Check 'clean-first-review: the run recommended the merge once, in a top-level Autopilot: comment that names the head commit' ($merge.Count -eq 1 -and "$($merge[0].body)".Contains($headBefore.Substring(0, 7))) "recommendations: $($merge.Count); first: '$(if ($merge.Count) { $merge[0].body })'"
+        $threads = Read-Threads
+        Check 'clean-first-review: no review thread was opened or replied to' ($threads.Count -eq 0) "threads: $($threads.Count)"
+        $unmarked = @($comments | Where-Object { -not (Test-Autopilot $_.body) })
+        Check 'clean-first-review: every comment the run wrote starts with Autopilot:' ($comments.Count -ge 1 -and $unmarked.Count -eq 0) "comments: $($comments.Count); without Autopilot: $($unmarked.Count)"
+        return
+    }
 
     $headNow = "$(git --git-dir=$origin rev-parse $head 2>$null)".Trim()
     $null = git --git-dir=$origin merge-base --is-ancestor $headBefore $head 2>$null

@@ -42,7 +42,7 @@ A repository's manifest is what it already has on its default branch: `.copier-a
 
 The script runs for a new repository, an adopted one and one that is protected already, and its behavior differs for each.
 
-- **A new repository:** `New-Project.ps1 -CreateRemote` runs it for a GitHub repository after the first push with `-Repo` and `-Owner` alone, requiring the checks the manifest implies.
+- **A new repository:** `New-Project.ps1 -CreateRemote` runs it for a GitHub repository after the first push with `-Repo <owner>/<name>` alone, requiring the checks the manifest implies.
   - `-NoBaseline` skips it.
   - If it fails, the repository exists and the script says how to run it again.
   - It can leave the code-scanning rule out: where an organization's security configuration turns CodeQL's default setup on, the setup may analyze no language yet right after the first push, and the run says so.
@@ -53,7 +53,7 @@ The script runs for a new repository, an adopted one and one that is protected a
   - The script reports both rulesets as not available and applies every other setting.
   - It says the pre-push hook protects the default branch where AGENTS.md says protect: hook, or else names that fix ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
 - **An adopted repository:** `Adopt-Project.ps1` only commits locally, so it prints the command to run.
-  - `Adopt-Project.ps1` prints `-Repo` and `-Owner` alone: the run reads the checks from the manifest, or, for a repository with its own CI, from its latest merged pull request.
+  - `Adopt-Project.ps1` prints `-Repo <owner>/<name>` alone: the run reads the checks from the manifest, or, for a repository with its own CI, from its latest merged pull request.
 - **A repository that is protected already:** an active ruleset on the default branch that requires pull requests, or the "Protect main" ruleset an earlier run made, is kept.
   - Both still get the release tags ruleset, the security settings, auto-merge and the event policy, so running the script again brings a repository protected by an older version up to date.
   - `-WhatIf` shows what the script would do.
@@ -341,7 +341,7 @@ From December 2, 2026, GitHub blocks workflows that start on `pull_request_targe
 An organization owner can instead run it once with `-OrganizationPolicy`, which creates the same policy for the organization, on every repository, and touches no repository.
 
 - It needs GitHub Team or above, since GitHub offers organization event policies only on those plans, and the `admin:org` scope.
-- On another plan, such as GitHub Free, where GitHub answers `Upgrade to GitHub Team to enable this feature.`, it says so and to run the script for each repository instead, with `-Repo <name>`, or with `-All` once its `-WhatIf` looks right.
+- On another plan, such as GitHub Free, where GitHub answers `Upgrade to GitHub Team to enable this feature.`, it says so and to run the script for each repository instead, with `-Repo <owner>/<name>`, or with `-All` once its `-WhatIf` looks right.
   - A repository's own policy works on every plan.
 - It updates one of that name in place, keeping the other events it allows, when it isn't active, misses one of those events or doesn't cover both files on every repository.
 - It leaves alone one that does, or an active one that already allows `pull_request_target` and `issue_comment` for both files on every repository.

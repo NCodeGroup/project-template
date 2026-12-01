@@ -217,13 +217,12 @@ function Get-DevContainerNote([object[]]$Changes) {
 function Get-CodeQLWorkflowNote([object[]]$Changes, [string]$Repository) {
     if (-not ($Changes | Where-Object { $_.Kind -eq 'added' -and $_.File -eq '.github/workflows/codeql.yml' })) { return }
     $slug = if ($Repository) { $Repository } else { '<owner>/<name>' }
-    $owner, $name = $slug -split '/', 2
     ''
     'This adds .github/workflows/codeql.yml, which runs CodeQL on every pull request, a fork''s too, so a fork''s pull request can meet the code-scanning rule (the template''s ADR-0044). GitHub refuses its results while CodeQL''s default setup is on, so the pull request that brings it in fails its Analyze jobs until the default setup is off. Before you merge that pull request:'
     "  1. List the languages the default setup analyzes, gh api repos/$slug/code-scanning/default-setup --jq .languages: add any the workflow's detect step doesn't pick to it, and give a language that needs a build (Go, Swift, Kotlin) an Analyze job of its own."
     "  2. Turn the default setup off: gh api -X PATCH repos/$slug/code-scanning/default-setup -f state=not-configured. Where the organization's security configuration sets code scanning, an owner first sets it to 'Enabled with advanced setup allowed'."
     '  3. Re-run the pull request''s failed Analyze jobs.'
-    "Once it merges, run tools/Set-RepositoryBaseline.ps1 -Repo $name -Owner $owner from the template's clone, which adds the code-scanning rule."
+    "Once it merges, run tools/Set-RepositoryBaseline.ps1 -Repo $slug from the template's clone, which adds the code-scanning rule."
 }
 
 # A .NET library on GitHub whose AGENTS.md says release: none or tag, or has no release line, publishes nothing as a release's pull request merges, though the template gives it tag+release (the template's ADR-0016 and ADR-0137).
@@ -587,13 +586,13 @@ try {
     # A GitHub repository's default branch should take changes only through pull requests. The baseline script changes the
     # repository's settings on GitHub, which an adoption that only commits locally shouldn't do on its own, so print it.
     if ($originRepository) {
-        $owner, $repo = $originRepository -split '/', 2
+        $repo = ($originRepository -split '/', 2)[1]
         # NCodeGroup's rule for repository names (the template's ADR-0045 and ADR-0046): an adoption refuses nothing, so it names a repository whose name doesn't fit and what its rename touches.
         $nameWarning = Get-RepositoryNameWarning $repo (Get-Answer 'stack')
         if ($nameWarning) { ''; $nameWarning }
         ''
         "Protect the default branch, so changes reach it only through a pull request. From the template's clone, run:"
-        "  $(Join-Path $PSScriptRoot 'tools/Set-RepositoryBaseline.ps1') -Repo $repo -Owner $owner"
+        "  $(Join-Path $PSScriptRoot 'tools/Set-RepositoryBaseline.ps1') -Repo $originRepository"
         '  (it requires the checks the repository''s .copier-answers.yml implies once their jobs are on its default branch, or, for a repository with its own CI, the jobs that passed on its latest merged pull request; run it with -WhatIf first to see them)'
         if ($codeqlAdded) { Get-CodeQLWorkflowNote @([pscustomobject]@{ Kind = 'added'; File = '.github/workflows/codeql.yml' }) $originRepository }
     }

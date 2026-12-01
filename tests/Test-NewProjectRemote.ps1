@@ -173,7 +173,7 @@ try {
 
     # 1. GitHub.
     $r = Invoke-NewProject 'gh-app' 'github'
-    $expected = @('gh repo create gh-app --public --source . --remote origin --push', 'gh api user --jq .login', "Set-RepositoryBaseline -Repo gh-app -Owner tester") -join '|'
+    $expected = @('gh repo create gh-app --public --source . --remote origin --push', 'gh api user --jq .login', "Set-RepositoryBaseline -Repo tester/gh-app") -join '|'
     Check 'github: after gh repo create, the baseline gets the repository, the signed-in user and the template''s checks' ($r.ExitCode -eq 0 -and (($r.Calls | Select-Object -Skip 1) -join '|') -eq $expected) "calls=$($r.Calls -join '|') output=$($r.Output)"
     Check 'github: copier gets no git_host answer, since copier.yml asks no host question' (-not [bool]($r.Calls[0] -like '*git_host*')) "calls=$($r.Calls -join '|')"
     $seen = "$(if (Test-Path -LiteralPath "$calls.cache") { Get-Content -LiteralPath "$calls.cache" | Select-Object -First 1 })"
@@ -200,18 +200,18 @@ try {
     $agents = (git -C $r.Path show HEAD:AGENTS.md) -join "`n"
     Check 'github private: an AGENTS.md without a protect line gets the warning, and the run goes on' ($r.ExitCode -eq 0 -and (Compress $r.Output).Contains((Compress 'AGENTS.md has no protect line in its ## Landing section')) -and $agents -ceq "# Demo`n`n## Landing`n`n- integrate: pull-request`n`n## Conventions") "exit=$($r.ExitCode) agents=$agents output=$($r.Output)"
     $r = Invoke-NewProject 'gh-owner' 'github' '' @('-Owner', 'org')
-    $expected = @('gh repo create org/gh-owner --public --source . --remote origin --push', "Set-RepositoryBaseline -Repo gh-owner -Owner org") -join '|'
+    $expected = @('gh repo create org/gh-owner --public --source . --remote origin --push', "Set-RepositoryBaseline -Repo org/gh-owner") -join '|'
     Check 'github owner: -Owner names the owner, and the signed-in user isn''t read' ($r.ExitCode -eq 0 -and (($r.Calls | Select-Object -Skip 1) -join '|') -eq $expected) "calls=$($r.Calls -join '|') output=$($r.Output)"
     $r = Invoke-NewProject 'gh-none' 'github' '' @('-NoBaseline')
     Check 'github -NoBaseline: the repository is created and the baseline isn''t run' ($r.ExitCode -eq 0 -and [bool]($r.Calls -like 'gh repo create gh-none *') -and -not [bool]($r.Calls -like 'Set-*') -and -not [bool]($r.Calls -like 'gh api *')) "calls=$($r.Calls -join '|') output=$($r.Output)"
     $r = Invoke-NewProject 'gh-exit' 'github' 'baseline-exit'
     Check 'github exit 1: a baseline that exits 1 warns with the command to run it again and the run succeeds' ($r.ExitCode -eq 0 -and (Compress $r.Output).Contains((Compress "Couldn't protect the default branch:")) -and (Compress $r.Output).Contains((Compress 'Run it again with:'))) "calls=$($r.Calls -join '|') output=$($r.Output)"
     $r = Invoke-NewProject 'gh-fail' 'github' 'baseline'
-    Check 'github failed: a baseline that fails warns with the command to run it again and the run succeeds' ($r.ExitCode -eq 0 -and (Compress $r.Output).Contains((Compress "Couldn't protect the default branch: Stand-in baseline failed. Run it again with:")) -and (Compress $r.Output).Contains((Compress "Set-RepositoryBaseline.ps1 -Repo gh-fail -Owner tester"))) "calls=$($r.Calls -join '|') output=$($r.Output)"
+    Check 'github failed: a baseline that fails warns with the command to run it again and the run succeeds' ($r.ExitCode -eq 0 -and (Compress $r.Output).Contains((Compress "Couldn't protect the default branch: Stand-in baseline failed. Run it again with:")) -and (Compress $r.Output).Contains((Compress "Set-RepositoryBaseline.ps1 -Repo tester/gh-fail"))) "calls=$($r.Calls -join '|') output=$($r.Output)"
     $r = Invoke-NewProject 'gh-user' 'github' 'user'
-    Check 'github no user: a signed-in user gh can''t read warns with the command to run, naming the owner to fill in, and the run succeeds' ($r.ExitCode -eq 0 -and -not [bool]($r.Calls -like 'Set-*') -and (Compress $r.Output).Contains((Compress "Couldn't protect the default branch: Couldn't read the signed-in GitHub user. Run it again with:")) -and (Compress $r.Output).Contains((Compress "Set-RepositoryBaseline.ps1 -Repo gh-user -Owner <owner>"))) "calls=$($r.Calls -join '|') output=$($r.Output)"
+    Check 'github no user: a signed-in user gh can''t read warns with the command to run, naming the owner to fill in, and the run succeeds' ($r.ExitCode -eq 0 -and -not [bool]($r.Calls -like 'Set-*') -and (Compress $r.Output).Contains((Compress "Couldn't protect the default branch: Couldn't read the signed-in GitHub user. Run it again with:")) -and (Compress $r.Output).Contains((Compress "Set-RepositoryBaseline.ps1 -Repo <owner>/gh-user"))) "calls=$($r.Calls -join '|') output=$($r.Output)"
     $r = Invoke-NewProject 'gh-user-empty' 'github' 'user-empty'
-    Check 'github empty user: a gh that prints no signed-in user warns with the command to run, naming the owner to fill in, and the run succeeds' ($r.ExitCode -eq 0 -and -not [bool]($r.Calls -like 'Set-*') -and (Compress $r.Output).Contains((Compress "Couldn't protect the default branch: Couldn't read the signed-in GitHub user. Run it again with:")) -and (Compress $r.Output).Contains((Compress "Set-RepositoryBaseline.ps1 -Repo gh-user-empty -Owner <owner>"))) "calls=$($r.Calls -join '|') output=$($r.Output)"
+    Check 'github empty user: a gh that prints no signed-in user warns with the command to run, naming the owner to fill in, and the run succeeds' ($r.ExitCode -eq 0 -and -not [bool]($r.Calls -like 'Set-*') -and (Compress $r.Output).Contains((Compress "Couldn't protect the default branch: Couldn't read the signed-in GitHub user. Run it again with:")) -and (Compress $r.Output).Contains((Compress "Set-RepositoryBaseline.ps1 -Repo <owner>/gh-user-empty"))) "calls=$($r.Calls -join '|') output=$($r.Output)"
 
     # 2. Any host but GitHub.
     if (Test-Path -LiteralPath $calls) { Remove-Item -LiteralPath $calls -Force }

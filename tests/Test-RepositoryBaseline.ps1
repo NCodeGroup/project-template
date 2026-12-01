@@ -1513,7 +1513,7 @@ try {
     $r = Invoke-Baseline @('-Repo', 'autoChecks', '-RequireChecks', 'auto', '-WhatIf')
     Check 'auto: -WhatIf changes nothing' ($r.Changes.Count -eq 0) ($r.Changes -join '|')
     Check 'auto: -WhatIf lists the checks that passed on the latest merged pull request, Commit attribution among them' ($r.Output -match [regex]::Escape('autoChecks: pull request #9 passed: build-and-test, Commit attribution, flaky;') -and $r.Output -match [regex]::Escape("would: autoChecks (main): create 'Protect main' with 3 required check(s): build-and-test, Commit attribution, flaky")) $r.Output
-    Check 'auto: -WhatIf prints the command that names them' ($r.Output -match [regex]::Escape("-Repo 'autoChecks' -Owner 'NCodeGroup' -RequireChecks 'build-and-test,Commit attribution,flaky'")) $r.Output
+    Check 'auto: -WhatIf prints the command that names them' ($r.Output -match [regex]::Escape("-Repo 'NCodeGroup/autoChecks' -RequireChecks 'build-and-test,Commit attribution,flaky'")) $r.Output
     Check 'auto: -WhatIf says the checks come from one pull request and a path-filtered job would block others' ($r.Output -match [regex]::Escape('autoChecks: these checks come from one pull request. A job whose workflow has paths or branches filters')) $r.Output
     foreach ($leftOut in "Code review (advice the person who merges waits for, as the template's ADR-0019 records)", 'CodeQL (the code-scanning rule covers it)', 'Analyze (csharp) (the code-scanning rule covers it)', 'Analyze (python) (the code-scanning rule covers it)', 'review (ran on pull_request_target, not pull_request)', 'deploy (ran on push, not pull_request)', 'orphan (no workflow run on the commit says what ran it)', 'external (reported by other-ci, not GitHub Actions)', 'lint (skipped)', 'docs (neutral)', 'broken (failure)', 'slow (in_progress)') {
         Check "auto: leaves out $leftOut" ($r.Output -match ('left out: .*' + [regex]::Escape($leftOut))) $r.Output
@@ -1853,10 +1853,10 @@ try {
     Check 'org: a refused default workflow token fails the run, and the event policy is still created' ($r.ExitCode -eq 1 -and $r.Output -match [regex]::Escape("organization orgTokenRefused: ${wfLabel}: not available (HTTP 403") -and ($r.Changes -join '|') -eq 'BODY PUT orgs/orgTokenRefused/actions/permissions/workflow|BODY POST orgs/orgTokenRefused/actions/policies') "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgTokenUnreadable')
     Check 'org: an unreadable default workflow token fails the run, and the event policy is still created' ($r.ExitCode -eq 1 -and $r.Output -match [regex]::Escape("organization orgTokenUnreadable: ${wfLabel}: not available (couldn't read it: HTTP 403") -and ($r.Changes -join '|') -eq 'BODY POST orgs/orgTokenUnreadable/actions/policies') "$($r.Changes -join '|') $($r.Output)"
-    $planHint = 'organization event policies need GitHub Team or above: run it for each repository instead, with -Repo <name>, or with -All once its -WhatIf looks right'
+    $planHint = 'organization event policies need GitHub Team or above: run it for each repository instead, with -Repo <owner>/<name>, or with -All once its -WhatIf looks right'
     $cases = @(
-        @{ Owner = 'orgFreeRead'; Changes = ''; Says = "orgFreeRead (organization): ${label}: not available (couldn't read its Actions policies: HTTP 403: Upgrade to GitHub Team to enable this feature.); $planHint" }
-        @{ Owner = 'orgFreeWrite'; Changes = 'BODY POST orgs/orgFreeWrite/actions/policies'; Says = "orgFreeWrite (organization): ${label}: not available (HTTP 403: Upgrade to GitHub Team to enable this feature.); $planHint" })
+        @{ Owner = 'orgFreeRead'; Changes = ''; Says = "orgFreeRead (organization): ${label}: not available (couldn't read its Actions policies: HTTP 403: Upgrade to GitHub Team to enable this feature.); $($planHint.Replace('<owner>', 'orgFreeRead'))" }
+        @{ Owner = 'orgFreeWrite'; Changes = 'BODY POST orgs/orgFreeWrite/actions/policies'; Says = "orgFreeWrite (organization): ${label}: not available (HTTP 403: Upgrade to GitHub Team to enable this feature.); $($planHint.Replace('<owner>', 'orgFreeWrite'))" })
     foreach ($case in $cases) {
         $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', $case.Owner)
         Check "org: $($case.Owner), refused for its plan, exits 1 and says it needs GitHub Team and to run it per repository" ($r.ExitCode -eq 1 -and ($r.Changes -join '|') -eq $case.Changes -and $r.Output -match [regex]::Escape($case.Says) -and $r.Output -notmatch 'admin:org') "$($r.Changes -join '|') $($r.Output)"
@@ -1868,7 +1868,7 @@ try {
     $scanLine = "${scanPrefix}'Everything' enables CodeQL's default setup and doesn't allow advanced setup (enforcement: enforced)"
     $base = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgEmpty')
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgScanning')
-    Check 'org code scanning: a configuration with default setup and no advanced setup is named, with what an owner sets' ($r.Output.Contains($scanLine) -and $r.Output.Contains('Enabled with advanced setup allowed') -and $r.Output.Contains('tools/Set-RepositoryBaseline.ps1 -Repo <name> again')) $r.Output
+    Check 'org code scanning: a configuration with default setup and no advanced setup is named, with what an owner sets' ($r.Output.Contains($scanLine) -and $r.Output.Contains('Enabled with advanced setup allowed') -and $r.Output.Contains('tools/Set-RepositoryBaseline.ps1 -Repo orgScanning/<name> again')) $r.Output
     Check 'org code scanning: a configuration that allows advanced setup or leaves default setup off is not named' ($r.Output -notmatch "configurations: '(Open|Off)'") $r.Output
     Check 'org code scanning: the exit code is what it was without the route, and no write goes to a code-security path' ($r.ExitCode -eq $base.ExitCode -and -not @($r.Changes | Where-Object { $_ -match 'code-security' }).Count -and -not @($r.Bodies | Where-Object { $_.path -match 'code-security' }).Count) "$($r.ExitCode) $($r.Changes -join '|')"
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgScanningNone')
