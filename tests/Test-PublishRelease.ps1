@@ -58,6 +58,7 @@
     Also checks, with a pre-receive hook in the bare origin standing in for GitHub, that a tag push refused over a
     workflow file fails naming the file and the commands that finish the release, saying in a run that signs that the
     tag they make is unsigned, and leaves no tag, and that a push refused for another reason fails with git's output.
+    Also checks that the push step fails on a 200 without a sha256 digest, pushing nothing, and names a failed docker load, login or tag, pushing nothing.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -631,9 +632,19 @@ function docker {
     $detail = "exit $($badDigest.Code); output: $($badDigest.Output); GITHUB_OUTPUT: $($badDigest.GitHubOutput)"
     Check 'image gates: the push step fails on a digest that isn''t sha256 and 64 lowercase hex digits, writing no digest' ($badDigest.Code -ne 0 -and $badDigest.Output.Contains('isn''t a sha256 digest') -and -not $badDigest.GitHubOutput.Trim()) $detail
 
+    $noDigest = Invoke-PushStep '200' ''
+    $detail = "exit $($noDigest.Code); calls: $($noDigest.Calls -join ' | '); output: $($noDigest.Output); GITHUB_OUTPUT: $($noDigest.GitHubOutput)"
+    Check 'image gates: the push step fails on a 200 without a digest, pushing nothing over the tag and writing no digest' ($noDigest.Code -ne 0 -and (& $dockerCalls $noDigest) -eq 0 -and $noDigest.Output.Contains('isn''t a sha256 digest') -and $noDigest.Output.Contains('nothing is pushed over a tag') -and -not $noDigest.GitHubOutput.Trim()) $detail
+
     $failedPush = Invoke-PushStep '404' $imageDigest 'push'
     $detail = "exit $($failedPush.Code); calls: $($failedPush.Calls -join ' | '); output: $($failedPush.Output)"
     Check 'image gates: the push step fails naming a failed docker push, reading the registry once and writing no digest' ($failedPush.Code -ne 0 -and $failedPush.Output.Contains('docker push failed with exit code 1') -and @($failedPush.Calls | Where-Object { $_ -ceq $manifest }).Count -eq 1 -and -not $failedPush.GitHubOutput.Trim()) $detail
+
+    $dockerFailures = foreach ($dockerStep in 'load', 'login', 'tag') {
+        $result = Invoke-PushStep '404' $imageDigest $dockerStep
+        if (-not ($result.Code -ne 0 -and $result.Output.Contains("docker $dockerStep failed with exit code 1") -and @($result.Calls | Where-Object { $_.StartsWith('docker push') }).Count -eq 0 -and -not $result.GitHubOutput.Trim())) { "${dockerStep}: exit $($result.Code); calls $($result.Calls -join ' | '); output $($result.Output)" }
+    }
+    Check 'image gates: the push step fails naming a failed docker load, login or tag, pushing nothing and writing no digest' (-not $dockerFailures) (@($dockerFailures) -join ' || ')
 
     # The attest job's digest step, which reads the publish job's entry and hands its digest to the later steps, run in
     # a folder that holds the entry, as the job's download leaves it.

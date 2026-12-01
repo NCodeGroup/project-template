@@ -185,8 +185,8 @@ jobs:{% raw %}
         with:
           name: container-image-${{ matrix.key }}
           path: container-image
-      # Only a 404 means the tag is absent. A tag the registry holds is never pushed again, so a rerun takes the
-      # registry's digest for it.
+      # Only a 404 means the tag is absent, and a 200 must carry the tag's sha256 digest. A tag the registry holds is
+      # never pushed again, so a rerun takes the registry's digest for it.
       - name: Push the image unless the registry holds its tag
         id: push
         shell: pwsh
@@ -204,7 +204,9 @@ jobs:{% raw %}
             $answer = Invoke-WebRequest -Method Head -TimeoutSec 30 -SkipHttpErrorCheck -Uri "https://ghcr.io/v2/$path/manifests/$env:VERSION" -Headers @{ Authorization = "Bearer $token"; Accept = $accept }
             if ($answer.StatusCode -eq 404) { return '' }
             if ($answer.StatusCode -ne 200) { throw "The registry answered HTTP $($answer.StatusCode) for $($env:IMAGE):$($env:VERSION): run the workflow again once it answers." }
-            "$($answer.Headers['Docker-Content-Digest'])"
+            $found = "$($answer.Headers['Docker-Content-Digest'])"
+            if ($found -cnotmatch '^sha256:[0-9a-f]{64}\z') { throw "The registry answered HTTP 200 for $($env:IMAGE):$($env:VERSION) with the digest '$found', which isn't a sha256 digest: nothing is pushed over a tag the registry may hold. Run the workflow again once it answers with one." }
+            $found
           }
           $digest = Get-TagDigest
           if ($digest) { "$($env:IMAGE):$($env:VERSION) is in the registry already, at ${digest}: nothing is pushed." }
@@ -216,7 +218,6 @@ jobs:{% raw %}
             $digest = Get-TagDigest
             if (-not $digest) { throw "The registry doesn't list $($env:IMAGE):$($env:VERSION) after the push." }
           }
-          if ($digest -cnotmatch '^sha256:[0-9a-f]{64}\z') { throw "The registry's digest for $($env:IMAGE):$($env:VERSION), '$digest', isn't a sha256 digest." }
           "digest=$digest" >> $env:GITHUB_OUTPUT
       # The attest and record jobs read the image's digest from this entry, since a job that runs once for each image
       # keeps only one run's outputs.
