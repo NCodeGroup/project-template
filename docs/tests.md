@@ -113,6 +113,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It runs on pull requests and in the merge queue in one `Dependency review` job that reads only contents
     - It reviews a public repository's pull request, failing on a moderate vulnerability, and passes a merge group and a private repository at once
     - Its visibility step is the one `codeql.yml` and `scorecard.yml` run, and its one action is pinned to a full commit SHA with its tag in a comment
+  - `.github/workflows/codeql.yml`'s detect step, run on fixture repositories, picks each language from the tracked files, and `javascript-typescript` only for a script outside folders whose names start with a dot, such as `src/.eslintrc.js` but not `.template/check-markdown.mjs`
   - CI's `Markdown checks` job runs `.template/check-markdown.mjs`, and every relative link and heading anchor in each render's Markdown resolves
     - On fixtures first, the script names a missing file and a missing heading, skips code, fenced code and links with a scheme, and with no file checks what `git ls-files` lists, leaving out ignored files, and leaves out a file under a `vendor/` folder unless it is named, but checks a folder whose name only ends in `vendor`
   - `.github/workflows/container-image.yml` and `.github/workflows/helm-chart.yml` only where `container_dockerfile` and `helm_chart` are set, as in `python-deployable`
@@ -243,6 +244,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - It makes one commit, and changes nothing on a second run
   - On a same-line change to a merged file it stops with exit code 1, commits nothing, still replaces the template-owned files, and finishes once the conflict is resolved
   - The root wrapper updates another project by `-Path`
+  - The root wrapper's update keeps Copier's mirror out of the `COPIER_CACHE_DIR` it was given, in a folder of its own, and puts the variable back
   - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`; the root wrapper on a Node.js project, in `tests/Test-ProjectUpdateHooks.ps1`
 
 ## The Other Suites
@@ -278,6 +280,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - A library whose kept `AGENTS.md` has no release line gets the update's note with the one-line change to `- release: tag+release`, which a library whose `AGENTS.md` the template writes doesn't get
   - A .NET repository named `gaps` gets a note that names `Gaps` and what a rename touches, and the Node.js `notes` gets none
   - `notes`, whose own workflow runs CodeQL, gets no `codeql.yml` and no follow-up to reconcile that workflow, and `ci-existing` gets `codeql.yml`
+  - An adoption from the snapshot's URL keeps Copier's mirror out of the `COPIER_CACHE_DIR` it was given, in a folder of its own, and puts the variable back
   - **For:** Always
 - `tests/Test-AdoptOwnedFiles.ps1`: adopting a repository with `-Data @{ project_owned_files = '.github/workflows/ci.yml', 'CLAUDE.md' }` keeps its own `ci.yml` and `CLAUDE.md` unchanged and records the answer, a later update shows the template's changes to them instead of merging or replacing them, and naming one of the update's own files stops the adoption before it changes anything
   - **For:** Always
@@ -821,6 +824,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Always
 - `tests/Test-NewProjectRemote.ps1`: `New-Project.ps1 -CreateRemote`, run from a copy beside a stand-in for `tools/Set-RepositoryBaseline.ps1` that records its arguments, with stand-ins for `copier` and `gh` on `PATH`
   - It passes `copier` no `git_host` answer and refuses `-Data @{ git_host = 'gitlab' }` before `copier` runs
+  - It runs `copier` with a `COPIER_CACHE_DIR` of the run's own, not the one it was given, deletes it afterwards and puts the variable back
   - It checks the repository's name against the `stack` answer ([ADR-0045](../template/docs/decisions/project-template/0045-new-project-names-a-repository-by-ncodegroups-rule-and-refuses-a-name-that-doesnt-fit.md)):
     - `Get-RepositoryNameRefusal` accepts `Buffers`, `Collections.Providers`, `qso-viewer` and `.github` and names the name that fits for others, such as `PasswordGenerator` for `password-generator` and `qso-viewer` for `QsoViewer`
     - a .NET `Buffers` and `Collections.Providers` and a Python `qso-viewer` reach `gh repo create`

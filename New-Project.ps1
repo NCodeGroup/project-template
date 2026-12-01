@@ -59,10 +59,24 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'tools\adopt\Adoption.psm1') -Force
 
 function Invoke-Copier {
-    if (Get-Command copier -ErrorAction SilentlyContinue) { & copier @args }
-    elseif (Get-Command uvx -ErrorAction SilentlyContinue) { & uvx --from copier copier @args }
-    else { throw 'Copier not found. Install it with: uv tool install copier' }
-    if ($LASTEXITCODE) { throw "copier exited with code $LASTEXITCODE." }
+    # Copier keeps a template it reads over a URL, such as the default -Template, as a mirror in the user's cache and
+    # adds a worktree of it for each render, so projects created, adopted or updated at once on one PC race on the
+    # mirror's worktree entries (#687). This call keeps its mirror in a folder of its own, deleted afterwards, and puts
+    # COPIER_CACHE_DIR back.
+    $cacheBefore = $env:COPIER_CACHE_DIR
+    $cache = Join-Path ([IO.Path]::GetTempPath()) "project-template-new-copier-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    $env:COPIER_CACHE_DIR = $cache
+    try {
+        if (Get-Command copier -ErrorAction SilentlyContinue) { & copier @args }
+        elseif (Get-Command uvx -ErrorAction SilentlyContinue) { & uvx --from copier copier @args }
+        else { throw 'Copier not found. Install it with: uv tool install copier' }
+        if ($LASTEXITCODE) { throw "copier exited with code $LASTEXITCODE." }
+    }
+    finally {
+        $env:COPIER_CACHE_DIR = $cacheBefore
+        if (Test-Path -LiteralPath $cache) { Remove-Item -LiteralPath $cache -Recurse -Force -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $cache) { Write-Warning "Couldn't delete Copier's cache folder for this project; delete it by hand: $cache" }
+    }
 }
 
 # Copier reads --data values as YAML, so a list answer goes as a flow sequence: [claude, copilot].
