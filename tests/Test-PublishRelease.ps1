@@ -12,58 +12,56 @@
     tag, and does nothing with release: none; that it drops the v when the remote's version tags have none, ignoring a
     tag in other Unicode digits; that a release lookup failing other than with a 404 stops it with gh's message; and
     that -WhatIf pushes and publishes nothing. Also checks that the version comes from the merged pull request's
-    Release: line: with pre-release:
-    untracked and no release heading it tags the merged commit with that version and publishes the [Unreleased] section,
-    it does nothing for another commit's pull request or a description without the line, it accepts a line that agrees
-    with the changelog, fails on one that disagrees and reads one in other Unicode digits as none, and it stops with
-    gh's message when the pull request lookup fails. The stand-in also accepts the call that starts publish.yml. Also
-    checks that it starts publish.yml once, on
-    the tag, after publishing the release when publish.yml has a workflow_dispatch trigger, starts nothing on a second
-    run or without a publish.yml, and fails naming the trigger when publish.yml has none, and fails naming publish.yml
-    and the tag when starting it fails. Also checks that it starts publish-image.yml the same way, beside publish.yml,
-    and fails naming its trigger when it has none. Also runs publish-image.yml's tag check, its images step, which
-    pairs each Dockerfile with its name, the repository's for one unnamed image, lowercased and sorted by name in
-    ordinal order, and refuses a missing or empty entry, a name twice and one the registry doesn't take, and its record
-    step, with a stand-in for gh: it uploads one image.json that lists every image's entry in the matrix's order, and
-    one image as a list of one, uploads nothing for a release that holds the same record, fails without rewriting
-    another record, fails before reading the release on a missing or wrong entry and fails naming a failed upload. Also
-    runs its visibility step with a stand-in for gh: a public package gets no warning, a private one a warning and a
-    summary line naming its page under orgs/ or users/, and a failed read, an answer without visibility or one that
-    isn't JSON a notice naming the call, each exiting 0. Also runs publish-image.yml's gates from its lines: in a
-    temporary repository, its default-branch check passes a tag on main, writing the commit it checked, refuses one off
-    it, naming main, as publish.yml's does, and names git merge-base's exit code when git can't compare; with a
-    stand-in for gh, its release check passes a mutable release
+    Release: line: with pre-release: untracked and no release heading it tags the merged commit with that version and
+    publishes the [Unreleased] section, it does nothing for another commit's pull request or a description without the
+    line, it accepts a line that agrees with the changelog, fails on one that disagrees and reads one in other Unicode
+    digits as none, and it stops with gh's message when the pull request lookup fails. The stand-in also accepts the
+    call that starts publish.yml. Also checks that it starts publish.yml once, on the tag, after publishing the release
+    when publish.yml has a workflow_dispatch trigger, starts nothing on a second run or without a publish.yml, and fails
+    naming the trigger when publish.yml has none, and fails naming publish.yml and the tag when starting it fails. Also
+    checks that it starts publish-image.yml the same way, beside publish.yml, and fails naming its trigger when it has
+    none. Also runs publish-image.yml's tag check, its images step, which pairs each Dockerfile with its name, the
+    repository's for one unnamed image, lowercased and sorted by name in ordinal order, and refuses a missing or empty
+    entry, a name twice and one the registry doesn't take, and its record step, with a stand-in for gh: it uploads one
+    image.json that lists every image's entry in the matrix's order, and one image as a list of one, uploads nothing for
+    a release that holds the same record, fails without rewriting another record, fails before reading the release on a
+    missing or wrong entry and fails naming a failed upload. Also runs its visibility step with a stand-in for gh: a
+    public package gets no warning, a private one a warning and a summary line naming its page under orgs/ or users/,
+    and a failed read, an answer without visibility or one that isn't JSON a notice naming the call, each exiting 0.
+    Also runs publish-image.yml's gates from its lines: in a temporary repository, its default-branch check passes a tag
+    on main, writing the commit it checked, refuses one off it, naming main, as publish.yml's does, and names git
+    merge-base's exit code when git can't compare; with a stand-in for gh, its release check passes a mutable release
     and refuses an immutable or missing one; and with stand-ins for the registry and docker, its push step pushes only
     after a 404, pushes nothing for a tag the registry holds, writes the digest it reads, and fails, writing no digest,
-    on any other status, a tag missing after the push, a digest that isn't sha256 or a failed docker push. Also runs
-    the attest job's digest step, which hands the entry's digest on and refuses an entry for another image or without
-    a sha256 digest. Also checks that with a nuget_publisher answer in
-    .copier-answers.yml it starts
-    the workflow the answer names instead of publish.yml, with the tag as input only when its workflow_dispatch trigger
-    declares a tag input, and fails naming the workflow, the answer and the trigger when it has none. It also fails,
-    after starting the others, naming the answer and each workflow it names that doesn't exist. Also checks that
-    with pre-release: untracked the release notes stop at the link
-    reference definitions and at the next ## heading. Also checks that release.yml runs the script on a push to main
-    that changes CHANGELOG.md, with contents: write and the merged commit. Also checks that -Policy prints the release
-    policy and does nothing else, and that tag-release.yml is named Tag and publish release, reads the policy in a
-    read-only job and runs its write job only for release: tag or tag+release. Also checks that a merged pull request
-    without a Release: line, once the changelog's newest section is tagged and published, tags nothing, publishes
-    nothing and starts nothing. Also runs the tag and run-id checks of the template's publish.yml,
-    release-provenance.yml and raise-baseline.yml in a pwsh process of their own: each accepts v1.2.3 and v1.2.3-rc.1,
-    which raise-baseline.yml reads as 1.2.3 and as a prerelease, and refuses a tag with other Unicode digits, a final
-    line break, a capital V or the Kelvin sign, and release-provenance.yml accepts only a run id of ASCII digits. Also
-    runs raise-baseline.yml's issue step with a stand-in for gh: a new issue gets the type Task and its pull request
-    link; when gh refuses the type, the step warns with gh's message, still writes the link and exits 0; and an open
-    issue from an earlier run is reused, with no new issue and no type call.
-    Also checks, with a pre-receive hook in the bare origin standing in for GitHub, that a tag push refused over a
-    workflow file fails naming the file and the commands that finish the release, saying in a run that signs that the
-    tag they make is unsigned, and leaves no tag, and that a push refused for another reason fails with git's output.
-    Also checks that the push step fails on a 200 without a sha256 digest, pushing nothing, and names a failed docker load, login or tag, pushing nothing.
-    Also checks that the record step fails naming gh api on a failed release lookup or a failed read of the held image.json, uploading nothing.
-    Also runs the attest job's pre-check, which writes attested=true or attested=false from gh attestation verify and exits 0 either way, and its verify step, which fails naming gh attestation verify when the attestation doesn't verify.
-    Also runs container-image.yml's Container image step, which passes only for a Build and scan result of success and fails naming failure, cancelled or skipped.
-    It doesn't run publish-image.yml's if: conditions, which only GitHub evaluates; tests/Test-Template.ps1 checks the attest and record jobs' conditions as text.
-    Prints PASS or FAIL per check and exits 1 on any failure.
+    on any other status, a tag missing after the push, a digest that isn't sha256 or a failed docker push. Also runs the
+    attest job's digest step, which hands the entry's digest on and refuses an entry for another image or without a
+    sha256 digest. Also checks that with a nuget_publisher answer in .copier-answers.yml it starts the workflow the
+    answer names instead of publish.yml, with the tag as input only when its workflow_dispatch trigger declares a tag
+    input, and fails naming the workflow, the answer and the trigger when it has none. It also fails, after starting the
+    others, naming the answer and each workflow it names that doesn't exist. Also checks that with pre-release:
+    untracked the release notes stop at the link reference definitions and at the next ## heading. Also checks that
+    release.yml runs the script on a push to main that changes CHANGELOG.md, with contents: write and the merged commit.
+    Also checks that -Policy prints the release policy and does nothing else, and that tag-release.yml is named Tag and
+    publish release, reads the policy in a read-only job and runs its write job only for release: tag or tag+release.
+    Also checks that a merged pull request without a Release: line, once the changelog's newest section is tagged and
+    published, tags nothing, publishes nothing and starts nothing. Also runs the tag and run-id checks of the template's
+    publish.yml, release-provenance.yml and raise-baseline.yml in a pwsh process of their own: each accepts v1.2.3 and
+    v1.2.3-rc.1, which raise-baseline.yml reads as 1.2.3 and as a prerelease, and refuses a tag with other Unicode
+    digits, a final line break, a capital V or the Kelvin sign, and release-provenance.yml accepts only a run id of
+    ASCII digits. Also runs raise-baseline.yml's issue step with a stand-in for gh: a new issue gets the type Task and
+    its pull request link; when gh refuses the type, the step warns with gh's message, still writes the link and exits
+    0; and an open issue from an earlier run is reused, with no new issue and no type call. Also checks, with a
+    pre-receive hook in the bare origin standing in for GitHub, that a tag push refused over a workflow file fails
+    naming the file and the commands that finish the release, saying in a run that signs that the tag they make is
+    unsigned, and leaves no tag, and that a push refused for another reason fails with git's output. Also checks that
+    the push step fails on a 200 without a sha256 digest, pushing nothing, and names a failed docker load, login or tag,
+    pushing nothing. Also checks that the record step fails naming gh api on a failed release lookup or a failed read of
+    the held image.json, uploading nothing. Also runs the attest job's pre-check, which writes attested=true or
+    attested=false from gh attestation verify and exits 0 either way, and its verify step, which fails naming gh
+    attestation verify when the attestation doesn't verify. Also runs container-image.yml's Container image step, which
+    passes only for a Build and scan result of success and fails naming failure, cancelled or skipped. It doesn't run
+    publish-image.yml's if: conditions, which only GitHub evaluates; tests/Test-Template.ps1 checks the attest and
+    record jobs' conditions as text. Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
     .\tests\Test-PublishRelease.ps1
