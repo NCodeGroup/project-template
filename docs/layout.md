@@ -182,7 +182,7 @@
   - Sets up the end-to-end fixtures:
     - With `tests/e2e/Test-RunIssues.ps1 -SetupOnly`, also with `-Scenario max-rounds`, `-Scenario review-with-footer`, `-Scenario push-branch`, `-Scenario fix-now` and `-Scenario blocked-board`.
     - With `tests/e2e/Test-AddressFeedback.ps1 -SetupOnly`, also with `-Scenario rest`, `-Scenario resume-claude` and `-Scenario resume-copilot`.
-    - With `tests/e2e/Test-RunFeedback.ps1 -SetupOnly`, also with `-Scenario review-with-footer` and `-Scenario protected-approval`.
+    - With `tests/e2e/Test-RunFeedback.ps1 -SetupOnly`, also with `-Scenario review-with-footer`, `-Scenario protected-approval` and `-Scenario clean-first-review`.
   - A final `test` job, the check the ruleset requires, passes only when all of them pass.
   - A newer push to a pull request cancels the older run.
 - `.github/dependabot.yml`: Dependabot for the actions in `test-template.yml`, the pins in `tests/requirements.txt` and the packages in `tests/node/package.json`, each waiting three days before it offers a new version and giving security updates a pull request of their own

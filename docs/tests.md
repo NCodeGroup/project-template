@@ -1040,6 +1040,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - With `footer.txt` it saves each comment with a Claude Code cloud session's footer:
     - a `/review` comment saved with it still asks for a review, since NCode Review reads the command from the first line and sets aside the footer
   - With `-Scenario review-with-footer` the host folder has that file
+  - With `-Scenario clean-first-review` the pull request has no thread and the stand-in has already reviewed its head, so its check run on the head completes before any `/review`
   - The stand-in answers the state script's REST pull request list by head branch and finds no release
   - **For:** Always
 
@@ -1159,7 +1160,11 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - the merge recommendation comes after the last `/review`
 - `-Scenario protected-approval` seeds an NCode Review finding on `.github/workflows/ci.yml` and answers the run's question with `yes, all`:
   - The run must then push that change and reply `Autopilot: fixed in <commit>`.
-- Run all three.
+- `-Scenario clean-first-review` opens the pull request with no thread, its head already reviewed by NCode Review with no finding. The test checks that:
+  - the run pushes nothing and comments no `/review`
+  - it asks for NCode Review's check run on the head commit
+  - it recommends the merge once, in a top-level `Autopilot:` comment that names the head commit
+- Run all four.
 - Run it by hand after changing `/run-feedback` or a command it runs, such as `/address-feedback`, as `Test-RunIssues.ps1` says.
 
 Every end-to-end test takes `-Tool copilot` to run its prompts in the Copilot CLI instead of Claude Code, on the same fixture with the same checks, since the fixture project has both tools' commands.
