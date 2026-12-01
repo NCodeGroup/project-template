@@ -132,4 +132,52 @@ jobs:{% raw %}
           if-no-files-found: error
           retention-days: 14
 
+  publish:
+    name: Push to the GitHub container registry
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: container-image
+          path: container-image
+      # Only a 404 means the tag is absent. A tag the registry holds is never pushed again, so a rerun takes the
+      # registry's digest for it.
+      - name: Push the image unless the registry holds its tag
+        id: push
+        shell: pwsh
+        env:
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ github.token }}
+          IMAGE: ${{ needs.build.outputs.image }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          $path = $env:IMAGE.Substring('ghcr.io/'.Length)
+          $basic = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("$($env:ACTOR):$($env:TOKEN)"))
+          $token = (Invoke-RestMethod -TimeoutSec 30 -Headers @{ Authorization = "Basic $basic" } -Uri "https://ghcr.io/token?service=ghcr.io&scope=repository:$($path):pull,push").token
+          $accept = 'application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json'
+          function Get-TagDigest {
+            $answer = Invoke-WebRequest -Method Head -TimeoutSec 30 -SkipHttpErrorCheck -Uri "https://ghcr.io/v2/$path/manifests/$env:VERSION" -Headers @{ Authorization = "Bearer $token"; Accept = $accept }
+            if ($answer.StatusCode -eq 404) { return '' }
+            if ($answer.StatusCode -ne 200) { throw "The registry answered HTTP $($answer.StatusCode) for $($env:IMAGE):$($env:VERSION): run the workflow again once it answers." }
+            "$($answer.Headers['Docker-Content-Digest'])"
+          }
+          $digest = Get-TagDigest
+          if ($digest) { "$($env:IMAGE):$($env:VERSION) is in the registry already, at ${digest}: nothing is pushed." }
+          else {
+            docker load --input container-image/image.tar; if ($LASTEXITCODE) { throw "docker load failed with exit code $LASTEXITCODE." }
+            $env:TOKEN | docker login ghcr.io --username $env:ACTOR --password-stdin; if ($LASTEXITCODE) { throw "docker login failed with exit code $LASTEXITCODE." }
+            docker tag container-image:release "$($env:IMAGE):$($env:VERSION)"; if ($LASTEXITCODE) { throw "docker tag failed with exit code $LASTEXITCODE." }
+            docker push "$($env:IMAGE):$($env:VERSION)"; if ($LASTEXITCODE) { throw "docker push failed with exit code $LASTEXITCODE." }
+            $digest = Get-TagDigest
+            if (-not $digest) { throw "The registry doesn't list $($env:IMAGE):$($env:VERSION) after the push." }
+          }
+          if ($digest -cnotmatch '^sha256:[0-9a-f]{64}\z') { throw "The registry's digest for $($env:IMAGE):$($env:VERSION), '$digest', isn't a sha256 digest." }
+          "digest=$digest" >> $env:GITHUB_OUTPUT
+
 # The template's ADR-0071 says why each job holds only the permissions it lists.{% endraw %}
