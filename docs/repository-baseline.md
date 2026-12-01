@@ -341,7 +341,7 @@ From December 2, 2026, GitHub blocks workflows that start on `pull_request_targe
 An organization owner can instead run it once with `-OrganizationPolicy`, which creates the same policy for the organization, on every repository, and touches no repository.
 
 - It needs GitHub Team or above, since GitHub offers organization event policies only on those plans, and the `admin:org` scope.
-- On another plan, such as GitHub Free, where GitHub answers `Upgrade to GitHub Team to enable this feature.`, it says so and to run the script for each repository instead, with `-Repo <name>`, or with `-All` once its `-WhatIf` looks right.
+- On another plan, such as GitHub Free, where GitHub answers `Upgrade to GitHub Team to enable this feature.`, it says so and to run the script for each repository instead, with `-Repo <owner>/<name>`, or with `-All` once its `-WhatIf` looks right.
   - A repository's own policy works on every plan.
 - It updates one of that name in place, keeping the other events it allows, when it isn't active, misses one of those events or doesn't cover both files on every repository.
 - It leaves alone one that does, or an active one that already allows `pull_request_target` and `issue_comment` for both files on every repository.

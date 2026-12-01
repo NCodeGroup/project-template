@@ -1853,10 +1853,10 @@ try {
     Check 'org: a refused default workflow token fails the run, and the event policy is still created' ($r.ExitCode -eq 1 -and $r.Output -match [regex]::Escape("organization orgTokenRefused: ${wfLabel}: not available (HTTP 403") -and ($r.Changes -join '|') -eq 'BODY PUT orgs/orgTokenRefused/actions/permissions/workflow|BODY POST orgs/orgTokenRefused/actions/policies') "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgTokenUnreadable')
     Check 'org: an unreadable default workflow token fails the run, and the event policy is still created' ($r.ExitCode -eq 1 -and $r.Output -match [regex]::Escape("organization orgTokenUnreadable: ${wfLabel}: not available (couldn't read it: HTTP 403") -and ($r.Changes -join '|') -eq 'BODY POST orgs/orgTokenUnreadable/actions/policies') "$($r.Changes -join '|') $($r.Output)"
-    $planHint = 'organization event policies need GitHub Team or above: run it for each repository instead, with -Repo <name>, or with -All once its -WhatIf looks right'
+    $planHint = 'organization event policies need GitHub Team or above: run it for each repository instead, with -Repo <owner>/<name>, or with -All once its -WhatIf looks right'
     $cases = @(
-        @{ Owner = 'orgFreeRead'; Changes = ''; Says = "orgFreeRead (organization): ${label}: not available (couldn't read its Actions policies: HTTP 403: Upgrade to GitHub Team to enable this feature.); $planHint" }
-        @{ Owner = 'orgFreeWrite'; Changes = 'BODY POST orgs/orgFreeWrite/actions/policies'; Says = "orgFreeWrite (organization): ${label}: not available (HTTP 403: Upgrade to GitHub Team to enable this feature.); $planHint" })
+        @{ Owner = 'orgFreeRead'; Changes = ''; Says = "orgFreeRead (organization): ${label}: not available (couldn't read its Actions policies: HTTP 403: Upgrade to GitHub Team to enable this feature.); $($planHint.Replace('<owner>', 'orgFreeRead'))" }
+        @{ Owner = 'orgFreeWrite'; Changes = 'BODY POST orgs/orgFreeWrite/actions/policies'; Says = "orgFreeWrite (organization): ${label}: not available (HTTP 403: Upgrade to GitHub Team to enable this feature.); $($planHint.Replace('<owner>', 'orgFreeWrite'))" })
     foreach ($case in $cases) {
         $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', $case.Owner)
         Check "org: $($case.Owner), refused for its plan, exits 1 and says it needs GitHub Team and to run it per repository" ($r.ExitCode -eq 1 -and ($r.Changes -join '|') -eq $case.Changes -and $r.Output -match [regex]::Escape($case.Says) -and $r.Output -notmatch 'admin:org') "$($r.Changes -join '|') $($r.Output)"
