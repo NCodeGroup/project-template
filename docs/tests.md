@@ -116,21 +116,21 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - `.github/workflows/codeql.yml`'s detect step, run on fixture repositories, picks each language from the tracked files, and `javascript-typescript` only for a script outside folders whose names start with a dot, such as `src/.eslintrc.js` but not `.template/check-markdown.mjs`
   - CI's `Markdown checks` job runs `.template/check-markdown.mjs`, and every relative link and heading anchor in each render's Markdown resolves
     - On fixtures first, the script names a missing file and a missing heading, skips code, fenced code and links with a scheme, and with no file checks what `git ls-files` lists, leaving out ignored files, and leaves out a file under a `vendor/` folder unless it is named, but checks a folder whose name only ends in `vendor`
-  - `.github/workflows/container-image.yml` and `.github/workflows/helm-chart.yml` only where `container_dockerfile` and `helm_chart` are set, as in `python-deployable`, which names one image through the answers an existing project has, and `python-images`, which names two
+  - `.github/workflows/container-image.yml` and `.github/workflows/helm-chart.yml` only where `container_dockerfile` and `helm_chart` are set, as in `python-deployable`, which names one image with a `container_image` answer, and `python-images`, which names two
     - The image workflow builds and scans each Dockerfile the answer names in a run of its own with a pinned Grype, and its one `Container image` job runs whatever their result and passes only when they all did; the chart's job lints the chart and runs `helm install --dry-run=server` on a pinned `kind` cluster
     - Both run on pushes, pull requests, the merge queue and by hand, read only contents, and pin each action to a full commit SHA
-    - `.copier-answers.yml` records `container_dockerfile`, `helm_chart` and `e2e_check` only where they are set, and Copier refuses a path with `..` and a check name with a comma
+    - `.copier-answers.yml` records `container_dockerfile`, `container_image`, `helm_chart` and `e2e_check` only where they are set, and Copier refuses a path with `..` and a check name with a comma
     - Copier refuses several Dockerfiles without a name for each, as in `python-images-unnamed`, a number of names other than the number of Dockerfiles, a name twice and a Dockerfile twice
-    - `.github/workflows/publish-image.yml` only where `container_dockerfile` is set
-      - It has five jobs, `check` and `build` with `contents: read`, `publish` with `packages: write`, `attest` with attestations, id-token and packages write and contents read, and `record` with `contents: write`, and runs `build`, `publish` and `attest` once for each image `check` names
-      - Its `env:` holds the `container_dockerfile` and `container_image` answers as given
-      - It runs on `release: published`, by hand and through `workflow_dispatch` with the tag as input, and pins each action to a full commit SHA with its tag in a comment
-      - Its scan action, Grype version and thresholds equal `container-image.yml`'s, it pushes only the version's tag and it ends by recording every image in `image.json` on the release
-      - Its `publish` job's last step, only in a public repository, warns while the package is private, with no `throw`, no failing `exit` and no `${{ }}` in its script
-      - From its `jobs:` line on, it is the `.jinja` source's text between `jobs:{% raw %}` and the last `{% endraw %}`, so the step lines `tests/Test-PublishRelease.ps1` runs from the source are the rendered ones
-      - There `SECURITY.md` says how to verify an image and leaves out the immutable-releases paragraph, and the rules have a Container image bullet that names the one `Container image` check and each image's name
-      - `AGENTS.md` names `publish-image.yml`, and a render with `container_dockerfile` gets `release: tag+release`
-      - Copier refuses a `container_image` the registry doesn't take, as in `python-bad-image`
+  - `.github/workflows/publish-image.yml` only where `container_dockerfile` is set
+    - It has five jobs, `check` and `build` with `contents: read`, `publish` with `packages: write`, `attest` with attestations, id-token and packages write and contents read, and `record` with `contents: write`, and runs `build`, `publish` and `attest` once for each image `check` names
+    - Its `env:` holds the `container_dockerfile` and `container_image` answers as given
+    - It runs on `release: published`, by hand and through `workflow_dispatch` with the tag as input, and pins each action to a full commit SHA with its tag in a comment
+    - Its scan action, Grype version and thresholds equal `container-image.yml`'s, it pushes only the version's tag and it ends by recording every image in `image.json` on the release
+    - Its `publish` job's last step, only in a public repository, warns while the package is private, with no `throw`, no failing `exit` and no `${{ }}` in its script
+    - From its `jobs:` line on, it is the `.jinja` source's text between `jobs:{% raw %}` and the last `{% endraw %}`, so the step lines `tests/Test-PublishRelease.ps1` runs from the source are the rendered ones
+    - There `SECURITY.md` says how to verify an image and leaves out the immutable-releases paragraph, and the rules have a Container image bullet that names the one `Container image` check and each image's name
+    - `AGENTS.md` names `publish-image.yml`, and a render with `container_dockerfile` gets `release: tag+release`
+    - Copier refuses a `container_image` the registry doesn't take, as in `python-bad-image`
   - `.github/workflows/code-review-auto-merge.yml` on GitHub only:
     - It runs on `pull_request_target` for Dependabot's pull requests from the repository itself
     - It holds no permission but its job's `contents: write` and `pull-requests: write`
