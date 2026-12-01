@@ -2023,6 +2023,14 @@ $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('The line runs, as `
 $m += @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('the run recommends no merge, under every `merge` value', 'already names `<newest>`', 'Under `merge=auto`, while the default branch is broken, the run also lands nothing more'))
 $m += @(Get-MissingText 'template\AGENTS.md.jinja' 'Under every value, they recommend no merge while an Actions run on the default branch''s newest commit has failed (ADR-0067).')
 Check 'workflow: under merge: auto, run-issues, run-issues-all-in and run-feedback land a clean pull request through the landing check and auto-merge, never pressing merge, and stop the line on a failed run on the merge commit; under every merge value no run recommends a merge while the default branch is broken' (-not $m) ($m -join '; ')
+# Stop the Line leaves Dependabot's update jobs out of the runs on the default branch's newest commit: they build, release, publish and deploy nothing of the commit and can't be re-run, as ADR-0069 records (#702).
+$m = @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('`id`, `html_url`, `path`, `status`, `conclusion` and `run_attempt`', 'Leave out of the list every run whose `path` starts with `dynamic/dependabot/`', 'as a Dependabot update that needs a person, never as a stopped line'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'Leave out of the list every run whose `path` starts with `dynamic/dependabot/`')
+$m += @(Get-MissingText 'template\docs\decisions\project-template\0069-a-dependabot-update-job-doesnt-stop-the-line.md' ('- **Amends:** 0067', 'leave out every run whose `path` starts with `dynamic/dependabot/`'))
+$m += @(Get-MissingText 'template\docs\decisions\project-template\0067-a-failed-run-on-a-merge-commit-stops-the-line.md' '- **Status:** Accepted (amended by 0069)')
+$m += @(Get-MissingText 'template\docs\decisions\project-template\README.md.jinja' ('[0069](0069-a-dependabot-update-job-doesnt-stop-the-line.md)', 'makes it green again (amended by 0069) |'))
+$m += @(Get-MissingText 'USAGE.md' 'A Dependabot update job, a run whose `path` starts with `dynamic/dependabot/`, doesn''t count')
+Check 'workflow: Stop the Line leaves Dependabot''s update jobs out of the runs on the default branch''s newest commit, as ADR-0069 records (#702)' (-not $m) ($m -join '; ')
 # run-epic runs one reconcile pass over an epic in this repository: a stage for each story from GitHub alone, at most one action each through the commands it follows, its bounds, and one status comment whose counts it checks before it trusts them (#657).
 $epicRunFiles = 'template\.claude\commands\run-epic.md', '.claude\commands\run-epic.md'
 $copilotEpicRunFiles = 'template\.github\prompts\run-epic.prompt.md', 'template\.github\skills\run-epic\SKILL.md', '.github\prompts\run-epic.prompt.md', '.github\skills\run-epic\SKILL.md'
