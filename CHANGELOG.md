@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.154.5] - 2026-12-01
+
+### Fixed
+
+- `.template/Get-PlanState.ps1` fetches the head of a merged pull request that the clone lacks from `refs/pull/<number>/head`, which GitHub keeps after it deletes the branch, before it checks whether that head holds the plan's `HEAD`. A pull request whose branch was brought up to date with Update branch and then merged now reads as landed, where `/ship-plan` and `/finish-plan` stopped with `merged without this branch's HEAD` ([#694](https://github.com/NCodeGroup/project-template/issues/694)).
+
 ## [0.154.4] - 2026-12-01
 
 ### Fixed
@@ -2610,7 +2616,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.154.4...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.154.5...HEAD
+[0.154.5]: https://github.com/NCodeGroup/project-template/compare/v0.154.4...v0.154.5
 [0.154.4]: https://github.com/NCodeGroup/project-template/compare/v0.154.3...v0.154.4
 [0.154.3]: https://github.com/NCodeGroup/project-template/compare/v0.154.2...v0.154.3
 [0.154.2]: https://github.com/NCodeGroup/project-template/compare/v0.154.1...v0.154.2
