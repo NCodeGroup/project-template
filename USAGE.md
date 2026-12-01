@@ -370,7 +370,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - Each story's run stops at the merge recommendation; under `merge: auto` a later pass lands each clean story through its landing check, and under `merge: person` you merge it.
   - Run it again at any time, from any session: a pass that finds nothing changed changes nothing and posts nothing.
   - Once every story is Done, it posts the epic's retrospective, files an issue that records its lessons, and closes the epic.
-  - It works only in the repositories the epic's Repositories callout names, and holds a story until its blocker's release is published, such as a library's version on nuget.org.
+  - It works only in the repositories the epic's Repositories callout names, and holds a story until its blocker's release is published, such as a library's version on nuget.org or an image's recorded digest in its registry ([ADR-0072](template/docs/decisions/project-template/0072-a-story-blocked-by-an-image-release-starts-once-the-registry-lists-its-digest.md)).
   - In a Claude Code cloud session, each repository's actions run in a child session, the session checks in every hour, and a stopped story is reported once.
 - For an epic in another repository, such as a private planning repository ([ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)):
   - `/triage-issues epic:<owner/repo>#12` and `/run-issues epic:<owner/repo>#12` take its open stories in this repository the same way.
