@@ -19,7 +19,9 @@ stories it blocks only once the registry lists the recorded digest under the rel
 
 1. Where the blocker's repository has `.github/workflows/publish-image.yml` at the release's tag, the release is
    published only once, beyond ADR-0070's tag and runs, its `image.json` is valid and the registry lists the recorded
-   digest under the version.
+   digest under the version. Such a release without `image.json` stays unpublished, since its publication failed or
+   hasn't finished, until a run of `publish-image.yml` on its tag records the image. A release from before the
+   workflow has no `publish-image.yml` at its tag, so decision 4 applies to it.
 2. The record's shape is checked before any request is built from it: `image` is under `ghcr.io/<owner in lowercase>/`
    and in the registry's name grammar, `tag` is the version, and `digest` is `sha256:` and 64 lowercase hex digits.
 3. The session reads the registry anonymously first, sending it no credential, else GitHub's REST packages API with its
