@@ -485,7 +485,7 @@ try {
     $saved = Get-SavedState
     $issue = @($saved.issues)[0]
     Check 'keep: a missing part with no issue and no label creates the label and opens one issue, exit 0' ($r.ExitCode -eq 0 -and $saved.labelExists -and @($saved.issues).Count -eq 1 -and $issue.title -ceq 'The merge gate is incomplete' -and @($issue.labels)[0].name -ceq 'merge-gate' -and $issue.body.Contains('- merge queue: no active ruleset') -and $r.Output.Contains('Opened https://github.com/NCodeGroup/sample/issues/7.')) "$($r.Output) $($issue.body)"
-    Check 'keep: the body has the missing and the not readable sections' ($issue.body.Contains('## Missing') -and $issue.body.Contains("## Not readable with the workflow's token") -and $issue.body.Contains('-WhatIf')) "$($issue.body)"
+    Check 'keep: the body has the missing and the not readable sections' ($issue.body.Contains('## Missing') -and $issue.body.Contains("## Not readable with the workflow's token") -and $issue.body.Contains('tools/Set-RepositoryBaseline.ps1 -Repo NCodeGroup/sample -WhatIf') -and -not $issue.body.Contains(' -Owner ')) "$($issue.body)"
     $r = Invoke-Gate @('-KeepIssue')
     Check 'keep: a second run with the same gaps writes nothing' ($r.ExitCode -eq 0 -and -not (Test-Wrote $r) -and $r.Output.Contains('#7 already lists what is missing.')) ($r.Calls -join ' | ')
     $s = New-GateState; Remove-Rule $s 'merge_queue'; Remove-Rule $s 'deletion'; $s.issues = $saved.issues; $s.labelExists = $true; Set-GateState $s
