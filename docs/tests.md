@@ -831,7 +831,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - a refusal in an existing empty folder leaves it empty
     - a `-Path` that ends in a separator names the repository without it
     - `-Data @{ stack = 'dotnet' }` with `Disposables` reaches `gh repo create`
-  - It runs `Set-RepositoryBaseline.ps1 -Repo <name> -Owner <owner>` after `gh repo create`, with the signed-in user or `-Owner`, and the push, and no `-RequireChecks`, since the baseline reads the checks from the repository's manifest
+  - It runs `Set-RepositoryBaseline.ps1 -Repo <owner>/<name>` after `gh repo create`, with the signed-in user or `-Owner`, and the push, and no `-RequireChecks`, since the baseline reads the checks from the repository's manifest
   - It skips it with `-NoBaseline`
   - It succeeds when the baseline fails, or `gh` can't read the signed-in user, naming `<owner>` to fill in, with a warning that gives the command to run it again
   - The real baseline script takes the parameters it passes

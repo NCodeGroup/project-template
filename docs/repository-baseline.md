@@ -42,7 +42,7 @@ A repository's manifest is what it already has on its default branch: `.copier-a
 
 The script runs for a new repository, an adopted one and one that is protected already, and its behavior differs for each.
 
-- **A new repository:** `New-Project.ps1 -CreateRemote` runs it for a GitHub repository after the first push with `-Repo` and `-Owner` alone, requiring the checks the manifest implies.
+- **A new repository:** `New-Project.ps1 -CreateRemote` runs it for a GitHub repository after the first push with `-Repo <owner>/<name>` alone, requiring the checks the manifest implies.
   - `-NoBaseline` skips it.
   - If it fails, the repository exists and the script says how to run it again.
   - It can leave the code-scanning rule out: where an organization's security configuration turns CodeQL's default setup on, the setup may analyze no language yet right after the first push, and the run says so.
@@ -53,7 +53,7 @@ The script runs for a new repository, an adopted one and one that is protected a
   - The script reports both rulesets as not available and applies every other setting.
   - It says the pre-push hook protects the default branch where AGENTS.md says protect: hook, or else names that fix ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
 - **An adopted repository:** `Adopt-Project.ps1` only commits locally, so it prints the command to run.
-  - `Adopt-Project.ps1` prints `-Repo` and `-Owner` alone: the run reads the checks from the manifest, or, for a repository with its own CI, from its latest merged pull request.
+  - `Adopt-Project.ps1` prints `-Repo <owner>/<name>` alone: the run reads the checks from the manifest, or, for a repository with its own CI, from its latest merged pull request.
 - **A repository that is protected already:** an active ruleset on the default branch that requires pull requests, or the "Protect main" ruleset an earlier run made, is kept.
   - Both still get the release tags ruleset, the security settings, auto-merge and the event policy, so running the script again brings a repository protected by an older version up to date.
   - `-WhatIf` shows what the script would do.
