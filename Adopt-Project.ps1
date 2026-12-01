@@ -579,13 +579,13 @@ try {
     # A GitHub repository's default branch should take changes only through pull requests. The baseline script changes the
     # repository's settings on GitHub, which an adoption that only commits locally shouldn't do on its own, so print it.
     if ($originRepository) {
-        $owner, $repo = $originRepository -split '/', 2
+        $repo = ($originRepository -split '/', 2)[1]
         # NCodeGroup's rule for repository names (the template's ADR-0045 and ADR-0046): an adoption refuses nothing, so it names a repository whose name doesn't fit and what its rename touches.
         $nameWarning = Get-RepositoryNameWarning $repo (Get-Answer 'stack')
         if ($nameWarning) { ''; $nameWarning }
         ''
         "Protect the default branch, so changes reach it only through a pull request. From the template's clone, run:"
-        "  $(Join-Path $PSScriptRoot 'tools/Set-RepositoryBaseline.ps1') -Repo $repo -Owner $owner"
+        "  $(Join-Path $PSScriptRoot 'tools/Set-RepositoryBaseline.ps1') -Repo $originRepository"
         '  (it requires the checks the repository''s .copier-answers.yml implies once their jobs are on its default branch, or, for a repository with its own CI, the jobs that passed on its latest merged pull request; run it with -WhatIf first to see them)'
         if ($codeqlAdded) { Get-CodeQLWorkflowNote @([pscustomobject]@{ Kind = 'added'; File = '.github/workflows/codeql.yml' }) $originRepository }
     }

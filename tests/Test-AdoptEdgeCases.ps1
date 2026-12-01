@@ -71,7 +71,7 @@ $ciOut = & $adopt -Path $ciExisting -Template $tpl -Ref v0.1.0 -NoVerify 3>&1 | 
 Check 'ci-existing: keeps a hooks path of its own and warns with the command to run' ((((git -C $ciExisting config --local core.hooksPath) -join '') -eq '.husky') -and $ciOut.Contains('core.hooksPath is already .husky') -and $ciOut.Contains('git config core.hooksPath .githooks')) $ciOut
 Check 'ci-existing: no reconcile follow-up when the repository already had ci.yml' (-not $ciOut.Contains('reconcile .github/workflows')) $ciOut
 Check 'ci-existing: asks for no commit attribution job' (-not $ciOut.Contains('commit-attribution job')) $ciOut
-Check 'ci-existing: the baseline command needs only the repository, its own CI too' ($ciOut.Contains('-Repo ci-existing -Owner example') -and -not $ciOut.Contains('-RequireChecks')) $ciOut
+Check 'ci-existing: the baseline command needs only the repository, its own CI too' ($ciOut.Contains('-Repo example/ci-existing') -and -not $ciOut.Contains('-Repo ci-existing -Owner') -and -not $ciOut.Contains('-RequireChecks')) $ciOut
 Check 'ci-existing: says it left local out and how to add it' ($ciOut.Contains("workflow_tools: [claude, copilot], the template's default") -and $ciOut.Contains("-Data @{ workflow_tools = 'claude', 'copilot', 'local' }")) $ciOut
 Check 'ci-existing: a kept publish.yml with workflow_dispatch gets no warning' (-not $ciOut.Contains('has no workflow_dispatch trigger')) $ciOut
 Check 'ci-existing: notes, as the update does, that the kept ci.yml has no workflow_call trigger' ($ciOut.Contains('.github/workflows/ci.yml is missing or has no workflow_call trigger.')) $ciOut
