@@ -120,7 +120,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - The image workflow builds and scans each Dockerfile the answer names in a run of its own with a pinned Grype, and its one `Container image` job runs whatever their result and passes only when they all did; the chart's job lints the chart and runs `helm install --dry-run=server` on a pinned `kind` cluster
     - Both run on pushes, pull requests, the merge queue and by hand, read only contents, and pin each action to a full commit SHA
     - `.copier-answers.yml` records `container_dockerfile`, `container_image`, `helm_chart` and `e2e_check` only where they are set, and Copier refuses a path with `..` and a check name with a comma
-    - Copier refuses several Dockerfiles without a name for each, as in `python-images-unnamed`, a number of names other than the number of Dockerfiles, a name twice and a Dockerfile twice
+    - Copier refuses several Dockerfiles without a name for each, as in `python-images-unnamed`, a number of names other than the number of Dockerfiles, a name twice, a Dockerfile twice and an empty entry in either answer, as in `python-dockerfile-empty-entry` and `python-image-empty-entry`
   - `.github/workflows/publish-image.yml` only where `container_dockerfile` is set
     - It has five jobs, `check` and `build` with `contents: read`, `publish` with `packages: write`, `attest` with attestations, id-token and packages write and contents read, and `record` with `contents: write`, and runs `build`, `publish` and `attest` once for each image `check` names
     - Its `attest` and `record` jobs' `if:` conditions are checked as text, since the suite can't evaluate GitHub's expressions offline

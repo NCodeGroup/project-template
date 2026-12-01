@@ -276,6 +276,8 @@ $cases = @(
     @{ Name = 'python-image-no-dockerfile'; Stack = 'python'; Data = @{ container_image = 'api' }; Refused = 'Names an image only for a Dockerfile' }
     @{ Name = 'python-images-twice'; Stack = 'python'; Data = @{ container_dockerfile = 'src/api/Dockerfile, src/worker/Dockerfile'; container_image = 'api, api' }; Refused = 'Each image''s name once' }
     @{ Name = 'python-images-same-dockerfile'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile, Dockerfile'; container_image = 'api, worker' }; Refused = 'Each Dockerfile once' }
+    @{ Name = 'python-dockerfile-empty-entry'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile,' }; Refused = 'A file path from the repository root' }
+    @{ Name = 'python-image-empty-entry'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile'; container_image = 'api,' }; Refused = 'A name of lowercase letters' }
     @{ Name = 'python-bad-e2e-check'; Stack = 'python'; Data = @{ e2e_check = 'e2e, smoke' }; Refused = "The check's name" }
     @{ Name = 'dotnet-author-comment'; Stack = 'dotnet'; Data = @{ author_name = 'C# Tools; Inc.' } }
 )
