@@ -431,6 +431,7 @@ Any other name, such as a file that version no longer renders, stops the update 
     - It records its outcomes when it closes
 - `.github/workflows/codeql.yml`: Runs CodeQL on each push to `main`, every pull request, a fork's too, the merge queue and weekly
   - Its `CodeQL languages` job picks `actions` and, from the tracked files, `c-cpp`, `csharp`, `java-kotlin`, `javascript-typescript`, `python`, `ruby` and `rust`
+    - It counts a script for `javascript-typescript` only outside folders whose names start with a dot, which CodeQL's JavaScript extractor skips, so `.template/check-markdown.mjs` alone turns no JavaScript analysis on
   - Each `Analyze (<language>)` job runs the `security-extended` queries with `build-mode: none` and uploads the results to code scanning, which the baseline's code-scanning rule requires
   - It shares `ci.yml`'s concurrency groups
   - Before CodeQL starts on C# it installs the SDK `global.json` selects with `.github/actions/install-dotnet` where the project has that action

@@ -6,13 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.154.2] - 2026-12-01
+## [0.154.3] - 2026-12-01
 
 ### Fixed
 
 - `.template/Update-Project.ps1` reads the `- pre-release:` line of `AGENTS.md`'s Landing section in one place, by the rules `.template/Get-PlanState.ps1` uses: its last such line, in backticks or double quotes and by its first word. The render's `pre_release` answer, the package validation baseline note and the changelog backfill request now agree, where a quoted value or a second line gave the render `tracked` and the note `untracked`; `Adopt-Project.ps1` reads the line the same way ([#690](https://github.com/NCodeGroup/project-template/issues/690)).
 - `Directory.Packages.props`'s comment on what `build/ProjectTemplate.props` references reads as one sentence wrapped evenly at 120 columns, and a library's says "Analyzers and tools", since Nerdbank.GitVersioning isn't an analyzer ([#691](https://github.com/NCodeGroup/project-template/issues/691)).
 - `.github/instructions/project-template.instructions.md` cites ADR-0041, ADR-0052 and ADR-0157 as records in `docs/decisions/project-template/`, as it cites the template's other records ([#692](https://github.com/NCodeGroup/project-template/issues/692)).
+
+## [0.154.2] - 2026-12-01
+
+### Changed
+
+- The `code-review.yml` a GitHub project with NCode Review gets, and this repository's own, no longer carry ADR-0009's commented exception for NCode Review v1.7.0, which the pin needed while v1.7.0 was under three days old; the pin stays v1.7.0. `code-review.yml` is the project's own, so an update shows the change to copy ([#644](https://github.com/NCodeGroup/project-template/issues/644), [ADR-0009](template/docs/decisions/project-template/0009-new-dependency-versions-wait-a-cooldown.md)).
+
+### Fixed
+
+- `.template/Update-Project.ps1`, `Adopt-Project.ps1` and `New-Project.ps1` keep Copier's clone of the template in a folder of the run's own, pointing `COPIER_CACHE_DIR` at it and putting the variable back afterwards, so updates, adoptions and new projects running at once on one PC, such as agents updating many repositories, no longer fail with `fatal: failed to read ... commondir` on a worktree another run was adding to Copier's shared mirror ([#687](https://github.com/NCodeGroup/project-template/issues/687)).
+- `/plan-template-update` points its trial clone's `origin` at the project's own, so the trial prints the notes the update step prints in a GitHub project, such as the last one, `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>`, and `codeql.yml`'s commands for the project's own repository, and the update step no longer escalates on them ([#686](https://github.com/NCodeGroup/project-template/issues/686)).
+- `.github/workflows/codeql.yml`'s detect step counts a JavaScript or TypeScript file only outside folders whose names start with a dot, which CodeQL's JavaScript extractor skips, so a project whose only script is `.template/check-markdown.mjs` no longer fails `Analyze (javascript-typescript)` with "CodeQL could not process any code written in JavaScript/TypeScript." `codeql.yml` is the project's own, so an update shows the change to copy ([#671](https://github.com/NCodeGroup/project-template/issues/671)).
 
 ## [0.154.1] - 2026-11-30
 
@@ -2591,7 +2603,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.154.2...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.154.3...HEAD
+[0.154.3]: https://github.com/NCodeGroup/project-template/compare/v0.154.2...v0.154.3
 [0.154.2]: https://github.com/NCodeGroup/project-template/compare/v0.154.1...v0.154.2
 [0.154.1]: https://github.com/NCodeGroup/project-template/compare/v0.154.0...v0.154.1
 [0.154.0]: https://github.com/NCodeGroup/project-template/compare/v0.153.3...v0.154.0
