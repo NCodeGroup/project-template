@@ -39,9 +39,9 @@ on:
 
 permissions: {}
 
-# One publication at a time; a second waits rather than racing the first to the registry.
+# A second run of the same tag waits rather than racing the first to the registry; runs of other tags don't wait on it.
 concurrency:
-  group: publish-image
+  group: publish-image-{% raw %}${{ github.event.release.tag_name || inputs.tag }}{% endraw %}
   cancel-in-progress: false
 
 # The Dockerfile the container_dockerfile answer names, and the container_image answer, blank for the repository's name.
