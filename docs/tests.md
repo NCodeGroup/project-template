@@ -214,6 +214,8 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Always
 - `_merge-only-push.md` has each generated copy of `run-issues` and `run-feedback` comment `/review` after a push that only merges the default branch in, whatever the rounds, and count it as no round of review feedback, and `ship-plan` comments `/review` after each push to an open pull request
   - **For:** Always
+- Each generated copy of `run-feedback` and `run-issues` recommends the merge after a pass or check that finds nothing to answer before the first round once NCode Review's `Code review` check run on the pull request's head commit shows a posted review, and recommends nothing while none has arrived
+  - **For:** Always
 - `_land-auto.md` and `_stop-the-line.md` are in each generated copy of `run-issues` and `run-feedback`, and `run-issues-all-in` names their sections
   - Under `merge: auto`, a clean pull request lands only after `.template/Test-MergeGate.ps1 -Landing` exits 0, by marking it ready and turning on auto-merge, never by pressing merge
   - A failed run on the merge commit stops every landing
