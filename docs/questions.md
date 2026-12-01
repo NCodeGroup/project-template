@@ -158,12 +158,14 @@ Project-owned files take the answers once, when the project is created; template
   - **Affects:** Files the project owns, merged or template-owned: updates leave them alone and show the template's changes to them ([Project-Owned Files](files.md#project-owned-files))
 - `container_dockerfile`
   - **Default:** Blank; not asked, set with `.\.template\Update-Project.ps1 -Data @{ container_dockerfile = 'Dockerfile' }` or `New-Project.ps1 -Data`, and recorded only while it is set
-  - **Affects:** `.github/workflows/container-image.yml`, whose `Container image` job builds the image with the repository root as its context and scans it with Grype; the merge gate requires that check ([The Merge Gate](repository-baseline.md#the-merge-gate))
-    - Copier refuses a path with `..` or a character other than letters, digits, `.`, `_`, `-` and `/`.
-    - Also `.github/workflows/publish-image.yml`, which publishes the image from each release ([ADR-0071](../template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md)), and `release: tag+release` for a new project.
+  - **Affects:** `.github/workflows/container-image.yml`, which builds each image with the repository root as its context and scans it with Grype, and whose one `Container image` job passes once every image does; the merge gate requires that check ([The Merge Gate](repository-baseline.md#the-merge-gate))
+    - Several Dockerfiles are separated by commas, such as `src/api/Dockerfile, src/worker/Dockerfile`, one for each image; an answer of one Dockerfile is a list of one.
+    - Copier refuses a path with `..` or a character other than letters, digits, `.`, `_`, `-` and `/`, an empty entry, a Dockerfile named twice, and several Dockerfiles without a `container_image` name for each.
+    - Also `.github/workflows/publish-image.yml`, which publishes every image from each release ([ADR-0071](../template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md)), and `release: tag+release` for a new project.
 - `container_image`
-  - **Default:** Blank, for the repository's name; not asked, set with `.\.template\Update-Project.ps1 -Data @{ container_image = 'api' }` or `New-Project.ps1 -Data`, and recorded only while it is set
-  - **Affects:** The name `publish-image.yml` pushes, `ghcr.io/<owner>/<container_image>:<version>`, else `ghcr.io/<owner>/<repository>:<version>`, lowercased. Copier refuses a name the registry doesn't take
+  - **Default:** Blank, for the repository's name, which only one image can take; not asked, set with `.\.template\Update-Project.ps1 -Data @{ container_image = 'api' }`, or `'api, worker'` for several images, or `New-Project.ps1 -Data`, and recorded only while it is set
+  - **Affects:** The names `publish-image.yml` pushes, `ghcr.io/<owner>/<name>:<version>` for each name, paired with the `container_dockerfile` answer's Dockerfiles in order, else `ghcr.io/<owner>/<repository>:<version>`, lowercased
+    - Copier refuses a name the registry doesn't take, a name given twice and a number of names other than the number of Dockerfiles.
 - `helm_chart`
   - **Default:** Blank; not asked, set with `.\.template\Update-Project.ps1 -Data @{ helm_chart = 'charts/api' }` or `New-Project.ps1 -Data`, and recorded only while it is set
   - **Affects:** `.github/workflows/helm-chart.yml`, whose `Helm chart` job lints the chart and runs `helm install --dry-run=server` on a `kind` cluster, with the chart's default values; the merge gate requires that check ([The Merge Gate](repository-baseline.md#the-merge-gate))
