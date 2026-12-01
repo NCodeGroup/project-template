@@ -16,3 +16,31 @@ A pass is one reconcile of the epic: it reads the epic's stories and their "bloc
 5. Read the status comment and check its counts, as The Status Comment below says.
 6. Give each of the epic's sub-issues its stage, as Stages below says. Then check the line, as Stop the Line says, and take the actions, as Actions says.
 7. When every sub-issue is Done, close the epic, as Close the Epic says. Then write the status comment, as The Status Comment says, and finish with Report.
+
+## The Status Comment
+
+The status comment is the oldest top-level comment on the epic whose body starts with `Autopilot: epic status` and whose `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`, as `gh api "repos/{owner}/{repo}/issues/<epic>/comments?per_page=100&page=<n>"` lists them, one page at a time until a page holds fewer than 100. A read that fails stops the pass, naming the call: it never counts as no comment, which would start every count again.
+
+The last code block in it that opens with the line ```` ```json ```` holds the counts GitHub doesn't hold, one entry for each story a pass has touched, such as:
+
+```json
+{"epic":12,"stories":{"13":{"started":"2026-12-01T09:30:00Z","attempts":1,"green":null,"stopped":null}}}
+```
+
+- `started`: when a pass started the story, written with `Get-Date -AsUTC -Format "yyyy-MM-dd'T'HH:mm:ss'Z'"`, or `null`.
+- `attempts`: the fix attempts the passes spent on it: one for each `run-issues-all-in` run, and one for each `run-feedback` pass that pushed commits.
+- `green`: the merge commit of its pull request, once a pass found that every Actions run on it passed, or `null`.
+- `stopped`: why a pass stopped it, on one line, or `null`. I resume a stopped story by setting its `stopped` to `null`, and its `attempts` to 0 when its fix budget ran out.
+
+Check the block before the pass trusts it: it parses with `ConvertFrom-Json`; its `epic` is `<epic>`; each key of its `stories` is the number, in ASCII digits, of one of the epic's sub-issues; each entry has exactly those four keys; `started` is `null`, or matches `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\z` and isn't later than now; `attempts` is a whole number from 0 to 99; `green` is `null` or matches `^[0-9a-f]{40}\z`; and `stopped` is `null` or a string of at most 300 characters with no line break. When a check fails, take no action and edit nothing: say which check failed, and that I fix the block, or delete the comment, which starts every count again. Without a status comment, every story starts with `started` `null`, `attempts` 0, `green` `null` and `stopped` `null`, and so does a story the block has no entry for.
+
+The pass writes the body whole, from what it found, as these parts in this order, each separated from the next by a blank line:
+
+1. `Autopilot: epic status for #<epic>. Each /run-epic #<epic> pass edits this comment in place.`
+2. `Line: runs.`, or `Line: stopped.` followed by each failed run's URL, as Stop the Line finds them.
+3. `Epic: running.`, `Epic: stopped by the autopilot: stop label.` or `Epic: done.`
+4. A table with the header `| Story | Repository | Stage | Pull request | Waits on |` and one row for each sub-issue, in the order Stages gives them: `#<story>`, or `<owner/repo>#<number>` for one in another repository, its repository as `<owner/repo>`, its stage, `#<pr>` or `-`, and what it waits on, as Stages says.
+5. `Stopped:` and one line for each Stopped story, `- #<story>: <why>`, or `Stopped: none.`
+6. The ```` ```json ```` block, written with `ConvertTo-Json -Depth 4 -Compress` from ordered dictionaries in the shape above, with an entry for each story whose counts aren't `null`, 0, `null` and `null`, in ascending order of number.
+
+Write nothing that changes from pass to pass when nothing else has, such as the time of the pass, so a pass that finds nothing changed writes the same body. Write the status comment where Start item 7 and Actions say: post it with `gh api repos/{owner}/{repo}/issues/<epic>/comments -F body=@<file>` when there is none; edit it with `gh api -X PATCH repos/{owner}/{repo}/issues/comments/<id> -F body=@<file>` when its body differs from the file's text, compared as the reply check compares them; and send nothing when it doesn't.
