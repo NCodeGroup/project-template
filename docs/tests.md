@@ -124,6 +124,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
       - It has four jobs, `build` with `contents: read`, `publish` with `packages: write`, `attest` with attestations, id-token and packages write and contents read, and `record` with `contents: write`
       - It runs on `release: published`, by hand and through `workflow_dispatch` with the tag as input, and pins each action to a full commit SHA with its tag in a comment
       - Its scan action, Grype version and thresholds equal `container-image.yml`'s, it pushes only the version's tag and it ends by recording `image.json` on the release
+      - Its `publish` job's last step, only in a public repository, warns while the package is private, with no `throw`, no failing `exit` and no `${{ }}` in its script
       - There `SECURITY.md` says how to verify the image and leaves out the immutable-releases paragraph, and the rules have a Container image bullet
       - `AGENTS.md` names `publish-image.yml`, and a render with `container_dockerfile` gets `release: tag+release`
       - Copier refuses a `container_image` the registry doesn't take, as in `python-bad-image`
@@ -513,13 +514,15 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - Each accepts `v1.2.3` and `v1.2.3-rc.1`, and refuses a tag with other Unicode digits, a final line break, a capital V or the Kelvin sign
     - `release-provenance.yml` accepts only a run id of ASCII digits
     - `raise-baseline.yml` reads `v1.2.3` as 1.2.3 and `v1.2.3-rc.1` as a prerelease
-  - The image and record steps of `publish-image.yml`, with a stand-in for `gh`:
+  - The image, record and visibility steps of `publish-image.yml`, with a stand-in for `gh`:
     - The name is the repository's, or the `container_image` answer after the owner, lowercased
     - It refuses a name the registry doesn't take, such as a repository called `.github`, a name ending in a slash, one with `..` or one with other Unicode letters
     - A release without an `image.json` gets one upload of the exact compact record, and writes its summary line
     - A release holding that record uploads nothing, exits 0 and says `nothing to record`
     - A release holding another digest fails, uploads nothing and says `never rewritten`
     - A failed upload fails and says `gh release upload failed`
+    - A public package gets no warning, notice or summary line; a private one gets a warning and a summary line naming its page, under `orgs/` for an organization and `users/` for a user, with a `/` in its name written `%2F`
+    - A failed read, an answer without `visibility` and one that isn't JSON each get a notice naming the call, and the step exits 0
   - The issue step of `raise-baseline.yml`, with a stand-in for `gh`:
     - A new issue gets the type Task and its pull request link
     - When gh refuses the type, the step warns with gh's message, still writes the link and exits 0

@@ -59,6 +59,9 @@ and records it on the release.
     label. A person pulls after logging in with `gh auth token | docker login ghcr.io --username <login>
     --password-stdin` with the `read:packages` scope, and another repository's workflow pulls once the package grants
     it access. A public repository's first image is private until its owner changes the package's visibility once.
+    Until then, each publication's `publish` job reads the package's visibility through GitHub's packages API and warns
+    in the run and its summary that anonymous pulls fail; a read the API refuses is only a notice, and neither fails
+    the run.
 11. Stop the Line: the publication's run has the tagged commit, the newest merge commit, as its `head_sha`, so a failure
     stops the line ([ADR-0067](0067-a-failed-run-on-a-merge-commit-stops-the-line.md)) and holds the stories that
     depend on the release. One re-run finishes it, else the next version fixes it. The scan the release repeats adds no

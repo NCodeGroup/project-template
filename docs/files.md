@@ -183,7 +183,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
 - `.github/workflows/publish-image.yml` (`container_dockerfile`): Publishes the image of each release to the GitHub container registry as `ghcr.io/<owner>/<name>:<version>` ([ADR-0071](../template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md))
   - It starts when `tag-release.yml` publishes a release, on `release: published` and by hand
   - Its `build` job, with only `contents: read`, refuses a tag that isn't a version, a commit off the default branch and a missing or immutable GitHub release, then builds and scans the image as `container-image.yml` does
-  - Its `publish` job, with only `packages: write`, pushes the version's tag and never over a tag the registry holds
+  - Its `publish` job, with only `packages: write`, pushes the version's tag and never over a tag the registry holds; in a public repository it then warns, in the run and its summary, while the package is still private, and a read of its visibility that GitHub's packages API refuses is only a notice, so neither fails the run
   - Its `attest` job, in a public repository only, attests the image's provenance and verifies it
   - Its `record` job, with only `contents: write`, adds `image.json` to the release, which names the image, the tag and the digest, and never rewrites it
   - A private package is pulled after `gh auth token | docker login ghcr.io --username <login> --password-stdin`, with a token that has `read:packages`; a public repository's first image stays private until its owner makes the package public
