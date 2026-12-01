@@ -824,6 +824,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Always
 - `tests/Test-NewProjectRemote.ps1`: `New-Project.ps1 -CreateRemote`, run from a copy beside a stand-in for `tools/Set-RepositoryBaseline.ps1` that records its arguments, with stand-ins for `copier` and `gh` on `PATH`
   - It passes `copier` no `git_host` answer and refuses `-Data @{ git_host = 'gitlab' }` before `copier` runs
+  - It runs `copier` with a `COPIER_CACHE_DIR` of the run's own, not the one it was given, deletes it afterwards and puts the variable back
   - It checks the repository's name against the `stack` answer ([ADR-0045](../template/docs/decisions/project-template/0045-new-project-names-a-repository-by-ncodegroups-rule-and-refuses-a-name-that-doesnt-fit.md)):
     - `Get-RepositoryNameRefusal` accepts `Buffers`, `Collections.Providers`, `qso-viewer` and `.github` and names the name that fits for others, such as `PasswordGenerator` for `password-generator` and `qso-viewer` for `QsoViewer`
     - a .NET `Buffers` and `Collections.Providers` and a Python `qso-viewer` reach `gh repo create`

@@ -63,6 +63,7 @@ The script needs these tools, and [USAGE.md](../USAGE.md#install-the-tools) sets
 The script runs these steps, in order.
 
 1. It runs `copier copy`, which asks the [questions](questions.md) and writes the files and the answers (`.copier-answers.yml`).
+   - It points Copier's cache, `COPIER_CACHE_DIR`, at a folder of the run's own, deletes it afterwards and puts the variable back, so projects created, adopted or updated at once on one PC never share Copier's mirror of the template.
 2. It runs `git init -b main`.
 3. It enables the template's Git hooks (`git config core.hooksPath .githooks`) unless Git already has a hooks path for the new repository, such as a global one, which it keeps and warns about.
 4. It makes the first commit, `Create project from project-template v0.1.0`.
