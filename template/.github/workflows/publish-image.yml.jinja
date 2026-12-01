@@ -10,7 +10,8 @@
 #     release that can take the record; then it builds, labels and scans the image, and uploads it. It holds
 #     contents: read only;
 #   - publish pushes the image and holds packages: write only. It reads the version's tag in the registry first and
-#     never pushes over one the registry holds, so a rerun takes the digest already there;
+#     never pushes over one the registry holds, so a rerun takes the digest already there. In a public repository it
+#     then warns, without failing, while the package is still private, which anonymous pulls can't reach;
 #   - attest attests the image's provenance and verifies it, in a public repository only, and holds attestations,
 #     id-token and packages write with contents read;
 #   - record uploads image.json to the release and holds contents: write only.
@@ -179,6 +180,37 @@ jobs:{% raw %}
           }
           if ($digest -cnotmatch '^sha256:[0-9a-f]{64}\z') { throw "The registry's digest for $($env:IMAGE):$($env:VERSION), '$digest', isn't a sha256 digest." }
           "digest=$digest" >> $env:GITHUB_OUTPUT
+      # A public repository's first image is private until its owner changes the package's visibility once, and until
+      # then consumers' anonymous pulls fail. GitHub's packages API may refuse this job's token, so a read that fails
+      # is only a notice: this step never fails the job.
+      - name: Warn while a public repository's package is private
+        if: ${{ !github.event.repository.private }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          OWNER_TYPE: ${{ github.event.repository.owner.type }}
+          SERVER_URL: ${{ github.server_url }}
+          IMAGE: ${{ needs.build.outputs.image }}
+        run: |
+          $package = [uri]::EscapeDataString(($env:IMAGE -replace '^ghcr\.io/[^/]+/', ''))
+          $kind = if ($env:OWNER_TYPE -eq 'Organization') { 'orgs' } else { 'users' }
+          $call = "gh api $kind/$env:OWNER/packages/container/$package"
+          $page = "$env:SERVER_URL/$kind/$env:OWNER/packages/container/package/$package"
+          $visibility = ''
+          $why = 'its answer has no visibility'
+          try {
+            $answer = gh api "$kind/$env:OWNER/packages/container/$package"
+            if ($LASTEXITCODE) { $why = "it exited with code $LASTEXITCODE" }
+            else { $visibility = "$((($answer -join "`n") | ConvertFrom-Json).visibility)" }
+          }
+          catch { $why = "it failed: $_" }
+          if (-not $visibility) { "::notice::Couldn't read the visibility of the package $env:IMAGE with $call, as $why, so this run can't tell whether anonymous pulls work: check it on $page."; exit 0 }
+          if ($visibility -ne 'private') { "The package $env:IMAGE is $visibility."; exit 0 }
+          $message = "The package $env:IMAGE is private in a public repository, so consumers' anonymous pulls and /run-epic's anonymous registry read fail until its owner changes its visibility once: on $page, Package settings > Danger Zone > Change visibility > Public (the template's ADR-0071)."
+          "::warning::$message"
+          $message >> $env:GITHUB_STEP_SUMMARY
+          exit 0
 
   # A private repository's image gets no attestation: Sigstore's public log would publish the repository's name.
   attest:
