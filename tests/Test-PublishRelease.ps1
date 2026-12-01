@@ -21,13 +21,14 @@
     the tag, after publishing the release when publish.yml has a workflow_dispatch trigger, starts nothing on a second
     run or without a publish.yml, and fails naming the trigger when publish.yml has none, and fails naming publish.yml
     and the tag when starting it fails. Also checks that it starts publish-image.yml the same way, beside publish.yml,
-    and fails naming its trigger when it has none. Also runs publish-image.yml's tag check, its name step, which names the
-    image from the repository or the container_image answer, lowercased, and refuses a name the registry doesn't take, and
-    its record step, with a stand-in for gh: it uploads image.json once, uploads nothing for a release that records the
-    same digest, fails without rewriting one that records another and fails naming a failed upload. Also runs its
-    visibility step with a stand-in for gh: a public package gets no warning, a private one a warning and a summary
-    line naming its page under orgs/ or users/, and a failed read, an answer without visibility or one that isn't JSON
-    a notice naming the call, each exiting 0. Also checks that with a nuget_publisher answer in .copier-answers.yml it starts
+    and fails naming its trigger when it has none. Also runs publish-image.yml's tag check, its name step, which names
+    the image from the repository or the container_image answer, lowercased, and refuses a name the registry doesn't
+    take, and its record step, with a stand-in for gh: it uploads image.json once, uploads nothing for a release that
+    records the same digest, fails without rewriting one that records another and fails naming a failed upload. Also
+    runs its visibility step with a stand-in for gh: a public package gets no warning, a private one a warning and a
+    summary line naming its page under orgs/ or users/, and a failed read, an answer without visibility or one that
+    isn't JSON a notice naming the call, each exiting 0. Also checks that with a nuget_publisher answer in
+    .copier-answers.yml it starts
     the workflow the answer names instead of publish.yml, with the tag as input only when its workflow_dispatch trigger
     declares a tag input, and fails naming the workflow, the answer and the trigger when it has none. It also fails,
     after starting the others, naming the answer and each workflow it names that doesn't exist. Also checks that
