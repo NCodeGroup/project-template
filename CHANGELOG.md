@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.158.0] - 2026-12-01
+
+### Added
+
+- A project whose `container_dockerfile` answer names a Dockerfile publishes its container image from each release: once `tag-release.yml` publishes a release it starts the new template-owned `.github/workflows/publish-image.yml`, which builds the tagged commit's image, scans it with Grype as `container-image.yml` does, pushes `ghcr.io/<owner>/<repository>:<version>` with the workflow's own token and never over a tag the registry holds, attests its build provenance in a public repository, and records the image and its digest in the release's `image.json`; a re-run on the tag finishes what a failed run left and pushes nothing new ([#706](https://github.com/NCodeGroup/project-template/issues/706), [ADR-0071](template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md))
+- The `container_image` answer names the image under the repository's owner, such as `api` for `ghcr.io/<owner>/api` ([#706](https://github.com/NCodeGroup/project-template/issues/706), [ADR-0071](template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md))
+- `/run-epic` holds a story whose blocker released a container image until the registry lists the digest the release's `image.json` records under its version, read anonymously for a public package or through GitHub's packages API, which needs the `read:packages` scope, for a private one; a malformed record or one the registry doesn't list keeps the story waiting and is named in the report ([#705](https://github.com/NCodeGroup/project-template/issues/705), [ADR-0072](template/docs/decisions/project-template/0072-a-story-blocked-by-an-image-release-starts-once-the-registry-lists-its-digest.md))
+
+### Changed
+
+- A new project whose `container_dockerfile` answer names a Dockerfile starts with `release: tag+release`, and its `SECURITY.md` says how to verify the image and leaves out the "Releases are immutable" paragraph, since the record is attached after the release is published. An existing project keeps its `AGENTS.md`: set its `release` line to `tag+release` to publish the image; its update names the `SECURITY.md` paragraph to delete ([#706](https://github.com/NCodeGroup/project-template/issues/706), [ADR-0071](template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md))
+
 ## [0.157.0] - 2026-12-01
 
 ### Added
@@ -2653,7 +2665,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.157.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.158.0...HEAD
+[0.158.0]: https://github.com/NCodeGroup/project-template/compare/v0.157.0...v0.158.0
 [0.157.0]: https://github.com/NCodeGroup/project-template/compare/v0.156.1...v0.157.0
 [0.156.1]: https://github.com/NCodeGroup/project-template/compare/v0.156.0...v0.156.1
 [0.156.0]: https://github.com/NCodeGroup/project-template/compare/v0.155.0...v0.156.0
