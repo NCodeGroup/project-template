@@ -123,6 +123,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - Copier refuses several Dockerfiles without a name for each, as in `python-images-unnamed`, a number of names other than the number of Dockerfiles, a name twice and a Dockerfile twice
   - `.github/workflows/publish-image.yml` only where `container_dockerfile` is set
     - It has five jobs, `check` and `build` with `contents: read`, `publish` with `packages: write`, `attest` with attestations, id-token and packages write and contents read, and `record` with `contents: write`, and runs `build`, `publish` and `attest` once for each image `check` names
+    - Its `attest` and `record` jobs' `if:` conditions are checked as text, since the suite can't evaluate GitHub's expressions offline
     - Its `env:` holds the `container_dockerfile` and `container_image` answers as given
     - It runs on `release: published`, by hand and through `workflow_dispatch` with the tag as input, and pins each action to a full commit SHA with its tag in a comment
     - Its scan action, Grype version and thresholds equal `container-image.yml`'s, it pushes only the version's tag and it ends by recording every image in `image.json` on the release

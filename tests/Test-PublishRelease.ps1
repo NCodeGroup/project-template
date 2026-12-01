@@ -62,6 +62,7 @@
     Also checks that the record step fails naming gh api on a failed release lookup or a failed read of the held image.json, uploading nothing.
     Also runs the attest job's pre-check, which writes attested=true or attested=false from gh attestation verify and exits 0 either way, and its verify step, which fails naming gh attestation verify when the attestation doesn't verify.
     Also runs container-image.yml's Container image step, which passes only for a Build and scan result of success and fails naming failure, cancelled or skipped.
+    It doesn't run publish-image.yml's if: conditions, which only GitHub evaluates; tests/Test-Template.ps1 checks the attest and record jobs' conditions as text.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE

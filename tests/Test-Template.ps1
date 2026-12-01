@@ -1274,6 +1274,8 @@ foreach ($case in $cases) {
         $publishScan = (@([regex]::Matches($publishImageText, $scanPattern) | ForEach-Object { $_.Value.Trim() })) -join '|'
         $imageScan = (@([regex]::Matches($imageScanText, $scanPattern) | ForEach-Object { $_.Value.Trim() })) -join '|'
         $eachImage = @('    strategy:', '      fail-fast: false', '      matrix: ${{ fromJSON(needs.check.outputs.matrix) }}')
+        # The attest and record jobs' if: conditions are checked as text on purpose: the suite can't evaluate GitHub's
+        # expressions offline, and tests/Test-PublishRelease.ps1 runs the steps they guard.
         $jobHeaders = @(
             (@('  check:', '    name: Check the release and name the images', '    runs-on: ubuntu-latest', '    timeout-minutes: 10', '    permissions:', '      contents: read') -join "`n"),
             ((@('  build:', '    name: Build and scan ${{ matrix.image }}', '    needs: check', '    runs-on: ubuntu-latest', '    timeout-minutes: 30', '    permissions:', '      contents: read') + $eachImage) -join "`n"),
