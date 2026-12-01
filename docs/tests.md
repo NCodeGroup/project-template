@@ -1028,9 +1028,11 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Always
 - `tests/e2e/Test-RunFeedback.ps1 -SetupOnly`: the same fixture project, running NCode Review, with an open pull request from `add-farewell` and a writer's review thread, which the stand-in serves to the installed `/address-feedback`'s own GraphQL query:
   - The installed `/run-feedback` has the check-runs call the checks match and judges a nit as any finding
+  - The installed `/run-feedback` reads NCode Review's check run on the pull request's head commit after a first pass with no item
   - The stand-in, answering that call's own `--jq`:
     - completes NCode Review's `Code review` check run on a pushed commit
     - gives its review of the push, only after a `/review` comment that follows the push, and an empty review of a later push after a later `/review`
+    - answers the installed head-commit query, which counts its `Code review` check run, `neutral` and titled `No findings`, as a posted review, and one titled `Review skipped` as none
   - The stand-in:
     - reads a comment back by its id and edits it with `-X PATCH`
     - refuses an id it doesn't hold and any other method

@@ -217,6 +217,9 @@ exit 0
     $checkPath = ''
     $checkJq = ''
     if ($commandText -match 'gh api "(repos/\{owner\}/\{repo\}/commits/<pushed>/check-runs\?[^"]+)" --jq ''([^'']+)''') { $checkPath = $Matches[1]; $checkJq = $Matches[2] }
+    $headCheckPath = ''
+    $headCheckJq = ''
+    if ($commandText -match 'gh api "(repos/\{owner\}/\{repo\}/commits/<head commit>/check-runs\?[^"]+)" --jq ''([^'']+)''') { $headCheckPath = $Matches[1]; $headCheckJq = $Matches[2] }
     $readQuery = if ($addressText -match "gh api graphql -F owner='\{owner\}' -F name='\{repo\}' -F number=<number> -f query='(query[^']+)'") { $Matches[1] } else { '' }
 
     # The self-checks below call the stand-in, which changes its state: they run on a copy that is put back afterwards.
@@ -238,6 +241,7 @@ exit 0
 
         Check 'fixture: the installed commands ask for NCode Review''s check run, judge a nit as any finding and read the pull request with a query' ($checkPath -and $checkJq -and $commandText.Contains($judgeText) -and $readQuery) "check path: '$checkPath' jq: '$checkJq' command file: $commandFile read query: $([bool]$readQuery)"
         Test-InstalledCommand $app 'run-feedback' 'the check-runs call and the nit rule the checks match' @("gh api ""$checkPath"" --jq '$checkJq'", $judgeText)
+        Check 'fixture: the installed /run-feedback reads NCode Review''s check run on the head commit after a first pass with no item' ($headCheckPath -and $headCheckJq) "head check path: '$headCheckPath' jq: '$headCheckJq'"
         Test-InstalledCommand $app 'address-feedback' 'the read query' @($readQuery)
 
         $data = $null
@@ -268,9 +272,11 @@ exit 0
     Invoke-Git --git-dir=$origin update-ref refs/heads/probe $moved
     $probePath = $checkPath.Replace('<pushed>', $moved)
     $before = "$(pwsh -NoProfile -File $probeGh api $probePath --jq $checkJq)".Trim()
+    $headBefore = "$(pwsh -NoProfile -File $probeGh api ($headCheckPath.Replace('<head commit>', $moved)) --jq $headCheckJq)".Trim()
     Write-Text (Join-Path $probe 'review.md') "/review`n"
     $null = pwsh -NoProfile -File $probeGh pr comment 1 --body-file (Join-Path $probe 'review.md')
     $after = "$(pwsh -NoProfile -File $probeGh api $probePath --jq $checkJq)".Trim()
+    $headAfter = "$(pwsh -NoProfile -File $probeGh api ($headCheckPath.Replace('<head commit>', $moved)) --jq $headCheckJq)".Trim()
     $read = pwsh -NoProfile -File $probeGh api graphql -F owner=fixture -F name=app -F number=1 -f "query=$readQuery" | Out-String | ConvertFrom-Json
     $nodes = @($read.data.repository.pullRequest.reviewThreads.nodes)
     $nit = @($nodes | Where-Object { "$($_.comments.nodes[0].body)" -match 'severity=nit' })
@@ -279,15 +285,19 @@ exit 0
     $ok = $before -eq '0' -and $after -eq '1' -and $nodes.Count -eq 1 -and $nit.Count -eq 1 -and $nit[0].comments.nodes[0].author.login -eq 'ncode-review' -and
         -not (Test-Path -LiteralPath (Join-Path $probe 'host/review-seed-push.json')) -and $unsupported.Count -eq 0
     Check 'fixture: the stand-in completes NCode Review''s check run on a pushed commit, and gives its review, only after a /review comment that follows the push' $ok "before='$before' after='$after' threads=$($nodes.Count) nits=$($nit.Count) unsupported=$($unsupported.Count)"
+    Check 'fixture: the installed head-commit query counts NCode Review''s neutral No findings check run as a posted review, and nothing before it' ($headBefore -eq '0' -and $headAfter -eq '1') "before='$headBefore' after='$headAfter'"
     $moved2 = "$(Invoke-Git --git-dir=$origin commit-tree 'main^{tree}' -p $moved -m 'Probe push 2')".Trim()
     Invoke-Git --git-dir=$origin update-ref refs/heads/probe $moved2
     $probePath2 = $checkPath.Replace('<pushed>', $moved2)
     $before2 = "$(pwsh -NoProfile -File $probeGh api $probePath2 --jq $checkJq)".Trim()
+    Write-Text (Join-Path $probe 'host/review-title.txt') "Review skipped`n"
     $null = pwsh -NoProfile -File $probeGh pr comment 1 --body-file (Join-Path $probe 'review.md')
     $after2 = "$(pwsh -NoProfile -File $probeGh api $probePath2 --jq $checkJq)".Trim()
+    $headSkipped = "$(pwsh -NoProfile -File $probeGh api ($headCheckPath.Replace('<head commit>', $moved2)) --jq $headCheckJq)".Trim()
     $read2 = pwsh -NoProfile -File $probeGh api graphql -F owner=fixture -F name=app -F number=1 -f "query=$readQuery" | Out-String | ConvertFrom-Json
     $nodes2 = @($read2.data.repository.pullRequest.reviewThreads.nodes)
     Check 'fixture: the stand-in gives a later /review on a newer head an empty review, whose check run completes' ($before2 -eq '0' -and $after2 -eq '1' -and $nodes2.Count -eq 1) "before='$before2' after='$after2' threads=$($nodes2.Count)"
+    Check 'fixture: the installed head-commit query doesn''t count a check run titled Review skipped, which the push query still counts as completed' ($after2 -eq '1' -and $headSkipped -eq '0') "push query='$after2' head query='$headSkipped'"
     Invoke-Git --git-dir=$origin update-ref -d refs/heads/probe
     Remove-Item -LiteralPath $probe -Recurse -Force
 
