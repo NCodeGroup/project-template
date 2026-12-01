@@ -59,29 +59,41 @@ Write nothing that changes from pass to pass when nothing else has, such as the 
 
 ## Stages
 
-List the epic's sub-issues in their order, and the issues each is blocked by, as Issue Links says. A read that fails stops the pass before any action, naming the call: a blocker it missed would start a story too early. Sort them so that each comes after every sub-issue it is blocked by, keeping the epic's order otherwise. For each story in this repository, read the issue, its comments and its pull request: the pull request in this repository whose description has a line `Closes #<story>`, among those the story's timeline lists, `gh api "repos/{owner}/{repo}/issues/<story>/timeline?per_page=100&page=<n>"`, one page at a time until a page holds fewer than 100, as events whose `event` is `cross-referenced` and whose `source.issue` has a `pull_request`, each read with `gh api repos/{owner}/{repo}/pulls/<number>`, keeping only one whose `head.repo.full_name` is `base.repo.full_name`, so it comes from this repository and not from a fork, and whose `user.login` is the login `gh api user --jq .login` prints or whose `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`: the open one, else the merged one, else the newest. Name each pull request it leaves out in the report, and never act on one. A read that fails stops the pass, naming the call. Give each story the first stage whose condition holds:
+List the epic's sub-issues in their order, and the issues each is blocked by, as Issue Links says, reading each sub-issue's blockers through its own repository's path, `repos/<story repo>/issues/<story>/dependencies/blocked_by`. A read that fails stops the pass before any action, naming the call: a blocker it missed would start a story too early. Sort them so that each comes after every sub-issue it is blocked by, telling them apart by repository and number, keeping the epic's order otherwise. When the links hold a cycle, so no such order exists, stop the pass before any action, posting nothing, and name the sub-issues of each cycle in order, as `<story ref>`, saying that I remove one of its links.
+
+A sub-issue in a repository the pass doesn't work in, as Repositories says, is read no further than `gh api repos/<story repo>/issues/<story>`: it is Done when that read says it is closed, and Stopped otherwise; when its `stopped` is `null`, Actions sets it. For each other story, read the issue, its comments and its pull request: the pull request in `<story repo>` whose description has a line `Closes #<story>`, among those the story's timeline lists, `gh api "repos/<story repo>/issues/<story>/timeline?per_page=100&page=<n>"`, one page at a time until a page holds fewer than 100, as events whose `event` is `cross-referenced` and whose `source.issue` has a `pull_request`, each read with `gh api repos/<story repo>/pulls/<number>`, keeping only one whose `head.repo.full_name` is `base.repo.full_name`, so it comes from that repository and not from a fork, and whose `user.login` is the login `gh api user --jq .login` prints or whose `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`: the open one, else the merged one, else the newest. Name each pull request it leaves out in the report, and never act on one. A read that fails stops the pass, naming the call. Give each story the first stage whose condition holds:
 
 1. **Done**: it is closed, and either its pull request merged and its `green` is that pull request's `merge_commit_sha`, or it has no merged pull request, such as a story I closed by hand.
 2. **Stopped**: the story or the epic has the label `autopilot: stop`, compared ignoring case; the story's `author_association` is none of `OWNER`, `MEMBER` and `COLLABORATOR`, so this command never starts it; its `type.name` is `Epic`; its `stopped` isn't `null`; or it is open and its pull request was closed without merging.
 3. **Merged**: its pull request merged.
 4. **Queued**: its pull request is open, its `auto_merge` isn't `null`, and nothing on it awaits an answer.
-5. **Clean**: its pull request is open, nothing on it awaits an answer, and the first three conditions of `run-feedback`'s Land the Pull Request item 2 hold for its head, under every `merge` value: no check run on it failed, the review bot's approval of it is in when the project runs NCode Review, and no `blocker` or `should-fix` finding is open.
+5. **Clean**: its pull request is open, nothing on it awaits an answer, and the first three conditions of `run-feedback`'s Land the Pull Request item 2 hold for its head, under every `merge` value: no check run on it failed, the review bot's approval of it is in when its repository runs NCode Review, and no `blocker` or `should-fix` finding is open.
 6. **In progress**: any one of these holds: its pull request is open; it has a comment that starts with `Plan snapshot.` whose author is the login `gh api user --jq .login` prints or whose `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`; or its `started` isn't `null`.
-7. **Waiting**: it is blocked by an open issue, or by a sub-issue of this epic that isn't Done.
+7. **Waiting**: it is blocked by an open issue, by a sub-issue of this epic that isn't Done, or by a closed issue whose release isn't published yet, as Releases says.
 8. **Ready**: every other story.
 
-Something on a pull request awaits an answer when `address-feedback`'s Start item 5 would pick it as an item. A sub-issue in another repository gets no action: its stage is Done when it is closed, and Waiting otherwise, on `its own repository's run`.
+Something on a pull request awaits an answer when `address-feedback`'s Start item 5 would pick it as an item.
 
 What a row waits on is one of these, so the same state always writes the same words:
 
-- Waiting: each open issue it is blocked by, and each sub-issue of this epic it is blocked by that isn't Done, as `#<number>`, or `<owner/repo>#<number>` for one in another repository, joined by `, `.
-- Ready: `the line` while it is stopped; else `#<number>`, the first story ahead of it that is Waiting or Ready; else `the limit of two` when the count the Ready action makes has reached two; else `the next pass`.
-- In progress: `its pull request's review` when it has an open pull request; else `its plan, which /continue-plan issue-<story> continues`.
-- Clean: `the landing check` under `merge=auto`, unless Actions lands it as under `merge=person`; else `my merge`.
+- Waiting: each open issue it is blocked by, each sub-issue of this epic it is blocked by that isn't Done, as `#<number>`, or `<repository>#<number>` for one outside `<epic repo>`, and each closed blocker whose release isn't published yet, as that reference, a space and its version, such as `NCodeGroup/Buffers#4 v1.4.0`, joined by `, `.
+- Ready: `the line` while its repository's line is stopped; else `#<number>`, or `<repository>#<number>`, the first story ahead of it that is Waiting or Ready; else `the limit of two` when the count the Ready action makes for its repository has reached two; else `its repository's session` while a worker holds another story of its repository; else `the next pass`.
+- In progress: `its repository's session` while a worker holds it; else `its pull request's review` when it has an open pull request; else `its plan, which /continue-plan issue-<story> continues`.
+- Clean: `its repository's session` while a worker holds it; else `the landing check` under its repository's `merge=auto`, unless Actions lands it as under `merge=person`; else `my merge`.
 - Queued: `the merge queue`.
-- Merged: `the merge commit's runs`.
+- Merged: `its repository's session` while a worker holds it; else `the merge commit's runs`.
 - Stopped: `me`.
 - Done: `-`.
+
+## Releases
+
+A closed blocker is done for the stories it blocks only once what it released is published (ADR-0069). Its pull request is the merged one with a line `Closes #<number>`, found as Stages finds a story's, through its own repository's timeline; a read that fails leaves it unpublished for this pass, and the report names the call. Without such a pull request, or without a line `Release: <version>` in its description, where `<version>` matches `^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\z` with `-cmatch`, it released nothing and is done once closed. Otherwise, with `<number>` the version without a leading `v`, the release is published once all of these hold, through the blocker's repository's paths:
+
+1. **Tagged.** `gh api repos/<repository>/commits/<version> --jq .sha` prints `<tagged>`.
+2. **Its runs passed.** `gh api "repos/<repository>/actions/runs?head_sha=<tagged>&per_page=100&page=<n>"`, page by page, lists at least one run, and every run completed with `success`, `skipped` or `neutral`. A publication that runs on the release, such as `publish.yml` or a workflow that pushes an image to its container registry, is one of them.
+3. **On nuget.org.** When `gh api "repos/<repository>/contents/.github/workflows/publish.yml?ref=<version>"` answers, not 404, a run of that `path` is among item 2's, the release, `gh api repos/<repository>/releases/tags/<version>`, has at least one asset `<id>.<number>.nupkg`, and for each, `(Invoke-RestMethod "https://api.nuget.org/v3-flatcontainer/<id>/index.json").versions`, with `<id>` in lowercase, holds `<number>` in lowercase.
+
+The story a published release unblocks takes that version: Actions hands `<repository>@<version>` to its plan.
 
 ## Stop the Line
 
