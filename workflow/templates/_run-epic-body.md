@@ -54,7 +54,7 @@ List the epic's sub-issues in their order, and the issues each is blocked by, as
 3. **Merged**: its pull request merged.
 4. **Queued**: its pull request is open, its `auto_merge` isn't `null`, and nothing on it awaits an answer.
 5. **Clean**: its pull request is open, nothing on it awaits an answer, and the first three conditions of `run-feedback`'s Land the Pull Request item 2 hold for its head, under every `merge` value: no check run on it failed, the review bot's approval of it is in when the project runs NCode Review, and no `blocker` or `should-fix` finding is open.
-6. **In progress**: its pull request is open, it has a comment that starts with `Plan snapshot.` and whose `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`, or its `started` isn't `null`.
+6. **In progress**: any one of these holds: its pull request is open; it has a comment that starts with `Plan snapshot.` whose author is the login `gh api user --jq .login` prints or whose `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`; or its `started` isn't `null`.
 7. **Waiting**: it is blocked by an open issue, or by a sub-issue of this epic that isn't Done.
 8. **Ready**: every other story.
 
