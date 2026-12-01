@@ -477,6 +477,8 @@ Once the plan has landed it files each of the plan's follow-ups as an issue labe
 
 Before it opens the pull request, and each time it pushes to an open one, it also looks for open issues with that label filed since the plan's branch left the default branch, such as the follow-ups another plan filed while this one was open.
 
+For a template update, whose branch changes `.copier-answers.yml`'s `_commit:` line, it looks at every open issue with that label, since the update can complete a follow-up filed long before, such as one waiting for a cooldown that the template's change ends.
+
 - It judges each against the branch's diff, as a review would.
   - It records each one the plan's work completes on a `Completes:` line of `PLAN.md` and adds a `Closes` line for it to the pull request description.
   - `/run-issues` keeps that line when it rewrites the description, and `/run-feedback` adds those lines after each push too.
