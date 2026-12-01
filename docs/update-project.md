@@ -169,8 +169,9 @@ Version tags without a section in CHANGELOG.md: v0.1.0..v0.3.0. To give the chan
 - A NuGet package needs a license: when a library's answers and `-Data` give none, the update stops before it changes anything and prints the `-Data @{ license = '<SPDX expression, such as MIT or Apache-2.0>' }` to run it with.
 - A library from before template v0.63.0 whose `license` answer is blank and whose answers still hold `package_license` takes that value as `license`, and the update says so.
 - With `release: tag+release`, the update also names each workflow the `nuget_publisher` answer names that has no `workflow_dispatch` trigger, through which `tag-release.yml` starts it.
-- For a .NET library on GitHub with `.github/workflows/tag-release.yml` whose `AGENTS.md` Landing section says `release: none` or `tag`, or has no release line, the update prints the one-line change to `- release: tag+release`.
-  - Under it, `tag-release.yml` tags and publishes each release as its pull request merges and starts the publishing workflow.
+- For a .NET library on GitHub, or a project whose `container_dockerfile` answer gave it `.github/workflows/publish-image.yml`, with `.github/workflows/tag-release.yml` whose `AGENTS.md` Landing section says `release: none` or `tag`, or has no release line, the update prints the one-line change to `- release: tag+release`.
+  - Under it, `tag-release.yml` tags and publishes each release as its pull request merges and starts the publishing workflow: the library's, `publish-image.yml` for the image ([ADR-0071](../template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md)), or both, named in one note.
+  - It prints nothing while `publish-image.yml` has no `workflow_dispatch` trigger, through which `tag-release.yml` would start it.
   - The update says that the first run publishes nothing while the changelog's newest section is already tagged and released.
   - It names `./.template/Publish-Release.ps1 -Policy` and the `## [Unreleased]` → `### Changed` entry that records the change (ADR-0032 item 2).
   - It prints this also when the project is already up to date.

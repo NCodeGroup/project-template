@@ -206,8 +206,9 @@ For a .NET library, adoption does the following.
   - The Release workflow, `tag-release.yml`, starts `publish.yml` through that trigger, so until it has one, a release ships no packages.
 - With `release: tag+release` in the `AGENTS.md` adoption leaves, a library whose `nuget_publisher` workflows have no `workflow_dispatch` trigger gets the note the update prints for each.
   - Both recognize the trigger in a block or a flow sequence, such as `on: [release, workflow_dispatch]`.
-- A .NET library on GitHub whose kept `AGENTS.md` says `release: none` or `tag`, or has no release line, gets the note the update prints with the one-line change to `- release: tag+release`.
-  - It gets none when the repository has no `.github/workflows/tag-release.yml`, or when a `nuget_publisher` workflow has no `workflow_dispatch` trigger or doesn't exist.
+- A .NET library on GitHub, or a project whose `container_dockerfile` answer gives it `.github/workflows/publish-image.yml`, whose kept `AGENTS.md` says `release: none` or `tag`, or has no release line, gets the note the update prints with the one-line change to `- release: tag+release`.
+  - A library that also builds an image gets one note, naming both publishing workflows.
+  - It gets none when the repository has no `.github/workflows/tag-release.yml`, or when a `nuget_publisher` workflow or `publish-image.yml` has no `workflow_dispatch` trigger or doesn't exist.
 
 ### Afterwards
 
