@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.154.3] - 2026-12-01
+
+### Fixed
+
+- `.template/Update-Project.ps1` reads the `- pre-release:` line of `AGENTS.md`'s Landing section in one place, by the rules `.template/Get-PlanState.ps1` uses: its last such line, in backticks or double quotes and by its first word. The render's `pre_release` answer, the package validation baseline note and the changelog backfill request now agree, where a quoted value or a second line gave the render `tracked` and the note `untracked`; `Adopt-Project.ps1` reads the line the same way ([#690](https://github.com/NCodeGroup/project-template/issues/690)).
+- `Directory.Packages.props`'s comment on what `build/ProjectTemplate.props` references reads as one sentence wrapped evenly at 120 columns, and a library's says "Analyzers and tools", since Nerdbank.GitVersioning isn't an analyzer ([#691](https://github.com/NCodeGroup/project-template/issues/691)).
+- `.github/instructions/project-template.instructions.md` cites ADR-0041, ADR-0052 and ADR-0157 as records in `docs/decisions/project-template/`, as it cites the template's other records ([#692](https://github.com/NCodeGroup/project-template/issues/692)).
+
 ## [0.154.2] - 2026-12-01
 
 ### Changed
@@ -2595,7 +2603,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.154.2...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.154.3...HEAD
+[0.154.3]: https://github.com/NCodeGroup/project-template/compare/v0.154.2...v0.154.3
 [0.154.2]: https://github.com/NCodeGroup/project-template/compare/v0.154.1...v0.154.2
 [0.154.1]: https://github.com/NCodeGroup/project-template/compare/v0.154.0...v0.154.1
 [0.154.0]: https://github.com/NCodeGroup/project-template/compare/v0.153.3...v0.154.0

@@ -6,8 +6,9 @@
     Builds a fixture repository with the tags v0.1.0, v0.2.0 and v0.3.0 on main, a prerelease tag v0.4.0-rc.1, and a tag v0.9.0 on a
     side branch that main doesn't contain. Then, for the copy of Get-ChangelogBackfill in .template\Update-Project.ps1 and the one in
     tools\adopt\Adoption.psm1, writes changelogs of different shapes and checks the changelog file and the range of version tags
-    without a section that the function returns, including a project whose Landing section says pre-release: untracked, which needs no
-    section for a tag below 1.0.0, and a changelog heading whose version is in other Unicode digits, which is no section. Prints PASS or FAIL per check and exits 1 on any failure.
+    without a section that the function returns, including a project whose Landing section's last pre-release line says untracked, in
+    double quotes or followed by more words, which needs no section for a tag below 1.0.0, and a changelog heading whose version is in
+    other Unicode digits, which is no section. Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-changelog-backfill-test-<process ID> in the
@@ -63,10 +64,10 @@ try {
 }
 finally { Pop-Location }
 
-$updateFunction = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-ChangelogBackfill' }, $true) | Select-Object -First 1
+$updateFunctions = @([Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-PreReleaseAnswer', 'Get-ChangelogBackfill' }, $true))
 Import-Module (Join-Path $repoRoot 'tools\adopt\Adoption.psm1') -Force
 $sources = [ordered]@{
-    update = { if ($updateFunction) { . ([scriptblock]::Create($updateFunction.Extent.Text)); Get-ChangelogBackfill } }
+    update = { if (@($updateFunctions | Where-Object Name -EQ 'Get-ChangelogBackfill').Count) { foreach ($definition in $updateFunctions) { . ([scriptblock]::Create($definition.Extent.Text)) }; Get-ChangelogBackfill } }
     adopt  = { if ((Get-Module Adoption).ExportedFunctions.ContainsKey('Get-ChangelogBackfill')) { Adoption\Get-ChangelogBackfill } }
 }
 $cases = [ordered]@{
@@ -80,6 +81,9 @@ $cases = [ordered]@{
     'a pre-release project needs no section for a tag below 1.0.0' = @{ Folder = $repo; Files = @{ 'AGENTS.md' = "# Fixture`n`n## Landing`n`n- pre-release: untracked`n" }; File = 'CHANGELOG.md'; Range = '-' }
     'a tracked project names its tags below 1.0.0'          = @{ Folder = $repo; Files = @{ 'AGENTS.md' = "# Fixture`n`n## Landing`n`n- pre-release: tracked`n" }; File = 'CHANGELOG.md'; Range = 'v0.1.0..v0.3.0' }
     'the Landing section names the changelog and pre-release' = @{ Folder = $repo; Files = @{ 'AGENTS.md' = "# Fixture`n`n## Landing`n`n- changelog: ``docs/CHANGES.md```n- pre-release: ``untracked```n" }; File = 'docs/CHANGES.md'; Range = '-' }
+    'pre-release as Get-PreReleaseAnswer reads it: untracked in double quotes needs no section for a tag below 1.0.0' = @{ Folder = $repo; Files = @{ 'AGENTS.md' = "# Fixture`n`n## Landing`n`n- pre-release: `"untracked`"`n" }; File = 'CHANGELOG.md'; Range = '-' }
+    'pre-release as Get-PreReleaseAnswer reads it: untracked followed by more words needs no section for a tag below 1.0.0' = @{ Folder = $repo; Files = @{ 'AGENTS.md' = "# Fixture`n`n## Landing`n`n- pre-release: untracked until 1.0`n" }; File = 'CHANGELOG.md'; Range = '-' }
+    'pre-release as Get-PreReleaseAnswer reads it: a later tracked line names the tags below 1.0.0' = @{ Folder = $repo; Files = @{ 'AGENTS.md' = "# Fixture`n`n## Landing`n`n- pre-release: untracked`n- pre-release: tracked`n" }; File = 'CHANGELOG.md'; Range = 'v0.1.0..v0.3.0' }
     'a heading in other digits is no section'               = @{ Folder = $repo; Files = @{ 'CHANGELOG.md' = "## [0.3.0] - 2026-01-03`n`n## [$([char]0x0661).2.0] - 2026-01-02`n" }; File = 'CHANGELOG.md'; Range = 'v0.1.0..v0.2.0' }
 }
 foreach ($source in $sources.Keys) {
