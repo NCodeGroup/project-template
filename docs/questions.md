@@ -148,7 +148,7 @@ Project-owned files take the answers once, when the project is created; template
 - `release_policy`
   - **Default:** `tag+release` for a .NET library on GitHub or a project whose `container_dockerfile` answer names a Dockerfile, else `none`
     - Never asked or recorded: `.\.template\Update-Project.ps1` and `Adopt-Project.ps1` take it from the `release` line of `AGENTS.md`'s Landing section, and `-Data` sets it.
-    - For a .NET library on GitHub whose line says `none` or `tag`, both print the one-line change to `tag+release`.
+    - For a .NET library on GitHub, or a project whose `container_dockerfile` answer gives it `.github/workflows/publish-image.yml`, whose line says `none` or `tag`, both print the one-line change to `tag+release`.
   - **Affects:** The `release` line of the Landing section in the `AGENTS.md` the template writes, and whether `SECURITY.md` says how to verify a release tag's gitsign signature: not with `none`, under which nothing tags a release
 - `private_repository`
   - **Default:** No; never asked or recorded: `New-Project.ps1` answers yes for `-Visibility private` or `internal`, `.\.template\Update-Project.ps1` and `Adopt-Project.ps1` read it from GitHub (`gh api repos/<owner>/<repo> --jq .private`) when they write one of the files it words, and `-Data` sets it
