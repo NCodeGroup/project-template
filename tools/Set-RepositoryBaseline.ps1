@@ -947,7 +947,7 @@ function Set-BranchRuleset {
             # doubled. A name with a comma can't be named: -RequireChecks splits it in two.
             $quote = { param($text) "'$([Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($text))'" }
             $named = @($checks | Where-Object { $_ -notlike '*,*' })
-            if ($named.Count) { Write-Host "  to require them by name: & $(& $quote $PSCommandPath) -Repo $(& $quote $Name) -Owner $(& $quote $Owner) -RequireChecks $(& $quote ($named -join ','))" }
+            if ($named.Count) { Write-Host "  to require them by name: & $(& $quote $PSCommandPath) -Repo $(& $quote "$Owner/$Name") -RequireChecks $(& $quote ($named -join ','))" }
             $unnamed = @($checks | Where-Object { $_ -like '*,*' })
             if ($unnamed.Count) { Write-Host "  left out of that command, since -RequireChecks splits a name at its comma: $($unnamed -join '; ')" }
         }
