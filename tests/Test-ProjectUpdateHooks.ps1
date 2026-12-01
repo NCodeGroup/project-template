@@ -9,7 +9,9 @@
     environment, and checks that each is kept and that the warning names the command to run. Then renders a node
     project with a hook of its own in .git/hooks and updates it from the repository root's Update-Project.ps1 by
     -Path, and checks that the root wrapper hands the update over to the v0.2.0 script, commits it, and leaves
-    core.hooksPath alone with a warning. Prints PASS or FAIL per check and exits 1 on any failure.
+    core.hooksPath alone with a warning. The root wrapper's update runs with COPIER_CACHE_DIR at an empty folder,
+    which it must leave empty, keeping Copier's mirror in a folder of its own, and must put the variable back
+    (#687). Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
     .\tests\Test-ProjectUpdateHooks.ps1
@@ -91,9 +93,18 @@ finally { Pop-Location }
 # The repository root's wrapper updates another project from this clone, handing over to the newest script.
 $other = New-TestProject node
 [IO.File]::WriteAllText((Join-Path $other '.git\hooks\pre-commit'), "#!/bin/sh`n")
-$output = & (Join-Path $repoRoot 'Update-Project.ps1') -Path $other 3>&1 | Out-String
-Check 'update: the root wrapper updates a project by -Path' (($LASTEXITCODE -eq 0) -and $output.Contains('Handing the update over to the v0.2.0 version') -and ((git -C $other log -1 --format=%s) -eq 'Update from project-template v0.2.0') -and -not (git -C $other status --porcelain)) $output.Trim()
+$mirrors = @(Get-ChildItem -LiteralPath $env:COPIER_CACHE_DIR -Directory -Filter '*.git' -ErrorAction SilentlyContinue)
+Check 'fixture: Copier keeps a mirror of the snapshot''s file URL in COPIER_CACHE_DIR' ($mirrors.Count -gt 0) $env:COPIER_CACHE_DIR
+# The update runs with COPIER_CACHE_DIR at a folder it must leave empty, since each run keeps its own mirror (#687).
+$runnerCache = $env:COPIER_CACHE_DIR
+$sharedCache = Join-Path $Work 'shared-copier-cache'
+$env:COPIER_CACHE_DIR = $sharedCache
+try { $output = & (Join-Path $repoRoot 'Update-Project.ps1') -Path $other 3>&1 | Out-String; $updateExit = $LASTEXITCODE; $cacheAfter = $env:COPIER_CACHE_DIR }
+finally { $env:COPIER_CACHE_DIR = $runnerCache }
+Check 'update: the root wrapper updates a project by -Path' (($updateExit -eq 0) -and $output.Contains('Handing the update over to the v0.2.0 version') -and ((git -C $other log -1 --format=%s) -eq 'Update from project-template v0.2.0') -and -not (git -C $other status --porcelain)) $output.Trim()
 Check 'update: leaves core.hooksPath alone when the clone has hooks in .git/hooks, and warns' (-not (git -C $other config core.hooksPath) -and $output.Contains('has hooks of its own in .git/hooks (pre-commit)')) $output.Trim()
+$shared = @(if (Test-Path -LiteralPath $sharedCache) { Get-ChildItem -LiteralPath $sharedCache -Force })
+Check 'update: the root wrapper''s update keeps Copier''s mirror out of the COPIER_CACHE_DIR it was given, and restores the variable (#687)' (($updateExit -eq 0) -and -not $shared -and $cacheAfter -eq $sharedCache) "exit=$updateExit shared=$($shared.Name -join ',') after=$cacheAfter"
 
 ''
 $env:COPIER_CACHE_DIR = $copierCache

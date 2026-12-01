@@ -1452,10 +1452,16 @@ function Get-CSharpierWrapper([string[]]$TemplateFiles) {
 $project = (Resolve-Path -LiteralPath $Path).Path
 $ownClone = -not $TemplateClone
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "project-template-update-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+# Copier keeps a template it reads over a URL as a mirror in the user's cache and adds a worktree of it for each
+# render, so updates running at once on one PC race on the mirror's worktree entries (#687). This run's mirror lives
+# in $scratch, which the finally deletes after it puts COPIER_CACHE_DIR back. It is set before the hand-over, so the
+# version handed over to, an older one too, keeps its mirror apart as well.
+$copierCacheBefore = $env:COPIER_CACHE_DIR
 $outputEncoding = [Console]::OutputEncoding
 $restoreExclude = $false
 Push-Location -LiteralPath $project
 try {
+    $env:COPIER_CACHE_DIR = Join-Path $scratch 'copier-cache'
     # Read Git's output as UTF-8, so file contents and diffs keep their characters.
     try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { Write-Verbose "Couldn't set the console's output encoding: $_" }
     if (-not (Test-Path -LiteralPath .copier-answers.yml)) { throw "$project has no .copier-answers.yml, so it wasn't created from the template." }
@@ -2042,5 +2048,7 @@ finally {
     Pop-Location
     try { [Console]::OutputEncoding = $outputEncoding } catch { Write-Verbose "Couldn't restore the console's output encoding: $_" }
     if ($ownClone -and $TemplateClone -and (Test-Path -LiteralPath $TemplateClone)) { Remove-Item -LiteralPath $TemplateClone -Recurse -Force -ErrorAction SilentlyContinue }
+    $env:COPIER_CACHE_DIR = $copierCacheBefore
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $scratch) { Write-Warning "Couldn't delete the update's temporary folder, which holds Copier's copy of the template; delete it by hand: $scratch" }
 }

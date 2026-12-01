@@ -21,6 +21,8 @@
     the dev container (ADR-0062).
     An adoption that adds codeql.yml prints the update's note on turning CodeQL's default setup off before the pull
     request merges, with the origin's commands, and one that keeps a CodeQL workflow of its own prints none.
+    An adoption from the snapshot's URL, which Copier clones through its mirror, runs with COPIER_CACHE_DIR at an empty
+    folder, which it must leave empty, and must put the variable back (#687).
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-adopt-edge-test-<process ID> in the
@@ -48,7 +50,7 @@ $copierCache = $env:COPIER_CACHE_DIR
 if (-not $copierCache) { $env:COPIER_CACHE_DIR = Join-Path $Work 'copier-cache' }
 New-Item -ItemType Directory -Force $Work | Out-Null
 $tpl = Join-Path $Work 'template-repo'
-$null = & (Join-Path $PSScriptRoot 'New-TemplateSnapshot.ps1') $tpl
+$tplUrl = & (Join-Path $PSScriptRoot 'New-TemplateSnapshot.ps1') $tpl
 $adopt = Join-Path $repoRoot 'Adopt-Project.ps1'
 
 $broken = New-Fixture 'broken' @{
@@ -175,6 +177,17 @@ Check 'notes: a name that fits gets no name note' (-not $notesOut.Contains("does
 Check 'notes: a workflow of its own that runs CodeQL keeps codeql.yml out, the report says so, and no follow-up asks to reconcile it' (-not (Test-Path -LiteralPath (Join-Path $notes '.github/workflows/codeql.yml')) -and (Test-Path -LiteralPath (Join-Path $notes '.github/workflows/codeql-analysis.yml')) -and $notesOut.Contains('Skipped .github/workflows/codeql.yml') -and $notesOut.Contains('.github/workflows/codeql-analysis.yml already run CodeQL') -and -not $notesOut.Contains('reconcile .github/workflows/codeql-analysis.yml')) $notesOut
 Check 'notes: a dev container of its own keeps the template''s out, the report says so, and no note points README.md to it' (-not (Test-Path -LiteralPath (Join-Path $notes '.devcontainer/devcontainer.json')) -and -not (Test-Path -LiteralPath (Join-Path $notes '.devcontainer/Dockerfile')) -and (Test-Path -LiteralPath (Join-Path $notes '.devcontainer.json')) -and $notesOut.Contains('Skipped .devcontainer/devcontainer.json and .devcontainer/Dockerfile') -and $notesOut.Contains('the repository''s own dev container, .devcontainer.json, stays as it is') -and -not $notesOut.Contains('This adds a dev container')) $notesOut
 Check 'notes: a workflow of its own that runs CodeQL gets no note on turning the default setup off' (-not $notesOut.Contains('code-scanning/default-setup -f state=not-configured')) $notesOut
+# Copier clones the snapshot's URL through its mirror; the adoption runs with COPIER_CACHE_DIR at a folder it must
+# leave empty, since each run keeps its own mirror (#687).
+$runnerCache = $env:COPIER_CACHE_DIR
+$sharedCache = Join-Path $Work 'shared-copier-cache'
+$ownCache = New-Fixture 'own-cache' @{ 'README.md' = "# Own Cache`n" } 'https://github.com/example/own-cache.git'
+$env:COPIER_CACHE_DIR = $sharedCache
+try { $ownCacheOut = & $adopt -Path $ownCache -Template $tplUrl -Ref v0.1.0 -Data @{ stack = 'other'; build_command = ''; test_command = '' } -NoVerify 3>&1 | Out-String; $cacheAfter = $env:COPIER_CACHE_DIR }
+finally { $env:COPIER_CACHE_DIR = $runnerCache }
+$shared = @(if (Test-Path -LiteralPath $sharedCache) { Get-ChildItem -LiteralPath $sharedCache -Force })
+Check 'own-cache: an adoption from the snapshot''s URL commits' ((git -C $ownCache log -1 --format=%s) -eq 'Adopt project-template v0.1.0') $ownCacheOut
+Check 'own-cache: the adoption keeps Copier''s mirror out of the COPIER_CACHE_DIR it was given, and restores the variable (#687)' (-not $shared -and $cacheAfter -eq $sharedCache) "shared=$($shared.Name -join ',') after=$cacheAfter"
 ''
 $env:COPIER_CACHE_DIR = $copierCache
 if ($failures.Count) { "Kept the work folder: $Work"; "Adopt edge-case tests: FAILED ($($failures.Count))"; exit 1 }

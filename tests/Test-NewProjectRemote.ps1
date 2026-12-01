@@ -25,6 +25,8 @@
     commit, and that a public repository keeps protect: none. It checks that -Visibility private and internal pass copier
     private_repository=true, that a public repository passes no such answer, and that -Data @{ private_repository = 'false' }
     beside -Visibility private passes false, once (ADR-0052).
+    It checks that copier runs with a COPIER_CACHE_DIR of the run's own, not the one it was given, which the run
+    deletes, and that a run in this process puts the variable back (#687).
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
@@ -66,9 +68,12 @@ if ($env:NEW_PROJECT_TEST_FAIL -eq 'baseline') { throw 'Stand-in baseline failed
 if ($env:NEW_PROJECT_TEST_FAIL -eq 'baseline-exit') { exit 1 }
 '@
 Write-Text (Join-Path $template 'tools/Set-RepositoryBaseline.ps1') $baselineStandIn.Replace('<name>', 'Set-RepositoryBaseline')
-# The stand-in for copier. It records its arguments and writes the answers file the host test asks for.
+# The stand-in for copier. It records its arguments and writes the answers file the host test asks for. It also records
+# the COPIER_CACHE_DIR it sees and makes that folder, as Copier makes its mirror there.
 Write-Text (Join-Path $bin 'copier.ps1') @'
 Add-Content -LiteralPath $env:NEW_PROJECT_TEST_CALLS -Value ("copier " + ($args -join ' '))
+Add-Content -LiteralPath "$env:NEW_PROJECT_TEST_CALLS.cache" -Value "$env:COPIER_CACHE_DIR"
+if ($env:COPIER_CACHE_DIR) { New-Item -ItemType Directory -Force $env:COPIER_CACHE_DIR | Out-Null }
 $dest = $args[-1]
 New-Item -ItemType Directory -Force $dest | Out-Null
 [IO.File]::WriteAllText((Join-Path $dest '.copier-answers.yml'), "_commit: v0.1.0`n_src_path: $($args[-2])`ngit_host: $env:NEW_PROJECT_TEST_HOST`nstack: $env:NEW_PROJECT_TEST_STACK`n")
@@ -95,6 +100,7 @@ $calls = Join-Path $Work 'calls.log'
 # the stand-ins recorded.
 function Invoke-NewProject([string]$Name, [string]$GitHost, [string]$Fail = '', [string[]]$Extra = @(), [string]$Template = 'stand-in', [string]$Stack = 'python') {
     if (Test-Path -LiteralPath $calls) { Remove-Item -LiteralPath $calls -Force }
+    if (Test-Path -LiteralPath "$calls.cache") { Remove-Item -LiteralPath "$calls.cache" -Force }
     $dest = Join-Path $Work $Name
     $env:NEW_PROJECT_TEST_HOST = $GitHost
     $env:NEW_PROJECT_TEST_FAIL = $Fail
@@ -150,7 +156,7 @@ foreach ($case in @(("Buffers`n", 'dotnet'), ("qso-viewer`n", 'python'))) {
     Check "name rule: a name that ends in a line break doesn't fit a $stack repository" ($null -ne (Get-RepositoryNameRefusal $name $stack))
 }
 
-$savedNames = 'PATH', 'NEW_PROJECT_TEST_CALLS', 'NEW_PROJECT_TEST_HOST', 'NEW_PROJECT_TEST_FAIL', 'NEW_PROJECT_TEST_STACK', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0', 'GIT_CONFIG_KEY_1', 'GIT_CONFIG_VALUE_1'
+$savedNames = 'PATH', 'NEW_PROJECT_TEST_CALLS', 'NEW_PROJECT_TEST_HOST', 'NEW_PROJECT_TEST_FAIL', 'NEW_PROJECT_TEST_STACK', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0', 'GIT_CONFIG_KEY_1', 'GIT_CONFIG_VALUE_1', 'COPIER_CACHE_DIR'
 $saved = @{}
 foreach ($savedName in $savedNames) { $saved[$savedName] = [Environment]::GetEnvironmentVariable($savedName) }
 try {
@@ -161,12 +167,17 @@ try {
     $env:GIT_CONFIG_VALUE_0 = 'template-test'
     $env:GIT_CONFIG_KEY_1 = 'user.email'
     $env:GIT_CONFIG_VALUE_1 = 'template-test@example.invalid'
+    # Each run must keep Copier's mirror in a folder of its own, not in the COPIER_CACHE_DIR it was given (#687).
+    $sharedCache = Join-Path $Work 'shared-copier-cache'
+    $env:COPIER_CACHE_DIR = $sharedCache
 
     # 1. GitHub.
     $r = Invoke-NewProject 'gh-app' 'github'
     $expected = @('gh repo create gh-app --public --source . --remote origin --push', 'gh api user --jq .login', "Set-RepositoryBaseline -Repo tester/gh-app") -join '|'
     Check 'github: after gh repo create, the baseline gets the repository, the signed-in user and the template''s checks' ($r.ExitCode -eq 0 -and (($r.Calls | Select-Object -Skip 1) -join '|') -eq $expected) "calls=$($r.Calls -join '|') output=$($r.Output)"
     Check 'github: copier gets no git_host answer, since copier.yml asks no host question' (-not [bool]($r.Calls[0] -like '*git_host*')) "calls=$($r.Calls -join '|')"
+    $seen = "$(if (Test-Path -LiteralPath "$calls.cache") { Get-Content -LiteralPath "$calls.cache" | Select-Object -First 1 })"
+    Check 'github: copier runs with a COPIER_CACHE_DIR of the run''s own, not the one it was given, and the run deletes it (#687)' ($r.ExitCode -eq 0 -and $seen -and $seen -ne $sharedCache -and -not (Test-Path -LiteralPath $seen) -and -not (Test-Path -LiteralPath $sharedCache)) "seen=$seen shared=$sharedCache"
     $agents = (git -C $r.Path show HEAD:AGENTS.md) -join "`n"
     Check 'github public: AGENTS.md keeps protect: none' ($agents.Contains("- integrate: pull-request`n- protect: none")) "agents=$agents"
     Check 'github public: copier gets no private_repository answer, so the files say the repository is public for transparency (ADR-0052)' (-not $r.Calls[0].Contains('private_repository')) "calls=$($r.Calls -join '|')"
@@ -250,6 +261,7 @@ try {
     $message = try { & $newProject -Path (Join-Path $Work 'Disposables') -Template 'stand-in' -CreateRemote -NoBaseline -Data @{ stack = 'dotnet' } *>&1 | Out-Null; '' } catch { $_.Exception.Message }
     $recorded = @(if (Test-Path -LiteralPath $calls) { Get-Content -LiteralPath $calls })
     Check 'name: -Data stack dotnet with Disposables runs copier and creates Disposables on GitHub' ($message -eq '' -and [bool]($recorded -like 'copier *stack=dotnet*') -and $recorded -ccontains 'gh repo create Disposables --public --source . --remote origin --push') "message=$message calls=$($recorded -join '|')"
+    Check 'cache: a run in this process puts COPIER_CACHE_DIR back as it was (#687)' ($env:COPIER_CACHE_DIR -eq $sharedCache) "after=$env:COPIER_CACHE_DIR"
 }
 finally {
     foreach ($savedName in $savedNames) { [Environment]::SetEnvironmentVariable($savedName, $saved[$savedName]) }
