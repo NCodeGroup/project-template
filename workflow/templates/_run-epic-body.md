@@ -15,7 +15,7 @@ A pass is one reconcile of the epic: it reads the epic's stories and their "bloc
 4. Read the epic, `gh api repos/{owner}/{repo}/issues/<epic>`, as Issue Links below says. Stop, posting nothing, when the read fails, naming the call; when its `type.name` isn't `Epic`, saying to name an epic; when it is closed; or when its `author_association` is none of `OWNER`, `MEMBER` and `COLLABORATOR`: this command starts only on an epic the project's own people filed.
 5. Read the status comment and check its counts, as The Status Comment below says.
 6. Give each of the epic's sub-issues its stage, as Stages below says. Then check the line, as Stop the Line says, and take the actions, as Actions says.
-7. When every sub-issue is Done, close the epic, as Close the Epic says. Then write the status comment, as The Status Comment says, and finish with Report.
+7. When the epic has at least one sub-issue and every sub-issue is Done, close the epic, as Close the Epic says. Then write the status comment, as The Status Comment says, and finish with Report.
 
 ## The Status Comment
 
@@ -91,7 +91,7 @@ For a story the `autopilot: stop` label stops, and for every story while the epi
 
 ## Close the Epic
 
-When every sub-issue of the epic is Done, in this repository and in any other, and the epic is open:
+When the epic has at least one sub-issue, every sub-issue of the epic is Done, in this repository and in any other, and the epic is open:
 
 1. Unless a top-level comment of the run's own on the epic already starts with `Autopilot: retrospective`, hold the retrospective ADR-0042 decision 9 asks for. Read each story's plan snapshot, its pull request's `Autopilot:` comments and notices, and the counts in the status comment, and list what the epic taught: each story that stopped and why, each one that took more than one fix attempt, each notice, each failed run on a merge commit, and each kind of review finding that came back in more than one story. For each lesson, name the instruction file it belongs in, such as `AGENTS.md` or a file under `.claude/rules/` or `.github/instructions/`, or the decision record under `docs/decisions/`, and the sentence to add or change, as ADR-0001 asks.
 2. When there is a lesson and the `landing` line doesn't say `follow-ups=none`, file one issue in this repository that puts the lessons in those files through a pull request, because this pass changes no file. First look for it: `gh api -X GET search/issues -F q=@<query file>`, where the query file holds `repo:<owner/repo> is:issue in:title "Record the lessons of epic #<epic>"`, and file none when its `items` hold one. Otherwise file it as a Task with the `follow-up-label` value as its label: `gh api repos/{owner}/{repo}/issues -F title=@<title file> -F body=@<file> -f type=Task -f 'labels[]=<label>'`, where the title is `Record the lessons of epic #<epic>` and the body lists each lesson with its file and sentence.
