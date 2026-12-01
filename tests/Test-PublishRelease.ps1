@@ -24,7 +24,10 @@
     and fails naming its trigger when it has none. Also runs publish-image.yml's tag check, its name step, which names the
     image from the repository or the container_image answer, lowercased, and refuses a name the registry doesn't take, and
     its record step, with a stand-in for gh: it uploads image.json once, uploads nothing for a release that records the
-    same digest, fails without rewriting one that records another and fails naming a failed upload. Also checks that with a nuget_publisher answer in .copier-answers.yml it starts
+    same digest, fails without rewriting one that records another and fails naming a failed upload. Also runs its
+    visibility step with a stand-in for gh: a public package gets no warning, a private one a warning and a summary
+    line naming its page under orgs/ or users/, and a failed read, an answer without visibility or one that isn't JSON
+    a notice naming the call, each exiting 0. Also checks that with a nuget_publisher answer in .copier-answers.yml it starts
     the workflow the answer names instead of publish.yml, with the tag as input only when its workflow_dispatch trigger
     declares a tag input, and fails naming the workflow, the answer and the trigger when it has none. It also fails,
     after starting the others, naming the answer and each workflow it names that doesn't exist. Also checks that
@@ -393,6 +396,56 @@ exit 2
     $failedUpload = Invoke-RecordStep '{"assets":[]}' '' '1'
     $detail = "exit $($failedUpload.Code); calls: $($failedUpload.Calls -join ' | '); output: $($failedUpload.Output)"
     Check 'record step: a failed upload fails the step and says gh release upload failed' ($failedUpload.Code -ne 0 -and $failedUpload.Output.Contains('gh release upload failed')) $detail
+
+    # publish-image.yml's visibility step, from naming the package to its final exit 0, run with a stand-in for gh and
+    # the $ErrorActionPreference that GitHub's pwsh shell sets.
+    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$package = [uri]::EscapeDataString(') })
+    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$message >> $env:GITHUB_STEP_SUMMARY') })
+    $visibilityStep = if ($first -ge 0 -and $last -gt $first -and $imageLines[$last + 1] -eq 'exit 0') { @($imageLines[$first..($last + 1)]) } else { @() }
+    Check 'visibility step: publish-image.yml has the lines this test runs' ($visibilityStep.Count -gt 0 -and @($visibilityStep | Where-Object { $_.Contains('gh api "$kind/$env:OWNER/packages/container/$package"') }).Count -eq 1) "lines: $($visibilityStep.Count)"
+    # A stand-in for gh that logs every call to PUBLISH_IMAGE_TEST_LOG: `api <path>` prints PUBLISH_IMAGE_TEST_PACKAGE,
+    # or, with PUBLISH_IMAGE_TEST_FAIL set, writes gh's refusal to stderr and exits 1.
+    $visibilityGh = Join-Path $temp 'visibility-gh.ps1'
+    $visibilityLog = Join-Path $temp 'visibility-gh.log'
+    Set-Content -LiteralPath $visibilityGh -Encoding utf8NoBOM -Value @'
+Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value ($args -join ' ')
+if ($args[0] -eq 'api' -and $args.Count -eq 2) {
+    if ($env:PUBLISH_IMAGE_TEST_FAIL) { [Console]::Error.WriteLine('gh: Resource not accessible by integration (HTTP 403)'); exit 1 }
+    $env:PUBLISH_IMAGE_TEST_PACKAGE
+    exit 0
+}
+exit 2
+'@
+    function Invoke-VisibilityStep([string]$Package, [string]$OwnerType = 'Organization', [string]$Fail = '') {
+        if (Test-Path -LiteralPath $visibilityLog) { Remove-Item -LiteralPath $visibilityLog }
+        $variables = @{
+            OWNER = 'O'; OWNER_TYPE = $OwnerType; SERVER_URL = 'https://github.com'; IMAGE = 'ghcr.io/o/platform/api'
+            PUBLISH_IMAGE_TEST_LOG = $visibilityLog; PUBLISH_IMAGE_TEST_PACKAGE = $Package; PUBLISH_IMAGE_TEST_FAIL = $Fail
+        }
+        $prelude = @('$ErrorActionPreference = ''Stop''', "function gh { & pwsh -NoProfile -File '$visibilityGh' @args }")
+        $result = Invoke-StepLine ($prelude + $visibilityStep) $variables
+        $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $visibilityLog) { Get-Content -LiteralPath $visibilityLog })
+        $result
+    }
+    $orgPage = 'https://github.com/orgs/O/packages/container/package/platform%2Fapi'
+
+    $publicPackage = Invoke-VisibilityStep '{"name":"platform/api","visibility":"public"}'
+    $detail = "exit $($publicPackage.Code); calls: $($publicPackage.Calls -join ' | '); output: $($publicPackage.Output); summary: $($publicPackage.Summary)"
+    Check 'visibility step: a public package is read once, with its name''s / written %2F, and gets no warning, notice or summary line' ($publicPackage.Code -eq 0 -and ($publicPackage.Calls -join '|') -ceq 'api orgs/O/packages/container/platform%2Fapi' -and -not $publicPackage.Output.Contains('::') -and -not $publicPackage.Summary.Trim()) $detail
+
+    $privatePackage = Invoke-VisibilityStep '{"name":"platform/api","visibility":"private"}'
+    $detail = "exit $($privatePackage.Code); calls: $($privatePackage.Calls -join ' | '); output: $($privatePackage.Output); summary: $($privatePackage.Summary)"
+    Check 'visibility step: a private package warns in the log and the summary, naming its page, and exits 0' ($privatePackage.Code -eq 0 -and $privatePackage.Output.Contains('::warning::The package ghcr.io/o/platform/api is private in a public repository') -and $privatePackage.Output.Contains("on $orgPage, Package settings") -and $privatePackage.Summary.Contains('is private in a public repository') -and $privatePackage.Summary.Contains('/run-epic')) $detail
+
+    $userPackage = Invoke-VisibilityStep '{"visibility":"private"}' 'User'
+    $detail = "exit $($userPackage.Code); calls: $($userPackage.Calls -join ' | '); output: $($userPackage.Output)"
+    Check 'visibility step: a user''s package is read and named under users/' ($userPackage.Code -eq 0 -and ($userPackage.Calls -join '|') -ceq 'api users/O/packages/container/platform%2Fapi' -and $userPackage.Output.Contains('https://github.com/users/O/packages/container/package/platform%2Fapi')) $detail
+
+    $unread = foreach ($case in @(@{ Name = 'a failed read'; Package = ''; Fail = '1'; Why = 'it exited with code 1' }, @{ Name = 'an answer without visibility'; Package = '{"message":"Not Found"}'; Fail = ''; Why = 'its answer has no visibility' }, @{ Name = 'an answer that isn''t JSON'; Package = 'not json'; Fail = ''; Why = 'it failed: ' })) {
+        $result = Invoke-VisibilityStep $case.Package 'Organization' $case.Fail
+        if (-not ($result.Code -eq 0 -and $result.Output.Contains('::notice::Couldn''t read the visibility of the package ghcr.io/o/platform/api with gh api orgs/O/packages/container/platform%2Fapi, as ' + $case.Why) -and -not $result.Output.Contains('::warning::') -and -not $result.Summary.Trim())) { "$($case.Name): exit $($result.Code); output: $($result.Output); summary: $($result.Summary)" }
+    }
+    Check 'visibility step: a failed read, an answer without visibility and one that isn''t JSON each write a notice naming the call, no warning and no summary line, and exit 0' (-not $unread) (@($unread) -join ' | ')
 
     $work = New-Clone 'full' '- release: tag+release'
     $head = (& git -C $work rev-parse HEAD)
