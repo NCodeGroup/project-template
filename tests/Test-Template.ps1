@@ -268,6 +268,7 @@ $cases = @(
     @{ Name = 'python-curated'; Stack = 'python'; Data = @{ contributions = 'curated' } }
     @{ Name = 'python-private'; Stack = 'python'; Data = @{ private_repository = 'true' } }
     @{ Name = 'python-deployable'; Stack = 'python'; Data = @{ container_dockerfile = 'src/api/Dockerfile'; helm_chart = 'charts/api'; e2e_check = 'End-to-end tests'; container_image = 'platform/api' } }
+    @{ Name = 'python-images'; Stack = 'python'; Data = @{ container_dockerfile = 'src/worker/Dockerfile, src/api/Dockerfile'; container_image = 'worker, platform/api' } }
     @{ Name = 'python-bad-dockerfile'; Stack = 'python'; Data = @{ container_dockerfile = '../Dockerfile' }; Refused = 'A file path from the repository root' }
     @{ Name = 'python-bad-image'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile'; container_image = 'Platform/API' }; Refused = 'A name of lowercase letters' }
     @{ Name = 'python-images-unnamed'; Stack = 'python'; Data = @{ container_dockerfile = 'src/api/Dockerfile, src/worker/Dockerfile' }; Refused = 'With several Dockerfiles, the container_image answer names each image' }
