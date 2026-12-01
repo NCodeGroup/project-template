@@ -1292,7 +1292,7 @@ foreach ($case in $cases) {
         $publishImageSource = (Get-Content -LiteralPath (Join-Path $repoRoot 'template/.github/workflows/publish-image.yml.jinja') -Raw) -replace "`r", ''
         $rawStart = $publishImageSource.IndexOf("`njobs:{% raw %}`n")
         $rawEnd = $publishImageSource.LastIndexOf('{% endraw %}')
-        $sourceJobLines = if ($rawStart -ge 0 -and $rawEnd -gt $rawStart) { @(('jobs:' + $publishImageSource.Substring($rawStart + 15, $rawEnd - $rawStart - 15)).TrimEnd("`n") -split "`n") } else { @() }
+        $sourceJobLines = @(if ($rawStart -ge 0 -and $rawEnd -gt $rawStart) { ('jobs:' + $publishImageSource.Substring($rawStart + 15, $rawEnd - $rawStart - 15)).TrimEnd("`n") -split "`n" })
         $renderedJobLines = @([regex]::Match($publishImageText, '(?ms)^jobs:\n.*\z').Value.TrimEnd("`n") -split "`n")
         $jobLineMiss = @(for ($i = 0; $i -lt [Math]::Max($sourceJobLines.Count, $renderedJobLines.Count); $i++) { if ($sourceJobLines[$i] -cne $renderedJobLines[$i]) { "line $($i + 1) from jobs:, rendered: $($renderedJobLines[$i]); source: $($sourceJobLines[$i])"; break } })
         Check "${name}: publish-image.yml renders its jobs exactly as the .jinja source's raw block holds them, so the step lines tests/Test-PublishRelease.ps1 runs are the rendered ones" ($sourceJobLines.Count -gt 1 -and -not $jobLineMiss) "$($sourceJobLines.Count) source lines, $($renderedJobLines.Count) rendered; $jobLineMiss"
