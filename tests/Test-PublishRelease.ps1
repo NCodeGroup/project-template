@@ -20,7 +20,8 @@
     checks that it starts publish.yml once, on
     the tag, after publishing the release when publish.yml has a workflow_dispatch trigger, starts nothing on a second
     run or without a publish.yml, and fails naming the trigger when publish.yml has none, and fails naming publish.yml
-    and the tag when starting it fails. Also checks that with a nuget_publisher answer in .copier-answers.yml it starts
+    and the tag when starting it fails. Also checks that it starts publish-image.yml the same way, beside publish.yml,
+    and fails naming its trigger when it has none. Also checks that with a nuget_publisher answer in .copier-answers.yml it starts
     the workflow the answer names instead of publish.yml, with the tag as input only when its workflow_dispatch trigger
     declares a tag input, and fails naming the workflow, the answer and the trigger when it has none. It also fails,
     after starting the others, naming the answer and each workflow it names that doesn't exist. Also checks that
@@ -567,6 +568,26 @@ exit 2
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
     $run = Invoke-Publish $work
     Check 'nuget_publisher naming a missing workflow: it starts the one that exists, publishes the release, then fails and names the missing one and the answer' ($run.Code -ne 0 -and (Test-Path -LiteralPath (Join-Path $releases 'v0.2.0')) -and (@(Get-Calls) -match 'actions/workflows/main\.yml/dispatches').Count -eq 1 -and -not (@(Get-Calls) -match 'gone\.yml') -and $run.Output -match 'gone\.yml' -and $run.Output -match 'nuget_publisher' -and $run.Output -match 'doesn''t exist') ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
+
+    $imageWith = $publishWith.Replace('Publish packages', 'Publish container image')
+    $imageWithout = $publishWithout.Replace('Publish packages', 'Publish container image')
+
+    $work = New-Clone 'image-dispatch' '- release: tag+release' -Files @{ '.github/workflows/publish-image.yml' = $imageWith }
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
+    $run = Invoke-Publish $work
+    Check 'publish-image.yml with workflow_dispatch: it starts publish-image.yml once, on the tag, with the tag as input' ($run.Code -eq 0 -and (@(Get-Calls) -match '^api repos/\{owner\}/\{repo\}/actions/workflows/publish-image\.yml/dispatches -f ref=v0\.2\.0 -f inputs\[tag\]=v0\.2\.0').Count -eq 1) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
+    $run = Invoke-Publish $work
+    Check 'publish-image.yml with workflow_dispatch: a second run starts nothing' ($run.Code -eq 0 -and -not (@(Get-Calls) -match 'dispatches')) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
+
+    $work = New-Clone 'image-and-packages' '- release: tag+release' -Files @{ '.github/workflows/publish.yml' = $publishWith; '.github/workflows/publish-image.yml' = $imageWith }
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
+    $run = Invoke-Publish $work
+    Check 'publish.yml and publish-image.yml: it starts each once' ($run.Code -eq 0 -and (@(Get-Calls) -match '^api repos/\{owner\}/\{repo\}/actions/workflows/publish\.yml/dispatches -f ref=v0\.2\.0 -f inputs\[tag\]=v0\.2\.0').Count -eq 1 -and (@(Get-Calls) -match '^api repos/\{owner\}/\{repo\}/actions/workflows/publish-image\.yml/dispatches -f ref=v0\.2\.0 -f inputs\[tag\]=v0\.2\.0').Count -eq 1) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
+
+    $work = New-Clone 'image-no-dispatch' '- release: tag+release' -Files @{ '.github/workflows/publish-image.yml' = $imageWithout }
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
+    $run = Invoke-Publish $work
+    Check 'publish-image.yml without workflow_dispatch: it publishes the release, then fails and names the workflow and the trigger' ($run.Code -ne 0 -and (Test-Path -LiteralPath (Join-Path $releases 'v0.2.0')) -and $run.Output -match 'publish-image\.yml' -and $run.Output -match 'workflow_dispatch' -and -not (@(Get-Calls) -match 'dispatches')) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
 
     $notesChangelogBase = "# Changelog`n`n## [Unreleased]`n`n### Added`n`n- The product does a thing.`n`n"
     $stopCases = @(
