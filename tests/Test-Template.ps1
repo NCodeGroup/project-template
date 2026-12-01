@@ -16,7 +16,8 @@
     .\tests\Test-Template.ps1 -Only python, node
 
 .PARAMETER Only
-    Render only these cases, by name.
+    Render only these cases, by name, given as an array or as one comma-joined string. A name that matches no case
+    stops the run with exit code 2 before anything renders.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-test-<process ID> in the temp folder, the
