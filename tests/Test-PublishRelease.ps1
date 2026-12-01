@@ -60,6 +60,7 @@
     tag they make is unsigned, and leaves no tag, and that a push refused for another reason fails with git's output.
     Also checks that the push step fails on a 200 without a sha256 digest, pushing nothing, and names a failed docker load, login or tag, pushing nothing.
     Also checks that the record step fails naming gh api on a failed release lookup or a failed read of the held image.json, uploading nothing.
+    Also runs the attest job's pre-check, which writes attested=true or attested=false from gh attestation verify and exits 0 either way, and its verify step, which fails naming gh attestation verify when the attestation doesn't verify.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -693,6 +694,45 @@ function docker {
         if (-not ($result.Code -ne 0 -and $result.Output.Contains('names another image or no sha256 digest') -and -not $result.GitHubEnv.Trim())) { "${name}: exit $($result.Code); output: $($result.Output); GITHUB_ENV: $($result.GitHubEnv)" }
     }
     Check 'digest step: an entry for another image or without a sha256 digest fails and hands no digest on' (-not $handedOn) (@($handedOn) -join ' || ')
+
+    # The attest job's pre-check, which writes attested=true or attested=false from gh attestation verify, and its verify
+    # step, run with a stand-in for gh.
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"attested=$(') })
+    $precheckStep = @(if ($at -ge 1 -and $imageLines[$at - 1].StartsWith('gh attestation verify ') -and $imageLines[$at + 1] -ceq 'exit 0') { $imageLines[($at - 1)..($at + 1)] })
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('if ($LASTEXITCODE) { throw "gh attestation verify failed') })
+    $verifyStep = @(if ($at -ge 1 -and $imageLines[$at - 1].StartsWith('gh attestation verify ')) { $imageLines[($at - 1)..$at] })
+    Check 'attest steps: publish-image.yml has the lines this test runs' ($precheckStep.Count -eq 3 -and $verifyStep.Count -eq 2) "lines: $($precheckStep.Count), $($verifyStep.Count)"
+    # A stand-in for gh that logs every call to PUBLISH_IMAGE_TEST_LOG: `attestation verify ...` exits 1 when
+    # PUBLISH_IMAGE_TEST_VERIFY_FAIL is set and 0 otherwise; anything else exits 2.
+    $attestGh = Join-Path $temp 'attest-gh.ps1'
+    $attestLog = Join-Path $temp 'attest-gh.log'
+    Set-Content -LiteralPath $attestGh -Encoding utf8NoBOM -Value @'
+Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value ($args -join ' ')
+if ($args[0] -eq 'attestation' -and $args[1] -eq 'verify') {
+    if ($env:PUBLISH_IMAGE_TEST_VERIFY_FAIL) { exit 1 }
+    exit 0
+}
+exit 2
+'@
+    function Invoke-AttestStep([string[]]$Lines, [string]$Fail = '') {
+        if (Test-Path -LiteralPath $attestLog) { Remove-Item -LiteralPath $attestLog }
+        $variables = @{
+            IMAGE = 'ghcr.io/o/api'; DIGEST = "sha256:$('a' * 64)"; GH_REPO = 'o/r'
+            PUBLISH_IMAGE_TEST_LOG = $attestLog; PUBLISH_IMAGE_TEST_VERIFY_FAIL = $Fail
+        }
+        $result = Invoke-StepLine (@($stop, "function gh { & pwsh -NoProfile -File '$attestGh' @args }") + $Lines) $variables
+        $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $attestLog) { Get-Content -LiteralPath $attestLog })
+        $result
+    }
+    $verifyCall = "attestation verify oci://ghcr.io/o/api@sha256:$('a' * 64) --repo o/r"
+    $verified = Invoke-AttestStep $precheckStep
+    Check 'attest steps: the pre-check writes attested=true when gh attestation verify passes, and exits 0' ($verified.Code -eq 0 -and $verified.GitHubOutput.Trim() -ceq 'attested=true' -and ($verified.Calls -join '|') -ceq $verifyCall) "exit $($verified.Code); calls $($verified.Calls -join ' | '); output $($verified.Output); GITHUB_OUTPUT $($verified.GitHubOutput)"
+    $unverified = Invoke-AttestStep $precheckStep '1'
+    Check 'attest steps: the pre-check writes attested=false when gh attestation verify fails, and still exits 0' ($unverified.Code -eq 0 -and $unverified.GitHubOutput.Trim() -ceq 'attested=false') "exit $($unverified.Code); calls $($unverified.Calls -join ' | '); output $($unverified.Output); GITHUB_OUTPUT $($unverified.GitHubOutput)"
+    $verifyPass = Invoke-AttestStep $verifyStep
+    Check 'attest steps: the verify step passes an attestation that verifies' ($verifyPass.Code -eq 0 -and ($verifyPass.Calls -join '|') -ceq $verifyCall) "exit $($verifyPass.Code); calls $($verifyPass.Calls -join ' | '); output $($verifyPass.Output); GITHUB_OUTPUT $($verifyPass.GitHubOutput)"
+    $verifyFail = Invoke-AttestStep $verifyStep '1'
+    Check 'attest steps: the verify step fails naming gh attestation verify when the attestation doesn''t verify' ($verifyFail.Code -ne 0 -and $verifyFail.Output.Contains('gh attestation verify failed with exit code 1')) "exit $($verifyFail.Code); calls $($verifyFail.Calls -join ' | '); output $($verifyFail.Output); GITHUB_OUTPUT $($verifyFail.GitHubOutput)"
 
     $work = New-Clone 'full' '- release: tag+release'
     $head = (& git -C $work rev-parse HEAD)

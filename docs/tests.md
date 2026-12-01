@@ -517,7 +517,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - Each accepts `v1.2.3` and `v1.2.3-rc.1`, and refuses a tag with other Unicode digits, a final line break, a capital V or the Kelvin sign
     - `release-provenance.yml` accepts only a run id of ASCII digits
     - `raise-baseline.yml` reads `v1.2.3` as 1.2.3 and `v1.2.3-rc.1` as a prerelease
-  - The images, record, visibility and digest steps of `publish-image.yml`, with a stand-in for `gh`:
+  - The images, record, visibility, digest and attestation steps of `publish-image.yml`, with a stand-in for `gh`:
     - Each Dockerfile is paired with its name, the repository's for one unnamed image or the `container_image` answer's after the owner, lowercased, and the images are sorted by name in ordinal order
     - It refuses two Dockerfiles without names, fewer names than Dockerfiles, an empty entry and a name twice
     - It refuses a name the registry doesn't take, such as a repository called `.github`, a name ending in a slash, one with `..` or one with other Unicode letters
@@ -530,6 +530,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - A public package gets no warning, notice or summary line; a private one gets a warning and a summary line naming its page, under `orgs/` for an organization and `users/` for a user, with a `/` in its name written `%2F`
     - A failed read, an answer without `visibility` and one that isn't JSON each get a notice naming the call, and the step exits 0
     - The attest job's digest step hands the entry's digest on as `DIGEST`, and refuses an entry for another image or without a `sha256` digest
+    - The attest job's pre-check writes `attested=true` when `gh attestation verify` passes and `attested=false` when it fails, exiting 0 either way, and its verify step fails naming `gh attestation verify` when the attestation doesn't verify
   - The gates of `publish-image.yml` before and at the push, run from its lines:
     - In a temporary repository, its default-branch check passes a tag on `main`, writing the commit it checked, refuses one off it, naming `main`, as `publish.yml`'s does, and names `git merge-base`'s exit code when git can't compare
     - With a stand-in for `gh`, its release check passes a mutable release and refuses an immutable one, saying nothing is pushed, and a missing one
