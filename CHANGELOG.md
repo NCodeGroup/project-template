@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- `/run-issues`, `/run-issues-all-in` and `/run-feedback` open their merge recommendation with the line `Autopilot: ready to merge at <head commit>.` and find an earlier one by that line, posted by the run's own login or by an owner, member or collaborator, so they and `/run-epic` know exactly whether a pull request's head was already recommended ([#657](https://github.com/NCodeGroup/project-template/issues/657)).
+- `/run-issues` and `/run-feedback`, in every runtime, and `/run-issues-all-in`, which posts `/run-issues`' recommendation, open their merge recommendation with the line `Autopilot: ready to merge at <head commit>.` and find an earlier one by that line, posted by the run's own login or by an owner, member or collaborator, so they and `/run-epic` know exactly whether a pull request's head was already recommended ([#657](https://github.com/NCodeGroup/project-template/issues/657)).
 
 ## [0.154.5] - 2026-12-01
 
