@@ -41,6 +41,11 @@
       release-policy Get-ReleasePolicyAnswer reads the release line of AGENTS.md's Landing section, with or without
                 double quotes, none without the line or outside that section, and nothing for a value
                 .template\Publish-Release.ps1 refuses or without AGENTS.md. tools\adopt\Adoption.psm1's copy answers the same.
+      pre-release-answer Get-PreReleaseAnswer reads the last pre-release line of AGENTS.md's Landing section, in
+                backticks or double quotes and by its first word, with LF or CRLF line endings: untracked only when it
+                says untracked, else tracked, also without the line, outside that section or without AGENTS.md. It is
+                the only reader of that line in .template\Update-Project.ps1 and in tools\adopt\Adoption.psm1, whose
+                copy is the same and answers the same.
       publisher-dispatch Get-PublisherDispatchNote names each workflow the nuget_publisher answer names that has no workflow_dispatch trigger, in a block or a flow sequence, or doesn't exist, when AGENTS.md says release: tag+release and tag-release.yml exists, and nothing with release: none or without the answer.
       release-note Get-ReleasePolicyNote names the change to - release: tag+release for a .NET library on GitHub whose AGENTS.md says release: none or tag or has no release line, and nothing with tag+release, without nuget_package or tag-release.yml, or with a nuget_publisher workflow that has no workflow_dispatch trigger or doesn't exist.
       publish-dispatch The condition of the publish.yml workflow_dispatch warning, in Update-Project.ps1 and in Adopt-Project.ps1, holds for a publish.yml without the trigger and not for one with it, in a block or a flow sequence, and the two agree.
@@ -593,6 +598,53 @@ $releasePolicyAnswer = & {
     }
 }
 $releasePolicyAnswer
+# pre-release-answer: Get-PreReleaseAnswer, the one reader of the Landing section's pre-release line in
+# .template\Update-Project.ps1 and tools\adopt\Adoption.psm1, run from inside each fixture folder, which is also the
+# project.
+$preReleaseAnswer = & {
+    Import-Module (Join-Path $repoRoot 'tools/adopt/Adoption.psm1') -Force
+    $updateText = [IO.File]::ReadAllText((Join-Path $repoRoot 'template\.template\Update-Project.ps1'))
+    $adoptText = [IO.File]::ReadAllText((Join-Path $repoRoot 'tools\adopt\Adoption.psm1'))
+    $updateAst = [Management.Automation.Language.Parser]::ParseInput($updateText, [ref]$null, [ref]$null)
+    $adoptAst = [Management.Automation.Language.Parser]::ParseInput($adoptText, [ref]$null, [ref]$null)
+    $fn = $updateAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-PreReleaseAnswer' }, $true)
+    $adoptFn = $adoptAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-PreReleaseAnswer' }, $true)
+    $readerPattern = [regex]::Escape('^- pre-release:')
+    Check 'pre-release-answer: the two copies of Get-PreReleaseAnswer are character for character the same' ($fn -and $adoptFn -and $fn.Extent.Text -ceq $adoptFn.Extent.Text) ''
+    Check 'pre-release-answer: .template\Update-Project.ps1 reads the pre-release line only in Get-PreReleaseAnswer' (($fn -and [regex]::Matches($updateText, $readerPattern).Count -eq 1 -and $fn.Extent.Text.Contains('^- pre-release:')) -eq $true) ''
+    Check 'pre-release-answer: tools\adopt\Adoption.psm1 reads the pre-release line only in Get-PreReleaseAnswer' (($adoptFn -and [regex]::Matches($adoptText, $readerPattern).Count -eq 1 -and $adoptFn.Extent.Text.Contains('^- pre-release:')) -eq $true) ''
+    if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
+    $untrackedText = "## Landing`n`n- pre-release: untracked`n"
+    $answerCases = [ordered]@{
+        'untracked'                = @{ Agents = $untrackedText; Want = 'untracked' }
+        'backticks'                = @{ Agents = "## Landing`n`n- pre-release: ``untracked```n"; Want = 'untracked' }
+        'double quotes'            = @{ Agents = "## Landing`n`n- pre-release: `"untracked`"`n"; Want = 'untracked' }
+        'more words'               = @{ Agents = "## Landing`n`n- pre-release: untracked until 1.0`n"; Want = 'untracked' }
+        'later tracked line wins'  = @{ Agents = "## Landing`n`n- pre-release: untracked`n- pre-release: tracked`n"; Want = 'tracked' }
+        'later untracked line wins' = @{ Agents = "## Landing`n`n- pre-release: tracked`n- pre-release: untracked`n"; Want = 'untracked' }
+        'tracked'                  = @{ Agents = "## Landing`n`n- pre-release: tracked`n"; Want = 'tracked' }
+        'unknown value'            = @{ Agents = "## Landing`n`n- pre-release: sometimes`n"; Want = 'tracked' }
+        'no line'                  = @{ Agents = "## Landing`n`n- draft: no`n"; Want = 'tracked' }
+        'outside landing'          = @{ Agents = "## Other`n`n- pre-release: untracked`n`n## Landing`n`n- draft: no`n"; Want = 'tracked' }
+        'CRLF'                     = @{ Agents = $untrackedText -replace "`n", "`r`n"; Want = 'untracked' }
+        'no AGENTS.md'             = @{ Agents = $null; Want = 'tracked' }
+    }
+    foreach ($name in $answerCases.Keys) {
+        $case = $answerCases[$name]
+        $folder = Join-Path $Work "pre-release-answer-$($name -replace '\W+', '-')"
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        if ($null -ne $case.Agents) { [IO.File]::WriteAllText((Join-Path $folder 'AGENTS.md'), $case.Agents) }
+        Push-Location $folder
+        try {
+            $got = try { "$(Get-PreReleaseAnswer)" } catch { "threw: $_" }
+            $adoptGot = if ((Get-Module Adoption).ExportedFunctions.ContainsKey('Get-PreReleaseAnswer')) { try { "$(Adoption\Get-PreReleaseAnswer)" } catch { "threw: $_" } } else { 'MISSING' }
+        }
+        finally { Pop-Location }
+        Check "pre-release-answer: $name" ($got -ceq $case.Want) "got [$got], want [$($case.Want)]"
+        Check "pre-release-answer: ${name}: the adoption answers the same" ($adoptGot -ceq $got) "update [$got], adopt [$adoptGot]"
+    }
+}
+$preReleaseAnswer
 
 # publisher-dispatch: Get-PublisherDispatchNote, run from inside each fixture folder, which is also the project.
 $publisherDispatchNote = & {

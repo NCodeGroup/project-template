@@ -9,9 +9,9 @@
     <GlobalPackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
   </ItemGroup>
 
-  <!-- Analyzers build/ProjectTemplate.props references for some projects: the null-forgiving operator banned outside
-       test projects{% if nuget_package %}, and each packable project's public API tracked in its PublicAPI.Shipped.txt
-       and PublicAPI.Unshipped.txt, and the version stamped from version.json{% endif %}. -->
+  <!-- Analyzers{% if nuget_package %} and tools{% endif %} build/ProjectTemplate.props references for some projects: the null-forgiving operator banned{{ '' if nuget_package else ' outside' }}
+       {{ 'outside ' if nuget_package else '' }}test projects{% if nuget_package %}, each packable project's public API tracked in its PublicAPI.Shipped.txt and
+       PublicAPI.Unshipped.txt, and the version stamped from version.json{% endif %}. -->
   <ItemGroup>
     <PackageVersion Include="Nullable.Extended.Analyzer" Version="1.17.0" />
 {%- if nuget_package %}
