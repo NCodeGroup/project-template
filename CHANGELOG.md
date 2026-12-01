@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.156.1] - 2026-12-01
+
+### Fixed
+
+- Stop the Line, in `/run-issues`, `/run-issues-all-in`, `/run-feedback` and `/run-epic`, in every runtime, leaves Dependabot's update jobs, the Actions runs whose `path` starts with `dynamic/dependabot/`, out of the runs on the default branch's newest commit: such a job builds, releases, publishes and deploys nothing of the commit and can't be re-run, so a failed one no longer holds back a merge recommendation, and the run's report names it as an update that needs a person ([#702](https://github.com/NCodeGroup/project-template/issues/702), [ADR-0069](template/docs/decisions/project-template/0069-a-dependabot-update-job-doesnt-stop-the-line.md)).
+- `/plan-template-update` takes the hunk an open follow-up asks for in a project-owned file when an earlier update deferred it, such as one that waited for a pinned version's cooldown: it compares the file with the target's version of it, since no later trial shows that hunk, and takes it once the reason the follow-up waited has passed ([#701](https://github.com/NCodeGroup/project-template/issues/701)).
+
 ## [0.156.0] - 2026-12-01
 
 ### Added
@@ -2634,7 +2641,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.156.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.156.1...HEAD
+[0.156.1]: https://github.com/NCodeGroup/project-template/compare/v0.156.0...v0.156.1
 [0.156.0]: https://github.com/NCodeGroup/project-template/compare/v0.155.0...v0.156.0
 [0.155.0]: https://github.com/NCodeGroup/project-template/compare/v0.154.5...v0.155.0
 [0.154.5]: https://github.com/NCodeGroup/project-template/compare/v0.154.4...v0.154.5

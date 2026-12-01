@@ -186,6 +186,7 @@ To plan an update instead of running it, run `/plan-template-update` in the proj
 - The next steps run the project's checks and fix the project's own files that still describe the old template.
 - It judges the open follow-up issues against the update and names each one the update completes, or partly completes, under the plan's Decisions.
   - `/ship-plan` looks at every open follow-up for a template update, not only those filed since the plan's branch, and closes each one the update completes with its pull request.
+  - A follow-up an earlier update deferred, such as one waiting for a cooldown, asks for a hunk no later trial shows: the plan compares the project-owned file with the target's version of it, and takes the hunk once the reason it waited has passed.
 - The last step runs the project's tests.
 - Every check is judged by its exit code.
 - The planning session files an issue here for each gap in the template that the trial shows.
