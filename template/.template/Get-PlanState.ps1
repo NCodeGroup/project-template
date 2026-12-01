@@ -22,7 +22,8 @@
     commits on top of an earlier request's merge don't count. Before that check, a merged request's head that the clone
     lacks, such as the merge of the default branch that GitHub's Update branch makes, is fetched from
     refs/pull/<number>/head, which GitHub keeps after it deletes the branch, in one git fetch for every such head,
-    unless -NoFetch is given; a head still missing doesn't hold HEAD. pr names that request, or else the newest one.
+    or one fetch per head when that fails, unless -NoFetch is given; a head still missing doesn't hold HEAD. pr names
+    that request, or else the newest one.
     merge is the commit that request merged as, when it merged. issue is the plan's Issue: line, which names one
     issue or up to three separated by spaces; issue-states gives each one's state as <reference>=<state>, and
     issue-state is OPEN while any of them is open, CLOSED when all are closed, and unknown otherwise. refs is the plan's
@@ -274,20 +275,26 @@ function Test-PlanCommit([string]$Commit, [string]$Default) {
     $LASTEXITCODE -eq 0
 }
 
-# Fetches, in one call, the head of each merged pull request whose merge commit is on the default branch and whose head
-# this clone lacks, such as the merge of the default branch that GitHub's Update branch makes, which no fetch of
-# origin's branches brings in once GitHub deletes the branch. It fetches refs/pull/<number>/head, which GitHub keeps,
-# into no ref of the clone. A failure is ignored: a head still missing counts as not holding HEAD.
+# Fetches the head of each merged pull request whose merge commit is on the default branch and whose head this clone
+# lacks, such as the merge of the default branch that GitHub's Update branch makes, which no fetch of origin's branches
+# brings in once GitHub deletes the branch. It fetches refs/pull/<number>/head, which GitHub keeps, into no ref of the
+# clone: every such head in one call, and, when that call fails, as it does when origin lacks any one of the refs, each
+# head in a call of its own, so one missing ref doesn't keep the others out. A failure is ignored: a head still missing
+# counts as not holding HEAD.
 function Receive-RequestHead([object[]]$Requests, [string]$Default) {
     $refspecs = @(foreach ($request in $Requests) {
-            if ($request.State -ne 'MERGED' -or -not $request.Merge -or -not $request.Head -or $request.Number -notmatch '^[0-9]+$') { continue }
+            if ($request.State -ne 'MERGED' -or -not $request.Merge -or -not $request.Head -or "$($request.Number)" -cnotmatch '^[0-9]+\z') { continue }
             & git rev-parse -q --verify "$($request.Head)^{commit}" 2>$null | Out-Null
             if ($LASTEXITCODE -eq 0) { continue }
             & git merge-base --is-ancestor $request.Merge "origin/$Default" 2>$null | Out-Null
             if ($LASTEXITCODE) { continue }
             "refs/pull/$($request.Number)/head"
         })
-    if ($refspecs.Count) { & git fetch --quiet --no-tags origin @refspecs 2>$null | Out-Null }
+    if (-not $refspecs.Count) { return }
+    & git fetch --quiet --no-tags origin @refspecs 2>$null | Out-Null
+    if ($LASTEXITCODE -and $refspecs.Count -gt 1) {
+        foreach ($refspec in $refspecs) { & git fetch --quiet --no-tags origin $refspec 2>$null | Out-Null }
+    }
 }
 
 function Test-RequestLanded([string]$Merge, [string]$Head, [string]$Default) {
