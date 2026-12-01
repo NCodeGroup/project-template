@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- `/run-epic`'s status comment has a `Line in <repository>:` line for each repository, the limit of two holds in each story's repository, and under `merge: auto` a story's `/run-issues-all-in` run ends at the merge recommendation, which a later pass lands ([#658](https://github.com/NCodeGroup/project-template/issues/658)).
+- `/run-epic`'s status comment has a `Line in <repository>:` line for each repository, the limit of two holds in each story's repository, and under `merge: auto` a story's `/run-issues-all-in` run ends at the merge recommendation, which a later pass lands. A pass of v0.156.0 stops on a status comment this version writes for a story in another repository or a child session, so every session that runs such an epic needs v0.157.0 or later ([#658](https://github.com/NCodeGroup/project-template/issues/658)).
 
 ## [0.156.1] - 2026-12-01
 
