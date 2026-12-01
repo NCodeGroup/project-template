@@ -6,7 +6,8 @@
 # release's image.json (the template's ADR-0071).
 #
 # Five jobs, so the job that builds the code never holds a credential that writes; build, publish and attest run once
-# for each image, and a failure in one doesn't stop the others:
+# for each image, and a failure in one image's leg doesn't stop the other images' legs of that job. Each job waits for
+# every leg of the job before it, though, so one image's failed build or scan pushes no image:
 #   - check checks once that the tag is a version (v1.2.3 or v1.2.3-rc.1), names a commit the default branch holds and
 #     has a release that can take the record, then names the images. It holds contents: read only;
 #   - build builds, labels and scans an image from the commit check checked, and uploads it. It holds contents: read
