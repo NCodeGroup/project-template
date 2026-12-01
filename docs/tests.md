@@ -439,7 +439,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - They name the version tags merged into `HEAD` that the changelog has no section for
   - They read every release heading form
   - They ignore a prerelease tag and a tag on another branch
-  - They skip the tags below 1.0.0 when the Landing section says `pre-release: untracked`
+  - They skip the tags below 1.0.0 when the Landing section's last `pre-release` line says `untracked`, as `Get-PreReleaseAnswer` reads it, in backticks or double quotes or followed by more words
   - They read the changelog the Landing section names
   - **For:** Always
 - `tests/Test-ChangelogHeadings.ps1`: `Get-ChangelogDuplicate` in `workflow/Get-PlanState.ps1`, the check behind its changelog-duplicates line, and this repository's `CHANGELOG.md`
