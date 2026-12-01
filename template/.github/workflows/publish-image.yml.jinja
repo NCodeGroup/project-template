@@ -232,6 +232,9 @@ jobs:{% raw %}
           TOKEN: ${{ github.token }}
         run: |
           $env:TOKEN | docker login ghcr.io --username $env:ACTOR --password-stdin; if ($LASTEXITCODE) { throw "docker login failed with exit code $LASTEXITCODE." }
+      # Any failure of this read, whether no attestation verifies or the read itself fails, counts as not attested, so
+      # the image is attested again: a second attestation of the same digest is accepted, and the verify step after it
+      # fails the job when the attestation still doesn't verify.
       - name: Check for an attestation from an earlier run
         id: attested
         shell: pwsh
