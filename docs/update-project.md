@@ -181,7 +181,7 @@ Version tags without a section in CHANGELOG.md: v0.1.0..v0.3.0. To give the chan
 To plan an update instead of running it, run `/plan-template-update` in the project, or name a version: `/plan-template-update v0.14.0`.
 
 - It reads `.copier-answers.yml` and the release notes since the project's version.
-- It runs `Update-Project.ps1 -NoCommit` on a clone of the project in a temporary folder, whose `origin/HEAD` it points where the project's own points, so the trial reads the same default branch as the update, and plans from what that trial changed.
+- It runs `Update-Project.ps1 -NoCommit` on a clone of the project in a temporary folder, whose `origin` and `origin/HEAD` it points where the project's own point, so the trial reads the same GitHub repository and default branch as the update and prints the same notes, and plans from what that trial changed.
 - The plan's first step runs the update with `-Ref` pinned to the target and `-NoCommit`, so it is committed as a plan step, and a result that differs from the trial escalates.
 - The next steps run the project's checks and fix the project's own files that still describe the old template.
 - The last step runs the project's tests.
