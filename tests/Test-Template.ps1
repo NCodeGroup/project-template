@@ -1189,6 +1189,8 @@ foreach ($case in $cases) {
             'no source file' = @{ Files = @('README.md'); Expected = 'languages=["actions"]' }
             'all-languages' = @{ Files = @('src/a.cs', 'src/B.java', 'lib/c.rb', 'lib/d.rs', 'web/e.ts', 'native/f.cpp', 'tools/g.py', 'README.md'); Expected = 'languages=["actions","c-cpp","csharp","java-kotlin","javascript-typescript","python","ruby","rust"]' }
             'needs-a-build' = @{ Files = @('main.go', 'App.swift', 'Main.kt', 'README.md'); Expected = 'languages=["actions"]' }
+            'scripts only in dot-folders' = @{ Files = @('.template/check-markdown.mjs', '.github/scripts/b.js', 'README.md'); Expected = 'languages=["actions"]' }
+            'a dot-file script outside dot-folders' = @{ Files = @('.template/check-markdown.mjs', 'src/.eslintrc.js', 'README.md'); Expected = 'languages=["actions","javascript-typescript"]' }
         }
         $detectNumber = 0
         foreach ($scenario in $detectCases.Keys) {
