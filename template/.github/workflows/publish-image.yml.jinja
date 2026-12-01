@@ -1,31 +1,33 @@
 # Publish container image: when the Tag and publish release workflow (tag-release.yml) publishes a release, it starts
 # this workflow through workflow_dispatch on the tag, with the tag as input; a release a person publishes starts it
-# too, and so does a run by hand on a tag. It builds the image {{ container_dockerfile }} describes from the tagged
-# commit, with the repository root as its build context, scans it as container-image.yml does, pushes
-# ghcr.io/<owner>/<name>:<version>, attests it in a public repository and records its digest in the release's
-# image.json (the template's ADR-0071).
+# too, and so does a run by hand on a tag. It builds each image the container_dockerfile answer names a Dockerfile for
+# from the tagged commit, with the repository root as its build context, scans it as container-image.yml does, pushes
+# ghcr.io/<owner>/<name>:<version>, attests it in a public repository and records every image with its digest in the
+# release's image.json (the template's ADR-0071).
 #
-# Four jobs, so the job that builds the code never holds a credential that writes:
-#   - build checks the tag is a version (v1.2.3 or v1.2.3-rc.1), names a commit the default branch holds and has a
-#     release that can take the record; then it builds, labels and scans the image, and uploads it. It holds
-#     contents: read only;
+# Five jobs, so the job that builds the code never holds a credential that writes; build, publish and attest run once
+# for each image, and a failure in one doesn't stop the others:
+#   - check checks once that the tag is a version (v1.2.3 or v1.2.3-rc.1), names a commit the default branch holds and
+#     has a release that can take the record, then names the images. It holds contents: read only;
+#   - build builds, labels and scans an image from the commit check checked, and uploads it. It holds contents: read
+#     only;
 #   - publish pushes the image and holds packages: write only. It reads the version's tag in the registry first and
 #     never pushes over one the registry holds, so a rerun takes the digest already there. In a public repository it
 #     then warns, without failing, while the package is still private, which anonymous pulls can't reach;
 #   - attest attests the image's provenance and verifies it, in a public repository only, and holds attestations,
 #     id-token and packages write with contents read;
-#   - record uploads image.json to the release and holds contents: write only.
+#   - record uploads image.json to the release once every image is pushed and attested, and holds contents: write only.
 #
-# The name is ghcr.io/<owner>/<name>, lowercased: <name> is the container_image answer, or the repository's name when
-# that is blank, and the owner is always the repository's, since GITHUB_TOKEN pushes only under it. The version
-# without its v is the only tag: nothing moves, so every reference names a version or a digest. A private
-# repository's package stays private and unattested, as its release tags stay unsigned. Releases stay mutable, as
-# the record is uploaded after they are published.
+# Each name is ghcr.io/<owner>/<name>, lowercased: the container_image answer gives one <name> for each Dockerfile, in
+# the same order, and is blank only for one image, whose <name> is the repository's; the owner is always the
+# repository's, since GITHUB_TOKEN pushes only under it. The version without its v is the only tag: nothing moves, so
+# every reference names a version or a digest. A private repository's packages stay private and unattested, as its
+# release tags stay unsigned. Releases stay mutable, as the record is uploaded after they are published.
 #
 # The template owns this file and renders it only where the container_dockerfile answer names a Dockerfile, so a
 # template update replaces it. Actions are pinned to a full commit SHA with the tag in a comment, and Grype to one
-# release. To publish an image by hand: Actions > Publish container image > Run workflow, with "Use workflow from" set
-# to the release's tag and the tag as input.
+# release. To publish the images by hand: Actions > Publish container image > Run workflow, with "Use workflow from"
+# set to the release's tag and the tag as input.
 name: Publish container image
 
 on:
@@ -45,22 +47,24 @@ concurrency:
   group: publish-image-{% raw %}${{ github.event.release.tag_name || inputs.tag }}{% endraw %}
   cancel-in-progress: false
 
-# The Dockerfile the container_dockerfile answer names, and the container_image answer, blank for the repository's name.
+# The container_dockerfile answer's Dockerfiles and the container_image answer's names, each separated by commas and in
+# the same order; the names are blank for one image named after the repository.
 env:
-  DOCKERFILE: '{{ container_dockerfile }}'
-  IMAGE_NAME: '{{ container_image | default('') }}'
+  DOCKERFILES: '{{ container_dockerfile }}'
+  IMAGE_NAMES: '{{ container_image | default('') }}'
 
 jobs:{% raw %}
-  build:
-    name: Build and scan
+  check:
+    name: Check the release and name the images
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions:
       contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
-      image: ${{ steps.image.outputs.image }}
+      commit: ${{ steps.commit.outputs.commit }}
+      matrix: ${{ steps.images.outputs.matrix }}
     steps:
       - name: Read the version from the tag
         id: version
@@ -78,8 +82,10 @@ jobs:{% raw %}
           # Every branch's history, for the check below.
           fetch-depth: 0
           persist-credentials: false
-      # Only reviewed code publishes: the tag must name a commit the default branch already holds.
+      # Only reviewed code publishes: the tag must name a commit the default branch already holds. The build jobs build
+      # that commit, not the tag, which can't then move under them.
       - name: Check the tagged commit is on the default branch
+        id: commit
         shell: pwsh
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
@@ -87,7 +93,8 @@ jobs:{% raw %}
           git merge-base --is-ancestor HEAD "origin/$env:DEFAULT_BRANCH"
           if ($LASTEXITCODE -eq 1) { throw "The release tag names a commit that isn't on ${env:DEFAULT_BRANCH}: tag a commit that is." }
           if ($LASTEXITCODE) { throw "git merge-base failed with exit code $LASTEXITCODE." }
-      # The image's record is uploaded to the release, so it must exist and must not be immutable: nothing is pushed
+          "commit=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
+      # The images' record is uploaded to the release, so it must exist and must not be immutable: nothing is pushed
       # for a release that can't take the record.
       - name: Check the release can take the image record
         shell: pwsh
@@ -99,21 +106,50 @@ jobs:{% raw %}
           $release = gh api "repos/$env:GH_REPO/releases/tags/$env:TAG" | ConvertFrom-Json
           if ($LASTEXITCODE) { throw "gh api couldn't read the GitHub release $env:TAG (exit code $LASTEXITCODE): the image is recorded on it, so publish the release first." }
           if ($release.immutable -eq $true) { throw "The release $env:TAG is immutable, so it can't take image.json: nothing is pushed. Turn immutable releases off with gh api -X DELETE repos/$env:GH_REPO/immutable-releases, then publish the next version (the template's ADR-0071)." }
-      - name: Name the image
-        id: image
+      # One entry for each Dockerfile, paired with its name, sorted by the image's name in ordinal order: the build,
+      # publish and attest jobs run once for each entry, and image.json lists the images in this order.
+      - name: Name the images
+        id: images
         shell: pwsh
         env:
           OWNER: ${{ github.repository_owner }}
           REPOSITORY_NAME: ${{ github.event.repository.name }}
         run: |
-          $name = if ($env:IMAGE_NAME) { $env:IMAGE_NAME } else { $env:REPOSITORY_NAME }
-          $image = "ghcr.io/$($env:OWNER.ToLowerInvariant())/$($name.ToLowerInvariant())"
-          if ($image -cnotmatch '^ghcr\.io/[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*(/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*)*\z') { throw "The image name $image isn't one the container registry takes: set the container_image answer to a name of lowercase letters, digits, ., _, - and /, such as api." }
-          "image=$image" >> $env:GITHUB_OUTPUT
+          $dockerfiles = @("$env:DOCKERFILES".Split(',') | ForEach-Object { $_.Trim() })
+          $names = @(if ("$env:IMAGE_NAMES".Trim()) { "$env:IMAGE_NAMES".Split(',') | ForEach-Object { $_.Trim() } } elseif ($dockerfiles.Count -eq 1) { "$env:REPOSITORY_NAME" })
+          if ($dockerfiles -contains '') { throw "The container_dockerfile answer, '$env:DOCKERFILES', has an empty entry: name one Dockerfile between each two commas." }
+          if ($names.Count -ne $dockerfiles.Count) { throw "The container_dockerfile answer names $($dockerfiles.Count) Dockerfiles, but the container_image answer gives $($names.Count) names: give one name for each Dockerfile, in the same order, such as api, worker." }
+          $owner = $env:OWNER.ToLowerInvariant()
+          $images = @($names | ForEach-Object { "ghcr.io/$owner/$($_.ToLowerInvariant())" })
+          foreach ($image in $images) { if ($image -cnotmatch '^ghcr\.io/[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*(/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*)*\z') { throw "The image name $image isn't one the container registry takes: set the container_image answer to a name of lowercase letters, digits, ., _, - and /, such as api." } }
+          if (@($images | Select-Object -Unique).Count -ne $images.Count) { throw "The image names $($images -join ', ') hold one twice: give each Dockerfile a name of its own in the container_image answer." }
+          $order = [string[]]$images
+          $files = [string[]]$dockerfiles
+          [Array]::Sort($order, $files, [StringComparer]::Ordinal)
+          $include = @(for ($i = 0; $i -lt $order.Count; $i++) { [ordered]@{ key = "$($i + 1)"; image = $order[$i]; dockerfile = $files[$i] } })
+          "matrix=$(ConvertTo-Json -InputObject ([ordered]@{ include = $include }) -Depth 3 -Compress)" >> $env:GITHUB_OUTPUT
+
+  build:
+    name: Build and scan ${{ matrix.image }}
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.check.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The commit the check job checked.
+          ref: ${{ needs.check.outputs.commit }}
+          persist-credentials: false
       - name: Build the image
         env:
+          DOCKERFILE: ${{ matrix.dockerfile }}
           SOURCE: ${{ github.server_url }}/${{ github.repository }}
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: docker build --file "$DOCKERFILE" --tag container-image:release --label "org.opencontainers.image.source=$SOURCE" --label "org.opencontainers.image.version=$VERSION" --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
       - name: Scan the image for vulnerabilities
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
@@ -128,24 +164,25 @@ jobs:{% raw %}
         run: docker save container-image:release --output image.tar
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: container-image
+          name: container-image-${{ matrix.key }}
           path: image.tar
           if-no-files-found: error
           retention-days: 14
 
   publish:
-    name: Push to the GitHub container registry
-    needs: build
+    name: Push ${{ matrix.image }}
+    needs: [check, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       packages: write
-    outputs:
-      digest: ${{ steps.push.outputs.digest }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.check.outputs.matrix) }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: container-image
+          name: container-image-${{ matrix.key }}
           path: container-image
       # Only a 404 means the tag is absent. A tag the registry holds is never pushed again, so a rerun takes the
       # registry's digest for it.
@@ -155,8 +192,8 @@ jobs:{% raw %}
         env:
           ACTOR: ${{ github.actor }}
           TOKEN: ${{ github.token }}
-          IMAGE: ${{ needs.build.outputs.image }}
-          VERSION: ${{ needs.build.outputs.version }}
+          IMAGE: ${{ matrix.image }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
           $path = $env:IMAGE.Substring('ghcr.io/'.Length)
           $basic = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("$($env:ACTOR):$($env:TOKEN)"))
@@ -180,6 +217,23 @@ jobs:{% raw %}
           }
           if ($digest -cnotmatch '^sha256:[0-9a-f]{64}\z') { throw "The registry's digest for $($env:IMAGE):$($env:VERSION), '$digest', isn't a sha256 digest." }
           "digest=$digest" >> $env:GITHUB_OUTPUT
+      # The attest and record jobs read the image's digest from this entry, since a job that runs once for each image
+      # keeps only one run's outputs.
+      - name: Write the image's entry for the record
+        shell: pwsh
+        env:
+          IMAGE: ${{ matrix.image }}
+          VERSION: ${{ needs.check.outputs.version }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          $entry = [ordered]@{ image = $env:IMAGE; tag = $env:VERSION; digest = $env:DIGEST } | ConvertTo-Json -Compress
+          Set-Content -LiteralPath entry.json -Value $entry -NoNewline -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-entry-${{ matrix.key }}
+          path: entry.json
+          if-no-files-found: error
+          retention-days: 14
       # A public repository's first image is private until its owner changes the package's visibility once, and until
       # then consumers' anonymous pulls fail. GitHub's packages API may refuse this job's token, so a read that fails
       # is only a notice: this step never fails the job.
@@ -191,7 +245,7 @@ jobs:{% raw %}
           OWNER: ${{ github.repository_owner }}
           OWNER_TYPE: ${{ github.event.repository.owner.type }}
           SERVER_URL: ${{ github.server_url }}
-          IMAGE: ${{ needs.build.outputs.image }}
+          IMAGE: ${{ matrix.image }}
         run: |
           $package = [uri]::EscapeDataString(($env:IMAGE -replace '^ghcr\.io/[^/]+/', ''))
           $kind = if ($env:OWNER_TYPE -eq 'Organization') { 'orgs' } else { 'users' }
@@ -212,10 +266,10 @@ jobs:{% raw %}
           $message >> $env:GITHUB_STEP_SUMMARY
           exit 0
 
-  # A private repository's image gets no attestation: Sigstore's public log would publish the repository's name.
+  # A private repository's images get no attestation: Sigstore's public log would publish the repository's name.
   attest:
-    name: Attest the image
-    needs: [build, publish]
+    name: Attest ${{ matrix.image }}
+    needs: [check, publish]
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -224,12 +278,25 @@ jobs:{% raw %}
       contents: read
       id-token: write
       packages: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.check.outputs.matrix) }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      IMAGE: ${{ needs.build.outputs.image }}
-      DIGEST: ${{ needs.publish.outputs.digest }}
+      IMAGE: ${{ matrix.image }}
     steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-entry-${{ matrix.key }}
+          path: entry
+      # The digest the publish job pushed or found, from its entry; the steps after this one read it as DIGEST.
+      - name: Read the image's digest
+        shell: pwsh
+        run: |
+          $entry = Get-Content -LiteralPath entry/entry.json -Raw | ConvertFrom-Json
+          if ($entry.image -cne $env:IMAGE -or "$($entry.digest)" -cnotmatch '^sha256:[0-9a-f]{64}\z') { throw "The publish job's entry for $env:IMAGE, $($entry | ConvertTo-Json -Compress), names another image or no sha256 digest: run the workflow again." }
+          "DIGEST=$($entry.digest)" >> $env:GITHUB_ENV
       - name: Log in to the GitHub container registry
         shell: pwsh
         env:
@@ -250,8 +317,8 @@ jobs:{% raw %}
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         if: steps.attested.outputs.attested != 'true'
         with:
-          subject-name: ${{ needs.build.outputs.image }}
-          subject-digest: ${{ needs.publish.outputs.digest }}
+          subject-name: ${{ matrix.image }}
+          subject-digest: ${{ env.DIGEST }}
           push-to-registry: true
       - name: Verify the attestation
         shell: pwsh
@@ -260,38 +327,48 @@ jobs:{% raw %}
           if ($LASTEXITCODE) { throw "gh attestation verify failed with exit code $LASTEXITCODE." }
 
   record:
-    name: Record the image on the release
-    needs: [build, publish, attest]
+    name: Record the images on the release
+    needs: [check, publish, attest]
     if: ${{ !cancelled() && needs.publish.result == 'success' && (needs.attest.result == 'success' || needs.attest.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - name: Record the image on the release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-entry-*
+          path: entries
+      # image.json lists every image in the check job's order, as {"images":[{"image","tag","digest"}, ...]}, and is
+      # written once: a release that holds another record fails the run and keeps it.
+      - name: Record the images on the release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.build.outputs.tag }}
-          VERSION: ${{ needs.build.outputs.version }}
-          IMAGE: ${{ needs.build.outputs.image }}
-          DIGEST: ${{ needs.publish.outputs.digest }}
+          TAG: ${{ needs.check.outputs.tag }}
+          VERSION: ${{ needs.check.outputs.version }}
+          MATRIX: ${{ needs.check.outputs.matrix }}
         run: |
-          $record = [ordered]@{ image = $env:IMAGE; tag = $env:VERSION; digest = $env:DIGEST } | ConvertTo-Json -Compress
+          $images = @(foreach ($want in @(($env:MATRIX | ConvertFrom-Json).include)) {
+            $file = "entries/image-entry-$($want.key)/entry.json"
+            $entry = if (Test-Path -LiteralPath $file -PathType Leaf) { Get-Content -LiteralPath $file -Raw | ConvertFrom-Json }
+            if ($entry.image -cne $want.image -or $entry.tag -cne $env:VERSION -or "$($entry.digest)" -cnotmatch '^sha256:[0-9a-f]{64}\z') { throw "The publish job left no entry for $($want.image):$($env:VERSION) with a sha256 digest in ${file}: run the workflow again." }
+            [ordered]@{ image = $entry.image; tag = $entry.tag; digest = $entry.digest }
+          })
+          $record = ConvertTo-Json -InputObject ([ordered]@{ images = $images }) -Depth 3 -Compress
           $release = gh api "repos/$env:GH_REPO/releases/tags/$env:TAG" | ConvertFrom-Json
           if ($LASTEXITCODE) { throw "gh api couldn't read the release $env:TAG (exit code $LASTEXITCODE)." }
           $held = @($release.assets | Where-Object { $_.name -ceq 'image.json' })
           if ($held.Count) {
             $text = (gh api -H 'Accept: application/octet-stream' "repos/$env:GH_REPO/releases/assets/$($held[0].id)") -join "`n"
             if ($LASTEXITCODE) { throw "gh api couldn't read the release's image.json (exit code $LASTEXITCODE)." }
-            $old = $text | ConvertFrom-Json
-            if ($old.image -ceq $env:IMAGE -and $old.tag -ceq $env:VERSION -and $old.digest -ceq $env:DIGEST) { "The release $env:TAG records $record already: nothing to record."; exit 0 }
-            throw "The release $env:TAG records $($text.Trim()), not ${record}: a record is never rewritten. Find out how the registry came to hold another digest for the tag, then publish the next version."
+            if ($text.Trim() -ceq $record) { "The release $env:TAG records $record already: nothing to record."; exit 0 }
+            throw "The release $env:TAG records $($text.Trim()), not ${record}: a record is never rewritten. Find out how the registry came to hold another digest for a tag, then publish the next version."
           }
           Set-Content -LiteralPath image.json -Value $record -NoNewline -Encoding utf8NoBOM
           gh release upload $env:TAG image.json
           if ($LASTEXITCODE) { throw "gh release upload failed with exit code $LASTEXITCODE." }
-          "Recorded $($env:IMAGE):$($env:VERSION) at $env:DIGEST on the release $env:TAG." >> $env:GITHUB_STEP_SUMMARY
+          foreach ($image in $images) { "Recorded $($image.image):$($image.tag) at $($image.digest) on the release $env:TAG." >> $env:GITHUB_STEP_SUMMARY }
 
 # The template's ADR-0071 says why each job holds only the permissions it lists.{% endraw %}
