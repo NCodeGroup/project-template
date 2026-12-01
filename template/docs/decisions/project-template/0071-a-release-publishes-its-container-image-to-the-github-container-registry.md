@@ -39,7 +39,11 @@ and records it on the release.
    and uploads the saved image; `publish` holds only `packages: write`; `attest` holds `attestations`, `id-token` and
    `packages` write and `contents: read`; `record` holds only `contents: write`. They are jobs of one workflow, not
    reusable workflows: no `workflow_run` is involved, and a rerun on the tag is the backfill, since the registry keeps
-   the image.
+   the image. No job runs in a protected environment. The jobs hold no secret beyond the run's own `GITHUB_TOKEN`,
+   which a workflow on any branch can be given `packages: write` for, so an environment's branch and tag rule would
+   guard nothing; the merge is the decision to release (ADR-0063); and `build` already refuses a tag that is not a
+   version or not on the default branch. A .NET library's `publish.yml` runs in its `nuget` environment for another
+   reason: only a run on a release tag may exchange its OIDC token for a nuget.org key through trusted publishing.
 6. Provenance: `actions/attest-build-provenance` attests the image and pushes the attestation to the registry, then
    `gh attestation verify` checks it, only in a public repository. Sigstore's public log would publish a private
    repository's name, which is why [ADR-0028](0028-github-releases-are-immutable-and-their-tags-signed.md) keeps private
