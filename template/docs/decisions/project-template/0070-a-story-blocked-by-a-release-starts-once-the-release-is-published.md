@@ -29,7 +29,8 @@ tag plans against a version its restore can't find. `/run-epic` runs such epics 
 - Start the dependent at its blocker's close, or at its tag (rejected): its restore fails until the packages are
   published.
 - Wait on the publication's run alone (rejected): nuget.org lists a package only once it has indexed it.
-- Wait until the tag, its runs and the registry all show the version (chosen).
+- Wait until the tag and its runs show the version, and nuget.org lists each package it carries (chosen). An image
+  waits on its publishing run alone, as decision 2 says, until the template publishes images.
 
 ## Consequences
 
