@@ -362,7 +362,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - `/triage-issues epic:#12` lists the epic's open stories in that order.
   - It judges each against the Definition of Ready, names the open issue that blocks one, and reports a "Part of" or "Depends on" line without its link.
 - `/run-issues epic:#12` runs the ready ones and holds a story until the one it is blocked by has landed.
-- `/run-epic #12` takes an epic in this repository from open to closed, one pass per run.
+- `/run-epic #12` takes an epic in this repository from open to closed, one pass per run, and `/run-epic <owner/repo>#12` one in another repository.
   - Each pass works out each story's stage from GitHub alone, advances each by at most one action, and edits one status comment on the epic.
   - A ready story goes through `/run-issues-all-in`, an open pull request through one `/run-feedback` pass, and a merged one through `/finish-plan` and a check of its merge commit's runs.
   - It starts only on an epic and stories the project's own people filed, starts the stories in the epic's order, and keeps at most two stories in progress or in review in the repository.
@@ -370,6 +370,8 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - Under `merge: auto` the stories land themselves; under `merge: person` each stops at the merge recommendation, for you to merge.
   - Run it again at any time, from any session: a pass that finds nothing changed changes nothing and posts nothing.
   - Once every story is Done, it posts the epic's retrospective, files an issue that records its lessons, and closes the epic.
+  - It works only in the repositories the epic's Repositories callout names, and holds a story until its blocker's release is published, such as a library's version on nuget.org.
+  - In a Claude Code cloud session, each repository's actions run in a child session, the session checks in every hour, and a stopped story is reported once.
 - For an epic in another repository, such as a private planning repository ([ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)):
   - `/triage-issues epic:<owner/repo>#12` and `/run-issues epic:<owner/repo>#12` take its open stories in this repository the same way.
   - They name the ones in other repositories with the command that takes them there.
