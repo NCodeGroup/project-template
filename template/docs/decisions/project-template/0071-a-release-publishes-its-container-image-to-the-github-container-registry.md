@@ -72,6 +72,11 @@ and records it on the release.
     approval after the merge (ADR-0063): it repeats the gate's `Container image` scan and catches only a fix published
     between the merge and the release.
 
+This record doesn't amend ADR-0064: its merge gate is unchanged, and the release only repeats the gate's
+`Container image` scan. Nor does it amend a .NET library's record of publishing its packages from a release through
+trusted publishing, which governs NuGet packages only; this workflow follows its pattern, a build job that holds no
+credential that writes and a published release as the trigger, without changing it.
+
 ## Options considered
 
 - Push from `container-image.yml` on each push to the default branch (rejected): the push has no version and makes an
