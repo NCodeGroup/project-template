@@ -51,6 +51,8 @@ The script refuses a repository in these cases.
 
 ## How it works
 
+Copier keeps its clone of the template in a folder of the run's own: the script points `COPIER_CACHE_DIR` at it, deletes it afterwards and puts the variable back, so adoptions and updates running at once on one PC never share Copier's mirror of the template.
+
 ### The Answers
 
 The script never asks a question. Each answer comes from the first of these that has it:

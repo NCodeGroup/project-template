@@ -250,8 +250,15 @@ if (-not (Test-Path -LiteralPath $Path -PathType Container)) { throw "$Path isn'
 $project = (Resolve-Path -LiteralPath $Path).Path
 if ($Template -eq '.') { $Template = $PSScriptRoot }
 $outputEncoding = [Console]::OutputEncoding
+# Copier keeps a template it reads over a URL, such as the default -Template, as a mirror in the user's cache and adds a
+# worktree of it for each render, so adoptions and updates running at once on one PC race on the mirror's worktree
+# entries (#687). This run keeps its mirror in a folder of its own, which the finally deletes after it puts
+# COPIER_CACHE_DIR back.
+$copierCacheBefore = $env:COPIER_CACHE_DIR
+$copierCache = Join-Path ([IO.Path]::GetTempPath()) "project-template-adopt-copier-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
 Push-Location -LiteralPath $project
 try {
+    $env:COPIER_CACHE_DIR = $copierCache
     # Read Git's output as UTF-8, so file names keep their characters.
     try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { Write-Verbose "Couldn't set the console's output encoding: $_" }
     $top = git rev-parse --show-toplevel 2>$null
@@ -639,4 +646,6 @@ try {
 finally {
     Pop-Location
     try { [Console]::OutputEncoding = $outputEncoding } catch { Write-Verbose "Couldn't restore the console's output encoding: $_" }
+    $env:COPIER_CACHE_DIR = $copierCacheBefore
+    if (Test-Path -LiteralPath $copierCache) { Remove-Item -LiteralPath $copierCache -Recurse -Force -ErrorAction SilentlyContinue }
 }

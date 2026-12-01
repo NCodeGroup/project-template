@@ -279,6 +279,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - A library whose kept `AGENTS.md` has no release line gets the update's note with the one-line change to `- release: tag+release`, which a library whose `AGENTS.md` the template writes doesn't get
   - A .NET repository named `gaps` gets a note that names `Gaps` and what a rename touches, and the Node.js `notes` gets none
   - `notes`, whose own workflow runs CodeQL, gets no `codeql.yml` and no follow-up to reconcile that workflow, and `ci-existing` gets `codeql.yml`
+  - An adoption from the snapshot's URL keeps Copier's mirror out of the `COPIER_CACHE_DIR` it was given, in a folder of its own, and puts the variable back
   - **For:** Always
 - `tests/Test-AdoptOwnedFiles.ps1`: adopting a repository with `-Data @{ project_owned_files = '.github/workflows/ci.yml', 'CLAUDE.md' }` keeps its own `ci.yml` and `CLAUDE.md` unchanged and records the answer, a later update shows the template's changes to them instead of merging or replacing them, and naming one of the update's own files stops the adoption before it changes anything
   - **For:** Always
