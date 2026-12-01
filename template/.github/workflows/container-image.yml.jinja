@@ -1,11 +1,12 @@
 # Builds the container image {{ container_dockerfile }} describes, with the repository root as its build context, and
 # scans it with Grype on each push to the default branch, every pull request, the merge queue and by hand, so the merge
 # gate's required Container image check holds back an image that doesn't build or has a vulnerability of high severity
-# or above that has a fix (the template's ADR-0064). It pushes nothing and holds only contents: read. The template
-# renders this file only where the container_dockerfile answer names a Dockerfile, and owns it, so a template update
-# replaces it: a project whose image needs build arguments, secrets or another context makes it project-owned with the
-# project_owned_files answer and keeps the job's name, which the gate requires. Actions are pinned to a full commit SHA
-# with the tag in a comment, and Grype to one release.
+# or above that has a fix (the template's ADR-0064). It pushes nothing and holds only contents: read.
+# .github/workflows/publish-image.yml builds, scans and pushes each release's image the same way (the template's
+# ADR-0071). The template renders this file only where the container_dockerfile answer names a Dockerfile, and owns it,
+# so a template update replaces it: a project whose image needs build arguments, secrets or another context makes it
+# project-owned with the project_owned_files answer and keeps the job's name, which the gate requires. Actions are
+# pinned to a full commit SHA with the tag in a comment, and Grype to one release.
 name: Container image
 
 on:
