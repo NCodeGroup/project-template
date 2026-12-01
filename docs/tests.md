@@ -227,6 +227,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
 - `run-epic.md` and `run-epic-copilot.md` reach Claude Code and Copilot through `_run-epic-body.md`, whose text each generated copy holds
   - Each copy runs one pass over an epic in this repository from GitHub alone, with its bounds (the project's own authors, two stories in progress, five fix attempts, 24 hours without a pull request, the `autopilot: stop` label) and one status comment whose counts it checks before it trusts them
   - Every section of `run-issues`, `run-feedback` and `address-feedback` it follows by name is still there, and no Copilot copy names a Claude Code tool or a background sleep
+  - Each copy works only in the repositories the epic's Repositories callout names and holds a story until its blocker's release is published; only the Claude Code copies have the Cloud Sessions section, which hands each repository's actions to a child session
   - **For:** Always
 - Every generated copy of each workflow command or agent whose text runs `gh pr`, `gh issue`, `gh release` or `gh api graphql` includes `workflow/templates/_github-rest.md`, the REST forms of those commands for a session that refuses GitHub's GraphQL API, with the review-thread route and the reply route
   - **For:** Always
