@@ -513,6 +513,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - `release.yml` runs the script on a push to `main` that changes `CHANGELOG.md`, with `contents: write` and the merged commit
     - `tag-release.yml` is named Tag and publish release, reads the policy in a read-only job and runs its write job only for `release: tag` or `tag+release`
     - A merged pull request without a `Release:` line, once the newest section is tagged and published, tags, publishes and starts nothing
+    - `container-image.yml`'s `Container image` step, run from its lines, passes for a build result of `success` and fails naming the result for `failure`, `cancelled` and `skipped`
   - The tag and run-id checks of `publish.yml`, `publish-image.yml`, `release-provenance.yml` and `raise-baseline.yml`, run in a `pwsh` process of their own:
     - Each accepts `v1.2.3` and `v1.2.3-rc.1`, and refuses a tag with other Unicode digits, a final line break, a capital V or the Kelvin sign
     - `release-provenance.yml` accepts only a run id of ASCII digits

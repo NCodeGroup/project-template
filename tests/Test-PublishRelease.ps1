@@ -61,6 +61,7 @@
     Also checks that the push step fails on a 200 without a sha256 digest, pushing nothing, and names a failed docker load, login or tag, pushing nothing.
     Also checks that the record step fails naming gh api on a failed release lookup or a failed read of the held image.json, uploading nothing.
     Also runs the attest job's pre-check, which writes attested=true or attested=false from gh attestation verify and exits 0 either way, and its verify step, which fails naming gh attestation verify when the attestation doesn't verify.
+    Also runs container-image.yml's Container image step, which passes only for a Build and scan result of success and fails naming failure, cancelled or skipped.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -734,6 +735,19 @@ exit 2
     $verifyFail = Invoke-AttestStep $verifyStep '1'
     Check 'attest steps: the verify step fails naming gh attestation verify when the attestation doesn''t verify' ($verifyFail.Code -ne 0 -and $verifyFail.Output.Contains('gh attestation verify failed with exit code 1')) "exit $($verifyFail.Code); calls $($verifyFail.Calls -join ' | '); output $($verifyFail.Output); GITHUB_OUTPUT $($verifyFail.GitHubOutput)"
 
+    # The merge gate's Container image job runs its step from container-image.yml.jinja's lines, which hold no Jinja.
+    $scanLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'container-image.yml.jinja') | ForEach-Object { $_.Trim() })
+    $at = -1
+    for ($i = 0; $i -lt $scanLines.Count; $i++) { if ($scanLines[$i].StartsWith('if ($env:RESULT -ne ''success'')')) { $at = $i; break } }
+    $gateStep = @(if ($at -ge 0 -and $scanLines[$at + 1] -ceq '''Every image built and passed its scan.''') { $scanLines[$at..($at + 1)] })
+    Check 'container image gate: container-image.yml has the lines this test runs' ($gateStep.Count -eq 2) "lines: $($gateStep.Count)"
+    $gateWrong = @()
+    foreach ($gateResult in 'success', 'failure', 'cancelled', 'skipped') {
+        $gate = Invoke-StepLine (@($stop) + $gateStep) @{ RESULT = $gateResult }
+        $gateOk = if ($gateResult -ceq 'success') { $gate.Code -eq 0 -and $gate.Output.Contains('Every image built and passed its scan.') } else { $gate.Code -ne 0 -and $gate.Output.Contains("the Build and scan jobs ended with $gateResult") }
+        if (-not $gateOk) { $gateWrong += "${gateResult}: exit $($gate.Code); output $($gate.Output)" }
+    }
+    Check 'container image gate: the Container image step passes only for a Build and scan result of success, and fails naming failure, cancelled or skipped' (-not $gateWrong) (@($gateWrong) -join ' || ')
     $work = New-Clone 'full' '- release: tag+release'
     $head = (& git -C $work rev-parse HEAD)
     $run = Invoke-Publish $work
