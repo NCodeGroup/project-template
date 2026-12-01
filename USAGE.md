@@ -365,7 +365,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - `/run-epic #12` takes an epic in this repository from open to closed, one pass per run, and `/run-epic <owner/repo>#12` one in another repository.
   - Each pass works out each story's stage from GitHub alone, advances each by at most one action, and edits one status comment on the epic.
   - A ready story goes through `/run-issues-all-in`, an open pull request through one `/run-feedback` pass, and a merged one through `/finish-plan` and a check of its merge commit's runs.
-  - It starts only on an epic and stories the project's own people filed, starts the stories in the epic's order, and keeps at most two stories in progress or in review in the repository.
+  - It starts only on an epic and stories the project's own people filed, starts the stories in the epic's order, and keeps at most two stories in progress or in review in each repository.
   - It stops a story after five fix attempts, after 24 hours without a pull request, or when the story or the epic has the `autopilot: stop` label.
   - Under `merge: auto` the stories land themselves; under `merge: person` each stops at the merge recommendation, for you to merge.
   - Run it again at any time, from any session: a pass that finds nothing changed changes nothing and posts nothing.
