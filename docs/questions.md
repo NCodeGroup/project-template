@@ -146,7 +146,9 @@ Project-owned files take the answers once, when the project is created; template
   - **Default:** `untracked`; never asked or recorded: `Adopt-Project.ps1` answers `tracked`, and `-Data` sets it
   - **Affects:** The `pre-release` line of the `## Landing` section in the `AGENTS.md` the template writes, once: `untracked` keeps a new project pre-release until its first stable release, and `tracked` tracks every change from the first release (ADR-0015)
 - `release_policy`
-  - **Default:** `tag+release` for a .NET library on GitHub or a project whose `container_dockerfile` answer names a Dockerfile, else `none`; never asked or recorded: `.\.template\Update-Project.ps1` and `Adopt-Project.ps1` take it from the `release` line of `AGENTS.md`'s Landing section, and `-Data` sets it; for a .NET library on GitHub whose line says `none` or `tag`, both print the one-line change to `tag+release`
+  - **Default:** `tag+release` for a .NET library on GitHub or a project whose `container_dockerfile` answer names a Dockerfile, else `none`
+    - Never asked or recorded: `.\.template\Update-Project.ps1` and `Adopt-Project.ps1` take it from the `release` line of `AGENTS.md`'s Landing section, and `-Data` sets it.
+    - For a .NET library on GitHub whose line says `none` or `tag`, both print the one-line change to `tag+release`.
   - **Affects:** The `release` line of the Landing section in the `AGENTS.md` the template writes, and whether `SECURITY.md` says how to verify a release tag's gitsign signature: not with `none`, under which nothing tags a release
 - `private_repository`
   - **Default:** No; never asked or recorded: `New-Project.ps1` answers yes for `-Visibility private` or `internal`, `.\.template\Update-Project.ps1` and `Adopt-Project.ps1` read it from GitHub (`gh api repos/<owner>/<repo> --jq .private`) when they write one of the files it words, and `-Data` sets it
@@ -156,7 +158,9 @@ Project-owned files take the answers once, when the project is created; template
   - **Affects:** Files the project owns, merged or template-owned: updates leave them alone and show the template's changes to them ([Project-Owned Files](files.md#project-owned-files))
 - `container_dockerfile`
   - **Default:** Blank; not asked, set with `.\.template\Update-Project.ps1 -Data @{ container_dockerfile = 'Dockerfile' }` or `New-Project.ps1 -Data`, and recorded only while it is set
-  - **Affects:** `.github/workflows/container-image.yml`, whose `Container image` job builds the image with the repository root as its context and scans it with Grype; the merge gate requires that check ([The Merge Gate](repository-baseline.md#the-merge-gate)). Copier refuses a path with `..` or a character other than letters, digits, `.`, `_`, `-` and `/`; also `.github/workflows/publish-image.yml`, which publishes the image from each release ([ADR-0071](../template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md)), and `release: tag+release` for a new project
+  - **Affects:** `.github/workflows/container-image.yml`, whose `Container image` job builds the image with the repository root as its context and scans it with Grype; the merge gate requires that check ([The Merge Gate](repository-baseline.md#the-merge-gate))
+    - Copier refuses a path with `..` or a character other than letters, digits, `.`, `_`, `-` and `/`.
+    - Also `.github/workflows/publish-image.yml`, which publishes the image from each release ([ADR-0071](../template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md)), and `release: tag+release` for a new project.
 - `container_image`
   - **Default:** Blank, for the repository's name; not asked, set with `.\.template\Update-Project.ps1 -Data @{ container_image = 'api' }` or `New-Project.ps1 -Data`, and recorded only while it is set
   - **Affects:** The name `publish-image.yml` pushes, `ghcr.io/<owner>/<container_image>:<version>`, else `ghcr.io/<owner>/<repository>:<version>`, lowercased. Copier refuses a name the registry doesn't take
