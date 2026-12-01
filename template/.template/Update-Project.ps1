@@ -1453,11 +1453,11 @@ function Get-CSharpierWrapper([string[]]$TemplateFiles) {
 $project = (Resolve-Path -LiteralPath $Path).Path
 $ownClone = -not $TemplateClone
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "project-template-update-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-$copierCacheBefore = $env:COPIER_CACHE_DIR
 # Copier keeps a template it reads over a URL as a mirror in the user's cache and adds a worktree of it for each
 # render, so updates running at once on one PC race on the mirror's worktree entries (#687). This run's mirror lives
 # in $scratch, which the finally deletes after it puts COPIER_CACHE_DIR back. It is set before the hand-over, so the
 # version handed over to, an older one too, keeps its mirror apart as well.
+$copierCacheBefore = $env:COPIER_CACHE_DIR
 $outputEncoding = [Console]::OutputEncoding
 $restoreExclude = $false
 Push-Location -LiteralPath $project
