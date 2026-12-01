@@ -85,7 +85,7 @@ jobs:{% raw %}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           git merge-base --is-ancestor HEAD "origin/$env:DEFAULT_BRANCH"
-          if ($LASTEXITCODE -eq 1) { throw "The release tag names a commit that isn't on $env:DEFAULT_BRANCH: tag a commit that is." }
+          if ($LASTEXITCODE -eq 1) { throw "The release tag names a commit that isn't on ${env:DEFAULT_BRANCH}: tag a commit that is." }
           if ($LASTEXITCODE) { throw "git merge-base failed with exit code $LASTEXITCODE." }
       # The image's record is uploaded to the release, so it must exist and must not be immutable: nothing is pushed
       # for a release that can't take the record.

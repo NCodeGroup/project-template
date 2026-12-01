@@ -523,6 +523,11 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - A failed upload fails and says `gh release upload failed`
     - A public package gets no warning, notice or summary line; a private one gets a warning and a summary line naming its page, under `orgs/` for an organization and `users/` for a user, with a `/` in its name written `%2F`
     - A failed read, an answer without `visibility` and one that isn't JSON each get a notice naming the call, and the step exits 0
+  - The gates of `publish-image.yml` before and at the push, run from its lines:
+    - In a temporary repository, its default-branch check passes a tag on `main`, refuses one off it, naming `main`, and names `git merge-base`'s exit code when git can't compare
+    - With a stand-in for `gh`, its release check passes a mutable release and refuses an immutable one, saying nothing is pushed, and a missing one
+    - With stand-ins for the registry and `docker`, its push step pushes only after a 404 and then writes the digest it reads, and pushes nothing for a tag the registry holds, writing the digest it holds
+    - It fails and writes no digest on a 401 or a 500, pushing nothing, on a tag the registry doesn't list after the push, on a digest that isn't `sha256:` and 64 lowercase hex digits, and on a failed `docker push`
   - The issue step of `raise-baseline.yml`, with a stand-in for `gh`:
     - A new issue gets the type Task and its pull request link
     - When gh refuses the type, the step warns with gh's message, still writes the link and exits 0

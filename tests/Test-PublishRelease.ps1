@@ -27,7 +27,13 @@
     records the same digest, fails without rewriting one that records another and fails naming a failed upload. Also
     runs its visibility step with a stand-in for gh: a public package gets no warning, a private one a warning and a
     summary line naming its page under orgs/ or users/, and a failed read, an answer without visibility or one that
-    isn't JSON a notice naming the call, each exiting 0. Also checks that with a nuget_publisher answer in
+    isn't JSON a notice naming the call, each exiting 0. Also runs publish-image.yml's gates from its lines: in a
+    temporary repository, its default-branch check passes a tag on main, refuses one off it, naming main, and names git
+    merge-base's exit code when git can't compare; with a stand-in for gh, its release check passes a mutable release
+    and refuses an immutable or missing one; and with stand-ins for the registry and docker, its push step pushes only
+    after a 404, pushes nothing for a tag the registry holds, writes the digest it reads, and fails, writing no digest,
+    on any other status, a tag missing after the push, a digest that isn't sha256 or a failed docker push. Also checks
+    that with a nuget_publisher answer in
     .copier-answers.yml it starts
     the workflow the answer names instead of publish.yml, with the tag as input only when its workflow_dispatch trigger
     declares a tag input, and fails naming the workflow, the answer and the trigger when it has none. It also fails,
@@ -447,6 +453,127 @@ exit 2
         if (-not ($result.Code -eq 0 -and $result.Output.Contains('::notice::Couldn''t read the visibility of the package ghcr.io/o/platform/api with gh api orgs/O/packages/container/platform%2Fapi, as ' + $case.Why) -and -not $result.Output.Contains('::warning::') -and -not $result.Summary.Trim())) { "$($case.Name): exit $($result.Code); output: $($result.Output); summary: $($result.Summary)" }
     }
     Check 'visibility step: a failed read, an answer without visibility and one that isn''t JSON each write a notice naming the call, no warning and no summary line, and exit 0' (-not $unread) (@($unread) -join ' | ')
+
+    # publish-image.yml's gates before and at the push, each run from its lines with the $ErrorActionPreference that
+    # GitHub's pwsh shell sets: the build job's default-branch and release checks, and the publish job's push step.
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('git merge-base --is-ancestor HEAD') })
+    $ancestryStep = if ($at -ge 0 -and $imageLines[$at + 2].StartsWith('if ($LASTEXITCODE) { throw "git merge-base failed')) { @($imageLines[$at..($at + 2)]) } else { @() }
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('if ($release.immutable -eq $true)') })
+    $releaseStep = if ($at -ge 2 -and $imageLines[$at - 2].StartsWith('$release = gh api')) { @($imageLines[($at - 2)..$at]) } else { @() }
+    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$path = $env:IMAGE.Substring(') })
+    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"digest=$digest"') })
+    $pushStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
+    Check 'image gates: publish-image.yml has the lines this test runs' ($ancestryStep.Count -eq 3 -and $releaseStep.Count -eq 3 -and @($pushStep | Where-Object { $_.StartsWith('docker push ') }).Count -eq 1) "lines: $($ancestryStep.Count), $($releaseStep.Count), $($pushStep.Count)"
+    $stop = '$ErrorActionPreference = ''Stop'''
+
+    # A temporary repository whose tag v1.0.0 is on main, as origin/main, and whose tag v1.0.1 is on a commit after it.
+    $ancestry = Join-Path $temp 'ancestry'
+    & git -c init.defaultBranch=main init -q $ancestry
+    & git -C $ancestry -c user.name=Test -c user.email=test@example.com commit -q --allow-empty -m 'On main'
+    & git -C $ancestry tag v1.0.0
+    & git -C $ancestry update-ref refs/remotes/origin/main HEAD
+    & git -C $ancestry -c user.name=Test -c user.email=test@example.com commit -q --allow-empty -m 'Off main'
+    & git -C $ancestry tag v1.0.1
+    function Invoke-AncestryStep([string]$Tag, [string]$Branch = 'main') {
+        & git -C $ancestry checkout -q --detach $Tag
+        Push-Location -LiteralPath $ancestry
+        try { Invoke-StepLine (@($stop) + $ancestryStep) @{ DEFAULT_BRANCH = $Branch } } finally { Pop-Location }
+    }
+    $onMain = Invoke-AncestryStep 'v1.0.0'
+    Check 'image gates: the default-branch check passes a tag whose commit main holds' ($onMain.Code -eq 0 -and -not $onMain.Output.Trim()) "exit $($onMain.Code); output: $($onMain.Output)"
+    $offMain = Invoke-AncestryStep 'v1.0.1'
+    Check 'image gates: the default-branch check refuses a tag whose commit main doesn''t hold, naming main' ($offMain.Code -ne 0 -and $offMain.Output.Contains('names a commit that isn''t on main')) "exit $($offMain.Code); output: $($offMain.Output)"
+    $noBranch = Invoke-AncestryStep 'v1.0.0' 'gone'
+    Check 'image gates: the default-branch check fails naming git merge-base and its exit code when git can''t compare' ($noBranch.Code -ne 0 -and $noBranch.Output.Contains('git merge-base failed with exit code 128') -and -not $noBranch.Output.Contains('isn''t on')) "exit $($noBranch.Code); output: $($noBranch.Output)"
+
+    # A stand-in for gh that answers the release lookup with PUBLISH_IMAGE_TEST_RELEASE or, when that is empty, as gh
+    # answers a 404: the error's body, gh's message on stderr and exit code 1.
+    $releaseGh = Join-Path $temp 'release-gh.ps1'
+    Set-Content -LiteralPath $releaseGh -Encoding utf8NoBOM -Value @'
+if ($args[0] -eq 'api' -and $args[1] -eq 'repos/o/r/releases/tags/v1.2.3') {
+    if ($env:PUBLISH_IMAGE_TEST_RELEASE) { $env:PUBLISH_IMAGE_TEST_RELEASE; exit 0 }
+    '{"message":"Not Found","status":"404"}'
+    [Console]::Error.WriteLine('gh: Not Found (HTTP 404)')
+    exit 1
+}
+exit 2
+'@
+    function Invoke-ReleaseStep([string]$Release) {
+        $prelude = @($stop, "function gh { & pwsh -NoProfile -File '$releaseGh' @args }")
+        Invoke-StepLine ($prelude + $releaseStep) @{ GH_REPO = 'o/r'; TAG = 'v1.2.3'; PUBLISH_IMAGE_TEST_RELEASE = $Release }
+    }
+    $mutable = Invoke-ReleaseStep '{"tag_name":"v1.2.3","immutable":false}'
+    Check 'image gates: the release check passes a mutable release' ($mutable.Code -eq 0 -and -not $mutable.Output.Trim()) "exit $($mutable.Code); output: $($mutable.Output)"
+    $immutable = Invoke-ReleaseStep '{"tag_name":"v1.2.3","immutable":true}'
+    Check 'image gates: the release check refuses an immutable release, saying nothing is pushed' ($immutable.Code -ne 0 -and $immutable.Output.Contains('The release v1.2.3 is immutable') -and $immutable.Output.Contains('nothing is pushed')) "exit $($immutable.Code); output: $($immutable.Output)"
+    $missing = Invoke-ReleaseStep ''
+    Check 'image gates: the release check refuses a missing release, saying to publish it first' ($missing.Code -ne 0 -and $missing.Output.Contains('publish the release first')) "exit $($missing.Code); output: $($missing.Output)"
+
+    # Stand-ins for the registry and docker, defined before the push step's lines: the token request answers a token;
+    # each manifest read answers the next status in PUBLISH_IMAGE_TEST_ANSWERS, a comma-separated list, with
+    # PUBLISH_IMAGE_TEST_DIGEST as its Docker-Content-Digest; docker exits 1 for the command that
+    # PUBLISH_IMAGE_TEST_DOCKER_FAIL names and 0 for the rest; and every call is logged to PUBLISH_IMAGE_TEST_LOG.
+    $pushLog = Join-Path $temp 'push.log'
+    $pushStandIns = @'
+$ErrorActionPreference = 'Stop'
+$global:answers = @($env:PUBLISH_IMAGE_TEST_ANSWERS -split ',')
+$global:reads = 0
+function Invoke-RestMethod([int]$TimeoutSec, [hashtable]$Headers, [string]$Uri) {
+    Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value "token $Uri"
+    [pscustomobject]@{ token = 'registry-token' }
+}
+function Invoke-WebRequest([string]$Method, [int]$TimeoutSec, [switch]$SkipHttpErrorCheck, [string]$Uri, [hashtable]$Headers) {
+    Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value "$Method $Uri"
+    $status = [int]$global:answers[$global:reads]
+    $global:reads++
+    [pscustomobject]@{ StatusCode = $status; Headers = @{ 'Docker-Content-Digest' = @($env:PUBLISH_IMAGE_TEST_DIGEST) } }
+}
+function docker {
+    Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value "docker $($args -join ' ')"
+    $global:LASTEXITCODE = if ($args[0] -eq $env:PUBLISH_IMAGE_TEST_DOCKER_FAIL) { 1 } else { 0 }
+}
+'@ -split "`n"
+    $imageDigest = "sha256:$('c' * 64)"
+    function Invoke-PushStep([string]$Answers, [string]$Digest = $imageDigest, [string]$DockerFail = '') {
+        if (Test-Path -LiteralPath $pushLog) { Remove-Item -LiteralPath $pushLog }
+        $variables = @{
+            ACTOR = 'octocat'; TOKEN = 'run-token'; IMAGE = 'ghcr.io/o/platform/api'; VERSION = '1.2.3'
+            PUBLISH_IMAGE_TEST_LOG = $pushLog; PUBLISH_IMAGE_TEST_ANSWERS = $Answers; PUBLISH_IMAGE_TEST_DIGEST = $Digest
+            PUBLISH_IMAGE_TEST_DOCKER_FAIL = $DockerFail
+        }
+        $result = Invoke-StepLine ($pushStandIns + $pushStep) $variables
+        $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $pushLog) { Get-Content -LiteralPath $pushLog })
+        $result
+    }
+    $dockerCalls = { param($r) @($r.Calls | Where-Object { $_.StartsWith('docker ') }).Count }
+    $manifest = 'Head https://ghcr.io/v2/o/platform/api/manifests/1.2.3'
+
+    $pushed = Invoke-PushStep '404,200'
+    $want = @('token https://ghcr.io/token?service=ghcr.io&scope=repository:o/platform/api:pull,push', $manifest, 'docker load --input container-image/image.tar', 'docker login ghcr.io --username octocat --password-stdin', 'docker tag container-image:release ghcr.io/o/platform/api:1.2.3', 'docker push ghcr.io/o/platform/api:1.2.3', $manifest) -join ' | '
+    $detail = "exit $($pushed.Code); calls: $($pushed.Calls -join ' | '); output: $($pushed.Output); GITHUB_OUTPUT: $($pushed.GitHubOutput)"
+    Check 'image gates: the push step pushes a tag the registry answers 404 for, then reads its digest and writes it' ($pushed.Code -eq 0 -and ($pushed.Calls -join ' | ') -ceq $want -and $pushed.GitHubOutput.Trim() -ceq "digest=$imageDigest") $detail
+
+    $heldTag = Invoke-PushStep '200'
+    $detail = "exit $($heldTag.Code); calls: $($heldTag.Calls -join ' | '); output: $($heldTag.Output); GITHUB_OUTPUT: $($heldTag.GitHubOutput)"
+    Check 'image gates: the push step pushes nothing for a tag the registry answers 200 for and writes the digest it holds' ($heldTag.Code -eq 0 -and (& $dockerCalls $heldTag) -eq 0 -and $heldTag.Output.Contains('nothing is pushed') -and $heldTag.GitHubOutput.Trim() -ceq "digest=$imageDigest") $detail
+
+    $wrong = foreach ($status in '401', '500') {
+        $result = Invoke-PushStep $status
+        if (-not ($result.Code -ne 0 -and (& $dockerCalls $result) -eq 0 -and $result.Output.Contains("The registry answered HTTP $status") -and -not $result.GitHubOutput.Trim())) { "${status}: exit $($result.Code); calls: $($result.Calls -join ' | '); output: $($result.Output)" }
+    }
+    Check 'image gates: the push step fails on a 401 or a 500, pushing nothing and writing no digest' (-not $wrong) (@($wrong) -join ' || ')
+
+    $unlisted = Invoke-PushStep '404,404'
+    $detail = "exit $($unlisted.Code); calls: $($unlisted.Calls -join ' | '); output: $($unlisted.Output)"
+    Check 'image gates: the push step fails when the registry doesn''t list the tag after the push, writing no digest' ($unlisted.Code -ne 0 -and (& $dockerCalls $unlisted) -eq 4 -and $unlisted.Output.Contains('after the push') -and -not $unlisted.GitHubOutput.Trim()) $detail
+
+    $badDigest = Invoke-PushStep '200' "sha256:$('C' * 64)"
+    $detail = "exit $($badDigest.Code); output: $($badDigest.Output); GITHUB_OUTPUT: $($badDigest.GitHubOutput)"
+    Check 'image gates: the push step fails on a digest that isn''t sha256 and 64 lowercase hex digits, writing no digest' ($badDigest.Code -ne 0 -and $badDigest.Output.Contains('isn''t a sha256 digest') -and -not $badDigest.GitHubOutput.Trim()) $detail
+
+    $failedPush = Invoke-PushStep '404' $imageDigest 'push'
+    $detail = "exit $($failedPush.Code); calls: $($failedPush.Calls -join ' | '); output: $($failedPush.Output)"
+    Check 'image gates: the push step fails naming a failed docker push, reading the registry once and writing no digest' ($failedPush.Code -ne 0 -and $failedPush.Output.Contains('docker push failed with exit code 1') -and @($failedPush.Calls | Where-Object { $_ -ceq $manifest }).Count -eq 1 -and -not $failedPush.GitHubOutput.Trim()) $detail
 
     $work = New-Clone 'full' '- release: tag+release'
     $head = (& git -C $work rev-parse HEAD)
