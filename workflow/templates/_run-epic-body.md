@@ -30,7 +30,7 @@ The last code block in it that opens with the line ```` ```json ```` holds the c
 - `started`: when a pass started the story, written with `Get-Date -AsUTC -Format "yyyy-MM-dd'T'HH:mm:ss'Z'"`, or `null`.
 - `attempts`: the fix attempts the passes spent on it: one for each `run-issues-all-in` run, and one for each `run-feedback` pass that pushed commits.
 - `green`: the merge commit of its pull request, once a pass found that every Actions run on it passed, or `null`.
-- `stopped`: why a pass stopped it, on one line, or `null`. I resume a stopped story by setting its `stopped` to `null`, and its `attempts` to 0 when its fix budget ran out.
+- `stopped`: why a pass stopped it, on one line, or `null`. I resume a stopped story by setting its `stopped` to `null`, its `attempts` to 0 when its fix budget ran out, and its `started` to `null` when it stopped for 24 hours without a pull request.
 
 Check the block before the pass trusts it: it parses with `ConvertFrom-Json`; its `epic` is `<epic>`; each key of its `stories` is the number, in ASCII digits, of one of the epic's sub-issues; each entry has exactly those four keys; `started` is `null`, or matches `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\z` and isn't later than now; `attempts` is a whole number from 0 to 99; `green` is `null` or matches `^[0-9a-f]{40}\z`; and `stopped` is `null` or a string of at most 300 characters with no line break. When a check fails, take no action and edit nothing: say which check failed, and that I fix the block, or delete the comment, which starts every count again. Without a status comment, every story starts with `started` `null`, `attempts` 0, `green` `null` and `stopped` `null`, and so does a story the block has no entry for.
 
