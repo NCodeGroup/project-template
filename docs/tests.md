@@ -125,6 +125,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
       - It runs on `release: published`, by hand and through `workflow_dispatch` with the tag as input, and pins each action to a full commit SHA with its tag in a comment
       - Its scan action, Grype version and thresholds equal `container-image.yml`'s, it pushes only the version's tag and it ends by recording `image.json` on the release
       - Its `publish` job's last step, only in a public repository, warns while the package is private, with no `throw`, no failing `exit` and no `${{ }}` in its script
+      - From its `jobs:` line on, it is the `.jinja` source's text between `jobs:{% raw %}` and the last `{% endraw %}`, so the step lines `tests/Test-PublishRelease.ps1` runs from the source are the rendered ones
       - There `SECURITY.md` says how to verify the image and leaves out the immutable-releases paragraph, and the rules have a Container image bullet
       - `AGENTS.md` names `publish-image.yml`, and a render with `container_dockerfile` gets `release: tag+release`
       - Copier refuses a `container_image` the registry doesn't take, as in `python-bad-image`
