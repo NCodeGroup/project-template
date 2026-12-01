@@ -57,9 +57,10 @@
                 for a current setup, a pin whose version is in other Unicode digits, or a project without
                 code-review.yml.
       codeql    Get-CodeQLWorkflowNote names codeql.yml, the languages, the gh api command that turns the default setup
-                off for the origin's repository, or <owner>/<name>, before the merge, the re-run, Set-RepositoryBaseline.ps1
-                and 'Enabled with advanced setup allowed' when the update adds codeql.yml, and says nothing when it
-                modifies it or adds another file.
+                off for the origin's repository, or <owner>/<name>, before the merge, the re-run, the baseline command
+                tools/Set-RepositoryBaseline.ps1 -Repo with that same <owner>/<name> and no -Owner, and 'Enabled with
+                advanced setup allowed' when the update adds codeql.yml, and says nothing when it modifies it or adds
+                another file.
       codeql-visibility Get-CodeQLVisibilityNote names the template's change when the project's codeql.yml has
                 no condition that skips the Analyze jobs, and nothing for the template's codeql.yml or without codeql.yml.
       immutable Get-ImmutableReleaseNote says to delete or leave out SECURITY.md's "Releases are immutable" paragraph
@@ -852,12 +853,12 @@ $codeqlNote = & {
             # The default setup goes off before the pull request merges, or its Analyze jobs can't pass (ADR-0044): the
             # languages are listed first, since the setup lists none once it is off.
             $commands = if ($case.Repository) {
-                'gh api -X PATCH repos/NCodeGroup/brand/code-scanning/default-setup -f state=not-configured', 'tools/Set-RepositoryBaseline.ps1 -Repo brand -Owner NCodeGroup'
+                'gh api -X PATCH repos/NCodeGroup/brand/code-scanning/default-setup -f state=not-configured', 'tools/Set-RepositoryBaseline.ps1 -Repo NCodeGroup/brand from the template''s clone'
             }
-            else { 'gh api -X PATCH repos/<owner>/<name>/code-scanning/default-setup -f state=not-configured', 'tools/Set-RepositoryBaseline.ps1 -Repo <name> -Owner <owner>' }
+            else { 'gh api -X PATCH repos/<owner>/<name>/code-scanning/default-setup -f state=not-configured', 'tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name> from the template''s clone' }
             $missing = @(@('.github/workflows/codeql.yml', 'Set-RepositoryBaseline.ps1', 'Enabled with advanced setup allowed', 'Before you merge', '--jq .languages', 'Re-run the pull request''s failed Analyze jobs') + $commands | Where-Object { -not $note.Contains($_) })
             $ordered = $note.IndexOf('--jq .languages') -ge 0 -and $note.IndexOf('--jq .languages') -lt $note.IndexOf('state=not-configured')
-            Check "codeql: $name" (-not $missing.Count -and $ordered -and -not $note.Contains('once this update merges, you run')) "missing [$($missing -join '], [')], languages before the switch: $ordered, in [$note]"
+            Check "codeql: $name" (-not $missing.Count -and $ordered -and -not $note.Contains('once this update merges, you run') -and -not $note.Contains(' -Owner ')) "missing [$($missing -join '], [')], languages before the switch: $ordered, in [$note]"
         }
         else { Check "codeql: $name" (-not $note.Trim()) "got [$note]" }
     }

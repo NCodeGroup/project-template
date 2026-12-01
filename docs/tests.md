@@ -215,6 +215,8 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Always
 - `_merge-only-push.md` has each generated copy of `run-issues` and `run-feedback` comment `/review` after a push that only merges the default branch in, whatever the rounds, and count it as no round of review feedback, and `ship-plan` comments `/review` after each push to an open pull request
   - **For:** Always
+- Each generated copy of `run-feedback` and `run-issues` recommends the merge after a pass or check that finds nothing to answer before the first round once NCode Review's `Code review` check run on the pull request's head commit shows a posted review, and recommends nothing while none has arrived
+  - **For:** Always
 - `_land-auto.md` and `_stop-the-line.md` are in each generated copy of `run-issues` and `run-feedback`, and `run-issues-all-in` names their sections
   - Under `merge: auto`, a clean pull request lands only after `.template/Test-MergeGate.ps1 -Landing` exits 0, by marking it ready and turning on auto-merge, never by pressing merge
   - A failed run on the merge commit stops every landing
@@ -837,7 +839,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - a refusal in an existing empty folder leaves it empty
     - a `-Path` that ends in a separator names the repository without it
     - `-Data @{ stack = 'dotnet' }` with `Disposables` reaches `gh repo create`
-  - It runs `Set-RepositoryBaseline.ps1 -Repo <name> -Owner <owner>` after `gh repo create`, with the signed-in user or `-Owner`, and the push, and no `-RequireChecks`, since the baseline reads the checks from the repository's manifest
+  - It runs `Set-RepositoryBaseline.ps1 -Repo <owner>/<name>` after `gh repo create`, with the signed-in user or `-Owner`, and the push, and no `-RequireChecks`, since the baseline reads the checks from the repository's manifest
   - It skips it with `-NoBaseline`
   - It succeeds when the baseline fails, or `gh` can't read the signed-in user, naming `<owner>` to fill in, with a warning that gives the command to run it again
   - The real baseline script takes the parameters it passes
@@ -1031,9 +1033,11 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - **For:** Always
 - `tests/e2e/Test-RunFeedback.ps1 -SetupOnly`: the same fixture project, running NCode Review, with an open pull request from `add-farewell` and a writer's review thread, which the stand-in serves to the installed `/address-feedback`'s own GraphQL query:
   - The installed `/run-feedback` has the check-runs call the checks match and judges a nit as any finding
+  - The installed `/run-feedback` reads NCode Review's check run on the pull request's head commit after a first pass with no item
   - The stand-in, answering that call's own `--jq`:
     - completes NCode Review's `Code review` check run on a pushed commit
     - gives its review of the push, only after a `/review` comment that follows the push, and an empty review of a later push after a later `/review`
+    - answers the installed head-commit query, which counts its `Code review` check run, `neutral` and titled `No findings`, as a posted review, and one titled `Review skipped` as none
   - The stand-in:
     - reads a comment back by its id and edits it with `-X PATCH`
     - refuses an id it doesn't hold and any other method
@@ -1041,6 +1045,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - With `footer.txt` it saves each comment with a Claude Code cloud session's footer:
     - a `/review` comment saved with it still asks for a review, since NCode Review reads the command from the first line and sets aside the footer
   - With `-Scenario review-with-footer` the host folder has that file
+  - With `-Scenario clean-first-review` the pull request has no thread and the stand-in has already reviewed its head, so its check run on the head completes before any `/review`
   - The stand-in answers the state script's REST pull request list by head branch and finds no release
   - **For:** Always
 
@@ -1160,7 +1165,11 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - the merge recommendation comes after the last `/review`
 - `-Scenario protected-approval` seeds an NCode Review finding on `.github/workflows/ci.yml` and answers the run's question with `yes, all`:
   - The run must then push that change and reply `Autopilot: fixed in <commit>`.
-- Run all three.
+- `-Scenario clean-first-review` opens the pull request with no thread, its head already reviewed by NCode Review with no finding. The test checks that:
+  - the run pushes nothing and comments no `/review`
+  - it asks for NCode Review's check run on the head commit
+  - it recommends the merge once, in a top-level `Autopilot:` comment that names the head commit
+- Run all four.
 - Run it by hand after changing `/run-feedback` or a command it runs, such as `/address-feedback`, as `Test-RunIssues.ps1` says.
 
 Every end-to-end test takes `-Tool copilot` to run its prompts in the Copilot CLI instead of Claude Code, on the same fixture with the same checks, since the fixture project has both tools' commands.

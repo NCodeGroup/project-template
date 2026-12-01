@@ -5,7 +5,7 @@
 .DESCRIPTION
     Builds a bare origin and a clone in a scratch folder, then walks a plan through its life: no plan, open steps, an
     escalated step, finished steps, a review, a stale review, the Landing section of AGENTS.md and its prelude, valid or not, a push to the default
-    branch, a release tag only the clone has, a tag, an upstream commit, an upstream commit read with and without -NoFetch, a second plan worktree, analysis worktrees, no plan, and uncommitted changes, then merged GitHub pull requests, then the issues of a one-issue plan and a group plan, and an open issue on the Refs: line, then the follow-ups of a merged plan, filed or not, and with follow-ups: none, and whether the default branch takes changes only through pull requests, read through a stand-in for gh, with a gh that refuses GitHub's GraphQL API, as a Claude Code cloud session's does, and answers only the REST paths, then a published release and one gh api doesn't find, then a plan whose release another plan took, before and while its pull request is open, and whose version tag only the clone has or origin can't be asked about, then Keep a Changelog headings, the changelog lines and the headings a section has twice, then the version tags merged into HEAD that the changelog has no section for, then the files that conflict with the default branch, before and while a pull request is open, then the plan an /address-feedback run leaves, which names its pull request on a Pull request: line, then a plan pushed through a session's push branch: the clone's plan.pushBranch setting, valid or not, the pull request found through that branch and through the branch the plan was pushed to, other plans' pull requests from it left out, and whether that branch is new, the plan's, landed, busy with another pull request, other work or unknown, then a new plan's empty Plan: commit on an earlier plan's pull request from that branch, merged with a merge commit or by squashing, and the plan's own pull request from it, merged with a merge commit, by squashing or by rebasing. After each move it runs
+    branch, a release tag only the clone has, a tag, an upstream commit, an upstream commit read with and without -NoFetch, a second plan worktree, analysis worktrees, no plan, and uncommitted changes, then merged GitHub pull requests, one of them squash-merged with a head that merges the default branch into the plan's branch, as GitHub's Update branch does, which the clone never fetched and origin keeps only as refs/pull/<number>/head, with fixtures where origin lacks that ref, where one of two merged requests lacks it, and where -NoFetch leaves the head out, then the issues of a one-issue plan and a group plan, and an open issue on the Refs: line, then the follow-ups of a merged plan, filed or not, and with follow-ups: none, and whether the default branch takes changes only through pull requests, read through a stand-in for gh, with a gh that refuses GitHub's GraphQL API, as a Claude Code cloud session's does, and answers only the REST paths, then a published release and one gh api doesn't find, then a plan whose release another plan took, before and while its pull request is open, and whose version tag only the clone has or origin can't be asked about, then Keep a Changelog headings, the changelog lines and the headings a section has twice, then the version tags merged into HEAD that the changelog has no section for, then the files that conflict with the default branch, before and while a pull request is open, then the plan an /address-feedback run leaves, which names its pull request on a Pull request: line, then a plan pushed through a session's push branch: the clone's plan.pushBranch setting, valid or not, the pull request found through that branch and through the branch the plan was pushed to, other plans' pull requests from it left out, and whether that branch is new, the plan's, landed, busy with another pull request, other work or unknown, then a new plan's empty Plan: commit on an earlier plan's pull request from that branch, merged with a merge commit or by squashing, and the plan's own pull request from it, merged with a merge commit, by squashing or by rebasing. After each move it runs
     Get-PlanState.ps1, in a runspace of its own in this process that a check compares once with a pwsh of its own, and compares the key: value lines it prints with what the state should be. Prints PASS or FAIL
     per check and exits 1 on any failure.
 
@@ -446,8 +446,8 @@ if ($args[0] -eq 'api') {
 exit 1
 '@
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'StandInLog.ps1') -Destination (Join-Path $bin 'StandInLog.ps1')
-function Set-MergedRequest([string]$Merge, [string]$Head, [string]$Newer = '', [string]$Base = 'main') {
-    $item = @{ number = 6; state = 'closed'; merged_at = '2026-01-01T00:00:00Z'; merge_commit_sha = $Merge; head = @{ sha = $Head; ref = 'worktree-merged' }; base = @{ ref = $Base } }
+function Set-MergedRequest([string]$Merge, [string]$Head, [string]$Newer = '', [string]$Base = 'main', [int]$Number = 6) {
+    $item = @{ number = $Number; state = 'closed'; merged_at = '2026-01-01T00:00:00Z'; merge_commit_sha = $Merge; head = @{ sha = $Head; ref = 'worktree-merged' }; base = @{ ref = $Base } }
     $items = @($item)
     if ($Newer) {
         $newerItem = @{ number = 8; state = $Newer.ToLowerInvariant(); merged_at = $null; merge_commit_sha = $null; head = @{ sha = $Head; ref = 'worktree-merged' }; base = @{ ref = 'main' } }
@@ -484,6 +484,32 @@ function New-MergedClone([string]$Dir) {
     }
     finally { Pop-Location }
     [pscustomobject]@{ Repo = $repoDir; Head = $head; Squash = $squash; Twin = $twin }
+}
+
+# A merged clone whose pull request #6 was brought up to date with the default branch, as GitHub's Update branch does,
+# then squash-merged: origin keeps its head only as refs/pull/6/head, which no fetch of origin's branches brings in.
+function New-UpdateBranchClone([string]$Dir) {
+    $clone = New-MergedClone $Dir
+    $other = Join-Path $Dir 'other'
+    Push-Location $clone.Repo
+    try { Invoke-Git push -q origin HEAD:refs/heads/worktree-merged }
+    finally { Pop-Location }
+    Invoke-Git clone -q (Join-Path $Dir 'origin.git') $other
+    Push-Location $other
+    try { Invoke-Git switch -q -C main "$($clone.Squash)^" }
+    finally { Pop-Location }
+    Add-Commit $other 'm.txt' 'Main moves on'
+    Push-Location $other
+    try {
+        $main = (git rev-parse HEAD).Trim()
+        Invoke-Git switch -q -c update origin/worktree-merged
+        Invoke-Git merge -q --no-ff -m "Merge branch 'main' into worktree-merged" $main
+        $update = (git rev-parse HEAD).Trim()
+        $squash = (Invoke-Git commit-tree "${update}^{tree}" -p $main -m 'E (#6)' | Out-String).Trim()
+        Invoke-Git push -q -f origin "${squash}:refs/heads/main" "${update}:refs/pull/6/head" ':refs/heads/worktree-merged'
+    }
+    finally { Pop-Location }
+    [pscustomobject]@{ Repo = $clone.Repo; Update = $update; Squash = $squash }
 }
 
 $savedPath = $env:PATH
@@ -531,6 +557,36 @@ try {
     Set-MergedRequest $sq.Squash $sq.Head
     $r = Test-State (Get-State $sq.Repo) @{ landed = 'no'; next = 'ship-plan' }
     Check 'next: with integrate direct, a merged pull request without HEAD leaves the branch to ship-plan' $r.Ok $r.Detail
+
+    # 14b. A squash-merged pull request whose head merges the default branch into the plan's branch, as GitHub's Update
+    # branch does: no fetch of origin's branches brings that head in, and once GitHub deletes the branch, origin keeps
+    # it only as refs/pull/<number>/head. Each case gets a fresh fixture, since a fetched head stays in the clone.
+    $missingHead = '0' * 39 + '1'
+    $ub = New-UpdateBranchClone (Join-Path $Work 'update-branch/github.com')
+    Push-Location $ub.Repo
+    try { Invoke-Git fetch -q origin }
+    finally { Pop-Location }
+    Set-MergedRequest $ub.Squash $ub.Update
+    $r = Test-State (Get-State $ub.Repo -NoFetch) @{ pr = '6 MERGED'; landed = 'no' }
+    & git -C $ub.Repo cat-file -e "$($ub.Update)^{commit}" 2>$null
+    Check 'local: -NoFetch fetches no merged head the clone lacks, so the request reads as not landed' ($r.Ok -and $LASTEXITCODE -ne 0) "$($r.Detail); head in clone: $($LASTEXITCODE -eq 0)"
+    $r = Test-State (Get-State $ub.Repo) @{ pr = '6 MERGED'; merge = $ub.Squash; landed = 'yes'; next = 'finish-plan' }
+    Check 'local: a squash-merged pull request whose head merges the default branch, a commit the clone never fetched, is landed' $r.Ok $r.Detail
+    Set-MergedRequest $ub.Squash $missingHead
+    $r = Test-State (Get-State $ub.Repo) @{ pr = '6 MERGED'; landed = 'no' }
+    Check 'local: a merged head that refs/pull/<number>/head does not hold stays missing and is not landed' $r.Ok $r.Detail
+
+    $ubGone = New-UpdateBranchClone (Join-Path $Work 'update-branch-gone/github.com')
+    Set-MergedRequest $ubGone.Squash $missingHead -Number 5
+    $r = Test-State (Get-State $ubGone.Repo) @{ pr = '5 MERGED'; landed = 'no' }
+    Check 'local: a merged request whose refs/pull/<number>/head origin lacks reads as not landed, and the script completes' $r.Ok $r.Detail
+
+    $ubMixed = New-UpdateBranchClone (Join-Path $Work 'update-branch-mixed/github.com')
+    $gone = @{ number = 5; state = 'closed'; merged_at = '2026-01-01T00:00:00Z'; merge_commit_sha = $ubMixed.Squash; head = @{ sha = $missingHead; ref = 'worktree-merged' }; base = @{ ref = 'main' } }
+    $kept = @{ number = 6; state = 'closed'; merged_at = '2026-01-01T00:00:00Z'; merge_commit_sha = $ubMixed.Squash; head = @{ sha = $ubMixed.Update; ref = 'worktree-merged' }; base = @{ ref = 'main' } }
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @($gone, $kept) -Depth 3)
+    $r = Test-State (Get-State $ubMixed.Repo) @{ pr = '6 MERGED'; merge = $ubMixed.Squash; landed = 'yes'; next = 'finish-plan' }
+    Check 'local: one merged request whose refs/pull/<number>/head origin lacks keeps no other merged head out of the clone' $r.Ok $r.Detail
 
     # 15. A merged pull request on a GitHub origin.
     $gh = New-MergedClone (Join-Path $Work 'github.com')

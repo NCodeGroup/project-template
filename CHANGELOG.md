@@ -16,7 +16,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- `/run-issues`, `/run-issues-all-in` and `/run-feedback` open their merge recommendation with the line `Autopilot: ready to merge at <head sha>.`, so `/run-epic` finds exactly whether a pull request's head was already recommended ([#657](https://github.com/NCodeGroup/project-template/issues/657)).
+- `/run-issues`, `/run-issues-all-in` and `/run-feedback` open their merge recommendation with the line `Autopilot: ready to merge at <head commit>.` and find an earlier one by that line, so they and `/run-epic` know exactly whether a pull request's head was already recommended ([#657](https://github.com/NCodeGroup/project-template/issues/657)).
+
+## [0.154.5] - 2026-12-01
+
+### Fixed
+
+- `.template/Get-PlanState.ps1` fetches the head of a merged pull request that the clone lacks from `refs/pull/<number>/head`, which GitHub keeps after it deletes the branch, before it checks whether that head holds the plan's `HEAD`. A pull request whose branch was brought up to date with Update branch and then merged now reads as landed, where `/ship-plan` and `/finish-plan` stopped with `merged without this branch's HEAD` ([#694](https://github.com/NCodeGroup/project-template/issues/694)).
+
+## [0.154.4] - 2026-12-01
+
+### Fixed
+
+- `.template/Update-Project.ps1` and `Adopt-Project.ps1` print the baseline command as `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>`, the form ADR-0068 gives, in the note they print when they add `.github/workflows/codeql.yml`, and so do the adoption's command that protects the default branch, `New-Project.ps1`'s run and its "Run it again with:" warning, the merge gate issue's `-WhatIf` hint and `tools/Set-RepositoryBaseline.ps1`'s "to require them by name" command and its `-OrganizationPolicy` notes on a configuration that refuses CodeQL's turn-off and on a plan without organization event policies, so no run prints the command in two forms ([#689](https://github.com/NCodeGroup/project-template/issues/689), [ADR-0068](template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
+- `/run-feedback` recommends the merge after a pass that finds nothing to answer before its first round once NCode Review's review of the pull request's head commit is in, as its `Code review` check run shows, so a pull request whose first review has no finding gets its recommendation; it still recommends nothing while no review of the head commit has arrived, and `/run-issues` does the same for a pull request whose first review has no finding, recommending each head commit at most once, as `/run-feedback` does ([#688](https://github.com/NCodeGroup/project-template/issues/688)).
 
 ## [0.154.3] - 2026-12-01
 
@@ -2616,7 +2629,9 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
 [unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.155.0...HEAD
-[0.155.0]: https://github.com/NCodeGroup/project-template/compare/v0.154.3...v0.155.0
+[0.155.0]: https://github.com/NCodeGroup/project-template/compare/v0.154.5...v0.155.0
+[0.154.5]: https://github.com/NCodeGroup/project-template/compare/v0.154.4...v0.154.5
+[0.154.4]: https://github.com/NCodeGroup/project-template/compare/v0.154.3...v0.154.4
 [0.154.3]: https://github.com/NCodeGroup/project-template/compare/v0.154.2...v0.154.3
 [0.154.2]: https://github.com/NCodeGroup/project-template/compare/v0.154.1...v0.154.2
 [0.154.1]: https://github.com/NCodeGroup/project-template/compare/v0.154.0...v0.154.1

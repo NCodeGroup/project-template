@@ -213,7 +213,7 @@
     that each repository's run sets, or rewrites one whose type or values differ, and exits 1 when it can't read or
     write it. It needs GitHub Team or above, the plans GitHub offers organization event policies on: when GitHub refuses
     them for the organization's plan, with an answer that asks to upgrade, such as "Upgrade to GitHub Team to enable
-    this feature.", it says so and to run it for each repository instead, with -Repo <name> or -All. It then reads the
+    this feature.", it says so and to run it for each repository instead, with -Repo <owner>/<name> or -All. It then reads the
     organization's code security configurations and names each that enables CodeQL's default setup without allowing
     advanced setup, which refuses the turn-off of default setup that .github/workflows/codeql.yml needs (the template's
     ADR-0044), as a report that changes nothing and never fails the run.
@@ -947,7 +947,7 @@ function Set-BranchRuleset {
             # doubled. A name with a comma can't be named: -RequireChecks splits it in two.
             $quote = { param($text) "'$([Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($text))'" }
             $named = @($checks | Where-Object { $_ -notlike '*,*' })
-            if ($named.Count) { Write-Host "  to require them by name: & $(& $quote $PSCommandPath) -Repo $(& $quote $Name) -Owner $(& $quote $Owner) -RequireChecks $(& $quote ($named -join ','))" }
+            if ($named.Count) { Write-Host "  to require them by name: & $(& $quote $PSCommandPath) -Repo $(& $quote "$Owner/$Name") -RequireChecks $(& $quote ($named -join ','))" }
             $unnamed = @($checks | Where-Object { $_ -like '*,*' })
             if ($unnamed.Count) { Write-Host "  left out of that command, since -RequireChecks splits a name at its comma: $($unnamed -join '; ')" }
         }
@@ -1849,7 +1849,7 @@ function Set-EventPolicy {
 # when $Reason holds such a message, or '' for any other refusal.
 function Get-PlanRefusalHint([string]$Reason) {
     if ($Reason -notlike '*Upgrade to GitHub*') { return '' }
-    'organization event policies need GitHub Team or above: run it for each repository instead, with -Repo <name>, or with -All once its -WhatIf looks right'
+    "organization event policies need GitHub Team or above: run it for each repository instead, with -Repo $Owner/<name>, or with -All once its -WhatIf looks right"
 }
 
 # GitHub refuses a feature the plan doesn't offer with HTTP 403 and a message that asks to upgrade, such as "Upgrade to
@@ -1994,7 +1994,7 @@ function Write-OrganizationCodeScanningReport {
     if (-not $refusing.Count) { Write-Host "${prefix}none enables CodeQL's default setup without allowing advanced setup" }
     foreach ($config in $refusing) {
         $enforcement = if ($config.enforcement) { "$($config.enforcement)" } else { 'not reported' }
-        Write-Host "${prefix}'$($config.name)' enables CodeQL's default setup and doesn't allow advanced setup (enforcement: $enforcement), so it refuses the turn-off that .github/workflows/codeql.yml's results need; an owner sets its code scanning to 'Enabled with advanced setup allowed' or leaves code scanning out of it, then runs tools/Set-RepositoryBaseline.ps1 -Repo <name> again"
+        Write-Host "${prefix}'$($config.name)' enables CodeQL's default setup and doesn't allow advanced setup (enforcement: $enforcement), so it refuses the turn-off that .github/workflows/codeql.yml's results need; an owner sets its code scanning to 'Enabled with advanced setup allowed' or leaves code scanning out of it, then runs tools/Set-RepositoryBaseline.ps1 -Repo $Owner/<name> again"
     }
     if (@($answer).Count -eq 100) { Write-Host "${prefix}read the first 100 configurations; any beyond them aren't named" }
 }

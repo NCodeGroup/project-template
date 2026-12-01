@@ -397,6 +397,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - After the Landing section's `max-review-rounds` rounds it comments no further `/review` but still fixes and replies.
   - The exception is a push that only merges the default branch in, which counts as no round and always gets `/review`.
 - After a pass that leaves every item fixed, declined, answered or put to you, once the bot's review of the last push it asked for is in, it recommends the merge in an `Autopilot:` comment, and again only after a later round.
+  - Before its first round, a pass that finds nothing to answer recommends the merge once the bot's review of the pull request's head commit is in, as its `Code review` check run shows, and recommends nothing while no review of that commit has arrived.
 - A finding on a protected path, such as a CI workflow, is listed in its start question with the change it proposes.
   - It makes that change only when you approve it there, such as by answering `yes, all`.
 - It asks once, at the start, and ends after 24 hours with nothing to answer.
