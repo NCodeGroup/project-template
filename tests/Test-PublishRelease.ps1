@@ -21,10 +21,12 @@
     the tag, after publishing the release when publish.yml has a workflow_dispatch trigger, starts nothing on a second
     run or without a publish.yml, and fails naming the trigger when publish.yml has none, and fails naming publish.yml
     and the tag when starting it fails. Also checks that it starts publish-image.yml the same way, beside publish.yml,
-    and fails naming its trigger when it has none. Also runs publish-image.yml's tag check, its name step, which names
-    the image from the repository or the container_image answer, lowercased, and refuses a name the registry doesn't
-    take, and its record step, with a stand-in for gh: it uploads image.json once, uploads nothing for a release that
-    records the same digest, fails without rewriting one that records another and fails naming a failed upload. Also
+    and fails naming its trigger when it has none. Also runs publish-image.yml's tag check, its images step, which
+    pairs each Dockerfile with its name, the repository's for one unnamed image, lowercased and sorted by name in
+    ordinal order, and refuses a missing or empty entry, a name twice and one the registry doesn't take, and its record
+    step, with a stand-in for gh: it uploads one image.json that lists every image's entry in the matrix's order, and
+    one image as a list of one, uploads nothing for a release that holds the same record, fails without rewriting
+    another record, fails before reading the release on a missing or wrong entry and fails naming a failed upload. Also
     runs its visibility step with a stand-in for gh: a public package gets no warning, a private one a warning and a
     summary line naming its page under orgs/ or users/, and a failed read, an answer without visibility or one that
     isn't JSON a notice naming the call, each exiting 0. Also runs publish-image.yml's gates from its lines: in a
@@ -32,8 +34,9 @@
     merge-base's exit code when git can't compare; with a stand-in for gh, its release check passes a mutable release
     and refuses an immutable or missing one; and with stand-ins for the registry and docker, its push step pushes only
     after a 404, pushes nothing for a tag the registry holds, writes the digest it reads, and fails, writing no digest,
-    on any other status, a tag missing after the push, a digest that isn't sha256 or a failed docker push. Also checks
-    that with a nuget_publisher answer in
+    on any other status, a tag missing after the push, a digest that isn't sha256 or a failed docker push. Also runs
+    the attest job's digest step, which hands the entry's digest on and refuses an entry for another image or without
+    a sha256 digest. Also checks that with a nuget_publisher answer in
     .copier-answers.yml it starts
     the workflow the answer names instead of publish.yml, with the tag as input only when its workflow_dispatch trigger
     declares a tag input, and fails naming the workflow, the answer and the trigger when it has none. It also fails,
@@ -357,9 +360,10 @@ exit 2
     }
     Check 'images step: publish-image.yml pairs each Dockerfile with its name, the repository''s for one unnamed image, lowercased and sorted by name in ordinal order, and refuses a missing or empty entry, a name twice and one the registry doesn''t take' (-not $wrong) (@($wrong) -join ' | ')
 
-    # publish-image.yml's record step, from building the record to the summary line, run with a stand-in for gh.
-    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$record = [ordered]@{') })
-    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"Recorded ') })
+    # publish-image.yml's record step, from reading the publish job's entries to the summary lines, run with a stand-in
+    # for gh in a folder that holds the entries each case gives, as the step's download leaves them.
+    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$images = @(foreach ($want in ') })
+    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('foreach ($image in $images) { "Recorded ') })
     $recordStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
     Check 'record step: publish-image.yml has the lines this test runs' ($recordStep.Count -gt 0 -and @($recordStep | Where-Object { $_.StartsWith('gh release upload') }).Count -eq 1) "lines: $($recordStep.Count)"
     # A stand-in for gh that logs every call to PUBLISH_IMAGE_TEST_LOG: the release lookup prints
@@ -380,13 +384,23 @@ if ($args[0] -eq 'release' -and $args[1] -eq 'upload') {
 exit 2
 '@
     $recordFolder = Join-Path $temp 'record-step'
-    New-Item -ItemType Directory -Path $recordFolder | Out-Null
     $digest = "sha256:$('a' * 64)"
-    $expected = '{"image":"ghcr.io/o/r","tag":"1.2.3","digest":"' + $digest + '"}'
-    function Invoke-RecordStep([string]$Release, [string]$Held = '', [string]$UploadFail = '') {
+    $workerDigest = "sha256:$('b' * 64)"
+    $apiEntry = '{"image":"ghcr.io/o/api","tag":"1.2.3","digest":"' + $digest + '"}'
+    $workerEntry = '{"image":"ghcr.io/o/worker","tag":"1.2.3","digest":"' + $workerDigest + '"}'
+    $bothEntries = @{ '1' = $apiEntry; '2' = $workerEntry }
+    $twoImages = '{"include":[{"key":"1","image":"ghcr.io/o/api","dockerfile":"src/api/Dockerfile"},{"key":"2","image":"ghcr.io/o/worker","dockerfile":"src/worker/Dockerfile"}]}'
+    $expected = '{"images":[' + $apiEntry + ',' + $workerEntry + ']}'
+    function Invoke-RecordStep([string]$Release, [hashtable]$Entries = $bothEntries, [string]$Matrix = $twoImages, [string]$Held = '', [string]$UploadFail = '') {
         foreach ($file in $recordLog, $recordUploaded) { if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file } }
+        if (Test-Path -LiteralPath $recordFolder) { Remove-Item -LiteralPath $recordFolder -Recurse -Force }
+        New-Item -ItemType Directory -Path $recordFolder | Out-Null
+        foreach ($key in $Entries.Keys) {
+            $entryFolder = New-Item -ItemType Directory -Force -Path (Join-Path $recordFolder "entries/image-entry-$key")
+            Set-Content -LiteralPath (Join-Path $entryFolder 'entry.json') -Value $Entries[$key] -NoNewline -Encoding utf8NoBOM
+        }
         $variables = @{
-            GH_REPO = 'o/r'; TAG = 'v1.2.3'; VERSION = '1.2.3'; IMAGE = 'ghcr.io/o/r'; DIGEST = $digest
+            GH_REPO = 'o/r'; TAG = 'v1.2.3'; VERSION = '1.2.3'; MATRIX = $Matrix
             PUBLISH_IMAGE_TEST_LOG = $recordLog; PUBLISH_IMAGE_TEST_RELEASE = $Release; PUBLISH_IMAGE_TEST_HELD = $Held
             PUBLISH_IMAGE_TEST_UPLOAD_FAIL = $UploadFail; PUBLISH_IMAGE_TEST_UPLOADED = $recordUploaded
         }
@@ -399,18 +413,41 @@ exit 2
     $uploads = { param($r) @($r.Calls | Where-Object { $_.StartsWith('release upload') }).Count }
 
     $recorded = Invoke-RecordStep '{"assets":[]}'
-    $detail = "exit $($recorded.Code); calls: $($recorded.Calls -join ' | '); output: $($recorded.Output)"
-    Check 'record step: a release without image.json gets the record uploaded once, with the summary line' ($recorded.Code -eq 0 -and (& $uploads $recorded) -eq 1 -and $recorded.Uploaded -ceq $expected -and $recorded.Summary.Contains("Recorded ghcr.io/o/r:1.2.3 at $digest on the release v1.2.3.")) "$detail; uploaded: $($recorded.Uploaded)"
+    $detail = "exit $($recorded.Code); calls: $($recorded.Calls -join ' | '); output: $($recorded.Output); summary: $($recorded.Summary)"
+    Check 'record step: a release without image.json gets one upload of every image''s entry, in the matrix''s order, as one compact list, with a summary line for each' ($recorded.Code -eq 0 -and (& $uploads $recorded) -eq 1 -and $recorded.Uploaded -ceq $expected -and $recorded.Summary.Contains("Recorded ghcr.io/o/api:1.2.3 at $digest on the release v1.2.3.") -and $recorded.Summary.Contains("Recorded ghcr.io/o/worker:1.2.3 at $workerDigest on the release v1.2.3.")) "$detail; uploaded: $($recorded.Uploaded)"
 
-    $held = Invoke-RecordStep '{"assets":[{"id":77,"name":"image.json"}]}' $expected
+    $single = Invoke-RecordStep '{"assets":[]}' @{ '1' = $apiEntry } '{"include":[{"key":"1","image":"ghcr.io/o/api","dockerfile":"Dockerfile"}]}'
+    $detail = "exit $($single.Code); output: $($single.Output); uploaded: $($single.Uploaded)"
+    Check 'record step: one image is recorded as a list of one' ($single.Code -eq 0 -and $single.Uploaded -ceq ('{"images":[' + $apiEntry + ']}')) $detail
+
+    $held = Invoke-RecordStep '{"assets":[{"id":77,"name":"image.json"}]}' -Held $expected
     $detail = "exit $($held.Code); calls: $($held.Calls -join ' | '); output: $($held.Output)"
     Check 'record step: a release that holds the same record uploads nothing and says there is nothing to record' ($held.Code -eq 0 -and (& $uploads $held) -eq 0 -and $held.Output.Contains('nothing to record')) $detail
 
-    $other = Invoke-RecordStep '{"assets":[{"id":77,"name":"image.json"}]}' ('{"image":"ghcr.io/o/r","tag":"1.2.3","digest":"sha256:' + ('b' * 64) + '"}')
-    $detail = "exit $($other.Code); calls: $($other.Calls -join ' | '); output: $($other.Output)"
-    Check 'record step: a release that holds another digest fails, uploads nothing and says the record is never rewritten' ($other.Code -ne 0 -and (& $uploads $other) -eq 0 -and $other.Output.Contains('never rewritten')) $detail
+    $otherRecords = [ordered]@{
+        'another digest'               = '{"images":[' + $apiEntry + ',' + $workerEntry.Replace($workerDigest, "sha256:$('c' * 64)") + ']}'
+        'one image as a single object' = $apiEntry
+        'the images in another order'  = '{"images":[' + $workerEntry + ',' + $apiEntry + ']}'
+    }
+    $rewritten = foreach ($name in $otherRecords.Keys) {
+        $other = Invoke-RecordStep '{"assets":[{"id":77,"name":"image.json"}]}' -Held $otherRecords[$name]
+        if (-not ($other.Code -ne 0 -and (& $uploads $other) -eq 0 -and $other.Output.Contains('never rewritten'))) { "${name}: exit $($other.Code); calls: $($other.Calls -join ' | '); output: $($other.Output)" }
+    }
+    Check 'record step: a release that holds another record, with another digest, one image as a single object or the images in another order, fails, uploads nothing and says the record is never rewritten' (-not $rewritten) (@($rewritten) -join ' || ')
 
-    $failedUpload = Invoke-RecordStep '{"assets":[]}' '' '1'
+    $badEntries = [ordered]@{
+        'a missing entry'            = @{ '1' = $apiEntry }
+        'an entry for another image' = @{ '1' = $apiEntry; '2' = $apiEntry }
+        'an entry for another tag'   = @{ '1' = $apiEntry; '2' = $workerEntry.Replace('"1.2.3"', '"1.2.4"') }
+        'a digest in capitals'       = @{ '1' = $apiEntry; '2' = $workerEntry.Replace($workerDigest, "sha256:$('B' * 64)") }
+    }
+    $unrecorded = foreach ($name in $badEntries.Keys) {
+        $bad = Invoke-RecordStep '{"assets":[]}' $badEntries[$name]
+        if (-not ($bad.Code -ne 0 -and -not $bad.Calls.Count -and $bad.Output.Contains('left no entry for ghcr.io/o/worker:1.2.3') -and $bad.Output.Contains('entries/image-entry-2/entry.json'))) { "${name}: exit $($bad.Code); calls: $($bad.Calls -join ' | '); output: $($bad.Output)" }
+    }
+    Check 'record step: a missing entry, or one for another image or tag or without a sha256 digest, fails naming the image and the entry''s file before reading the release' (-not $unrecorded) (@($unrecorded) -join ' || ')
+
+    $failedUpload = Invoke-RecordStep '{"assets":[]}' -UploadFail '1'
     $detail = "exit $($failedUpload.Code); calls: $($failedUpload.Calls -join ' | '); output: $($failedUpload.Output)"
     Check 'record step: a failed upload fails the step and says gh release upload failed' ($failedUpload.Code -ne 0 -and $failedUpload.Output.Contains('gh release upload failed')) $detail
 
@@ -584,6 +621,35 @@ function docker {
     $failedPush = Invoke-PushStep '404' $imageDigest 'push'
     $detail = "exit $($failedPush.Code); calls: $($failedPush.Calls -join ' | '); output: $($failedPush.Output)"
     Check 'image gates: the push step fails naming a failed docker push, reading the registry once and writing no digest' ($failedPush.Code -ne 0 -and $failedPush.Output.Contains('docker push failed with exit code 1') -and @($failedPush.Calls | Where-Object { $_ -ceq $manifest }).Count -eq 1 -and -not $failedPush.GitHubOutput.Trim()) $detail
+
+    # The attest job's digest step, which reads the publish job's entry and hands its digest to the later steps, run in
+    # a folder that holds the entry, as the job's download leaves it.
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$entry = Get-Content -LiteralPath entry/entry.json') })
+    $digestStep = if ($at -ge 0 -and $imageLines[$at + 2].StartsWith('"DIGEST=')) { @($imageLines[$at..($at + 2)]) } else { @() }
+    Check 'digest step: publish-image.yml has the lines this test runs' ($digestStep.Count -eq 3) "lines: $($digestStep.Count)"
+    $digestFolder = Join-Path $temp 'digest-step'
+    $digestEnv = Join-Path $temp 'digest-step-env'
+    function Invoke-DigestStep([string]$Entry) {
+        New-Item -ItemType Directory -Force -Path (Join-Path $digestFolder 'entry') | Out-Null
+        Set-Content -LiteralPath (Join-Path $digestFolder 'entry/entry.json') -Value $Entry -NoNewline -Encoding utf8NoBOM
+        Set-Content -LiteralPath $digestEnv -Value '' -NoNewline
+        Push-Location -LiteralPath $digestFolder
+        try { $result = Invoke-StepLine (@($stop) + $digestStep) @{ IMAGE = 'ghcr.io/o/api'; GITHUB_ENV = $digestEnv } } finally { Pop-Location }
+        $result | Add-Member -NotePropertyName GitHubEnv -NotePropertyValue "$(Get-Content -Raw -LiteralPath $digestEnv)"
+        $result
+    }
+    $read = Invoke-DigestStep $apiEntry
+    Check 'digest step: the entry''s digest reaches the later steps as DIGEST' ($read.Code -eq 0 -and $read.GitHubEnv.Trim() -ceq "DIGEST=$digest") "exit $($read.Code); output: $($read.Output); GITHUB_ENV: $($read.GitHubEnv)"
+    $refusedEntries = [ordered]@{
+        'another image'        = $workerEntry
+        'a digest in capitals' = $apiEntry.Replace($digest, "sha256:$('A' * 64)")
+        'no digest'            = '{"image":"ghcr.io/o/api","tag":"1.2.3"}'
+    }
+    $handedOn = foreach ($name in $refusedEntries.Keys) {
+        $result = Invoke-DigestStep $refusedEntries[$name]
+        if (-not ($result.Code -ne 0 -and $result.Output.Contains('names another image or no sha256 digest') -and -not $result.GitHubEnv.Trim())) { "${name}: exit $($result.Code); output: $($result.Output); GITHUB_ENV: $($result.GitHubEnv)" }
+    }
+    Check 'digest step: an entry for another image or without a sha256 digest fails and hands no digest on' (-not $handedOn) (@($handedOn) -join ' || ')
 
     $work = New-Clone 'full' '- release: tag+release'
     $head = (& git -C $work rev-parse HEAD)
