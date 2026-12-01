@@ -107,7 +107,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
     - Answer `code_review` yes for NCode Review and `nuget_package` yes for a .NET library.
     - Answer `contributions` for whether the repository takes outside work: `curated` for a library and `maintainers` otherwise unless you choose, and `open` only when you want outside issues and pull requests ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
   - The script runs `git init -b main`, makes the first commit `Create project from project-template <version>`, creates the repository (public by default) and pushes `main`.
-  - It then runs `tools/Set-RepositoryBaseline.ps1 -Repo <name> -Owner <owner>`, unless you pass `-NoBaseline`.
+  - It then runs `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>`, unless you pass `-NoBaseline`.
   - See [New-Project.ps1](new-project.md).
 - **Check:** `Get-Content .template-version` in the project prints the version; `git log -1 --format=%s` shows the first commit; the repository exists on the host.
 - **Goes wrong:**

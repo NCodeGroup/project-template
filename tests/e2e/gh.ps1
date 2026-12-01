@@ -12,7 +12,7 @@ a branch. `pr view` of a branch with no pull request fails as gh does (logged as
 `pr edit`. An optional `review-seed.json` holds the review threads, review summaries and top-level comments the first
 pull request gets when it is opened. An optional `review-seed-push.json` holds the review a pull request gets on the first
 read of its threads, comments or reviews, GraphQL or REST, after a /review comment posted once its branch on origin has moved past the head it was opened at, as NCode Review reviews a push only when a writer asks. Once that seed is given, or without one, a later /review comment on a newer head gets a review with no findings: the stand-in records the commit as reviewed, so its check run completes.
-`api repos/<owner>/<repo>/commits/<sha>/check-runs` answers one completed `Code review` check run of the app `ncode-review` for a commit whose push review it has given, giving it first when a /review comment asked for it, and evaluates only simple `--jq` paths and the count of completed check runs of one app.
+`api repos/<owner>/<repo>/commits/<sha>/check-runs` answers one completed `Code review` check run of the app `ncode-review`, with the conclusion `neutral` and the title `No findings`, or the title `review-title.txt` in its host folder holds, such as `Review skipped`, for a commit whose push review it has given, giving it first when a /review comment asked for it, and evaluates only simple `--jq` paths, the count of completed check runs of one app, and the count of those that are `neutral` with a title that doesn't start with `Review`, which the commands read as a posted review.
 `api repos/<owner>/<repo>/issues/comments/<id>` answers a comment it holds by its id, as the commands read a post back
 after making it; with `-X PATCH` it saves the `body` field as given, and it refuses an edit of a `/review` comment and
 any comment's delete (logged as FORBIDDEN), because the workflow leaves a `/review` comment as it was posted and deletes
@@ -342,7 +342,9 @@ if ("$($args[0])" -eq 'api' -and "$($args[1])" -match '^repos/[^/]+/[^/]+/commit
     $runs = @()
     $reviewed = @(Read-Json 'prs.json' @()) | Where-Object { "$($_.reviewedOid)" -and "$($_.reviewedOid)".StartsWith($sha) } | Select-Object -First 1
     if ($reviewed) {
-        $runs = @(@{ id = 4001; name = 'Code review'; head_sha = "$($reviewed.reviewedOid)"; status = 'completed'; conclusion = 'success'; app = @{ slug = 'ncode-review' } })
+        $titleFile = Join-Path $hostDir 'review-title.txt'
+        $title = if (Test-Path -LiteralPath $titleFile) { ([IO.File]::ReadAllText($titleFile)).Trim() } else { 'No findings' }
+        $runs = @(@{ id = 4001; name = 'Code review'; head_sha = "$($reviewed.reviewedOid)"; status = 'completed'; conclusion = 'neutral'; output = @{ title = $title }; app = @{ slug = 'ncode-review' } })
     }
     if ($query -match '(?:^|&)check_name=([^&]*)') {
         $checkName = [uri]::UnescapeDataString($Matches[1])
@@ -356,6 +358,11 @@ if ("$($args[0])" -eq 'api' -and "$($args[1])" -match '^repos/[^/]+/[^/]+/commit
     if ($jq -match '^\[\.check_runs\[\] \| select\(\.app\.slug == "([^"]+)" and \.status == "completed"\)\] \| length$') {
         $slug = $Matches[1]
         "$(@($runs | Where-Object { $_.app.slug -eq $slug -and $_.status -eq 'completed' }).Count)"
+        exit 0
+    }
+    if ($jq -match '^\[\.check_runs\[\] \| select\(\.app\.slug == "([^"]+)" and \.status == "completed" and \.conclusion == "neutral" and \(\(\.output\.title // "Review"\) \| startswith\("Review"\) \| not\)\)\] \| length$') {
+        $slug = $Matches[1]
+        "$(@($runs | Where-Object { $_.app.slug -eq $slug -and $_.status -eq 'completed' -and $_.conclusion -eq 'neutral' -and -not ([string]$(if ($null -eq $_.output -or $null -eq $_.output.title) { 'Review' } else { $_.output.title })).StartsWith('Review') }).Count)"
         exit 0
     }
     Stop-Call UNSUPPORTED "gh stand-in: unsupported --jq for check runs: $jq"
