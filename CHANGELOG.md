@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.154.2] - 2026-11-30
+
+### Fixed
+
+- `.template/Update-Project.ps1` and `Adopt-Project.ps1` print the baseline command as `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>`, the form ADR-0068 gives, in the note they print when they add `.github/workflows/codeql.yml`, and the adoption in its command that protects the default branch too, so a run no longer prints the command in two forms ([#689](https://github.com/NCodeGroup/project-template/issues/689), [ADR-0068](template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
+- `/run-feedback` recommends the merge after a pass that finds nothing to answer before its first round once NCode Review's review of the pull request's head commit is in, as its `Code review` check run shows, so a pull request whose first review has no finding gets its recommendation; it still recommends nothing while no review of the head commit has arrived, and `/run-issues` does the same for a pull request whose first review has no finding ([#688](https://github.com/NCodeGroup/project-template/issues/688)).
+
 ## [0.154.1] - 2026-11-30
 
 ### Fixed
@@ -2583,7 +2590,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.154.1...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.154.2...HEAD
+[0.154.2]: https://github.com/NCodeGroup/project-template/compare/v0.154.1...v0.154.2
 [0.154.1]: https://github.com/NCodeGroup/project-template/compare/v0.154.0...v0.154.1
 [0.154.0]: https://github.com/NCodeGroup/project-template/compare/v0.153.3...v0.154.0
 [0.153.3]: https://github.com/NCodeGroup/project-template/compare/v0.153.2...v0.153.3
