@@ -281,7 +281,14 @@ $cases = @(
     @{ Name = 'python-bad-e2e-check'; Stack = 'python'; Data = @{ e2e_check = 'e2e, smoke' }; Refused = "The check's name" }
     @{ Name = 'dotnet-author-comment'; Stack = 'dotnet'; Data = @{ author_name = 'C# Tools; Inc.' } }
 )
-if ($Only) { $cases = @($cases | Where-Object { $_.Name -in $Only }) }
+if ($Only) {
+    # pwsh -File passes -Only a,b as the one string 'a,b', so split each entry on commas; a name that matches no case
+    # stops the run, so a misspelt or comma-joined -Only can't pass by rendering nothing.
+    $Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $unknown = @($Only | Where-Object { $_ -notin $cases.Name })
+    if ($unknown.Count) { Write-Error "-Only names no case: $($unknown -join ', ')." -ErrorAction Continue; exit 2 }
+    $cases = @($cases | Where-Object { $_.Name -in $Only })
+}
 # The YAML, pwsh run: block and _exclude checks run the Node.js scripts in tests/node, with the yaml and nunjucks versions
 # tests/node/package.json pins exactly, which Dependabot's npm entry for /tests/node moves, not the newest release.
 # npm ci installs them when tests/node/node_modules doesn't hold the packages tests/node/package-lock.json locks.

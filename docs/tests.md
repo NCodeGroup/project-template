@@ -2,7 +2,7 @@
 
 > Part of the [Project Template README](../README.md).
 
-`tests/Test-Template.ps1` works on a tagged snapshot of the working tree, without Claude Code's worktrees, in the temp folder.
+`tests/Test-Template.ps1` works on a tagged snapshot of the working tree, without Claude Code's worktrees, in the temp folder. `-Only` takes the cases' names as an array or as one comma-joined string, and stops with exit code 2, rendering nothing, when a name matches no case.
 
 Each suite works in a folder of its own there, named for the suite and its process ID, such as `project-template-test-<PID>`, so two runs at once, from two worktrees or two sessions, don't collide.
 
