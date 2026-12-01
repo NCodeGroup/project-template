@@ -1,12 +1,12 @@
-# Builds the container image {{ container_dockerfile }} describes, with the repository root as its build context, and
-# scans it with Grype on each push to the default branch, every pull request, the merge queue and by hand, so the merge
-# gate's required Container image check holds back an image that doesn't build or has a vulnerability of high severity
-# or above that has a fix (the template's ADR-0064). It pushes nothing and holds only contents: read.
-# .github/workflows/publish-image.yml builds, scans and pushes each release's image the same way (the template's
-# ADR-0071). The template renders this file only where the container_dockerfile answer names a Dockerfile, and owns it,
-# so a template update replaces it: a project whose image needs build arguments, secrets or another context makes it
-# project-owned with the project_owned_files answer and keeps the job's name, which the gate requires. Actions are
-# pinned to a full commit SHA with the tag in a comment, and Grype to one release.
+# Builds each container image the container_dockerfile answer names a Dockerfile for, with the repository root as its
+# build context, and scans it with Grype on each push to the default branch, every pull request, the merge queue and by
+# hand, so the merge gate's required Container image check holds back an image that doesn't build or has a
+# vulnerability of high severity or above that has a fix (the template's ADR-0064). It pushes nothing and holds only
+# contents: read. .github/workflows/publish-image.yml builds, scans and pushes each release's images the same way (the
+# template's ADR-0071). The template renders this file only where the container_dockerfile answer names a Dockerfile,
+# and owns it, so a template update replaces it: a project whose image needs build arguments, secrets or another
+# context makes it project-owned with the project_owned_files answer and keeps the Container image job's name, which
+# the gate requires. Actions are pinned to a full commit SHA with the tag in a comment, and Grype to one release.
 name: Container image
 
 on:
@@ -29,16 +29,27 @@ concurrency:
   cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name != 'merge_group' }}{% endraw %}
 
 jobs:
-  image:
-    name: Container image
+  # One run for each Dockerfile, so each image's build and scan reports on its own, and a failure in one doesn't stop
+  # the others.
+  build:
+    name: Build and scan {% raw %}${{ matrix.dockerfile }}{% endraw %}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        dockerfile:
+{%- for dockerfile in container_dockerfile.split(',') %}
+          - '{{ dockerfile | trim }}'
+{%- endfor %}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build the image
-        run: docker build --file '{{ container_dockerfile }}' --tag container-image:ci .
+        env:
+          DOCKERFILE: {% raw %}${{ matrix.dockerfile }}{% endraw %}
+        run: docker build --file "$DOCKERFILE" --tag container-image:ci .
       - name: Scan the image for vulnerabilities
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
@@ -48,3 +59,22 @@ jobs:
           severity-cutoff: high
           only-fixed: true
           output-format: table
+
+  # The check the merge gate requires: one name, which passes only once every image built and passed its scan, so the
+  # ruleset requires the same check whatever the number of images (the template's ADR-0064). It runs even when a build
+  # failed or the run was cancelled, since a required check that is skipped counts as passed.
+  image:
+    name: Container image
+    needs: build
+    if: {% raw %}${{ always() }}{% endraw %}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check every image built and passed its scan
+        shell: pwsh
+        env:
+          RESULT: {% raw %}${{ needs.build.result }}{% endraw %}
+        run: |
+          if ($env:RESULT -ne 'success') { throw "An image didn't build or didn't pass its scan: the Build and scan jobs ended with ${env:RESULT}, and each names its Dockerfile." }
+          'Every image built and passed its scan.'
