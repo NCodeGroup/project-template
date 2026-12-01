@@ -19,7 +19,10 @@
     the fetch before it reads origin's refs, and for each other call where it uses the answer. landed is yes when HEAD
     is on the default branch, or when any of the branch's merged pull requests has its merge commit there and its head
     holds HEAD, or has HEAD's tree while HEAD changes a file since it left the default branch, so a new plan's empty
-    commits on top of an earlier request's merge don't count. pr names that request, or else the newest one.
+    commits on top of an earlier request's merge don't count. Before that check, a merged request's head that the clone
+    lacks, such as the merge of the default branch that GitHub's Update branch makes, is fetched from
+    refs/pull/<number>/head, which GitHub keeps after it deletes the branch, in one git fetch for every such head,
+    unless -NoFetch is given; a head still missing doesn't hold HEAD. pr names that request, or else the newest one.
     merge is the commit that request merged as, when it merged. issue is the plan's Issue: line, which names one
     issue or up to three separated by spaces; issue-states gives each one's state as <reference>=<state>, and
     issue-state is OPEN while any of them is open, CLOSED when all are closed, and unknown otherwise. refs is the plan's
@@ -116,8 +119,9 @@
     A folder inside the repository. Defaults to the current folder.
 
 .PARAMETER NoFetch
-    Skip the fetch of origin, and read ahead, behind and landed from the remote refs the last fetch left. Every
-    worktree of a repository shares those refs, so a second call for another worktree needs no fetch of its own.
+    Skip the fetch of origin and of a merged pull request's head the clone lacks, and read ahead, behind and landed
+    from the remote refs and commits the last fetch left. Every worktree of a repository shares those refs, so a second
+    call for another worktree needs no fetch of its own.
 
 .EXAMPLE
     .\Get-PlanState.ps1
@@ -268,6 +272,22 @@ function Test-PlanCommit([string]$Commit, [string]$Default) {
     if ($LASTEXITCODE -eq 0) { return $true }
     & git merge-base --is-ancestor HEAD $Commit 2>$null | Out-Null
     $LASTEXITCODE -eq 0
+}
+
+# Fetches, in one call, the head of each merged pull request whose merge commit is on the default branch and whose head
+# this clone lacks, such as the merge of the default branch that GitHub's Update branch makes, which no fetch of origin's
+# branches brings in once GitHub deletes the branch. It fetches refs/pull/<number>/head, which GitHub keeps, into no ref
+# of the clone. A failure is ignored: a head still missing counts as not holding HEAD.
+function Receive-RequestHead([object[]]$Requests, [string]$Default) {
+    $refspecs = @(foreach ($request in $Requests) {
+            if ($request.State -ne 'MERGED' -or -not $request.Merge -or -not $request.Head -or $request.Number -notmatch '^[0-9]+$') { continue }
+            & git rev-parse -q --verify "$($request.Head)^{commit}" 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { continue }
+            & git merge-base --is-ancestor $request.Merge "origin/$Default" 2>$null | Out-Null
+            if ($LASTEXITCODE) { continue }
+            "refs/pull/$($request.Number)/head"
+        })
+    if ($refspecs.Count) { & git fetch --quiet --no-tags origin @refspecs 2>$null | Out-Null }
 }
 
 function Test-RequestLanded([string]$Merge, [string]$Head, [string]$Default) {
@@ -571,6 +591,7 @@ try {
                     })
                     $requestsRead = $true
                     $chosen = $null
+                    if (-not $NoFetch) { Receive-RequestHead $requests $default }
                     foreach ($request in $requests) {
                         if ($request.State -eq 'MERGED' -and $request.Merge -and $request.Head -and (Test-RequestLanded $request.Merge $request.Head $default)) { $landed = 'yes'; $chosen = $request; break }
                     }
