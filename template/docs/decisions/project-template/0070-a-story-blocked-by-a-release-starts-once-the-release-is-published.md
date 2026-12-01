@@ -1,6 +1,6 @@
 # 0070. A story blocked by a release starts once the release is published
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 0072)
 - **Date:** 2026-12-01
 - **Amends:** 0049
 

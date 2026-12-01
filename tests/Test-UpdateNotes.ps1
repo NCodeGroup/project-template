@@ -47,7 +47,7 @@
                 the only reader of that line in .template\Update-Project.ps1 and in tools\adopt\Adoption.psm1, whose
                 copy is the same and answers the same.
       publisher-dispatch Get-PublisherDispatchNote names each workflow the nuget_publisher answer names that has no workflow_dispatch trigger, in a block or a flow sequence, or doesn't exist, when AGENTS.md says release: tag+release and tag-release.yml exists, and nothing with release: none or without the answer.
-      release-note Get-ReleasePolicyNote names the change to - release: tag+release for a .NET library on GitHub whose AGENTS.md says release: none or tag or has no release line, and nothing with tag+release, without nuget_package or tag-release.yml, or with a nuget_publisher workflow that has no workflow_dispatch trigger or doesn't exist.
+      release-note Get-ReleasePolicyNote names the change to - release: tag+release for a .NET library on GitHub, or a project with the container_dockerfile answer and publish-image.yml, whose AGENTS.md says release: none or tag or has no release line, citing ADR-0071 and publish-image.yml for an image and ADR-0137 only for a library, in one note for a library that also builds an image, and nothing with tag+release, without nuget_package or publish-image.yml, without tag-release.yml, or with a nuget_publisher workflow or publish-image.yml that has no workflow_dispatch trigger or doesn't exist.
       publish-dispatch The condition of the publish.yml workflow_dispatch warning, in Update-Project.ps1 and in Adopt-Project.ps1, holds for a publish.yml without the trigger and not for one with it, in a block or a flow sequence, and the two agree.
       badge     Get-BadgeReminder prints the badge line to add when best_practices_project is set and README.md lacks
                 the badge, and nothing when README.md has it or the answer is unset.
@@ -694,6 +694,8 @@ $releasePolicyNote = & {
     $noTrigger = "on:`n  release:`n    types: [published]`n"
     $library = "nuget_package: true`n"
     $own = $library + "nuget_publisher: .github/workflows/release.yml`n"
+    $imageAnswers = "stack: python`ncontainer_dockerfile: Dockerfile`n"
+    $imageFiles = @{ 'publish-image.yml' = "$noTrigger  workflow_dispatch:`n" }
     $noteCases = [ordered]@{
         'release: none'                = @{ Landing = '- release: none'; Answers = $library; Want = @("AGENTS.md's Landing section says release: none,", 'tags nothing, publishes no GitHub release', '  - release: tag+release', '.github/workflows/publish.yml, which publishes the packages', 'ADR-0016 and ADR-0137', 'already tagged and has its GitHub release', './.template/Publish-Release.ps1 -Policy then prints tag+release', 'as the template''s ADR-0032 item 2 says', "`n  - Merging a release's pull request now tags the release") }
         'no release line'              = @{ Landing = '- integrate: pull-request'; Answers = $library; Want = @('says release: none,', '  - release: tag+release') }
@@ -704,6 +706,12 @@ $releasePolicyNote = & {
         'own publisher missing'        = @{ Landing = '- release: none'; Answers = $own }
         'not a library'                = @{ Landing = '- release: none'; Answers = "stack: python`n" }
         'no tag-release.yml'           = @{ Landing = '- release: none'; Answers = $library; NoTagRelease = $true }
+        'image, release: none'         = @{ Landing = '- release: none'; Answers = $imageAnswers; Files = $imageFiles; Want = @("AGENTS.md's Landing section says release: none,", 'The template gives a project that builds a container image release: tag+release', 'then starts .github/workflows/publish-image.yml, which pushes the container image to the GitHub container registry and records it on the release', '(the template''s ADR-0016 and ADR-0071,', '  - release: tag+release', 'starts the publishing workflow for it', 'the template gives a project with release: tag+release', 'starts the image publishing (release: tag+release in AGENTS.md)'); Not = @('ADR-0137', 'library', 'nuget', 'publish.yml,') }
+        'image, release: tag'          = @{ Landing = '- release: tag'; Answers = $imageAnswers; Files = $imageFiles; Want = @('says release: tag,', 'tags the release but publishes no GitHub release', 'then starts .github/workflows/publish-image.yml, which pushes') }
+        'image, release: tag+release'  = @{ Landing = '- release: tag+release'; Answers = $imageAnswers; Files = $imageFiles }
+        'image, no publish-image.yml'  = @{ Landing = '- release: none'; Answers = $imageAnswers }
+        'image, no trigger'            = @{ Landing = '- release: none'; Answers = $imageAnswers; Files = @{ 'publish-image.yml' = $noTrigger } }
+        'library and image'            = @{ Landing = '- release: none'; Answers = $library + "container_dockerfile: Dockerfile`n"; Files = $imageFiles; Want = @('The template gives a .NET library on GitHub, and a project that builds a container image, release: tag+release', 'then starts .github/workflows/publish.yml, which publishes the packages to nuget.org through trusted publishing, and .github/workflows/publish-image.yml, which pushes the container image', '(the template''s ADR-0016, ADR-0071 and ADR-0137,', 'starts the publishing workflows for it', 'the template gives a library with release: tag+release', 'starts the package and image publishing'); Once = @("AGENTS.md's Landing section says release:", "`n  - release: tag+release`n", "`n  - Merging a release's pull request") }
     }
     foreach ($name in $noteCases.Keys) {
         $case = $noteCases[$name]
@@ -720,7 +728,8 @@ $releasePolicyNote = & {
         if ($case.Want.Count) {
             $missing = @($case.Want | Where-Object { -not $note.Contains($_) })
             $unwanted = @($case.Not | Where-Object { $note.Contains($_) })
-            Check "release-note: $name" (-not $missing.Count -and -not $unwanted.Count) "missing [$($missing -join '], [')], unwanted [$($unwanted -join '], [')] in [$note]"
+            $repeated = @($case.Once | Where-Object { $_ -and [regex]::Matches($note, [regex]::Escape($_)).Count -ne 1 })
+            Check "release-note: $name" (-not $missing.Count -and -not $unwanted.Count -and -not $repeated.Count) "missing [$($missing -join '], [')], unwanted [$($unwanted -join '], [')], not once [$($repeated -join '], [')] in [$note]"
         }
         else { Check "release-note: $name" (-not $note.Trim()) "got [$note]" }
     }

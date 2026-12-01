@@ -16,7 +16,8 @@
     .\tests\Test-Template.ps1 -Only python, node
 
 .PARAMETER Only
-    Render only these cases, by name.
+    Render only these cases, by name, given as an array or as one comma-joined string. A name that matches no case
+    stops the run with exit code 2 before anything renders.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-test-<process ID> in the temp folder, the
@@ -267,12 +268,28 @@ $cases = @(
     @{ Name = 'python-curated-claims'; Stack = 'python'; Data = @{ contributions = 'curated'; claim_replies = 'true' } }
     @{ Name = 'python-curated'; Stack = 'python'; Data = @{ contributions = 'curated' } }
     @{ Name = 'python-private'; Stack = 'python'; Data = @{ private_repository = 'true' } }
-    @{ Name = 'python-deployable'; Stack = 'python'; Data = @{ container_dockerfile = 'src/api/Dockerfile'; helm_chart = 'charts/api'; e2e_check = 'End-to-end tests' } }
+    @{ Name = 'python-deployable'; Stack = 'python'; Data = @{ container_dockerfile = 'src/api/Dockerfile'; helm_chart = 'charts/api'; e2e_check = 'End-to-end tests'; container_image = 'platform/api' } }
+    @{ Name = 'python-images'; Stack = 'python'; Data = @{ container_dockerfile = 'src/worker/Dockerfile, src/api/Dockerfile'; container_image = 'worker, platform/api' } }
     @{ Name = 'python-bad-dockerfile'; Stack = 'python'; Data = @{ container_dockerfile = '../Dockerfile' }; Refused = 'A file path from the repository root' }
+    @{ Name = 'python-bad-image'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile'; container_image = 'Platform/API' }; Refused = 'A name of lowercase letters' }
+    @{ Name = 'python-images-unnamed'; Stack = 'python'; Data = @{ container_dockerfile = 'src/api/Dockerfile, src/worker/Dockerfile' }; Refused = 'With several Dockerfiles, the container_image answer names each image' }
+    @{ Name = 'python-images-miscount'; Stack = 'python'; Data = @{ container_dockerfile = 'src/api/Dockerfile, src/worker/Dockerfile'; container_image = 'api' }; Refused = 'One name for each Dockerfile' }
+    @{ Name = 'python-image-no-dockerfile'; Stack = 'python'; Data = @{ container_image = 'api' }; Refused = 'Names an image only for a Dockerfile' }
+    @{ Name = 'python-images-twice'; Stack = 'python'; Data = @{ container_dockerfile = 'src/api/Dockerfile, src/worker/Dockerfile'; container_image = 'api, api' }; Refused = 'Each image''s name once' }
+    @{ Name = 'python-images-same-dockerfile'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile, Dockerfile'; container_image = 'api, worker' }; Refused = 'Each Dockerfile once' }
+    @{ Name = 'python-dockerfile-empty-entry'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile,' }; Refused = 'A file path from the repository root' }
+    @{ Name = 'python-image-empty-entry'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile'; container_image = 'api,' }; Refused = 'A name of lowercase letters' }
     @{ Name = 'python-bad-e2e-check'; Stack = 'python'; Data = @{ e2e_check = 'e2e, smoke' }; Refused = "The check's name" }
     @{ Name = 'dotnet-author-comment'; Stack = 'dotnet'; Data = @{ author_name = 'C# Tools; Inc.' } }
 )
-if ($Only) { $cases = @($cases | Where-Object { $_.Name -in $Only }) }
+if ($Only) {
+    # pwsh -File passes -Only a,b as the one string 'a,b', so split each entry on commas; a name that matches no case
+    # stops the run, so a misspelt or comma-joined -Only can't pass by rendering nothing.
+    $Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $unknown = @($Only | Where-Object { $_ -notin $cases.Name })
+    if ($unknown.Count) { Write-Error "-Only names no case: $($unknown -join ', ')." -ErrorAction Continue; exit 2 }
+    $cases = @($cases | Where-Object { $_.Name -in $Only })
+}
 # The YAML, pwsh run: block and _exclude checks run the Node.js scripts in tests/node, with the yaml and nunjucks versions
 # tests/node/package.json pins exactly, which Dependabot's npm entry for /tests/node moves, not the newest release.
 # npm ci installs them when tests/node/node_modules doesn't hold the packages tests/node/package-lock.json locks.
@@ -726,7 +743,7 @@ foreach ($case in $cases) {
     Check "${name}: docs/best-practices-badge.md and docs/best-practices-criteria.md cite what CONTRIBUTING.md says, never a heading or a list item by number, and CONTRIBUTING.md says it" (-not $byPlace.Count -and -not $criteriaText.Contains('the same item') -and $badge.Contains("says that $testPolicy") -and $criteriaText.Contains("says that $testPolicy") -and $criteriaText.Contains('says to start each change with an issue') -and $criteriaText.Contains('says what a reviewer checks in each') -and $criteriaText.Contains('names the prerequisites') -and $contributingText.Contains('Work on a short-lived branch from the default branch.') -and $contributingText.Contains('is the index of the conventions') -and $contributingText.Contains('A change that adds or changes behavior adds or updates the automated tests that cover it.') -and $contributingText.Contains('Start with an issue that says what should change and why.') -and $contributingText.Contains('A reviewer checks that:')) ($byPlace -join ' || ')
     $testInvocation = @([regex]::Matches($criteriaText, '`([^`]+)`, the test command \[CONTRIBUTING\.md\]') | ForEach-Object { $_.Groups[1].Value })
     Check "${name}: CONTRIBUTING.md names the build and test commands that docs/best-practices-criteria.md's build, test and test_invocation rows cite" ($contributingText -match '(?m)^\| Build \| ' -and $contributingText -match '(?m)^\| Test \| ' -and -not @($testInvocation | Where-Object { -not $contributingText.Contains("| Test | ``$_`` |") }).Count) ($testInvocation -join ', ')
-    $releasePolicy = if ($case.Data.release_policy) { $case.Data.release_policy } elseif ($case.Stack -eq 'dotnet' -and $case.Data.nuget_package -eq 'true') { 'tag+release' } else { 'none' }
+    $releasePolicy = if ($case.Data.release_policy) { $case.Data.release_policy } elseif (($case.Stack -eq 'dotnet' -and $case.Data.nuget_package -eq 'true') -or $case.Data.container_dockerfile) { 'tag+release' } else { 'none' }
     $agentsReleaseText = [IO.File]::ReadAllText((Join-Path $dest 'AGENTS.md'))
     Check "${name}: AGENTS.md's release line is the release_policy answer, and SECURITY.md says how to verify a release tag exactly when the project's releases are tagged" ($agentsReleaseText -match "(?m)^- release: $([regex]::Escape($releasePolicy))\r?$" -and ($securityText.Contains('gitsign verify-tag') -eq ($releasePolicy -ne 'none')) -and $securityText -notmatch '(?m)^## Verify a Release\r?\n(\r?\n)*(## |\z)') $securityText
     Check "${name}: .copier-answers.yml records nuget_publisher only when it is answered, and never release_policy" ($answersText -notmatch '(?m)^release_policy:' -and (($answersText -match '(?m)^nuget_publisher: \.github/workflows/main\.yml\r?$') -eq [bool]$case.Data.nuget_publisher)) $answersText
@@ -1242,19 +1259,61 @@ foreach ($case in $cases) {
     $chartPath = Join-Path $dest '.github\workflows\helm-chart.yml'
     Check "${name}: container-image.yml exactly where container_dockerfile names a Dockerfile, and helm-chart.yml exactly where helm_chart names a chart" ((Test-Path -LiteralPath $imagePath) -eq $imageWanted -and (Test-Path -LiteralPath $chartPath) -eq $chartWanted)
     $deployAnswers = Get-Content -LiteralPath (Join-Path $dest '.copier-answers.yml') -Raw
-    $answerMisses = @(foreach ($key in 'container_dockerfile', 'helm_chart', 'e2e_check') {
+    $answerMisses = @(foreach ($key in 'container_dockerfile', 'container_image', 'helm_chart', 'e2e_check') {
         if ($case.Data -and $case.Data.$key) {
             if ($deployAnswers -notmatch ('(?m)^' + $key + ': ' + [regex]::Escape($case.Data.$key) + '\r?$')) { $key }
         }
         elseif ($deployAnswers -match ('(?m)^' + $key + ':')) { $key }
     })
-    Check "${name}: .copier-answers.yml records container_dockerfile, helm_chart and e2e_check only where they are set" (-not $answerMisses) ($answerMisses -join ', ')
+    Check "${name}: .copier-answers.yml records container_dockerfile, container_image, helm_chart and e2e_check only where they are set" (-not $answerMisses) ($answerMisses -join ', ')
     if ($imageWanted) {
         $imageText = Get-Content -LiteralPath $imagePath -Raw
         $imageUses = [regex]::Matches($imageText, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
         $imagePinned = @($imageUses | Where-Object { $_.Groups[2].Value -notmatch '^[0-9a-f]{40}$' -or $_.Groups[3].Value -notmatch '^# v\d+\.\d+\.\d+$' }).Count -eq 0
-        Check "${name}: container-image.yml builds the Dockerfile the answer names in a Container image job and scans it with a pinned Grype, on pushes, pull requests, the merge queue and by hand, reading only contents, with each action pinned to a full commit SHA and its tag in a comment, and a checkout that keeps no token" ($imageText -match '(?m)^    name: Container image\r?$' -and $imageText.Contains("run: docker build --file 'src/api/Dockerfile' --tag container-image:ci .") -and $imageText.Contains('grype-version: v0.122.1') -and $imageText.Contains('severity-cutoff: high') -and $imageText.Contains('only-fixed: true') -and $imageText.Contains('pull_request:') -and $imageText.Contains('merge_group:') -and $imageText.Contains('workflow_dispatch:') -and $imageText -match '(?m)^permissions:\r?\n  contents: read\r?$' -and $imageText -notmatch '(?m)^\s+[a-z-]+: write\r?$' -and $imageUses.Count -gt 0 -and $imagePinned -and [regex]::Matches($imageText, 'persist-credentials: false').Count -eq [regex]::Matches($imageText, 'actions/checkout@').Count) $imageText
+        $imageMatrix = @($case.Data.container_dockerfile -split ',' | ForEach-Object { "          - '$($_.Trim())'" }) -join "`n"
+        Check "${name}: container-image.yml builds and scans each Dockerfile the answer names in a run of its own with a pinned Grype, and reports one Container image check that runs whatever their result and passes only when they all did, on pushes, pull requests, the merge queue and by hand, reading only contents, with each action pinned to a full commit SHA and its tag in a comment, and a checkout that keeps no token" ([regex]::Matches($imageText, '(?m)^    name: Container image\r?$').Count -eq 1 -and ($imageText -replace "`r", '').Contains("      fail-fast: false`n      matrix:`n        dockerfile:`n$imageMatrix`n    steps:") -and $imageText.Contains('DOCKERFILE: ${{ matrix.dockerfile }}') -and $imageText.Contains('run: docker build --file "$DOCKERFILE" --tag container-image:ci .') -and $imageText -match '(?m)^    needs: build\r?\n    if: \$\{\{ always\(\) \}\}\r?$' -and $imageText.Contains('RESULT: ${{ needs.build.result }}') -and $imageText.Contains('if ($env:RESULT -ne ''success'') { throw') -and $imageText.Contains('grype-version: v0.122.1') -and $imageText.Contains('severity-cutoff: high') -and $imageText.Contains('only-fixed: true') -and $imageText.Contains('pull_request:') -and $imageText.Contains('merge_group:') -and $imageText.Contains('workflow_dispatch:') -and $imageText -match '(?m)^permissions:\r?\n  contents: read\r?$' -and $imageText -notmatch '(?m)^\s+[a-z-]+: write\r?$' -and $imageUses.Count -gt 0 -and $imagePinned -and [regex]::Matches($imageText, 'persist-credentials: false').Count -eq [regex]::Matches($imageText, 'actions/checkout@').Count) $imageText
     }
+    $publishImagePath = Join-Path $dest '.github\workflows\publish-image.yml'
+    Check "${name}: publish-image.yml exactly where container_dockerfile names a Dockerfile" ((Test-Path -LiteralPath $publishImagePath) -eq $imageWanted)
+    if ($imageWanted) {
+        $publishImageText = (Get-Content -LiteralPath $publishImagePath -Raw) -replace "`r", ''
+        $imageScanText = (Get-Content -LiteralPath $imagePath -Raw) -replace "`r", ''
+        $publishImageUses = [regex]::Matches($publishImageText, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?$')
+        $publishImagePinned = @($publishImageUses | Where-Object { $_.Groups[2].Value -notmatch '^[0-9a-f]{40}$' -or $_.Groups[3].Value -notmatch '^# v\d+\.\d+\.\d+$' }).Count -eq 0
+        $scanPattern = '(?m)^\s+(?:- )?uses: anchore/scan-action@.*$|^\s+(grype-version|fail-build|severity-cutoff|only-fixed): .*$'
+        $publishScan = (@([regex]::Matches($publishImageText, $scanPattern) | ForEach-Object { $_.Value.Trim() })) -join '|'
+        $imageScan = (@([regex]::Matches($imageScanText, $scanPattern) | ForEach-Object { $_.Value.Trim() })) -join '|'
+        $eachImage = @('    strategy:', '      fail-fast: false', '      matrix: ${{ fromJSON(needs.check.outputs.matrix) }}')
+        # The attest and record jobs' if: conditions are checked as text on purpose: the suite can't evaluate GitHub's
+        # expressions offline, and tests/Test-PublishRelease.ps1 runs the steps they guard.
+        $jobHeaders = @(
+            (@('  check:', '    name: Check the release and name the images', '    runs-on: ubuntu-latest', '    timeout-minutes: 10', '    permissions:', '      contents: read') -join "`n"),
+            ((@('  build:', '    name: Build and scan ${{ matrix.image }}', '    needs: check', '    runs-on: ubuntu-latest', '    timeout-minutes: 30', '    permissions:', '      contents: read') + $eachImage) -join "`n"),
+            ((@('  publish:', '    name: Push ${{ matrix.image }}', '    needs: [check, build]', '    runs-on: ubuntu-latest', '    timeout-minutes: 15', '    permissions:', '      packages: write') + $eachImage) -join "`n"),
+            ((@('  attest:', '    name: Attest ${{ matrix.image }}', '    needs: [check, publish]', '    if: ${{ !github.event.repository.private }}', '    runs-on: ubuntu-latest', '    timeout-minutes: 15', '    permissions:', '      attestations: write', '      contents: read', '      id-token: write', '      packages: write') + $eachImage) -join "`n"),
+            (@('  record:', '    name: Record the images on the release', '    needs: [check, publish, attest]', '    if: ${{ !cancelled() && needs.publish.result == ''success'' && (needs.attest.result == ''success'' || needs.attest.result == ''skipped'') }}', '    runs-on: ubuntu-latest', '    timeout-minutes: 5', '    permissions:', '      contents: write') -join "`n")
+        )
+        $jobMisses = @($jobHeaders | Where-Object { -not $publishImageText.Contains($_) })
+        $publishJob = [regex]::Match($publishImageText, '(?ms)^  publish:\n.*?(?=^  \S)').Value
+        $visibilityStep = [regex]::Match($publishJob, '(?ms)^      - name: Warn while a public repository''s package is private\n.*?(?=^      - |\z)').Value
+        $visibilityRun = if ($visibilityStep.Contains("run: |`n")) { $visibilityStep.Substring($visibilityStep.IndexOf("run: |`n")) } else { '' }
+        # tests/Test-PublishRelease.ps1 runs step lines from the .jinja source, so its jobs must render unchanged: the
+        # rendered file from its jobs: line on is the source's text between jobs:{% raw %} and the last {% endraw %}.
+        $publishImageSource = (Get-Content -LiteralPath (Join-Path $repoRoot 'template/.github/workflows/publish-image.yml.jinja') -Raw) -replace "`r", ''
+        $rawStart = $publishImageSource.IndexOf("`njobs:{% raw %}`n")
+        $rawEnd = $publishImageSource.LastIndexOf('{% endraw %}')
+        $sourceJobLines = @(if ($rawStart -ge 0 -and $rawEnd -gt $rawStart) { ('jobs:' + $publishImageSource.Substring($rawStart + 15, $rawEnd - $rawStart - 15)).TrimEnd("`n") -split "`n" })
+        $renderedJobLines = @([regex]::Match($publishImageText, '(?ms)^jobs:\n.*\z').Value.TrimEnd("`n") -split "`n")
+        $jobLineMiss = @(for ($i = 0; $i -lt [Math]::Max($sourceJobLines.Count, $renderedJobLines.Count); $i++) { if ($sourceJobLines[$i] -cne $renderedJobLines[$i]) { "line $($i + 1) from jobs:, rendered: $($renderedJobLines[$i]); source: $($sourceJobLines[$i])"; break } })
+        Check "${name}: publish-image.yml renders its jobs exactly as the .jinja source's raw block holds them, so the step lines tests/Test-PublishRelease.ps1 runs are the rendered ones" ($sourceJobLines.Count -gt 1 -and -not $jobLineMiss) "$($sourceJobLines.Count) source lines, $($renderedJobLines.Count) rendered; $jobLineMiss"
+        Check "${name}: publish-image.yml's publish job warns while a public repository's package is private, in a step that never fails the job" ($visibilityStep.Contains('if: ${{ !github.event.repository.private }}') -and $visibilityRun.Contains('/packages/container/') -and $visibilityRun.Contains('"::warning::$message"') -and $visibilityRun.Contains('::notice::') -and $visibilityRun.Contains('$message >> $env:GITHUB_STEP_SUMMARY') -and -not $visibilityRun.Contains('${{') -and $visibilityRun -notmatch '\bthrow\b|\bexit [1-9]' -and $visibilityRun.TrimEnd().EndsWith('exit 0')) $visibilityStep
+        Check "${name}: publish-image.yml publishes the images from a release in five least-privilege jobs, building, pushing and attesting each image in a run of its own, scanning as container-image.yml does, pinning each action, pushing only the version's tag and recording every image on the release" ($publishImageText.Contains('name: Publish container image') -and $publishImageText.Contains("DOCKERFILES: '$($case.Data.container_dockerfile)'") -and $publishImageText.Contains("IMAGE_NAMES: '$($case.Data.container_image)'") -and $publishImageText.Contains('pattern: image-entry-*') -and $publishImageText.Contains('group: publish-image') -and $publishImageText.Contains('group: publish-image-${{ github.event.release.tag_name || inputs.tag }}') -and -not $jobMisses -and $publishImageText.Contains('push-to-registry: true') -and $publishImageText.Contains('gh release upload $env:TAG image.json') -and $publishImageText -match '(?m)^permissions: \{\}$' -and $publishImageText -match '(?m)^  release:\n    types: \[published\]$' -and $publishImageText -match '(?m)^  workflow_dispatch:\n    inputs:\n      tag:$' -and [regex]::Matches($publishImageText, '(?m)^\s+runs-on:').Count -eq 5 -and [regex]::Matches($publishImageText, '(?m)^\s+timeout-minutes:').Count -eq 5 -and $publishImageUses.Count -eq 9 -and $publishImagePinned -and $publishScan -and $publishScan -ceq $imageScan -and $publishImageText -notmatch '(?<!ubuntu-)latest' -and -not $publishImageText.Contains('--clobber') -and -not $imageScanText.Contains('--clobber')) $publishImageText
+    }
+    Check "${name}: SECURITY.md says how to verify an image and leaves out the immutable-releases paragraph exactly where container_dockerfile names a Dockerfile" (($securityText.Contains('## Verify an Image') -eq $imageWanted) -and ($securityText.Contains('`image.json` lists each image with its digest') -eq $imageWanted) -and ($securityText.Contains('gh attestation verify oci://ghcr.io/OWNER/IMAGE@<digest> --repo OWNER/REPO') -eq $imageWanted) -and (-not $imageWanted -or -not $securityText.Contains('Releases are immutable'))) $securityText
+    $rulesImageBullet = [regex]::Match($rulesText, '(?m)^- Container image: .*$').Value
+    $imageNames = @(if ($case.Data -and $case.Data.container_image) { $case.Data.container_image -split ',' | ForEach-Object { $_.Trim() } } else { '<repository>' })
+    $unnamedImages = @($imageNames | Where-Object { -not $rulesImageBullet.Contains("``ghcr.io/<owner>/${_}:<version>``") })
+    Check "${name}: AGENTS.md's Landing section names publish-image.yml, and the template rules have a Container image bullet that names the one Container image check and each image's name exactly where container_dockerfile names a Dockerfile" ($agentsReleaseText.Contains('it also starts `.github/workflows/publish-image.yml`') -and (($rulesText -match '(?m)^- Container image: ') -eq $imageWanted) -and (-not $imageWanted -or ($rulesImageBullet.Contains('reports one `Container image` check') -and -not $unnamedImages.Count))) $rulesImageBullet
     if ($chartWanted) {
         $chartText = Get-Content -LiteralPath $chartPath -Raw
         $chartUses = [regex]::Matches($chartText, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
@@ -2051,11 +2110,11 @@ $m += @(foreach ($file in $epicSections.Keys) {
     })
 Check 'workflow: run-epic reaches Claude Code from run-epic.md, and Copilot Chat and Copilot CLI from run-epic-copilot.md; each runs one pass over an epic from GitHub alone, with its bounds and one status comment, through sections the commands it follows still have' (-not $m) ($m -join '; ')
 # run-epic runs an epic across the repositories its Repositories callout names, holds a story until its blocker's release is published, and only its Claude Code copies hand each repository's actions to a child session (#658).
-$epicAcrossText = 'and in each repository the epic''s Repositories callout names, and in no other', 'When the links hold a cycle, so no such order exists', 'https://api.nuget.org/v3-flatcontainer/<id>/index.json', 'titled `Take <repository> <version>`', 'Line in <repository>: runs.', 'by a push notification, when this session has a tool that sends me one'
+$epicAcrossText = 'and in each repository the epic''s Repositories callout names, and in no other', 'When the links hold a cycle, so no such order exists', 'https://api.nuget.org/v3-flatcontainer/<id>/index.json', 'titled `Take <repository> <version>`', 'Line in <repository>: runs.', 'by a push notification, when this session has a tool that sends me one', '**In its registry.**', 'Its `images` must be an array, by `-is [array]`, of at least one entry, with no `image` twice', 'The release is published once, for every entry, with `<path>` its `image` without `ghcr.io/`', 'https://ghcr.io/v2/<path>/manifests/<number>', 'packages/container/<package>/versions', 'the report names each such entry''s `image` and `digest`', 'No credential is ever sent to the registry.', 'One that answers 200 with another digest leaves the release unpublished', 'any other answer, a timeout or a refused connection goes on to the next read', 'is `orgs` when `gh api repos/<repository> --jq .owner.type` prints `Organization` and `users` otherwise', 'with each `/` written `%2F`', 'which `gh auth refresh -s read:packages` adds'
 $epicCloudText = 'This section applies when this session is a Claude Code cloud session', 'Autopilot: run-epic result for <story repo>#<story> at <sent>: <words>.', '`cron_expression` `0 * * * *`', 'makes this session a worker: it takes that one action and ends.'
 $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) $epicAcrossText) + @(Get-MissingText $epicRunFiles $epicCloudText)
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { $full = Join-Path $repoRoot $p; if (Test-Path -LiteralPath $full) { $t = [IO.File]::ReadAllText($full); $claude = $epicRunFiles -contains $p; if (($t -match '(?m)^## Cloud Sessions\r?$') -ne $claude) { "${p}: a ## Cloud Sessions section where it doesn't belong, or none where it does" }; if (-not $claude -and ($t.Contains('create_session') -or $t.Contains('add_repo'))) { "${p}: names a Claude Code tool" } } })
-Check 'workflow: run-epic runs an epic across the repositories its callout names and waits on a published release, and only its Claude Code copies hand actions to child sessions' (-not $m) ($m -join '; ')
+Check 'workflow: run-epic runs an epic across the repositories its callout names and waits on a published release, reading an image release''s record and the registry listing of every image it records, and only its Claude Code copies hand actions to child sessions' (-not $m) ($m -join '; ')
 # A pull request closes the open follow-up issues its work completes, which ship-plan, run-issues and run-feedback look for before each push, and an issue it only partly completes gets a comment once it lands (#428).
 $followUpCheckText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_follow-up-check.md')).Body.Trim()
 $followUpShipFiles = foreach ($root in '', 'template\') { "$root.claude\commands\ship-plan.md"; "$root.github\prompts\ship-plan.prompt.md"; "$root.github\skills\ship-plan\SKILL.md" }

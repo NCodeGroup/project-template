@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.158.0] - 2026-12-01
+
+### Added
+
+- A project whose `container_dockerfile` answer names one or more Dockerfiles publishes their container images from each release: once `tag-release.yml` publishes a release it starts the new template-owned `.github/workflows/publish-image.yml`, which builds each image from the tagged commit, scans it with Grype as `container-image.yml` does, pushes `ghcr.io/<owner>/<name>:<version>` with the workflow's own token and never over a tag the registry holds, attests its build provenance in a public repository, and, once every image is pushed, records them all with their digests in the release's `image.json`; a re-run on the tag finishes what a failed run left and pushes nothing new ([#706](https://github.com/NCodeGroup/project-template/issues/706), [ADR-0071](template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md))
+- The `container_image` answer names each image under the repository's owner, such as `api` for `ghcr.io/<owner>/api`. Both answers take a comma-separated list, one Dockerfile and one name for each image in the same order, such as `src/api/Dockerfile, src/worker/Dockerfile` with `api, worker`, and an existing answer of one Dockerfile is a list of one ([#706](https://github.com/NCodeGroup/project-template/issues/706), [ADR-0071](template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md))
+- In a public repository, `publish-image.yml` warns in the run and its summary while the image's package is still private, since consumers' anonymous pulls and `/run-epic`'s anonymous registry read fail until its owner changes the package's visibility once, and names the package's page where that is done; a read of the visibility that GitHub's packages API refuses is only a notice, and neither fails the run ([#706](https://github.com/NCodeGroup/project-template/issues/706), [ADR-0071](template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md))
+- `/run-epic` holds a story whose blocker released container images until the registry lists every digest the release's `image.json` records under its version, read anonymously for a public package or through GitHub's packages API, which needs the `read:packages` scope, for a private one; a malformed record or one the registry doesn't list keeps the story waiting and is named in the report ([#705](https://github.com/NCodeGroup/project-template/issues/705), [ADR-0072](template/docs/decisions/project-template/0072-a-story-blocked-by-an-image-release-starts-once-the-registry-lists-its-digest.md))
+
+### Changed
+
+- A new project whose `container_dockerfile` answer names a Dockerfile starts with `release: tag+release`, and its `SECURITY.md` says how to verify the image and leaves out the "Releases are immutable" paragraph, since the record is attached after the release is published. An existing project keeps its `AGENTS.md`: while it says `release: none` or `tag`, or has no release line, `.\.template\Update-Project.ps1` and `Adopt-Project.ps1` print the one-line change to `- release: tag+release` that publishes the image, in one note with a library's packages, and the update names the `SECURITY.md` paragraph to delete ([#706](https://github.com/NCodeGroup/project-template/issues/706), [ADR-0071](template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md))
+- `container-image.yml` builds and scans each image the `container_dockerfile` answer names in a run of its own, and its one `Container image` job, the check the merge gate requires, runs whatever their result and passes only once every image built and passed its scan, so a ruleset requires the same check however many images a project builds ([#706](https://github.com/NCodeGroup/project-template/issues/706), [ADR-0071](template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md))
+
+### Fixed
+
+- `publish.yml` names the default branch when it refuses a release tag whose commit isn't on it; the message left the branch out ([#707](https://github.com/NCodeGroup/project-template/pull/707))
+
 ## [0.157.0] - 2026-12-01
 
 ### Added
@@ -2653,7 +2671,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.157.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.158.0...HEAD
+[0.158.0]: https://github.com/NCodeGroup/project-template/compare/v0.157.0...v0.158.0
 [0.157.0]: https://github.com/NCodeGroup/project-template/compare/v0.156.1...v0.157.0
 [0.156.1]: https://github.com/NCodeGroup/project-template/compare/v0.156.0...v0.156.1
 [0.156.0]: https://github.com/NCodeGroup/project-template/compare/v0.155.0...v0.156.0

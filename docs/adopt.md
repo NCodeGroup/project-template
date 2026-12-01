@@ -292,9 +292,9 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 
 ## 3. Releases
 
-This section applies to a project whose `AGENTS.md` Landing section says `release: tag+release`, the default for a .NET library on GitHub, and not to one that says `none`.
+This section applies to a project whose `AGENTS.md` Landing section says `release: tag+release`, the default for a .NET library on GitHub and for a project whose `container_dockerfile` answer names a Dockerfile, and not to one that says `none`.
 
-A .NET library on GitHub that says `none` or `tag` publishes nothing on merge. While it has `.github/workflows/tag-release.yml`, `Adopt-Project.ps1` and every `.\.template\Update-Project.ps1` run print the one-line change to `- release: tag+release`.
+A .NET library on GitHub, or a project with `.github/workflows/publish-image.yml`, that says `none` or `tag` publishes nothing on merge. While it has `.github/workflows/tag-release.yml`, `Adopt-Project.ps1` and every `.\.template\Update-Project.ps1` run print the one-line change to `- release: tag+release`.
 
 ### 3.1 How a Release Happens
 

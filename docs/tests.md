@@ -2,7 +2,7 @@
 
 > Part of the [Project Template README](../README.md).
 
-`tests/Test-Template.ps1` works on a tagged snapshot of the working tree, without Claude Code's worktrees, in the temp folder.
+`tests/Test-Template.ps1` works on a tagged snapshot of the working tree, without Claude Code's worktrees, in the temp folder. `-Only` takes the cases' names as an array or as one comma-joined string, and stops with exit code 2, rendering nothing, when a name matches no case.
 
 Each suite works in a folder of its own there, named for the suite and its process ID, such as `project-template-test-<PID>`, so two runs at once, from two worktrees or two sessions, don't collide.
 
@@ -116,10 +116,22 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - `.github/workflows/codeql.yml`'s detect step, run on fixture repositories, picks each language from the tracked files, and `javascript-typescript` only for a script outside folders whose names start with a dot, such as `src/.eslintrc.js` but not `.template/check-markdown.mjs`
   - CI's `Markdown checks` job runs `.template/check-markdown.mjs`, and every relative link and heading anchor in each render's Markdown resolves
     - On fixtures first, the script names a missing file and a missing heading, skips code, fenced code and links with a scheme, and with no file checks what `git ls-files` lists, leaving out ignored files, and leaves out a file under a `vendor/` folder unless it is named, but checks a folder whose name only ends in `vendor`
-  - `.github/workflows/container-image.yml` and `.github/workflows/helm-chart.yml` only where `container_dockerfile` and `helm_chart` are set, as in `python-deployable`
-    - The image's job builds the Dockerfile the answer names and scans it with a pinned Grype; the chart's job lints the chart and runs `helm install --dry-run=server` on a pinned `kind` cluster
+  - `.github/workflows/container-image.yml` and `.github/workflows/helm-chart.yml` only where `container_dockerfile` and `helm_chart` are set, as in `python-deployable`, which names one image with a `container_image` answer, and `python-images`, which names two
+    - The image workflow builds and scans each Dockerfile the answer names in a run of its own with a pinned Grype, and its one `Container image` job runs whatever their result and passes only when they all did; the chart's job lints the chart and runs `helm install --dry-run=server` on a pinned `kind` cluster
     - Both run on pushes, pull requests, the merge queue and by hand, read only contents, and pin each action to a full commit SHA
-    - `.copier-answers.yml` records `container_dockerfile`, `helm_chart` and `e2e_check` only where they are set, and Copier refuses a path with `..` and a check name with a comma
+    - `.copier-answers.yml` records `container_dockerfile`, `container_image`, `helm_chart` and `e2e_check` only where they are set, and Copier refuses a path with `..` and a check name with a comma
+    - Copier refuses several Dockerfiles without a name for each, as in `python-images-unnamed`, a number of names other than the number of Dockerfiles, a name twice, a Dockerfile twice and an empty entry in either answer, as in `python-dockerfile-empty-entry` and `python-image-empty-entry`
+  - `.github/workflows/publish-image.yml` only where `container_dockerfile` is set
+    - It has five jobs, `check` and `build` with `contents: read`, `publish` with `packages: write`, `attest` with attestations, id-token and packages write and contents read, and `record` with `contents: write`, and runs `build`, `publish` and `attest` once for each image `check` names
+    - Its `attest` and `record` jobs' `if:` conditions are checked as text, since the suite can't evaluate GitHub's expressions offline
+    - Its `env:` holds the `container_dockerfile` and `container_image` answers as given
+    - It runs on `release: published`, by hand and through `workflow_dispatch` with the tag as input, and pins each action to a full commit SHA with its tag in a comment
+    - Its scan action, Grype version and thresholds equal `container-image.yml`'s, it pushes only the version's tag and it ends by recording every image in `image.json` on the release
+    - Its `publish` job's last step, only in a public repository, warns while the package is private, with no `throw`, no failing `exit` and no `${{ }}` in its script
+    - From its `jobs:` line on, it is the `.jinja` source's text between `jobs:{% raw %}` and the last `{% endraw %}`, so the step lines `tests/Test-PublishRelease.ps1` runs from the source are the rendered ones
+    - There `SECURITY.md` says how to verify an image and leaves out the immutable-releases paragraph, and the rules have a Container image bullet that names the one `Container image` check and each image's name
+    - `AGENTS.md` names `publish-image.yml`, and a render with `container_dockerfile` gets `release: tag+release`
+    - Copier refuses a `container_image` the registry doesn't take, as in `python-bad-image`
   - `.github/workflows/code-review-auto-merge.yml` on GitHub only:
     - It runs on `pull_request_target` for Dependabot's pull requests from the repository itself
     - It holds no permission but its job's `contents: write` and `pull-requests: write`
@@ -229,7 +241,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
 - `run-epic.md` and `run-epic-copilot.md` reach Claude Code and Copilot through `_run-epic-body.md`, whose text each generated copy holds
   - Each copy runs one pass over an epic, in this repository or another, from GitHub alone, with its bounds (the project's own authors, two stories in progress, five fix attempts, 24 hours without a pull request, the `autopilot: stop` label) and one status comment whose counts it checks before it trusts them
   - Every section of `run-issues`, `run-feedback` and `address-feedback` it follows by name is still there, and no Copilot copy names a Claude Code tool or a background sleep
-  - Each copy works only in the repositories the epic's Repositories callout names and holds a story until its blocker's release is published; only the Claude Code copies have the Cloud Sessions section, which hands each repository's actions to a child session
+  - Each copy works only in the repositories the epic's Repositories callout names and holds a story until its blocker's release is published, reading an image release's `image.json` and the registry listing of every image it records; only the Claude Code copies have the Cloud Sessions section, which hands each repository's actions to a child session
   - **For:** Always
 - Every generated copy of each workflow command or agent whose text runs `gh pr`, `gh issue`, `gh release` or `gh api graphql` includes `workflow/templates/_github-rest.md`, the REST forms of those commands for a session that refuses GitHub's GraphQL API, with the review-thread route and the reply route
   - **For:** Always
@@ -497,14 +509,35 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - Without the trigger it publishes the release, then fails naming it, and a start that fails names `publish.yml` and the tag
     - With a `nuget_publisher` answer it starts the workflow the answer names instead, with the tag as input only when its trigger declares one
     - It fails naming the workflow, the answer and the trigger when the workflow has none, and, after starting the others, naming each workflow the answer names that doesn't exist
+    - It starts `publish-image.yml` once, on the tag with the tag as input, beside `publish.yml`, and without the trigger publishes the release, then fails naming it
   - The workflows:
     - `release.yml` runs the script on a push to `main` that changes `CHANGELOG.md`, with `contents: write` and the merged commit
     - `tag-release.yml` is named Tag and publish release, reads the policy in a read-only job and runs its write job only for `release: tag` or `tag+release`
     - A merged pull request without a `Release:` line, once the newest section is tagged and published, tags, publishes and starts nothing
-  - The tag and run-id checks of `publish.yml`, `release-provenance.yml` and `raise-baseline.yml`, run in a `pwsh` process of their own:
+    - `container-image.yml`'s `Container image` step, run from its lines, passes for a build result of `success` and fails naming the result for `failure`, `cancelled` and `skipped`
+  - The tag and run-id checks of `publish.yml`, `publish-image.yml`, `release-provenance.yml` and `raise-baseline.yml`, run in a `pwsh` process of their own:
     - Each accepts `v1.2.3` and `v1.2.3-rc.1`, and refuses a tag with other Unicode digits, a final line break, a capital V or the Kelvin sign
     - `release-provenance.yml` accepts only a run id of ASCII digits
     - `raise-baseline.yml` reads `v1.2.3` as 1.2.3 and `v1.2.3-rc.1` as a prerelease
+  - The images, record, visibility, digest and attestation steps of `publish-image.yml`, with a stand-in for `gh`:
+    - Each Dockerfile is paired with its name, the repository's for one unnamed image or the `container_image` answer's after the owner, lowercased, and the images are sorted by name in ordinal order
+    - It refuses two Dockerfiles without names, fewer names than Dockerfiles, an empty entry and a name twice
+    - It refuses a name the registry doesn't take, such as a repository called `.github`, a name ending in a slash, one with `..` or one with other Unicode letters
+    - A release without an `image.json` gets one upload of the exact compact list of every image's entry, in the matrix's order, with a summary line for each, and one image is recorded as a list of one
+    - A release holding that record uploads nothing, exits 0 and says `nothing to record`
+    - A release holding another record, with another digest, one image as a single object or the images in another order, fails, uploads nothing and says `never rewritten`
+    - A missing entry, or one for another image or tag or without a `sha256` digest, fails naming the image and the entry's file before the release is read
+    - A failed upload fails and says `gh release upload failed`
+    - A failed release lookup or a failed read of the held `image.json` fails naming `gh api`, and uploads nothing
+    - A public package gets no warning, notice or summary line; a private one gets a warning and a summary line naming its page, under `orgs/` for an organization and `users/` for a user, with a `/` in its name written `%2F`
+    - A failed read, an answer without `visibility` and one that isn't JSON each get a notice naming the call, and the step exits 0
+    - The attest job's digest step hands the entry's digest on as `DIGEST`, and refuses an entry for another image or without a `sha256` digest
+    - The attest job's pre-check writes `attested=true` when `gh attestation verify` passes and `attested=false` when it fails, exiting 0 either way, and its verify step fails naming `gh attestation verify` when the attestation doesn't verify
+  - The gates of `publish-image.yml` before and at the push, run from its lines:
+    - In a temporary repository, its default-branch check passes a tag on `main`, writing the commit it checked, refuses one off it, naming `main`, as `publish.yml`'s does, and names `git merge-base`'s exit code when git can't compare
+    - With a stand-in for `gh`, its release check passes a mutable release and refuses an immutable one, saying nothing is pushed, and a missing one
+    - With stand-ins for the registry and `docker`, its push step pushes only after a 404 and then writes the digest it reads, and pushes nothing for a tag the registry holds, writing the digest it holds
+    - It fails and writes no digest on a 401 or a 500, pushing nothing, on a tag the registry doesn't list after the push, on a 200 whose digest is missing or isn't `sha256:` and 64 lowercase hex digits, pushing nothing over the tag, and on a failed `docker load`, `docker login`, `docker tag` or `docker push`
   - The issue step of `raise-baseline.yml`, with a stand-in for `gh`:
     - A new issue gets the type Task and its pull request link
     - When gh refuses the type, the step warns with gh's message, still writes the link and exits 0
@@ -954,9 +987,10 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - The update names the files that reference Nerdbank.GitVersioning themselves only when `build/ProjectTemplate.props` references it too
   - With `release: tag+release`, the update names each workflow the `nuget_publisher` answer names that has no `workflow_dispatch` trigger
   - Run offline, the update takes a blank `license` answer from `package_license`, saying so, unless `-Data` gives a license
-  - For a .NET library on GitHub whose `AGENTS.md` says `release: none` or `tag` or has no release line, the update:
-    - names the change to `- release: tag+release`
-    - names nothing with `tag+release`, without `nuget_package` or `tag-release.yml`, or with a `nuget_publisher` workflow that has no `workflow_dispatch` trigger or doesn't exist
+  - For a .NET library on GitHub, or a project with the `container_dockerfile` answer and `publish-image.yml`, whose `AGENTS.md` says `release: none` or `tag` or has no release line, the update:
+    - names the change to `- release: tag+release`, citing ADR-0071 and `publish-image.yml` for an image and ADR-0137 only for a library
+    - gives a library that also builds an image one note, naming both publishing workflows
+    - names nothing with `tag+release`, without `nuget_package` or `publish-image.yml`, without `tag-release.yml`, or with a `nuget_publisher` workflow or `publish-image.yml` that has no `workflow_dispatch` trigger or doesn't exist
   - A copy of `Get-ReleasePolicyNote` in `Adopt-Project.ps1` matches the update's
   - Both copies of `Get-CodeQLWorkflow`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`:
     - name the workflows other than `codeql.yml` that run on `pull_request` and use `github/codeql-action/analyze@` on a line that isn't a comment, with LF or CRLF line endings
