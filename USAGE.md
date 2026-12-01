@@ -367,7 +367,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - A ready story goes through `/run-issues-all-in`, an open pull request through one `/run-feedback` pass, and a merged one through `/finish-plan` and a check of its merge commit's runs.
   - It starts only on an epic and stories the project's own people filed, starts the stories in the epic's order, and keeps at most two stories in progress or in review in each repository.
   - It stops a story after five fix attempts, after 24 hours without a pull request, or when the story or the epic has the `autopilot: stop` label.
-  - Under `merge: auto` the stories land themselves; under `merge: person` each stops at the merge recommendation, for you to merge.
+  - Each story's run stops at the merge recommendation; under `merge: auto` a later pass lands each clean story through its landing check, and under `merge: person` you merge it.
   - Run it again at any time, from any session: a pass that finds nothing changed changes nothing and posts nothing.
   - Once every story is Done, it posts the epic's retrospective, files an issue that records its lessons, and closes the epic.
   - It works only in the repositories the epic's Repositories callout names, and holds a story until its blocker's release is published, such as a library's version on nuget.org.
