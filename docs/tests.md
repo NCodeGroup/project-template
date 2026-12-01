@@ -243,6 +243,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - It makes one commit, and changes nothing on a second run
   - On a same-line change to a merged file it stops with exit code 1, commits nothing, still replaces the template-owned files, and finishes once the conflict is resolved
   - The root wrapper updates another project by `-Path`
+  - The root wrapper's update keeps Copier's mirror out of the `COPIER_CACHE_DIR` it was given, in a folder of its own, and puts the variable back
   - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`; the root wrapper on a Node.js project, in `tests/Test-ProjectUpdateHooks.ps1`
 
 ## The Other Suites

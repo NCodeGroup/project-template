@@ -36,6 +36,7 @@ From this repository's clone, `.\Update-Project.ps1 -Path C:\src\qso-viewer` doe
 The script needs no template clone, and it updates itself.
 
 - It clones the template from the address in `.copier-answers.yml` into a temporary folder, with the Git access Copier needs anyway, and deletes it afterwards.
+- It points Copier's cache, `COPIER_CACHE_DIR`, at a folder in that temporary folder for the run and puts the variable back afterwards, so updates running at once on one PC never share Copier's mirror of the template.
 - The script is template-owned, so it updates itself: when the target version's copy differs from the running one, it hands the update over to that copy.
 - The newest update logic always does the update.
 - Every version accepts the same parameters, so any version can hand over to any later one.
