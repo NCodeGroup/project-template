@@ -473,18 +473,37 @@ function Get-GitHooksSetup {
 # Reads the format as workflow/Get-PlanState.ps1's Get-ChangelogFormat does.
 function Test-KeepAChangelog([string]$Text) { $Text -match '(?m)^## \[(Unreleased|v?[0-9]+\.[0-9]+\.[0-9]+)\]' }
 
+# The Landing section's pre-release value, untracked or tracked: a deliberate copy of
+# template/.template/Update-Project.ps1's Get-PreReleaseAnswer, which Test-PreReleaseProject and Get-ChangelogBackfill
+# share. Change both together; tests/Test-UpdateNotes.ps1 keeps the two equal.
+# tools/Get-AdoptionChecklist.ps1's Test-PreRelease reads the same rule for its row 4.3: change it too.
+function Get-PreReleaseAnswer {
+    if (-not (Test-Path -LiteralPath AGENTS.md -PathType Leaf)) { return 'tracked' }
+    $value = 'tracked'
+    $inLanding = $false
+    foreach ($line in Get-Content -LiteralPath AGENTS.md) {
+        if ($line -match '^## Landing\s*$') { $inLanding = $true; continue }
+        if ($inLanding -and $line -match '^## ') { break }
+        if ($inLanding -and $line -match '^- pre-release:\s*(\S.*)$') {
+            $value = $Matches[1].Trim()
+            if ($value -match '^`(.+)`$' -or $value -match '^"(.+)"$') { $value = $Matches[1].Trim() }
+            $value = ($value -split '\s+')[0]
+        }
+    }
+    if ($value -eq 'untracked') { 'untracked' } else { 'tracked' }
+}
+
 # The changelog AGENTS.md's Landing section names (CHANGELOG.md by default) as File, and as Range the version tags merged into HEAD
 # that have no release heading in it: <oldest>..<newest>, the tag alone, or -. workflow/Get-PlanState.ps1 prints Range as changelog-backfill.
 function Get-ChangelogBackfill {
     $file = 'CHANGELOG.md'
-    $untracked = $false
+    $untracked = (Get-PreReleaseAnswer) -eq 'untracked'
     if (Test-Path -LiteralPath AGENTS.md) {
         $inLanding = $false
         foreach ($line in Get-Content -LiteralPath AGENTS.md) {
             if ($line -match '^## Landing\s*$') { $inLanding = $true; continue }
             if ($inLanding -and $line -match '^## ') { break }
             if ($inLanding -and $line -match '^- changelog:\s*`?([^`\s]+)') { $file = $Matches[1] }
-            if ($inLanding -and $line -match '^- pre-release:\s*`?untracked`?\s*$') { $untracked = $true }
         }
     }
     $listed = @(if (Test-Path -LiteralPath $file -PathType Leaf) { foreach ($line in Get-Content -LiteralPath $file) { if ($line -match '^## \[?v?([0-9]+\.[0-9]+\.[0-9]+)\]?(?: - [0-9]{4}-[0-9]{2}-[0-9]{2})?(?: \[YANKED\])?\s*\z') { [version]$Matches[1] } } })
@@ -680,28 +699,15 @@ function Test-PackageValidationBaseline {
     @(Get-ChildItem -LiteralPath . -Filter *.csproj -File -Recurse -ErrorAction SilentlyContinue | Where-Object { [IO.Path]::GetRelativePath($root, $_.FullName) -notmatch '(^|[\\/])(bin|obj|node_modules|artifacts|\.git|\.claude)[\\/]' -and (Get-Content -LiteralPath $_.FullName -Raw) -match 'PackageValidationBaselineVersion' }).Count -gt 0
 }
 
-# Whether the project is pre-release (ADR-0015), as .template/Get-PlanState.ps1 reads it: the last "- pre-release:" line
-# of AGENTS.md's Landing section says untracked, in backticks or double quotes and by its first word, and no tag merged
-# into HEAD is a stable version, v1.2.3 or 1.2.3 with a major version of 1 or more. A pre-release project sets no
-# package validation baseline before its first stable release (ADR-0157).
+# Whether the project is pre-release (ADR-0015): Get-PreReleaseAnswer says untracked, and no tag merged into HEAD is a
+# stable version, v1.2.3 or 1.2.3 with a major version of 1 or more. A pre-release project sets no package validation
+# baseline before its first stable release (ADR-0157).
 # When git can't list the tags, it returns $false, so the baseline is still named.
 # template/.template/Update-Project.ps1 has a deliberate copy of this function, since it runs on its own. Change both
 # together; tests keep the two equal.
 # tools/Get-AdoptionChecklist.ps1's Test-PreRelease reads the same rule for its row 4.3: change it too.
 function Test-PreReleaseProject {
-    if (-not (Test-Path -LiteralPath AGENTS.md -PathType Leaf)) { return $false }
-    $value = 'tracked'
-    $inLanding = $false
-    foreach ($line in Get-Content -LiteralPath AGENTS.md) {
-        if ($line -match '^## Landing\s*$') { $inLanding = $true; continue }
-        if ($inLanding -and $line -match '^## ') { break }
-        if ($inLanding -and $line -match '^- pre-release:\s*(\S.*)$') {
-            $value = $Matches[1].Trim()
-            if ($value -match '^`(.+)`$' -or $value -match '^"(.+)"$') { $value = $Matches[1].Trim() }
-            $value = ($value -split '\s+')[0]
-        }
-    }
-    if ($value -ne 'untracked') { return $false }
+    if ((Get-PreReleaseAnswer) -ne 'untracked') { return $false }
     $tags = @(git tag --list --merged HEAD 2>$null)
     if ($LASTEXITCODE) { return $false }
     -not @($tags | Where-Object { $_ -match '^v?([0-9]+)\.[0-9]+\.[0-9]+\z' -and $Matches[1] -notmatch '^0+$' }).Count
@@ -1135,4 +1141,4 @@ function Get-RepositoryNameWarning([string]$Name, [string]$Stack) {
     "$message The adoption renames nothing. A rename goes through an issue in the repository that lists what it touches, as ADR-1001's Consequences say: badges and services keyed by the name, such as OpenSSF Scorecard and Codecov; federated-identity conditions; workflow conditions on github.repository; the name in the repository's own files, except released changelog sections; and, for more than a change of case, the nuget.org trusted publishing policy, links to the GitHub Pages default URL and the clone's folder. https://github.com/NCodeGroup/.github/blob/main/docs/decisions/1001-a-dotnet-repository-is-named-for-its-root-namespace-and-every-other-repository-in-lowercase.md"
 }
 
-Export-ModuleMember -Function Test-KeepAChangelog, Get-ChangelogBackfill, Get-NuGetPublisher, Get-NuGetPublisherAnswer, Get-AssemblyVersionFloor, Get-PublishedPackageVersion, Get-PackageMetadataDrift, Test-PackageValidationBaseline, Test-PreReleaseProject, Get-CSharpFileWithoutHeader, Get-NuGetLogistics, Get-CSharpierWrapper, Update-VersionFile, Get-CopierList, Get-OwnableFile, Get-OwnedFile, Get-MSBuildFile, Get-AdoptionAnswers, Get-NodeVersionFile, Merge-AdoptedFile, Add-TemplateIndexEntry, Add-ProjectTemplateImport, Move-PackageVersionsToCentral, Remove-GitVersioningReference, Get-BuildFileList, Get-GitHooksSetup, Get-CiCallNote, Get-CiPermissionNote, Get-GitVersioningWorkflowNote, Get-ReleasePolicyAnswer, Set-TemplateSource, Get-GitHubOnlyMessage, Test-GitHubRemote, Get-GitHubRepository, Get-DefaultBranch, Get-RepositoryNameRefusal, Get-RepositoryNameWarning, Get-CodeQLWorkflow, Get-DevContainerLeftOut, Get-RepositoryVisibility, Get-VisibilityNote
+Export-ModuleMember -Function Test-KeepAChangelog, Get-ChangelogBackfill, Get-NuGetPublisher, Get-NuGetPublisherAnswer, Get-AssemblyVersionFloor, Get-PublishedPackageVersion, Get-PackageMetadataDrift, Test-PackageValidationBaseline, Test-PreReleaseProject, Get-PreReleaseAnswer, Get-CSharpFileWithoutHeader, Get-NuGetLogistics, Get-CSharpierWrapper, Update-VersionFile, Get-CopierList, Get-OwnableFile, Get-OwnedFile, Get-MSBuildFile, Get-AdoptionAnswers, Get-NodeVersionFile, Merge-AdoptedFile, Add-TemplateIndexEntry, Add-ProjectTemplateImport, Move-PackageVersionsToCentral, Remove-GitVersioningReference, Get-BuildFileList, Get-GitHooksSetup, Get-CiCallNote, Get-CiPermissionNote, Get-GitVersioningWorkflowNote, Get-ReleasePolicyAnswer, Set-TemplateSource, Get-GitHubOnlyMessage, Test-GitHubRemote, Get-GitHubRepository, Get-DefaultBranch, Get-RepositoryNameRefusal, Get-RepositoryNameWarning, Get-CodeQLWorkflow, Get-DevContainerLeftOut, Get-RepositoryVisibility, Get-VisibilityNote
