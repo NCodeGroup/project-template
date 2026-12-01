@@ -39,9 +39,10 @@ stories it blocks only once the registry lists every recorded digest under the r
   the digest.
 - A registry credential in each session (rejected): a secret to hand out to every session.
 - The packages API alone (rejected): most `gh` tokens lack `read:packages`, which a public package doesn't need.
-- Anonymous first, then the API (chosen).
 - Waiting only on the images a story uses (rejected): no record says which images a story pulls, and every image of
   one release takes the same version.
+- Anonymous first, then the API, for every recorded image (chosen): no credential leaves the session for a public
+  package, and a private one is read with a scope the session's `gh` token can be given.
 
 ## Consequences
 

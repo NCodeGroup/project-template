@@ -107,7 +107,6 @@ holds no credential that writes and a published release as the trigger, without 
   releases).
 - Follow-up workflows that are reusable workflows (rejected): no `workflow_run` is involved, and a rerun is the
   backfill.
-- Jobs of one workflow (chosen).
 - Several images as a YAML list of mappings in a new answer (rejected): the scripts that read `.copier-answers.yml`,
   such as the merge gate's, read one line for each answer, and an existing project's answers would move to it.
 - A build context answer for each image (rejected): the repository root with a Dockerfile's own ignore file serves
@@ -116,6 +115,11 @@ holds no credential that writes and a published release as the trigger, without 
   or a release would hold one asset per image; one list, written once, is complete or absent.
 - A required check per image (rejected): the ruleset would change with each image; one `Container image` check that
   passes only once every image passes keeps it.
+- Jobs of one workflow, each with the fewest permissions (chosen): the job that builds the code never holds a
+  credential that writes, and one rerun on the tag repeats every job.
+- The two answers as comma-separated lists, one record that lists every image, and one `Container image` check
+  (chosen): no script that reads the answers changes, a reader handles one shape, and a ruleset requires the same check
+  whatever the number of images.
 
 ## Consequences
 
