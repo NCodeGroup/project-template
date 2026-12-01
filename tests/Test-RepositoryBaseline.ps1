@@ -1868,7 +1868,7 @@ try {
     $scanLine = "${scanPrefix}'Everything' enables CodeQL's default setup and doesn't allow advanced setup (enforcement: enforced)"
     $base = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgEmpty')
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgScanning')
-    Check 'org code scanning: a configuration with default setup and no advanced setup is named, with what an owner sets' ($r.Output.Contains($scanLine) -and $r.Output.Contains('Enabled with advanced setup allowed') -and $r.Output.Contains('tools/Set-RepositoryBaseline.ps1 -Repo <name> again')) $r.Output
+    Check 'org code scanning: a configuration with default setup and no advanced setup is named, with what an owner sets' ($r.Output.Contains($scanLine) -and $r.Output.Contains('Enabled with advanced setup allowed') -and $r.Output.Contains('tools/Set-RepositoryBaseline.ps1 -Repo orgScanning/<name> again')) $r.Output
     Check 'org code scanning: a configuration that allows advanced setup or leaves default setup off is not named' ($r.Output -notmatch "configurations: '(Open|Off)'") $r.Output
     Check 'org code scanning: the exit code is what it was without the route, and no write goes to a code-security path' ($r.ExitCode -eq $base.ExitCode -and -not @($r.Changes | Where-Object { $_ -match 'code-security' }).Count -and -not @($r.Bodies | Where-Object { $_.path -match 'code-security' }).Count) "$($r.ExitCode) $($r.Changes -join '|')"
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgScanningNone')
