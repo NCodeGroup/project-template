@@ -224,6 +224,11 @@ jobs:{% raw %}
       contents: read
       id-token: write
       packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      IMAGE: ${{ needs.build.outputs.image }}
+      DIGEST: ${{ needs.publish.outputs.digest }}
     steps:
       - name: Log in to the GitHub container registry
         shell: pwsh
@@ -238,11 +243,6 @@ jobs:{% raw %}
       - name: Check for an attestation from an earlier run
         id: attested
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          IMAGE: ${{ needs.build.outputs.image }}
-          DIGEST: ${{ needs.publish.outputs.digest }}
         run: |
           gh attestation verify "oci://$($env:IMAGE)@$($env:DIGEST)" --repo $env:GH_REPO
           "attested=$(if ($LASTEXITCODE) { 'false' } else { 'true' })" >> $env:GITHUB_OUTPUT
@@ -255,11 +255,6 @@ jobs:{% raw %}
           push-to-registry: true
       - name: Verify the attestation
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          IMAGE: ${{ needs.build.outputs.image }}
-          DIGEST: ${{ needs.publish.outputs.digest }}
         run: |
           gh attestation verify "oci://$($env:IMAGE)@$($env:DIGEST)" --repo $env:GH_REPO
           if ($LASTEXITCODE) { throw "gh attestation verify failed with exit code $LASTEXITCODE." }
