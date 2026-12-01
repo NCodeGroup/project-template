@@ -44,3 +44,29 @@ The pass writes the body whole, from what it found, as these parts in this order
 6. The ```` ```json ```` block, written with `ConvertTo-Json -Depth 4 -Compress` from ordered dictionaries in the shape above, with an entry for each story whose counts aren't `null`, 0, `null` and `null`, in ascending order of number.
 
 Write nothing that changes from pass to pass when nothing else has, such as the time of the pass, so a pass that finds nothing changed writes the same body. Write the status comment where Start item 7 and Actions say: post it with `gh api repos/{owner}/{repo}/issues/<epic>/comments -F body=@<file>` when there is none; edit it with `gh api -X PATCH repos/{owner}/{repo}/issues/comments/<id> -F body=@<file>` when its body differs from the file's text, compared as the reply check compares them; and send nothing when it doesn't.
+
+## Stages
+
+List the epic's sub-issues in their order, and the issues each is blocked by, as Issue Links says. A read that fails stops the pass before any action, naming the call: a blocker it missed would start a story too early. Sort them so that each comes after every sub-issue it is blocked by, keeping the epic's order otherwise. For each story in this repository, read the issue, its comments and its pull request: the pull request in this repository whose description has a line `Closes #<story>`, among those the story's timeline lists, `gh api "repos/{owner}/{repo}/issues/<story>/timeline?per_page=100&page=<n>"`, as events whose `event` is `cross-referenced` and whose `source.issue` has a `pull_request`, each read with `gh api repos/{owner}/{repo}/pulls/<number>`: the open one, else the merged one, else the newest. A read that fails stops the pass, naming the call. Give each story the first stage whose condition holds:
+
+1. **Done**: it is closed, and either its pull request merged and its `green` is that pull request's `merge_commit_sha`, or it has no merged pull request, such as a story I closed by hand.
+2. **Stopped**: the story or the epic has the label `autopilot: stop`, compared ignoring case; the story's `author_association` is none of `OWNER`, `MEMBER` and `COLLABORATOR`, so this command never starts it; its `type.name` is `Epic`; its `stopped` isn't `null`; or it is open and its pull request was closed without merging.
+3. **Merged**: its pull request merged.
+4. **Queued**: its pull request is open, its `auto_merge` isn't `null`, and nothing on it awaits an answer.
+5. **Clean**: its pull request is open, nothing on it awaits an answer, and the first three conditions of `run-feedback`'s Land the Pull Request item 2 hold for its head, under every `merge` value: no check run on it failed, the review bot's approval of it is in when the project runs NCode Review, and no `blocker` or `should-fix` finding is open.
+6. **In progress**: its pull request is open, it has a comment that starts with `Plan snapshot.`, or its `started` isn't `null`.
+7. **Waiting**: it is blocked by an open issue, or by a sub-issue of this epic that isn't Done.
+8. **Ready**: every other story.
+
+Something on a pull request awaits an answer when `address-feedback`'s Start item 5 would pick it as an item. A sub-issue in another repository gets no action: its stage is Done when it is closed, and Waiting otherwise, on `its own repository's run`.
+
+What a row waits on is one of these, so the same state always writes the same words:
+
+- Waiting: each open issue it is blocked by, and each sub-issue of this epic it is blocked by that isn't Done, as `#<number>`, or `<owner/repo>#<number>` for one in another repository, joined by `, `.
+- Ready: `the line` while it is stopped; else `#<number>`, the first story ahead of it that is Waiting or Ready; else `the limit of two` when two stories are In progress, Clean or Queued; else `the next pass`.
+- In progress: `its pull request's review` when it has an open pull request; else `its plan, which /continue-plan issue-<story> continues`.
+- Clean: `the landing check` under `merge=auto`, unless Actions lands it as under `merge=person`; else `my merge`.
+- Queued: `the merge queue`.
+- Merged: `the merge commit's runs`.
+- Stopped: `me`.
+- Done: `-`.
