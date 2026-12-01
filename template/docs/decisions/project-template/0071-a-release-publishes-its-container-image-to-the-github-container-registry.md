@@ -76,12 +76,12 @@ registry and records them all on the release.
 10. `release_policy` defaults to `tag+release` for a project with a `container_dockerfile` answer too, since the
     images are published from that release.
 11. Private repositories: each package stays private, linked to the repository by the `org.opencontainers.image.source`
-    label. A person pulls after logging in with `gh auth token | docker login ghcr.io --username <login>
-    --password-stdin` with the `read:packages` scope, and another repository's workflow pulls once the package grants
-    it access. A public repository's first image under each name is private until its owner changes the package's
-    visibility once. Until then, each publication's `publish` job reads the package's visibility through GitHub's
-    packages API and warns in the run and its summary that anonymous pulls fail; a read the API refuses is only a
-    notice, and neither fails the run.
+    label. A person pulls after logging in with a token that has the `read:packages` scope:
+    `gh auth token | docker login ghcr.io --username <login> --password-stdin`. Another repository's workflow pulls once
+    the package grants it access. A public repository's first image under each name is private until its owner changes
+    the package's visibility once. Until then, each publication's `publish` job reads the package's visibility through
+    GitHub's packages API and warns in the run and its summary that anonymous pulls fail; a read the API refuses is only
+    a notice, and neither fails the run.
 12. Stop the Line: the publication's run has the tagged commit, the newest merge commit, as its `head_sha`, so a failure
     stops the line ([ADR-0067](0067-a-failed-run-on-a-merge-commit-stops-the-line.md)) and holds the stories that
     depend on the release. One re-run finishes it, else the next version fixes it. The scan the release repeats adds no
