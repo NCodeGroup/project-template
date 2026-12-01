@@ -436,20 +436,20 @@ test_command:
     {%- elif stack == 'powershell' -%}{% if coverage_gate %}Invoke-Pester -Configuration (New-PesterConfiguration -Hashtable @{ Run = @{ Exit = $true }; CodeCoverage = @{ Enabled = $true; OutputFormat = "Cobertura" } }){% else %}Invoke-Pester -CI{% endif %}
     {%- endif -%}
 
-# Not asked when the project is created; recorded only while set, as nuget_publisher is. container_dockerfile and helm_chart render .github/workflows/container-image.yml and helm-chart.yml, and e2e_check names the check a project's own workflow reports for its end-to-end suite; the merge gate requires each check (the template's ADR-0064). container_dockerfile also renders .github/workflows/publish-image.yml, which publishes the image from each release, and container_image names it (the template's ADR-0071). .devcontainer/Dockerfile is the dev container's, not an image the repository builds.
+# Not asked when the project is created; recorded only while set, as nuget_publisher is. container_dockerfile and helm_chart render .github/workflows/container-image.yml and helm-chart.yml, and e2e_check names the check a project's own workflow reports for its end-to-end suite; the merge gate requires each check (the template's ADR-0064). container_dockerfile also renders .github/workflows/publish-image.yml, which publishes the images from each release, and container_image names them (the template's ADR-0071). Both are comma-separated lists, as nuget_publisher is, so an existing answer of one Dockerfile and one name is a list of one: container_dockerfile names one Dockerfile for each image, and container_image one name for each, in the same order, blank only for one image named after the repository. .devcontainer/Dockerfile is the dev container's, not an image the repository builds.
 container_dockerfile:
   type: str
-  help: "The Dockerfile of the container image the repository builds, such as Dockerfile or src/Api/Dockerfile, built with the repository root as its context, or blank for none"
+  help: "The Dockerfiles of the container images the repository builds, separated by commas, such as Dockerfile or src/api/Dockerfile, src/worker/Dockerfile, each built with the repository root as its context, or blank for none"
   default: ""
   when: "{{ container_dockerfile | default('') | string | length > 0 }}"
-  validator: "{% if container_dockerfile and ((container_dockerfile | regex_replace('^[A-Za-z0-9_][A-Za-z0-9._/-]*$', '')) or '..' in container_dockerfile or container_dockerfile.endswith('/')) %}A file path from the repository root of letters, digits, ., _, - and /, without .., such as src/Api/Dockerfile{% endif %}"
+  validator: "{% set files = container_dockerfile.split(',') | map('trim') | list %}{% set ns = namespace(bad=false) %}{% for file in files %}{% if not file or (file | regex_replace('^[A-Za-z0-9_][A-Za-z0-9._/-]*$', '')) or '..' in file or file.endswith('/') %}{% set ns.bad = true %}{% endif %}{% endfor %}{% if container_dockerfile and ns.bad %}A file path from the repository root of letters, digits, ., _, - and /, without .., such as src/Api/Dockerfile, or several separated by commas{% elif container_dockerfile and files | unique(case_sensitive=true) | list | length != files | length %}Each Dockerfile once{% elif files | length > 1 and not (container_image | default('')) %}With several Dockerfiles, the container_image answer names each image, in the same order, such as api, worker{% endif %}"
 
 container_image:
   type: str
-  help: "The container image's name under the repository's owner in the GitHub container registry, such as api for ghcr.io/<owner>/api, or blank for the repository's name"
+  help: "The container images' names under the repository's owner in the GitHub container registry, one for each Dockerfile container_dockerfile names, in its order and separated by commas, such as api for ghcr.io/<owner>/api or api, worker; blank, for one Dockerfile only, for the repository's name"
   default: ""
   when: "{{ container_image | default('') | string | length > 0 }}"
-  validator: "{% if container_image and (container_image | regex_replace('^[a-z0-9]+((_|__|[.]|-+)[a-z0-9]+)*(/[a-z0-9]+((_|__|[.]|-+)[a-z0-9]+)*)*$', '')) %}A name of lowercase letters, digits, ., _, - and / that the container registry takes, such as api or platform/api{% endif %}"
+  validator: "{% set names = container_image.split(',') | map('trim') | list %}{% set ns = namespace(bad=false) %}{% for name in names %}{% if not name or (name | regex_replace('^[a-z0-9]+((_|__|[.]|-+)[a-z0-9]+)*(/[a-z0-9]+((_|__|[.]|-+)[a-z0-9]+)*)*$', '')) %}{% set ns.bad = true %}{% endif %}{% endfor %}{% if container_image and ns.bad %}A name of lowercase letters, digits, ., _, - and / that the container registry takes, such as api or platform/api, or several separated by commas{% elif container_image and names | length != (container_dockerfile | default('')).split(',') | length %}One name for each Dockerfile the container_dockerfile answer names, in the same order{% elif container_image and names | unique | list | length != names | length %}Each image's name once{% endif %}"
 
 helm_chart:
   type: str
