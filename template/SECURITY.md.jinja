@@ -67,7 +67,7 @@ gitsign verify-tag --certificate-identity https://github.com/OWNER/REPO/.github/
 
 ## Verify an Image
 
-Each release's container image is built in CI from the tagged commit, scanned with Grype, and pushed by `.github/workflows/publish-image.yml` to the GitHub container registry as `ghcr.io/OWNER/IMAGE:<version>`, a tag that is never pushed again; the release's `image.json` records its digest, and releases stay mutable so the record can be attached. While the repository is public, the image's build provenance is attested: `gh attestation verify oci://ghcr.io/OWNER/IMAGE@<digest> --repo OWNER/REPO` checks that this repository's workflows built it from the tagged commit. Replace OWNER/REPO with this repository's path and OWNER/IMAGE with the image's name.
+Each container image of a release is built in CI from the tagged commit, scanned with Grype, and pushed by `.github/workflows/publish-image.yml` to the GitHub container registry as `ghcr.io/OWNER/IMAGE:<version>`, a tag that is never pushed again; the release's `image.json` lists each image with its digest, and releases stay mutable so the record can be attached. While the repository is public, each image's build provenance is attested: `gh attestation verify oci://ghcr.io/OWNER/IMAGE@<digest> --repo OWNER/REPO` checks that this repository's workflows built it from the tagged commit. Replace OWNER/REPO with this repository's path, OWNER/IMAGE with the image's name and `<digest>` with its digest in `image.json`.
 {%- endif %}
 
 ## Scope
