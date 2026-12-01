@@ -325,27 +325,37 @@ exit 2
     $detail = "exit $($reused.Code); calls: $($reused.Calls -join ' | ')"
     Check 'issue step: an open issue from an earlier run is reused, with no new issue and no type call' ($reused.Code -eq 0 -and -not @($reused.Calls | Where-Object { $_.StartsWith('issue create') -or $_.StartsWith('api ') }).Count -and @($reused.Calls | Where-Object { $_.StartsWith('issue edit 7 --body') }).Count -eq 1) $detail
 
-    # publish-image.yml's name step, from naming the image to writing its output, run in a pwsh process of its own.
+    # publish-image.yml's images step, from reading the answers to writing the matrix, run in a pwsh process of its own.
     $imageLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'publish-image.yml.jinja') | ForEach-Object { $_.Trim() })
-    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$name = if ($env:IMAGE_NAME)') })
-    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"image=$image"') })
-    $imageStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
-    Check 'image step: publish-image.yml has the lines this test runs' ($imageStep.Count -eq 4) "lines: $($imageStep.Count)"
+    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$dockerfiles = @(') })
+    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"matrix=') })
+    $imagesStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
+    Check 'images step: publish-image.yml has the lines this test runs' ($imagesStep.Count -gt 0 -and @($imagesStep | Where-Object { $_.StartsWith('[Array]::Sort(') }).Count -eq 1) "lines: $($imagesStep.Count)"
+    # The matrix line the step writes for the given entries, each a key, an image and a Dockerfile.
+    function Get-MatrixLine([string[][]]$Entries) {
+        'matrix={"include":[' + (@($Entries | ForEach-Object { '{"key":"' + $_[0] + '","image":"' + $_[1] + '","dockerfile":"' + $_[2] + '"}' }) -join ',') + ']}'
+    }
     $imageCases = @(
-        @{ Name = 'repository name'; Vars = @{ IMAGE_NAME = ''; REPOSITORY_NAME = 'Project.Template'; OWNER = 'NCodeGroup' }; Output = 'image=ghcr.io/ncodegroup/project.template' }
-        @{ Name = 'container_image answer'; Vars = @{ IMAGE_NAME = 'platform/api'; REPOSITORY_NAME = 'Project.Template'; OWNER = 'NCodeGroup' }; Output = 'image=ghcr.io/ncodegroup/platform/api' }
-        @{ Name = 'leading dot'; Vars = @{ IMAGE_NAME = ''; REPOSITORY_NAME = '.github'; OWNER = 'NCodeGroup' }; Refused = 'container_image' }
-        @{ Name = 'trailing slash'; Vars = @{ IMAGE_NAME = 'api/'; REPOSITORY_NAME = 'r'; OWNER = 'NCodeGroup' } }
-        @{ Name = 'two dots'; Vars = @{ IMAGE_NAME = 'a..b'; REPOSITORY_NAME = 'r'; OWNER = 'NCodeGroup' } }
-        @{ Name = 'non-ASCII letter'; Vars = @{ IMAGE_NAME = ''; REPOSITORY_NAME = "caf$([char]0x00E9)"; OWNER = 'NCodeGroup' } }
+        @{ Name = 'repository name'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = ''; REPOSITORY_NAME = 'Project.Template' }; Output = Get-MatrixLine (, @('1', 'ghcr.io/ncodegroup/project.template', 'Dockerfile')) }
+        @{ Name = 'container_image answer'; Vars = @{ DOCKERFILES = 'src/api/Dockerfile'; IMAGE_NAMES = 'platform/api'; REPOSITORY_NAME = 'Project.Template' }; Output = Get-MatrixLine (, @('1', 'ghcr.io/ncodegroup/platform/api', 'src/api/Dockerfile')) }
+        @{ Name = 'two images'; Vars = @{ DOCKERFILES = 'src/worker/Dockerfile, src/api/Dockerfile'; IMAGE_NAMES = 'worker, Platform/API'; REPOSITORY_NAME = 'r' }; Output = Get-MatrixLine @(@('1', 'ghcr.io/ncodegroup/platform/api', 'src/api/Dockerfile'), @('2', 'ghcr.io/ncodegroup/worker', 'src/worker/Dockerfile')) }
+        @{ Name = 'ordinal order'; Vars = @{ DOCKERFILES = 'a/Dockerfile, b/Dockerfile'; IMAGE_NAMES = 'tools_x, tools1'; REPOSITORY_NAME = 'r' }; Output = Get-MatrixLine @(@('1', 'ghcr.io/ncodegroup/tools1', 'b/Dockerfile'), @('2', 'ghcr.io/ncodegroup/tools_x', 'a/Dockerfile')) }
+        @{ Name = 'two Dockerfiles without names'; Vars = @{ DOCKERFILES = 'a/Dockerfile, b/Dockerfile'; IMAGE_NAMES = ''; REPOSITORY_NAME = 'r' }; Refused = 'give one name for each Dockerfile' }
+        @{ Name = 'fewer names than Dockerfiles'; Vars = @{ DOCKERFILES = 'a/Dockerfile, b/Dockerfile'; IMAGE_NAMES = 'api'; REPOSITORY_NAME = 'r' }; Refused = 'give one name for each Dockerfile' }
+        @{ Name = 'an empty entry'; Vars = @{ DOCKERFILES = 'a/Dockerfile,'; IMAGE_NAMES = 'x, y'; REPOSITORY_NAME = 'r' }; Refused = 'has an empty entry' }
+        @{ Name = 'a name twice'; Vars = @{ DOCKERFILES = 'a/Dockerfile, b/Dockerfile'; IMAGE_NAMES = 'api, API'; REPOSITORY_NAME = 'r' }; Refused = 'hold one twice' }
+        @{ Name = 'leading dot'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = ''; REPOSITORY_NAME = '.github' }; Refused = 'container_image' }
+        @{ Name = 'trailing slash'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = 'api/'; REPOSITORY_NAME = 'r' } }
+        @{ Name = 'two dots'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = 'a..b'; REPOSITORY_NAME = 'r' } }
+        @{ Name = 'non-ASCII letter'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = ''; REPOSITORY_NAME = "caf$([char]0x00E9)" } }
     )
     $wrong = foreach ($case in $imageCases) {
-        $result = Invoke-StepLine $imageStep $case.Vars
-        $ok = if ($case.Output) { $result.Code -eq 0 -and ($result.GitHubOutput -split "`r?`n") -contains $case.Output }
-        else { $result.Code -ne 0 -and (-not $case.Refused -or $result.Output.Contains($case.Refused)) }
+        $result = Invoke-StepLine $imagesStep (@{ OWNER = 'NCodeGroup' } + $case.Vars)
+        $ok = if ($case.Output) { $result.Code -eq 0 -and $result.GitHubOutput.Trim() -ceq $case.Output }
+        else { $result.Code -ne 0 -and -not $result.GitHubOutput.Trim() -and (-not $case.Refused -or $result.Output.Contains($case.Refused)) }
         if (-not $ok) { "$($case.Name): code $($result.Code), $($result.GitHubOutput.Trim()), $($result.Output)" }
     }
-    Check 'image step: publish-image.yml names the image from the repository or the container_image answer, lowercased, and refuses a name the registry doesn''t take' (-not $wrong) (@($wrong) -join ' | ')
+    Check 'images step: publish-image.yml pairs each Dockerfile with its name, the repository''s for one unnamed image, lowercased and sorted by name in ordinal order, and refuses a missing or empty entry, a name twice and one the registry doesn''t take' (-not $wrong) (@($wrong) -join ' | ')
 
     # publish-image.yml's record step, from building the record to the summary line, run with a stand-in for gh.
     $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$record = [ordered]@{') })
