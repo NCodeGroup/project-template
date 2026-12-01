@@ -7,9 +7,9 @@
 ## Context
 
 [ADR-0070](0070-a-story-blocked-by-a-release-starts-once-the-release-is-published.md)'s decision 2 counts an image
-through the run that pushes it, because the template shipped no workflow that pushes an image and no registry could be
-read. [ADR-0071](0071-a-release-publishes-its-container-image-to-the-github-container-registry.md) publishes the image
-and records its digest in the release's `image.json`, so `/run-epic` can wait on what a dependent pulls from: the
+through the run that pushes it: where no record names the image a release pushed, that run is all a session can read.
+[ADR-0071](0071-a-release-publishes-its-container-image-to-the-github-container-registry.md) publishes the image and
+records its digest in the release's `image.json`, so `/run-epic` can wait on what a dependent pulls from: the
 registry's listing, not the run that wrote to it.
 
 ## Decision
