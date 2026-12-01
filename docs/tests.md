@@ -211,6 +211,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - One only partly completed gets a comment and a rewritten body once the work lands
   - The project rules say the same for a push made without `/ship-plan`
   - `plan-template-update` names under Decisions each open follow-up issue the update completes or partly completes
+  - It takes a deferred follow-up's hunk by comparing the project-owned file with the target's version of it, once the reason the follow-up waited has passed
   - **For:** Always
 - `_review-request.md` posts a `/review` comment after each push of fix steps and leaves it as posted, footer and all, which each generated copy of `run-issues` and `run-feedback` keeps, and no generated copy reads back, edits or deletes a `/review` comment, or asks for one in an `Autopilot:` comment
   - **For:** Always
