@@ -75,7 +75,7 @@ function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
 }
 
 $workflow = Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.github/workflows/release.yml')
-Check 'release.yml runs on a push to main that changes CHANGELOG.md' ($workflow -match '(?m)^  push:\r?\n    branches: \[main\]\r?\n    paths: \[CHANGELOG\.md\]')
+Check 'release.yml runs on a push to main that changes CHANGELOG.md or an entry file in changelog.d' ($workflow -match '(?m)^  push:\r?\n    branches: \[main\]\r?\n    paths: \[CHANGELOG\.md, ''changelog\.d/\*\*''\]')
 Check 'release.yml gives its job contents: write and pull-requests: read' ($workflow -match '(?m)^    permissions:\r?\n      contents: write\r?\n(?:      #.*\r?\n)?      pull-requests: read')
 Check 'release.yml finds the commit to tag on a run that no push started, then tags and publishes that commit (#731)' ($workflow.Contains('fetch-depth: ${{ github.event_name == ''push'' && 1 || 0 }}') -and $workflow.Contains('./template/.template/Publish-Release.ps1 -Find -Commit $env:GITHUB_SHA') -and $workflow.Contains('if: steps.target.outputs.target != ''''') -and $workflow.Contains('TARGET: ${{ steps.target.outputs.target }}') -and $workflow.Contains('git checkout --quiet --detach $env:TARGET') -and $workflow.Contains('./template/.template/Publish-Release.ps1 -Commit $env:TARGET'))
 Check 'release.yml also runs every hour and by hand (#731)' ($workflow -match '(?m)^  schedule:\r?\n    - cron: ''17 \* \* \* \*''\r?$' -and $workflow -match '(?m)^  workflow_dispatch:\r?$')
