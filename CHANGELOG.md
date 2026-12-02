@@ -6,11 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.161.2] - 2026-12-02
+## [0.161.3] - 2026-12-02
 
 ### Fixed
 
 - In a Claude Code cloud session, `/run-epic`'s child sessions no longer stall at the first story. The pass starts each with a request in words, which `create_session` accepts, and a child session takes its actions once you send it `I started run-epic in session <session>: take its requests for <owner/repo>.`, which covers every later request from that session. The pass names each child session that waits for you at once, in the story's row as `your confirmation in <session>` and in a notice with the sentence to send, and takes a story's action itself when `create_session` starts no session. A repository whose `run-epic` is older can't run a child session until its template update ([#734](https://github.com/NCodeGroup/project-template/issues/734), [ADR-0078](template/docs/decisions/project-template/0078-a-run-epic-worker-acts-once-a-person-confirms-the-run-in-its-session.md))
+
+## [0.161.2] - 2026-12-02
+
+### Added
+
+- ADR-0078 records the decisions `/run-epic` works by: each run is an idempotent reconcile pass that advances each story by at most one action; its state lives on GitHub, with the epic's status comment as its view plus the counts GitHub doesn't keep; one session runs the pass and attaches the repositories the epic's Repositories callout names, with a worker per repository where the tool has child sessions; and its autonomy has bounds: work the project's own people filed, two stories in progress or in review per repository, five fix attempts and 24 hours without a pull request, the `autopilot: stop` label, and protected paths changed only through a story's own plan. `/run-epic` cites it where it applies each ([#732](https://github.com/NCodeGroup/project-template/issues/732), [ADR-0078](template/docs/decisions/project-template/0078-the-epic-runner-is-a-bounded-reconcile-pass-over-state-on-github.md)).
 
 ## [0.161.1] - 2026-12-02
 
@@ -2734,7 +2740,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.161.2...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.161.3...HEAD
+[0.161.3]: https://github.com/NCodeGroup/project-template/compare/v0.161.2...v0.161.3
 [0.161.2]: https://github.com/NCodeGroup/project-template/compare/v0.161.1...v0.161.2
 [0.161.1]: https://github.com/NCodeGroup/project-template/compare/v0.161.0...v0.161.1
 [0.161.0]: https://github.com/NCodeGroup/project-template/compare/v0.160.0...v0.161.0
