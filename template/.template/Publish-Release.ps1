@@ -93,11 +93,19 @@
     or a newer version is tagged. It counts the clone's own tags, which a checkout with fetch-depth: 0 holds, since the
     job that runs it keeps no token.
 
+.PARAMETER RequireCommit
+    With -Find, name the release's commit only when it is -Commit itself, and otherwise fail naming the version, the
+    commit and how a person tags it. .github/workflows/tag-release.yml passes it, since its test job tests only the
+    run's own commit and it never tags a commit it didn't test.
+
 .EXAMPLE
     ./.template/Publish-Release.ps1 -Commit $env:GITHUB_SHA
 
 .EXAMPLE
     ./.template/Publish-Release.ps1 -Find -Commit $env:GITHUB_SHA
+
+.EXAMPLE
+    ./.template/Publish-Release.ps1 -Find -RequireCommit -Commit $env:GITHUB_SHA
 
 .EXAMPLE
     ./.template/Publish-Release.ps1 -WhatIf
@@ -112,7 +120,8 @@ param(
     [string]$Gh = 'gh',
     [switch]$Policy,
     [switch]$Sign,
-    [switch]$Find
+    [switch]$Find,
+    [switch]$RequireCommit
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -227,7 +236,7 @@ function Get-PullMergeCommit([string]$Sha, [string]$Tip) {
 # The commit a run that no push started tags: the one that landed the newest release when its tag, or with
 # release: tag+release its GitHub release, is missing; nothing, after saying why on the host, otherwise. The clone's own
 # tags count.
-function Find-ReleaseCommit {
+function Find-ReleaseCommit([switch]$RequireCommit) {
     $tip = (& git rev-parse --verify --quiet "$Commit^{commit}")
     if ($LASTEXITCODE -or -not $tip) { throw "$Commit isn't a commit in this clone." }
     $lines = Get-ChangelogAt $tip
@@ -288,6 +297,16 @@ function Find-ReleaseCommit {
             $landed = $sha
         }
         $landed = Get-PullMergeCommit $landed $tip
+    }
+    if ($RequireCommit -and $landed -ne $tip) {
+        $message = "The release $version landed in $landed, but the default branch has moved on to $tip since, and this run tags only the commit it tested, ${tip}: nothing is tagged or published."
+        if ($tags -ccontains $version) {
+            $message += " Run /ship-plan in the checkout of the plan that landed it, which publishes the GitHub release $version."
+        } else {
+            $message += " Run /ship-plan in the checkout of the plan that landed it, which tags $landed and does the rest, or tag it from a clone whose credentials may push tags: git fetch origin; git tag -a $version -m $version $landed; git push origin refs/tags/$version."
+            if ($release -eq 'tag+release') { $message += ' Then run /ship-plan, which publishes the GitHub release.' }
+        }
+        throw $message
     }
     Write-Host "The release $version landed in ${landed}: tag and publish that commit."
     $landed
@@ -383,7 +402,7 @@ if ($Policy) { $release; exit 0 }
 if ($release -eq 'none') { if ($Find) { Write-Host "AGENTS.md's Landing section says release: none: nothing to publish." } else { "AGENTS.md's Landing section says release: none: nothing to publish." }; exit 0 }
 
 $changelogName = if ($landing.ContainsKey('changelog') -and $landing['changelog']) { $landing['changelog'] } else { 'CHANGELOG.md' }
-if ($Find) { $found = Find-ReleaseCommit; if ($found) { $found }; exit 0 }
+if ($Find) { $found = Find-ReleaseCommit -RequireCommit:$RequireCommit; if ($found) { $found }; exit 0 }
 $changelog = Join-Path $root $changelogName
 if (-not (Test-Path -LiteralPath $changelog)) { "$changelogName is missing: nothing to publish."; exit 0 }
 $lines = @(Get-Content -LiteralPath $changelog)
