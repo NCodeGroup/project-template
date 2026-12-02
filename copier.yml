@@ -458,6 +458,13 @@ container_platforms:
   when: "{{ container_platforms | default('') | string | length > 0 }}"
   validator: "{% set platforms = container_platforms.split(',') | map('trim') | list %}{% set ns = namespace(bad=false) %}{% for platform in platforms %}{% if platform not in ['linux/amd64', 'linux/arm64'] %}{% set ns.bad = true %}{% endif %}{% endfor %}{% if container_platforms and ns.bad %}linux/amd64, linux/arm64 or both, separated by commas{% elif container_platforms and platforms | unique | list | length != platforms | length %}Each platform once{% elif container_platforms and not (container_dockerfile | default('') | trim) %}Names platforms only for the images the container_dockerfile answer gives: set container_dockerfile too, or leave this blank{% endif %}"
 
+container_release_workflows:
+  type: str
+  help: "The project's workflows that publish what names the release's images, such as .github/workflows/publish-charts.yml, separated by commas, which publish-image.yml starts on the release's tag once every image is pushed, attested and recorded, or blank for none"
+  default: ""
+  when: "{{ container_release_workflows | default('') | string | length > 0 }}"
+  validator: "{% set files = container_release_workflows.split(',') | map('trim') | list %}{% set ns = namespace(bad=false) %}{% for file in files %}{% if not file or (file | regex_replace('^[.]github/workflows/[A-Za-z0-9_][A-Za-z0-9._-]*[.]ya?ml$', '')) or file in ['.github/workflows/publish-image.yml', '.github/workflows/container-image.yml'] %}{% set ns.bad = true %}{% endif %}{% endfor %}{% if container_release_workflows and ns.bad %}A workflow in .github/workflows/ other than publish-image.yml and container-image.yml, such as .github/workflows/publish-charts.yml, or several separated by commas{% elif container_release_workflows and files | unique(case_sensitive=true) | list | length != files | length %}Each workflow once{% elif container_release_workflows and not (container_dockerfile | default('') | trim) %}Starts workflows only after the images the container_dockerfile answer gives: set container_dockerfile too, or leave this blank{% endif %}"
+
 helm_chart:
   type: str
   help: "The folder of the Helm chart the repository holds, the one with its Chart.yaml, such as charts/api, or blank for none"
