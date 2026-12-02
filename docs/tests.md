@@ -1047,7 +1047,7 @@ The `test` check needs it, as it needs the suites.
   - The `publish.yml` warning of the update and of adoption holds only without a `workflow_dispatch` trigger, in a block or a flow sequence
   - The update:
     - names each job of a workflow other than `publish.yml` that builds in a checkout without `fetch-depth: 0`, by a step's own or default working directory, or passes `-p:Version` once `version.json` exists
-    - says what `code-review.yml` and `AGENTS.md` lack for NCode Review's approval
+    - says what `code-review.yml` and `AGENTS.md` lack for NCode Review's approval, and nothing where a stand-in for `gh` refuses the repository's rulesets and asks for an upgrade, with a copy of `Invoke-HostApi` that matches `Get-PlanState.ps1`'s
     - works out the `nuget_publisher` and `release_policy` answers
   - `tools/adopt/Adoption.psm1`'s copies print and answer the same
   - `Get-PreReleaseAnswer` and its copy in `tools/adopt/Adoption.psm1` are the same and each file's only reader of the Landing section's `pre-release` line: `untracked` from its last such line, in backticks or double quotes or followed by more words, with CRLF line endings, and `tracked` for any other value, no line, a line outside the Landing section or no `AGENTS.md`
