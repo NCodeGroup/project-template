@@ -661,6 +661,7 @@ function Invoke-HostApi([string]$Cli, [string]$Path) {
 # no answer, no repository or no gh.
 function Test-RulesetRefused([string]$Repository) {
     if (-not $Repository -or -not (Get-Command gh -ErrorAction SilentlyContinue)) { return $false }
+    # A call that throws, or a body that isn't JSON, is no refusal: the note stays, as for any other answer.
     try { $rulesets = Invoke-HostApi gh "repos/$Repository/rulesets" }
     catch { return $false }
     $message = try { "$(($rulesets.Body | ConvertFrom-Json -ErrorAction Stop).message)" } catch { '' }
