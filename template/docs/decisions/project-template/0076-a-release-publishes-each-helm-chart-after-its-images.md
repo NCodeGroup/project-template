@@ -36,8 +36,10 @@ A release publishes every chart the project holds, after its images are recorded
      `https://github.com/<owner>/<repo>/.github/workflows/publish-chart.yml@refs/tags/<tag>`, and verifies both.
    - `record` (`contents: write`) writes `chart.json`, compact and once, never rewritten:
      `{"charts":[{"chart":"ghcr.io/<owner>/charts/<name>","version":"<version>","digest":"sha256:<64 hex>"}]}`.
-4. Order: `publish-image.yml`'s `dispatch` job starts `publish-chart.yml` after `record`, and the chart workflow then has
-   no `release:` trigger. Without images, `Publish-Release.ps1` starts it, and a release a person publishes does.
+4. Order: the `dispatch` job of `publish-image.yml`, from
+   [ADR-0073](0073-each-image-is-built-for-every-platform-checked-signed-and-attested-before-release-workflows-start.md),
+   starts `publish-chart.yml` after `record`, and the chart workflow then has no `release:` trigger. Without images,
+   `Publish-Release.ps1` starts it, and a release a person publishes does.
 5. `release_policy` defaults to `tag+release` for a `helm_chart` project too, as it does for images
    ([ADR-0071](0071-a-release-publishes-its-container-image-to-the-github-container-registry.md)).
 
@@ -54,7 +56,10 @@ A release publishes every chart the project holds, after its images are recorded
 
 - A chart with dependencies from a chart repository needs a project-owned workflow, as `helm-chart.yml` does.
 - A public repository's first chart package is private until its owner changes it.
-- Releases stay mutable, as in [ADR-0071](0071-a-release-publishes-its-container-image-to-the-github-container-registry.md).
+- Releases stay mutable, as
+  [ADR-0071](0071-a-release-publishes-its-container-image-to-the-github-container-registry.md) keeps them where an
+  image publishes, amending [ADR-0028](0028-github-releases-are-immutable-and-their-tags-signed.md): the release takes
+  `chart.json` after it is published.
 - A project under `release: none` renders no `publish-chart.yml`, so it enrols as it does for images, and the update's
   note and `.template/Test-MergeGate.ps1` say so.
 

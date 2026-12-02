@@ -7,8 +7,9 @@
 
 The template's workflows live as `.jinja` sources, which CodeQL's actions analysis never reads. A project's `codeql.yml`
 ([ADR-0047](0047-codeql-yml-runs-like-ci-yml-and-steps-aside-for-a-repositorys-own-codeql-workflow.md)) analyzes the
-rendered files, so an alert first shows in every project, on a file the project may not edit. NCodeGroup/identity#995's
-"Checkout of untrusted code" on `publish-image.yml`'s `build` checkout is the example
+rendered files, so an alert first shows in every project, on a file the project may not edit.
+[NCodeGroup/identity#995](https://github.com/NCodeGroup/identity/issues/995)'s "Checkout of untrusted code" on
+`publish-image.yml`'s `build` checkout is the example
 ([#727](https://github.com/NCodeGroup/project-template/issues/727)).
 
 As ADR-0010 asks, this record decides the consumer-visible change before it is built.
@@ -26,9 +27,11 @@ The template's CI analyzes the workflows it renders with CodeQL, and an alert it
    (the suite projects run,
    [ADR-0030](0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)), with `source-root` set to
    the render and `upload: never`. `tests/node/codeql-alerts.mjs` fails the job on any result that decision 3's table
-   doesn't accept, by rule and workflow file, and the required `test` check fails with it.
+   doesn't accept, by rule and workflow file, and the required `test` check fails with it. Because it uploads nothing,
+   the job needs no `security-events: write` and passes on a fork's pull request, which
+   [ADR-0044](0044-a-fork-pull-request-merges-without-a-bypass.md) merges without a bypass.
 3. An accepted alert is a row `` | `<rule id>` | `<workflow path in the render>` | <reason> | `` in this item. There are
-   none: the first analysis (CodeQL 2.27.6, `actions-security-extended`, 2026-12-02) found no alert in either render.
+   none: the analysis found no alert in either render when this was decided.
 
 | Rule | Workflow | Reason |
 | --- | --- | --- |
@@ -51,7 +54,8 @@ The template's CI analyzes the workflows it renders with CodeQL, and an alert it
 
 ## References
 
-- [ADR-0030](0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md),
+- [ADR-0010](0010-a-change-consumers-can-observe-is-decided-before-it-is-built.md),
+  [ADR-0030](0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md),
   [ADR-0044](0044-a-fork-pull-request-merges-without-a-bypass.md) and
   [ADR-0047](0047-codeql-yml-runs-like-ci-yml-and-steps-aside-for-a-repositorys-own-codeql-workflow.md)
 - `.github/workflows/test-template.yml` and `tests/node/codeql-alerts.mjs`
