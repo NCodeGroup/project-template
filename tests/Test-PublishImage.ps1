@@ -478,34 +478,56 @@ function crane {
     }
     Check 'image gates: the push step fails on an index missing a platform, one with an extra image and a plain manifest, writing no platforms' (-not $badIndexes) (@($badIndexes) -join ' || ')
 
-    # The attest job's digest step, which reads the publish job's entry and hands its digest to the later steps, run in
-    # a folder that holds the entry, as the job's download leaves it.
-    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$entry = Get-Content -LiteralPath entry/entry.json') })
-    $digestStep = if ($at -ge 0 -and $imageLines[$at + 2].StartsWith('"DIGEST=')) { @($imageLines[$at..($at + 2)]) } else { @() }
-    Check 'digest step: publish-image.yml has the lines this test runs' ($digestStep.Count -eq 3) "lines: $($digestStep.Count)"
+    # The sign job's digest step, which reads the publish job's entry and hands the index's digest and every platform's
+    # to the later steps, and the attest job's, which hands on the index's digest and one platform's, run in a folder
+    # that holds the entry, as the job's download leaves it.
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"PLATFORM_DIGESTS=') })
+    $digestStep = if ($at -ge 4 -and $imageLines[$at - 4].StartsWith('$entry = Get-Content -LiteralPath entry/entry.json') -and $imageLines[$at - 1].StartsWith('"DIGEST=')) { @($imageLines[($at - 4)..$at]) } else { @() }
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"INDEX_DIGEST=') })
+    $platformDigestStep = if ($at -ge 3 -and $imageLines[$at - 3].StartsWith('$entry = Get-Content -LiteralPath entry/entry.json') -and $imageLines[$at + 1].StartsWith('"DIGEST=')) { @($imageLines[($at - 3)..($at + 1)]) } else { @() }
+    Check 'digest step: publish-image.yml has the lines this test runs' ($digestStep.Count -eq 5 -and $platformDigestStep.Count -eq 5) "lines: $($digestStep.Count), $($platformDigestStep.Count)"
     $digestFolder = Join-Path $temp 'digest-step'
     $digestEnv = Join-Path $temp 'digest-step-env'
-    function Invoke-DigestStep([string]$Entry) {
+    function Invoke-DigestStep([string]$Entry, [string[]]$Lines = $digestStep, [string]$Platform = 'linux/amd64') {
         New-Item -ItemType Directory -Force -Path (Join-Path $digestFolder 'entry') | Out-Null
         Set-Content -LiteralPath (Join-Path $digestFolder 'entry/entry.json') -Value $Entry -NoNewline -Encoding utf8NoBOM
         Set-Content -LiteralPath $digestEnv -Value '' -NoNewline
         Push-Location -LiteralPath $digestFolder
-        try { $result = Invoke-StepLine (@($stop) + $digestStep) @{ IMAGE = 'ghcr.io/o/api'; GITHUB_ENV = $digestEnv } } finally { Pop-Location }
+        try { $result = Invoke-StepLine (@($stop) + $Lines) @{ IMAGE = 'ghcr.io/o/api'; PLATFORM = $Platform; GITHUB_ENV = $digestEnv } } finally { Pop-Location }
         $result | Add-Member -NotePropertyName GitHubEnv -NotePropertyValue "$(Get-Content -Raw -LiteralPath $digestEnv)"
         $result
     }
     $read = Invoke-DigestStep $apiEntry
-    Check 'digest step: the entry''s digest reaches the later steps as DIGEST' ($read.Code -eq 0 -and $read.GitHubEnv.Trim() -ceq "DIGEST=$digest") "exit $($read.Code); output: $($read.Output); GITHUB_ENV: $($read.GitHubEnv)"
+    $expectedEnv = @("DIGEST=$digest", "PLATFORM_DIGESTS=sha256:$('1' * 64) sha256:$('2' * 64)")
+    Check 'digest step: the entry''s digest and its platforms'' digests reach the later steps as DIGEST and PLATFORM_DIGESTS' ($read.Code -eq 0 -and (@($read.GitHubEnv -split '\r?\n' | Where-Object { $_ }) -join '|') -ceq ($expectedEnv -join '|')) "exit $($read.Code); output: $($read.Output); GITHUB_ENV: $($read.GitHubEnv)"
     $refusedEntries = [ordered]@{
-        'another image'        = $workerEntry
-        'a digest in capitals' = $apiEntry.Replace($digest, "sha256:$('A' * 64)")
-        'no digest'            = '{"image":"ghcr.io/o/api","tag":"1.2.3"}'
+        'another image'                = $workerEntry
+        'a digest in capitals'         = $apiEntry.Replace($digest, "sha256:$('A' * 64)")
+        'no digest'                    = '{"image":"ghcr.io/o/api","tag":"1.2.3"}'
+        'a platform digest not sha256' = $apiEntry.Replace('sha256:' + ('2' * 64), 'sha512:' + ('2' * 64))
     }
     $handedOn = foreach ($name in $refusedEntries.Keys) {
         $result = Invoke-DigestStep $refusedEntries[$name]
         if (-not ($result.Code -ne 0 -and $result.Output.Contains('names another image or no sha256 digest') -and -not $result.GitHubEnv.Trim())) { "${name}: exit $($result.Code); output: $($result.Output); GITHUB_ENV: $($result.GitHubEnv)" }
     }
     Check 'digest step: an entry for another image or without a sha256 digest fails and hands no digest on' (-not $handedOn) (@($handedOn) -join ' || ')
+
+    $readPlatform = Invoke-DigestStep $apiEntry $platformDigestStep 'linux/arm64'
+    $expectedPlatformEnv = @("INDEX_DIGEST=$digest", "DIGEST=sha256:$('2' * 64)")
+    Check 'attest digest step: the index''s digest and the platform''s digest reach the later steps as INDEX_DIGEST and DIGEST' ($readPlatform.Code -eq 0 -and (@($readPlatform.GitHubEnv -split '\r?\n' | Where-Object { $_ }) -join '|') -ceq ($expectedPlatformEnv -join '|')) "exit $($readPlatform.Code); output: $($readPlatform.Output); GITHUB_ENV: $($readPlatform.GitHubEnv)"
+    $refusedPlatformEntries = [ordered]@{
+        'another image'                = $workerEntry
+        'no index digest'              = $apiEntry.Replace('"digest":"' + $digest + '",', '')
+        'an index digest in capitals'  = $apiEntry.Replace($digest, "sha256:$('A' * 64)")
+        'no entry for the platform'    = $apiEntry.Replace('linux/arm64', 'linux/s390x')
+        'a platform digest not sha256' = $apiEntry.Replace('sha256:' + ('2' * 64), 'sha512:' + ('2' * 64))
+        'no platforms'                 = '{"image":"ghcr.io/o/api","tag":"1.2.3","digest":"' + $digest + '"}'
+    }
+    $platformHandedOn = foreach ($name in $refusedPlatformEntries.Keys) {
+        $result = Invoke-DigestStep $refusedPlatformEntries[$name] $platformDigestStep 'linux/arm64'
+        if (-not ($result.Code -ne 0 -and $result.Output.Contains('names another image, no index digest or no sha256 digest for linux/arm64') -and -not $result.GitHubEnv.Trim())) { "${name}: exit $($result.Code); output: $($result.Output); GITHUB_ENV: $($result.GitHubEnv)" }
+    }
+    Check 'attest digest step: an entry for another image, without an index digest or without the platform''s sha256 digest fails and hands no digest on' (-not $platformHandedOn) (@($platformHandedOn) -join ' || ')
 
     # The attest job's pre-check, which writes attested=true or attested=false from gh attestation verify, and its verify
     # step, run with a stand-in for gh.
@@ -514,6 +536,11 @@ function crane {
     $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('if ($LASTEXITCODE) { throw "gh attestation verify failed') })
     $verifyStep = @(if ($at -ge 1 -and $imageLines[$at - 1].StartsWith('gh attestation verify ')) { $imageLines[($at - 1)..$at] })
     Check 'attest steps: publish-image.yml has the lines this test runs' ($precheckStep.Count -eq 3 -and $verifyStep.Count -eq 2) "lines: $($precheckStep.Count), $($verifyStep.Count)"
+    # The attest and sign jobs hold these steps twice, as identical lines: the test above takes the first occurrence.
+    $precheckAt = @(0..($imageLines.Count - 1) | Where-Object { $imageLines[$_].StartsWith('"attested=$(') })
+    $verifyAt = @(0..($imageLines.Count - 1) | Where-Object { $imageLines[$_].StartsWith('if ($LASTEXITCODE) { throw "gh attestation verify failed') })
+    $sameLines = $precheckAt.Count -eq 2 -and $verifyAt.Count -eq 2 -and (($imageLines[($precheckAt[0] - 1)..($precheckAt[0] + 1)]) -join "`n") -ceq (($imageLines[($precheckAt[1] - 1)..($precheckAt[1] + 1)]) -join "`n") -and (($imageLines[($verifyAt[0] - 1)..$verifyAt[0]]) -join "`n") -ceq (($imageLines[($verifyAt[1] - 1)..$verifyAt[1]]) -join "`n")
+    Check 'attest steps: the attest and sign jobs hold the same pre-check and verify lines' $sameLines "pre-check lines at $($precheckAt -join ', '); verify lines at $($verifyAt -join ', ')"
     # A stand-in for gh that logs every call to PUBLISH_IMAGE_TEST_LOG: `attestation verify ...` exits 1 when
     # PUBLISH_IMAGE_TEST_VERIFY_FAIL is set and 0 otherwise; anything else exits 2.
     $attestGh = Join-Path $temp 'attest-gh.ps1'

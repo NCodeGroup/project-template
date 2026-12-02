@@ -317,7 +317,70 @@ jobs:{% raw %}
 
   # A private repository's images get no attestation: Sigstore's public log would publish the repository's name.
   attest:
-    name: Attest ${{ matrix.image }}
+    name: Attest ${{ matrix.image }} for ${{ matrix.platform }}
+    needs: [check, publish]
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.check.outputs.builds) }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      IMAGE: ${{ matrix.image }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-entry-${{ matrix.key }}
+          path: entry
+      # The digests the publish job pushed or found, from its entry; the steps after this one read the platform's as
+      # DIGEST and the index's as INDEX_DIGEST.
+      - name: Read the platform's and the index's digests
+        shell: pwsh
+        run: |
+          $entry = Get-Content -LiteralPath entry/entry.json -Raw | ConvertFrom-Json
+          $listed = @($entry.platforms | Where-Object { $_.platform -ceq $env:PLATFORM })
+          if ($entry.image -cne $env:IMAGE -or "$($entry.digest)" -cnotmatch '^sha256:[0-9a-f]{64}\z' -or $listed.Count -ne 1 -or "$($listed[0].digest)" -cnotmatch '^sha256:[0-9a-f]{64}\z') { throw "The publish job's entry for $env:IMAGE, $($entry | ConvertTo-Json -Compress -Depth 4), names another image, no index digest or no sha256 digest for ${env:PLATFORM}: run the workflow again." }
+          "INDEX_DIGEST=$($entry.digest)" >> $env:GITHUB_ENV
+          "DIGEST=$($listed[0].digest)" >> $env:GITHUB_ENV
+      - name: Log in to the GitHub container registry
+        shell: pwsh
+        env:
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ github.token }}
+        run: |
+          $env:TOKEN | docker login ghcr.io --username $env:ACTOR --password-stdin; if ($LASTEXITCODE) { throw "docker login failed with exit code $LASTEXITCODE." }
+      # Any failure of this read, whether no attestation verifies or the read itself fails, counts as not attested, so
+      # the image is attested again: a second attestation of the same digest is accepted, and the verify step after it
+      # fails the job when the attestation still doesn't verify.
+      - name: Check for an attestation from an earlier run
+        id: attested
+        shell: pwsh
+        run: |
+          gh attestation verify "oci://$($env:IMAGE)@$($env:DIGEST)" --repo $env:GH_REPO
+          "attested=$(if ($LASTEXITCODE) { 'false' } else { 'true' })" >> $env:GITHUB_OUTPUT
+          exit 0
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.attested.outputs.attested != 'true'
+        with:
+          subject-name: ${{ matrix.image }}
+          subject-digest: ${{ env.DIGEST }}
+          push-to-registry: true
+      - name: Verify the attestation
+        shell: pwsh
+        run: |
+          gh attestation verify "oci://$($env:IMAGE)@$($env:DIGEST)" --repo $env:GH_REPO
+          if ($LASTEXITCODE) { throw "gh attestation verify failed with exit code $LASTEXITCODE." }
+
+  sign:
+    name: Attest and sign ${{ matrix.image }}
     needs: [check, publish]
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
@@ -339,13 +402,16 @@ jobs:{% raw %}
         with:
           name: image-entry-${{ matrix.key }}
           path: entry
-      # The digest the publish job pushed or found, from its entry; the steps after this one read it as DIGEST.
-      - name: Read the image's digest
+      # The digests the publish job pushed or found, from its entry; the steps after this one read the index's as
+      # DIGEST and every platform's as PLATFORM_DIGESTS.
+      - name: Read the image's digests
         shell: pwsh
         run: |
           $entry = Get-Content -LiteralPath entry/entry.json -Raw | ConvertFrom-Json
-          if ($entry.image -cne $env:IMAGE -or "$($entry.digest)" -cnotmatch '^sha256:[0-9a-f]{64}\z') { throw "The publish job's entry for $env:IMAGE, $($entry | ConvertTo-Json -Compress), names another image or no sha256 digest: run the workflow again." }
+          $digests = @($entry.platforms | ForEach-Object { "$($_.digest)" })
+          if ($entry.image -cne $env:IMAGE -or "$($entry.digest)" -cnotmatch '^sha256:[0-9a-f]{64}\z' -or $digests.Count -eq 0 -or @($digests | Where-Object { $_ -cnotmatch '^sha256:[0-9a-f]{64}\z' }).Count) { throw "The publish job's entry for $env:IMAGE, $($entry | ConvertTo-Json -Compress), names another image or no sha256 digest: run the workflow again." }
           "DIGEST=$($entry.digest)" >> $env:GITHUB_ENV
+          "PLATFORM_DIGESTS=$($digests -join ' ')" >> $env:GITHUB_ENV
       - name: Log in to the GitHub container registry
         shell: pwsh
         env:
@@ -377,8 +443,8 @@ jobs:{% raw %}
 
   record:
     name: Record the images on the release
-    needs: [check, publish, attest]
-    if: ${{ !cancelled() && needs.publish.result == 'success' && (needs.attest.result == 'success' || needs.attest.result == 'skipped') }}
+    needs: [check, publish, attest, sign]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && (needs.attest.result == 'success' || needs.attest.result == 'skipped') && (needs.sign.result == 'success' || needs.sign.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
