@@ -32,8 +32,8 @@ jobs:
   # One run for each Dockerfile, so each image's build and scan reports on its own, and a failure in one doesn't stop
   # the others.
   build:
-    name: Build and scan {% raw %}${{ matrix.dockerfile }}{% endraw %}
-    runs-on: ubuntu-latest
+    name: Build and scan {% raw %}${{ matrix.dockerfile }} for ${{ matrix.platform }}{% endraw %}
+    runs-on: {% raw %}${{ matrix.runner }}{% endraw %}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -42,6 +42,15 @@ jobs:
 {%- for dockerfile in container_dockerfile.split(',') %}
           - '{{ dockerfile | trim }}'
 {%- endfor %}
+        platform:
+{%- for platform in (container_platforms | default('') or 'linux/amd64').split(',') %}
+          - '{{ platform | trim }}'
+{%- endfor %}
+        include:
+{%- for platform in (container_platforms | default('') or 'linux/amd64').split(',') %}
+          - platform: '{{ platform | trim }}'
+            runner: {% if platform | trim == 'linux/arm64' %}ubuntu-24.04-arm{% else %}ubuntu-latest{% endif %}
+{%- endfor %}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,7 +58,8 @@ jobs:
       - name: Build the image
         env:
           DOCKERFILE: {% raw %}${{ matrix.dockerfile }}{% endraw %}
-        run: docker build --file "$DOCKERFILE" --tag container-image:ci .
+          PLATFORM: {% raw %}${{ matrix.platform }}{% endraw %}
+        run: docker buildx build --platform "$PLATFORM" --file "$DOCKERFILE" --tag container-image:ci --load --provenance=false --sbom=false .
       - name: Scan the image for vulnerabilities
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
@@ -71,10 +81,10 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Check every image built and passed its scan
+      - name: Check every image built and passed its checks and scan on every platform
         shell: pwsh
         env:
           RESULT: {% raw %}${{ needs.build.result }}{% endraw %}
         run: |
-          if ($env:RESULT -ne 'success') { throw "An image didn't build or didn't pass its scan: the Build and scan jobs ended with ${env:RESULT}, and each names its Dockerfile." }
-          'Every image built and passed its scan.'
+          if ($env:RESULT -ne 'success') { throw "An image didn't build, pass its checks or pass its scan on a platform: the Build and scan jobs ended with ${env:RESULT}, and each names its Dockerfile and platform." }
+          'Every image built and passed its checks and its scan on every platform.'

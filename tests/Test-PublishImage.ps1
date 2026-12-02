@@ -477,12 +477,12 @@ exit 2
     $scanLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'container-image.yml.jinja') | ForEach-Object { $_.Trim() })
     $at = -1
     for ($i = 0; $i -lt $scanLines.Count; $i++) { if ($scanLines[$i].StartsWith('if ($env:RESULT -ne ''success'')')) { $at = $i; break } }
-    $gateStep = @(if ($at -ge 0 -and $scanLines[$at + 1] -ceq '''Every image built and passed its scan.''') { $scanLines[$at..($at + 1)] })
+    $gateStep = @(if ($at -ge 0 -and $scanLines[$at + 1] -ceq '''Every image built and passed its checks and its scan on every platform.''') { $scanLines[$at..($at + 1)] })
     Check 'container image gate: container-image.yml has the lines this test runs' ($gateStep.Count -eq 2) "lines: $($gateStep.Count)"
     $gateWrong = @()
     foreach ($gateResult in 'success', 'failure', 'cancelled', 'skipped') {
         $gate = Invoke-StepLine (@($stop) + $gateStep) @{ RESULT = $gateResult }
-        $gateOk = if ($gateResult -ceq 'success') { $gate.Code -eq 0 -and $gate.Output.Contains('Every image built and passed its scan.') } else { $gate.Code -ne 0 -and $gate.Output.Contains("the Build and scan jobs ended with $gateResult") }
+        $gateOk = if ($gateResult -ceq 'success') { $gate.Code -eq 0 -and $gate.Output.Contains('Every image built and passed its checks and its scan on every platform.') } else { $gate.Code -ne 0 -and $gate.Output.Contains("the Build and scan jobs ended with $gateResult") }
         if (-not $gateOk) { $gateWrong += "${gateResult}: exit $($gate.Code); output $($gate.Output)" }
     }
 } finally {
