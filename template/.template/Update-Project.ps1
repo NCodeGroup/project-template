@@ -1136,6 +1136,14 @@ function Get-DevContainerNote([object[]]$Changes) {
     '  The quickest way to start is the dev container: open the repository in a GitHub Codespace, or in VS Code with the Dev Containers extension, and [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) installs PowerShell 7 and the project''s tools and packages, so the commands below run as they are.'
 }
 
+# An update that adds changelog.d/README.md switches the project's plans to an entry file each (the template's ADR-0080),
+# so it prints what changes.
+function Get-ChangelogEntriesNote([object[]]$Changes) {
+    if (-not ($Changes | Where-Object { $_.Kind -eq 'added' -and $_.File -eq 'changelog.d/README.md' })) { return }
+    ''
+    'This adds changelog.d/README.md: from now on each plan writes its changelog entries to a file of its own in changelog.d/ instead of editing the changelog, so plans that run at the same time don''t conflict on it, and the release a merge makes takes the version its pull request''s Release: line names, or the next free one, and its notes from those files (the template''s ADR-0080, in docs/decisions/project-template/). A plan written before this update still edits the changelog, and lands and releases as before. ./.template/Publish-Release.ps1 -Fold, run in a pull request of its own, writes each published release''s entries into the changelog as its section; a template update''s plan runs it.'
+}
+
 # codeql.yml is project-owned, so an update can only name the change that keeps CodeQL out of a private repository (the
 # template's ADR-0056). It looks for the condition that skips the Analyze jobs, an if: line that names
 # needs.languages.outputs.public, so a visibility read that appears only in a comment doesn't count.
@@ -2077,6 +2085,7 @@ try {
     Get-CodeQLWorkflowNote $changes $originRepository
     Get-BaselineNote $originRepository
     Get-DevContainerNote $changes
+    Get-ChangelogEntriesNote $changes
     Get-ContributionsNote $contributionsBefore
     if ($visibility -and $null -eq $visibility.Private) { $written = @($visibilityFiles | Where-Object { Test-Path -LiteralPath $_ }); if ($written) { Get-VisibilityNote $visibility.Reason $written } }
     Get-LicenseWarning

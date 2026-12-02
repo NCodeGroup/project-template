@@ -38,6 +38,9 @@
       devcontainer-note Get-DevContainerNote prints the paragraph that points README.md to the dev container when the
                 update adds .devcontainer/devcontainer.json and README.md is missing or doesn't name .devcontainer, and
                 nothing when README.md names it, the file is modified or another file is added.
+      changelog-entries-note Get-ChangelogEntriesNote prints the paragraph that says plans now write changelog.d/ entry
+                files, citing ADR-0080, when the update adds changelog.d/README.md, and nothing when the file is
+                modified or another file is added.
       release-policy Get-ReleasePolicyAnswer reads the release line of AGENTS.md's Landing section, with or without
                 double quotes, none without the line or outside that section, and nothing for a value
                 .template\Publish-Release.ps1 refuses or without AGENTS.md. tools\adopt\Adoption.psm1's copy answers the same.
@@ -571,6 +574,25 @@ $devContainerNote = & {
     }
 }
 $devContainerNote
+
+# changelog-entries-note: Get-ChangelogEntriesNote takes the update's changes.
+$changelogEntriesNote = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-ChangelogEntriesNote' }, $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+    $noteCases = [ordered]@{
+        'added'              = @{ Change = [pscustomobject]@{ Kind = 'added'; File = 'changelog.d/README.md' }; Want = $true }
+        'modified'           = @{ Change = [pscustomobject]@{ Kind = 'modified'; File = 'changelog.d/README.md' }; Want = $false }
+        'another file added' = @{ Change = [pscustomobject]@{ Kind = 'added'; File = 'changelog.d/other.md' }; Want = $false }
+    }
+    foreach ($name in $noteCases.Keys) {
+        $case = $noteCases[$name]
+        $note = (Get-ChangelogEntriesNote @($case.Change)) -join "`n"
+        $ok = if ($case.Want) { $note.Contains('This adds changelog.d/README.md:') -and $note.Contains('changelog.d/') -and $note.Contains('ADR-0080') } else { -not $note }
+        Check "changelog-entries-note: $name" $ok "[$note]"
+    }
+}
+$changelogEntriesNote
 # release-policy: Get-ReleasePolicyAnswer, run from inside each fixture folder, which is also the project.
 $releasePolicyAnswer = & {
     Import-Module (Join-Path $repoRoot 'tools/adopt/Adoption.psm1') -Force
