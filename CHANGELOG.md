@@ -6,12 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.158.1] - 2026-12-01
+## [0.159.1] - 2026-12-01
 
 ### Fixed
 
 - In a Claude Code cloud session, `/run-epic` tells an `add_repo` call that auto mode's safety check refused apart from one that failed. It uses a repository the session already has attached, tries every repository the epic's callout names, calls `add_repo` at most once for each in a pass, and stops before any action, naming each repository it couldn't attach. For a refused one it gives the line that lets it through, `attach <owner/repo> with push access` sent as your own message, or says to start the session with the repositories selected. `docs/files.md` says that auto mode's check runs after the `add_repo` allow rule and can still refuse the call ([#723](https://github.com/NCodeGroup/project-template/issues/723))
 - A Claude Code cloud session's clone runs `.githooks/pre-push`, so `protect: hook` holds there. The new `.claude/hooks/ensure-githooks.sh`, which `session-start.sh` runs, sets `core.hooksPath` to `.githooks` when the clone has no hooks path, no `.pre-commit-config.yaml` and no hook of its own. `Get-PlanState.ps1` then prints `protected: hook`, and `/run-issues` doesn't stop at Start ([#722](https://github.com/NCodeGroup/project-template/issues/722))
+
+## [0.159.0] - 2026-12-01
+
+### Added
+
+- `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name> -Merge auto` sets up and checks a repository's merge gate as under `merge: auto` whatever its `AGENTS.md` says, so it adds the merge queue and `-WhatIf` shows every missing part before the pull request that says `merge: auto` lands; `.template/Test-MergeGate.ps1 -Merge auto` checks the gate the same way, and `docs/adopt.md` 2.6 and `docs/repository-baseline.md` give the order: the gate first, then `merge: auto` ([#708](https://github.com/NCodeGroup/project-template/issues/708))
+- Once its gate check finds every part present, `tools/Set-RepositoryBaseline.ps1` starts `merge-gate.yml` where a `merge-gate` issue is open, so the workflow closes it at once instead of at its weekly run; `-WhatIf` says it would, and a refused start is a notice with the `gh workflow run` command ([#708](https://github.com/NCodeGroup/project-template/issues/708))
+
+### Fixed
+
+- `.github/workflows/code-review-auto-merge.yml` turns auto-merge on for an NCode Review pin bump only where the rules of the branch it merges into require at least one status check. Elsewhere, as where the repository's plan offers no rulesets, `gh pr merge --auto` merged the pull request at once, before CI and NCode Review reported, or the run failed reading the rules; now it leaves the pull request for a person and says why in its log. Classic branch protection's required checks can't be read with the workflow's token, so require the checks in a ruleset ([#710](https://github.com/NCodeGroup/project-template/issues/710))
+- `tools/Set-RepositoryBaseline.ps1` writes nothing for "Allow auto-merge" on a private repository on GitHub Free, where GitHub refuses the rulesets and offers no auto-merge, and reports it as not available and off instead of a change it never made; it also reports the merge gate there as unenforceable, so a person merges every pull request, with a notice to set `merge: person` where `AGENTS.md` says `merge: auto` ([#709](https://github.com/NCodeGroup/project-template/issues/709), [ADR-0056](template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md))
 
 ## [0.158.0] - 2026-12-01
 
@@ -2678,8 +2690,9 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.158.1...HEAD
-[0.158.1]: https://github.com/NCodeGroup/project-template/compare/v0.158.0...v0.158.1
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.159.1...HEAD
+[0.159.1]: https://github.com/NCodeGroup/project-template/compare/v0.159.0...v0.159.1
+[0.159.0]: https://github.com/NCodeGroup/project-template/compare/v0.158.0...v0.159.0
 [0.158.0]: https://github.com/NCodeGroup/project-template/compare/v0.157.0...v0.158.0
 [0.157.0]: https://github.com/NCodeGroup/project-template/compare/v0.156.1...v0.157.0
 [0.156.1]: https://github.com/NCodeGroup/project-template/compare/v0.156.0...v0.156.1

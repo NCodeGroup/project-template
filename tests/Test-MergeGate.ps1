@@ -11,6 +11,8 @@
     person (and no AGENTS.md, and a value that is neither person nor auto), an AGENTS.md it can't read, a repository
     whose plan gives it no ruleset (unenforceable), rulesets it can't read, a ruleset answer without bypass_actors, a
     private repository, and a ruleset that is not active or does not apply to the default branch.
+    It checks -Merge auto, which checks the gate as merge: auto without reading AGENTS.md, and refuses it with -Landing
+    or -KeepIssue or with any other value.
     Prints PASS or FAIL per check and exits 1 on any failure. The checks take seconds.
 
 .PARAMETER Work
@@ -631,6 +633,25 @@ try {
     finally {
         if ($savedRepo) { $env:GH_REPO = $savedRepo }
     }
+
+    # 12. -Merge auto: the gate as merge: auto, whatever AGENTS.md says.
+    $person = "# Sample`n`n## Landing`n`n- merge: person`n"
+    $s = New-GateState; $s.files['AGENTS.md'] = $person; Set-GateState $s
+    $r = Invoke-Gate @('-Merge', 'auto')
+    Check 'merge override: -Merge auto checks the gate of a merge: person repository as merge: auto, without reading AGENTS.md' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete' -and -not (Test-Read $r 'contents/AGENTS.md')) $r.Output
+    $s = New-GateState; $s.files['AGENTS.md'] = $person; Remove-Rule $s 'merge_queue'; Set-GateState $s
+    $r = Invoke-Gate @('-Merge', 'auto')
+    Check 'merge override: -Merge auto names the missing merge queue of a merge: person repository' ($r.ExitCode -eq 1 -and $r.Lines[-1] -ceq 'merge gate: incomplete (1 missing: merge queue)') $r.Output
+    $s = New-GateState; $s.files['AGENTS.md'] = $person; Set-GateState $s
+    $r1 = Invoke-Gate @('-Merge', 'auto', '-Landing')
+    $r2 = Invoke-Gate @('-Merge', 'auto', '-KeepIssue')
+    Check 'merge override: -Merge auto with -Landing or -KeepIssue stops the run' (
+        $r1.ExitCode -ne 0 -and $r2.ExitCode -ne 0 -and
+        $r1.Output.Contains('Pass -Merge without -Landing and -KeepIssue') -and $r2.Output.Contains('Pass -Merge without -Landing and -KeepIssue') -and
+        $r1.Calls.Count -eq 0 -and $r2.Calls.Count -eq 0) "$($r1.Output) | $($r2.Output)"
+    $s = New-GateState; $s.files['AGENTS.md'] = $person; Set-GateState $s
+    $r = Invoke-Gate @('-Merge', 'person')
+    Check 'merge override: -Merge takes auto only' ($r.ExitCode -ne 0 -and $r.Output.Contains('-Merge takes auto only.')) $r.Output
 }
 finally {
     $env:PATH = $savedPath

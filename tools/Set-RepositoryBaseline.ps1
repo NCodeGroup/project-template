@@ -52,13 +52,20 @@
         maintainers, it sets all_external_contributors instead, as the template's ADR-0052 amends ADR-0039 for a
         repository that takes no outside pull request;
       - turns on "Allow auto-merge" where it is off, so the template's code-review-auto-merge.yml workflow can turn on
-        auto-merge for a Dependabot pull request that only moves the NCode Review pin. Allowing it merges nothing by
-        itself: a pull request merges itself only once someone, or that workflow, turns it on, and still waits for what
-        the ruleset requires and merges only as it allows. Under merge: auto in the default branch's AGENTS.md, it does
-        so only once template/.template/Test-MergeGate.ps1 finds every other part of the merge gate present (the
-        template's ADR-0064);
+        auto-merge for a Dependabot pull request that only moves the NCode Review pin. Where GitHub refuses the
+        rulesets for the repository's plan, as on a private repository on GitHub Free, it writes nothing for it, as
+        below. Allowing it merges nothing by itself: a pull request merges itself only once someone, or that workflow,
+        turns it on, and still waits for what the ruleset requires and merges only as it allows. Under merge: auto in
+        the default branch's AGENTS.md, it does so only once template/.template/Test-MergeGate.ps1 finds every other
+        part of the merge gate present (the template's ADR-0064);
       - under merge: auto, adds a merge queue that merges with a merge commit to its "Protect main" ruleset, keeps one it
-        finds under either value, and prints a notice for a ruleset of the owner's without one;
+        finds under either value, and prints a notice for a ruleset of the owner's without one.
+        With -Merge auto and -Repo it does this, and checks the gate and turns on allow auto-merge as under merge: auto,
+        whatever AGENTS.md says, so a repository completes its gate before the pull request that says merge: auto
+        lands; -WhatIf shows each part. Once the gate check finds every part present, it starts
+        .github/workflows/merge-gate.yml on the default branch where a merge-gate issue is open, so the workflow closes
+        it, and -WhatIf says it would; a refused start, or an issue list it can't read, is a notice with the gh workflow
+        run command;
       - applies the repository's contribution policy (the template's ADR-0052): the contributions answer in the default
         branch's .copier-answers.yml, or, for a repository without that file, its organization's contribution-policy
         custom property, which an owner sets by hand. An answer is mirrored into that property where it differs. Where
@@ -187,12 +194,16 @@
 
     Where GitHub refuses a repository's rulesets for its plan, with HTTP 403 and a message that asks to upgrade, as it
     does for a private repository on GitHub Free, the script reports the branch and tag rulesets as not available. It
-    turns on delete branch on merge as a setting of its own and applies every other setting, each reported. It reads
-    the default branch's AGENTS.md: where its Landing section says protect: hook, it says the pre-push hook protects
-    the default branch; otherwise it prints the fix, - protect: hook and core.hooksPath .githooks. A ruleset read that
-    fails in any other way still fails the repository. Every private repository gets a line saying CodeQL and
-    Scorecard are off there, since the template's codeql.yml and scorecard.yml run only in a public one (the template's
-    ADR-0056).
+    turns on delete branch on merge as a setting of its own and applies every other setting, each reported.
+    Auto-merge is the exception: GitHub offers it on a private repository only on a paid plan and keeps it off, so the
+    script writes nothing for it and reports it as not available and off, with the reason. It also prints that the
+    merge gate is unenforceable there, since no ruleset can require any part of it, so a person merges every pull
+    request (merge: person), and, where AGENTS.md says merge: auto, a notice to set merge: person (the template's
+    ADR-0064 and ADR-0065). It reads the default branch's AGENTS.md: where its Landing section says protect: hook, it
+    says the pre-push hook protects the default branch; otherwise it prints the fix, - protect: hook and
+    core.hooksPath .githooks. A ruleset read that fails in any other way still fails the repository. Every private
+    repository gets a line saying CodeQL and Scorecard are off there, since the template's codeql.yml and
+    scorecard.yml run only in a public one (the template's ADR-0056).
 
     A repository that fails prints FAILED with the reason, and the run goes on with the next one, then exits 1.
 
@@ -242,6 +253,7 @@
     .\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -WhatIf     # shows what it would do, and each setting's state
     .\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -RequireChecks 'build-and-test'
     .\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -RequireChecks auto -WhatIf   # lists the checks it would require
+    .\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -Merge auto -WhatIf   # shows the gate before merge: auto
     .\tools\Set-RepositoryBaseline.ps1 -All -Owner NCodeGroup
     .\tools\Set-RepositoryBaseline.ps1 -Repo brand -SkipImmutableReleases   # leaves releases mutable
     .\tools\Set-RepositoryBaseline.ps1 -OrganizationPolicy -Owner NCodeGroup -WhatIf   # prints the organization's policy it would create
@@ -263,6 +275,9 @@ param(
     [switch]$OrganizationPolicy,
     # Leaves immutable releases off in each repository, for one whose releases get files after they are published.
     [switch]$SkipImmutableReleases,
+    # Checks and sets up the merge gate as merge: auto, whatever the default branch's AGENTS.md says, so a repository
+    # completes the gate before the pull request that says merge: auto lands. Only with -Repo.
+    [ValidateSet('auto')][string]$Merge,
     # The owner of the repositories: an organization or a user.
     [Alias('Org')][string]$Owner = 'NCodeGroup'
 )
@@ -276,6 +291,7 @@ elseif ($Repo.Contains('/')) { throw "-Repo $Repo is not <owner>/<name>: an owne
 if ($OrganizationPolicy -and ($Repo -or $All -or $RequireChecks.Count -or $SkipImmutableReleases)) { throw '-OrganizationPolicy sets the organization''s policy alone: pass it with -Owner only.' }
 if (-not $Repo -and -not $All -and -not $OrganizationPolicy) { throw 'Pass -Repo <name> or -All, or -OrganizationPolicy.' }
 if ($Repo -and $All) { throw 'Pass -Repo or -All, not both.' }
+if ($Merge -and -not $Repo) { throw '-Merge auto needs -Repo: it sets up one repository''s merge gate before its AGENTS.md says merge: auto.' }
 $RequireChecks = @($RequireChecks | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $autoChecks = $RequireChecks -contains 'auto'
 if ($autoChecks -and $RequireChecks.Count -gt 1) { throw "-RequireChecks auto reads the checks itself: pass auto alone, or name the jobs." }
@@ -593,6 +609,13 @@ function Set-Baseline([string]$Name) {
     $advisory = Get-AdvisoryForkReason $Name $info
     if ($advisory) { Write-Host "${Name}: left alone ($advisory)"; return }
     $merge = Read-MergeKey $Name $info
+    if ($script:Merge) {
+        if ($merge.Value -ne 'auto') {
+            $says = if ($merge.Why) { $merge.Why } else { "AGENTS.md's Landing section says merge: $($merge.Value)" }
+            Write-Host "${Name}: merge: auto, as -Merge auto says, though $says; the baseline sets up the merge gate before the pull request that says merge: auto lands (the template's ADR-0064)"
+        }
+        $merge = [pscustomobject]@{ Value = 'auto'; Why = $null }
+    }
     if ($info.private) { Write-Host "${Name}: CodeQL and Scorecard: off in a private repository (the template's codeql.yml and scorecard.yml run only in a public one, since GitHub Free offers code scanning only there; their skipped jobs pass, so their checks stay green; the template's ADR-0056)" }
     $read = Read-Rulesets $Name
     if ($null -ne $read.Refusal) {
@@ -607,7 +630,7 @@ function Set-Baseline([string]$Name) {
         }
         $state = if ($null -eq $info.delete_branch_on_merge) { "couldn't read it: the repository's answer doesn't include it" } else { [bool]$info.delete_branch_on_merge }
         Set-SecuritySetting $Name 'delete branch on merge' $state PATCH "repos/$Owner/$Name" @{ delete_branch_on_merge = $true }
-        Set-RepositorySettings $Name $info $merge
+        Set-RepositorySettings $Name $info $merge -NoRulesets $read.Refusal
         return
     }
     $rulesets = @($read.Rulesets)
@@ -636,10 +659,10 @@ function Set-Baseline([string]$Name) {
 }
 
 # Every setting that comes after the rulesets, for a repository with rulesets or without.
-function Set-RepositorySettings([string]$Name, $Info, $Merge) {
+function Set-RepositorySettings([string]$Name, $Info, $Merge, [string]$NoRulesets = '') {
     $contribution = Read-ContributionPolicy $Name $Info
     Set-SecuritySettings $Name $Info $contribution.Policy
-    Set-AutoMerge $Name $Info $Merge
+    Set-AutoMerge $Name $Info $Merge -NoRulesets $NoRulesets
     Set-ContributionPolicy $Name $contribution
     if ($contribution.Policy -eq 'open') { Set-SignOffCheck $Name $Info }
     Write-ContributionSettingSteps $Name $Info $contribution.Policy
@@ -1538,9 +1561,23 @@ function Set-SecuritySettings([string]$Name, $Info, [string]$Policy = '') {
 # once the merge gate is complete (template/.template/Test-MergeGate.ps1 -WithoutAutoMerge, which checks every part of
 # the gate but this setting); until then it is left off, and one already on is left on with a notice, since
 # code-review-auto-merge.yml needs it and the landing stage checks the gate itself (the template's ADR-0064). Under
-# merge: person it is turned on as before. A merge value the script couldn't read leaves it as it is.
-function Set-AutoMerge([string]$Name, $Info, $Merge) {
+# merge: person it is turned on as before. A merge value the script couldn't read leaves it as it is. Where the plan
+# refuses the rulesets (NoRulesets holds its reason), GitHub offers no auto-merge either, so it writes nothing, reports
+# it as not available and the merge gate as unenforceable, and under merge: auto notices that merge: person fits.
+function Set-AutoMerge([string]$Name, $Info, $Merge, [string]$NoRulesets = '') {
     $state = if ($null -eq $Info.allow_auto_merge) { "couldn't read it: the repository's answer doesn't include it" } else { [bool]$Info.allow_auto_merge }
+    if ($NoRulesets) {
+        $onOff = if ($Info.allow_auto_merge -eq $true) { 'on' } else { 'off' }
+        Write-Host "${Name}: allow auto-merge: not available and $onOff ($NoRulesets; GitHub offers auto-merge on a private repository only on a paid plan, so the baseline writes nothing; the template's ADR-0056)"
+        Write-Host "${Name}: merge gate: unenforceable (no ruleset can require any part of it here, so a person merges every pull request, as merge: person says; the template's ADR-0064 and ADR-0065)"
+        if ($script:Merge) {
+            Write-Host "${Name}: notice: -Merge auto asks for merge: auto, which this repository can't hold: write - merge: person in the Landing section of AGENTS.md, since nothing here can enforce the merge gate (the template's ADR-0065)"
+        }
+        elseif ($Merge.Value -eq 'auto') {
+            Write-Host "${Name}: notice: AGENTS.md's Landing section says merge: auto, which this repository can't hold: set - merge: person, since nothing here can enforce the merge gate (the template's ADR-0065)"
+        }
+        return
+    }
     if ($Merge.Why) {
         Write-Host "${Name}: allow auto-merge: left as it is ($($Merge.Why), so the baseline can't tell merge: person from merge: auto)"
         return
@@ -1553,12 +1590,13 @@ function Set-AutoMerge([string]$Name, $Info, $Merge) {
         return
     }
     $gate = Join-Path (Split-Path -Parent $PSScriptRoot) 'template/.template/Test-MergeGate.ps1'
-    $lines = @(& pwsh -NoProfile -File $gate -Repository "$Owner/$Name" -WithoutAutoMerge 2>&1 | ForEach-Object { "$_" })
+    $lines = @(& pwsh -NoProfile -File $gate -Repository "$Owner/$Name" -WithoutAutoMerge -Merge auto 2>&1 | ForEach-Object { "$_" })
     $code = $LASTEXITCODE
     foreach ($line in $lines) { Write-Host "${Name}: $line" }
     $global:LASTEXITCODE = 0
     if ($code -eq 0) {
         Set-SecuritySetting $Name 'allow auto-merge' $state PATCH "repos/$Owner/$Name" @{ allow_auto_merge = $true }
+        Start-MergeGateWorkflow $Name $Info
         return
     }
     $why = if ($lines.Count) { $lines[-1] -replace '^merge gate: ', '' } else { "the gate's check printed nothing" }
@@ -1567,6 +1605,39 @@ function Set-AutoMerge([string]$Name, $Info, $Merge) {
     }
     else {
         Write-Host "${Name}: allow auto-merge: left off (the merge gate is not complete: $why; the baseline turns it on once every other part is present, the template's ADR-0064)"
+    }
+}
+
+# Once the merge gate is complete, starts the project's merge-gate.yml where a merge-gate issue is open, so the workflow
+# closes the issue now rather than at its weekly run. The workflow closes it itself, so the baseline never does. A
+# refused start, or an issue list it can't read, is a notice with the command to run, never a failure.
+function Start-MergeGateWorkflow {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string]$Name, $Info)
+    $read = Invoke-HostApi gh "repos/$Owner/$Name/issues?labels=merge-gate&state=open&per_page=100"
+    $run = "gh workflow run merge-gate.yml --repo $Owner/$Name"
+    if ($read.Status -ne 200) {
+        Write-Host "${Name}: notice: couldn't read the open merge-gate issues ($(Get-FailureReason $read)); where one is open, run $run to close it"
+        return
+    }
+    try { $answer = $read.Body | ConvertFrom-Json -ErrorAction Stop }
+    catch {
+        Write-Host "${Name}: notice: couldn't read the open merge-gate issues (an answer that is not JSON); where one is open, run $run to close it"
+        return
+    }
+    $open = @(@($answer) | Where-Object { $_ -and -not $_.PSObject.Properties['pull_request'] } | Sort-Object { [int]$_.number })
+    if (-not $open.Count) { return }
+    $numbers = ($open | ForEach-Object { "#$($_.number)" }) -join ', '
+    if (-not $PSCmdlet.ShouldProcess($Name, 'start merge-gate.yml')) {
+        Write-Host "${Name}: merge-gate.yml: would start, to close $numbers now that the merge gate is complete (the template's ADR-0064)"
+        return
+    }
+    $result = Invoke-HostWrite POST "repos/$Owner/$Name/actions/workflows/merge-gate.yml/dispatches" @{ ref = "$($Info.default_branch)" }
+    if ($result.Status -ge 200 -and $result.Status -lt 300) {
+        Write-Host "${Name}: merge-gate.yml: started, to close $numbers now that the merge gate is complete (the template's ADR-0064)"
+    }
+    else {
+        Write-Host "${Name}: notice: merge-gate.yml: couldn't start it to close $numbers ($(Get-FailureReason $result)); run $run"
     }
 }
 
