@@ -36,6 +36,14 @@
     both done, and a run that stopped after the tag publishes the release the next time. -WhatIf says what it would do
     and pushes and publishes nothing.
 
+    GitHub refuses a release whose description is longer than 125,000 characters. When the notes are longer, as a
+    pre-release project's whole [Unreleased] catalog can be, the release's description links the notes' section of the
+    changelog at the tag, <web>/blob/<tag>/<changelog>#<anchor>, and says why, and the notes are attached as
+    release-notes-<tag>.md: the release is drafted, given the file and then published, since an immutable release
+    refuses a file attached after it is published (the template's ADR-0028). When attaching or publishing fails, it
+    deletes the draft, so the next run publishes the release. It reads the repository's web address for that link
+    before it tags, so a release it can't publish leaves no tag.
+
     When GitHub refuses the tag because the default branch has moved on to a commit that changes a workflow file, which
     the workflow's token may not do, it fails naming the file and the commands that tag the commit from a person's
     clone, after which Re-run failed jobs, or /ship-plan, finishes the release.
