@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.161.1] - 2026-12-02
+
+### Fixed
+
+- A release whose notes are longer than the 125,000 characters GitHub allows in a release's description publishes instead of failing after its tag: `Publish-Release.ps1` and `/ship-plan` give it a description that links the changelog section at the tag and attach the notes as `release-notes-<tag>.md`, and `Publish-Release.ps1` reads the repository's address for that link before it tags, so a release it can't publish leaves no tag ([#728](https://github.com/NCodeGroup/project-template/issues/728), [ADR-0016](template/docs/decisions/project-template/0016-releases-are-tagged-and-published-when-their-pull-request-merges.md.jinja))
+
 ## [0.161.0] - 2026-12-02
 
 ### Added
@@ -2722,7 +2728,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.161.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.161.1...HEAD
+[0.161.1]: https://github.com/NCodeGroup/project-template/compare/v0.161.0...v0.161.1
 [0.161.0]: https://github.com/NCodeGroup/project-template/compare/v0.160.0...v0.161.0
 [0.160.0]: https://github.com/NCodeGroup/project-template/compare/v0.159.1...v0.160.0
 [0.159.1]: https://github.com/NCodeGroup/project-template/compare/v0.159.0...v0.159.1

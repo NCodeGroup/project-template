@@ -36,6 +36,14 @@
     both done, and a run that stopped after the tag publishes the release the next time. -WhatIf says what it would do
     and pushes and publishes nothing.
 
+    GitHub refuses a release whose description is longer than 125,000 characters. When the notes are longer, as a
+    pre-release project's whole [Unreleased] catalog can be, the release's description links the notes' section of the
+    changelog at the tag, <web>/blob/<tag>/<changelog>#<anchor>, and says why, and the notes are attached as
+    release-notes-<tag>.md: the release is drafted, given the file and then published, since an immutable release
+    refuses a file attached after it is published (the template's ADR-0028). When attaching or publishing fails, it
+    deletes the draft, so the next run publishes the release. It reads the repository's web address for that link
+    before it tags, so a release it can't publish leaves no tag.
+
     When GitHub refuses the tag because the default branch has moved on to a commit that changes a workflow file, which
     the workflow's token may not do, it fails naming the file and the commands that tag the commit from a person's
     clone, after which Re-run failed jobs, or /ship-plan, finishes the release.
@@ -90,6 +98,10 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# GitHub refuses a release whose description is longer than this many characters (#728).
+$releaseBodyLimit = 125000
+$releaseBodyLimitText = $releaseBodyLimit.ToString('N0', [cultureinfo]::InvariantCulture)
+
 # The value of each `- <key>: <value>` line in the ## Landing section of AGENTS.md, without the quotes around a value.
 function Get-LandingPolicy([string[]]$Lines) {
     $landing = @{}
@@ -104,7 +116,8 @@ function Get-LandingPolicy([string[]]$Lines) {
     $landing
 }
 
-# The changelog's newest release section: its number and its notes, without the heading and the blank lines around them.
+# The changelog's newest release section: its number, its heading's text and its notes, without the heading and the
+# blank lines around them.
 function Get-NewestRelease([string[]]$Lines) {
     for ($i = 0; $i -lt $Lines.Count; $i++) {
         if ($Lines[$i] -notmatch '^## \[(?<number>[^\]]+)\]' -or $Matches.number -eq 'Unreleased') { continue }
@@ -113,7 +126,7 @@ function Get-NewestRelease([string[]]$Lines) {
         for ($j = $i + 1; $j -lt $Lines.Count -and $Lines[$j] -notmatch '^## ' -and $Lines[$j] -notmatch '^\[[^\]]+\]:\s'; $j++) {
             $notes.Add($Lines[$j])
         }
-        return [pscustomobject]@{ Number = $number; Notes = (($notes -join "`n").Trim()) }
+        return [pscustomobject]@{ Number = $number; Heading = ($Lines[$i] -replace '^##\s+'); Notes = (($notes -join "`n").Trim()) }
     }
     $null
 }
@@ -131,6 +144,14 @@ function Get-UnreleasedNotes([string[]]$Lines) {
     }
     ''
 }
+
+# GitHub's anchor for a Markdown heading's text.
+function Get-HeadingAnchor([string]$Text) {
+    ($Text.Trim().ToLowerInvariant() -replace '[^\p{L}\p{M}\p{N}\p{Pc} -]', '') -replace ' ', '-'
+}
+
+# What a gh call captured with 2>&1 wrote: Out is its stdout alone, All is everything, for error messages.
+function Split-GhOutput([object[]]$Output) { [pscustomobject]@{ Out = (@($Output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"); All = (@($Output | ForEach-Object { "$_" }) -join "`n") } }
 
 # The pull request that merged as $Sha and the version of its `Release:` line, or $null when it has none.
 function Get-PlannedRelease([string]$Sha) {
@@ -259,10 +280,14 @@ if ($newest) {
     $number = $newest.Number
     $notes = $newest.Notes
     $source = "its $changelogName section"
+    $anchor = Get-HeadingAnchor $newest.Heading
+    $label = "the $number section of $changelogName"
 } elseif ($untracked -and $planned) {
     $number = $planned.Version -replace '^v'
     $notes = Get-UnreleasedNotes $lines
     $source = "the [Unreleased] section of $changelogName"
+    $anchor = 'unreleased'
+    $label = "the Unreleased section of $changelogName"
 } elseif ($untracked) {
     "$changelogName has no release section and the merged pull request has no Release: line: nothing to publish."
     exit 0
@@ -275,6 +300,23 @@ $tags = Get-RemoteTag $Remote
 $versionTags = @($tags | Where-Object { $_ -match '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })
 $prefix = if ($versionTags.Count -and -not @($versionTags | Where-Object { $_ -like 'v*' }).Count) { '' } else { 'v' }
 $version = "$prefix$number"
+
+# Notes too long for a release's description are linked there instead. The link's address is read before anything is
+# tagged, so a release that can't be published leaves no tag.
+$body = $notes
+$assetName = $null
+if ($release -eq 'tag+release' -and $notes.Length -gt $releaseBodyLimit) {
+    $answer = @(& $Gh api 'repos/{owner}/{repo}' --jq .html_url 2>&1)
+    $code = $LASTEXITCODE
+    $split = Split-GhOutput $answer
+    $web = $split.Out.Trim()
+    if ($code -or $web -notmatch '^https?://\S+$') { throw "The notes for $version are longer than the $releaseBodyLimitText characters GitHub allows in a release's description, and the repository's web address, which the release would link them at, can't be read, so nothing is tagged: $($split.All)" }
+    $changelogPath = (($changelogName -replace '\\', '/') -split '/' | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
+    $assetName = "release-notes-$version.md"
+    # /ship-plan's item 8 (workflow/templates/ship-plan.md) writes the same description and anchor, so a change here
+    # changes it there too.
+    $body = "The notes for $version are longer than the $releaseBodyLimitText characters GitHub allows in a release's description, so they are in [$label at $version]($web/blob/$version/$changelogPath#$anchor) and in the attached $assetName."
+}
 
 if ($tags -ccontains $version) {
     "$Remote has the tag $version already."
@@ -334,15 +376,53 @@ if ($release -eq 'tag+release') {
     if (-not $lookupCode) {
         "GitHub has the release $version already."
     } elseif ($PSCmdlet.ShouldProcess($version, 'Publish the GitHub release')) {
+        $bodyFile = New-TemporaryFile
         $notesFile = New-TemporaryFile
         try {
-            Set-Content -LiteralPath $notesFile -Value $notes -Encoding utf8NoBOM
-            & $Gh api 'repos/{owner}/{repo}/releases' -f "tag_name=$version" -f "name=$version" -F "body=@$notesFile" --silent
-            if ($LASTEXITCODE) { throw "Publishing the GitHub release $version failed (gh api exited $LASTEXITCODE)." }
-            $publishedNow = $true
-            "Published the GitHub release $version from $source."
+            Set-Content -LiteralPath $bodyFile -Value $body -Encoding utf8NoBOM -NoNewline
+            if (-not $assetName) {
+                & $Gh api 'repos/{owner}/{repo}/releases' -f "tag_name=$version" -f "name=$version" -F "body=@$bodyFile" --silent
+                if ($LASTEXITCODE) { throw "Publishing the GitHub release $version failed (gh api exited $LASTEXITCODE)." }
+                $publishedNow = $true
+                "Published the GitHub release $version from $source."
+            } else {
+                # An immutable release refuses a file attached once it is published (the template's ADR-0028), so the
+                # draft gets the notes first.
+                Set-Content -LiteralPath $notesFile -Value $notes -Encoding utf8NoBOM -NoNewline
+                $answer = @(& $Gh api 'repos/{owner}/{repo}/releases' -f "tag_name=$version" -f "name=$version" -F "body=@$bodyFile" -F draft=true 2>&1)
+                $code = $LASTEXITCODE
+                $split = Split-GhOutput $answer
+                if ($code) { throw "Drafting the GitHub release $version failed (gh api exited ${code}): $($split.All)" }
+                $draft = $null
+                try { $draft = $split.Out | ConvertFrom-Json } catch { $draft = $null }
+                if ($null -eq $draft -or -not $draft.PSObject.Properties['id'] -or -not $draft.PSObject.Properties['upload_url']) {
+                    throw "GitHub drafted the release $version but its answer has no release id and upload address, so the draft may be left behind: delete it on the repository's Releases page, then run this again. The answer was: $($split.All)"
+                }
+                $upload = "$($draft.upload_url -replace '\{\?[^}]*\}$')?name=$([uri]::EscapeDataString($assetName))"
+                $failure = $null
+                $answer = @(& $Gh api --method POST -H 'Content-Type: text/markdown' $upload --input $notesFile --silent 2>&1)
+                $code = $LASTEXITCODE
+                $split = Split-GhOutput $answer
+                if ($code) {
+                    $failure = "Attaching $assetName to the draft release $version failed (gh api exited ${code}): $($split.All)"
+                } else {
+                    $answer = @(& $Gh api -X PATCH "repos/{owner}/{repo}/releases/$($draft.id)" -F draft=false --silent 2>&1)
+                    $code = $LASTEXITCODE
+                    $split = Split-GhOutput $answer
+                    if ($code) { $failure = "Publishing the draft release $version failed (gh api exited ${code}): $($split.All)" }
+                }
+                if ($failure) {
+                    $answer = @(& $Gh api -X DELETE "repos/{owner}/{repo}/releases/$($draft.id)" --silent 2>&1)
+                    $code = $LASTEXITCODE
+                    $split = Split-GhOutput $answer
+                    if ($code) { throw "$failure Deleting the draft release $version (id $($draft.id)) failed too (gh api exited ${code}): $($split.All). Delete it on the repository's Releases page, then run this again." }
+                    throw "$failure The draft is deleted, so the next run publishes the release."
+                }
+                $publishedNow = $true
+                "Published the GitHub release $version from $source, whose notes are longer than the $releaseBodyLimitText characters GitHub allows in a release's description: its description links them, and $assetName holds them."
+            }
         } finally {
-            Remove-Item -LiteralPath $notesFile -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $bodyFile, $notesFile -ErrorAction SilentlyContinue
         }
     }
 }
