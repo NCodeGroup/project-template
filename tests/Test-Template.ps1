@@ -90,13 +90,14 @@ function Invoke-AutoMergeDiffCheck([string]$Script, [object[]]$Pages, [string]$F
 # Runs the code review auto-merge workflow's merge step as the runner does, with gh as a stand-in that answers the
 # settings of o/r with $Settings and the rules of its main branch with $Pages. Returns what it printed, the gh calls it
 # made and the error it stopped with, if any. $Pages may be 'upgrade' (the plan refuses rulesets, HTTP 403) or 'fail'
-# (another refusal): gh then prints the refusal's JSON for the rules and exits with 1.
+# (another refusal), or 'upgrade-not-403' (the upgrade text with HTTP 404); gh then prints the refusal's JSON for the
+# rules and its 'gh: <message> (HTTP <status>)' line, and exits with 1.
 function Invoke-AutoMergeMethod([string]$Script, [hashtable]$Settings, $Pages) {
     $calls = [Collections.Generic.List[string]]::new()
     $settingsJson = ConvertTo-Json -Compress -InputObject $Settings
-    $refusal = if ($Pages -is [string]) { @{ upgrade = 'Upgrade to GitHub Pro or make this repository public to enable this feature.'; fail = 'Server Error' }[$Pages] }
-    $rulesJson = if ($refusal) { ConvertTo-Json -Compress -InputObject @{ message = $refusal } } else { '[' + ($(for ($i = 0; $i -lt $Pages.Count; $i++) { ConvertTo-Json -Compress -Depth 6 -InputObject @($Pages[$i]) }) -join ',') + ']' }
-    function gh { $global:LASTEXITCODE = 0; $call = $args -join ' '; $calls.Add($call); if ($call -eq 'repo view o/r --json mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed') { $settingsJson } elseif ($call -eq 'api --paginate --slurp repos/o/r/rules/branches/main') { $rulesJson; if ($refusal) { $global:LASTEXITCODE = 1 } } elseif ($call -notlike 'pr merge *') { throw "unexpected gh $call" } }
+    $refusal = if ($Pages -is [string]) { @{ upgrade = @('Upgrade to GitHub Pro or make this repository public to enable this feature.', 403); fail = @('Server Error', 500); 'upgrade-not-403' = @('Upgrade to GitHub Pro or make this repository public to enable this feature.', 404) }[$Pages] }
+    $rulesJson = if ($refusal) { ConvertTo-Json -Compress -InputObject @{ message = $refusal[0] } } else { '[' + ($(for ($i = 0; $i -lt $Pages.Count; $i++) { ConvertTo-Json -Compress -Depth 6 -InputObject @($Pages[$i]) }) -join ',') + ']' }
+    function gh { $global:LASTEXITCODE = 0; $call = $args -join ' '; $calls.Add($call); if ($call -eq 'repo view o/r --json mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed') { $settingsJson } elseif ($call -eq 'api --paginate --slurp repos/o/r/rules/branches/main') { $rulesJson; if ($refusal) { "gh: $($refusal[0]) (HTTP $($refusal[1]))"; $global:LASTEXITCODE = 1 } } elseif ($call -notlike 'pr merge *') { throw "unexpected gh $call" } }
     $saved = @{ GH_REPO = $env:GH_REPO; BASE_REF = $env:BASE_REF; HEAD_SHA = $env:HEAD_SHA; PR_URL = $env:PR_URL }
     $env:GH_REPO = 'o/r'; $env:BASE_REF = 'main'; $env:HEAD_SHA = '0123456789abcdef0123456789abcdef01234567'; $env:PR_URL = 'https://github.com/o/r/pull/7'
     $printed = ''; $failed = ''
@@ -1414,7 +1415,9 @@ foreach ($case in $cases) {
             Check "${name}: the auto-merge method check leaves the pull request for a person, turning on nothing, for $scenario" ($mergeScript -and -not $r.Error -and ($r.Calls -join '|') -eq 'repo view o/r --json mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed|api --paginate --slurp repos/o/r/rules/branches/main' -and $r.Printed -like 'Left for a person to merge: *' -and $why) "calls=$($r.Calls -join '|') printed=$($r.Printed) error=$($r.Error)"
         }
         $r = Invoke-AutoMergeMethod $mergeScript $all 'fail'
-        Check "${name}: the auto-merge method check fails, turning on nothing, where the rules can't be read for another reason" ($mergeScript -and $r.Error -and -not ($r.Calls -like 'pr merge*')) "calls=$($r.Calls -join '|') printed=$($r.Printed) error=$($r.Error)"
+        Check "${name}: the auto-merge method check fails, turning on nothing, where the rules can't be read for another reason" ($mergeScript -and $r.Error -like "Couldn't read the rules of the main branch:*" -and $r.Printed -notlike 'Left for a person*' -and -not ($r.Calls -like 'pr merge*')) "calls=$($r.Calls -join '|') printed=$($r.Printed) error=$($r.Error)"
+        $r = Invoke-AutoMergeMethod $mergeScript $all 'upgrade-not-403'
+        Check "${name}: the auto-merge method check fails, turning on nothing, where the rules read asks to upgrade without HTTP 403" ($mergeScript -and $r.Error -like "Couldn't read the rules of the main branch:*" -and $r.Printed -notlike 'Left for a person*' -and -not ($r.Calls -like 'pr merge*')) "calls=$($r.Calls -join '|') printed=$($r.Printed) error=$($r.Error)"
     }
     if ($case.Stack -eq 'node') {
         $pm = if ($case.Data.package_manager) { $case.Data.package_manager } else { 'npm' }

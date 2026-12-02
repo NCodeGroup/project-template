@@ -115,7 +115,7 @@ jobs:
           $failed = $LASTEXITCODE
           $global:LASTEXITCODE = 0
           $PSNativeCommandUseErrorActionPreference = $true
-          if ($failed -and "$answer" -like '*Upgrade to GitHub*') {
+          if ($failed -and "$answer" -like '*Upgrade to GitHub*' -and "$answer" -like '*(HTTP 403)*') {
               "Left for a person to merge: the repository's plan offers no rulesets, so its $env:BASE_REF branch can require no status check, and gh pr merge --auto would merge it at once."
               return
           }
