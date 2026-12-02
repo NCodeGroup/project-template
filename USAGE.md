@@ -475,6 +475,7 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
     - [ADR-0071](template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md)
     - [ADR-0073](template/docs/decisions/project-template/0073-each-image-is-built-for-every-platform-checked-signed-and-attested-before-release-workflows-start.md)
     - [ADR-0074](template/docs/decisions/project-template/0074-images-publish-from-protected-release-lines-and-only-where-releases-publish-and-their-check-caches-layers.md)
+  - Where the `helm_chart` answer names charts, the release publishes each to `oci://ghcr.io/<owner>/charts` once every image is recorded, attested and signed in a public repository, and records them in `chart.json` ([ADR-0076](template/docs/decisions/project-template/0076-a-release-publishes-each-helm-chart-after-its-images.md)).
 
 A plan has a `Release:` line only when it changes something a release ships, such as the product's code, its package's readme or its build.
 

@@ -89,6 +89,8 @@ release workflows.
     tag with `inputs[tag]` set to the tag. `check` refuses, before any push, a named workflow that is missing at the
     tag or has no `workflow_dispatch:` and `tag:` lines, and `dispatch` tries each, then fails naming those that didn't
     start. A full rerun starts them again, so each must push nothing over a version it published.
+    `publish-image.yml` also starts `publish-chart.yml` where `helm_chart` names charts
+    ([ADR-0076](0076-a-release-publishes-each-helm-chart-after-its-images.md)).
 
 This record amends ADR-0064, whose `Container image` check now also runs each image's own check on every platform, and
 ADR-0071's decisions 2, 5, 6, 7, 8 and 12.
