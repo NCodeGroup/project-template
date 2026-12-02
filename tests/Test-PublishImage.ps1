@@ -495,6 +495,12 @@ function crane {
     }
     Check 'image gates: the push step fails on an index missing a platform, one with an extra image and a plain manifest, writing no platforms' (-not $badIndexes) (@($badIndexes) -join ' || ')
 
+    # An index can carry an attestation manifest whose platform is unknown/unknown: it isn't an image.
+    $attestationIndex = New-TestIndex ($twoImages + (New-TestManifest 'unknown' "sha256:$('e' * 64)" 'unknown'))
+    $withAttestation = Invoke-PushStep '200' $imageDigest '' $attestationIndex
+    $detail = "exit $($withAttestation.Code); output: $($withAttestation.Output); GITHUB_OUTPUT: $($withAttestation.GitHubOutput)"
+    Check 'image gates: the push step doesn''t count an index''s unknown/unknown manifest as an image, writing the two platform digests in order' ($withAttestation.Code -eq 0 -and (@($withAttestation.GitHubOutput -split "`r?`n" | Where-Object { $_ }) -join '|') -ceq "digest=$imageDigest|$platformsOutput") $detail
+
     # The sign job's digest step, which reads the publish job's entry and hands the index's digest and every platform's
     # to the later steps, and the attest job's, which hands on the index's digest and one platform's, run in a folder
     # that holds the entry, as the job's download leaves it.
