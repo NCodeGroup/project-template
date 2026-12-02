@@ -358,3 +358,5 @@ exit 2
 
 if ($failures.Count) { "Tests: FAILED ($($failures.Count))"; exit 1 }
 'Tests: PASSED'
+# The last git or pwsh call above may have failed on purpose; a caller that reads $LASTEXITCODE, as CI's pwsh shell does, sees 0.
+exit 0
