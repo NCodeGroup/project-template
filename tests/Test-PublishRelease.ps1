@@ -20,10 +20,11 @@
     when publish.yml has a workflow_dispatch trigger, starts nothing on a second run or without a publish.yml, and fails
     naming the trigger when publish.yml has none, and fails naming publish.yml and the tag when starting it fails. Also
     checks that it starts publish-image.yml the same way, beside publish.yml, and fails naming its trigger when it has
-    none. Also runs publish-image.yml's tag check. Also checks that with a nuget_publisher answer in .copier-answers.yml it starts the workflow the
-    answer names instead of publish.yml, with the tag as input only when its workflow_dispatch trigger declares a tag
-    input, and fails naming the workflow, the answer and the trigger when it has none. It also fails, after starting the
-    others, naming the answer and each workflow it names that doesn't exist. Also checks that with pre-release:
+    none. Also runs publish-image.yml's tag check. Also checks that with a nuget_publisher answer in
+    .copier-answers.yml it starts the workflow the answer names instead of publish.yml, with the tag as input only
+    when its workflow_dispatch trigger declares a tag input, and fails naming the workflow, the answer and the
+    trigger when it has none. It also fails, after starting the others, naming the answer and each workflow it names
+    that doesn't exist. Also checks that with pre-release:
     untracked the release notes stop at the link reference definitions and at the next ## heading. Also checks that
     release.yml runs the script on a push to main that changes CHANGELOG.md, with contents: write and the merged commit.
     Also checks that -Policy prints the release policy and does nothing else, and that tag-release.yml is named Tag and
