@@ -186,6 +186,47 @@ try {
     $run = Invoke-Publish $push @('-Commit', $shaD)
     $notesD = if (Test-Path -LiteralPath (Join-Path $releases 'v0.5.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.5.0') } else { '' }
     Check 'push: a line that [Unreleased] gained joins the entry files under one heading' ($run.Code -eq 0 -and ([regex]::Matches($notesD, '### Changed')).Count -eq 1 -and $notesD.IndexOf('- Old-style entry.') -ge 0 -and $notesD.IndexOf('- Old-style entry.') -lt $notesD.IndexOf('- D change.')) "$($run.Output) | $notesD"
+
+    # Two plans branch from one commit, each with an entry file of its own; they merge one after the other with no
+    # merge or renumber step, and the second release takes the next free version.
+    $two = New-EntryClone 'two'
+    & git -C $two checkout -q -b plan-a main
+    Set-Content -LiteralPath (Join-Path $two 'changelog.d/plan-a.md') -Encoding utf8NoBOM -Value "### Added`n`n- Plan A's feature.`n"
+    Set-Content -LiteralPath (Join-Path $two 'a.txt') -Encoding utf8NoBOM -Value 'a'
+    & git -C $two add .
+    & git -C $two commit -q -m 'Plan A'
+    & git -C $two checkout -q -b plan-b main
+    Set-Content -LiteralPath (Join-Path $two 'changelog.d/plan-b.md') -Encoding utf8NoBOM -Value "### Fixed`n`n- Plan B's fix.`n"
+    Set-Content -LiteralPath (Join-Path $two 'b.txt') -Encoding utf8NoBOM -Value 'b'
+    & git -C $two add .
+    & git -C $two commit -q -m 'Plan B'
+    & git -C $two checkout -q main
+
+    & git -C $two merge -q --no-ff -m 'Merge plan-a' plan-a
+    & git -C $two push -q origin main 2>$null
+    $mergeA = & git -C $two rev-parse HEAD
+    Set-Pulls $mergeA 'Release: v0.3.0'
+    $runA = Invoke-Publish $two @('-Commit', $mergeA)
+
+    & git -C $two merge-tree --write-tree main plan-b | Out-Null
+    $treeCode = $LASTEXITCODE
+    & git -C $two merge -q --no-ff -m 'Merge plan-b' plan-b
+    $mergeCode = $LASTEXITCODE
+    & git -C $two push -q origin main 2>$null
+    $mergeB = & git -C $two rev-parse HEAD
+    Set-Pulls $mergeB 'Release: v0.3.0'
+    $runB = Invoke-Publish $two @('-Commit', $mergeB)
+
+    $twoA = (& git -C $two ls-remote origin 'refs/tags/v0.3.0^{}') -replace "`t.*$"
+    $twoB = (& git -C $two ls-remote origin 'refs/tags/v0.4.0^{}') -replace "`t.*$"
+    $twoNotesA = if (Test-Path -LiteralPath (Join-Path $releases 'v0.3.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.3.0') } else { '' }
+    $twoNotesB = if (Test-Path -LiteralPath (Join-Path $releases 'v0.4.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.4.0') } else { '' }
+    $changelogMain = (& git -C $two show 'main:CHANGELOG.md') -join "`n"
+    $changelogTag = (& git -C $two show 'v0.2.0:CHANGELOG.md') -join "`n"
+    Check 'two plans: the second branch merges with no conflict after the first landed' ($treeCode -eq 0 -and $mergeCode -eq 0) "merge-tree=$treeCode merge=$mergeCode"
+    Check 'two plans: the first merge is released as v0.3.0 with only its own entry' ($runA.Code -eq 0 -and $twoA -eq $mergeA -and $twoNotesA -match "- Plan A's feature\." -and $twoNotesA -notmatch "Plan B's fix\.") "$($runA.Output) | tag=$twoA | $twoNotesA"
+    Check 'two plans: the second merge is released as v0.4.0 with only its own entry' ($runB.Code -eq 0 -and $twoB -eq $mergeB -and $twoNotesB -match "- Plan B's fix\." -and $twoNotesB -notmatch "Plan A's feature\.") "$($runB.Output) | tag=$twoB | $twoNotesB"
+    Check 'two plans: CHANGELOG.md is the same after both releases' ($changelogMain -ceq $changelogTag) 'CHANGELOG.md differs from v0.2.0'
 } finally {
     Remove-Item Env:CHANGELOG_ENTRIES_TEST_RELEASES -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
