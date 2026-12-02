@@ -154,6 +154,38 @@ function Add-Commit([string]$Work, [hashtable]$Files, [string]$Message) {
 try {
     $harness = New-EntryClone 'harness'
     Check 'harness: a clone with entry files and a v0.2.0 tag on origin' ((Test-Path -LiteralPath (Join-Path $harness 'changelog.d/README.md')) -and ((Get-OriginTag $harness) -contains 'v0.2.0')) (@(Get-OriginTag $harness) -join ', ')
+
+    # A push that adds entry files is released under the version its merge settles, with the files' notes.
+    $push = New-EntryClone 'push'
+    $shaA = Add-Commit $push @{ 'changelog.d/plan-a.md' = "### Added`n`n- A thing.`n" } 'Plan A'
+    Set-Pulls $shaA 'Release: v0.3.0'
+    $run = Invoke-Publish $push @('-Commit', $shaA)
+    $notesA = if (Test-Path -LiteralPath (Join-Path $releases 'v0.3.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.3.0') } else { '' }
+    $tagA = (& git -C $push ls-remote origin "refs/tags/v0.3.0^{}") -replace "`t.*$"
+    Check 'push: the Release: version is tagged on the commit and published with the entry files' ($run.Code -eq 0 -and $tagA -eq $shaA -and $notesA -match '### Added' -and $notesA -match '- A thing\.' -and $notesA -notmatch 'The second thing\.' -and $notesA -notmatch 'Changelog Entries') "$($run.Output) | tag=$tagA | $notesA"
+
+    $run = Invoke-Publish $push @('-Commit', $shaA)
+    Check 'push: a second run finds the tag' ($run.Code -eq 0 -and $run.Output -match 'has the tag v0\.3\.0 already') $run.Output
+
+    $shaB = Add-Commit $push @{ 'changelog.d/plan-b.md' = "### Fixed`n`n- B fix.`n" } 'Plan B'
+    Set-Pulls $shaB 'Release: v0.3.0'
+    $run = Invoke-Publish $push @('-Commit', $shaB)
+    $tagB = (& git -C $push ls-remote origin "refs/tags/v0.4.0^{}") -replace "`t.*$"
+    $notesB = if (Test-Path -LiteralPath (Join-Path $releases 'v0.4.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.4.0') } else { '' }
+    Check 'push: a version another plan took is raised to the next minor, with only the new entry file' ($run.Code -eq 0 -and $tagB -eq $shaB -and $notesB -match '- B fix\.' -and $notesB -notmatch '- A thing\.') "$($run.Output) | tag=$tagB | $notesB"
+
+    $shaC = Add-Commit $push @{ 'changelog.d/plan-c.md' = "### Fixed`n`n- C fix.`n" } 'Plan C'
+    Set-Pulls $shaC 'Release: v0.3.1'
+    $run = Invoke-Publish $push @('-Commit', $shaC)
+    $tagC = (& git -C $push ls-remote origin "refs/tags/v0.4.1^{}") -replace "`t.*$"
+    Check 'push: a patch version another plan took is raised to the next patch' ($run.Code -eq 0 -and $tagC -eq $shaC) "$($run.Output) | tag=$tagC"
+
+    $oldStyle = $changelog -replace '## \[Unreleased\]', "## [Unreleased]`n`n### Changed`n`n- Old-style entry."
+    $shaD = Add-Commit $push @{ 'CHANGELOG.md' = $oldStyle; 'changelog.d/plan-d.md' = "### Changed`n`n- D change.`n" } 'Plan D'
+    Set-Pulls $shaD 'Release: v0.5.0'
+    $run = Invoke-Publish $push @('-Commit', $shaD)
+    $notesD = if (Test-Path -LiteralPath (Join-Path $releases 'v0.5.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.5.0') } else { '' }
+    Check 'push: a line that [Unreleased] gained joins the entry files under one heading' ($run.Code -eq 0 -and ([regex]::Matches($notesD, '### Changed')).Count -eq 1 -and $notesD.IndexOf('- Old-style entry.') -ge 0 -and $notesD.IndexOf('- Old-style entry.') -lt $notesD.IndexOf('- D change.')) "$($run.Output) | $notesD"
 } finally {
     Remove-Item Env:CHANGELOG_ENTRIES_TEST_RELEASES -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue

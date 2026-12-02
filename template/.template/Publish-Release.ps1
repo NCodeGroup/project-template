@@ -39,6 +39,14 @@
     both done, and a run that stopped after the tag publishes the release the next time. -WhatIf says what it would do
     and pushes and publishes nothing.
 
+    Where the commit has changelog.d/README.md and the merged pull request has a `Release:` line, the push releases the
+    plan's entry files instead of a changelog section (the template's ADR-0080). The version is the one a tag on the
+    commit already has; else the `Release:` version, when it is newer than every version tag; else the newest version
+    tag raised as /ship-plan raises a plan's version: patch, else minor, else major. The notes are each
+    changelog.d/<name>.md that the previous version tag's commit lacks, plus each line `## [Unreleased]` gained since
+    that tag, merged under one heading per group in Keep a Changelog order. A shallow clone fetches that tag's commit.
+    When the newest section of the changelog has no tag yet, that section is released as before.
+
     GitHub refuses a release whose description is longer than 125,000 characters. When the notes are longer, as a
     pre-release project's whole [Unreleased] catalog can be, the release's description links the notes' section of the
     changelog at the tag, <web>/blob/<tag>/<changelog>#<anchor>, and says why, and the notes are attached as
@@ -217,6 +225,138 @@ function Get-ChangelogAt([string]$Sha) {
     $code = $LASTEXITCODE
     if ($code) { throw "Can't read $path at $Sha (git show exited ${code}): $((Split-GhOutput $shown).All)" }
     , @($shown | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+}
+
+# Whether the commit $Sha has changelog.d/README.md, the file that makes a project write its changelog entries to files
+# of their own (the template's ADR-0080).
+function Test-EntryLayout([string]$Sha) {
+    & git cat-file -e "${Sha}:changelog.d/README.md" 2>$null
+    $LASTEXITCODE -eq 0
+}
+
+# Each tag name of the remote, compared case-sensitively, with the commit it names: an annotated tag's `^{}` line, which
+# names its commit, overrides the tag object's line.
+function Get-RemoteTagCommit {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseLiteralInitializerForHashtable', '', Justification = 'Tag names are case-sensitive, and a literal @{} is not.')]
+    param([string]$Name)
+    $refs = @(& git ls-remote --tags $Name)
+    if ($LASTEXITCODE) { throw "Can't read the tags of $Name (git ls-remote exited $LASTEXITCODE)." }
+    $commits = [hashtable]::new([StringComparer]::Ordinal)
+    foreach ($ref in $refs) { if ("$ref" -match '^(?<sha>[^\t]+)\trefs/tags/(?<tag>.+)$' -and $Matches.tag -notlike '*^{}') { $commits[$Matches.tag] = $Matches.sha } }
+    foreach ($ref in $refs) { if ("$ref" -match '^(?<sha>[^\t]+)\trefs/tags/(?<tag>.+)\^\{\}$') { $commits[$Matches.tag] = $Matches.sha } }
+    $commits
+}
+
+# The version tag with the highest version below $Number, or $null.
+function Get-PreviousVersionTag([string]$Number, [string[]]$Tags) {
+    $below = @($Tags | Where-Object { $_ -cmatch '^v?[0-9]+\.[0-9]+\.[0-9]+\z' -and [version]($_ -replace '^v') -lt [version]$Number })
+    if (-not $below.Count) { return $null }
+    $below | Sort-Object { [version]($_ -replace '^v') } | Select-Object -Last 1
+}
+
+# The number a merge's release takes: the version tag the commit has already; else the pull request's version, when it is
+# newer than every version tag; else the newest version tag raised as the plan raised its own version (patch, else
+# minor, else major), as workflow/Get-PlanState.ps1's renumber does.
+function Get-EntryVersion([string]$Sha, [string]$Planned, [hashtable]$TagCommits) {
+    $versionTags = @($TagCommits.Keys | Where-Object { $_ -cmatch '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })
+    $here = @($versionTags | Where-Object { $TagCommits[$_] -eq $Sha })
+    if ($here.Count) { return ($here | Sort-Object { [version]($_ -replace '^v') } | Select-Object -Last 1) -replace '^v' }
+    if (-not $versionTags.Count) { return $Planned }
+    $newest = [version](($versionTags | Sort-Object { [version]($_ -replace '^v') } | Select-Object -Last 1) -replace '^v')
+    $plan = [version]$Planned
+    if ($plan -gt $newest) { return $Planned }
+    $raised = if ($plan.Build -gt 0) { [version]::new($newest.Major, $newest.Minor, $newest.Build + 1) }
+    elseif ($plan.Minor -gt 0) { [version]::new($newest.Major, $newest.Minor + 1, 0) }
+    else { [version]::new($newest.Major + 1, 0, 0) }
+    "$($raised.Major).$($raised.Minor).$($raised.Build)"
+}
+
+# The lines under `## [Unreleased]`, without the headings, each with the Keep a Changelog group above it ('' for none).
+function Get-UnreleasedEntry([string[]]$Lines) {
+    if (-not $Lines) { return @() }
+    $entries = [Collections.Generic.List[object]]::new()
+    $inSection = $false
+    $heading = ''
+    foreach ($line in $Lines) {
+        if ($line -match '^## \[Unreleased\]') { $inSection = $true; continue }
+        if (-not $inSection) { continue }
+        if ($line -match '^## ' -or $line -match '^\[[^\]]+\]:\s') { break }
+        if ($line -cmatch '^### (?<group>Added|Changed|Deprecated|Removed|Fixed|Security)\s*$') { $heading = $Matches.group; continue }
+        if ($line -match '^###\s') { $heading = ''; continue }
+        if ($line -match '^\s*$') { continue }
+        $entries.Add([pscustomobject]@{ Heading = $heading; Line = $line })
+    }
+    $entries.ToArray()
+}
+
+# Entry texts under one heading per group: the loose lines before a text's first `### <group>` heading, then each group
+# in Keep a Changelog order, its lines in the order given.
+function Merge-ChangelogGroup([string[]]$Texts) {
+    $order = @('Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security')
+    $loose = [Collections.Generic.List[string]]::new()
+    $groups = [Collections.Specialized.OrderedDictionary]::new()
+    foreach ($text in $Texts) {
+        $current = $null
+        foreach ($line in @("$text" -split '\r?\n')) {
+            if ($line -cmatch '^### (?<group>.+?)\s*$') {
+                $current = $Matches.group
+                if (-not $groups.Contains($current)) { $groups[$current] = [Collections.Generic.List[string]]::new() }
+                continue
+            }
+            if ($line -match '^\s*$') { continue }
+            if ($null -eq $current) { $loose.Add($line) } else { $groups[$current].Add($line) }
+        }
+    }
+    $blocks = [Collections.Generic.List[string]]::new()
+    if ($loose.Count) { $blocks.Add($loose -join "`n") }
+    $names = @($order | Where-Object { $groups.Contains($_) }) + @($groups.Keys | Where-Object { $_ -cnotin $order })
+    foreach ($name in $names) {
+        if ($groups[$name].Count) { $blocks.Add("### $name`n`n$($groups[$name] -join "`n")") }
+    }
+    ($blocks -join "`n`n").Trim()
+}
+
+# The notes of a merge that released entry files: each entry file of $Sha that the commit of the tag $Previous lacks,
+# and each line `## [Unreleased]` gained since that tag, merged under one heading per group; -All takes every entry file
+# and every Unreleased line. The tag's commit is fetched, one commit deep, when a shallow clone lacks it.
+function Get-EntryNotes([string]$Sha, [string]$Previous, [switch]$All) {
+    if ($Previous) {
+        & git rev-parse --verify --quiet "refs/tags/$Previous^{commit}" | Out-Null
+        if ($LASTEXITCODE) {
+            & git fetch --quiet --depth 1 $Remote "refs/tags/${Previous}:refs/tags/$Previous"
+            if ($LASTEXITCODE) { throw "Can't fetch the tag $Previous from $Remote (git fetch exited $LASTEXITCODE), so the entry files it released can't be told from the merge's." }
+        }
+    }
+    $since = $Previous -and -not $All
+    $listEntries = {
+        param([string]$At)
+        $names = @(& git ls-tree --name-only $At -- changelog.d/)
+        if ($LASTEXITCODE) { throw "Can't read the tree of $At (git ls-tree exited $LASTEXITCODE)." }
+        @($names | Where-Object { $_ -cmatch '^changelog\.d/[^/]+\.md\z' -and $_ -cne 'changelog.d/README.md' })
+    }
+    $files = [string[]]@(& $listEntries $Sha)
+    [Array]::Sort($files, [StringComparer]::Ordinal)
+    $unreleased = @(Get-UnreleasedEntry (Get-ChangelogAt $Sha))
+    if ($since) {
+        $released = @(& $listEntries "refs/tags/$Previous")
+        $files = [string[]]@($files | Where-Object { $released -cnotcontains $_ })
+        $heldLines = @(Get-UnreleasedEntry (Get-ChangelogAt "refs/tags/$Previous") | ForEach-Object { $_.Line })
+        $unreleased = @($unreleased | Where-Object { $heldLines -cnotcontains $_.Line })
+    }
+    $texts = [Collections.Generic.List[string]]::new()
+    foreach ($entry in $unreleased) { $texts.Add($(if ($entry.Heading) { "### $($entry.Heading)`n$($entry.Line)" } else { $entry.Line })) }
+    foreach ($file in $files) {
+        $shown = @(& git show "${Sha}:$file" 2>&1)
+        $code = $LASTEXITCODE
+        if ($code) { throw "Can't read $file at $Sha (git show exited ${code}): $((Split-GhOutput $shown).All)" }
+        $texts.Add((@($shown | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"))
+    }
+    [pscustomobject]@{
+        Notes      = Merge-ChangelogGroup $texts.ToArray()
+        Texts      = $texts.ToArray()
+        Files      = $files
+        Unreleased = @($unreleased | ForEach-Object { $_.Line })
+    }
 }
 
 # Whether GitHub has the release for $Version, or an error when it can't be told.
@@ -429,9 +569,19 @@ $sha = (& git rev-parse --verify --quiet "$Commit^{commit}")
 if ($LASTEXITCODE -or -not $sha) { throw "$Commit isn't a commit in this clone." }
 $planned = Get-PlannedRelease $sha
 $untracked = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -eq 'untracked'
+$tags = Get-RemoteTag $Remote
+$versionTags = @($tags | Where-Object { $_ -match '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })
+$prefix = if ($versionTags.Count -and -not @($versionTags | Where-Object { $_ -like 'v*' }).Count) { '' } else { 'v' }
 
 $newest = Get-NewestRelease $lines
-if ($newest) {
+$entryRelease = $planned -and (Test-EntryLayout $sha) -and -not ($newest -and $tags -cnotcontains "$prefix$($newest.Number)")
+if ($entryRelease) {
+    $number = Get-EntryVersion $sha ($planned.Version -replace '^v') (Get-RemoteTagCommit $Remote)
+    $notes = (Get-EntryNotes $sha (Get-PreviousVersionTag $number $versionTags)).Notes
+    $source = 'its entry files in changelog.d'
+    $anchor = ''
+    $label = 'the entry files in changelog.d'
+} elseif ($newest) {
     if ($newest.Number -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { "$changelogName's newest release, $($newest.Number), isn't a release version such as 1.2.3: a release's version carries no prerelease label (the template's ADR-0075), so retitle the section to its version without one."; exit 0 }
     if ($planned -and ($planned.Version -replace '^v') -ne $newest.Number) {
         throw "Pull request #$($planned.Number) says Release: $($planned.Version), but $changelogName's newest release is $($newest.Number): make them agree, then run the workflow again."
@@ -455,9 +605,6 @@ if ($newest) {
     exit 0
 }
 
-$tags = Get-RemoteTag $Remote
-$versionTags = @($tags | Where-Object { $_ -match '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })
-$prefix = if ($versionTags.Count -and -not @($versionTags | Where-Object { $_ -like 'v*' }).Count) { '' } else { 'v' }
 $version = "$prefix$number"
 
 # Notes too long for a release's description are linked there instead. The link's address is read before anything is
@@ -474,7 +621,8 @@ if ($release -eq 'tag+release' -and $notes.Length -gt $releaseBodyLimit) {
     $assetName = "release-notes-$version.md"
     # /ship-plan's item 8 (workflow/templates/ship-plan.md) writes the same description and anchor, so a change here
     # changes it there too.
-    $body = "The notes for $version are longer than the $releaseBodyLimitText characters GitHub allows in a release's description, so they are in [$label at $version]($web/blob/$version/$changelogPath#$anchor) and in the attached $assetName."
+    $notesLink = if ($entryRelease) { "$web/tree/$version/changelog.d" } else { "$web/blob/$version/$changelogPath#$anchor" }
+    $body = "The notes for $version are longer than the $releaseBodyLimitText characters GitHub allows in a release's description, so they are in [$label at $version]($notesLink) and in the attached $assetName."
 }
 
 if ($tags -ccontains $version) {
