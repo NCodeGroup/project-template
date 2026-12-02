@@ -56,8 +56,11 @@
                 no approve: true or passes it without approver-private-key, and an AGENTS.md Landing section that
                 doesn't say draft: yes, without naming ADR-0009's cooldown, and says nothing
                 for a current setup, a pin whose version is in other Unicode digits, or a project without
-                code-review.yml.
-      codeql    Get-CodeQLWorkflowNote names codeql.yml, the languages, the gh api command that turns the default setup
+                code-review.yml. Against a stand-in for gh, it says nothing where GitHub refuses the origin's
+                rulesets with HTTP 403 and asks for an upgrade, asks GitHub nothing when the setup is complete, and
+                names what is missing for any other answer, no answer, no repository or no gh; its Invoke-HostApi is
+                workflow/Get-PlanState.ps1's, character for character.
+      codeql   Get-CodeQLWorkflowNote names codeql.yml, the languages, the gh api command that turns the default setup
                 off for the origin's repository, or <owner>/<name>, before the merge, the re-run, the baseline command
                 tools/Set-RepositoryBaseline.ps1 -Repo with that same <owner>/<name> and no -Owner, and 'Enabled with
                 advanced setup allowed' when the update adds codeql.yml, and says nothing when it modifies it or adds
@@ -857,9 +860,13 @@ $badgeReminder
 # code-review: Get-CodeReviewNote, run from inside each fixture folder, which is also the project.
 $codeReviewNote = & {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
-    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-CodeReviewNote' }, $true)
-    . ([scriptblock]::Create($fn.Extent.Text))
-    $pin = 'NCodeGroup/code-review@0123456789abcdef0123456789abcdef01234567'
+    # Invoke-HostApi and Test-RulesetRefused are loaded only when the script has them, so a missing one fails its cases
+    # below instead of stopping the run.
+    foreach ($fnName in 'Invoke-HostApi', 'Test-RulesetRefused', 'Get-CodeReviewNote') {
+        $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
+        if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
+    }
+    $pin ='NCodeGroup/code-review@0123456789abcdef0123456789abcdef01234567'
     $review = { param([string]$Tag, [bool]$Approve) "jobs:`n  review:`n    steps:`n      - uses: $pin # $Tag`n        with:`n$(if ($Approve) { "          approve: true`n          approver-private-key: `${{ secrets.NCODE_REVIEW_APPROVER_PRIVATE_KEY }}`n" })" }
     $reviewCases = [ordered]@{
         'old pin, no approve, draft no' = @{ Workflow = (& $review 'v1.3.0' $false); Agents = "# P`n`n## Landing`n`n- draft: no`n"; Want = @('pins NCodeGroup/code-review v1.3.0', 'passes no approve: true', 'says draft: no', 'Set-RepositoryBaseline.ps1 again', 'Pin v1.5.0 or later and pass approve: true'); Not = @('cooldown', 'commented exception', '2026-11-2') }
@@ -892,6 +899,68 @@ $codeReviewNote = & {
             Check "code-review: $name" (-not $missing.Count -and -not $unwanted.Count) "missing [$($missing -join '], [')], unwanted [$($unwanted -join '], [')] in [$note]"
         }
         else { Check "code-review: $name" (-not $note.Trim()) "got [$note]" }
+    }
+    # Invoke-HostApi is a copy of workflow/Get-PlanState.ps1's, which projects get on its own; the copies must match.
+    $bodies = foreach ($file in (Join-Path $repoRoot 'template/.template/Update-Project.ps1'), (Join-Path $repoRoot 'workflow/Get-PlanState.ps1')) {
+        $copyAst = [Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$null)
+        $copy = $copyAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Invoke-HostApi' }, $true)
+        if ($copy) { $copy.Extent.Text -replace '\r\n', "`n" } else { '' }
+    }
+    Check 'code-review: Invoke-HostApi is character for character the one in workflow/Get-PlanState.ps1' ($bodies[0] -and $bodies[0] -ceq $bodies[1]) 'the two functions differ, or one is missing'
+    # Where GitHub refuses the repository's rulesets and asks for an upgrade, as for a private repository on GitHub Free,
+    # no ruleset can require the approval (ADR-0056, ADR-0064), so the note is left out. A stand-in for gh records its
+    # arguments and answers the rulesets read as CODE_REVIEW_TEST_GH says.
+    $bin = Join-Path $Work 'code-review-bin'
+    $empty = Join-Path $Work 'code-review-empty'
+    $calls = Join-Path $Work 'code-review-calls.log'
+    New-Item -ItemType Directory -Force $bin, $empty | Out-Null
+    [IO.File]::WriteAllText((Join-Path $bin 'gh.ps1'), @'
+Add-Content -LiteralPath $env:CODE_REVIEW_TEST_CALLS -Value ($args -join ' ')
+switch ($env:CODE_REVIEW_TEST_GH) {
+    'upgrade' { 'HTTP/2.0 403 Forbidden'; 'Content-Type: application/json; charset=utf-8'; ''; '{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature.","status":"403"}'; exit 1 }
+    'forbidden' { 'HTTP/2.0 403 Forbidden'; ''; '{"message":"Resource not accessible by integration","status":"403"}'; exit 1 }
+    'not-json' { 'HTTP/2.0 403 Forbidden'; ''; 'Upgrade to GitHub Pro or make this repository public to enable this feature.'; exit 1 }
+    'readable' { 'HTTP/2.0 200 OK'; ''; '[]' }
+    'silent' { exit 1 }
+}
+exit 0
+'@)
+    $saved = @{}
+    foreach ($savedName in 'PATH', 'CODE_REVIEW_TEST_GH', 'CODE_REVIEW_TEST_CALLS') { $saved[$savedName] = [Environment]::GetEnvironmentVariable($savedName) }
+    try {
+        $env:CODE_REVIEW_TEST_CALLS = $calls
+        $incomplete = & $review 'v1.5.0' $false
+        $complete = & $review 'v1.5.0' $true
+        $rulesetCases = [ordered]@{
+            'rulesets refused'                    = @{ Gh = 'upgrade'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $false; Call = $true }
+            'rulesets refused, setup complete'    = @{ Gh = 'upgrade'; Repository = 'example/demo'; Workflow = $complete; Draft = 'yes'; Note = $false; Call = $false }
+            'rulesets readable'                   = @{ Gh = 'readable'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $true }
+            'rulesets refused for another reason' = @{ Gh = 'forbidden'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $true }
+            'refusal without JSON'                = @{ Gh = 'not-json'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $true }
+            'gh answers nothing'                  = @{ Gh = 'silent'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $true }
+            'no GitHub repository'                = @{ Gh = 'upgrade'; Repository = ''; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $false }
+            'no gh'                               = @{ Gh = 'none'; Repository = 'example/demo'; Workflow = $incomplete; Draft = 'no'; Note = $true; Call = $false }
+        }
+        foreach ($name in $rulesetCases.Keys) {
+            $case = $rulesetCases[$name]
+            $folder = Join-Path $Work "code-review-$($name -replace '\W+', '-')"
+            $null = New-Item -ItemType Directory -Path (Join-Path $folder '.github/workflows') -Force
+            [IO.File]::WriteAllText((Join-Path $folder 'AGENTS.md'), "# P`n`n## Landing`n`n- draft: $($case.Draft)`n")
+            [IO.File]::WriteAllText((Join-Path $folder '.github/workflows/code-review.yml'), $case.Workflow)
+            if (Test-Path -LiteralPath $calls) { Remove-Item -LiteralPath $calls -Force }
+            $env:CODE_REVIEW_TEST_GH = $case.Gh
+            $env:PATH = if ($case.Gh -eq 'none') { $empty } else { $bin + [IO.Path]::PathSeparator + $saved['PATH'] }
+            Push-Location $folder
+            try { $note = (Get-CodeReviewNote $case.Repository) -join "`n" }
+            finally { Pop-Location; $env:PATH = $saved['PATH'] }
+            $logged = @(if (Test-Path -LiteralPath $calls) { Get-Content -LiteralPath $calls })
+            $callOk = if ($case.Call) { ($logged -join '|') -ceq 'api --include repos/example/demo/rulesets' } else { -not $logged.Count }
+            $noteOk = if ($case.Note) { $note.Contains('passes no approve: true') -and $note.Contains('Set-RepositoryBaseline.ps1 again') } else { -not $note.Trim() }
+            Check "code-review: $name" ($noteOk -and $callOk) "calls [$($logged -join '|')], note [$note]"
+        }
+    }
+    finally {
+        foreach ($savedName in $saved.Keys) { [Environment]::SetEnvironmentVariable($savedName, $saved[$savedName]) }
     }
 }
 $codeReviewNote
