@@ -926,6 +926,7 @@ $repos = @{
     pfTransient = New-Repo -Visibility 'private' -RulesetRefusal 'transient'
     pfFreeNone = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -Workflows @('AGENTS.md') -WorkflowText @{ 'AGENTS.md' = "# Planning`n`n## Landing`n`n- protect: none`n`n## Conventions`n`n- protect: hook`n" }
     pfFreeDeleteOn = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -DeleteBranch $true
+    pfFreeAutoOn = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -AutoMerge $true
     pfForbidden = New-Repo -Visibility 'private' -RulesetRefusal 'forbidden'
     # Section 14: the merge gate under merge: auto and merge: person (the template's ADR-0064).
     mgComplete = New-GateRepo
@@ -2415,6 +2416,8 @@ try {
     Check 'private free: every other setting is applied and reported' ($missing.Count -eq 0) "missing: $($missing -join ' | ') $($r.Output)"
     Check 'private free: auto-merge is reported as not available and off, with no PATCH for it' ($r.Output.Contains("pfFree: $autoMergeLine") -and -not $r.Output.Contains('pfFree: allow auto-merge: set') -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
     Check 'private free: the merge gate is reported as unenforceable, so a person merges every pull request' ($r.Output.Contains("pfFree: $gateLine")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'pfFreeAutoOn')
+    Check 'private free: auto-merge that is on is reported as not available and on, with no PATCH for it' ($r.Output.Contains('pfFreeAutoOn: allow auto-merge: not available and on (') -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'pfFree', '-WhatIf')
     Check 'private free: -WhatIf changes nothing and says it would turn on delete branch on merge' ($r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Output.Contains("pfFree: $rulesetsLine") -and $r.Output.Contains('pfFree: delete branch on merge: would set')) "$($r.Changes -join '|') $($r.Output)"
     Check 'private free: -WhatIf reports auto-merge as not available and off and the merge gate as unenforceable' ($r.Output.Contains("pfFree: $autoMergeLine") -and $r.Output.Contains("pfFree: $gateLine") -and -not $r.Output.Contains('pfFree: allow auto-merge: would set')) $r.Output
