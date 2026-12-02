@@ -334,8 +334,8 @@ jobs:{% raw %}
           if (@($index.manifests | Where-Object { $_.platform.os -cne 'unknown' }).Count -gt $platforms.Count) { throw "The index $($env:IMAGE)@$digest holds more images than the platforms $($platforms -join ', '): a version is published as one index of every platform it names (the template's ADR-0073)." }
           "digest=$digest" >> $env:GITHUB_OUTPUT
           "platforms=$(ConvertTo-Json -InputObject $entries -Compress)" >> $env:GITHUB_OUTPUT
-      # The attest and record jobs read the image's digest from this entry, since a job that runs once for each image
-      # keeps only one run's outputs.
+      # The attest, sign and record jobs read the image's index and platform digests from this entry, since a job that
+      # runs once for each image keeps only one run's outputs.
       - name: Write the image's entry for the record
         shell: pwsh
         env:
