@@ -1586,6 +1586,7 @@ function Set-AutoMerge([string]$Name, $Info, $Merge, [string]$NoRulesets = '') {
     $global:LASTEXITCODE = 0
     if ($code -eq 0) {
         Set-SecuritySetting $Name 'allow auto-merge' $state PATCH "repos/$Owner/$Name" @{ allow_auto_merge = $true }
+        Start-MergeGateWorkflow $Name $Info
         return
     }
     $why = if ($lines.Count) { $lines[-1] -replace '^merge gate: ', '' } else { "the gate's check printed nothing" }
@@ -1594,6 +1595,39 @@ function Set-AutoMerge([string]$Name, $Info, $Merge, [string]$NoRulesets = '') {
     }
     else {
         Write-Host "${Name}: allow auto-merge: left off (the merge gate is not complete: $why; the baseline turns it on once every other part is present, the template's ADR-0064)"
+    }
+}
+
+# Once the merge gate is complete, starts the project's merge-gate.yml where a merge-gate issue is open, so the workflow
+# closes the issue now rather than at its weekly run. The workflow closes it itself, so the baseline never does. A
+# refused start, or an issue list it can't read, is a notice with the command to run, never a failure.
+function Start-MergeGateWorkflow {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string]$Name, $Info)
+    $read = Invoke-HostApi gh "repos/$Owner/$Name/issues?labels=merge-gate&state=open&per_page=100"
+    $run = "gh workflow run merge-gate.yml --repo $Owner/$Name"
+    if ($read.Status -ne 200) {
+        Write-Host "${Name}: notice: couldn't read the open merge-gate issues ($(Get-FailureReason $read)); where one is open, run $run to close it"
+        return
+    }
+    try { $answer = $read.Body | ConvertFrom-Json -ErrorAction Stop }
+    catch {
+        Write-Host "${Name}: notice: couldn't read the open merge-gate issues (an answer that is not JSON); where one is open, run $run to close it"
+        return
+    }
+    $open = @(@($answer) | Where-Object { $_ -and -not $_.PSObject.Properties['pull_request'] } | Sort-Object { [int]$_.number })
+    if (-not $open.Count) { return }
+    $numbers = ($open | ForEach-Object { "#$($_.number)" }) -join ', '
+    if (-not $PSCmdlet.ShouldProcess($Name, 'start merge-gate.yml')) {
+        Write-Host "${Name}: merge-gate.yml: would start, to close $numbers now that the merge gate is complete (the template's ADR-0064)"
+        return
+    }
+    $result = Invoke-HostWrite POST "repos/$Owner/$Name/actions/workflows/merge-gate.yml/dispatches" @{ ref = "$($Info.default_branch)" }
+    if ($result.Status -ge 200 -and $result.Status -lt 300) {
+        Write-Host "${Name}: merge-gate.yml: started, to close $numbers now that the merge gate is complete (the template's ADR-0064)"
+    }
+    else {
+        Write-Host "${Name}: notice: merge-gate.yml: couldn't start it to close $numbers ($(Get-FailureReason $result)); run $run"
     }
 }
 

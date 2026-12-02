@@ -107,7 +107,8 @@
     that merges with a merge commit, never drops one, leaves an owner's ruleset with a notice, and turns on allow
     auto-merge only once template/.template/Test-MergeGate.ps1 finds every other part present, while merge: person
     changes nothing, and that -Merge auto, only with -Repo, does what merge: auto does whatever AGENTS.md says, which
-    -WhatIf shows. Prints PASS or FAIL per check and exits 1 on any failure.
+    -WhatIf shows, and that once the gate is complete it starts merge-gate.yml where a merge-gate issue is open.
+    Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work    The scratch folder, deleted and recreated. Defaults to project-template-baseline-test-<process ID> in the
     temp folder, the run's own: deleted when every check passes, kept when one fails.
@@ -445,6 +446,14 @@ if ($path -match '^orgs/([^/]+)$') {
     if ($org.settings) { foreach ($name in $org.settings.Keys) { $answer[$name] = $org.settings[$name] } }
     Out-Answer 200 (ConvertTo-Json -Compress -InputObject $answer)
 }
+# The open merge-gate issues of a repository: its gateIssues (issues, each with a number), or fail:<code>.
+if ($path -match '^repos/[^/]+/([^/]+)/issues\?') {
+    $repo = $data.repos[$Matches[1]]
+    if (-not $repo) { Out-Answer 404 '{"message":"Not Found"}' }
+    $issues = $repo.gateIssues
+    if ($issues -is [string] -and $issues.StartsWith('fail:')) { Out-Answer ([int]$issues.Substring(5)) '{"message":"Stand-in refused to read them"}' }
+    Out-Answer 200 (ConvertTo-Json -Compress -Depth 5 -InputObject @(@($issues | Where-Object { $_ })))
+}
 # A repository: with --include, as Invoke-HostApi reads, its status too, 404 for one not in repos, and infoReadFail, a
 # status, refuses such a read.
 if ($path -match '^repos/[^/]+/([^/]+)$') {
@@ -500,7 +509,7 @@ function New-EventPolicy([string]$Name, [string[]]$Events = @('pull_request_targ
 # Free gives a private repository, forbidden for one that asks for no upgrade. $DeleteBranch is the repository's
 # delete_branch_on_merge, off unless it says otherwise.
 function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$Fork = $false, $Rulesets = @(), [string]$CodeQL = 'configured', [string]$Suite = 'default', $Languages = @('actions', 'csharp'), [bool]$SwitchFails = $false, $Pulls = @(), [hashtable]$CheckRuns = @{}, [hashtable]$WorkflowRuns = @{},
-    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', $WebSignOff = $false, [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [string]$RulesetRefusal = '', [bool]$DeleteBranch = $false) {
+    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', $WebSignOff = $false, [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [string]$RulesetRefusal = '', [bool]$DeleteBranch = $false, $GateIssues = @()) {
     $full = @{}
     $summaries = @()
     $id = 100
@@ -519,7 +528,7 @@ function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$For
         rulesets = $summaries; full = $full; codeql = $CodeQL; suite = $Suite; languages = $Languages; switchFails = $SwitchFails
         pulls = @($Pulls); checkRuns = $CheckRuns; workflowRuns = $WorkflowRuns; security = $settings; writeFails = $WriteFails
         workflows = @($Workflows); workflowText = $WorkflowText; policies = if ($Policies -is [string]) { $Policies } else { @($Policies) }
-        writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret; properties = $Properties; rulesetReadFail = $RulesetReadFail; rulesetRefusal = $RulesetRefusal; limit = $Limit }
+        writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret; properties = $Properties; rulesetReadFail = $RulesetReadFail; rulesetRefusal = $RulesetRefusal; limit = $Limit; gateIssues = $GateIssues }
 }
 $mfCi = "name: CI`non:`n  pull_request:`njobs:`n  build-and-test:`n    runs-on: ubuntu-latest`n  markdown:`n    name: Markdown checks`n    runs-on: ubuntu-latest`n"
 $mfReview = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'template/.github/workflows/dependency-review.yml')
@@ -555,10 +564,10 @@ function New-GateRuleset([switch]$NoQueue) {
 # $Merge line (none for ''), a Python stack with curated contributions, a code-review.yml that passes approve: true and the
 # approver's key, the approver's secret, and both secret scanning settings on. $Rulesets is the complete one unless it says
 # otherwise; $AgentsText replaces AGENTS.md's text, or is fail:<code>.
-function New-GateRepo([string]$Merge = '- merge: auto', $Rulesets = @(New-GateRuleset), [string]$Visibility = 'public', [string]$RulesetRefusal = '', $AutoMerge = $false, $AgentsText = $null, [string]$ReviewText = $approverYaml) {
+function New-GateRepo([string]$Merge = '- merge: auto', $Rulesets = @(New-GateRuleset), [string]$Visibility = 'public', [string]$RulesetRefusal = '', $AutoMerge = $false, $AgentsText = $null, [string]$ReviewText = $approverYaml, $GateIssues = @(), [hashtable]$WriteFails = @{}) {
     $agents = if ($null -ne $AgentsText) { $AgentsText } else { "# Sample`n`n## Landing`n`n- integrate: pull-request`n$Merge`n" }
     $texts = @{ 'AGENTS.md' = $agents; '.copier-answers.yml' = "stack: python`ncontributions: curated`n"; '.github/workflows/code-review.yml' = $ReviewText; '.github/workflows/ci.yml' = $mfCi; '.github/workflows/dependency-review.yml' = $mfReview }
-    New-Repo -Workflows @('AGENTS.md', '.copier-answers.yml', '.github/workflows/code-review.yml', '.github/workflows/ci.yml', '.github/workflows/dependency-review.yml') -WorkflowText $texts -Rulesets $Rulesets -Visibility $Visibility -RulesetRefusal $RulesetRefusal -AutoMerge $AutoMerge -ApproverSecret 'present' -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -Writers @('maintainer')
+    New-Repo -Workflows @('AGENTS.md', '.copier-answers.yml', '.github/workflows/code-review.yml', '.github/workflows/ci.yml', '.github/workflows/dependency-review.yml') -WorkflowText $texts -Rulesets $Rulesets -Visibility $Visibility -RulesetRefusal $RulesetRefusal -AutoMerge $AutoMerge -ApproverSecret 'present' -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -Writers @('maintainer') -GateIssues $GateIssues -WriteFails $WriteFails
 }
 function New-Pull([int]$Number, [string]$Sha, [string]$MergedAt) { @{ number = $Number; head = @{ sha = $Sha }; merged_at = if ($MergedAt) { $MergedAt } else { $null } } }
 function New-CheckRun([long]$Id, [string]$Name, [string]$Conclusion = 'success', [long]$Suite = 1, [long]$App = 15368, [string]$Slug = 'github-actions', [string]$Status = 'completed') {
@@ -930,6 +939,10 @@ $repos = @{
     mgIncompleteOn = New-GateRepo -Rulesets @(New-GateRuleset -NoQueue) -AutoMerge $true
     mgEmptyKey = New-GateRepo -ReviewText ($approveYaml + "          approver-private-key:`n          model: sonnet`n")
     mgApproveNextLine = New-GateRepo -ReviewText $approverYaml.Replace('approve: true', "approve:`n            true")
+    mgCompleteIssue = New-GateRepo -GateIssues @(@{ number = 12; title = 'The merge gate is incomplete' })
+    mgNoQueueIssue = New-GateRepo -Rulesets @(New-GateRuleset -NoQueue) -GateIssues @(@{ number = 12; title = 'The merge gate is incomplete' })
+    mgIssueReadFail = New-GateRepo -GateIssues 'fail:500'
+    mgDispatchRefused = New-GateRepo -GateIssues @(@{ number = 12; title = 'The merge gate is incomplete' }) -WriteFails @{ 'actions/workflows/merge-gate.yml/dispatches' = 404 }
     # The temporary private fork GitHub made for a Buffers security advisory, private with fork false, as GitHub answers it,
     # beside its parent; a public lookalike, and a private one without a parent repository.
     Buffers = New-Repo
@@ -2463,6 +2476,19 @@ try {
     Check 'merge gate: -Merge auto -WhatIf sends no body and shows the missing merge queue before the switch' ($r.Bodies.Count -eq 0 -and $r.Output.Contains("mgPerson: 'Protect main': $queueLabel`: would set") -and $r.Output.Contains('mgPerson: merge gate: incomplete (1 missing: merge queue')) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-All', '-Merge', 'auto')
     Check 'merge gate: -Merge without -Repo stops the run' ($r.ExitCode -ne 0 -and $r.Output.Contains('-Merge auto needs -Repo')) $r.Output
+    $dispatch = 'actions/workflows/merge-gate.yml/dispatches'
+    $r = Invoke-Baseline @('-Repo', 'mgCompleteIssue')
+    $started = @($r.Bodies | Where-Object { $_.path -eq "repos/NCodeGroup/mgCompleteIssue/$dispatch" -and $_.body.ref -eq 'main' })
+    Check 'merge gate: a complete gate with an open merge-gate issue starts merge-gate.yml on the default branch' ($r.ExitCode -eq 0 -and $started.Count -eq 1 -and $r.Output.Contains('mgCompleteIssue: merge-gate.yml: started, to close #12')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgCompleteIssue', '-WhatIf')
+    Check 'merge gate: -WhatIf says it would start merge-gate.yml and sends nothing' ($r.Bodies.Count -eq 0 -and $r.Output.Contains('mgCompleteIssue: merge-gate.yml: would start, to close #12')) "$($r.Changes -join '|') $($r.Output)"
+    $r1 = Invoke-Baseline @('-Repo', 'mgComplete')
+    $r2 = Invoke-Baseline @('-Repo', 'mgNoQueueIssue')
+    Check 'merge gate: no open issue, or a gate still incomplete, starts nothing' (-not @($r1.Bodies | Where-Object { $_.path -like "*/$dispatch" }).Count -and -not @($r2.Bodies | Where-Object { $_.path -like "*/$dispatch" }).Count) "$($r1.Changes -join '|') $($r1.Output) $($r2.Changes -join '|') $($r2.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgIssueReadFail')
+    Check 'merge gate: an issue list it can''t read is a notice and starts nothing' ($r.ExitCode -eq 0 -and $r.Output.Contains('mgIssueReadFail: notice: couldn''t read the open merge-gate issues (HTTP 500') -and -not @($r.Bodies | Where-Object { $_.path -like "*/$dispatch" }).Count) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgDispatchRefused')
+    Check 'merge gate: a refused start is a notice with the command to run' ($r.ExitCode -eq 0 -and $r.Output.Contains('mgDispatchRefused: notice: merge-gate.yml: couldn''t start it to close #12 (HTTP 404') -and $r.Output.Contains('gh workflow run merge-gate.yml --repo NCodeGroup/mgDispatchRefused')) "$($r.Changes -join '|') $($r.Output)"
   }
 
   if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly) {
