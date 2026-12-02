@@ -551,16 +551,19 @@ jobs:{% raw %}
       # cosign keyless signs with this run's GitHub token: a consumer pins the identity
       # https://github.com/<owner>/<repo>/.github/workflows/publish-image.yml@refs/tags/<tag> and the issuer
       # https://token.actions.githubusercontent.com (the template's ADR-0073).
+      # Any failure of the pre-check verify counts as not signed yet, so the digest is signed: a second keyless
+      # signature is harmless, and the verify step after this one fails the job on any digest that doesn't verify.
+      # A failed sign names what the pre-check said.
       - name: Sign the index and each platform's image
         shell: pwsh
         env:
           IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
         run: |
           foreach ($subject in @($env:DIGEST) + @($env:PLATFORM_DIGESTS.Split(' '))) {
-            cosign verify "$($env:IMAGE)@$subject" --certificate-identity $env:IDENTITY --certificate-oidc-issuer https://token.actions.githubusercontent.com *> $null
+            $verify = cosign verify "$($env:IMAGE)@$subject" --certificate-identity $env:IDENTITY --certificate-oidc-issuer https://token.actions.githubusercontent.com 2>&1
             if (-not $LASTEXITCODE) { "$($env:IMAGE)@$subject is signed already: nothing to sign."; continue }
             cosign sign --yes "$($env:IMAGE)@$subject"
-            if ($LASTEXITCODE) { throw "cosign sign failed with exit code $LASTEXITCODE for $($env:IMAGE)@$subject." }
+            if ($LASTEXITCODE) { throw "cosign sign failed with exit code $LASTEXITCODE for $($env:IMAGE)@$subject; cosign verify said: $($verify -join ' ')" }
           }
       - name: Verify the signatures
         shell: pwsh
