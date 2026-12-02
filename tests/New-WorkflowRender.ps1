@@ -41,7 +41,7 @@ $answers = switch ($Case) {
                 'container_image=api, worker'
                 'container_platforms=linux/amd64, linux/arm64'
                 'container_release_workflows=.github/workflows/publish-charts.yml'
-                'helm_chart=charts/api'
+                'helm_chart=charts/api, charts/worker'
             )
         }
     }
