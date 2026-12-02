@@ -88,9 +88,19 @@ $standIn = Join-Path $temp 'gh.ps1'
 # repos/{owner}/{repo}/releases -f tag_name=<tag> ... -F body=@<file>` copies the notes to it, `api
 # repos/{owner}/{repo}/commits/<sha>/pulls` prints pulls.json (or [], or a 500 when PUBLISH_RELEASE_TEST_PULLS_ERROR is set),
 # a workflow's dispatch succeeds (or prints a 500 when PUBLISH_RELEASE_TEST_DISPATCH_ERROR is set), and every call is logged.
+# GitHub's limit is mimicked: a release body of more than 125000 characters is refused with gh's 422 message. `api
+# repos/{owner}/{repo}` prints the repository's URL, or a 500 when PUBLISH_RELEASE_TEST_REPO_ERROR is set. A release
+# created with `-F draft=true` keeps its notes in <tag>.draft, remembers its tag in draft-tag and answers with an upload
+# URL; `api <upload url>?name=<name> --input <file>` copies the file to <name> in the releases folder (or prints a 500
+# when PUBLISH_RELEASE_TEST_UPLOAD_ERROR is set); `api -X PATCH repos/{owner}/{repo}/releases/<id>` publishes the draft
+# by renaming <tag>.draft to <tag>, and `-X DELETE` removes it.
 Set-Content -LiteralPath $standIn -Encoding utf8NoBOM -Value @'
 $releases = $env:PUBLISH_RELEASE_TEST_RELEASES
 Add-Content -LiteralPath (Join-Path $releases 'calls.log') -Value ($args -join ' ')
+if ($args[0] -eq 'api' -and $args[1] -eq 'repos/{owner}/{repo}') {
+    if ($env:PUBLISH_RELEASE_TEST_REPO_ERROR) { 'gh: Server Error (HTTP 500)'; exit 1 }
+    'https://github.com/owner/repo'; exit 0
+}
 if ($args[0] -eq 'api' -and $args[1] -match '^repos/\{owner\}/\{repo\}/releases/tags/(?<tag>.+)$') {
     if (Test-Path -LiteralPath (Join-Path $releases $Matches.tag)) { exit 0 }
     if ($env:PUBLISH_RELEASE_TEST_LOOKUP_ERROR) { 'gh: Bad credentials (HTTP 401)'; exit 1 }
@@ -99,7 +109,31 @@ if ($args[0] -eq 'api' -and $args[1] -match '^repos/\{owner\}/\{repo\}/releases/
 if ($args[0] -eq 'api' -and $args[1] -eq 'repos/{owner}/{repo}/releases') {
     $tag = ($args -match '^tag_name=')[0] -replace '^tag_name='
     $notes = ($args -match '^body=@')[0] -replace '^body=@'
+    if ("$(Get-Content -Raw -LiteralPath $notes)".Length -gt 125000) { 'gh: Validation Failed (HTTP 422)'; exit 1 }
+    if ($args -contains 'draft=true') {
+        Copy-Item -LiteralPath $notes -Destination (Join-Path $releases "$tag.draft")
+        Set-Content -LiteralPath (Join-Path $releases 'draft-tag') -Value $tag
+        '{"id":1,"upload_url":"https://uploads.github.com/repos/owner/repo/releases/1/assets{?name,label}"}'
+        exit 0
+    }
     Copy-Item -LiteralPath $notes -Destination (Join-Path $releases $tag)
+    exit 0
+}
+if ($args[0] -eq 'api' -and $args -contains '--input') {
+    if ($env:PUBLISH_RELEASE_TEST_UPLOAD_ERROR) { 'gh: Server Error (HTTP 500)'; exit 1 }
+    $url = @($args -match '^https://uploads\.github\.com/')[0]
+    $name = $url -replace '^.*\?name='
+    $file = $args[[array]::IndexOf($args, '--input') + 1]
+    Copy-Item -LiteralPath $file -Destination (Join-Path $releases $name)
+    exit 0
+}
+if ($args[0] -eq 'api' -and $args[1] -eq '-X' -and $args[3] -match '^repos/\{owner\}/\{repo\}/releases/\d+$') {
+    $tag = (Get-Content -LiteralPath (Join-Path $releases 'draft-tag')).Trim()
+    if ($args[2] -eq 'PATCH') {
+        Move-Item -Force -LiteralPath (Join-Path $releases "$tag.draft") -Destination (Join-Path $releases $tag)
+    } elseif ($args[2] -eq 'DELETE') {
+        Remove-Item -LiteralPath (Join-Path $releases "$tag.draft")
+    }
     exit 0
 }
 if ($args[0] -eq 'api' -and $args[1] -match '^repos/\{owner\}/\{repo\}/commits/[0-9a-f]+/pulls$') {
