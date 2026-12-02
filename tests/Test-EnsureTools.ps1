@@ -285,4 +285,4 @@ nvs() {
 }
 
 if ($failures.Count) { "Tests: FAILED ($($failures.Count))"; exit 1 }
-'Tests: PASSED'
+'Tests: PASSED'; exit 0
