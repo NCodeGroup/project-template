@@ -101,17 +101,17 @@
     release: published trigger still gets the notice. Section 13 runs a private repository whose rulesets GitHub refuses
     for its plan. It gets every other setting, each reported, delete branch on merge among them, but auto-merge, which
     it reports as not available and off and writes nothing for, with -WhatIf too, and the merge gate as unenforceable,
-    the protect: hook fix or the hook's protection read from its AGENTS.md, and the CodeQL and Scorecard line. A
-    ruleset 403 that asks for no upgrade still fails. Section 14 runs the merge gate (ADR-0064): under merge: auto the
-    baseline adds a merge queue
-    that merges with a merge commit, never drops one, leaves an owner's ruleset with a notice, and turns on allow
-    auto-merge only once template/.template/Test-MergeGate.ps1 finds every other part present, while merge: person
-    changes nothing, and that -Merge auto, only with -Repo, does what merge: auto does whatever AGENTS.md says, which
-    -WhatIf shows, and that once the gate is complete it starts merge-gate.yml where a merge-gate issue is open.
-    Prints PASS or FAIL per check and exits 1 on any failure.
+    the protect: hook fix or the hook's protection read from its AGENTS.md, and the CodeQL and Scorecard line. A ruleset
+    403 that asks for no upgrade still fails. Section 14 runs the merge gate (ADR-0064): under merge: auto the baseline
+    adds a merge queue that merges with a merge commit, never drops one, leaves an owner's ruleset with a notice, and
+    turns on allow auto-merge only once template/.template/Test-MergeGate.ps1 finds every other part present, while
+    merge: person changes nothing, and that -Merge auto, only with -Repo, does what merge: auto does whatever AGENTS.md
+    says, which -WhatIf shows, and that once the gate is complete it starts merge-gate.yml where a merge-gate issue is
+    open. Prints PASS or FAIL per check and exits 1 on any failure.
 
-.PARAMETER Work    The scratch folder, deleted and recreated. Defaults to project-template-baseline-test-<process ID> in the
-    temp folder, the run's own: deleted when every check passes, kept when one fails.
+.PARAMETER Work
+    The scratch folder, deleted and recreated. Defaults to project-template-baseline-test-<process ID> in the temp
+    folder, the run's own: deleted when every check passes, kept when one fails.
 
 .PARAMETER ForkApprovalOnly
     Runs only the fork workflow approval policy checks, which take seconds where the whole suite takes minutes.
