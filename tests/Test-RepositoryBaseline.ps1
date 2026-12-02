@@ -2417,6 +2417,8 @@ try {
     Check 'private free: -WhatIf reports auto-merge as not available and off and the merge gate as unenforceable' ($r.Output.Contains("pfFree: $autoMergeLine") -and $r.Output.Contains("pfFree: $gateLine") -and -not $r.Output.Contains('pfFree: allow auto-merge: would set')) $r.Output
     $r = Invoke-Baseline @('-Repo', 'pfFreeHook')
     Check 'private free: AGENTS.md saying protect: hook in its Landing section is read as the hook protecting the branch' ($r.Output.Contains("pfFreeHook: main protected by the pre-push hook: AGENTS.md's Landing section says protect: hook") -and -not $r.Output.Contains("pfFreeHook: $hookFix")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'pfFreeHook', '-Merge', 'auto', '-WhatIf')
+    Check 'private free: -Merge auto gets a notice that names -Merge auto, not AGENTS.md' ($r.ExitCode -eq 0 -and $r.Output.Contains("pfFreeHook: notice: -Merge auto asks for merge: auto, which this repository can't hold") -and -not $r.Output.Contains("pfFreeHook: notice: AGENTS.md's Landing section says merge: auto")) $r.Output
     $r = Invoke-Baseline @('-Repo', 'pfFreeNone')
     Check 'private free: a protect: hook outside the Landing section doesn''t count' ($r.Output.Contains("pfFreeNone: $hookFix")) $r.Output
     $r = Invoke-Baseline @('-Repo', 'pfFreeHookCrlf')
