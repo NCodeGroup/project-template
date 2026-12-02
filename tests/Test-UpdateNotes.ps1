@@ -950,6 +950,12 @@ exit 0
             if (Test-Path -LiteralPath $calls) { Remove-Item -LiteralPath $calls -Force }
             $env:CODE_REVIEW_TEST_GH = $case.Gh
             $env:PATH = if ($case.Gh -eq 'none') { $empty } else { $bin + [IO.Path]::PathSeparator + $saved['PATH'] }
+            $resolved = (Get-Command gh -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+            if ($case.Gh -ne 'none' -and -not ($resolved -and $resolved.StartsWith($bin))) {
+                $env:PATH = $saved['PATH']
+                Check "code-review: $name" $false "gh resolves to [$resolved], not the stand-in in $bin"
+                continue
+            }
             Push-Location $folder
             try { $note = (Get-CodeReviewNote $case.Repository) -join "`n" }
             finally { Pop-Location; $env:PATH = $saved['PATH'] }
