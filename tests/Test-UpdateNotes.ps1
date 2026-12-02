@@ -47,6 +47,7 @@
                 the only reader of that line in .template\Update-Project.ps1 and in tools\adopt\Adoption.psm1, whose
                 copy is the same and answers the same.
       publisher-dispatch Get-PublisherDispatchNote names each workflow the nuget_publisher answer names that has no workflow_dispatch trigger, in a block or a flow sequence, or doesn't exist, when AGENTS.md says release: tag+release and tag-release.yml exists, and nothing with release: none or without the answer.
+      release-workflows Get-ReleaseWorkflowNote names each workflow the container_release_workflows answer names that doesn't exist, or has no workflow_dispatch trigger or no tag input, and nothing without the answer or for a good workflow; Update-Project.ps1's Test-DispatchTagInput is Publish-Release.ps1's, character for character.
       release-note Get-ReleasePolicyNote names the change to - release: tag+release for a .NET library on GitHub, or a project with the container_dockerfile answer and publish-image.yml, whose AGENTS.md says release: none or tag or has no release line, citing ADR-0071 and publish-image.yml for an image and ADR-0137 only for a library, in one note for a library that also builds an image, and nothing with tag+release, without nuget_package or publish-image.yml, without tag-release.yml, or with a nuget_publisher workflow or publish-image.yml that has no workflow_dispatch trigger or doesn't exist.
       publish-dispatch The condition of the publish.yml workflow_dispatch warning, in Update-Project.ps1 and in Adopt-Project.ps1, holds for a publish.yml without the trigger and not for one with it, in a block or a flow sequence, and the two agree.
       badge     Get-BadgeReminder prints the badge line to add when best_practices_project is set and README.md lacks
@@ -683,6 +684,48 @@ $publisherDispatchNote = & {
     }
 }
 $publisherDispatchNote
+
+# release-workflows: Get-ReleaseWorkflowNote, run from inside each fixture folder, which is also the project.
+$releaseWorkflowNote = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    foreach ($fnName in 'Get-Answer', 'Get-WorkflowEvents', 'Test-DispatchTagInput', 'Get-ReleaseWorkflowNote') {
+        $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
+        . ([scriptblock]::Create($fn.Extent.Text))
+    }
+    $good = "on:`n  workflow_dispatch:`n    inputs:`n      tag:`n        required: true`n        type: string`n"
+    $noTrigger = "on:`n  release:`n    types: [published]`n"
+    $noInput = "on:`n  workflow_dispatch:`n    inputs:`n      other:`n        type: string`n"
+    $releaseCases = [ordered]@{
+        'no answer'        = @{ Answer = ''; Files = @{ 'release.yml' = $noTrigger }; NoTrigger = @(); Missing = @() }
+        'good workflow'    = @{ Answer = '.github/workflows/release.yml'; Files = @{ 'release.yml' = $good }; NoTrigger = @(); Missing = @() }
+        'no trigger'       = @{ Answer = '.github/workflows/release.yml'; Files = @{ 'release.yml' = $noTrigger }; NoTrigger = @('.github/workflows/release.yml'); Missing = @() }
+        'no tag input'     = @{ Answer = '.github/workflows/release.yml'; Files = @{ 'release.yml' = $noInput }; NoTrigger = @('.github/workflows/release.yml'); Missing = @() }
+        'missing workflow' = @{ Answer = '.github/workflows/gone.yml'; Files = @{}; NoTrigger = @(); Missing = @('.github/workflows/gone.yml') }
+        'two workflows'    = @{ Answer = '.github/workflows/a.yml, .github/workflows/b.yml'; Files = @{ 'a.yml' = $good; 'b.yml' = $noTrigger }; NoTrigger = @('.github/workflows/b.yml'); Missing = @() }
+    }
+    foreach ($name in $releaseCases.Keys) {
+        $case = $releaseCases[$name]
+        $folder = Join-Path $Work "release-workflows-$($name -replace '\W+', '-')"
+        $workflows = Join-Path $folder '.github/workflows'
+        $null = New-Item -ItemType Directory -Path $workflows -Force
+        $answers = "container_dockerfile: Dockerfile`n"
+        if ($case.Answer) { $answers += "container_release_workflows: $($case.Answer)`n" }
+        [IO.File]::WriteAllText((Join-Path $folder '.copier-answers.yml'), $answers)
+        foreach ($file in $case.Files.Keys) { [IO.File]::WriteAllText((Join-Path $workflows $file), $case.Files[$file]) }
+        Push-Location $folder
+        try { $note = (Get-ReleaseWorkflowNote) -join "`n" }
+        finally { Pop-Location }
+        $named = @([regex]::Matches($note, '(?m)^(\S+), which the container_release_workflows answer names, has no workflow_dispatch trigger with a tag input\.') | ForEach-Object { $_.Groups[1].Value })
+        $missingNamed = @([regex]::Matches($note, '(?m)^(\S+), which the container_release_workflows answer names, doesn''t exist\.') | ForEach-Object { $_.Groups[1].Value })
+        Check "release-workflows: $name" ((($named -join ',') -eq ($case.NoTrigger -join ',')) -and (($missingNamed -join ',') -eq ($case.Missing -join ','))) "got [$note]"
+    }
+    $publishAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Publish-Release.ps1'), [ref]$null, [ref]$null)
+    $isTagInput = { param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Test-DispatchTagInput' }
+    $tagInputCopy = $ast.Find($isTagInput, $true)
+    $tagInputOriginal = $publishAst.Find($isTagInput, $true)
+    Check 'release-workflows: Update-Project.ps1''s Test-DispatchTagInput is Publish-Release.ps1''s, character for character' ($tagInputCopy -and $tagInputOriginal -and $tagInputCopy.Extent.Text -eq $tagInputOriginal.Extent.Text)
+}
+$releaseWorkflowNote
 
 # release-note: Get-ReleasePolicyNote, run from inside each fixture folder, which is also the project.
 $releasePolicyNote = & {
