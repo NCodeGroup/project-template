@@ -310,7 +310,8 @@ exit 2
     $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$path = $env:IMAGE.Substring(') })
     $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"platforms=$(ConvertTo-Json') })
     $pushStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
-    Check 'image gates: publish-image.yml has the lines this test runs' ($ancestryStep.Count -ge 2 -and $ancestryStep[-1].StartsWith('"The tagged commit is on') -and $releaseStep.Count -eq 3 -and @($pushStep | Where-Object { $_.StartsWith('docker buildx imagetools create ') }).Count -eq 1) "lines: $($ancestryStep.Count), $($releaseStep.Count), $($pushStep.Count)"
+    $ancestryHasRules = $ancestryStep.Count -ge 2 -and $ancestryStep[0].StartsWith('git merge-base --is-ancestor HEAD') -and @($ancestryStep | Where-Object { $_.StartsWith('$types = @(gh api "repos/$env:GH_REPO/rules/branches/') }).Count -ge 1
+    Check 'image gates: publish-image.yml has the lines this test runs' ($ancestryHasRules -and $ancestryStep[-1].StartsWith('"The tagged commit is on') -and $releaseStep.Count -eq 3 -and @($pushStep | Where-Object { $_.StartsWith('docker buildx imagetools create ') }).Count -eq 1) "lines: $($ancestryStep.Count), $($releaseStep.Count), $($pushStep.Count)"
     $stop = '$ErrorActionPreference = ''Stop'''
 
     # The version step's tag check and the line after it, which refuses a run that isn't on the tag.
@@ -401,8 +402,9 @@ exit 2
     $at = [Array]::FindIndex($publishLines, [Predicate[string]] { param($l) $l.StartsWith('git merge-base --is-ancestor HEAD') })
     $publishEnd = [Array]::FindIndex($publishLines, [Predicate[string]] { param($l) $l.StartsWith('"The tagged commit is on') })
     $publishAncestry = if ($at -ge 0 -and $publishEnd -gt $at) { @($publishLines[$at..$publishEnd]) } else { @() }
+    $publishHasRules = $publishAncestry.Count -ge 2 -and $publishAncestry[0].StartsWith('git merge-base --is-ancestor HEAD') -and @($publishAncestry | Where-Object { $_.StartsWith('$types = @(gh api "repos/$env:GH_REPO/rules/branches/') }).Count -ge 1
     $publishOffMain = Invoke-AncestryStep 'v1.0.1' 'main' $publishAncestry
-    Check 'publish gates: publish.yml''s default-branch check refuses a tag whose commit main doesn''t hold, naming main' ($publishAncestry.Count -ge 2 -and $publishOffMain.Code -ne 0 -and $publishOffMain.Output.Contains('names a commit that isn''t on main')) "lines: $($publishAncestry.Count); exit $($publishOffMain.Code); output: $($publishOffMain.Output)"
+    Check 'publish gates: publish.yml''s default-branch check refuses a tag whose commit main doesn''t hold, naming main' ($publishHasRules -and $publishOffMain.Code -ne 0 -and $publishOffMain.Output.Contains('names a commit that isn''t on main')) "lines: $($publishAncestry.Count); exit $($publishOffMain.Code); output: $($publishOffMain.Output)"
     $publishOnLine = Invoke-RulesStep 'v1.0.2' '' $publishAncestry
     Check 'publish gates: publish.yml''s commit check passes a tag a protected release line holds, naming the line' ($publishOnLine.Code -eq 0 -and $publishOnLine.Output.Trim() -ceq 'The tagged commit is on release/v1.0.' -and $publishOnLine.Log.Contains('rules/branches/release%2Fv1.0')) "exit $($publishOnLine.Code); output: $($publishOnLine.Output); log: $($publishOnLine.Log)"
     $publishUnread = Invoke-RulesStep 'v1.0.2' '1' $publishAncestry
