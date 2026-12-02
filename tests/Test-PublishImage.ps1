@@ -756,6 +756,10 @@ exit 2
     Check 'release workflows: a blank answer writes workflows=[]' ($blank.Code -eq 0 -and $blank.GitHubOutput.Trim() -ceq 'workflows=[]') "exit $($blank.Code); $($blank.GitHubOutput); $($blank.Output)"
     $good = Invoke-WorkflowsStep '.github/workflows/publish-charts.yml' @{ '.github/workflows/publish-charts.yml' = $withTrigger }
     Check 'release workflows: a workflow with a workflow_dispatch trigger and a tag input is written as a list of its file name' ($good.Code -eq 0 -and $good.GitHubOutput.Trim() -ceq 'workflows=["publish-charts.yml"]') "exit $($good.Code); $($good.GitHubOutput); $($good.Output)"
+    $goodCrlf = Invoke-WorkflowsStep '.github/workflows/publish-charts.yml' @{ '.github/workflows/publish-charts.yml' = ($withTrigger -replace "`n", "`r`n") }
+    Check 'release workflows: a workflow written with CRLF line endings is accepted' ($goodCrlf.Code -eq 0 -and $goodCrlf.GitHubOutput.Trim() -ceq 'workflows=["publish-charts.yml"]') "exit $($goodCrlf.Code); $($goodCrlf.GitHubOutput); $($goodCrlf.Output)"
+    $noInputCrlf = Invoke-WorkflowsStep '.github/workflows/a.yml' @{ '.github/workflows/a.yml' = ("on:`n  workflow_dispatch:`n" -replace "`n", "`r`n") }
+    Check 'release workflows: a CRLF workflow with no tag input is refused, writing nothing' ($noInputCrlf.Code -ne 0 -and -not $noInputCrlf.GitHubOutput.Trim() -and $noInputCrlf.Output.Contains('no workflow_dispatch trigger with a tag input')) "exit $($noInputCrlf.Code); $($noInputCrlf.GitHubOutput); $($noInputCrlf.Output)"
     $two = Invoke-WorkflowsStep '.github/workflows/a.yml, .github/workflows/b.yaml' @{ '.github/workflows/a.yml' = $withTrigger; '.github/workflows/b.yaml' = $withTrigger }
     Check 'release workflows: two workflows are written in the answer''s order' ($two.Code -eq 0 -and $two.GitHubOutput.Trim() -ceq 'workflows=["a.yml","b.yaml"]') "exit $($two.Code); $($two.GitHubOutput); $($two.Output)"
     $refusals = @(

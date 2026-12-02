@@ -700,8 +700,10 @@ $releaseWorkflowNote = & {
         'good workflow'    = @{ Answer = '.github/workflows/release.yml'; Files = @{ 'release.yml' = $good }; NoTrigger = @(); Missing = @() }
         'no trigger'       = @{ Answer = '.github/workflows/release.yml'; Files = @{ 'release.yml' = $noTrigger }; NoTrigger = @('.github/workflows/release.yml'); Missing = @() }
         'no tag input'     = @{ Answer = '.github/workflows/release.yml'; Files = @{ 'release.yml' = $noInput }; NoTrigger = @('.github/workflows/release.yml'); Missing = @() }
+        'good workflow, CRLF'   = @{ Answer = '.github/workflows/release.yml'; Files = @{ 'release.yml' = ($good -replace "`n", "`r`n") }; NoTrigger = @(); Missing = @() }
+        'no tag input, CRLF'    = @{ Answer = '.github/workflows/release.yml'; Files = @{ 'release.yml' = ($noInput -replace "`n", "`r`n") }; NoTrigger = @('.github/workflows/release.yml'); Missing = @() }
         'missing workflow' = @{ Answer = '.github/workflows/gone.yml'; Files = @{}; NoTrigger = @(); Missing = @('.github/workflows/gone.yml') }
-        'two workflows'    = @{ Answer = '.github/workflows/a.yml, .github/workflows/b.yml'; Files = @{ 'a.yml' = $good; 'b.yml' = $noTrigger }; NoTrigger = @('.github/workflows/b.yml'); Missing = @() }
+        'two workflows'   = @{ Answer = '.github/workflows/a.yml, .github/workflows/b.yml'; Files = @{ 'a.yml' = $good; 'b.yml' = $noTrigger }; NoTrigger = @('.github/workflows/b.yml'); Missing = @() }
     }
     foreach ($name in $releaseCases.Keys) {
         $case = $releaseCases[$name]
