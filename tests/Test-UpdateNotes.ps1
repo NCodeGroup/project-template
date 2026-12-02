@@ -907,6 +907,11 @@ $codeReviewNote = & {
         if ($copy) { $copy.Extent.Text -replace '\r\n', "`n" } else { '' }
     }
     Check 'code-review: Invoke-HostApi is character for character the one in workflow/Get-PlanState.ps1' ($bodies[0] -and $bodies[0] -ceq $bodies[1]) 'the two functions differ, or one is missing'
+    # Each of the update's calls passes the origin's repository, so a project whose rulesets GitHub refuses never gets
+    # the note.
+    $callSites = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Get-CodeReviewNote' }, $true))
+    $wrongSites = @($callSites | Where-Object { $_.CommandElements.Count -ne 2 -or $_.CommandElements[1].Extent.Text -cne '$originRepository' })
+    Check 'code-review: each of the update''s calls passes $originRepository' ($callSites.Count -ge 2 -and -not $wrongSites.Count) "calls [$(($callSites | ForEach-Object { $_.Extent.Text }) -join '|')]"
     # Where GitHub refuses the repository's rulesets and asks for an upgrade, as for a private repository on GitHub Free,
     # no ruleset can require the approval (ADR-0056, ADR-0064), so the note is left out. A stand-in for gh records its
     # arguments and answers the rulesets read as CODE_REVIEW_TEST_GH says.
