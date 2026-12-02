@@ -446,11 +446,12 @@ if ($path -match '^orgs/([^/]+)$') {
     if ($org.settings) { foreach ($name in $org.settings.Keys) { $answer[$name] = $org.settings[$name] } }
     Out-Answer 200 (ConvertTo-Json -Compress -InputObject $answer)
 }
-# The open merge-gate issues of a repository: its gateIssues (issues, each with a number), or fail:<code>.
+# The open merge-gate issues of a repository: its gateIssues (issues, each with a number), fail:<code>, or notjson.
 if ($path -match '^repos/[^/]+/([^/]+)/issues\?') {
     $repo = $data.repos[$Matches[1]]
     if (-not $repo) { Out-Answer 404 '{"message":"Not Found"}' }
     $issues = $repo.gateIssues
+    if ($issues -is [string] -and $issues -eq 'notjson') { Out-Answer 200 'not json' }
     if ($issues -is [string] -and $issues.StartsWith('fail:')) { Out-Answer ([int]$issues.Substring(5)) '{"message":"Stand-in refused to read them"}' }
     Out-Answer 200 (ConvertTo-Json -Compress -Depth 5 -InputObject @(@($issues | Where-Object { $_ })))
 }
@@ -943,6 +944,8 @@ $repos = @{
     mgNoQueueIssue = New-GateRepo -Rulesets @(New-GateRuleset -NoQueue) -GateIssues @(@{ number = 12; title = 'The merge gate is incomplete' })
     mgIssueReadFail = New-GateRepo -GateIssues 'fail:500'
     mgDispatchRefused = New-GateRepo -GateIssues @(@{ number = 12; title = 'The merge gate is incomplete' }) -WriteFails @{ 'actions/workflows/merge-gate.yml/dispatches' = 404 }
+    mgIssueNotJson = New-GateRepo -GateIssues 'notjson'
+    mgIssueAndPull = New-GateRepo -GateIssues @(@{ number = 12; title = 'The merge gate is incomplete' }, @{ number = 13; title = 'Close the merge gate issue'; pull_request = @{ url = 'https://api.github.com/repos/NCodeGroup/mgIssueAndPull/pulls/13' } })
     # The temporary private fork GitHub made for a Buffers security advisory, private with fork false, as GitHub answers it,
     # beside its parent; a public lookalike, and a private one without a parent repository.
     Buffers = New-Repo
@@ -2491,6 +2494,10 @@ try {
     Check 'merge gate: an issue list it can''t read is a notice and starts nothing' ($r.ExitCode -eq 0 -and $r.Output.Contains('mgIssueReadFail: notice: couldn''t read the open merge-gate issues (HTTP 500') -and -not @($r.Bodies | Where-Object { $_.path -like "*/$dispatch" }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgDispatchRefused')
     Check 'merge gate: a refused start is a notice with the command to run' ($r.ExitCode -eq 0 -and $r.Output.Contains('mgDispatchRefused: notice: merge-gate.yml: couldn''t start it to close #12 (HTTP 404') -and $r.Output.Contains('gh workflow run merge-gate.yml --repo NCodeGroup/mgDispatchRefused')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgIssueNotJson')
+    Check 'merge gate: an issue list that is not JSON is a notice and starts nothing' ($r.ExitCode -eq 0 -and $r.Output.Contains('mgIssueNotJson: notice: couldn''t read the open merge-gate issues (an answer that is not JSON)') -and -not @($r.Bodies | Where-Object { $_.path -like "*/$dispatch" }).Count) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgIssueAndPull')
+    Check 'merge gate: a pull request in the merge-gate list is not an issue to close' ($r.ExitCode -eq 0 -and @($r.Bodies | Where-Object { $_.path -eq "repos/NCodeGroup/mgIssueAndPull/$dispatch" }).Count -eq 1 -and $r.Output.Contains('mgIssueAndPull: merge-gate.yml: started, to close #12 now') -and -not $r.Output.Contains('#13')) "$($r.Changes -join '|') $($r.Output)"
   }
 
   if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly) {
