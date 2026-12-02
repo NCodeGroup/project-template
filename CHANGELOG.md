@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.161.2] - 2026-12-02
+
+### Added
+
+- ADR-0078 records the decisions `/run-epic` works by: each run is an idempotent reconcile pass that advances each story by at most one action; its state lives on GitHub, with the epic's status comment as its view plus the counts GitHub doesn't keep; one session runs the pass and attaches the repositories the epic's Repositories callout names, with a worker per repository where the tool has child sessions; and its autonomy has bounds: work the project's own people filed, two stories in progress or in review per repository, five fix attempts and 24 hours without a pull request, the `autopilot: stop` label, and protected paths changed only through a story's own plan. `/run-epic` cites it where it applies each ([#732](https://github.com/NCodeGroup/project-template/issues/732), [ADR-0078](template/docs/decisions/project-template/0078-the-epic-runner-is-a-bounded-reconcile-pass-over-state-on-github.md)).
+
 ## [0.161.1] - 2026-12-02
 
 ### Fixed
@@ -2728,7 +2734,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.161.1...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.161.2...HEAD
+[0.161.2]: https://github.com/NCodeGroup/project-template/compare/v0.161.1...v0.161.2
 [0.161.1]: https://github.com/NCodeGroup/project-template/compare/v0.161.0...v0.161.1
 [0.161.0]: https://github.com/NCodeGroup/project-template/compare/v0.160.0...v0.161.0
 [0.160.0]: https://github.com/NCodeGroup/project-template/compare/v0.159.1...v0.160.0
