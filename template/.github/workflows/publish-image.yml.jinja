@@ -49,10 +49,12 @@ concurrency:
   cancel-in-progress: false
 
 # The container_dockerfile answer's Dockerfiles and the container_image answer's names, each separated by commas and in
-# the same order; the names are blank for one image named after the repository.
+# the same order; the names are blank for one image named after the repository. The container_platforms answer's
+# platforms, separated by commas, are blank for linux/amd64.
 env:
   DOCKERFILES: '{{ container_dockerfile }}'
   IMAGE_NAMES: '{{ container_image | default('') }}'
+  PLATFORMS: '{{ container_platforms | default('') }}'
 
 jobs:{% raw %}
   check:
@@ -66,14 +68,18 @@ jobs:{% raw %}
       tag: ${{ steps.version.outputs.tag }}
       commit: ${{ steps.commit.outputs.commit }}
       matrix: ${{ steps.images.outputs.matrix }}
+      builds: ${{ steps.images.outputs.builds }}
+      platforms: ${{ steps.images.outputs.platforms }}
     steps:
       - name: Read the version from the tag
         id: version
         shell: pwsh
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          REF: ${{ github.ref }}
         run: |
           if ($env:TAG -cnotmatch '^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)\z') { throw "The release tag '$env:TAG' isn't a version such as v1.2.3." }
+          if ($env:REF -cne "refs/tags/$env:TAG") { throw "This run is on $env:REF, not the tag ${env:TAG}: run Publish container image with Use workflow from set to the tag $env:TAG, so its signatures and attestations name the tag (the template's ADR-0073)." }
           "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
           "tag=$env:TAG" >> $env:GITHUB_OUTPUT
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -119,6 +125,9 @@ jobs:{% raw %}
           $dockerfiles = @("$env:DOCKERFILES".Split(',') | ForEach-Object { $_.Trim() })
           $names = @(if ("$env:IMAGE_NAMES".Trim()) { "$env:IMAGE_NAMES".Split(',') | ForEach-Object { $_.Trim() } } elseif ($dockerfiles.Count -eq 1) { "$env:REPOSITORY_NAME" })
           if ($dockerfiles -contains '') { throw "The container_dockerfile answer, '$env:DOCKERFILES', has an empty entry: name one Dockerfile between each two commas." }
+          $platforms = @(if ("$env:PLATFORMS".Trim()) { "$env:PLATFORMS".Split(',') | ForEach-Object { $_.Trim() } } else { 'linux/amd64' })
+          foreach ($platform in $platforms) { if (@('linux/amd64', 'linux/arm64') -cnotcontains $platform) { throw "The container_platforms answer, '$env:PLATFORMS', names '$platform': name linux/amd64, linux/arm64 or both, separated by commas." } }
+          if (@($platforms | Select-Object -Unique).Count -ne $platforms.Count) { throw "The container_platforms answer, '$env:PLATFORMS', names a platform twice: name each once." }
           if ($names.Count -ne $dockerfiles.Count) { throw "The container_dockerfile answer names $($dockerfiles.Count) Dockerfiles, but the container_image answer gives $($names.Count) names: give one name for each Dockerfile, in the same order, such as api, worker." }
           $owner = $env:OWNER.ToLowerInvariant()
           $images = @($names | ForEach-Object { "ghcr.io/$owner/$($_.ToLowerInvariant())" })
@@ -129,6 +138,9 @@ jobs:{% raw %}
           [Array]::Sort($order, $files, [StringComparer]::Ordinal)
           $include = @(for ($i = 0; $i -lt $order.Count; $i++) { [ordered]@{ key = "$($i + 1)"; image = $order[$i]; dockerfile = $files[$i] } })
           "matrix=$(ConvertTo-Json -InputObject ([ordered]@{ include = $include }) -Depth 3 -Compress)" >> $env:GITHUB_OUTPUT
+          $builds = @(foreach ($entry in $include) { foreach ($platform in $platforms) { [ordered]@{ key = $entry.key; arch = $platform.Split('/')[1]; image = $entry.image; dockerfile = $entry.dockerfile; platform = $platform; runner = $(if ($platform -ceq 'linux/arm64') { 'ubuntu-24.04-arm' } else { 'ubuntu-latest' }) } } })
+          "builds=$(ConvertTo-Json -InputObject ([ordered]@{ include = $builds }) -Depth 3 -Compress)" >> $env:GITHUB_OUTPUT
+          "platforms=$($platforms -join ',')" >> $env:GITHUB_OUTPUT
 
   build:
     name: Build and scan ${{ matrix.image }}

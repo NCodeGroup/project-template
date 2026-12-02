@@ -74,18 +74,28 @@ try {
     # publish-image.yml's images step, from reading the answers to writing the matrix, run in a pwsh process of its own.
     $imageLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'publish-image.yml.jinja') | ForEach-Object { $_.Trim() })
     $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$dockerfiles = @(') })
-    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"matrix=') })
+    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"platforms=') })
     $imagesStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
     Check 'images step: publish-image.yml has the lines this test runs' ($imagesStep.Count -gt 0 -and @($imagesStep | Where-Object { $_.StartsWith('[Array]::Sort(') }).Count -eq 1) "lines: $($imagesStep.Count)"
-    # The matrix line the step writes for the given entries, each a key, an image and a Dockerfile.
-    function Get-MatrixLine([string[][]]$Entries) {
-        'matrix={"include":[' + (@($Entries | ForEach-Object { '{"key":"' + $_[0] + '","image":"' + $_[1] + '","dockerfile":"' + $_[2] + '"}' }) -join ',') + ']}'
+    # The three lines the step writes for the given entries, each a key, an image and a Dockerfile, and platforms: the
+    # matrix, the builds (image by image, then platform by platform) and the platforms.
+    function Get-MatrixLine([string[][]]$Entries, [string[]]$Platforms = @('linux/amd64')) {
+        $matrix = 'matrix={"include":[' + (@($Entries | ForEach-Object { '{"key":"' + $_[0] + '","image":"' + $_[1] + '","dockerfile":"' + $_[2] + '"}' }) -join ',') + ']}'
+        $builds = 'builds={"include":[' + (@(foreach ($e in $Entries) { foreach ($p in $Platforms) {
+            '{"key":"' + $e[0] + '","arch":"' + $p.Split('/')[1] + '","image":"' + $e[1] + '","dockerfile":"' + $e[2] + '","platform":"' + $p + '","runner":"' + $(if ($p -ceq 'linux/arm64') { 'ubuntu-24.04-arm' } else { 'ubuntu-latest' }) + '"}' } }) -join ',') + ']}'
+        (@($matrix, $builds, "platforms=$($Platforms -join ',')")) -join "`n"
     }
     $imageCases = @(
         @{ Name = 'repository name'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = ''; REPOSITORY_NAME = 'Project.Template' }; Output = Get-MatrixLine (, @('1', 'ghcr.io/ncodegroup/project.template', 'Dockerfile')) }
         @{ Name = 'container_image answer'; Vars = @{ DOCKERFILES = 'src/api/Dockerfile'; IMAGE_NAMES = 'platform/api'; REPOSITORY_NAME = 'Project.Template' }; Output = Get-MatrixLine (, @('1', 'ghcr.io/ncodegroup/platform/api', 'src/api/Dockerfile')) }
         @{ Name = 'two images'; Vars = @{ DOCKERFILES = 'src/worker/Dockerfile, src/api/Dockerfile'; IMAGE_NAMES = 'worker, Platform/API'; REPOSITORY_NAME = 'r' }; Output = Get-MatrixLine @(@('1', 'ghcr.io/ncodegroup/platform/api', 'src/api/Dockerfile'), @('2', 'ghcr.io/ncodegroup/worker', 'src/worker/Dockerfile')) }
         @{ Name = 'ordinal order'; Vars = @{ DOCKERFILES = 'a/Dockerfile, b/Dockerfile'; IMAGE_NAMES = 'tools_x, tools1'; REPOSITORY_NAME = 'r' }; Output = Get-MatrixLine @(@('1', 'ghcr.io/ncodegroup/tools1', 'b/Dockerfile'), @('2', 'ghcr.io/ncodegroup/tools_x', 'a/Dockerfile')) }
+        @{ Name = 'two images on two platforms'; Vars = @{ DOCKERFILES = 'src/worker/Dockerfile, src/api/Dockerfile'; IMAGE_NAMES = 'worker, api'; REPOSITORY_NAME = 'r'; PLATFORMS = 'linux/amd64, linux/arm64' }; Output = Get-MatrixLine @(@('1', 'ghcr.io/ncodegroup/api', 'src/api/Dockerfile'), @('2', 'ghcr.io/ncodegroup/worker', 'src/worker/Dockerfile')) @('linux/amd64', 'linux/arm64') }
+        @{ Name = 'one arm64 platform'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = ''; REPOSITORY_NAME = 'r'; PLATFORMS = 'linux/arm64' }; Output = Get-MatrixLine (, @('1', 'ghcr.io/ncodegroup/r', 'Dockerfile')) @('linux/arm64') }
+        @{ Name = 'a platform no runner hosts'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = ''; REPOSITORY_NAME = 'r'; PLATFORMS = 'linux/s390x' }; Refused = 'names ''linux/s390x''' }
+        @{ Name = 'a platform in another case'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = ''; REPOSITORY_NAME = 'r'; PLATFORMS = 'Linux/AMD64' }; Refused = 'names ''Linux/AMD64''' }
+        @{ Name = 'an empty platform'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = ''; REPOSITORY_NAME = 'r'; PLATFORMS = 'linux/amd64,' }; Refused = 'name linux/amd64, linux/arm64 or both' }
+        @{ Name = 'a platform twice'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = ''; REPOSITORY_NAME = 'r'; PLATFORMS = 'linux/arm64, linux/arm64' }; Refused = 'names a platform twice' }
         @{ Name = 'two Dockerfiles without names'; Vars = @{ DOCKERFILES = 'a/Dockerfile, b/Dockerfile'; IMAGE_NAMES = ''; REPOSITORY_NAME = 'r' }; Refused = 'give one name for each Dockerfile' }
         @{ Name = 'fewer names than Dockerfiles'; Vars = @{ DOCKERFILES = 'a/Dockerfile, b/Dockerfile'; IMAGE_NAMES = 'api'; REPOSITORY_NAME = 'r' }; Refused = 'give one name for each Dockerfile' }
         @{ Name = 'an empty entry'; Vars = @{ DOCKERFILES = 'a/Dockerfile,'; IMAGE_NAMES = 'x, y'; REPOSITORY_NAME = 'r' }; Refused = 'has an empty entry' }
@@ -96,8 +106,10 @@ try {
         @{ Name = 'non-ASCII letter'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = ''; REPOSITORY_NAME = "caf$([char]0x00E9)" } }
     )
     $wrong = foreach ($case in $imageCases) {
-        $result = Invoke-StepLine $imagesStep (@{ OWNER = 'NCodeGroup' } + $case.Vars)
-        $ok = if ($case.Output) { $result.Code -eq 0 -and $result.GitHubOutput.Trim() -ceq $case.Output }
+        $vars = @{ OWNER = 'NCodeGroup'; PLATFORMS = '' }
+        foreach ($name in $case.Vars.Keys) { $vars[$name] = $case.Vars[$name] }
+        $result = Invoke-StepLine $imagesStep $vars
+        $ok = if ($case.Output) { $result.Code -eq 0 -and $result.GitHubOutput.Trim().Replace("`r`n", "`n") -ceq $case.Output }
         else { $result.Code -ne 0 -and -not $result.GitHubOutput.Trim() -and (-not $case.Refused -or $result.Output.Contains($case.Refused)) }
         if (-not $ok) { "$($case.Name): code $($result.Code), $($result.GitHubOutput.Trim()), $($result.Output)" }
     }
@@ -273,6 +285,13 @@ exit 2
     $pushStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
     Check 'image gates: publish-image.yml has the lines this test runs' ($ancestryStep.Count -eq 3 -and $releaseStep.Count -eq 3 -and @($pushStep | Where-Object { $_.StartsWith('docker push ') }).Count -eq 1) "lines: $($ancestryStep.Count), $($releaseStep.Count), $($pushStep.Count)"
     $stop = '$ErrorActionPreference = ''Stop'''
+
+    # The version step's tag check and the line after it, which refuses a run that isn't on the tag.
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('if ($env:TAG -cnotmatch ') })
+    $refStep = if ($at -ge 0 -and $imageLines[$at + 1].StartsWith('if ($env:REF -cne ')) { @($imageLines[$at..($at + 1)]) } else { @() }
+    $onTag = Invoke-StepLine (@($stop) + $refStep) @{ TAG = 'v1.2.3'; REF = 'refs/tags/v1.2.3' }
+    $onBranch = Invoke-StepLine (@($stop) + $refStep) @{ TAG = 'v1.2.3'; REF = 'refs/heads/main' }
+    Check 'image gates: the version step passes a run on the tag and refuses one on a branch, saying to set Use workflow from to the tag' ($refStep.Count -eq 2 -and $onTag.Code -eq 0 -and $onBranch.Code -ne 0 -and $onBranch.Output.Contains('Use workflow from set to the tag')) "lines: $($refStep.Count); exit $($onTag.Code), $($onBranch.Code); output: $($onTag.Output) | $($onBranch.Output)"
 
     # A temporary repository whose tag v1.0.0 is on main, as origin/main, and whose tag v1.0.1 is on a commit after it.
     $ancestry = Join-Path $temp 'ancestry'
