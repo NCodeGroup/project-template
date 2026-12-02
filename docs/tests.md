@@ -437,6 +437,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It reads the plan's tag as `local` when only the clone has it, which leaves its version free and ships a landed plan again, and as `unknown` when `origin` can't be read
     - It prints the changelog's format, its newest release and the version tags merged into `HEAD` it has no section for
     - It prints `version-file` as `match`, `mismatch <version>` or `-` for the root `version.json` against the plan's `Release:` version
+    - It prints `renumber: invalid` for a `Release:` line with a prerelease label, such as `v0.2.0-alpha`, which `/ship-plan` stops on
   - Pull request and issue state:
     - It reads an `origin` that isn't on github.com as `host: other`, asking `gh` for none of its pull requests
     - It counts a merged GitHub pull request, read through a stand-in for `gh`, as landed only when its merge commit is on the default branch and its head holds `HEAD` or has its tree, also when an older one merged under a newer open or closed one, and prints its merge commit on the `merge` line
@@ -509,7 +510,9 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - With `pre-release: untracked` and no release heading, it tags the merged commit with that version and publishes the `[Unreleased]` section
     - It does nothing for another commit's pull request or a description without the line
     - It accepts a line that agrees with the changelog, fails on one that disagrees, and reads one in other Unicode digits as none
+    - A line with a prerelease label, such as `v0.2.0-alpha`, fails naming the label and ADR-0075, and tags nothing
     - A `version.json` that disagrees with the changelog or isn't JSON fails
+    - A `version.json` with a prerelease label fails naming ADR-0075 and tags nothing
     - It stops with gh's message when the pull request lookup fails
   - Starting `publish.yml`:
     - With a `workflow_dispatch` trigger it starts the workflow once, on the tag, after publishing the release, and starts nothing on a second run or without a `publish.yml`

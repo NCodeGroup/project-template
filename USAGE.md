@@ -478,6 +478,7 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 
 A plan has a `Release:` line only when it changes something a release ships, such as the product's code, its package's readme or its build.
 
+- Its version is major.minor.patch, with no prerelease label, also before 1.0.0: `version.json` takes it exactly, dropping a label it held between releases ([ADR-0075](template/docs/decisions/project-template/0075-a-releases-version-carries-no-prerelease-label.md)).
 - One that changes only site pages, CI, decision records, tests or repository docs has none.
   - It lands with no tag and no release, its changelog entries waiting under `## [Unreleased]` for the next release.
 - When another plan landed that version first, it moves the plan to the next free version.
