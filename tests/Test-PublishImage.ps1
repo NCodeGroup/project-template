@@ -770,6 +770,35 @@ exit 0
     Check 'dispatch step: two workflows start once each on the tag with the tag as input, each named in the summary' ($started.Code -eq 0 -and $started.Calls.Count -eq 2 -and $started.Calls[0] -ceq $callA -and $started.Calls[1] -ceq $callB -and $started.Summary.Contains('Started a.yml on v1.2.3.') -and $started.Summary.Contains('Started b.yml on v1.2.3.')) "exit $($started.Code); calls: $($started.Calls -join ' | '); $($started.Output)"
     $oneFails = Invoke-DispatchStep 'a.yml'
     Check 'dispatch step: a workflow that fails to start still lets the next start, then the step fails naming it' ($oneFails.Code -ne 0 -and $oneFails.Calls.Count -eq 2 -and $oneFails.Calls[1] -ceq $callB -and $oneFails.Output.Contains('Starting a.yml on v1.2.3 failed') -and -not $oneFails.Output.Contains('a.yml, b.yml') -and $oneFails.Summary.Contains('Started b.yml on v1.2.3.') -and -not $oneFails.Summary.Contains('Started a.yml')) "exit $($oneFails.Code); calls: $($oneFails.Calls -join ' | '); $($oneFails.Output)"
+
+    # The publish job's Install crane step, run with a stand-in Invoke-WebRequest that copies a local archive, so nothing
+    # is downloaded: the pinned SHA-256 refuses another archive, and the archive that matches it is unpacked.
+    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$archive = Join-Path $env:RUNNER_TEMP') })
+    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l -ceq '$folder >> $env:GITHUB_PATH' })
+    $craneStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
+    Check 'install crane step: publish-image.yml has the lines this test runs' ($craneStep.Count -gt 0 -and @($craneStep | Where-Object { $_ -match "[0-9a-f]{64}" }).Count -eq 1) "lines: $($craneStep.Count)"
+    $craneSource = Join-Path $temp 'crane-source'
+    New-Item -ItemType Directory -Path $craneSource | Out-Null
+    Set-Content -LiteralPath (Join-Path $craneSource 'crane') -Value 'not the real crane'
+    $craneArchive = Join-Path $temp 'crane-fixture.tar.gz'
+    tar -czf $craneArchive -C $craneSource crane
+    $archiveHash = (Get-FileHash -LiteralPath $craneArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+    $craneStandIn = @('$ErrorActionPreference = ''Stop''', 'function Invoke-WebRequest([int]$TimeoutSec, [string]$OutFile, [string]$Uri) { Copy-Item -LiteralPath $env:PUBLISH_IMAGE_TEST_ARCHIVE -Destination $OutFile }')
+    function Invoke-CraneStep([string[]]$Lines) {
+        $runnerTemp = Join-Path $temp "runner-$([guid]::NewGuid().ToString('N'))"
+        New-Item -ItemType Directory -Path $runnerTemp | Out-Null
+        $githubPath = Join-Path $temp "github-path-$([guid]::NewGuid().ToString('N'))"
+        New-Item -ItemType File -Path $githubPath | Out-Null
+        $result = Invoke-StepLine ($craneStandIn + $Lines) @{ RUNNER_TEMP = $runnerTemp; GITHUB_PATH = $githubPath; PUBLISH_IMAGE_TEST_ARCHIVE = $craneArchive }
+        $result | Add-Member -NotePropertyName RunnerTemp -NotePropertyValue $runnerTemp
+        $result | Add-Member -NotePropertyName PathFile -NotePropertyValue "$(Get-Content -Raw -LiteralPath $githubPath)"
+        $result
+    }
+    $otherArchive = Invoke-CraneStep $craneStep
+    Check 'install crane step: an archive whose SHA-256 isn''t the pinned one fails naming the pin and adds nothing to the path' ($otherArchive.Code -ne 0 -and $otherArchive.Output.Contains('not the one this workflow pins') -and -not $otherArchive.PathFile.Trim()) "exit $($otherArchive.Code); path: $($otherArchive.PathFile); $($otherArchive.Output)"
+    $pinnedArchive = Invoke-CraneStep @($craneStep | ForEach-Object { $_ -replace '[0-9a-f]{64}', $archiveHash })
+    $craneFolder = Join-Path $pinnedArchive.RunnerTemp 'crane'
+    Check 'install crane step: the archive that matches the pin is unpacked and its folder added to the path' ($pinnedArchive.Code -eq 0 -and $pinnedArchive.PathFile.Trim() -ceq $craneFolder -and (Test-Path -LiteralPath (Join-Path $craneFolder 'crane'))) "exit $($pinnedArchive.Code); path: $($pinnedArchive.PathFile); $($pinnedArchive.Output)"
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
 }
