@@ -99,16 +99,19 @@
     -Repo, and a public or parentless lookalike isn't; and NCodeGroup/brand's publish.yml, which attaches files to a
     draft release before publishing it, gets immutable releases and no notice, while an upload after publishing or a
     release: published trigger still gets the notice. Section 13 runs a private repository whose rulesets GitHub refuses
-    for its plan. It gets every other setting, each reported, delete branch on merge among them, the protect: hook fix
-    or the hook's protection read from its AGENTS.md, and the CodeQL and Scorecard line. A ruleset 403 that asks for no
-    upgrade still fails. Section 14 runs the merge gate (ADR-0064): under merge: auto the baseline adds a merge queue
-    that merges with a merge commit, never drops one, leaves an owner's ruleset with a notice, and turns on allow
-    auto-merge only once template/.template/Test-MergeGate.ps1 finds every other part present, while merge: person
-    changes nothing. Prints PASS or FAIL per check and exits 1 on any failure.
+    for its plan. It gets every other setting, each reported, delete branch on merge among them, but auto-merge, which
+    it reports as not available and off and writes nothing for, with -WhatIf too, and the merge gate as unenforceable,
+    the protect: hook fix or the hook's protection read from its AGENTS.md, and the CodeQL and Scorecard line. A ruleset
+    403 that asks for no upgrade still fails. Section 14 runs the merge gate (ADR-0064): under merge: auto the baseline
+    adds a merge queue that merges with a merge commit, never drops one, leaves an owner's ruleset with a notice, and
+    turns on allow auto-merge only once template/.template/Test-MergeGate.ps1 finds every other part present, while
+    merge: person changes nothing, and that -Merge auto, only with -Repo, does what merge: auto does whatever AGENTS.md
+    says, which -WhatIf shows, and that once the gate is complete it starts merge-gate.yml where a merge-gate issue is
+    open. Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
-    The scratch folder, deleted and recreated. Defaults to project-template-baseline-test-<process ID> in the
-    temp folder, the run's own: deleted when every check passes, kept when one fails.
+    The scratch folder, deleted and recreated. Defaults to project-template-baseline-test-<process ID> in the temp
+    folder, the run's own: deleted when every check passes, kept when one fails.
 
 .PARAMETER ForkApprovalOnly
     Runs only the fork workflow approval policy checks, which take seconds where the whole suite takes minutes.
@@ -443,6 +446,15 @@ if ($path -match '^orgs/([^/]+)$') {
     if ($org.settings) { foreach ($name in $org.settings.Keys) { $answer[$name] = $org.settings[$name] } }
     Out-Answer 200 (ConvertTo-Json -Compress -InputObject $answer)
 }
+# The open merge-gate issues of a repository: its gateIssues (issues, each with a number), fail:<code>, or notjson.
+if ($path -match '^repos/[^/]+/([^/]+)/issues\?') {
+    $repo = $data.repos[$Matches[1]]
+    if (-not $repo) { Out-Answer 404 '{"message":"Not Found"}' }
+    $issues = $repo.gateIssues
+    if ($issues -is [string] -and $issues -eq 'notjson') { Out-Answer 200 'not json' }
+    if ($issues -is [string] -and $issues.StartsWith('fail:')) { Out-Answer ([int]$issues.Substring(5)) '{"message":"Stand-in refused to read them"}' }
+    Out-Answer 200 (ConvertTo-Json -Compress -Depth 5 -InputObject @(@($issues | Where-Object { $_ })))
+}
 # A repository: with --include, as Invoke-HostApi reads, its status too, 404 for one not in repos, and infoReadFail, a
 # status, refuses such a read.
 if ($path -match '^repos/[^/]+/([^/]+)$') {
@@ -498,7 +510,7 @@ function New-EventPolicy([string]$Name, [string[]]$Events = @('pull_request_targ
 # Free gives a private repository, forbidden for one that asks for no upgrade. $DeleteBranch is the repository's
 # delete_branch_on_merge, off unless it says otherwise.
 function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$Fork = $false, $Rulesets = @(), [string]$CodeQL = 'configured', [string]$Suite = 'default', $Languages = @('actions', 'csharp'), [bool]$SwitchFails = $false, $Pulls = @(), [hashtable]$CheckRuns = @{}, [hashtable]$WorkflowRuns = @{},
-    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', $WebSignOff = $false, [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [string]$RulesetRefusal = '', [bool]$DeleteBranch = $false) {
+    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', $WebSignOff = $false, [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [string]$RulesetRefusal = '', [bool]$DeleteBranch = $false, $GateIssues = @()) {
     $full = @{}
     $summaries = @()
     $id = 100
@@ -517,7 +529,7 @@ function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$For
         rulesets = $summaries; full = $full; codeql = $CodeQL; suite = $Suite; languages = $Languages; switchFails = $SwitchFails
         pulls = @($Pulls); checkRuns = $CheckRuns; workflowRuns = $WorkflowRuns; security = $settings; writeFails = $WriteFails
         workflows = @($Workflows); workflowText = $WorkflowText; policies = if ($Policies -is [string]) { $Policies } else { @($Policies) }
-        writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret; properties = $Properties; rulesetReadFail = $RulesetReadFail; rulesetRefusal = $RulesetRefusal; limit = $Limit }
+        writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret; properties = $Properties; rulesetReadFail = $RulesetReadFail; rulesetRefusal = $RulesetRefusal; limit = $Limit; gateIssues = $GateIssues }
 }
 $mfCi = "name: CI`non:`n  pull_request:`njobs:`n  build-and-test:`n    runs-on: ubuntu-latest`n  markdown:`n    name: Markdown checks`n    runs-on: ubuntu-latest`n"
 $mfReview = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'template/.github/workflows/dependency-review.yml')
@@ -553,10 +565,10 @@ function New-GateRuleset([switch]$NoQueue) {
 # $Merge line (none for ''), a Python stack with curated contributions, a code-review.yml that passes approve: true and the
 # approver's key, the approver's secret, and both secret scanning settings on. $Rulesets is the complete one unless it says
 # otherwise; $AgentsText replaces AGENTS.md's text, or is fail:<code>.
-function New-GateRepo([string]$Merge = '- merge: auto', $Rulesets = @(New-GateRuleset), [string]$Visibility = 'public', [string]$RulesetRefusal = '', $AutoMerge = $false, $AgentsText = $null, [string]$ReviewText = $approverYaml) {
+function New-GateRepo([string]$Merge = '- merge: auto', $Rulesets = @(New-GateRuleset), [string]$Visibility = 'public', [string]$RulesetRefusal = '', $AutoMerge = $false, $AgentsText = $null, [string]$ReviewText = $approverYaml, $GateIssues = @(), [hashtable]$WriteFails = @{}) {
     $agents = if ($null -ne $AgentsText) { $AgentsText } else { "# Sample`n`n## Landing`n`n- integrate: pull-request`n$Merge`n" }
     $texts = @{ 'AGENTS.md' = $agents; '.copier-answers.yml' = "stack: python`ncontributions: curated`n"; '.github/workflows/code-review.yml' = $ReviewText; '.github/workflows/ci.yml' = $mfCi; '.github/workflows/dependency-review.yml' = $mfReview }
-    New-Repo -Workflows @('AGENTS.md', '.copier-answers.yml', '.github/workflows/code-review.yml', '.github/workflows/ci.yml', '.github/workflows/dependency-review.yml') -WorkflowText $texts -Rulesets $Rulesets -Visibility $Visibility -RulesetRefusal $RulesetRefusal -AutoMerge $AutoMerge -ApproverSecret 'present' -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -Writers @('maintainer')
+    New-Repo -Workflows @('AGENTS.md', '.copier-answers.yml', '.github/workflows/code-review.yml', '.github/workflows/ci.yml', '.github/workflows/dependency-review.yml') -WorkflowText $texts -Rulesets $Rulesets -Visibility $Visibility -RulesetRefusal $RulesetRefusal -AutoMerge $AutoMerge -ApproverSecret 'present' -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -Writers @('maintainer') -GateIssues $GateIssues -WriteFails $WriteFails
 }
 function New-Pull([int]$Number, [string]$Sha, [string]$MergedAt) { @{ number = $Number; head = @{ sha = $Sha }; merged_at = if ($MergedAt) { $MergedAt } else { $null } } }
 function New-CheckRun([long]$Id, [string]$Name, [string]$Conclusion = 'success', [long]$Suite = 1, [long]$App = 15368, [string]$Slug = 'github-actions', [string]$Status = 'completed') {
@@ -914,6 +926,7 @@ $repos = @{
     pfTransient = New-Repo -Visibility 'private' -RulesetRefusal 'transient'
     pfFreeNone = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -Workflows @('AGENTS.md') -WorkflowText @{ 'AGENTS.md' = "# Planning`n`n## Landing`n`n- protect: none`n`n## Conventions`n`n- protect: hook`n" }
     pfFreeDeleteOn = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -DeleteBranch $true
+    pfFreeAutoOn = New-Repo -Visibility 'private' -RulesetRefusal 'upgrade' -AutoMerge $true
     pfForbidden = New-Repo -Visibility 'private' -RulesetRefusal 'forbidden'
     # Section 14: the merge gate under merge: auto and merge: person (the template's ADR-0064).
     mgComplete = New-GateRepo
@@ -928,6 +941,12 @@ $repos = @{
     mgIncompleteOn = New-GateRepo -Rulesets @(New-GateRuleset -NoQueue) -AutoMerge $true
     mgEmptyKey = New-GateRepo -ReviewText ($approveYaml + "          approver-private-key:`n          model: sonnet`n")
     mgApproveNextLine = New-GateRepo -ReviewText $approverYaml.Replace('approve: true', "approve:`n            true")
+    mgCompleteIssue = New-GateRepo -GateIssues @(@{ number = 12; title = 'The merge gate is incomplete' })
+    mgNoQueueIssue = New-GateRepo -Rulesets @(New-GateRuleset -NoQueue) -GateIssues @(@{ number = 12; title = 'The merge gate is incomplete' })
+    mgIssueReadFail = New-GateRepo -GateIssues 'fail:500'
+    mgDispatchRefused = New-GateRepo -GateIssues @(@{ number = 12; title = 'The merge gate is incomplete' }) -WriteFails @{ 'actions/workflows/merge-gate.yml/dispatches' = 404 }
+    mgIssueNotJson = New-GateRepo -GateIssues 'notjson'
+    mgIssueAndPull = New-GateRepo -GateIssues @(@{ number = 12; title = 'The merge gate is incomplete' }, @{ number = 13; title = 'Close the merge gate issue'; pull_request = @{ url = 'https://api.github.com/repos/NCodeGroup/mgIssueAndPull/pulls/13' } })
     # The temporary private fork GitHub made for a Buffers security advisory, private with fork false, as GitHub answers it,
     # beside its parent; a public lookalike, and a private one without a parent repository.
     Buffers = New-Repo
@@ -2387,16 +2406,25 @@ try {
     # 13. A private repository on GitHub Free (#618).
     $rulesetsLine = "branch and tag rulesets ('Protect main', 'Protect release tags'): not available (HTTP 403: Upgrade to GitHub Pro or make this repository public to enable this feature.; GitHub Free offers no rulesets on a private repository"
     $hookFix = "notice: main can't be protected on GitHub's side"
+    $autoMergeLine = "allow auto-merge: not available and off (HTTP 403: Upgrade to GitHub Pro or make this repository public to enable this feature.; GitHub offers auto-merge on a private repository only on a paid plan, so the baseline writes nothing"
+    $gateLine = 'merge gate: unenforceable (no ruleset can require any part of it here, so a person merges every pull request'
     $r = Invoke-Baseline @('-Repo', 'pfFree')
     Check 'private free: the rulesets are reported as not available, with the protect: hook fix, and the run goes on' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('FAILED') -and $r.Output.Contains("pfFree: $rulesetsLine") -and $r.Output.Contains("pfFree: $hookFix") -and $r.Output.Contains('- protect: hook') -and -not @($r.Changes | Where-Object { $_ -like '*rulesets*' }).Count) "$($r.Changes -join '|') $($r.Output)"
     $deleteBodies = @($r.Bodies | Where-Object { $_.path -eq 'repos/NCodeGroup/pfFree' -and $_.body.delete_branch_on_merge -eq $true })
     Check 'private free: delete branch on merge is turned on as a setting of its own' ($r.Changes -contains 'BODY PATCH repos/NCodeGroup/pfFree' -and $deleteBodies.Count -eq 1 -and $r.Output.Contains('pfFree: delete branch on merge: set')) "$($r.Changes -join '|') $($r.Output)"
-    $missing = @('read-only workflow token, and Actions not approving pull requests: set', "secret scanning: not available (the repository isn't public", "secret scanning push protection: not available (the repository isn't public", 'Dependabot alerts: set', 'Dependabot security updates: set', 'allow auto-merge: set', 'contribution policy: maintainers', 'CodeQL and Scorecard: off in a private repository' | Where-Object { -not $r.Output.Contains("pfFree: $_") })
+    $missing = @('read-only workflow token, and Actions not approving pull requests: set', "secret scanning: not available (the repository isn't public", "secret scanning push protection: not available (the repository isn't public", 'Dependabot alerts: set', 'Dependabot security updates: set', 'contribution policy: maintainers', 'CodeQL and Scorecard: off in a private repository' | Where-Object { -not $r.Output.Contains("pfFree: $_") })
     Check 'private free: every other setting is applied and reported' ($missing.Count -eq 0) "missing: $($missing -join ' | ') $($r.Output)"
+    Check 'private free: auto-merge is reported as not available and off, with no PATCH for it' ($r.Output.Contains("pfFree: $autoMergeLine") -and -not $r.Output.Contains('pfFree: allow auto-merge: set') -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
+    Check 'private free: the merge gate is reported as unenforceable, so a person merges every pull request' ($r.Output.Contains("pfFree: $gateLine")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'pfFreeAutoOn')
+    Check 'private free: auto-merge that is on is reported as not available and on, with no PATCH for it' ($r.Output.Contains('pfFreeAutoOn: allow auto-merge: not available and on (') -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'pfFree', '-WhatIf')
     Check 'private free: -WhatIf changes nothing and says it would turn on delete branch on merge' ($r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Output.Contains("pfFree: $rulesetsLine") -and $r.Output.Contains('pfFree: delete branch on merge: would set')) "$($r.Changes -join '|') $($r.Output)"
+    Check 'private free: -WhatIf reports auto-merge as not available and off and the merge gate as unenforceable' ($r.Output.Contains("pfFree: $autoMergeLine") -and $r.Output.Contains("pfFree: $gateLine") -and -not $r.Output.Contains('pfFree: allow auto-merge: would set')) $r.Output
     $r = Invoke-Baseline @('-Repo', 'pfFreeHook')
     Check 'private free: AGENTS.md saying protect: hook in its Landing section is read as the hook protecting the branch' ($r.Output.Contains("pfFreeHook: main protected by the pre-push hook: AGENTS.md's Landing section says protect: hook") -and -not $r.Output.Contains("pfFreeHook: $hookFix")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'pfFreeHook', '-Merge', 'auto', '-WhatIf')
+    Check 'private free: -Merge auto gets a notice that names -Merge auto, not AGENTS.md' ($r.ExitCode -eq 0 -and $r.Output.Contains("pfFreeHook: notice: -Merge auto asks for merge: auto, which this repository can't hold") -and -not $r.Output.Contains("pfFreeHook: notice: AGENTS.md's Landing section says merge: auto")) $r.Output
     $r = Invoke-Baseline @('-Repo', 'pfFreeNone')
     Check 'private free: a protect: hook outside the Landing section doesn''t count' ($r.Output.Contains("pfFreeNone: $hookFix")) $r.Output
     $r = Invoke-Baseline @('-Repo', 'pfFreeHookCrlf')
@@ -2439,7 +2467,7 @@ try {
     $r = Invoke-Baseline @('-Repo', 'mgQuoted', '-RequireChecks', 'build-and-test')
     Check 'merge gate: merge: auto" is neither person nor auto, so the baseline adds no merge queue and runs no gate' ($r.Output.Contains("mgQuoted: notice: AGENTS.md's Landing section gives merge a value that is neither person nor auto") -and $r.Output -notmatch 'mgQuoted: merge gate:') "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgFree')
-    Check 'merge gate: a repository whose plan gives it no ruleset has an unenforceable gate and allow auto-merge stays off' ($r.Output.Contains('mgFree: merge gate: unenforceable (') -and $r.Output.Contains('mgFree: allow auto-merge: left off') -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
+    Check 'merge gate: a repository whose plan gives it no ruleset has an unenforceable gate, auto-merge not available and a notice to set merge: person' ($r.Output.Contains('mgFree: merge gate: unenforceable (') -and $r.Output.Contains('mgFree: allow auto-merge: not available and off (') -and $r.Output.Contains("mgFree: notice: AGENTS.md's Landing section says merge: auto, which this repository can't hold") -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgAgentsFail')
     Check 'merge gate: an AGENTS.md that can''t be read leaves allow auto-merge as it is' ($r.Output.Contains("mgAgentsFail: allow auto-merge: left as it is (couldn't read AGENTS.md") -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgOwner')
@@ -2450,6 +2478,29 @@ try {
     Check 'merge gate: an empty approver-private-key followed by another input sets up no approver' (-not $r.Output.Contains('mgEmptyKey: NCode Review approves as the NCode Review Approver') -and $r.Output.Contains('mgEmptyKey: code-review.yml passes approve: true, but one person has write access') -and $r.Output.Contains("mgEmptyKey: merge gate: the review bot's approver: missing (code-review.yml doesn't pass approve: true and approver-private-key)")) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgApproveNextLine')
     Check 'merge gate: approve: with true on the next line passes no approve: true' (-not $r.Output.Contains('mgApproveNextLine: NCode Review approves as the NCode Review Approver') -and -not $r.Output.Contains('mgApproveNextLine: code-review.yml passes approve: true') -and $r.Output.Contains("mgApproveNextLine: merge gate: the review bot's approver: missing (")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgPerson', '-Merge', 'auto')
+    Check 'merge gate: -Merge auto on a merge: person repository adds the merge queue and checks the gate as merge: auto' ($r.ExitCode -eq 0 -and $r.Output.Contains('mgPerson: merge: auto, as -Merge auto says, though AGENTS.md''s Landing section says merge: person') -and $r.Output.Contains("mgPerson: 'Protect main': $queueLabel`: set") -and $r.Output.Contains('mgPerson: merge gate: merge queue: missing')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgPerson', '-Merge', 'auto', '-WhatIf')
+    Check 'merge gate: -Merge auto -WhatIf sends no body and shows the missing merge queue before the switch' ($r.Bodies.Count -eq 0 -and $r.Output.Contains("mgPerson: 'Protect main': $queueLabel`: would set") -and $r.Output.Contains('mgPerson: merge gate: incomplete (1 missing: merge queue')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-All', '-Merge', 'auto')
+    Check 'merge gate: -Merge without -Repo stops the run' ($r.ExitCode -ne 0 -and $r.Output.Contains('-Merge auto needs -Repo')) $r.Output
+    $dispatch = 'actions/workflows/merge-gate.yml/dispatches'
+    $r = Invoke-Baseline @('-Repo', 'mgCompleteIssue')
+    $started = @($r.Bodies | Where-Object { $_.path -eq "repos/NCodeGroup/mgCompleteIssue/$dispatch" -and $_.body.ref -eq 'main' })
+    Check 'merge gate: a complete gate with an open merge-gate issue starts merge-gate.yml on the default branch' ($r.ExitCode -eq 0 -and $started.Count -eq 1 -and $r.Output.Contains('mgCompleteIssue: merge-gate.yml: started, to close #12')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgCompleteIssue', '-WhatIf')
+    Check 'merge gate: -WhatIf says it would start merge-gate.yml and sends nothing' ($r.Bodies.Count -eq 0 -and $r.Output.Contains('mgCompleteIssue: merge-gate.yml: would start, to close #12')) "$($r.Changes -join '|') $($r.Output)"
+    $r1 = Invoke-Baseline @('-Repo', 'mgComplete')
+    $r2 = Invoke-Baseline @('-Repo', 'mgNoQueueIssue')
+    Check 'merge gate: no open issue, or a gate still incomplete, starts nothing' (-not @($r1.Bodies | Where-Object { $_.path -like "*/$dispatch" }).Count -and -not @($r2.Bodies | Where-Object { $_.path -like "*/$dispatch" }).Count) "$($r1.Changes -join '|') $($r1.Output) $($r2.Changes -join '|') $($r2.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgIssueReadFail')
+    Check 'merge gate: an issue list it can''t read is a notice and starts nothing' ($r.ExitCode -eq 0 -and $r.Output.Contains('mgIssueReadFail: notice: couldn''t read the open merge-gate issues (HTTP 500') -and -not @($r.Bodies | Where-Object { $_.path -like "*/$dispatch" }).Count) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgDispatchRefused')
+    Check 'merge gate: a refused start is a notice with the command to run' ($r.ExitCode -eq 0 -and $r.Output.Contains('mgDispatchRefused: notice: merge-gate.yml: couldn''t start it to close #12 (HTTP 404') -and $r.Output.Contains('gh workflow run merge-gate.yml --repo NCodeGroup/mgDispatchRefused')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgIssueNotJson')
+    Check 'merge gate: an issue list that is not JSON is a notice and starts nothing' ($r.ExitCode -eq 0 -and $r.Output.Contains('mgIssueNotJson: notice: couldn''t read the open merge-gate issues (an answer that is not JSON)') -and -not @($r.Bodies | Where-Object { $_.path -like "*/$dispatch" }).Count) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgIssueAndPull')
+    Check 'merge gate: a pull request in the merge-gate list is not an issue to close' ($r.ExitCode -eq 0 -and @($r.Bodies | Where-Object { $_.path -eq "repos/NCodeGroup/mgIssueAndPull/$dispatch" }).Count -eq 1 -and $r.Output.Contains('mgIssueAndPull: merge-gate.yml: started, to close #12 now') -and -not $r.Output.Contains('#13')) "$($r.Changes -join '|') $($r.Output)"
   }
 
   if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly) {

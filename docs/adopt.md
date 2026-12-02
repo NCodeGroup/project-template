@@ -276,13 +276,15 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 - **Who:** an admin of the repository.
 - **Where:** a clone of NCodeGroup/project-template.
 - **Do:**
-  - Run [2.1](#21-run-the-baseline), which adds the merge queue to "Protect main" and prints one `merge gate:` line per part:
+  - Set up the gate before `AGENTS.md` says `merge: auto`: run [2.1](#21-run-the-baseline)'s command with `-Merge auto` added, which checks and sets up the gate as under `merge: auto` whatever `AGENTS.md` says. It adds the merge queue to "Protect main" and prints one `merge gate:` line per part:
     - pull requests required, force pushes refused, deletion refused
     - stale approvals dismissed on push, every conversation resolved, one approval of the last push
     - no bypass actor, the merge queue, the required checks on an up-to-date branch
     - each required check, code scanning by CodeQL, the review bot's approver
     - secret scanning and its push protection, allow auto-merge
   - Set up what a line names as missing, such as NCode Review's approver as [section 5](#5-ncode-review) describes. Then run it again.
+  - Once its `-WhatIf` run ends its merge gate lines with `merge gate: complete`, open the pull request that writes `- merge: auto` in the Landing section of `AGENTS.md`. Its merge starts `merge-gate.yml`, which finds the gate complete and opens no `merge-gate` issue.
+  - Where a `merge-gate` issue is open, as after a switch that landed before the gate was complete, the run that completes the gate starts `merge-gate.yml`, which closes it.
   - "Allow auto-merge" goes on only once every other part is present.
   - `merge-gate.yml` re-checks the gate every week and keeps the `merge-gate` issue open while a part is missing ([ADR-0064](../template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
 - **Check:** 2.1's `-WhatIf` run ends its merge gate lines with `merge gate: complete`.

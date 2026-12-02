@@ -145,6 +145,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - That choice picks a rebase where the settings turn merge commits off or a ruleset requires linear history
     - It picks a squash in a squash-only repository or where a ruleset allows only squash, with rules on one page or two
     - It turns on nothing, failing with its reason, where no method is left
+    - It leaves the pull request for a person, turning on nothing and saying why, where the base branch's rules require no status check or the repository's plan offers no rulesets, and fails where the rules can't be read for another reason
   - **For:** Every render
 - CI sets up and installs with the `package_manager` answer, the default commands run it and no other manager, and Dependabot uses its ecosystem
   - **For:** Node.js with npm, pnpm, Yarn and Bun
@@ -655,6 +656,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - `Get-RequiredContexts` is the same text in `Test-MergeGate.ps1` and `Set-RepositoryBaseline.ps1`
   - `-Landing` refuses every missing part, an open `merge-gate` issue and anything it can't read
   - `-KeepIssue` opens, updates and closes the issue, and leaves it as it is, exiting 1, when a part its token should read can't be read
+  - `-Merge auto` checks the gate as `merge: auto` without reading `AGENTS.md`, and is refused with `-Landing` or `-KeepIssue` or any other value
   - **For:** Always
 - `tests/Test-GitHooks.ps1`: the `.githooks/pre-push` hook and the scripts that set it up and report on it
   - `.githooks/pre-push` refuses a push to `main` only while the Landing section says `protect: hook`, and lets a branch and a tag through
@@ -773,6 +775,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It reports an unknown, unreadable or refused policy and leaves it as it is without failing the run
     - It allows auto-merge, with a PATCH that changes nothing else, only where it is off, on a repository whose branch ruleset it leaves alone too
     - It reports an answer without the setting, as GitHub gives someone who can't change it, or a refusal without failing the run
+    - On a private repository on GitHub Free it reports auto-merge as not available and off and sends no PATCH for it, also with `-WhatIf`, and reports the merge gate as unenforceable, with a notice to set `merge: person` where `AGENTS.md` says `merge: auto`
   - The Actions event policy for the code-review workflows:
     - It gives a public repository with either code-review workflow, last, an active Actions event policy for those two files alone that allows `pull_request_target`, `issue_comment` and every other event their top-level `on:` keys name, read from the files' base64 content in each form `on:` takes, which `-WhatIf` shows
     - It does so unless it isn't public, has neither file, or has an active policy, its own or its organization's, that allows each of those events already
@@ -818,6 +821,9 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It reads a CRLF answers file
     - It prints the step for each setting with no REST API that the policy asks for, in a `-WhatIf` run too, `maintainers`' for a repository without a policy, with no sign-off, none for one whose policy can't be read and no issue creation step with the issues off
     - With `-OrganizationPolicy` it creates or rewrites the organization's property and fails the run when it can't
+  - The merge gate:
+    - With `-Merge auto` and `-Repo` it adds the merge queue and checks the gate as under `merge: auto` whatever `AGENTS.md` says, which `-WhatIf` shows without a write, and refuses `-Merge` without `-Repo`
+    - Once the gate check finds every part present, it starts `merge-gate.yml` where a `merge-gate` issue is open, which `-WhatIf` shows, and reports a refused start or an issue list it can't read as a notice without failing the run
   - Narrowed runs:
     - With `-ManifestOnly` it runs only section 15, the manifest checks, in seconds
     - With `-CodeQLWorkflowOnly`, it runs only those checks
