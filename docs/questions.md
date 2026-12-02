@@ -146,7 +146,7 @@ Project-owned files take the answers once, when the project is created; template
   - **Default:** `untracked`; never asked or recorded: `Adopt-Project.ps1` answers `tracked`, and `-Data` sets it
   - **Affects:** The `pre-release` line of the `## Landing` section in the `AGENTS.md` the template writes, once: `untracked` keeps a new project pre-release until its first stable release, and `tracked` tracks every change from the first release (ADR-0015)
 - `release_policy`
-  - **Default:** `tag+release` for a .NET library on GitHub or a project whose `container_dockerfile` answer names a Dockerfile, else `none`
+  - **Default:** `tag+release` for a .NET library on GitHub or a project whose `container_dockerfile` or `helm_chart` answer names something, else `none`
     - Never asked or recorded: `.\.template\Update-Project.ps1` and `Adopt-Project.ps1` take it from the `release` line of `AGENTS.md`'s Landing section, and `-Data` sets it.
     - For a .NET library on GitHub, or a project whose `container_dockerfile` answer names a Dockerfile, whose line says `none` or `tag`, both print the one-line change to `tag+release`, and `.template/Test-MergeGate.ps1` warns for such a project under `none`.
   - **Affects:** The `release` line of the Landing section in the `AGENTS.md` the template writes, and whether `SECURITY.md` says how to verify a release tag's gitsign signature: not with `none`, under which nothing tags a release
@@ -178,8 +178,11 @@ Project-owned files take the answers once, when the project is created; template
     - See [ADR-0073](../template/docs/decisions/project-template/0073-each-image-is-built-for-every-platform-checked-signed-and-attested-before-release-workflows-start.md).
     - Copier refuses a path other than a workflow in `.github/workflows/`, `publish-image.yml` and `container-image.yml`, a workflow named twice, and workflows with no `container_dockerfile` answer.
 - `helm_chart`
-  - **Default:** Blank; not asked, set with `.\.template\Update-Project.ps1 -Data @{ helm_chart = 'charts/api' }` or `New-Project.ps1 -Data`, and recorded only while it is set
-  - **Affects:** `.github/workflows/helm-chart.yml`, whose `Helm chart` job lints the chart and runs `helm install --dry-run=server` on a `kind` cluster, with the chart's default values; the merge gate requires that check ([The Merge Gate](repository-baseline.md#the-merge-gate))
+  - **Default:** Blank; not asked, set with `.\.template\Update-Project.ps1 -Data @{ helm_chart = 'charts/api' }`, or `-Data @{ helm_chart = 'charts/api, charts/worker' }` for several charts, or `New-Project.ps1 -Data`, and recorded only while it is set
+  - **Affects:** `.github/workflows/helm-chart.yml`, which lints each chart and runs `helm install --dry-run=server` on a `kind` cluster, with the chart's default values, in a run of its own, and whose one `Helm chart` job passes once every chart does; the merge gate requires that check ([The Merge Gate](repository-baseline.md#the-merge-gate))
+    - Several chart folders are separated by commas, such as `charts/api, charts/worker`, each holding its `Chart.yaml`; an answer of one folder is a list of one.
+    - Copier refuses a path with `..` or a character other than letters, digits, `.`, `_`, `-` and `/`, an empty entry and a folder named twice.
+    - Also `.github/workflows/publish-chart.yml`, which publishes each chart from each release, where `AGENTS.md`'s release line isn't `none` ([ADR-0076](../template/docs/decisions/project-template/0076-a-release-publishes-each-helm-chart-after-its-images.md)).
 - `e2e_check`
   - **Default:** Blank; not asked, set with `.\.template\Update-Project.ps1 -Data @{ e2e_check = 'End-to-end tests' }` or `New-Project.ps1 -Data`, and recorded only while it is set
   - **Affects:** The check the merge gate requires for the project's end-to-end suite: the name of the job, in a workflow of the project's own, that runs the suite on `pull_request` and `merge_group`; the template renders no job for it ([The Merge Gate](repository-baseline.md#the-merge-gate)). Copier refuses characters other than letters, digits, spaces, `(`, `)`, `.`, `_`, `/` and `-`

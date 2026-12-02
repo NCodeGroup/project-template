@@ -121,17 +121,18 @@ The workflow's `workflows` job renders the `library` and `deployable` projects w
   - `.github/workflows/container-image.yml` and `.github/workflows/helm-chart.yml` only where `container_dockerfile` and `helm_chart` are set, as in `python-deployable`, which names one image with a `container_image` answer, and `python-images`, which names two images, two platforms and a release workflow
     - The image workflow builds each Dockerfile the answer names for each platform on that platform's runner (`ubuntu-latest` for `linux/amd64`, `ubuntu-24.04-arm` for `linux/arm64`, `linux/amd64` for a blank answer), runs the image's own check and scans it with a pinned Grype in a run of its own
     - It builds with `docker/setup-buildx-action` and `docker/build-push-action`, reads the GitHub Actions cache scope `<Dockerfile>@<platform>` with `cache-from` and writes it with `cache-to` only on a `push`, so a pull request or merge group never changes the cache
-    - Its one `Container image` job runs whatever their result and passes only when they all did; the chart's job lints the chart and runs `helm install --dry-run=server` on a pinned `kind` cluster
+    - Its one `Container image` job runs whatever their result and passes only when they all did; the chart workflow lints each chart the answer names and runs `helm install --dry-run=server` on a pinned `kind` cluster in a run of its own, and its one `Helm chart` job, run whatever they ended with, passes only when every chart did, as `python-images` checks with two charts
     - Both run on pushes, pull requests, the merge queue and by hand, read only contents, and pin each action to a full commit SHA
     - `.copier-answers.yml` records `container_dockerfile`, `container_image`, `helm_chart` and `e2e_check` only where they are set, and Copier refuses a path with `..` and a check name with a comma
     - Copier refuses several Dockerfiles without a name for each, as in `python-images-unnamed`, a number of names other than the number of Dockerfiles, a name twice, a Dockerfile twice and an empty entry in either answer, as in `python-dockerfile-empty-entry` and `python-image-empty-entry`
     - Copier refuses a platform no runner hosts, as in `python-bad-platform`, a platform twice and platforms without a Dockerfile, as in `python-platform-twice` and `python-platform-no-dockerfile`
-    - Copier refuses a release workflow outside `.github/workflows/`, one named `publish-image.yml`, one twice and release workflows without a Dockerfile, as in `python-bad-release-workflow`, `python-release-workflow-image`, `python-release-workflow-twice` and `python-release-workflow-no-dockerfile`
+    - Copier refuses a release workflow outside `.github/workflows/`, one named `publish-image.yml`, `container-image.yml` or `publish-chart.yml`, one twice and release workflows without a Dockerfile, as in `python-bad-release-workflow`, `python-release-workflow-image`, `python-release-workflow-chart`, `python-release-workflow-twice` and `python-release-workflow-no-dockerfile`
+    - Copier refuses an empty entry in the `helm_chart` answer and a chart folder twice, as in `python-chart-empty-entry` and `python-chart-twice`
   - `.github/workflows/publish-image.yml` only where `container_dockerfile` is set and `AGENTS.md`'s release line isn't `none`
     - In `python-image-check-only`, which sets `container_dockerfile` and `release_policy: none`, the render has `container-image.yml` and the rules' Container image bullet but no `publish-image.yml` and no "Verify an Image" in `SECURITY.md`
     - It has seven jobs: `check` and `build` with `contents: read`, `publish` with `packages: write`, `attest` and `sign` with attestations, id-token and packages write and contents read, `record` with `contents: write` and `dispatch` with `actions: write`; `build` and `attest` run once for each image and platform `check` names, and `publish` and `sign` once for each image
     - Its `attest`, `sign`, `record` and `dispatch` jobs' `if:` conditions are checked as text, since the suite can't evaluate GitHub's expressions offline
-    - Its `env:` holds the `container_dockerfile`, `container_image`, `container_platforms` and `container_release_workflows` answers as given
+    - Its `env:` holds the `container_dockerfile`, `container_image`, `container_platforms` and `container_release_workflows` answers as given, and `RELEASE_WORKFLOWS` adds `.github/workflows/publish-chart.yml` last where `helm_chart` is set
     - It runs on `release: published`, by hand and through `workflow_dispatch` with the tag as input, and pins each action to a full commit SHA with its tag in a comment
     - Its scan action, Grype version and thresholds equal `container-image.yml`'s, it pushes only the version's tag, as one index per image, and it records every image in `image.json` on the release before it starts the release workflows
     - Its `publish` job's last step, only in a public repository, warns while the package is private, with no `throw`, no failing `exit` and no `${{ }}` in its script
@@ -139,6 +140,13 @@ The workflow's `workflows` job renders the `library` and `deployable` projects w
     - There `SECURITY.md` says how to verify an image, with the SBOM and cosign commands, and leaves out the immutable-releases paragraph, and the rules have a Container image bullet that names the one `Container image` check and each image's name
     - `AGENTS.md` names `publish-image.yml`, and a render with `container_dockerfile` gets `release: tag+release`
     - Copier refuses a `container_image` the registry doesn't take, as in `python-bad-image`
+  - `.github/workflows/publish-chart.yml` only where `helm_chart` is set and `AGENTS.md`'s release line isn't `none`, as in `python-charts`, which sets only `helm_chart = 'charts/api, charts/worker'`, and `python-images`, which also names images
+    - It is named Publish Helm charts, holds the `helm_chart` answer as given in `CHARTS:`, and has five jobs: `check` and `package` with `contents: read`, `publish` with `packages: write`, `sign` with `if: ${{ !github.event.repository.private }}` and `record` with `contents: write`, five `runs-on:` and five timeouts, no `latest` runner and `permissions: {}` at the top
+    - It pins each action to a full commit SHA with its tag in a comment, and uploads `chart.json` with `gh release upload $env:TAG chart.json`
+    - It runs by hand and through `workflow_dispatch` with the tag as input, and on `release: published` exactly where the project has no `container_dockerfile`, since `publish-image.yml` starts it once every image is recorded
+    - From its `jobs:` line on, it is the `.jinja` source's text between `jobs:{% raw %}` and the last `{% endraw %}`, so the step lines `tests/Test-PublishChart.ps1` runs from the source are the rendered ones
+    - There `SECURITY.md` says how to verify a chart, with the `gh attestation verify` and cosign commands and its `chart.json` record, and leaves out the immutable-releases paragraph; without `publish-chart.yml` it has none of them
+    - Without `release_policy` set, a render with `helm_chart` gets `release: tag+release`, and `python-chart-empty-entry` and `python-chart-twice` are refused
   - `.github/workflows/code-review-auto-merge.yml` on GitHub only:
     - It runs on `pull_request_target` for Dependabot's pull requests from the repository itself
     - It holds no permission but its job's `contents: write` and `pull-requests: write`
@@ -522,6 +530,7 @@ The workflow's `workflows` job renders the `library` and `deployable` projects w
     - With a `nuget_publisher` answer it starts the workflow the answer names instead, with the tag as input only when its trigger declares one
     - It fails naming the workflow, the answer and the trigger when the workflow has none, and, after starting the others, naming each workflow the answer names that doesn't exist
     - It starts `publish-image.yml` once, on the tag with the tag as input, beside `publish.yml`, and without the trigger publishes the release, then fails naming it
+    - With only `publish-chart.yml` (`chart-dispatch`) it starts it once, on the tag with the tag as input; beside `publish-image.yml` (`chart-after-image`) it starts `publish-image.yml` only, which starts the charts itself; without the trigger (`chart-no-dispatch`) it publishes the release, then fails naming `publish-chart.yml` and the trigger
   - The workflows:
     - `release.yml` runs the script on a push to `main` that changes `CHANGELOG.md`, with `contents: write` and the merged commit
     - `tag-release.yml` is named Tag and publish release, reads the policy in a read-only job and runs its write job only for `release: tag` or `tag+release`
