@@ -56,7 +56,8 @@
     tagged or with release: none, and tags and publishes nothing itself; in a pre-release project it names the newest
     merge whose pull request has a Release: line, and nothing without one or once that version is done; with
     -RequireCommit, it names the release's commit only when it is -Commit itself, and otherwise fails naming the
-    version, the commit and the commands that tag it (#731).
+    version, the commit and the commands that tag it; it fails, naming the error, when GitHub can't answer the release
+    lookup or the pull request read, and reads a CRLF changelog the same (#731).
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -247,10 +248,10 @@ function Invoke-Find([string]$Work, [string[]]$Extra = @()) {
     } finally { Pop-Location }
 }
 
-function Add-Change([string]$Work, [string]$Message, [string]$Changelog = '', [switch]$Merge) {
+function Add-Change([string]$Work, [string]$Message, [string]$Changelog = '', [switch]$Merge, [switch]$NoNewline) {
     if ($Merge) { & git -C $Work checkout -q -b topic }
     if ($Changelog) {
-        Set-Content -LiteralPath (Join-Path $Work 'CHANGELOG.md') -Encoding utf8NoBOM -Value $Changelog
+        Set-Content -LiteralPath (Join-Path $Work 'CHANGELOG.md') -Encoding utf8NoBOM -Value $Changelog -NoNewline:$NoNewline
     } else {
         Add-Content -LiteralPath (Join-Path $Work 'notes.txt') -Value $Message
     }
@@ -861,6 +862,38 @@ exit 2
     $work = New-Clone 'find-none' '- release: none'
     $find = Invoke-Find $work
     Check 'find: release: none: it names no commit and calls nothing (#731)' ($find.Code -eq 0 -and -not $find.Found -and @(Get-Calls).Count -eq 0) "exit $($find.Code); found $($find.Found); $($find.Output) | $((Get-Calls) -join ' | ')"
+
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.3.0') -ErrorAction SilentlyContinue
+    $work = New-Clone 'find-lookup-error' '- release: tag+release'
+    $null = Invoke-Publish $work
+    $merge = Add-Change $work 'Release 0.3.0' $changelog030 -Merge
+    Set-Pulls $merge $body
+    $null = Add-Change $work 'A later change' -Merge
+    Remove-Item -LiteralPath (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.3.0') -ErrorAction SilentlyContinue
+    & git -C $work tag -a v0.3.0 -m v0.3.0 $merge
+    $env:PUBLISH_RELEASE_TEST_LOOKUP_ERROR = '1'
+    try { $find = Invoke-Find $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_LOOKUP_ERROR }
+    Check 'find: a release lookup GitHub answers with another error than 404: it fails, names the error and names no commit (#731)' ($find.Code -ne 0 -and -not $find.Found -and $find.Output -match 'HTTP 401' -and -not ((Get-OriginTag $work) -ccontains 'v0.3.0')) "exit $($find.Code); found $($find.Found); $($find.Output)"
+
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.3.0') -ErrorAction SilentlyContinue
+    $work = New-Clone 'find-pulls-error' '- release: tag+release'
+    $null = Invoke-Publish $work
+    $merge = Add-Change $work 'Release 0.3.0' $changelog030 -Merge
+    Set-Pulls $merge $body
+    $null = Add-Change $work 'A later change' -Merge
+    Remove-Item -LiteralPath (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.3.0') -ErrorAction SilentlyContinue
+    $env:PUBLISH_RELEASE_TEST_PULLS_ERROR = '1'
+    try { $find = Invoke-Find $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_PULLS_ERROR }
+    Check 'find: the merged pull requests can''t be read: it fails and names no commit (#731)' ($find.Code -ne 0 -and -not $find.Found -and $find.Output -match 'pull request') "exit $($find.Code); found $($find.Found); $($find.Output)"
+
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.3.0') -ErrorAction SilentlyContinue
+    $work = New-Clone 'find-crlf' '- release: tag+release'
+    $null = Invoke-Publish $work
+    $merge = Add-Change $work 'Release 0.3.0' ($changelog030 -replace "`r?`n", "`r`n") -Merge -NoNewline
+    Set-Pulls $merge $body
+    $null = Add-Change $work 'A later change' -Merge
+    $find = Invoke-Find $work
+    Check 'find: a changelog with CRLF line endings: it names the merge that landed the release (#731)' ($find.Code -eq 0 -and $find.Found -eq $merge) "exit $($find.Code); found $($find.Found); merge $merge; $($find.Output)"
 
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.3.0') -ErrorAction SilentlyContinue
     $work = New-Clone 'find-untracked' $untrackedLanding $untrackedChangelog
