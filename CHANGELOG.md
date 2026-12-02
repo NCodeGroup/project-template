@@ -15,7 +15,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Stop the Line doesn't count a merge commit as passed when a workflow whose `push` trigger takes it, by its branch and `paths` filters, judged by every commit the push brought, never ran on it: two hours after the commit reached the default branch, such a missing workflow stops the line as a failed run does, `/run-issues`, `/run-issues-all-in`, `/run-feedback` and `/run-epic` name it in their notice and status comment, revert nothing and start no run for it, and a person starts a run of it on the commit or lands a later commit. ADR-0080 records the likely cause, GitHub's Webhooks and Actions incident of 2026-12-02, which most likely dropped the push events of two merges into this repository's `main` ([#737](https://github.com/NCodeGroup/project-template/issues/737), [ADR-0080](template/docs/decisions/project-template/0080-a-push-workflow-that-doesnt-run-on-a-merge-commit-stops-the-line.md))
-
 - A dependent issue that `/decompose-issue`, `/plan-issue`, `/ship-plan` or `/plan-template-update` files, whose text names a version its blocker releases, says it can start once that release is published, as ADR-0070 says: tagged, with every run on the tagged commit passed and its packages listed, not as soon as the tag exists ([#739](https://github.com/NCodeGroup/project-template/issues/739), [ADR-0070](template/docs/decisions/project-template/0070-a-story-blocked-by-a-release-starts-once-the-release-is-published.md))
 
 ## [0.161.5] - 2026-12-02
