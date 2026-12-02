@@ -18,8 +18,10 @@
       the call, each exiting 0.
     - The gates: the version step passes a run on the tag and refuses one on a branch; in a temporary repository, the
       default-branch check passes a tag on main, writing the commit it checked, refuses one off it, naming main, as
-      publish.yml's does, and names git merge-base's exit code when git can't compare; the release check passes a
-      mutable release and refuses an immutable or missing one.
+      publish.yml's does, and names git merge-base's exit code when git can't compare; the commit check passes a tag a
+      protected release line holds, naming the line and reading its rules, refuses one on a branch whose rules don't
+      protect it, refuses naming the branch when the rules can't be read, and reads no rules for a tag on main; the
+      release check passes a mutable release and refuses an immutable or missing one.
     - The push step: pushes each platform's image by digest and then one index under the version tag only after a 404,
       pushes nothing for a tag the registry holds, writes the index's digest and the platforms it reads, and fails,
       writing no digest, on any other status, a tag missing after the push, a digest that isn't sha256, a failed crane
@@ -325,6 +327,15 @@ exit 2
     & git -C $ancestry update-ref refs/remotes/origin/main HEAD
     & git -C $ancestry -c user.name=Test -c user.email=test@example.com commit -q --allow-empty -m 'Off main'
     & git -C $ancestry tag v1.0.1
+    # v1.0.2 is on release/v1.0, branched from v1.0.0, and v1.0.3 on feature/x; both are remote branches of the clone.
+    & git -C $ancestry switch -q -c release/v1.0 v1.0.0
+    & git -C $ancestry -c user.name=Test -c user.email=test@example.com commit -q --allow-empty -m 'On a release line'
+    & git -C $ancestry tag v1.0.2
+    & git -C $ancestry update-ref refs/remotes/origin/release/v1.0 HEAD
+    & git -C $ancestry switch -q -c feature/x v1.0.0
+    & git -C $ancestry -c user.name=Test -c user.email=test@example.com commit -q --allow-empty -m 'On a feature branch'
+    & git -C $ancestry tag v1.0.3
+    & git -C $ancestry update-ref refs/remotes/origin/feature/x HEAD
     function Invoke-AncestryStep([string]$Tag, [string]$Branch = 'main', [string[]]$Lines = $ancestryStep, [hashtable]$Extra = @{}) {
         & git -C $ancestry checkout -q --detach $Tag
         Push-Location -LiteralPath $ancestry
@@ -336,6 +347,41 @@ exit 2
     Check 'image gates: the default-branch check refuses a tag whose commit main doesn''t hold, naming main' ($offMain.Code -ne 0 -and $offMain.Output.Contains('names a commit that isn''t on main')) "exit $($offMain.Code); output: $($offMain.Output)"
     $noBranch = Invoke-AncestryStep 'v1.0.0' 'gone'
     Check 'image gates: the default-branch check fails naming git merge-base and its exit code when git can''t compare' ($noBranch.Code -ne 0 -and $noBranch.Output.Contains('git merge-base failed with exit code 128') -and -not $noBranch.Output.Contains('isn''t on')) "exit $($noBranch.Code); output: $($noBranch.Output)"
+    # A stand-in for gh that answers a branch's rules from PUBLISH_IMAGE_TEST_RULES, a JSON object of rule types by
+    # encoded branch name, or fails when PUBLISH_IMAGE_TEST_RULES_FAIL is set; it logs each call.
+    $rulesGh = Join-Path $temp 'rules-gh.ps1'
+    $rulesLog = Join-Path $temp 'rules-log'
+    Set-Content -LiteralPath $rulesGh -Encoding utf8NoBOM -Value @'
+$prefix = 'repos/o/r/rules/branches/'
+if ($args[0] -eq 'api' -and "$($args[1])".StartsWith($prefix) -and $args[2] -eq '--jq' -and $args[3] -eq '.[].type') {
+    Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value ($args -join ' ')
+    if ($env:PUBLISH_IMAGE_TEST_RULES_FAIL) {
+        [Console]::Error.WriteLine('gh: Server Error (HTTP 500)')
+        exit 1
+    }
+    $branch = $args[1].Substring($prefix.Length)
+    $rules = ConvertFrom-Json $env:PUBLISH_IMAGE_TEST_RULES -AsHashtable
+    if ($rules.ContainsKey($branch)) { $rules[$branch] }
+    exit 0
+}
+exit 2
+'@
+    $rulesJson = '{"release%2Fv1.0":["deletion","non_fast_forward","pull_request"],"feature%2Fx":["deletion"]}'
+    function Invoke-RulesStep([string]$Tag, [string]$Fail = '') {
+        Remove-Item -LiteralPath $rulesLog -ErrorAction SilentlyContinue
+        $prelude = @("function gh { & pwsh -NoProfile -File '$rulesGh' @args }")
+        $result = Invoke-AncestryStep $Tag 'main' ($prelude + $ancestryStep) @{ GH_REPO = 'o/r'; PUBLISH_IMAGE_TEST_RULES = $rulesJson; PUBLISH_IMAGE_TEST_RULES_FAIL = $Fail; PUBLISH_IMAGE_TEST_LOG = $rulesLog }
+        $result | Add-Member -NotePropertyName Log -NotePropertyValue "$(if (Test-Path -LiteralPath $rulesLog) { Get-Content -Raw -LiteralPath $rulesLog })"
+        $result
+    }
+    $onLine = Invoke-RulesStep 'v1.0.2'
+    Check 'image gates: the commit check passes a tag a protected release line holds, naming the line' ($onLine.Code -eq 0 -and $onLine.Output.Trim() -ceq 'The tagged commit is on release/v1.0.' -and $onLine.Log.Contains('rules/branches/release%2Fv1.0')) "exit $($onLine.Code); output: $($onLine.Output); log: $($onLine.Log)"
+    $onFeature = Invoke-RulesStep 'v1.0.3'
+    Check 'image gates: the commit check refuses a tag on a branch whose rules don''t protect it' ($onFeature.Code -ne 0 -and $onFeature.Output.Contains('isn''t on main or on a protected release line')) "exit $($onFeature.Code); output: $($onFeature.Output); log: $($onFeature.Log)"
+    $unreadRules = Invoke-RulesStep 'v1.0.2' '1'
+    Check 'image gates: the commit check refuses when the rules can''t be read, naming the branch' ($unreadRules.Code -ne 0 -and $unreadRules.Output.Contains('couldn''t read the rules of the branch release/v1.0')) "exit $($unreadRules.Code); output: $($unreadRules.Output)"
+    $mainRules = Invoke-RulesStep 'v1.0.0'
+    Check 'image gates: the commit check reads no rules for a tag on main' ($mainRules.Code -eq 0 -and -not $mainRules.Log.Trim()) "exit $($mainRules.Code); output: $($mainRules.Output); log: $($mainRules.Log)"
     # The check's first lines read the tag's commit and refuse one that isn't the run's own commit, GITHUB_SHA; its last
     # line hands that commit to anything that reads it.
     $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('git merge-base --is-ancestor HEAD') })
