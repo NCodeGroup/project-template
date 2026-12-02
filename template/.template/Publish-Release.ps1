@@ -359,15 +359,43 @@ if ($release -eq 'tag+release') {
     if (-not $lookupCode) {
         "GitHub has the release $version already."
     } elseif ($PSCmdlet.ShouldProcess($version, 'Publish the GitHub release')) {
+        $bodyFile = New-TemporaryFile
         $notesFile = New-TemporaryFile
         try {
-            Set-Content -LiteralPath $notesFile -Value $notes -Encoding utf8NoBOM
-            & $Gh api 'repos/{owner}/{repo}/releases' -f "tag_name=$version" -f "name=$version" -F "body=@$notesFile" --silent
-            if ($LASTEXITCODE) { throw "Publishing the GitHub release $version failed (gh api exited $LASTEXITCODE)." }
-            $publishedNow = $true
-            "Published the GitHub release $version from $source."
+            Set-Content -LiteralPath $bodyFile -Value $body -Encoding utf8NoBOM -NoNewline
+            if (-not $assetName) {
+                & $Gh api 'repos/{owner}/{repo}/releases' -f "tag_name=$version" -f "name=$version" -F "body=@$bodyFile" --silent
+                if ($LASTEXITCODE) { throw "Publishing the GitHub release $version failed (gh api exited $LASTEXITCODE)." }
+                $publishedNow = $true
+                "Published the GitHub release $version from $source."
+            } else {
+                # An immutable release refuses a file attached once it is published (the template's ADR-0028), so the
+                # draft gets the notes first.
+                Set-Content -LiteralPath $notesFile -Value $notes -Encoding utf8NoBOM -NoNewline
+                $created = (& $Gh api 'repos/{owner}/{repo}/releases' -f "tag_name=$version" -f "name=$version" -F "body=@$bodyFile" -F draft=true 2>&1 | ForEach-Object { "$_" }) -join "`n"
+                if ($LASTEXITCODE) { throw "Drafting the GitHub release $version failed (gh api exited $LASTEXITCODE): $created" }
+                $draft = $created | ConvertFrom-Json
+                $upload = "$($draft.upload_url -replace '\{\?[^}]*\}$')?name=$assetName"
+                $failure = $null
+                $created = (& $Gh api --method POST -H 'Content-Type: text/markdown' $upload --input $notesFile --silent 2>&1 | ForEach-Object { "$_" }) -join "`n"
+                $code = $LASTEXITCODE
+                if ($code) {
+                    $failure = "Attaching $assetName to the draft release $version failed (gh api exited ${code}): $created"
+                } else {
+                    $created = (& $Gh api -X PATCH "repos/{owner}/{repo}/releases/$($draft.id)" -F draft=false --silent 2>&1 | ForEach-Object { "$_" }) -join "`n"
+                    $code = $LASTEXITCODE
+                    if ($code) { $failure = "Publishing the draft release $version failed (gh api exited ${code}): $created" }
+                }
+                if ($failure) {
+                    & $Gh api -X DELETE "repos/{owner}/{repo}/releases/$($draft.id)" --silent
+                    if ($LASTEXITCODE) { Write-Warning "Couldn't delete the draft release $version (id $($draft.id)): delete it on the repository's Releases page." }
+                    throw "$failure The draft is deleted, so the next run publishes the release."
+                }
+                $publishedNow = $true
+                "Published the GitHub release $version from $source, whose notes are longer than the 125,000 characters GitHub allows in a release's description: its description links them, and $assetName holds them."
+            }
         } finally {
-            Remove-Item -LiteralPath $notesFile -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $bodyFile, $notesFile -ErrorAction SilentlyContinue
         }
     }
 }
