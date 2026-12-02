@@ -48,7 +48,9 @@
     fails, naming the trigger, when one of them has no workflow_dispatch trigger, and naming the answer when a workflow
     the answer names doesn't exist. Where the project builds a container image, it also starts
     .github/workflows/publish-image.yml the same way, with the tag as input, and fails naming the trigger when it has
-    none (the template's ADR-0071).
+    none (the template's ADR-0071). Where the project has no publish-image.yml but builds Helm charts, it starts
+    .github/workflows/publish-chart.yml instead, the same way; with both, publish-image.yml starts publish-chart.yml
+    itself once every image is recorded (the template's ADR-0076).
 
 .PARAMETER Commit
     The commit to tag: in the workflow, the commit the push made main point to.
@@ -222,9 +224,12 @@ function Get-PackagePublisher([string]$Root) {
 }
 
 # The template's workflow that publishes the project's container image, when the project has it (the template's
-# ADR-0071).
-function Get-ImagePublisher([string]$Root) {
-    @('.github/workflows/publish-image.yml' | Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
+# ADR-0071), else the one that publishes its Helm charts, when it has that. publish-image.yml starts publish-chart.yml
+# itself once every image is recorded (the template's ADR-0076), so only one of them is started here.
+function Get-RegistryPublisher([string]$Root) {
+    foreach ($workflow in '.github/workflows/publish-image.yml', '.github/workflows/publish-chart.yml') {
+        if (Test-Path -LiteralPath (Join-Path $Root $workflow) -PathType Leaf) { return $workflow }
+    }
 }
 
 $root = (& git rev-parse --show-toplevel)
@@ -344,12 +349,13 @@ if ($release -eq 'tag+release') {
 }
 
 # A release made with the workflow's GITHUB_TOKEN starts no other workflow, so a .NET library's publishing workflows,
-# which run on a published release, and a project's publish-image.yml, which pushes its container image, are started
-# through workflow_dispatch (the template's ADR-0137 and ADR-0071).
+# which run on a published release, and a project's publish-image.yml, which pushes its container image, or else its
+# publish-chart.yml, which pushes its Helm charts, are started through workflow_dispatch (the template's ADR-0137,
+# ADR-0071 and ADR-0076).
 if ($publishedNow) {
     $untriggered = [Collections.Generic.List[string]]::new()
     $missing = [Collections.Generic.List[string]]::new()
-    foreach ($workflow in @(Get-PackagePublisher $root) + @(Get-ImagePublisher $root)) {
+    foreach ($workflow in @(Get-PackagePublisher $root) + @(Get-RegistryPublisher $root)) {
         $path = Join-Path $root $workflow
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $missing.Add($workflow); continue }
         $text = Get-Content -LiteralPath $path -Raw
@@ -368,6 +374,8 @@ if ($publishedNow) {
                 "Published the release $version, but .github/workflows/publish.yml has no workflow_dispatch trigger, so nothing publishes its packages: a release made with the workflow's token starts no other workflow. Add the trigger with a tag input, as the project template's publish.yml has it, then run Publish packages from the Actions tab with the tag $version."
             } elseif ($_ -eq '.github/workflows/publish-image.yml') {
                 "Published the release $version, but .github/workflows/publish-image.yml has no workflow_dispatch trigger, so nothing publishes its container image: a release made with the workflow's token starts no other workflow. Add the trigger with a tag input, as the project template's publish-image.yml has it, then run Publish container image from the Actions tab with the tag $version."
+            } elseif ($_ -eq '.github/workflows/publish-chart.yml') {
+                "Published the release $version, but .github/workflows/publish-chart.yml has no workflow_dispatch trigger, so nothing publishes its Helm charts: a release made with the workflow's token starts no other workflow. Add the trigger with a tag input, as the project template's publish-chart.yml has it, then run Publish Helm charts from the Actions tab with the tag $version."
             } else {
                 "Published the release $version, but $_, which the nuget_publisher answer in .copier-answers.yml names as this library's publishing workflow, has no workflow_dispatch trigger, so nothing publishes its packages: a release made with the workflow's token starts no other workflow. Add a workflow_dispatch trigger to it, reading the tag from inputs.tag or github.ref_name when the run has no release, then run it from the Actions tab on the tag $version."
             }

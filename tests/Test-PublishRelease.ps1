@@ -20,7 +20,9 @@
     when publish.yml has a workflow_dispatch trigger, starts nothing on a second run or without a publish.yml, and fails
     naming the trigger when publish.yml has none, and fails naming publish.yml and the tag when starting it fails. Also
     checks that it starts publish-image.yml the same way, beside publish.yml, and fails naming its trigger when it has
-    none. Also runs publish-image.yml's tag check. Also checks that with a nuget_publisher answer in
+    none. Also checks that, with no publish-image.yml, it starts publish-chart.yml the same way and fails naming its
+    trigger when it has none, and that with both it starts publish-image.yml only. Also runs publish-image.yml's tag
+    check. Also checks that with a nuget_publisher answer in
     .copier-answers.yml it starts the workflow the answer names instead of publish.yml, with the tag as input only
     when its workflow_dispatch trigger declares a tag input, and fails naming the workflow, the answer and the
     trigger when it has none. It also fails, after starting the others, naming the answer and each workflow it names
@@ -600,6 +602,24 @@ exit 2
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
     $run = Invoke-Publish $work
     Check 'publish-image.yml without workflow_dispatch: it publishes the release, then fails and names the workflow and the trigger' ($run.Code -ne 0 -and (Test-Path -LiteralPath (Join-Path $releases 'v0.2.0')) -and $run.Output -match 'publish-image\.yml' -and $run.Output -match 'workflow_dispatch' -and -not (@(Get-Calls) -match 'dispatches')) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
+
+    $chartWith = $publishWith.Replace('Publish packages', 'Publish Helm charts')
+    $chartWithout = $publishWithout.Replace('Publish packages', 'Publish Helm charts')
+
+    $work = New-Clone 'chart-dispatch' '- release: tag+release' -Files @{ '.github/workflows/publish-chart.yml' = $chartWith }
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
+    $run = Invoke-Publish $work
+    Check 'publish-chart.yml with workflow_dispatch and no publish-image.yml: it starts publish-chart.yml once, on the tag, with the tag as input' ($run.Code -eq 0 -and (@(Get-Calls) -match '^api repos/\{owner\}/\{repo\}/actions/workflows/publish-chart\.yml/dispatches -f ref=v0\.2\.0 -f inputs\[tag\]=v0\.2\.0').Count -eq 1) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
+
+    $work = New-Clone 'chart-after-image' '- release: tag+release' -Files @{ '.github/workflows/publish-image.yml' = $imageWith; '.github/workflows/publish-chart.yml' = $chartWith }
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
+    $run = Invoke-Publish $work
+    Check 'publish-chart.yml beside publish-image.yml: it starts publish-image.yml only, which starts publish-chart.yml itself' ($run.Code -eq 0 -and (@(Get-Calls) -match '^api repos/\{owner\}/\{repo\}/actions/workflows/publish-image\.yml/dispatches -f ref=v0\.2\.0 -f inputs\[tag\]=v0\.2\.0').Count -eq 1 -and -not (@(Get-Calls) -match 'publish-chart\.yml')) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
+
+    $work = New-Clone 'chart-no-dispatch' '- release: tag+release' -Files @{ '.github/workflows/publish-chart.yml' = $chartWithout }
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
+    $run = Invoke-Publish $work
+    Check 'publish-chart.yml without workflow_dispatch: it publishes the release, then fails and names the workflow and the trigger' ($run.Code -ne 0 -and (Test-Path -LiteralPath (Join-Path $releases 'v0.2.0')) -and $run.Output -match 'publish-chart\.yml' -and $run.Output -match 'workflow_dispatch' -and -not (@(Get-Calls) -match 'dispatches')) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
 
     $notesChangelogBase = "# Changelog`n`n## [Unreleased]`n`n### Added`n`n- The product does a thing.`n`n"
     $stopCases = @(
