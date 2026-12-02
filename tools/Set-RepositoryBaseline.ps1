@@ -59,7 +59,13 @@
         the default branch's AGENTS.md, it does so only once template/.template/Test-MergeGate.ps1 finds every other
         part of the merge gate present (the template's ADR-0064);
       - under merge: auto, adds a merge queue that merges with a merge commit to its "Protect main" ruleset, keeps one it
-        finds under either value, and prints a notice for a ruleset of the owner's without one;
+        finds under either value, and prints a notice for a ruleset of the owner's without one.
+        With -Merge auto and -Repo it does this, and checks the gate and turns on allow auto-merge as under merge: auto,
+        whatever AGENTS.md says, so a repository completes its gate before the pull request that says merge: auto
+        lands; -WhatIf shows each part. Once the gate check finds every part present, it starts
+        .github/workflows/merge-gate.yml on the default branch where a merge-gate issue is open, so the workflow closes
+        it, and -WhatIf says it would; a refused start, or an issue list it can't read, is a notice with the gh workflow
+        run command;
       - applies the repository's contribution policy (the template's ADR-0052): the contributions answer in the default
         branch's .copier-answers.yml, or, for a repository without that file, its organization's contribution-policy
         custom property, which an owner sets by hand. An answer is mirrored into that property where it differs. Where
@@ -247,6 +253,7 @@
     .\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -WhatIf     # shows what it would do, and each setting's state
     .\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -RequireChecks 'build-and-test'
     .\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -RequireChecks auto -WhatIf   # lists the checks it would require
+    .\tools\Set-RepositoryBaseline.ps1 -Repo Buffers -Merge auto -WhatIf   # shows the gate before merge: auto
     .\tools\Set-RepositoryBaseline.ps1 -All -Owner NCodeGroup
     .\tools\Set-RepositoryBaseline.ps1 -Repo brand -SkipImmutableReleases   # leaves releases mutable
     .\tools\Set-RepositoryBaseline.ps1 -OrganizationPolicy -Owner NCodeGroup -WhatIf   # prints the organization's policy it would create

@@ -656,6 +656,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - `Get-RequiredContexts` is the same text in `Test-MergeGate.ps1` and `Set-RepositoryBaseline.ps1`
   - `-Landing` refuses every missing part, an open `merge-gate` issue and anything it can't read
   - `-KeepIssue` opens, updates and closes the issue, and leaves it as it is, exiting 1, when a part its token should read can't be read
+  - `-Merge auto` checks the gate as `merge: auto` without reading `AGENTS.md`, and is refused with `-Landing` or `-KeepIssue` or any other value
   - **For:** Always
 - `tests/Test-GitHooks.ps1`: the `.githooks/pre-push` hook and the scripts that set it up and report on it
   - `.githooks/pre-push` refuses a push to `main` only while the Landing section says `protect: hook`, and lets a branch and a tag through
@@ -820,6 +821,9 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It reads a CRLF answers file
     - It prints the step for each setting with no REST API that the policy asks for, in a `-WhatIf` run too, `maintainers`' for a repository without a policy, with no sign-off, none for one whose policy can't be read and no issue creation step with the issues off
     - With `-OrganizationPolicy` it creates or rewrites the organization's property and fails the run when it can't
+  - The merge gate:
+    - With `-Merge auto` and `-Repo` it adds the merge queue and checks the gate as under `merge: auto` whatever `AGENTS.md` says, which `-WhatIf` shows without a write, and refuses `-Merge` without `-Repo`
+    - Once the gate check finds every part present, it starts `merge-gate.yml` where a `merge-gate` issue is open, which `-WhatIf` shows, and reports a refused start or an issue list it can't read as a notice without failing the run
   - Narrowed runs:
     - With `-ManifestOnly` it runs only section 15, the manifest checks, in seconds
     - With `-CodeQLWorkflowOnly`, it runs only those checks
