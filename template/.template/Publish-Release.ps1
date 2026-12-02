@@ -90,6 +90,9 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# GitHub refuses a release whose description is longer than this many characters (#728).
+$releaseBodyLimit = 125000
+
 # The value of each `- <key>: <value>` line in the ## Landing section of AGENTS.md, without the quotes around a value.
 function Get-LandingPolicy([string[]]$Lines) {
     $landing = @{}
@@ -104,7 +107,8 @@ function Get-LandingPolicy([string[]]$Lines) {
     $landing
 }
 
-# The changelog's newest release section: its number and its notes, without the heading and the blank lines around them.
+# The changelog's newest release section: its number, its heading's text and its notes, without the heading and the
+# blank lines around them.
 function Get-NewestRelease([string[]]$Lines) {
     for ($i = 0; $i -lt $Lines.Count; $i++) {
         if ($Lines[$i] -notmatch '^## \[(?<number>[^\]]+)\]' -or $Matches.number -eq 'Unreleased') { continue }
@@ -113,7 +117,7 @@ function Get-NewestRelease([string[]]$Lines) {
         for ($j = $i + 1; $j -lt $Lines.Count -and $Lines[$j] -notmatch '^## ' -and $Lines[$j] -notmatch '^\[[^\]]+\]:\s'; $j++) {
             $notes.Add($Lines[$j])
         }
-        return [pscustomobject]@{ Number = $number; Notes = (($notes -join "`n").Trim()) }
+        return [pscustomobject]@{ Number = $number; Heading = ($Lines[$i] -replace '^##\s+'); Notes = (($notes -join "`n").Trim()) }
     }
     $null
 }
@@ -130,6 +134,11 @@ function Get-UnreleasedNotes([string[]]$Lines) {
         return (($notes -join "`n").Trim())
     }
     ''
+}
+
+# GitHub's anchor for a Markdown heading's text.
+function Get-HeadingAnchor([string]$Text) {
+    ($Text.Trim().ToLowerInvariant() -replace '[^\p{L}\p{M}\p{N}\p{Pc} -]', '') -replace ' ', '-'
 }
 
 # The pull request that merged as $Sha and the version of its `Release:` line, or $null when it has none.
@@ -259,10 +268,14 @@ if ($newest) {
     $number = $newest.Number
     $notes = $newest.Notes
     $source = "its $changelogName section"
+    $anchor = Get-HeadingAnchor $newest.Heading
+    $label = "the $number section of $changelogName"
 } elseif ($untracked -and $planned) {
     $number = $planned.Version -replace '^v'
     $notes = Get-UnreleasedNotes $lines
     $source = "the [Unreleased] section of $changelogName"
+    $anchor = 'unreleased'
+    $label = "the Unreleased section of $changelogName"
 } elseif ($untracked) {
     "$changelogName has no release section and the merged pull request has no Release: line: nothing to publish."
     exit 0
@@ -275,6 +288,18 @@ $tags = Get-RemoteTag $Remote
 $versionTags = @($tags | Where-Object { $_ -match '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })
 $prefix = if ($versionTags.Count -and -not @($versionTags | Where-Object { $_ -like 'v*' }).Count) { '' } else { 'v' }
 $version = "$prefix$number"
+
+# Notes too long for a release's description are linked there instead. The link's address is read before anything is
+# tagged, so a release that can't be published leaves no tag.
+$body = $notes
+$assetName = $null
+if ($release -eq 'tag+release' -and $notes.Length -gt $releaseBodyLimit) {
+    $web = (& $Gh api 'repos/{owner}/{repo}' --jq .html_url 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    if ($LASTEXITCODE) { throw "The notes for $version are longer than the 125,000 characters GitHub allows in a release's description, and the repository's web address, which the release would link them at, can't be read, so nothing is tagged: $web" }
+    $changelogPath = (($changelogName -replace '\\', '/') -split '/' | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
+    $assetName = "release-notes-$version.md"
+    $body = "The notes for $version are longer than the 125,000 characters GitHub allows in a release's description, so they are in [$label at $version]($($web.Trim())/blob/$version/$changelogPath#$anchor) and in the attached $assetName."
+}
 
 if ($tags -ccontains $version) {
     "$Remote has the tag $version already."
