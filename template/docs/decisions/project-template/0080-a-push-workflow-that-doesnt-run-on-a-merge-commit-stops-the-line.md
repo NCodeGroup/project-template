@@ -14,7 +14,7 @@ branch's newest commit has failed. A run that never starts can't fail. On 2026-1
 `CHANGELOG.md`, so nothing tested those merge commits, and nothing tagged or published v0.161.1 and v0.161.2 until a
 person did ([#737](https://github.com/NCodeGroup/project-template/issues/737)). Their run lists weren't empty: CodeQL's
 default setup analyzed each commit, and GitHub lists each `issue_comment` run of `code-review.yml` on the default
-branch's head, so both commits read as green. The cause was GitHub's [incident with Webhooks and
+branch's head, so both commits read as green. The likely cause was GitHub's [incident with Webhooks and
 Actions](https://www.githubstatus.com/incidents/121bhnw0ptrb) that day: from 16:26 UTC, workflow runs were delayed or
 failed to start, and GitHub reported that push events it didn't process during the incident can't be replayed. #730
 merged at 16:06 UTC, at the incident's start, and #735 at 18:35 UTC, inside it. Both merged through auto-merge
@@ -22,14 +22,20 @@ merged at 16:06 UTC, at the incident's start, and #735 at 18:35 UTC, inside it. 
 cause: [#736](https://github.com/NCodeGroup/project-template/pull/736), merged through auto-merge at 19:33 UTC, after
 GitHub reported that Actions had recovered, started `release.yml`, and
 [#729](https://github.com/NCodeGroup/project-template/pull/729), merged by hand at 14:35 UTC, before the incident,
-started every push workflow. GitHub can drop or delay those events again.
+started every push workflow. GitHub's report doesn't name these two pushes, so the incident is the cause the timeline
+points to, not one GitHub confirmed; the decisions below hold whatever dropped them. GitHub can drop or delay those
+events again.
 
 ## Decision
 
 1. A workflow watches a commit on the default branch when its file is in `.github/workflows/` at that commit, GitHub
    lists the workflow as active, and its `push` trigger takes the commit: a push to the default branch passes its branch
-   filters, and a file the commit changes against its first parent passes its path filters. A workflow without a `paths`
-   or `paths-ignore` filter watches every commit pushed to the default branch.
+   filters, and a file the push that brought it changed passes its path filters, as GitHub judges them by every commit
+   the push brought: against the commit's first parent, or, after a rebase merge, against the commit before the first
+   one the merge added. A workflow without a `paths` or `paths-ignore` filter watches every commit pushed to the default
+   branch. A dynamic workflow, such as CodeQL's default setup or a Dependabot update job, whose runs
+   [ADR-0069](0069-a-dependabot-update-job-doesnt-stop-the-line.md) leaves out of the run list, has no file there and
+   watches no commit.
 2. Each workflow that watches a commit has a run on it, whatever the run's event, such as a `workflow_dispatch` run a
    person started on the commit or an hourly `schedule` run. Until it has one, the commit's runs haven't completed. Two
    hours after the commit reached the default branch, a watching workflow without a run is missing, and the branch is
@@ -66,8 +72,9 @@ started every push workflow. GitHub can drop or delay those events again.
   starts.
 - The check reads each workflow file at the commit, with its branch and path filters, as GitHub reads them. A filter it
   misreads stops the line for nothing or misses a dropped event; the notice names the workflow, so a person sees which.
-- After a rebase merge, only the newest commit's own changes are compared, so a workflow whose paths only an earlier
-  commit of the merge changed isn't expected to run on it.
+- After a rebase merge, the files that every commit the merge added changed are compared, as GitHub compares a push's.
+  Telling a rebase merge from a squash merge takes a read of the pull request, and a read that fails leaves the branch
+  counted as broken until a later check reads it.
 - A workflow that is disabled, or whose file the commit doesn't have, is never expected to run.
 
 ## References
