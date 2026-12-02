@@ -18,7 +18,10 @@
     /ship-plan names it, unless the remote's version tags have no v. Its section, without the heading, is the release's
     notes: up to the next `## ` heading or the link reference definitions that end a Keep a Changelog file. When the
     merged pull request's description also has a `Release:` line, which /ship-plan writes, that names another version,
-    it fails. When the commit has a version.json whose version isn't the release's, or that Git can't read, it fails
+    it fails. It also fails, tagging nothing, when the `Release:` line carries a prerelease label such as -alpha or
+    -rc.1: a release's version is major.minor.patch with no label (the template's ADR-0075), and a changelog heading
+    with a label tags nothing. When the commit has a version.json whose version isn't the release's, or that Git can't
+    read, it fails
     without tagging. With pre-release: untracked and no release heading, the version is the pull request's `Release:`
     line and the notes are the `## [Unreleased]` section. With no such line, or with pre-release: tracked and no
     release heading, it publishes nothing and leaves the release to /ship-plan. The merged pull request is the one
@@ -134,6 +137,9 @@ function Get-PlannedRelease([string]$Sha) {
     if ($LASTEXITCODE) { throw "Can't read the pull request that merged as ${Sha}: $output" }
     $pull = @(@(ConvertFrom-Json $output) | Where-Object { $_.PSObject.Properties['merge_commit_sha'] -and $_.merge_commit_sha -eq $Sha }) | Select-Object -First 1
     if (-not $pull -or -not $pull.PSObject.Properties['body'] -or -not $pull.body) { return $null }
+    if ($pull.body -match '(?m)^Release:[ \t]*(?<version>v?[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+)[ \t]*\r?$') {
+        throw "Pull request #$($pull.number) says Release: $($Matches.version), a version with a prerelease label: a release's version is major.minor.patch, such as $($Matches.version -replace '-.*$'), with no label (the template's ADR-0075). Correct the line in the pull request's description, then run the workflow again."
+    }
     if ($pull.body -notmatch '(?m)^Release:[ \t]*(?<version>v?[0-9]+\.[0-9]+\.[0-9]+)[ \t]*\r?$') { return $null }
     [pscustomobject]@{ Number = $pull.number; Version = $Matches.version }
 }
@@ -242,7 +248,7 @@ $untracked = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -e
 
 $newest = Get-NewestRelease $lines
 if ($newest) {
-    if ($newest.Number -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { "$changelogName's newest release, $($newest.Number), isn't shaped like 1.2.3: tag it with /ship-plan."; exit 0 }
+    if ($newest.Number -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { "$changelogName's newest release, $($newest.Number), isn't a release version such as 1.2.3: a release's version carries no prerelease label (the template's ADR-0075), so retitle the section to its version without one."; exit 0 }
     if ($planned -and ($planned.Version -replace '^v') -ne $newest.Number) {
         throw "Pull request #$($planned.Number) says Release: $($planned.Version), but $changelogName's newest release is $($newest.Number): make them agree, then run the workflow again."
     }
@@ -284,7 +290,7 @@ if ($tags -ccontains $version) {
         $versionJson = & git show "${sha}:version.json" 2>$null
         if ($LASTEXITCODE) { throw "version.json at $sha can't be read (git show exited $LASTEXITCODE): nothing is tagged." }
         $held = try { "$((($versionJson -join "`n") | ConvertFrom-Json).version)" } catch { '' }
-        if ($held -ne $number) { throw "version.json at $sha holds version '$held', but the release is ${number}: set its version to $number in a pull request, whose merge tags the release." }
+        if ($held -ne $number) { throw "version.json at $sha holds version '$held', but the release is ${number}: set its version to $number in a pull request, whose merge tags the release.$(if ($held -match '-') { ' A release''s version.json holds the release''s version exactly, without the prerelease label it may carry between releases (the template''s ADR-0075).' })" }
     }
     if ($PSCmdlet.ShouldProcess("$sha on $Remote", "Tag $version")) {
         $tagFlag = if ($Sign) { '-s' } else { '-a' }
