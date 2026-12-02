@@ -20,6 +20,10 @@
     has no CHANGELOG.md, the issue links to that release instead of listing its changes; a failure to read the template
     fails the run with Git's message.
 
+    A template that keeps changelog entries in files (its ADR-0080) holds the changes of versions that no changelog
+    section covers yet in changelog.d/. The issue then adds "Changes the changelog has no section for yet:" with the
+    entry files at the newest tag that the project's version's tag lacks; when that tag can't be fetched, it lists none.
+
     When the project is on the newest version, it closes the open template-update issue with a comment, and does
     nothing when there is none.
 
@@ -157,6 +161,25 @@ try {
     }
     else { Write-Warning "The project template has no CHANGELOG.md at $($newest.Tag), so the issue links to the release instead of listing its changes." }
 
+    # A template that keeps changelog entries in files (its ADR-0080) holds a release's changes in changelog.d/ until a
+    # fold moves them into the changelog. The entry files the project's version lacks are the changes the changelog
+    # has no section for yet. A project version whose tag can't be fetched lists none.
+    $entryPattern = '^changelog\.d/[^/]+\.md\z'
+    $entryFiles = @(Invoke-Git ('-C', $scratch, 'ls-tree', '--name-only', 'FETCH_HEAD', '--', 'changelog.d/') "Can't list changelog.d/ of $($newest.Tag) from the project template at $src." |
+            Where-Object { $_ -match $entryPattern -and $_ -ne 'changelog.d/README.md' } | Sort-Object)
+    $entryTexts = @()
+    if ($entryFiles) {
+        $entryContents = @(foreach ($file in $entryFiles) {
+                [pscustomobject]@{ File = $file; Text = ((Invoke-Git ('-C', $scratch, 'show', "FETCH_HEAD:$file") "Can't read $file at $($newest.Tag) from the project template at $src.") -join "`n").Trim() }
+            })
+        & git -C $scratch fetch --quiet --depth 1 -- $src "refs/tags/$currentTag" 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            $oldFiles = @(Invoke-Git ('-C', $scratch, 'ls-tree', '--name-only', 'FETCH_HEAD', '--', 'changelog.d/') "Can't list changelog.d/ of $currentTag from the project template at $src.")
+            $entryTexts = @($entryContents | Where-Object { $_.File -notin $oldFiles -and $_.Text } | ForEach-Object Text)
+        }
+        $global:LASTEXITCODE = 0
+    }
+
     $behind = @($tags | Where-Object { $_.Version -gt $current -and $_.Version -le $newest.Version }).Count
     $sections = @(Get-ChangelogSection $changelog | Where-Object { $_.Version -gt $current -and $_.Version -le $newest.Version })
     $notes = if ($web) { "[CHANGELOG.md]($web/blob/$($newest.Tag)/CHANGELOG.md)" } else { "CHANGELOG.md at $($newest.Tag) in $src" }
@@ -178,15 +201,21 @@ try {
         $release = if ($web) { "[the $($newest.Tag) release]($web/releases/tag/$($newest.Tag))" } else { "the $($newest.Tag) release of $src" }
         $body += "The project template has no CHANGELOG.md at $($newest.Tag); read $release."
     }
-    elseif (-not $sections) { $body += "The release notes have no section for these versions; read $notes." }
+    elseif (-not $sections -and -not $entryTexts) { $body += "The release notes have no section for these versions; read $notes." }
+    $overflow = $false
     for ($i = 0; $i -lt $sections.Count; $i++) {
         $text = "$($sections[$i].Text)`n`n"
         if ($body.Length + $text.Length -gt $bodyLimit) {
             $body += if ($i -eq 0) { "The release notes for these versions don't fit in an issue; read them in $notes." }
             else { "The $($sections.Count - $i) older section(s) don't fit in an issue; read them in $notes." }
+            $overflow = $true
             break
         }
         $body += $text
+    }
+    if ($entryTexts -and -not $overflow) {
+        $text = "Changes the changelog has no section for yet:`n`n" + ($entryTexts -join "`n`n") + "`n`n"
+        $body += if ($body.Length + $text.Length -gt $bodyLimit) { "The changes the changelog has no section for yet don't fit in an issue; read them in the template's releases." } else { $text }
     }
     $body = $body.TrimEnd() + "`n"
 

@@ -13,7 +13,8 @@
     oldest of several open notices, the old address and Copier's gh: shorthand (rewritten to the fixture with Git's
     insteadOf, so nothing reaches the network), a template folder that isn't here, a changelog too long for one issue,
     one with no section for the new version, a tag without CHANGELOG.md, a section that brings the body to exactly the
-    60,000-character limit and one a character longer, a project ahead of the newest tag, and the runs that fail: an
+    60,000-character limit and one a character longer, entry files in changelog.d/ (the template's ADR-0080) that the
+    project's version lacks, listed in the body except README.md, a project ahead of the newest tag, and the runs that fail: an
     unreadable template (with Git's message), no _src_path, no version tags, an unreadable or empty project version, and
     a failing gh call, and a repository that refuses the new issue's type Task, which only warns with gh's message.
     Also checks that Get-ChangelogSection takes no section from a heading whose version is in other Unicode digits.
@@ -119,11 +120,17 @@ function Get-FixtureChangelog([string[]]$Versions, [int]$Filler = 0, [int]$Pad =
     $text += ($Versions | ForEach-Object { "[$_]: https://example.invalid/compare/$_" }) -join "`n"
     $text + "`n"
 }
-function Add-TemplateVersion([string]$Version, [string[]]$Versions, [int]$Filler = 0, [int]$Pad = 0, [switch]$Annotated, [switch]$NoChangelog, [switch]$Retag) {
+function Add-TemplateVersion([string]$Version, [string[]]$Versions, [int]$Filler = 0, [int]$Pad = 0, [switch]$Annotated, [switch]$NoChangelog, [switch]$Retag, [hashtable]$Entries = @{}) {
     if ($NoChangelog) { Invoke-Git -C $template rm -q CHANGELOG.md }
     else {
         Write-Text (Join-Path $template 'CHANGELOG.md') (Get-FixtureChangelog $Versions $Filler $Pad)
         Invoke-Git -C $template add CHANGELOG.md
+    }
+    # -Entries writes each changelog.d/<name> and stages it.
+    foreach ($name in $Entries.Keys) {
+        New-Item -ItemType Directory -Force (Join-Path $template 'changelog.d') | Out-Null
+        Write-Text (Join-Path $template "changelog.d\$name") $Entries[$name]
+        Invoke-Git -C $template add "changelog.d/$name"
     }
     Invoke-Git -C $template commit -q -m "Release $Version"
     # -Retag moves an existing tag to the new commit.
@@ -333,6 +340,15 @@ try {
     $r = Invoke-Notice
     $body = "$((@($r.Issues) | Select-Object -First 1).body)"
     Check 'limit: one character over leaves the section out and links to CHANGELOG.md' ($r.ExitCode -eq 0 -and -not $body.Contains('## [0.9.0]') -and $body.TrimEnd().EndsWith("The release notes for these versions don't fit in an issue; read them in [CHANGELOG.md](https://github.com/NCodeGroup/project-template/blob/v0.9.0/CHANGELOG.md).")) "$($r.Output) length $($body.Length)"
+
+    # 14b. A newest version whose changelog has no section for it, and whose tree holds entry files: the body lists the
+    # entry files the project's version lacks, never README.md.
+    Add-TemplateVersion '0.10.0' @('0.9.0') -Entries @{ 'README.md' = "# Changelog Entries`n"; 'plan-x.md' = "### Added`n`n- Entry from plan x.`n" }
+    Set-ProjectVersion 'v0.9.0'
+    Set-GhState '{ "issues": [], "labels": ["bug"] }'
+    $r = Invoke-Notice
+    $body = "$((@($r.Issues) | Select-Object -First 1).body)"
+    Check 'entries: the body lists the entry files of the versions the changelog has no section for' ($r.ExitCode -eq 0 -and $body.Contains('Changes the changelog has no section for yet:') -and $body.Contains('- Entry from plan x.') -and -not $body.Contains('Changelog Entries') -and -not $body.Contains('no section for these versions')) "$($r.Output) $body"
 
     # 15. A project ahead of the newest tag, as after a tag is removed, counts as current: the open notice is closed.
     Set-ProjectVersion 'v1.0.0'
