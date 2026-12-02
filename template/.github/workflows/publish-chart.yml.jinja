@@ -156,7 +156,7 @@ jobs:{% raw %}
           if ($folders -contains '') { throw "The helm_chart answer, '$env:CHARTS', has an empty entry: name one chart folder between each two commas." }
           $names = @(foreach ($folder in $folders) {
             $file = "$folder/Chart.yaml"
-            $line = if (Test-Path -LiteralPath $file -PathType Leaf) { "$(Get-Content -LiteralPath $file | Where-Object { $_ -cmatch '^name:' } | Select-Object -First 1)" }
+            $line = "$(if (Test-Path -LiteralPath $file -PathType Leaf) { Get-Content -LiteralPath $file | Where-Object { $_ -cmatch '^name:' } | Select-Object -First 1 })"
             if ($line -cnotmatch '^name:\s*[''"]?([a-z0-9]([-a-z0-9]*[a-z0-9])?)[''"]?\s*(#.*)?$') { throw "${file}, which the helm_chart answer names, is missing or has no name: line holding lowercase letters, digits and - in the tagged commit: nothing is pushed. Fix it, then publish the next version (the template's ADR-0076)." }
             $Matches[1]
           })
