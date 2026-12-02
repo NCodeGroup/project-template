@@ -540,6 +540,9 @@ The `test` check needs it, as it needs the suites.
     - A pre-release project with no `Release:` line since the newest version tag, or whose release is tagged and published, gets no commit
     - With `-RequireCommit` and a default branch that has moved on, it fails naming the version, the merge and the `git tag -a` and `/ship-plan` commands that tag it, and tags nothing
     - With `-RequireCommit` it names the release's merge when that is the newest commit, and no commit, without failing, once the release is tagged and published
+    - A release lookup that GitHub answers with another error than 404 fails, naming the error and no commit, and tags nothing
+    - A merged pull request read that fails makes it fail, naming the error and no commit
+    - A changelog with CRLF line endings gives the same commit as one with LF
   - Starting `publish.yml`:
     - With a `workflow_dispatch` trigger it starts the workflow once, on the tag, after publishing the release, and starts nothing on a second run or without a `publish.yml`
     - Without the trigger it publishes the release, then fails naming it, and a start that fails names `publish.yml` and the tag
