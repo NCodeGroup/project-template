@@ -15,8 +15,8 @@
     selecting fails. Cloning nvs needs the network, so it is not run here. Then checks
     template\.claude\hooks\ensure-githooks.sh in fixture clones: that it does nothing outside a cloud session, sets
     core.hooksPath to .githooks once in a fresh clone (so the state script prints protected: hook), and leaves a
-    clone that has a hooks path, uses pre-commit, has a hook of its own or lacks .githooks/pre-push. Prints PASS, FAIL or SKIP per check and
-    exits 1 on any failure.
+    clone that has a hooks path, uses pre-commit, has a hook of its own or lacks .githooks/pre-push. Prints PASS, FAIL
+    or SKIP per check and exits 1 on any failure.
 
 .EXAMPLE
     .\tests\Test-EnsureTools.ps1
