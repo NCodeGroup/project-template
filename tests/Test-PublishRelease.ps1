@@ -42,6 +42,11 @@
     pre-receive hook in the bare origin standing in for GitHub, that a tag push refused over a workflow file fails
     naming the file and the commands that finish the release, saying in a run that signs that the tag they make is
     unsigned, and leaves no tag, and that a push refused for another reason fails with git's output.
+    Also checks, with a stand-in that refuses a description longer than 125,000 characters as GitHub does, that notes of
+    exactly 125,000 characters publish unchanged; that longer notes publish in a release drafted with a description that
+    links the section at its tag, then given the notes as release-notes-<tag>.md, then published, in a pre-release
+    project too; that it tags nothing when it can't read the repository's address for that link; and that a failed
+    attachment deletes the draft (#728).
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -674,6 +679,45 @@ exit 2
         $notes = if (Test-Path -LiteralPath $notesPath) { (Get-Content -Raw -LiteralPath $notesPath).Trim() } else { '' }
         Check $case.Name ($run.Code -eq 0 -and $notes -eq "### Added`n`n- The product does a thing.") ($run.Output + ' | ' + $notes)
     }
+
+    # GitHub refuses a release description longer than 125,000 characters; the stand-in does too (#728).
+    $limitEntry = '- ' + ('x' * 124987)
+    $longEntry = '- ' + ('x' * 130000)
+    function Get-CallIndex([string]$Pattern) { $calls = @(Get-Calls); for ($i = 0; $i -lt $calls.Count; $i++) { if ($calls[$i] -match $Pattern) { return $i } }; -1 }
+    function Get-ReleaseText([string]$Name) { $path = Join-Path $releases $Name; if (Test-Path -LiteralPath $path) { Get-Content -Raw -LiteralPath $path } else { '' } }
+
+    $work = New-Clone 'body-at-limit' '- release: tag+release' $changelog.Replace('- The second thing.', $limitEntry)
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.2.0.draft'), (Join-Path $releases 'release-notes-v0.2.0.md') -ErrorAction SilentlyContinue
+    $run = Invoke-Publish $work
+    Check 'release notes of exactly 125,000 characters: it publishes them unchanged, with no draft and no attachment (#728)' ($run.Code -eq 0 -and (Get-ReleaseText 'v0.2.0') -ceq "### Added`n`n$limitEntry" -and -not (@(Get-Calls) -match 'draft=true|uploads\.github\.com')) $run.Output
+
+    $work = New-Clone 'body-too-long' '- release: tag+release' $changelog.Replace('- The second thing.', $longEntry)
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.2.0.draft'), (Join-Path $releases 'release-notes-v0.2.0.md') -ErrorAction SilentlyContinue
+    $run = Invoke-Publish $work
+    $wantBody = 'The notes for v0.2.0 are longer than the 125,000 characters GitHub allows in a release''s description, so they are in [the 0.2.0 section of CHANGELOG.md at v0.2.0](https://github.com/owner/repo/blob/v0.2.0/CHANGELOG.md#020---2026-11-08) and in the attached release-notes-v0.2.0.md.'
+    $drafted = Get-CallIndex '^api repos/\{owner\}/\{repo\}/releases -f tag_name=v0\.2\.0 -f name=v0\.2\.0 -F body=@.+ -F draft=true$'
+    $attached = Get-CallIndex '^api --method POST -H Content-Type: text/markdown https://uploads\.github\.com/repos/owner/repo/releases/1/assets\?name=release-notes-v0\.2\.0\.md --input .+ --silent$'
+    $published = Get-CallIndex '^api -X PATCH repos/\{owner\}/\{repo\}/releases/1 -F draft=false --silent$'
+    Check 'release notes longer than 125,000 characters: it tags, drafts the release with a description that links the section at its tag, attaches the notes, then publishes it (#728)' ($run.Code -eq 0 -and (Get-OriginTag $work) -ccontains 'v0.2.0' -and (Get-ReleaseText 'v0.2.0') -ceq $wantBody -and (Get-ReleaseText 'release-notes-v0.2.0.md') -ceq "### Added`n`n$longEntry" -and $drafted -ge 0 -and $drafted -lt $attached -and $attached -lt $published) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
+
+    $work = New-Clone 'untracked-too-long' $untrackedLanding "# Changelog`n`n## [Unreleased]`n`n### Added`n`n$longEntry`n"
+    $head = (& git -C $work rev-parse HEAD)
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.3.0'), (Join-Path $releases 'v0.3.0.draft'), (Join-Path $releases 'release-notes-v0.3.0.md') -ErrorAction SilentlyContinue
+    Set-Pulls $head $body030
+    $run = Invoke-Publish $work
+    Check 'pre-release: untracked, notes longer than 125,000 characters: the description links the [Unreleased] section at the tag (#728)' ($run.Code -eq 0 -and (Get-ReleaseText 'v0.3.0').Contains('[the Unreleased section of CHANGELOG.md at v0.3.0](https://github.com/owner/repo/blob/v0.3.0/CHANGELOG.md#unreleased)') -and (Get-ReleaseText 'release-notes-v0.3.0.md') -ceq "### Added`n`n$longEntry") $run.Output
+
+    $work = New-Clone 'too-long-no-address' '- release: tag+release' $changelog.Replace('- The second thing.', $longEntry)
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.2.0.draft'), (Join-Path $releases 'release-notes-v0.2.0.md') -ErrorAction SilentlyContinue
+    $env:PUBLISH_RELEASE_TEST_REPO_ERROR = '1'
+    try { $run = Invoke-Publish $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_REPO_ERROR }
+    Check 'release notes longer than 125,000 characters when the repository''s address can''t be read: it fails and tags nothing (#728)' ($run.Code -ne 0 -and $run.Output -match 'HTTP 500' -and -not (Get-OriginTag $work).Count -and -not (@(Get-Calls) -match '^api repos/\{owner\}/\{repo\}/releases -f')) $run.Output
+
+    $work = New-Clone 'too-long-upload-error' '- release: tag+release' $changelog.Replace('- The second thing.', $longEntry)
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.2.0.draft'), (Join-Path $releases 'release-notes-v0.2.0.md') -ErrorAction SilentlyContinue
+    $env:PUBLISH_RELEASE_TEST_UPLOAD_ERROR = '1'
+    try { $run = Invoke-Publish $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_UPLOAD_ERROR }
+    Check 'release notes longer than 125,000 characters whose attachment fails: it deletes the draft, publishes nothing and fails naming the file (#728)' ($run.Code -ne 0 -and $run.Output -match 'release-notes-v0\.2\.0\.md' -and (@(Get-Calls) -contains 'api -X DELETE repos/{owner}/{repo}/releases/1 --silent') -and -not (@(Get-Calls) -match '-X PATCH') -and -not (Test-Path -LiteralPath (Join-Path $releases 'v0.2.0')) -and -not (Test-Path -LiteralPath (Join-Path $releases 'v0.2.0.draft'))) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
 
     $work = New-Clone 'publish-dispatch-error' '- release: tag+release' -Files @{ '.github/workflows/publish.yml' = $publishWith }
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
