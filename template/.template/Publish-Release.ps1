@@ -577,7 +577,7 @@ $newest = Get-NewestRelease $lines
 $entryRelease = $planned -and (Test-EntryLayout $sha) -and -not ($newest -and $tags -cnotcontains "$prefix$($newest.Number)")
 if ($entryRelease) {
     $number = Get-EntryVersion $sha ($planned.Version -replace '^v') (Get-RemoteTagCommit $Remote)
-    $notes = (Get-EntryNotes $sha (Get-PreviousVersionTag $number $versionTags)).Notes
+    $notes = (Get-EntryNotes $sha (Get-PreviousVersionTag $number $versionTags) -All:($untracked -and -not $newest)).Notes
     $source = 'its entry files in changelog.d'
     $anchor = ''
     $label = 'the entry files in changelog.d'
@@ -588,6 +588,10 @@ if ($entryRelease) {
     }
     $number = $newest.Number
     $notes = $newest.Notes
+    if ((Test-EntryLayout $sha) -and $tags -cnotcontains "$prefix$($newest.Number)") {
+        $entry = Get-EntryNotes $sha (Get-PreviousVersionTag $newest.Number $versionTags)
+        if ($entry.Files.Count -or $entry.Unreleased.Count) { $notes = Merge-ChangelogGroup (@($newest.Notes) + $entry.Texts) }
+    }
     $source = "its $changelogName section"
     $anchor = Get-HeadingAnchor $newest.Heading
     $label = "the $number section of $changelogName"

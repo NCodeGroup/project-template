@@ -227,6 +227,45 @@ try {
     Check 'two plans: the first merge is released as v0.3.0 with only its own entry' ($runA.Code -eq 0 -and $twoA -eq $mergeA -and $twoNotesA -match "- Plan A's feature\." -and $twoNotesA -notmatch "Plan B's fix\.") "$($runA.Output) | tag=$twoA | $twoNotesA"
     Check 'two plans: the second merge is released as v0.4.0 with only its own entry' ($runB.Code -eq 0 -and $twoB -eq $mergeB -and $twoNotesB -match "- Plan B's fix\." -and $twoNotesB -notmatch "Plan A's feature\.") "$($runB.Output) | tag=$twoB | $twoNotesB"
     Check 'two plans: CHANGELOG.md is the same after both releases' ($changelogMain -ceq $changelogTag) 'CHANGELOG.md differs from v0.2.0'
+
+    # A changelog section an older plan wrote, with no tag yet, is released with the entry files merged since the previous tag.
+    $section = New-EntryClone 'section'
+    Add-Commit $section @{ 'changelog.d/plan-e.md' = "### Fixed`n`n- E fix.`n" } 'Plan E' | Out-Null
+    $withSection = $changelog -replace '## \[Unreleased\]', "## [Unreleased]`n`n## [0.3.0] - 2026-12-01`n`n### Added`n`n- Section thing."
+    $shaSection = Add-Commit $section @{ 'CHANGELOG.md' = $withSection } 'Section 0.3.0'
+    Set-Pulls $shaSection 'Release: v0.3.0'
+    $run = Invoke-Publish $section @('-Commit', $shaSection)
+    $sectionTag = (& git -C $section ls-remote origin 'refs/tags/v0.3.0^{}') -replace "`t.*$"
+    $sectionFile = Join-Path $releases 'v0.3.0'
+    $sectionNotes = if (Test-Path -LiteralPath $sectionFile) { Get-Content -Raw -LiteralPath $sectionFile } else { '' }
+    Check 'section: an older plan''s untagged section is released with the entry files merged since the previous tag' ($run.Code -eq 0 -and $sectionTag -eq $shaSection -and $sectionNotes -match '- Section thing\.' -and $sectionNotes -match '- E fix\.') "$($run.Output) | tag=$sectionTag | $sectionNotes"
+
+    $tagsBefore = @(Get-OriginTag $section) -join ','
+    $shaF = Add-Commit $section @{ 'changelog.d/plan-f.md' = "### Fixed`n`n- F fix.`n" } 'Plan F'
+    Set-Pulls $shaF 'No release line.'
+    $run = Invoke-Publish $section @('-Commit', $shaF)
+    $sectionAfter = if (Test-Path -LiteralPath $sectionFile) { Get-Content -Raw -LiteralPath $sectionFile } else { '' }
+    $releaseFiles = @(Get-ChildItem -LiteralPath $releases -File | Where-Object { $_.Name -like 'v*' } | ForEach-Object Name) -join ','
+    Check 'section: a merge without a Release: line after a tagged section publishes nothing' ($run.Code -eq 0 -and (@(Get-OriginTag $section) -join ',') -ceq $tagsBefore -and $releaseFiles -ceq 'v0.2.0,v0.3.0' -and $sectionAfter -ceq $sectionNotes) "$($run.Output) | tags=$(@(Get-OriginTag $section) -join ',') | files=$releaseFiles"
+
+    # A pre-release project's release is all of [Unreleased] and every entry file, the catalog.
+    Get-ChildItem -LiteralPath $releases -File | Where-Object Name -ne 'calls.log' | Remove-Item -Force
+    $catalog = "# Changelog`n`n## [Unreleased]`n`n### Added`n`n- Catalog entry.`n"
+    $pre = New-Clone 'pre' "- release: tag+release`n- pre-release: untracked" -Changelog $catalog -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n" }
+    $shaG = Add-Commit $pre @{ 'changelog.d/plan-g.md' = "### Added`n`n- G thing.`n" } 'Plan G'
+    Set-Pulls $shaG 'Release: v0.1.0'
+    $run = Invoke-Publish $pre @('-Commit', $shaG)
+    $preTag = (& git -C $pre ls-remote origin 'refs/tags/v0.1.0^{}') -replace "`t.*$"
+    $preFile = Join-Path $releases 'v0.1.0'
+    $preNotes = if (Test-Path -LiteralPath $preFile) { Get-Content -Raw -LiteralPath $preFile } else { '' }
+    Check 'pre-release: the first release has the catalog and the entry file under one heading' ($run.Code -eq 0 -and $preTag -eq $shaG -and ([regex]::Matches($preNotes, '### Added')).Count -eq 1 -and $preNotes -match '- Catalog entry\.' -and $preNotes -match '- G thing\.') "$($run.Output) | tag=$preTag | $preNotes"
+
+    $shaH = Add-Commit $pre @{ 'changelog.d/plan-h.md' = "### Added`n`n- H thing.`n" } 'Plan H'
+    Set-Pulls $shaH 'Release: v0.2.0'
+    $run = Invoke-Publish $pre @('-Commit', $shaH)
+    $preFileH = Join-Path $releases 'v0.2.0'
+    $preNotesH = if (Test-Path -LiteralPath $preFileH) { Get-Content -Raw -LiteralPath $preFileH } else { '' }
+    Check 'pre-release: the next release has every entry' ($run.Code -eq 0 -and $preNotesH -match '- Catalog entry\.' -and $preNotesH -match '- G thing\.' -and $preNotesH -match '- H thing\.') "$($run.Output) | $preNotesH"
 } finally {
     Remove-Item Env:CHANGELOG_ENTRIES_TEST_RELEASES -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
