@@ -281,9 +281,9 @@ exit 2
     $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('if ($release.immutable -eq $true)') })
     $releaseStep = if ($at -ge 2 -and $imageLines[$at - 2].StartsWith('$release = gh api')) { @($imageLines[($at - 2)..$at]) } else { @() }
     $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$path = $env:IMAGE.Substring(') })
-    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"digest=$digest"') })
+    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"platforms=$(ConvertTo-Json') })
     $pushStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
-    Check 'image gates: publish-image.yml has the lines this test runs' ($ancestryStep.Count -eq 3 -and $releaseStep.Count -eq 3 -and @($pushStep | Where-Object { $_.StartsWith('docker push ') }).Count -eq 1) "lines: $($ancestryStep.Count), $($releaseStep.Count), $($pushStep.Count)"
+    Check 'image gates: publish-image.yml has the lines this test runs' ($ancestryStep.Count -eq 3 -and $releaseStep.Count -eq 3 -and @($pushStep | Where-Object { $_.StartsWith('docker buildx imagetools create ') }).Count -eq 1) "lines: $($ancestryStep.Count), $($releaseStep.Count), $($pushStep.Count)"
     $stop = '$ErrorActionPreference = ''Stop'''
 
     # The version step's tag check and the line after it, which refuses a run that isn't on the tag.
@@ -348,10 +348,13 @@ exit 2
     $missing = Invoke-ReleaseStep ''
     Check 'image gates: the release check refuses a missing release, saying to publish it first' ($missing.Code -ne 0 -and $missing.Output.Contains('publish the release first')) "exit $($missing.Code); output: $($missing.Output)"
 
-    # Stand-ins for the registry and docker, defined before the push step's lines: the token request answers a token;
-    # each manifest read answers the next status in PUBLISH_IMAGE_TEST_ANSWERS, a comma-separated list, with
+    # Stand-ins for the registry, docker and crane, defined before the push step's lines: the token request answers a
+    # token; each manifest read answers the next status in PUBLISH_IMAGE_TEST_ANSWERS, a comma-separated list, with
     # PUBLISH_IMAGE_TEST_DIGEST as its Docker-Content-Digest; docker exits 1 for the command that
-    # PUBLISH_IMAGE_TEST_DOCKER_FAIL names and 0 for the rest; and every call is logged to PUBLISH_IMAGE_TEST_LOG.
+    # PUBLISH_IMAGE_TEST_DOCKER_FAIL names (login, create or inspect) and 0 for the rest, and prints
+    # PUBLISH_IMAGE_TEST_INDEX for inspect; crane digest prints PUBLISH_IMAGE_TEST_CRANE_DIGEST or a digest of its
+    # platform, and exits 1 for the command PUBLISH_IMAGE_TEST_CRANE_FAIL names; every call is logged to
+    # PUBLISH_IMAGE_TEST_LOG.
     $pushLog = Join-Path $temp 'push.log'
     $pushStandIns = @'
 $ErrorActionPreference = 'Stop'
@@ -369,42 +372,70 @@ function Invoke-WebRequest([string]$Method, [int]$TimeoutSec, [switch]$SkipHttpE
 }
 function docker {
     Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value "docker $($args -join ' ')"
-    $global:LASTEXITCODE = if ($args[0] -eq $env:PUBLISH_IMAGE_TEST_DOCKER_FAIL) { 1 } else { 0 }
+    $sub = if ($args[0] -eq 'buildx') { $args[2] } else { $args[0] }
+    $global:LASTEXITCODE = if ($sub -eq $env:PUBLISH_IMAGE_TEST_DOCKER_FAIL) { 1 } else { 0 }
+    if ($sub -eq 'inspect') { $env:PUBLISH_IMAGE_TEST_INDEX }
+}
+function crane {
+    Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value "crane $($args -join ' ')"
+    $global:LASTEXITCODE = if ($args[0] -eq $env:PUBLISH_IMAGE_TEST_CRANE_FAIL) { 1 } else { 0 }
+    if ($args[0] -eq 'digest') {
+        if ($env:PUBLISH_IMAGE_TEST_CRANE_DIGEST) { $env:PUBLISH_IMAGE_TEST_CRANE_DIGEST }
+        elseif ("$($args[2])".Contains('-amd64/')) { "sha256:$('a' * 64)" } else { "sha256:$('b' * 64)" }
+    }
 }
 '@ -split "`n"
     $imageDigest = "sha256:$('c' * 64)"
-    function Invoke-PushStep([string]$Answers, [string]$Digest = $imageDigest, [string]$DockerFail = '') {
+    $amdDigest = "sha256:$('a' * 64)"
+    $armDigest = "sha256:$('b' * 64)"
+    function New-TestIndex($Manifests, [string]$MediaType = 'application/vnd.oci.image.index.v1+json') {
+        ConvertTo-Json -InputObject ([ordered]@{ schemaVersion = 2; mediaType = $MediaType; manifests = @($Manifests) }) -Depth 5 -Compress
+    }
+    function New-TestManifest([string]$Arch, [string]$Digest, [string]$Os = 'linux') {
+        [ordered]@{ mediaType = 'application/vnd.oci.image.manifest.v1+json'; digest = $Digest; size = 1; platform = [ordered]@{ architecture = $Arch; os = $Os } }
+    }
+    $twoImages = @((New-TestManifest 'amd64' $amdDigest), (New-TestManifest 'arm64' $armDigest))
+    $goodIndex = New-TestIndex $twoImages
+    function Invoke-PushStep([string]$Answers, [string]$Digest = $imageDigest, [string]$DockerFail = '', [string]$Index = $goodIndex, [string]$CraneFail = '', [string]$CraneDigest = '') {
         if (Test-Path -LiteralPath $pushLog) { Remove-Item -LiteralPath $pushLog }
         $variables = @{
             ACTOR = 'octocat'; TOKEN = 'run-token'; IMAGE = 'ghcr.io/o/platform/api'; VERSION = '1.2.3'
+            KEY = 'api'; IMAGE_PLATFORMS = 'linux/amd64,linux/arm64'
             PUBLISH_IMAGE_TEST_LOG = $pushLog; PUBLISH_IMAGE_TEST_ANSWERS = $Answers; PUBLISH_IMAGE_TEST_DIGEST = $Digest
-            PUBLISH_IMAGE_TEST_DOCKER_FAIL = $DockerFail
+            PUBLISH_IMAGE_TEST_DOCKER_FAIL = $DockerFail; PUBLISH_IMAGE_TEST_INDEX = $Index
+            PUBLISH_IMAGE_TEST_CRANE_FAIL = $CraneFail; PUBLISH_IMAGE_TEST_CRANE_DIGEST = $CraneDigest
         }
         $result = Invoke-StepLine ($pushStandIns + $pushStep) $variables
         $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $pushLog) { Get-Content -LiteralPath $pushLog })
         $result
     }
-    $dockerCalls = { param($r) @($r.Calls | Where-Object { $_.StartsWith('docker ') }).Count }
+    $callsStarting = { param($r, $prefix) @($r.Calls | Where-Object { $_.StartsWith($prefix) }).Count }
     $manifest = 'Head https://ghcr.io/v2/o/platform/api/manifests/1.2.3'
+    $ref = 'ghcr.io/o/platform/api'
+    $inspectCall = "docker buildx imagetools inspect --raw $ref@$imageDigest"
+    $platformsOutput = "platforms=$(ConvertTo-Json -InputObject @([ordered]@{ platform = 'linux/amd64'; digest = $amdDigest }, [ordered]@{ platform = 'linux/arm64'; digest = $armDigest }) -Compress)"
 
     $pushed = Invoke-PushStep '404,200'
-    $want = @('token https://ghcr.io/token?service=ghcr.io&scope=repository:o/platform/api:pull,push', $manifest, 'docker load --input container-image/image.tar', 'docker login ghcr.io --username octocat --password-stdin', 'docker tag container-image:release ghcr.io/o/platform/api:1.2.3', 'docker push ghcr.io/o/platform/api:1.2.3', $manifest) -join ' | '
+    $want = @('token https://ghcr.io/token?service=ghcr.io&scope=repository:o/platform/api:pull,push', 'docker login ghcr.io --username octocat --password-stdin', $manifest,
+        'crane digest --tarball container-image/container-image-api-amd64/image.tar', "crane push container-image/container-image-api-amd64/image.tar $ref@$amdDigest",
+        'crane digest --tarball container-image/container-image-api-arm64/image.tar', "crane push container-image/container-image-api-arm64/image.tar $ref@$armDigest",
+        "docker buildx imagetools create --tag ${ref}:1.2.3 $ref@$amdDigest $ref@$armDigest", $manifest, $inspectCall) -join ' | '
     $detail = "exit $($pushed.Code); calls: $($pushed.Calls -join ' | '); output: $($pushed.Output); GITHUB_OUTPUT: $($pushed.GitHubOutput)"
-    Check 'image gates: the push step pushes a tag the registry answers 404 for, then reads its digest and writes it' ($pushed.Code -eq 0 -and ($pushed.Calls -join ' | ') -ceq $want -and $pushed.GitHubOutput.Trim() -ceq "digest=$imageDigest") $detail
+    Check 'image gates: the push step pushes each platform by digest and then one index under a tag the registry answers 404 for, and writes the digest and platforms' ($pushed.Code -eq 0 -and ($pushed.Calls -join ' | ') -ceq $want -and (@($pushed.GitHubOutput -split "`r?`n" | Where-Object { $_ }) -join '|') -ceq "digest=$imageDigest|$platformsOutput") $detail
 
     $heldTag = Invoke-PushStep '200'
     $detail = "exit $($heldTag.Code); calls: $($heldTag.Calls -join ' | '); output: $($heldTag.Output); GITHUB_OUTPUT: $($heldTag.GitHubOutput)"
-    Check 'image gates: the push step pushes nothing for a tag the registry answers 200 for and writes the digest it holds' ($heldTag.Code -eq 0 -and (& $dockerCalls $heldTag) -eq 0 -and $heldTag.Output.Contains('nothing is pushed') -and $heldTag.GitHubOutput.Trim() -ceq "digest=$imageDigest") $detail
+    Check 'image gates: the push step pushes nothing for a tag the registry answers 200 for, reads its index and writes the digest and platforms' ($heldTag.Code -eq 0 -and (& $callsStarting $heldTag 'crane ') -eq 0 -and (& $callsStarting $heldTag 'docker buildx imagetools create') -eq 0 -and (& $callsStarting $heldTag $inspectCall) -eq 1 -and $heldTag.Output.Contains('nothing is pushed') -and (@($heldTag.GitHubOutput -split "`r?`n" | Where-Object { $_ }) -join '|') -ceq "digest=$imageDigest|$platformsOutput") $detail
 
     $wrong = foreach ($status in '401', '500') {
         $result = Invoke-PushStep $status
-        if (-not ($result.Code -ne 0 -and (& $dockerCalls $result) -eq 0 -and $result.Output.Contains("The registry answered HTTP $status") -and -not $result.GitHubOutput.Trim())) { "${status}: exit $($result.Code); calls: $($result.Calls -join ' | '); output: $($result.Output)" }
+        if (-not ($result.Code -ne 0 -and (& $callsStarting $result 'crane ') -eq 0 -and (& $callsStarting $result 'docker buildx') -eq 0 -and $result.Output.Contains("The registry answered HTTP $status") -and -not $result.GitHubOutput.Trim())) { "${status}: exit $($result.Code); calls: $($result.Calls -join ' | '); output: $($result.Output)" }
     }
     Check 'image gates: the push step fails on a 401 or a 500, pushing nothing and writing no digest' (-not $wrong) (@($wrong) -join ' || ')
 
     $unlisted = Invoke-PushStep '404,404'
     $detail = "exit $($unlisted.Code); calls: $($unlisted.Calls -join ' | '); output: $($unlisted.Output)"
-    Check 'image gates: the push step fails when the registry doesn''t list the tag after the push, writing no digest' ($unlisted.Code -ne 0 -and (& $dockerCalls $unlisted) -eq 4 -and $unlisted.Output.Contains('after the push') -and -not $unlisted.GitHubOutput.Trim()) $detail
+    Check 'image gates: the push step fails when the registry doesn''t list the tag after the push, writing no digest' ($unlisted.Code -ne 0 -and (& $callsStarting $unlisted 'docker buildx imagetools create') -eq 1 -and $unlisted.Output.Contains('after the push') -and -not $unlisted.GitHubOutput.Trim()) $detail
 
     $badDigest = Invoke-PushStep '200' "sha256:$('C' * 64)"
     $detail = "exit $($badDigest.Code); output: $($badDigest.Output); GITHUB_OUTPUT: $($badDigest.GitHubOutput)"
@@ -412,17 +443,34 @@ function docker {
 
     $noDigest = Invoke-PushStep '200' ''
     $detail = "exit $($noDigest.Code); calls: $($noDigest.Calls -join ' | '); output: $($noDigest.Output); GITHUB_OUTPUT: $($noDigest.GitHubOutput)"
-    Check 'image gates: the push step fails on a 200 without a digest, pushing nothing over the tag and writing no digest' ($noDigest.Code -ne 0 -and (& $dockerCalls $noDigest) -eq 0 -and $noDigest.Output.Contains('isn''t a sha256 digest') -and $noDigest.Output.Contains('nothing is pushed over a tag') -and -not $noDigest.GitHubOutput.Trim()) $detail
+    Check 'image gates: the push step fails on a 200 without a digest, pushing nothing over the tag and writing no digest' ($noDigest.Code -ne 0 -and (& $callsStarting $noDigest 'crane ') -eq 0 -and $noDigest.Output.Contains('isn''t a sha256 digest') -and $noDigest.Output.Contains('nothing is pushed over a tag') -and -not $noDigest.GitHubOutput.Trim()) $detail
 
-    $failedPush = Invoke-PushStep '404' $imageDigest 'push'
-    $detail = "exit $($failedPush.Code); calls: $($failedPush.Calls -join ' | '); output: $($failedPush.Output)"
-    Check 'image gates: the push step fails naming a failed docker push, reading the registry once and writing no digest' ($failedPush.Code -ne 0 -and $failedPush.Output.Contains('docker push failed with exit code 1') -and @($failedPush.Calls | Where-Object { $_ -ceq $manifest }).Count -eq 1 -and -not $failedPush.GitHubOutput.Trim()) $detail
+    $badCrane = Invoke-PushStep '404' $imageDigest '' $goodIndex '' 'sha256:nothex'
+    $detail = "exit $($badCrane.Code); calls: $($badCrane.Calls -join ' | '); output: $($badCrane.Output)"
+    Check 'image gates: the push step fails on a platform digest that isn''t sha256, pushing nothing' ($badCrane.Code -ne 0 -and (& $callsStarting $badCrane 'crane push') -eq 0 -and $badCrane.Output.Contains('isn''t a sha256 digest') -and -not $badCrane.GitHubOutput.Trim()) $detail
 
-    $dockerFailures = foreach ($dockerStep in 'load', 'login', 'tag') {
-        $result = Invoke-PushStep '404' $imageDigest $dockerStep
-        if (-not ($result.Code -ne 0 -and $result.Output.Contains("docker $dockerStep failed with exit code 1") -and @($result.Calls | Where-Object { $_.StartsWith('docker push') }).Count -eq 0 -and -not $result.GitHubOutput.Trim())) { "${dockerStep}: exit $($result.Code); calls $($result.Calls -join ' | '); output $($result.Output)" }
+    $failedCranePush = Invoke-PushStep '404' $imageDigest '' $goodIndex 'push'
+    $detail = "exit $($failedCranePush.Code); calls: $($failedCranePush.Calls -join ' | '); output: $($failedCranePush.Output)"
+    Check 'image gates: the push step fails naming a failed crane push and its platform, creating no index and writing no digest' ($failedCranePush.Code -ne 0 -and $failedCranePush.Output.Contains('crane push failed with exit code 1 for linux/amd64') -and (& $callsStarting $failedCranePush 'docker buildx imagetools create') -eq 0 -and -not $failedCranePush.GitHubOutput.Trim()) $detail
+
+    $failedCreate = Invoke-PushStep '404' $imageDigest 'create'
+    $detail = "exit $($failedCreate.Code); calls: $($failedCreate.Calls -join ' | '); output: $($failedCreate.Output)"
+    Check 'image gates: the push step fails naming a failed index creation, reading the registry once and writing no digest' ($failedCreate.Code -ne 0 -and $failedCreate.Output.Contains('imagetools create failed with exit code 1') -and @($failedCreate.Calls | Where-Object { $_ -ceq $manifest }).Count -eq 1 -and -not $failedCreate.GitHubOutput.Trim()) $detail
+
+    $failedLogin = Invoke-PushStep '404' $imageDigest 'login'
+    $detail = "exit $($failedLogin.Code); calls: $($failedLogin.Calls -join ' | '); output: $($failedLogin.Output)"
+    Check 'image gates: the push step fails naming a failed docker login, pushing nothing and writing no digest' ($failedLogin.Code -ne 0 -and $failedLogin.Output.Contains('docker login failed with exit code 1') -and (& $callsStarting $failedLogin 'crane ') -eq 0 -and -not $failedLogin.GitHubOutput.Trim()) $detail
+
+    $indexCases = @{
+        'an index missing a platform'  = @{ Index = (New-TestIndex @($twoImages[0])); Message = 'holds 0 images for linux/arm64' }
+        'an index with an extra image' = @{ Index = (New-TestIndex ($twoImages + (New-TestManifest 's390x' "sha256:$('d' * 64)"))); Message = 'more images than the platforms' }
+        'a plain manifest'             = @{ Index = (ConvertTo-Json -InputObject ([ordered]@{ schemaVersion = 2; mediaType = 'application/vnd.oci.image.manifest.v1+json' }) -Compress); Message = 'isn''t an image index' }
     }
-    Check 'image gates: the push step fails naming a failed docker load, login or tag, pushing nothing and writing no digest' (-not $dockerFailures) (@($dockerFailures) -join ' || ')
+    $badIndexes = foreach ($case in $indexCases.Keys) {
+        $result = Invoke-PushStep '200' $imageDigest '' $indexCases[$case].Index
+        if (-not ($result.Code -ne 0 -and $result.Output.Contains($indexCases[$case].Message) -and $result.GitHubOutput -notmatch 'platforms=')) { "${case}: exit $($result.Code); output $($result.Output); GITHUB_OUTPUT $($result.GitHubOutput)" }
+    }
+    Check 'image gates: the push step fails on an index missing a platform, one with an extra image and a plain manifest, writing no platforms' (-not $badIndexes) (@($badIndexes) -join ' || ')
 
     # The attest job's digest step, which reads the publish job's entry and hands its digest to the later steps, run in
     # a folder that holds the entry, as the job's download leaves it.
