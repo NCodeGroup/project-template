@@ -805,6 +805,11 @@ Write-Text $latePlan (New-PlanText 'x' (Get-Head $lateRepo))
 $r = Test-State (Get-State $lateRepo) @{ release = 'v0.2.0'; renumber = '-'; next = 'ship-plan' }
 Check 'renumber: a version newer than every tag and changelog heading is free' $r.Ok $r.Detail
 
+Write-Text $latePlan ((New-PlanText 'x' (Get-Head $lateRepo)) -replace 'Release: v0\.2\.0', 'Release: v0.2.0-alpha')
+$r = Test-State (Get-State $lateRepo) @{ renumber = 'invalid'; next = 'ship-plan' }
+Check 'renumber: a Release: line with a prerelease label is invalid' $r.Ok $r.Detail
+Write-Text $latePlan (New-PlanText 'x' (Get-Head $lateRepo))
+
 Push-Location $lateRepo
 try { Invoke-Git tag -a v0.2.0 -m v0.2.0 }
 finally { Pop-Location }
