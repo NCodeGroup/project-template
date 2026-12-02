@@ -88,8 +88,9 @@ try {
         @('$tagCommit = ', '"commit=$env:GITHUB_SHA" >> $env:GITHUB_OUTPUT'),
         @('$release = gh api "repos/$env:GH_REPO/releases/tags/$env:TAG"', 'if ($release.immutable -eq $true)')
     )
+    # Each workflow names its own record, chart.json or image.json; every other character is the same.
     $unequal = foreach ($copy in $copies) {
-        $inChart = Get-Block $chartLines $copy[0] $copy[1]
+        $inChart = @(Get-Block $chartLines $copy[0] $copy[1] | ForEach-Object { $_.Replace('chart.json', 'image.json') })
         $inImage = Get-Block $imageLines $copy[0] $copy[1]
         if (-not ($inChart.Count -gt 0 -and $inImage.Count -gt 0 -and ($inChart -join "`n") -ceq ($inImage -join "`n"))) { "$($copy[0]): $($inChart.Count) lines in publish-chart.yml, $($inImage.Count) in publish-image.yml" }
     }
