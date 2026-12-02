@@ -3,30 +3,47 @@
     Test the steps of the template's container-image.yml and publish-image.yml, run from their lines with stand-ins.
 
 .DESCRIPTION
-    Runs publish-image.yml's images step, which pairs each Dockerfile with its name, the
-    repository's for one unnamed image, lowercased and sorted by name in ordinal order, and refuses a missing or empty
-    entry, a name twice and one the registry doesn't take, and its record step, with a stand-in for gh: it uploads one
-    image.json that lists every image's entry in the matrix's order, and one image as a list of one, uploads nothing for
-    a release that holds the same record, fails without rewriting another record, fails before reading the release on a
-    missing or wrong entry and fails naming a failed upload. Also runs its visibility step with a stand-in for gh: a
-    public package gets no warning, a private one a warning and a summary line naming its page under orgs/ or users/,
-    and a failed read, an answer without visibility or one that isn't JSON a notice naming the call, each exiting 0.
-    Also runs publish-image.yml's gates from its lines: in a temporary repository, its default-branch check passes a tag
-    on main, writing the commit it checked, refuses one off it, naming main, as publish.yml's does, and names git
-    merge-base's exit code when git can't compare; with a stand-in for gh, its release check passes a mutable release
-    and refuses an immutable or missing one; and with stand-ins for the registry and docker, its push step pushes only
-    after a 404, pushes nothing for a tag the registry holds, writes the digest it reads, and fails, writing no digest,
-    on any other status, a tag missing after the push, a digest that isn't sha256 or a failed docker push. Also runs the
-    attest job's digest step, which hands the entry's digest on and refuses an entry for another image or without a
-    sha256 digest. Also checks that the push step fails on a 200 without a sha256 digest, pushing nothing, and names a
-    failed docker load, login or tag, pushing nothing. Also checks that the record step fails naming gh api on a failed
-    release lookup or a failed read of the held image.json, uploading nothing. Also runs the attest job's pre-check,
-    which writes attested=true or attested=false from gh attestation verify and exits 0 either way, and its verify step,
-    which fails naming gh attestation verify when the attestation doesn't verify. Also runs container-image.yml's
-    Container image step, which passes only for a Build and scan result of success and fails naming failure, cancelled
-    or skipped. It doesn't run publish-image.yml's if: conditions, which only GitHub evaluates; tests/Test-Template.ps1
-    checks the attest and record jobs' conditions as text. Also runs publish.yml's default-branch check, which shares
-    the fixture. Prints PASS or FAIL per check and exits 1 on any failure.
+    Runs, with stand-ins for gh, docker, crane, cosign and the registry, these steps of publish-image.yml and
+    container-image.yml, each from its lines:
+    - The images step: pairs each Dockerfile with its name, the repository's for one unnamed image, lowercased and
+      sorted by name in ordinal order, refuses a missing or empty entry, a name twice and one the registry doesn't take,
+      and writes the matrix, the builds (one per image and platform, with its native runner) and the platforms, refusing
+      a platform no runner hosts, one in another case, an empty one and one twice.
+    - The record step: uploads one image.json that lists every image's entry, with its index digest and its platforms,
+      in the matrix's order, and one image as a list of one; uploads nothing for a release that holds the same record;
+      fails without rewriting another record, before reading the release on a missing or wrong entry, naming a failed
+      upload, a failed release lookup and a failed read of the held image.json.
+    - The visibility step: a public package gets no warning, a private one a warning and a summary line naming its page
+      under orgs/ or users/, and a failed read, an answer without visibility or one that isn't JSON a notice naming
+      the call, each exiting 0.
+    - The gates: the version step passes a run on the tag and refuses one on a branch; in a temporary repository, the
+      default-branch check passes a tag on main, writing the commit it checked, refuses one off it, naming main, as
+      publish.yml's does, and names git merge-base's exit code when git can't compare; the release check passes a
+      mutable release and refuses an immutable or missing one.
+    - The push step: pushes each platform's image by digest and then one index under the version tag only after a 404,
+      pushes nothing for a tag the registry holds, writes the index's digest and the platforms it reads, and fails,
+      writing no digest, on any other status, a tag missing after the push, a digest that isn't sha256, a failed crane
+      push, index creation, docker load, login or tag, and an index that misses a platform, has an extra image or is a
+      plain manifest.
+    - The digest steps: the publish job's hands the entry's digest and its platforms' digests on, and the attest job's
+      the index's and the platform's, each refusing an entry for another image or without a sha256 digest.
+    - The attest pre-check and verify steps: attested=true or attested=false from gh attestation verify, exiting 0
+      either way, and a failure naming gh attestation verify.
+    - The SBOM steps: the same for the SPDX predicate type https://spdx.dev/Document/v2.3, verifying the platform's and
+      the index's digest.
+    - The cosign steps: the sign step signs only the digests that don't verify yet, with --yes, and names a failed
+      cosign sign; the verify step checks the index and every platform and names the cosign verify that failed.
+    - The image check step, the same lines in both workflows: no <Dockerfile>.test.ps1 passes, one that exits 0 gets
+      -Image and -Platform, and one that exits non-zero fails naming it and its exit code.
+    - The release workflows step: a blank answer writes workflows=[], a workflow with a workflow_dispatch trigger and a
+      tag input is listed in the answer's order, and a missing file, no trigger, no tag input, publish-image.yml, a path
+      outside .github/workflows/ and a name twice are refused; the dispatch step starts each on the tag with the tag
+      as input, and lets the next start when one fails, then fails naming it.
+    - container-image.yml's Container image step, which passes only for a Build and scan result of success and fails
+      naming failure, cancelled or skipped.
+    It doesn't run publish-image.yml's if: conditions, which only GitHub evaluates; tests/Test-Template.ps1 checks
+    them as text. Also runs publish.yml's default-branch check, which shares the fixture. Prints PASS or FAIL per check
+    and exits 1 on any failure.
 
 .EXAMPLE
     .\tests\Test-PublishImage.ps1
