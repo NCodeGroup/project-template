@@ -223,7 +223,10 @@ Replaced on every update. A project never edits them; an edit is discarded by th
     - The job has only `contents: read` and `pull-requests: read`
     - Its checkout keeps no token
     - It reads whether the repository is public through the REST API, as `codeql.yml` does ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md))
-    - A push names its own commit; a run that no push started asks `Publish-Release.ps1 -Find -RequireCommit` for the commit that landed the newest release when its tag or GitHub release is missing: the run's own commit goes on as a push run would, none skips the test and release jobs, and any other commit fails the run, naming it and how to tag it ([ADR-0016](../template/docs/decisions/project-template/0016-releases-are-tagged-and-published-when-their-pull-request-merges.md.jinja))
+    - A push names its own commit; a run that no push started asks `Publish-Release.ps1 -Find -RequireCommit` for it
+      - It is the commit that landed the newest release when its tag or GitHub release is missing
+      - The run's own commit goes on as a push run would, and none skips the test and release jobs
+      - Any other commit fails the run, naming it and how to tag it ([ADR-0016](../template/docs/decisions/project-template/0016-releases-are-tagged-and-published-when-their-pull-request-merges.md.jinja))
   - Only with `release: tag` or `tag+release`:
     - A test job runs `ci.yml` again on the commit, as a reusable workflow
     - Once it passes, a third job runs `.template/Publish-Release.ps1` with `contents: write`, `actions: write`, `pull-requests: read` and `id-token: write`
