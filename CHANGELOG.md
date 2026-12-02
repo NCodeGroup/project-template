@@ -10,6 +10,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `tests/Test-Template.ps1` runs `tests/Test-Markdown.ps1` among its repository checks, whatever `-Only` names, so a plan's local run of the suite fails on a line over 400 characters, a table row over 300 or a broken relative link in `README.md`, `USAGE.md`, `CONTRIBUTING.md` or a page in `docs/`, before CI does. `AGENTS.md` names `pwsh -NoProfile -File tests/Test-Template.ps1 -Only python-claude` as a plan's test command ([#741](https://github.com/NCodeGroup/project-template/issues/741)).
 
+## [0.161.4] - 2026-12-02
+
+### Fixed
+
+- A release whose push event GitHub delays or never delivers is still found within the hour: where `AGENTS.md` tags releases, `tag-release.yml` also runs every hour, and a run that no push started, hourly or by Run workflow, finds with `Publish-Release.ps1 -Find` the commit that landed the newest release when its tag or GitHub release is missing. When that is the run's own commit, as after a dropped push with nothing merged since, it tests, tags and publishes it as a push run does; when the default branch has moved on, the run fails naming the version, the commit and how to tag it, since the workflow tags only the commit it tested; once the release is done it does nothing ([#731](https://github.com/NCodeGroup/project-template/issues/731), [ADR-0016](template/docs/decisions/project-template/0016-releases-are-tagged-and-published-when-their-pull-request-merges.md.jinja))
+
+### Changed
+
+- `tag-release.yml` reads whether the repository is public through the REST API, as `codeql.yml` does, and signs a release tag only where it is, also in a scheduled run, whose event may carry no repository ([#731](https://github.com/NCodeGroup/project-template/issues/731), [ADR-0056](template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md))
+
 ## [0.161.3] - 2026-12-02
 
 ### Fixed
@@ -2744,7 +2754,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.161.3...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.161.4...HEAD
+[0.161.4]: https://github.com/NCodeGroup/project-template/compare/v0.161.3...v0.161.4
 [0.161.3]: https://github.com/NCodeGroup/project-template/compare/v0.161.2...v0.161.3
 [0.161.2]: https://github.com/NCodeGroup/project-template/compare/v0.161.1...v0.161.2
 [0.161.1]: https://github.com/NCodeGroup/project-template/compare/v0.161.0...v0.161.1

@@ -12,6 +12,9 @@
     Claude Code cloud session, whose GitHub proxy refuses a tag push and GitHub's GraphQL API, which `gh release create`
     uses. It reads and publishes the release through GitHub's REST API, so it runs in such a session too.
 
+    GitHub can delay or drop the push event that starts the workflow, so it also runs every hour, and a run that no push
+    started finds the release's commit with -Find (the template's ADR-0016).
+
     It reads the release, changelog and pre-release lines of the ## Landing section of AGENTS.md, as Get-PlanState.ps1
     does. release: none publishes nothing, tag pushes the tag alone, and tag+release also publishes the GitHub release.
     The version is the changelog's newest release heading, `## [<number>] - <date>`, with a v before the number, as
@@ -78,8 +81,31 @@
     Sign the tag, with git tag -s and the signing program Git is set up with, such as the gitsign that tag-release.yml
     sets up in a public repository (the template's ADR-0028). Without it the tag is annotated and unsigned.
 
+.PARAMETER Find
+    Print the commit to tag and publish for a run that no push started, the hourly run or one started by hand, or
+    nothing when there is none, and exit without tagging or publishing; every other line goes to the host. The commit
+    landed the release the changelog's newest section names at -Commit, the default branch's newest commit: the first
+    commit on its first-parent history whose newest section is that version, or, when a pull request was rebased onto
+    the branch, the commit that pull request merged as. It is never a later commit, so nothing merged after a release is
+    released under its version. In a pre-release project with no release section, it is the newest commit, among the
+    last 100 on the first-parent history and back to the newest version tag, whose merged pull request has a Release:
+    line. It prints nothing when that version is tagged, and with release: tag+release published, or a newer version is
+    tagged. It counts the clone's own tags, which a checkout with fetch-depth: 0 holds, since the job that runs it keeps
+    no token.
+
+.PARAMETER RequireCommit
+    With -Find, name the release's commit only when it is -Commit itself, and otherwise fail naming the version, the
+    commit and how a person tags it. .github/workflows/tag-release.yml passes it, since its test job tests only the
+    run's own commit and it never tags a commit it didn't test.
+
 .EXAMPLE
     ./.template/Publish-Release.ps1 -Commit $env:GITHUB_SHA
+
+.EXAMPLE
+    ./.template/Publish-Release.ps1 -Find -Commit $env:GITHUB_SHA
+
+.EXAMPLE
+    ./.template/Publish-Release.ps1 -Find -RequireCommit -Commit $env:GITHUB_SHA
 
 .EXAMPLE
     ./.template/Publish-Release.ps1 -WhatIf
@@ -93,7 +119,9 @@ param(
     [string]$Remote = 'origin',
     [string]$Gh = 'gh',
     [switch]$Policy,
-    [switch]$Sign
+    [switch]$Sign,
+    [switch]$Find,
+    [switch]$RequireCommit
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -101,6 +129,10 @@ Set-StrictMode -Version Latest
 # GitHub refuses a release whose description is longer than this many characters (#728).
 $releaseBodyLimit = 125000
 $releaseBodyLimitText = $releaseBodyLimit.ToString('N0', [cultureinfo]::InvariantCulture)
+
+# A message for the person reading the log: with -Find every message goes to the host, since the workflow reads the
+# success stream as the commit; otherwise it goes to the success stream, as always.
+function Write-Note([string]$Text) { if ($Find) { Write-Host $Text } else { $Text } }
 
 # The value of each `- <key>: <value>` line in the ## Landing section of AGENTS.md, without the quotes around a value.
 function Get-LandingPolicy([string[]]$Lines) {
@@ -155,9 +187,11 @@ function Split-GhOutput([object[]]$Output) { [pscustomobject]@{ Out = (@($Output
 
 # The pull request that merged as $Sha and the version of its `Release:` line, or $null when it has none.
 function Get-PlannedRelease([string]$Sha) {
-    $output = (& $Gh api "repos/{owner}/{repo}/commits/$Sha/pulls" 2>&1 | ForEach-Object { "$_" }) -join "`n"
-    if ($LASTEXITCODE) { throw "Can't read the pull request that merged as ${Sha}: $output" }
-    $pull = @(@(ConvertFrom-Json $output) | Where-Object { $_.PSObject.Properties['merge_commit_sha'] -and $_.merge_commit_sha -eq $Sha }) | Select-Object -First 1
+    $answer = @(& $Gh api "repos/{owner}/{repo}/commits/$Sha/pulls" 2>&1)
+    $code = $LASTEXITCODE
+    $split = Split-GhOutput $answer
+    if ($code) { throw "Can't read the pull request that merged as ${Sha}: $($split.All)" }
+    $pull = @(@(ConvertFrom-Json $split.Out) | Where-Object { $_.PSObject.Properties['merge_commit_sha'] -and $_.merge_commit_sha -eq $Sha }) | Select-Object -First 1
     if (-not $pull -or -not $pull.PSObject.Properties['body'] -or -not $pull.body) { return $null }
     if ($pull.body -match '(?m)^Release:[ \t]*(?<version>v?[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+)[ \t]*\r?$') {
         throw "Pull request #$($pull.number) says Release: $($Matches.version), a version with a prerelease label: a release's version is major.minor.patch, such as $($Matches.version -replace '-.*$'), with no label (the template's ADR-0075). Correct the line in the pull request's description, then run the workflow again."
@@ -171,6 +205,130 @@ function Get-RemoteTag([string]$Name) {
     $refs = @(& git ls-remote --tags --refs $Name)
     if ($LASTEXITCODE) { throw "Can't read the tags of $Name (git ls-remote exited $LASTEXITCODE)." }
     @($refs | ForEach-Object { if ($_ -match '\trefs/tags/(?<tag>.+)$') { $Matches.tag } })
+}
+
+# The lines of the changelog at commit $Sha, or $null when that commit has no changelog.
+function Get-ChangelogAt([string]$Sha) {
+    $path = $changelogName -replace '\\', '/'
+    $listed = @(& git ls-tree --name-only $Sha -- $path)
+    if ($LASTEXITCODE) { throw "Can't read the tree of $Sha (git ls-tree exited $LASTEXITCODE)." }
+    if (-not $listed.Count) { return $null }
+    $shown = @(& git show "${Sha}:$path" 2>&1)
+    $code = $LASTEXITCODE
+    if ($code) { throw "Can't read $path at $Sha (git show exited ${code}): $((Split-GhOutput $shown).All)" }
+    , @($shown | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+}
+
+# Whether GitHub has the release for $Version, or an error when it can't be told.
+function Test-GitHubRelease([string]$Version) {
+    $answer = @(& $Gh api "repos/{owner}/{repo}/releases/tags/$Version" --silent 2>&1)
+    $code = $LASTEXITCODE
+    $split = Split-GhOutput $answer
+    if (-not $code) { return $true }
+    if ($split.All -notmatch 'HTTP 404') { throw "Can't tell whether GitHub has the release ${Version}: $($split.All)" }
+    $false
+}
+
+# The commit a rebased pull request's last commit is when $Sha came from one; a merge commit's pull request names $Sha
+# itself, and a commit no pull request merged stays as it is.
+function Get-PullMergeCommit([string]$Sha, [string]$Tip) {
+    $answer = @(& $Gh api "repos/{owner}/{repo}/commits/$Sha/pulls" 2>&1)
+    $code = $LASTEXITCODE
+    $split = Split-GhOutput $answer
+    if ($code) { throw "Can't read the pull request that merged ${Sha}: $($split.All)" }
+    foreach ($pull in @(ConvertFrom-Json $split.Out)) {
+        if (-not $pull.PSObject.Properties['merge_commit_sha'] -or $pull.merge_commit_sha -notmatch '^[0-9a-f]{40}\z') { continue }
+        $merged = $pull.merge_commit_sha
+        & git merge-base --is-ancestor $Sha $merged 2>$null
+        $code = $LASTEXITCODE
+        if ($code -eq 1) { continue }
+        if ($code) { throw "Can't tell whether $Sha is an ancestor of $merged (git merge-base exited $code)." }
+        & git merge-base --is-ancestor $merged $Tip 2>$null
+        $code = $LASTEXITCODE
+        if ($code -eq 1) { continue }
+        if ($code) { throw "Can't tell whether $merged is an ancestor of $Tip (git merge-base exited $code)." }
+        return $merged
+    }
+    $Sha
+}
+
+# The commit a run that no push started tags: the one that landed the newest release when its tag, or with
+# release: tag+release its GitHub release, is missing; nothing, after saying why on the host, otherwise. The clone's own
+# tags count.
+function Find-ReleaseCommit([switch]$RequireCommit) {
+    $tip = (& git rev-parse --verify --quiet "$Commit^{commit}")
+    if ($LASTEXITCODE -or -not $tip) { throw "$Commit isn't a commit in this clone." }
+    $lines = Get-ChangelogAt $tip
+    if ($null -eq $lines) { Write-Host "$changelogName is missing: nothing to publish."; return }
+    $tags = Get-RemoteTag '.'
+    $versionTags = @($tags | Where-Object { $_ -match '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })
+    $prefix = if ($versionTags.Count -and -not @($versionTags | Where-Object { $_ -like 'v*' }).Count) { '' } else { 'v' }
+    $preRelease = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -eq 'untracked'
+    $landed = $null
+    $newest = Get-NewestRelease $lines
+    if ($newest) {
+        if ($newest.Number -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { Write-Host "$changelogName's newest release, $($newest.Number), isn't a release version such as 1.2.3: a release's version carries no prerelease label (the template's ADR-0075), so retitle the section to its version without one."; return }
+        $number = $newest.Number
+    } elseif ($preRelease) {
+        # The tag objects and, through ^{}, the commits the version tags name.
+        $tagRefs = @(& git ls-remote --tags .)
+        if ($LASTEXITCODE) { throw "Can't read the tags of . (git ls-remote exited $LASTEXITCODE)." }
+        $tagged = @($tagRefs | ForEach-Object { if ($_ -match '^(?<sha>[^\t]+)\trefs/tags/v?[0-9]+\.[0-9]+\.[0-9]+(\^\{\})?$') { $Matches.sha } })
+        $recent = @(& git rev-list --first-parent --max-count=100 $tip)
+        if ($LASTEXITCODE) { throw "git rev-list couldn't list the history of $tip (exit $LASTEXITCODE)." }
+        foreach ($sha in $recent) {
+            $planned = Get-PlannedRelease $sha
+            if ($planned) {
+                $landed = $sha
+                $number = $planned.Version -replace '^v'
+                break
+            }
+            if ($tagged -contains $sha) { break }
+        }
+        if ($null -eq $landed) {
+            Write-Host "No pull request merged since the newest version tag, among the default branch's last 100 first-parent commits, has a Release: line: nothing to publish."
+            return
+        }
+    } else {
+        Write-Host "$changelogName has no release section yet: nothing to publish."
+        return
+    }
+    $version = "$prefix$number"
+
+    $newer = @($versionTags | Where-Object { [version]($_ -replace '^v') -ge [version]$number })
+    if ($tags -cnotcontains $version -and $newer.Count) {
+        Write-Host "The release is $version, but the clone has $(($newer | Sort-Object { [version]($_ -replace '^v') } | Select-Object -Last 1)) already: nothing to tag."
+        return
+    }
+    if ($tags -ccontains $version -and ($release -eq 'tag' -or (Test-GitHubRelease $version))) {
+        Write-Host "$version is tagged$(if ($release -eq 'tag+release') { ' and published' }) already: nothing to do."
+        return
+    }
+
+    if ($null -eq $landed) {
+        $landed = $tip
+        $history = @(& git rev-list --first-parent $tip)
+        if ($LASTEXITCODE) { throw "git rev-list couldn't list the history of $tip (exit $LASTEXITCODE)." }
+        foreach ($sha in $history) {
+            $at = Get-ChangelogAt $sha
+            $section = if ($null -ne $at) { Get-NewestRelease $at }
+            if (-not $section -or $section.Number -ne $number) { break }
+            $landed = $sha
+        }
+        $landed = Get-PullMergeCommit $landed $tip
+    }
+    if ($RequireCommit -and $landed -ne $tip) {
+        $message = "The release $version landed in $landed, but the default branch has moved on to $tip since, and this run tags only the commit it tested, ${tip}: nothing is tagged or published."
+        if ($tags -ccontains $version) {
+            $message += " Run /ship-plan in the checkout of the plan that landed it, which publishes the GitHub release $version."
+        } else {
+            $message += " Run /ship-plan in the checkout of the plan that landed it, which tags $landed and does the rest, or tag it from a clone whose credentials may push tags: git fetch origin; git tag -a $version -m $version $landed; git push origin refs/tags/$version."
+            if ($release -eq 'tag+release') { $message += ' Then run /ship-plan, which publishes the GitHub release.' }
+        }
+        throw $message
+    }
+    Write-Host "The release $version landed in ${landed}: tag and publish that commit."
+    $landed
 }
 
 # The events a workflow's top-level on: key names, in order: one event (on: push), a list in brackets, the keys or items
@@ -255,14 +413,15 @@ function Get-RegistryPublisher([string]$Root) {
 $root = (& git rev-parse --show-toplevel)
 if ($LASTEXITCODE) { throw 'Run this in a clone of the repository.' }
 $agents = Join-Path $root 'AGENTS.md'
-if (-not (Test-Path -LiteralPath $agents)) { if ($Policy) { 'none' } else { 'AGENTS.md is missing, so there is no release policy: nothing to publish.' }; exit 0 }
+if (-not (Test-Path -LiteralPath $agents)) { if ($Policy) { 'none' } else { Write-Note 'AGENTS.md is missing, so there is no release policy: nothing to publish.' }; exit 0 }
 $landing = Get-LandingPolicy @(Get-Content -LiteralPath $agents)
 $release = if ($landing.ContainsKey('release')) { $landing['release'] } else { 'none' }
 if ($release -notin 'none', 'tag', 'tag+release') { throw "AGENTS.md's Landing section says release: $release; use none, tag or tag+release." }
 if ($Policy) { $release; exit 0 }
-if ($release -eq 'none') { "AGENTS.md's Landing section says release: none: nothing to publish."; exit 0 }
+if ($release -eq 'none') { Write-Note "AGENTS.md's Landing section says release: none: nothing to publish."; exit 0 }
 
 $changelogName = if ($landing.ContainsKey('changelog') -and $landing['changelog']) { $landing['changelog'] } else { 'CHANGELOG.md' }
+if ($Find) { $found = Find-ReleaseCommit -RequireCommit:$RequireCommit; if ($found) { $found }; exit 0 }
 $changelog = Join-Path $root $changelogName
 if (-not (Test-Path -LiteralPath $changelog)) { "$changelogName is missing: nothing to publish."; exit 0 }
 $lines = @(Get-Content -LiteralPath $changelog)

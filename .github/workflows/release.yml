@@ -2,15 +2,18 @@ name: Release
 
 # Tags and publishes each release as soon as its pull request merges. template/.template/Publish-Release.ps1 takes the
 # version from the newest section of CHANGELOG.md, which a plan's last step writes, or from the merged pull request's
-# `Release:` line, and when origin has no tag for that version yet, tags the commit this push made main point to and
-# publishes the GitHub release with that section as its notes. Nobody has to run /ship-plan after the merge for these,
-# and it works for a plan landed from a Claude Code cloud session, whose GitHub proxy refuses a tag push and the GraphQL
-# API `gh release create` uses. /ship-plan run after the merge finds the tag and the release done and skips them; it
-# still closes the plan's issue and files its follow-ups.
+# `Release:` line, and when origin has no tag for that version yet, tags the commit that landed it and publishes the
+# GitHub release with that section as its notes. Nobody has to run /ship-plan after the merge for these, and it works
+# for a plan landed from a Claude Code cloud session, whose GitHub proxy refuses a tag push and the GraphQL API
+# `gh release create` uses. /ship-plan run after the merge finds the tag and the release done and skips them; it still
+# closes the plan's issue and files its follow-ups.
 #
-# Only a push to main that changes CHANGELOG.md starts it, and main takes changes only through pull requests whose
-# checks passed. To retry a run that failed, run it by hand (Actions > Release > Run workflow): it then tags the commit
-# main points to at that time.
+# A push to main that changes CHANGELOG.md starts it, and main takes changes only through pull requests whose checks
+# passed. GitHub can delay or drop that push event, as it did for #730's merge, so it also runs every hour. A run that
+# no push started, hourly or by hand (Actions > Release > Run workflow), finds with Publish-Release.ps1 -Find the
+# commit that landed the changelog's newest release when its tag or GitHub release is missing, and tags and publishes
+# that commit, never the one main points to now. It does nothing once both exist. To retry a run that failed, run it
+# by hand.
 #
 # The tag and the release are made with the workflow's GITHUB_TOKEN, so they start no other workflow; nothing in this
 # repository runs on a tag or a release. Protect release tags lets the token create a v* tag but never move or delete one.
@@ -19,6 +22,9 @@ on:
   push:
     branches: [main]
     paths: [CHANGELOG.md]
+  # GitHub can delay or drop the push event, and then no run starts: the hourly run catches that release.
+  schedule:
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -40,14 +46,38 @@ jobs:
       # The script reads the merged pull request's Release: line.
       pull-requests: read
     steps:
-      # Keeps checkout's token in the clone's git config: the tag push uses it.
+      # Keeps checkout's token in the clone's git config: the tag push uses it. A run that no push started reads main's
+      # history and tags to find the release's commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && 1 || 0 }}
 
-      - name: Tag and publish the changelog's newest release
+      # A push names its own commit. A run that no push started, hourly or by hand, names the commit that landed the
+      # changelog's newest release when its tag or GitHub release is missing, and none once both exist. This repository
+      # has no test job here: main takes only pull requests whose checks passed, so that commit is tagged even when main
+      # has moved on (ADR-0016).
+      - name: Find the commit to tag
+        id: target
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          $target = if ($env:EVENT -eq 'push') { $env:GITHUB_SHA } else { ./template/.template/Publish-Release.ps1 -Find -Commit $env:GITHUB_SHA }
+          "target=$target" >> $env:GITHUB_OUTPUT
+          if ($target) { "The commit to tag and publish: $target." } else { 'Nothing to tag or publish.' }
+
+      - name: Tag and publish the changelog's newest release
+        if: steps.target.outputs.target != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TARGET: ${{ steps.target.outputs.target }}
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-        run: ./template/.template/Publish-Release.ps1 -Commit $env:GITHUB_SHA
+        run: |
+          git checkout --quiet --detach $env:TARGET
+          if ($LASTEXITCODE) { throw "Couldn't check out $env:TARGET." }
+          ./template/.template/Publish-Release.ps1 -Commit $env:TARGET

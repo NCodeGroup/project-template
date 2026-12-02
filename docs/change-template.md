@@ -59,6 +59,7 @@ Add the version's section to `CHANGELOG.md` in its Keep a Changelog format, and 
 - The section is `## [0.2.0] - <date>` below `## [Unreleased]`, with entries under `### Added`, `### Changed`, `### Fixed` and the other groups, and the compare links at the end.
 - This repository's `main` takes no direct pushes ([AGENTS.md](../AGENTS.md)'s Landing section).
 - Once the pull request merges, the Release workflow (`.github/workflows/release.yml`) tags the commit it merged as and publishes the GitHub release from that section.
+  - When GitHub never delivers the merge's push event, its hourly run does both within the hour, at the commit the pull request merged as.
   - When its run fails, run it again from the Actions tab.
 - For a planned change, the plan's last step writes these notes, and `/ship-plan` does the rest.
   - It drops the empty plan commits, pushes the branch and opens the pull request.
