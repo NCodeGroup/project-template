@@ -53,7 +53,8 @@
     Also checks -Find, which a run that no push started uses: it names the merge that landed the changelog's newest
     release, not a later commit, or a rebased pull request's last commit, and the release tags that commit; it names it
     again while its GitHub release is missing, and nothing once it is tagged and published, when a newer version is
-    tagged or with release: none, and tags and publishes nothing itself (#731).
+    tagged or with release: none, and tags and publishes nothing itself; in a pre-release project it names the newest
+    merge whose pull request has a Release: line, and nothing without one or once that version is done (#731).
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -854,6 +855,27 @@ exit 2
     $work = New-Clone 'find-none' '- release: none'
     $find = Invoke-Find $work
     Check 'find: release: none: it names no commit and calls nothing (#731)' ($find.Code -eq 0 -and -not $find.Found -and @(Get-Calls).Count -eq 0) "exit $($find.Code); found $($find.Found); $($find.Output) | $((Get-Calls) -join ' | ')"
+
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.3.0') -ErrorAction SilentlyContinue
+    $work = New-Clone 'find-untracked' $untrackedLanding $untrackedChangelog
+    $merge = Add-Change $work 'A capability' -Merge
+    Set-Pulls $merge $body030
+    $null = Add-Change $work 'A later change' -Merge
+    $find = Invoke-Find $work
+    Check 'find, pre-release: it names the newest merge whose pull request has a Release: line, not the newest commit (#731)' ($find.Code -eq 0 -and $find.Found -eq $merge) "exit $($find.Code); found $($find.Found); merge $merge; $($find.Output)"
+    if ($find.Found) { & git -C $work checkout -q --detach $find.Found }
+    $run = Invoke-Publish $work @('-Commit', $(if ($find.Found) { $find.Found } else { 'HEAD' }))
+    & git -C $work checkout -q main
+    Check 'find, pre-release: the release job tags v0.3.0 on that merge (#731)' ($run.Code -eq 0 -and $find.Found -and (& git -C $work rev-parse 'v0.3.0^{commit}') -eq $merge) $run.Output
+    $find = Invoke-Find $work
+    Check 'find, pre-release: once v0.3.0 is tagged and published, it names no commit (#731)' ($find.Code -eq 0 -and -not $find.Found) "exit $($find.Code); found $($find.Found); $($find.Output)"
+
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.3.0') -ErrorAction SilentlyContinue
+    $work = New-Clone 'find-untracked-no-line' $untrackedLanding $untrackedChangelog
+    $merge = Add-Change $work 'A capability' -Merge
+    Set-Pulls $merge "Summary.`n`nCloses #5"
+    $find = Invoke-Find $work
+    Check 'find, pre-release: with no Release: line since the newest version tag, it names no commit (#731)' ($find.Code -eq 0 -and -not $find.Found) "exit $($find.Code); found $($find.Found); $($find.Output)"
 } finally {
     Remove-Item Env:PUBLISH_RELEASE_TEST_RELEASES -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
