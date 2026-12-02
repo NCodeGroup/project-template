@@ -18,11 +18,12 @@ can see.
 `/run-epic` works by four decisions.
 
 1. **A reconcile pass.** Each run is one pass: it works out every story's stage (Waiting, Ready, In progress, Clean,
-   Queued, Merged, Done or Stopped) from what it reads, advances each story by at most one action, writes the status
-   comment and ends. A pass that finds nothing changed changes nothing and posts nothing, so any session can run it
-   again at any time, and each pass picks up where the last one stopped. One action per story is the only lock: a pass
-   that starts a story records the story's `started` time in the status comment before it acts, so a pass in another
-   session sees it taken.
+   Queued, Merged, Done or Stopped) from what it reads, a story blocked by a release waiting until the release is
+   published ([ADR-0070](0070-a-story-blocked-by-a-release-starts-once-the-release-is-published.md)), advances each
+   story by at most one action, writes the status comment and ends. A pass that finds nothing changed changes nothing
+   and posts nothing, so any session can run it again at any time, and each pass picks up where the last one stopped.
+   One action per story is the only lock: a pass that starts a story records the story's `started` time in the status
+   comment before it acts, so a pass in another session sees it taken.
 2. **State lives on GitHub.** The state is the epic and its stories, their sub-issue and "blocked by" links, their pull
    requests, check runs, reviews and review threads, the Actions runs on each merge commit and the releases a blocker
    published. The epic's status comment, `Autopilot: epic status`, is a view of that state plus the counts GitHub
@@ -42,10 +43,13 @@ can see.
    in each repository, ADR-0042 decision 8's limit. Each story has a budget of five fix attempts, one for each
    `/run-issues-all-in` run and each `/run-feedback` pass that pushes, and of 24 hours from its start without a pull
    request; a story that spends either stops. The `autopilot: stop` label stops a story that carries it, or every story
-   of an epic that carries it, and turns off the auto-merge a run turned on. A protected path, as `/run-issues` defines
-   it, changes only through the plan of a story filed that way, never through the fix for a review finding or a
-   follow-up, and `/run-issues-all-in` lists each one under `Protected paths changed:` in the pull request's
-   description. A stopped story waits for a person, who resumes it in the status comment.
+   of an epic that carries it, and turns off the auto-merge a run turned on under `merge: auto`
+   ([ADR-0065](0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md)). A failed run on a
+   repository's default branch stops every start and landing there until its runs pass
+   ([ADR-0067](0067-a-failed-run-on-a-merge-commit-stops-the-line.md)). A protected path, as `/run-issues` defines it,
+   changes only through the plan of a story filed that way, never through the fix for a review finding or a follow-up,
+   and `/run-issues-all-in` lists each one under `Protected paths changed:` in the pull request's description. A stopped
+   story waits for a person, who resumes it in the status comment.
 
 ## Options considered
 
