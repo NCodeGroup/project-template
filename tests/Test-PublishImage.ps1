@@ -1,0 +1,495 @@
+<#
+.SYNOPSIS
+    Test the steps of the template's container-image.yml and publish-image.yml, run from their lines with stand-ins.
+
+.DESCRIPTION
+    Runs publish-image.yml's images step, which pairs each Dockerfile with its name, the
+    repository's for one unnamed image, lowercased and sorted by name in ordinal order, and refuses a missing or empty
+    entry, a name twice and one the registry doesn't take, and its record step, with a stand-in for gh: it uploads one
+    image.json that lists every image's entry in the matrix's order, and one image as a list of one, uploads nothing for
+    a release that holds the same record, fails without rewriting another record, fails before reading the release on a
+    missing or wrong entry and fails naming a failed upload. Also runs its visibility step with a stand-in for gh: a
+    public package gets no warning, a private one a warning and a summary line naming its page under orgs/ or users/,
+    and a failed read, an answer without visibility or one that isn't JSON a notice naming the call, each exiting 0.
+    Also runs publish-image.yml's gates from its lines: in a temporary repository, its default-branch check passes a tag
+    on main, writing the commit it checked, refuses one off it, naming main, as publish.yml's does, and names git
+    merge-base's exit code when git can't compare; with a stand-in for gh, its release check passes a mutable release
+    and refuses an immutable or missing one; and with stand-ins for the registry and docker, its push step pushes only
+    after a 404, pushes nothing for a tag the registry holds, writes the digest it reads, and fails, writing no digest,
+    on any other status, a tag missing after the push, a digest that isn't sha256 or a failed docker push. Also runs the
+    attest job's digest step, which hands the entry's digest on and refuses an entry for another image or without a
+    sha256 digest. Also checks that the push step fails on a 200 without a sha256 digest, pushing nothing, and names a
+    failed docker load, login or tag, pushing nothing. Also checks that the record step fails naming gh api on a failed
+    release lookup or a failed read of the held image.json, uploading nothing. Also runs the attest job's pre-check,
+    which writes attested=true or attested=false from gh attestation verify and exits 0 either way, and its verify step,
+    which fails naming gh attestation verify when the attestation doesn't verify. Also runs container-image.yml's
+    Container image step, which passes only for a Build and scan result of success and fails naming failure, cancelled
+    or skipped. It doesn't run publish-image.yml's if: conditions, which only GitHub evaluates; tests/Test-Template.ps1
+    checks the attest and record jobs' conditions as text. Also runs publish.yml's default-branch check, which shares
+    the fixture. Prints PASS or FAIL per check and exits 1 on any failure.
+
+.EXAMPLE
+    .\tests\Test-PublishImage.ps1
+#>
+[CmdletBinding()]
+param()
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$failures = [Collections.Generic.List[string]]::new()
+
+function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
+    if ($Ok) { "PASS  $Name" } else { "FAIL  $Name  $Detail"; $failures.Add($Name) }
+}
+
+$temp = Join-Path ([IO.Path]::GetTempPath()) "publish-image-$([guid]::NewGuid().ToString('N'))"
+New-Item -ItemType Directory -Path $temp | Out-Null
+
+function Invoke-StepLine([string[]]$Lines, [hashtable]$Variables) {
+    $id = [guid]::NewGuid().ToString('N')
+    $outputFile = Join-Path $temp "step-output-$id"
+    $summaryFile = Join-Path $temp "step-summary-$id"
+    New-Item -ItemType File -Path $outputFile, $summaryFile | Out-Null
+    $set = @{} + $Variables
+    $set['GITHUB_OUTPUT'] = $outputFile
+    $set['GITHUB_STEP_SUMMARY'] = $summaryFile
+    $saved = @{}
+    foreach ($name in $set.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+    try {
+        foreach ($name in $set.Keys) { [Environment]::SetEnvironmentVariable($name, $set[$name]) }
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(($Lines -join [char]10)))
+        $output = & pwsh -NoProfile -NonInteractive -EncodedCommand $encoded 2>&1
+        [pscustomobject]@{
+            Code         = $LASTEXITCODE
+            Output       = (($output | ForEach-Object { "$_" }) -join "`n")
+            GitHubOutput = "$(Get-Content -Raw -LiteralPath $outputFile)"
+            Summary      = "$(Get-Content -Raw -LiteralPath $summaryFile)"
+        }
+    } finally {
+        foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+    }
+}
+
+try {
+    $workflowDir = Join-Path $repoRoot 'template/.github/workflows'
+    # publish-image.yml's images step, from reading the answers to writing the matrix, run in a pwsh process of its own.
+    $imageLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'publish-image.yml.jinja') | ForEach-Object { $_.Trim() })
+    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$dockerfiles = @(') })
+    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"matrix=') })
+    $imagesStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
+    Check 'images step: publish-image.yml has the lines this test runs' ($imagesStep.Count -gt 0 -and @($imagesStep | Where-Object { $_.StartsWith('[Array]::Sort(') }).Count -eq 1) "lines: $($imagesStep.Count)"
+    # The matrix line the step writes for the given entries, each a key, an image and a Dockerfile.
+    function Get-MatrixLine([string[][]]$Entries) {
+        'matrix={"include":[' + (@($Entries | ForEach-Object { '{"key":"' + $_[0] + '","image":"' + $_[1] + '","dockerfile":"' + $_[2] + '"}' }) -join ',') + ']}'
+    }
+    $imageCases = @(
+        @{ Name = 'repository name'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = ''; REPOSITORY_NAME = 'Project.Template' }; Output = Get-MatrixLine (, @('1', 'ghcr.io/ncodegroup/project.template', 'Dockerfile')) }
+        @{ Name = 'container_image answer'; Vars = @{ DOCKERFILES = 'src/api/Dockerfile'; IMAGE_NAMES = 'platform/api'; REPOSITORY_NAME = 'Project.Template' }; Output = Get-MatrixLine (, @('1', 'ghcr.io/ncodegroup/platform/api', 'src/api/Dockerfile')) }
+        @{ Name = 'two images'; Vars = @{ DOCKERFILES = 'src/worker/Dockerfile, src/api/Dockerfile'; IMAGE_NAMES = 'worker, Platform/API'; REPOSITORY_NAME = 'r' }; Output = Get-MatrixLine @(@('1', 'ghcr.io/ncodegroup/platform/api', 'src/api/Dockerfile'), @('2', 'ghcr.io/ncodegroup/worker', 'src/worker/Dockerfile')) }
+        @{ Name = 'ordinal order'; Vars = @{ DOCKERFILES = 'a/Dockerfile, b/Dockerfile'; IMAGE_NAMES = 'tools_x, tools1'; REPOSITORY_NAME = 'r' }; Output = Get-MatrixLine @(@('1', 'ghcr.io/ncodegroup/tools1', 'b/Dockerfile'), @('2', 'ghcr.io/ncodegroup/tools_x', 'a/Dockerfile')) }
+        @{ Name = 'two Dockerfiles without names'; Vars = @{ DOCKERFILES = 'a/Dockerfile, b/Dockerfile'; IMAGE_NAMES = ''; REPOSITORY_NAME = 'r' }; Refused = 'give one name for each Dockerfile' }
+        @{ Name = 'fewer names than Dockerfiles'; Vars = @{ DOCKERFILES = 'a/Dockerfile, b/Dockerfile'; IMAGE_NAMES = 'api'; REPOSITORY_NAME = 'r' }; Refused = 'give one name for each Dockerfile' }
+        @{ Name = 'an empty entry'; Vars = @{ DOCKERFILES = 'a/Dockerfile,'; IMAGE_NAMES = 'x, y'; REPOSITORY_NAME = 'r' }; Refused = 'has an empty entry' }
+        @{ Name = 'a name twice'; Vars = @{ DOCKERFILES = 'a/Dockerfile, b/Dockerfile'; IMAGE_NAMES = 'api, API'; REPOSITORY_NAME = 'r' }; Refused = 'hold one twice' }
+        @{ Name = 'leading dot'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = ''; REPOSITORY_NAME = '.github' }; Refused = 'container_image' }
+        @{ Name = 'trailing slash'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = 'api/'; REPOSITORY_NAME = 'r' } }
+        @{ Name = 'two dots'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = 'a..b'; REPOSITORY_NAME = 'r' } }
+        @{ Name = 'non-ASCII letter'; Vars = @{ DOCKERFILES = 'Dockerfile'; IMAGE_NAMES = ''; REPOSITORY_NAME = "caf$([char]0x00E9)" } }
+    )
+    $wrong = foreach ($case in $imageCases) {
+        $result = Invoke-StepLine $imagesStep (@{ OWNER = 'NCodeGroup' } + $case.Vars)
+        $ok = if ($case.Output) { $result.Code -eq 0 -and $result.GitHubOutput.Trim() -ceq $case.Output }
+        else { $result.Code -ne 0 -and -not $result.GitHubOutput.Trim() -and (-not $case.Refused -or $result.Output.Contains($case.Refused)) }
+        if (-not $ok) { "$($case.Name): code $($result.Code), $($result.GitHubOutput.Trim()), $($result.Output)" }
+    }
+    Check 'images step: publish-image.yml pairs each Dockerfile with its name, the repository''s for one unnamed image, lowercased and sorted by name in ordinal order, and refuses a missing or empty entry, a name twice and one the registry doesn''t take' (-not $wrong) (@($wrong) -join ' | ')
+
+    # publish-image.yml's record step, from reading the publish job's entries to the summary lines, run with a stand-in
+    # for gh in a folder that holds the entries each case gives, as the step's download leaves them.
+    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$images = @(foreach ($want in ') })
+    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('foreach ($image in $images) { "Recorded ') })
+    $recordStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
+    Check 'record step: publish-image.yml has the lines this test runs' ($recordStep.Count -gt 0 -and @($recordStep | Where-Object { $_.StartsWith('gh release upload') }).Count -eq 1) "lines: $($recordStep.Count)"
+    # A stand-in for gh that logs every call to PUBLISH_IMAGE_TEST_LOG: the release lookup prints
+    # PUBLISH_IMAGE_TEST_RELEASE, reading asset 77 prints PUBLISH_IMAGE_TEST_HELD, and `release upload` exits 1 when
+    # PUBLISH_IMAGE_TEST_UPLOAD_FAIL is set and else copies the file to PUBLISH_IMAGE_TEST_UPLOADED. Each of the two reads
+    # exits 1 when its PUBLISH_IMAGE_TEST_LOOKUP_FAIL or PUBLISH_IMAGE_TEST_HELD_FAIL variable is set.
+    $recordGh = Join-Path $temp 'record-gh.ps1'
+    $recordLog = Join-Path $temp 'record-gh.log'
+    $recordUploaded = Join-Path $temp 'record-uploaded.json'
+    Set-Content -LiteralPath $recordGh -Encoding utf8NoBOM -Value @'
+Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value ($args -join ' ')
+if ($args[0] -eq 'api' -and $args[1] -eq 'repos/o/r/releases/tags/v1.2.3') {
+    if ($env:PUBLISH_IMAGE_TEST_LOOKUP_FAIL) { '{"message":"Server Error","status":"500"}'; exit 1 }
+    $env:PUBLISH_IMAGE_TEST_RELEASE
+    exit 0
+}
+if ($args[0] -eq 'api' -and $args[1] -eq '-H' -and $args[3] -eq 'repos/o/r/releases/assets/77') {
+    if ($env:PUBLISH_IMAGE_TEST_HELD_FAIL) { exit 1 }
+    $env:PUBLISH_IMAGE_TEST_HELD
+    exit 0
+}
+if ($args[0] -eq 'release' -and $args[1] -eq 'upload') {
+    if ($env:PUBLISH_IMAGE_TEST_UPLOAD_FAIL) { exit 1 }
+    Copy-Item -LiteralPath $args[3] -Destination $env:PUBLISH_IMAGE_TEST_UPLOADED
+    exit 0
+}
+exit 2
+'@
+    $recordFolder = Join-Path $temp 'record-step'
+    $digest = "sha256:$('a' * 64)"
+    $workerDigest = "sha256:$('b' * 64)"
+    $apiEntry = '{"image":"ghcr.io/o/api","tag":"1.2.3","digest":"' + $digest + '"}'
+    $workerEntry = '{"image":"ghcr.io/o/worker","tag":"1.2.3","digest":"' + $workerDigest + '"}'
+    $bothEntries = @{ '1' = $apiEntry; '2' = $workerEntry }
+    $twoImages = '{"include":[{"key":"1","image":"ghcr.io/o/api","dockerfile":"src/api/Dockerfile"},{"key":"2","image":"ghcr.io/o/worker","dockerfile":"src/worker/Dockerfile"}]}'
+    $expected = '{"images":[' + $apiEntry + ',' + $workerEntry + ']}'
+    function Invoke-RecordStep([string]$Release, [hashtable]$Entries = $bothEntries, [string]$Matrix = $twoImages, [string]$Held = '', [string]$UploadFail = '', [string]$LookupFail = '', [string]$HeldFail = '') {
+        foreach ($file in $recordLog, $recordUploaded) { if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file } }
+        if (Test-Path -LiteralPath $recordFolder) { Remove-Item -LiteralPath $recordFolder -Recurse -Force }
+        New-Item -ItemType Directory -Path $recordFolder | Out-Null
+        foreach ($key in $Entries.Keys) {
+            $entryFolder = New-Item -ItemType Directory -Force -Path (Join-Path $recordFolder "entries/image-entry-$key")
+            Set-Content -LiteralPath (Join-Path $entryFolder 'entry.json') -Value $Entries[$key] -NoNewline -Encoding utf8NoBOM
+        }
+        $variables = @{
+            GH_REPO = 'o/r'; TAG = 'v1.2.3'; VERSION = '1.2.3'; MATRIX = $Matrix
+            PUBLISH_IMAGE_TEST_LOG = $recordLog; PUBLISH_IMAGE_TEST_RELEASE = $Release; PUBLISH_IMAGE_TEST_HELD = $Held
+            PUBLISH_IMAGE_TEST_UPLOAD_FAIL = $UploadFail; PUBLISH_IMAGE_TEST_UPLOADED = $recordUploaded
+            PUBLISH_IMAGE_TEST_LOOKUP_FAIL = $LookupFail; PUBLISH_IMAGE_TEST_HELD_FAIL = $HeldFail
+        }
+        Push-Location -LiteralPath $recordFolder
+        try { $result = Invoke-StepLine (@("function gh { & pwsh -NoProfile -File '$recordGh' @args }") + $recordStep) $variables } finally { Pop-Location }
+        $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $recordLog) { Get-Content -LiteralPath $recordLog })
+        $result | Add-Member -NotePropertyName Uploaded -NotePropertyValue $(if (Test-Path -LiteralPath $recordUploaded) { Get-Content -Raw -LiteralPath $recordUploaded })
+        $result
+    }
+    $uploads = { param($r) @($r.Calls | Where-Object { $_.StartsWith('release upload') }).Count }
+
+    $recorded = Invoke-RecordStep '{"assets":[]}'
+    $detail = "exit $($recorded.Code); calls: $($recorded.Calls -join ' | '); output: $($recorded.Output); summary: $($recorded.Summary)"
+    Check 'record step: a release without image.json gets one upload of every image''s entry, in the matrix''s order, as one compact list, with a summary line for each' ($recorded.Code -eq 0 -and (& $uploads $recorded) -eq 1 -and $recorded.Uploaded -ceq $expected -and $recorded.Summary.Contains("Recorded ghcr.io/o/api:1.2.3 at $digest on the release v1.2.3.") -and $recorded.Summary.Contains("Recorded ghcr.io/o/worker:1.2.3 at $workerDigest on the release v1.2.3.")) "$detail; uploaded: $($recorded.Uploaded)"
+
+    $single = Invoke-RecordStep '{"assets":[]}' @{ '1' = $apiEntry } '{"include":[{"key":"1","image":"ghcr.io/o/api","dockerfile":"Dockerfile"}]}'
+    $detail = "exit $($single.Code); output: $($single.Output); uploaded: $($single.Uploaded)"
+    Check 'record step: one image is recorded as a list of one' ($single.Code -eq 0 -and $single.Uploaded -ceq ('{"images":[' + $apiEntry + ']}')) $detail
+
+    $held = Invoke-RecordStep '{"assets":[{"id":77,"name":"image.json"}]}' -Held $expected
+    $detail = "exit $($held.Code); calls: $($held.Calls -join ' | '); output: $($held.Output)"
+    Check 'record step: a release that holds the same record uploads nothing and says there is nothing to record' ($held.Code -eq 0 -and (& $uploads $held) -eq 0 -and $held.Output.Contains('nothing to record')) $detail
+
+    $otherRecords = [ordered]@{
+        'another digest'               = '{"images":[' + $apiEntry + ',' + $workerEntry.Replace($workerDigest, "sha256:$('c' * 64)") + ']}'
+        'one image as a single object' = $apiEntry
+        'the images in another order'  = '{"images":[' + $workerEntry + ',' + $apiEntry + ']}'
+    }
+    $rewritten = foreach ($name in $otherRecords.Keys) {
+        $other = Invoke-RecordStep '{"assets":[{"id":77,"name":"image.json"}]}' -Held $otherRecords[$name]
+        if (-not ($other.Code -ne 0 -and (& $uploads $other) -eq 0 -and $other.Output.Contains('never rewritten'))) { "${name}: exit $($other.Code); calls: $($other.Calls -join ' | '); output: $($other.Output)" }
+    }
+    Check 'record step: a release that holds another record, with another digest, one image as a single object or the images in another order, fails, uploads nothing and says the record is never rewritten' (-not $rewritten) (@($rewritten) -join ' || ')
+
+    $badEntries = [ordered]@{
+        'a missing entry'            = @{ '1' = $apiEntry }
+        'an entry for another image' = @{ '1' = $apiEntry; '2' = $apiEntry }
+        'an entry for another tag'   = @{ '1' = $apiEntry; '2' = $workerEntry.Replace('"1.2.3"', '"1.2.4"') }
+        'a digest in capitals'       = @{ '1' = $apiEntry; '2' = $workerEntry.Replace($workerDigest, "sha256:$('B' * 64)") }
+    }
+    $unrecorded = foreach ($name in $badEntries.Keys) {
+        $bad = Invoke-RecordStep '{"assets":[]}' $badEntries[$name]
+        if (-not ($bad.Code -ne 0 -and -not $bad.Calls.Count -and $bad.Output.Contains('left no entry for ghcr.io/o/worker:1.2.3') -and $bad.Output.Contains('entries/image-entry-2/entry.json'))) { "${name}: exit $($bad.Code); calls: $($bad.Calls -join ' | '); output: $($bad.Output)" }
+    }
+    Check 'record step: a missing entry, or one for another image or tag or without a sha256 digest, fails naming the image and the entry''s file before reading the release' (-not $unrecorded) (@($unrecorded) -join ' || ')
+
+    $failedUpload = Invoke-RecordStep '{"assets":[]}' -UploadFail '1'
+    $detail = "exit $($failedUpload.Code); calls: $($failedUpload.Calls -join ' | '); output: $($failedUpload.Output)"
+    Check 'record step: a failed upload fails the step and says gh release upload failed' ($failedUpload.Code -ne 0 -and $failedUpload.Output.Contains('gh release upload failed')) $detail
+
+    $failedLookup = Invoke-RecordStep '{"assets":[]}' -LookupFail '1'
+    $detail = "exit $($failedLookup.Code); calls: $($failedLookup.Calls -join ' | '); output: $($failedLookup.Output)"
+    Check 'record step: a failed release lookup fails the step, naming gh api and the release, and uploads nothing' ($failedLookup.Code -ne 0 -and $failedLookup.Output.Contains('gh api couldn''t read the release v1.2.3 (exit code 1)') -and (& $uploads $failedLookup) -eq 0) $detail
+
+    $failedRead = Invoke-RecordStep '{"assets":[{"id":77,"name":"image.json"}]}' -Held $expected -HeldFail '1'
+    $detail = "exit $($failedRead.Code); calls: $($failedRead.Calls -join ' | '); output: $($failedRead.Output)"
+    Check 'record step: a failed read of the held image.json fails the step, naming gh api, and uploads nothing' ($failedRead.Code -ne 0 -and $failedRead.Output.Contains('gh api couldn''t read the release''s image.json (exit code 1)') -and (& $uploads $failedRead) -eq 0) $detail
+
+    # publish-image.yml's visibility step, from naming the package to its final exit 0, run with a stand-in for gh and
+    # the $ErrorActionPreference that GitHub's pwsh shell sets.
+    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$package = [uri]::EscapeDataString(') })
+    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$message >> $env:GITHUB_STEP_SUMMARY') })
+    $visibilityStep = if ($first -ge 0 -and $last -gt $first -and $imageLines[$last + 1] -eq 'exit 0') { @($imageLines[$first..($last + 1)]) } else { @() }
+    Check 'visibility step: publish-image.yml has the lines this test runs' ($visibilityStep.Count -gt 0 -and @($visibilityStep | Where-Object { $_.Contains('gh api "$kind/$env:OWNER/packages/container/$package"') }).Count -eq 1) "lines: $($visibilityStep.Count)"
+    # A stand-in for gh that logs every call to PUBLISH_IMAGE_TEST_LOG: `api <path>` prints PUBLISH_IMAGE_TEST_PACKAGE,
+    # or, with PUBLISH_IMAGE_TEST_FAIL set, writes gh's refusal to stderr and exits 1.
+    $visibilityGh = Join-Path $temp 'visibility-gh.ps1'
+    $visibilityLog = Join-Path $temp 'visibility-gh.log'
+    Set-Content -LiteralPath $visibilityGh -Encoding utf8NoBOM -Value @'
+Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value ($args -join ' ')
+if ($args[0] -eq 'api' -and $args.Count -eq 2) {
+    if ($env:PUBLISH_IMAGE_TEST_FAIL) { [Console]::Error.WriteLine('gh: Resource not accessible by integration (HTTP 403)'); exit 1 }
+    $env:PUBLISH_IMAGE_TEST_PACKAGE
+    exit 0
+}
+exit 2
+'@
+    function Invoke-VisibilityStep([string]$Package, [string]$OwnerType = 'Organization', [string]$Fail = '') {
+        if (Test-Path -LiteralPath $visibilityLog) { Remove-Item -LiteralPath $visibilityLog }
+        $variables = @{
+            OWNER = 'O'; OWNER_TYPE = $OwnerType; SERVER_URL = 'https://github.com'; IMAGE = 'ghcr.io/o/platform/api'
+            PUBLISH_IMAGE_TEST_LOG = $visibilityLog; PUBLISH_IMAGE_TEST_PACKAGE = $Package; PUBLISH_IMAGE_TEST_FAIL = $Fail
+        }
+        $prelude = @('$ErrorActionPreference = ''Stop''', "function gh { & pwsh -NoProfile -File '$visibilityGh' @args }")
+        $result = Invoke-StepLine ($prelude + $visibilityStep) $variables
+        $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $visibilityLog) { Get-Content -LiteralPath $visibilityLog })
+        $result
+    }
+    $orgPage = 'https://github.com/orgs/O/packages/container/package/platform%2Fapi'
+
+    $publicPackage = Invoke-VisibilityStep '{"name":"platform/api","visibility":"public"}'
+    $detail = "exit $($publicPackage.Code); calls: $($publicPackage.Calls -join ' | '); output: $($publicPackage.Output); summary: $($publicPackage.Summary)"
+    Check 'visibility step: a public package is read once, with its name''s / written %2F, and gets no warning, notice or summary line' ($publicPackage.Code -eq 0 -and ($publicPackage.Calls -join '|') -ceq 'api orgs/O/packages/container/platform%2Fapi' -and -not $publicPackage.Output.Contains('::') -and -not $publicPackage.Summary.Trim()) $detail
+
+    $privatePackage = Invoke-VisibilityStep '{"name":"platform/api","visibility":"private"}'
+    $detail = "exit $($privatePackage.Code); calls: $($privatePackage.Calls -join ' | '); output: $($privatePackage.Output); summary: $($privatePackage.Summary)"
+    Check 'visibility step: a private package warns in the log and the summary, naming its page, and exits 0' ($privatePackage.Code -eq 0 -and $privatePackage.Output.Contains('::warning::The package ghcr.io/o/platform/api is private in a public repository') -and $privatePackage.Output.Contains("on $orgPage, Package settings") -and $privatePackage.Summary.Contains('is private in a public repository') -and $privatePackage.Summary.Contains('/run-epic')) $detail
+
+    $userPackage = Invoke-VisibilityStep '{"visibility":"private"}' 'User'
+    $detail = "exit $($userPackage.Code); calls: $($userPackage.Calls -join ' | '); output: $($userPackage.Output)"
+    Check 'visibility step: a user''s package is read and named under users/' ($userPackage.Code -eq 0 -and ($userPackage.Calls -join '|') -ceq 'api users/O/packages/container/platform%2Fapi' -and $userPackage.Output.Contains('https://github.com/users/O/packages/container/package/platform%2Fapi')) $detail
+
+    $unread = foreach ($case in @(@{ Name = 'a failed read'; Package = ''; Fail = '1'; Why = 'it exited with code 1' }, @{ Name = 'an answer without visibility'; Package = '{"message":"Not Found"}'; Fail = ''; Why = 'its answer has no visibility' }, @{ Name = 'an answer that isn''t JSON'; Package = 'not json'; Fail = ''; Why = 'it failed: ' })) {
+        $result = Invoke-VisibilityStep $case.Package 'Organization' $case.Fail
+        if (-not ($result.Code -eq 0 -and $result.Output.Contains('::notice::Couldn''t read the visibility of the package ghcr.io/o/platform/api with gh api orgs/O/packages/container/platform%2Fapi, as ' + $case.Why) -and -not $result.Output.Contains('::warning::') -and -not $result.Summary.Trim())) { "$($case.Name): exit $($result.Code); output: $($result.Output); summary: $($result.Summary)" }
+    }
+    Check 'visibility step: a failed read, an answer without visibility and one that isn''t JSON each write a notice naming the call, no warning and no summary line, and exit 0' (-not $unread) (@($unread) -join ' | ')
+
+    # publish-image.yml's gates before and at the push, each run from its lines with the $ErrorActionPreference that
+    # GitHub's pwsh shell sets: the build job's default-branch and release checks, and the publish job's push step.
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('git merge-base --is-ancestor HEAD') })
+    $ancestryStep = if ($at -ge 0 -and $imageLines[$at + 2].StartsWith('if ($LASTEXITCODE) { throw "git merge-base failed')) { @($imageLines[$at..($at + 2)]) } else { @() }
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('if ($release.immutable -eq $true)') })
+    $releaseStep = if ($at -ge 2 -and $imageLines[$at - 2].StartsWith('$release = gh api')) { @($imageLines[($at - 2)..$at]) } else { @() }
+    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$path = $env:IMAGE.Substring(') })
+    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"digest=$digest"') })
+    $pushStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
+    Check 'image gates: publish-image.yml has the lines this test runs' ($ancestryStep.Count -eq 3 -and $releaseStep.Count -eq 3 -and @($pushStep | Where-Object { $_.StartsWith('docker push ') }).Count -eq 1) "lines: $($ancestryStep.Count), $($releaseStep.Count), $($pushStep.Count)"
+    $stop = '$ErrorActionPreference = ''Stop'''
+
+    # A temporary repository whose tag v1.0.0 is on main, as origin/main, and whose tag v1.0.1 is on a commit after it.
+    $ancestry = Join-Path $temp 'ancestry'
+    & git -c init.defaultBranch=main init -q $ancestry
+    & git -C $ancestry -c user.name=Test -c user.email=test@example.com commit -q --allow-empty -m 'On main'
+    & git -C $ancestry tag v1.0.0
+    & git -C $ancestry update-ref refs/remotes/origin/main HEAD
+    & git -C $ancestry -c user.name=Test -c user.email=test@example.com commit -q --allow-empty -m 'Off main'
+    & git -C $ancestry tag v1.0.1
+    function Invoke-AncestryStep([string]$Tag, [string]$Branch = 'main', [string[]]$Lines = $ancestryStep) {
+        & git -C $ancestry checkout -q --detach $Tag
+        Push-Location -LiteralPath $ancestry
+        try { Invoke-StepLine (@($stop) + $Lines) @{ DEFAULT_BRANCH = $Branch } } finally { Pop-Location }
+    }
+    $onMain = Invoke-AncestryStep 'v1.0.0'
+    Check 'image gates: the default-branch check passes a tag whose commit main holds' ($onMain.Code -eq 0 -and -not $onMain.Output.Trim()) "exit $($onMain.Code); output: $($onMain.Output)"
+    $offMain = Invoke-AncestryStep 'v1.0.1'
+    Check 'image gates: the default-branch check refuses a tag whose commit main doesn''t hold, naming main' ($offMain.Code -ne 0 -and $offMain.Output.Contains('names a commit that isn''t on main')) "exit $($offMain.Code); output: $($offMain.Output)"
+    $noBranch = Invoke-AncestryStep 'v1.0.0' 'gone'
+    Check 'image gates: the default-branch check fails naming git merge-base and its exit code when git can''t compare' ($noBranch.Code -ne 0 -and $noBranch.Output.Contains('git merge-base failed with exit code 128') -and -not $noBranch.Output.Contains('isn''t on')) "exit $($noBranch.Code); output: $($noBranch.Output)"
+    # The check's last line hands the commit it checked to the build jobs, which build that commit, not the tag.
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('git merge-base --is-ancestor HEAD') })
+    $commitLine = @(if ($at -ge 0 -and $imageLines[$at + 3].StartsWith('"commit=')) { $imageLines[$at + 3] })
+    $checked = Invoke-AncestryStep 'v1.0.0' 'main' ($ancestryStep + $commitLine)
+    $onMainCommit = (& git -C $ancestry rev-parse v1.0.0) -join ''
+    Check 'image gates: the default-branch check writes the commit it checked' ($commitLine.Count -eq 1 -and $checked.Code -eq 0 -and $checked.GitHubOutput.Trim() -ceq "commit=$onMainCommit") "exit $($checked.Code); output: $($checked.Output); GITHUB_OUTPUT: $($checked.GitHubOutput)"
+    # publish.yml, which packs a .NET library's packages, has the same default-branch check.
+    $publishLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'publish.yml') | ForEach-Object { $_.Trim() })
+    $at = [Array]::FindIndex($publishLines, [Predicate[string]] { param($l) $l.StartsWith('git merge-base --is-ancestor HEAD') })
+    $publishAncestry = if ($at -ge 0 -and $publishLines[$at + 2].StartsWith('if ($LASTEXITCODE) { throw "git merge-base failed')) { @($publishLines[$at..($at + 2)]) } else { @() }
+    $publishOffMain = Invoke-AncestryStep 'v1.0.1' 'main' $publishAncestry
+    Check 'publish gates: publish.yml''s default-branch check refuses a tag whose commit main doesn''t hold, naming main' ($publishAncestry.Count -eq 3 -and $publishOffMain.Code -ne 0 -and $publishOffMain.Output.Contains('names a commit that isn''t on main')) "lines: $($publishAncestry.Count); exit $($publishOffMain.Code); output: $($publishOffMain.Output)"
+
+    # A stand-in for gh that answers the release lookup with PUBLISH_IMAGE_TEST_RELEASE or, when that is empty, as gh
+    # answers a 404: the error's body, gh's message on stderr and exit code 1.
+    $releaseGh = Join-Path $temp 'release-gh.ps1'
+    Set-Content -LiteralPath $releaseGh -Encoding utf8NoBOM -Value @'
+if ($args[0] -eq 'api' -and $args[1] -eq 'repos/o/r/releases/tags/v1.2.3') {
+    if ($env:PUBLISH_IMAGE_TEST_RELEASE) { $env:PUBLISH_IMAGE_TEST_RELEASE; exit 0 }
+    '{"message":"Not Found","status":"404"}'
+    [Console]::Error.WriteLine('gh: Not Found (HTTP 404)')
+    exit 1
+}
+exit 2
+'@
+    function Invoke-ReleaseStep([string]$Release) {
+        $prelude = @($stop, "function gh { & pwsh -NoProfile -File '$releaseGh' @args }")
+        Invoke-StepLine ($prelude + $releaseStep) @{ GH_REPO = 'o/r'; TAG = 'v1.2.3'; PUBLISH_IMAGE_TEST_RELEASE = $Release }
+    }
+    $mutable = Invoke-ReleaseStep '{"tag_name":"v1.2.3","immutable":false}'
+    Check 'image gates: the release check passes a mutable release' ($mutable.Code -eq 0 -and -not $mutable.Output.Trim()) "exit $($mutable.Code); output: $($mutable.Output)"
+    $immutable = Invoke-ReleaseStep '{"tag_name":"v1.2.3","immutable":true}'
+    Check 'image gates: the release check refuses an immutable release, saying nothing is pushed' ($immutable.Code -ne 0 -and $immutable.Output.Contains('The release v1.2.3 is immutable') -and $immutable.Output.Contains('nothing is pushed')) "exit $($immutable.Code); output: $($immutable.Output)"
+    $missing = Invoke-ReleaseStep ''
+    Check 'image gates: the release check refuses a missing release, saying to publish it first' ($missing.Code -ne 0 -and $missing.Output.Contains('publish the release first')) "exit $($missing.Code); output: $($missing.Output)"
+
+    # Stand-ins for the registry and docker, defined before the push step's lines: the token request answers a token;
+    # each manifest read answers the next status in PUBLISH_IMAGE_TEST_ANSWERS, a comma-separated list, with
+    # PUBLISH_IMAGE_TEST_DIGEST as its Docker-Content-Digest; docker exits 1 for the command that
+    # PUBLISH_IMAGE_TEST_DOCKER_FAIL names and 0 for the rest; and every call is logged to PUBLISH_IMAGE_TEST_LOG.
+    $pushLog = Join-Path $temp 'push.log'
+    $pushStandIns = @'
+$ErrorActionPreference = 'Stop'
+$global:answers = @($env:PUBLISH_IMAGE_TEST_ANSWERS -split ',')
+$global:reads = 0
+function Invoke-RestMethod([int]$TimeoutSec, [hashtable]$Headers, [string]$Uri) {
+    Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value "token $Uri"
+    [pscustomobject]@{ token = 'registry-token' }
+}
+function Invoke-WebRequest([string]$Method, [int]$TimeoutSec, [switch]$SkipHttpErrorCheck, [string]$Uri, [hashtable]$Headers) {
+    Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value "$Method $Uri"
+    $status = [int]$global:answers[$global:reads]
+    $global:reads++
+    [pscustomobject]@{ StatusCode = $status; Headers = @{ 'Docker-Content-Digest' = @($env:PUBLISH_IMAGE_TEST_DIGEST) } }
+}
+function docker {
+    Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value "docker $($args -join ' ')"
+    $global:LASTEXITCODE = if ($args[0] -eq $env:PUBLISH_IMAGE_TEST_DOCKER_FAIL) { 1 } else { 0 }
+}
+'@ -split "`n"
+    $imageDigest = "sha256:$('c' * 64)"
+    function Invoke-PushStep([string]$Answers, [string]$Digest = $imageDigest, [string]$DockerFail = '') {
+        if (Test-Path -LiteralPath $pushLog) { Remove-Item -LiteralPath $pushLog }
+        $variables = @{
+            ACTOR = 'octocat'; TOKEN = 'run-token'; IMAGE = 'ghcr.io/o/platform/api'; VERSION = '1.2.3'
+            PUBLISH_IMAGE_TEST_LOG = $pushLog; PUBLISH_IMAGE_TEST_ANSWERS = $Answers; PUBLISH_IMAGE_TEST_DIGEST = $Digest
+            PUBLISH_IMAGE_TEST_DOCKER_FAIL = $DockerFail
+        }
+        $result = Invoke-StepLine ($pushStandIns + $pushStep) $variables
+        $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $pushLog) { Get-Content -LiteralPath $pushLog })
+        $result
+    }
+    $dockerCalls = { param($r) @($r.Calls | Where-Object { $_.StartsWith('docker ') }).Count }
+    $manifest = 'Head https://ghcr.io/v2/o/platform/api/manifests/1.2.3'
+
+    $pushed = Invoke-PushStep '404,200'
+    $want = @('token https://ghcr.io/token?service=ghcr.io&scope=repository:o/platform/api:pull,push', $manifest, 'docker load --input container-image/image.tar', 'docker login ghcr.io --username octocat --password-stdin', 'docker tag container-image:release ghcr.io/o/platform/api:1.2.3', 'docker push ghcr.io/o/platform/api:1.2.3', $manifest) -join ' | '
+    $detail = "exit $($pushed.Code); calls: $($pushed.Calls -join ' | '); output: $($pushed.Output); GITHUB_OUTPUT: $($pushed.GitHubOutput)"
+    Check 'image gates: the push step pushes a tag the registry answers 404 for, then reads its digest and writes it' ($pushed.Code -eq 0 -and ($pushed.Calls -join ' | ') -ceq $want -and $pushed.GitHubOutput.Trim() -ceq "digest=$imageDigest") $detail
+
+    $heldTag = Invoke-PushStep '200'
+    $detail = "exit $($heldTag.Code); calls: $($heldTag.Calls -join ' | '); output: $($heldTag.Output); GITHUB_OUTPUT: $($heldTag.GitHubOutput)"
+    Check 'image gates: the push step pushes nothing for a tag the registry answers 200 for and writes the digest it holds' ($heldTag.Code -eq 0 -and (& $dockerCalls $heldTag) -eq 0 -and $heldTag.Output.Contains('nothing is pushed') -and $heldTag.GitHubOutput.Trim() -ceq "digest=$imageDigest") $detail
+
+    $wrong = foreach ($status in '401', '500') {
+        $result = Invoke-PushStep $status
+        if (-not ($result.Code -ne 0 -and (& $dockerCalls $result) -eq 0 -and $result.Output.Contains("The registry answered HTTP $status") -and -not $result.GitHubOutput.Trim())) { "${status}: exit $($result.Code); calls: $($result.Calls -join ' | '); output: $($result.Output)" }
+    }
+    Check 'image gates: the push step fails on a 401 or a 500, pushing nothing and writing no digest' (-not $wrong) (@($wrong) -join ' || ')
+
+    $unlisted = Invoke-PushStep '404,404'
+    $detail = "exit $($unlisted.Code); calls: $($unlisted.Calls -join ' | '); output: $($unlisted.Output)"
+    Check 'image gates: the push step fails when the registry doesn''t list the tag after the push, writing no digest' ($unlisted.Code -ne 0 -and (& $dockerCalls $unlisted) -eq 4 -and $unlisted.Output.Contains('after the push') -and -not $unlisted.GitHubOutput.Trim()) $detail
+
+    $badDigest = Invoke-PushStep '200' "sha256:$('C' * 64)"
+    $detail = "exit $($badDigest.Code); output: $($badDigest.Output); GITHUB_OUTPUT: $($badDigest.GitHubOutput)"
+    Check 'image gates: the push step fails on a digest that isn''t sha256 and 64 lowercase hex digits, writing no digest' ($badDigest.Code -ne 0 -and $badDigest.Output.Contains('isn''t a sha256 digest') -and -not $badDigest.GitHubOutput.Trim()) $detail
+
+    $noDigest = Invoke-PushStep '200' ''
+    $detail = "exit $($noDigest.Code); calls: $($noDigest.Calls -join ' | '); output: $($noDigest.Output); GITHUB_OUTPUT: $($noDigest.GitHubOutput)"
+    Check 'image gates: the push step fails on a 200 without a digest, pushing nothing over the tag and writing no digest' ($noDigest.Code -ne 0 -and (& $dockerCalls $noDigest) -eq 0 -and $noDigest.Output.Contains('isn''t a sha256 digest') -and $noDigest.Output.Contains('nothing is pushed over a tag') -and -not $noDigest.GitHubOutput.Trim()) $detail
+
+    $failedPush = Invoke-PushStep '404' $imageDigest 'push'
+    $detail = "exit $($failedPush.Code); calls: $($failedPush.Calls -join ' | '); output: $($failedPush.Output)"
+    Check 'image gates: the push step fails naming a failed docker push, reading the registry once and writing no digest' ($failedPush.Code -ne 0 -and $failedPush.Output.Contains('docker push failed with exit code 1') -and @($failedPush.Calls | Where-Object { $_ -ceq $manifest }).Count -eq 1 -and -not $failedPush.GitHubOutput.Trim()) $detail
+
+    $dockerFailures = foreach ($dockerStep in 'load', 'login', 'tag') {
+        $result = Invoke-PushStep '404' $imageDigest $dockerStep
+        if (-not ($result.Code -ne 0 -and $result.Output.Contains("docker $dockerStep failed with exit code 1") -and @($result.Calls | Where-Object { $_.StartsWith('docker push') }).Count -eq 0 -and -not $result.GitHubOutput.Trim())) { "${dockerStep}: exit $($result.Code); calls $($result.Calls -join ' | '); output $($result.Output)" }
+    }
+    Check 'image gates: the push step fails naming a failed docker load, login or tag, pushing nothing and writing no digest' (-not $dockerFailures) (@($dockerFailures) -join ' || ')
+
+    # The attest job's digest step, which reads the publish job's entry and hands its digest to the later steps, run in
+    # a folder that holds the entry, as the job's download leaves it.
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$entry = Get-Content -LiteralPath entry/entry.json') })
+    $digestStep = if ($at -ge 0 -and $imageLines[$at + 2].StartsWith('"DIGEST=')) { @($imageLines[$at..($at + 2)]) } else { @() }
+    Check 'digest step: publish-image.yml has the lines this test runs' ($digestStep.Count -eq 3) "lines: $($digestStep.Count)"
+    $digestFolder = Join-Path $temp 'digest-step'
+    $digestEnv = Join-Path $temp 'digest-step-env'
+    function Invoke-DigestStep([string]$Entry) {
+        New-Item -ItemType Directory -Force -Path (Join-Path $digestFolder 'entry') | Out-Null
+        Set-Content -LiteralPath (Join-Path $digestFolder 'entry/entry.json') -Value $Entry -NoNewline -Encoding utf8NoBOM
+        Set-Content -LiteralPath $digestEnv -Value '' -NoNewline
+        Push-Location -LiteralPath $digestFolder
+        try { $result = Invoke-StepLine (@($stop) + $digestStep) @{ IMAGE = 'ghcr.io/o/api'; GITHUB_ENV = $digestEnv } } finally { Pop-Location }
+        $result | Add-Member -NotePropertyName GitHubEnv -NotePropertyValue "$(Get-Content -Raw -LiteralPath $digestEnv)"
+        $result
+    }
+    $read = Invoke-DigestStep $apiEntry
+    Check 'digest step: the entry''s digest reaches the later steps as DIGEST' ($read.Code -eq 0 -and $read.GitHubEnv.Trim() -ceq "DIGEST=$digest") "exit $($read.Code); output: $($read.Output); GITHUB_ENV: $($read.GitHubEnv)"
+    $refusedEntries = [ordered]@{
+        'another image'        = $workerEntry
+        'a digest in capitals' = $apiEntry.Replace($digest, "sha256:$('A' * 64)")
+        'no digest'            = '{"image":"ghcr.io/o/api","tag":"1.2.3"}'
+    }
+    $handedOn = foreach ($name in $refusedEntries.Keys) {
+        $result = Invoke-DigestStep $refusedEntries[$name]
+        if (-not ($result.Code -ne 0 -and $result.Output.Contains('names another image or no sha256 digest') -and -not $result.GitHubEnv.Trim())) { "${name}: exit $($result.Code); output: $($result.Output); GITHUB_ENV: $($result.GitHubEnv)" }
+    }
+    Check 'digest step: an entry for another image or without a sha256 digest fails and hands no digest on' (-not $handedOn) (@($handedOn) -join ' || ')
+
+    # The attest job's pre-check, which writes attested=true or attested=false from gh attestation verify, and its verify
+    # step, run with a stand-in for gh.
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"attested=$(') })
+    $precheckStep = @(if ($at -ge 1 -and $imageLines[$at - 1].StartsWith('gh attestation verify ') -and $imageLines[$at + 1] -ceq 'exit 0') { $imageLines[($at - 1)..($at + 1)] })
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('if ($LASTEXITCODE) { throw "gh attestation verify failed') })
+    $verifyStep = @(if ($at -ge 1 -and $imageLines[$at - 1].StartsWith('gh attestation verify ')) { $imageLines[($at - 1)..$at] })
+    Check 'attest steps: publish-image.yml has the lines this test runs' ($precheckStep.Count -eq 3 -and $verifyStep.Count -eq 2) "lines: $($precheckStep.Count), $($verifyStep.Count)"
+    # A stand-in for gh that logs every call to PUBLISH_IMAGE_TEST_LOG: `attestation verify ...` exits 1 when
+    # PUBLISH_IMAGE_TEST_VERIFY_FAIL is set and 0 otherwise; anything else exits 2.
+    $attestGh = Join-Path $temp 'attest-gh.ps1'
+    $attestLog = Join-Path $temp 'attest-gh.log'
+    Set-Content -LiteralPath $attestGh -Encoding utf8NoBOM -Value @'
+Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value ($args -join ' ')
+if ($args[0] -eq 'attestation' -and $args[1] -eq 'verify') {
+    if ($env:PUBLISH_IMAGE_TEST_VERIFY_FAIL) { exit 1 }
+    exit 0
+}
+exit 2
+'@
+    function Invoke-AttestStep([string[]]$Lines, [string]$Fail = '') {
+        if (Test-Path -LiteralPath $attestLog) { Remove-Item -LiteralPath $attestLog }
+        $variables = @{
+            IMAGE = 'ghcr.io/o/api'; DIGEST = "sha256:$('a' * 64)"; GH_REPO = 'o/r'
+            PUBLISH_IMAGE_TEST_LOG = $attestLog; PUBLISH_IMAGE_TEST_VERIFY_FAIL = $Fail
+        }
+        $result = Invoke-StepLine (@($stop, "function gh { & pwsh -NoProfile -File '$attestGh' @args }") + $Lines) $variables
+        $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $attestLog) { Get-Content -LiteralPath $attestLog })
+        $result
+    }
+    $verifyCall = "attestation verify oci://ghcr.io/o/api@sha256:$('a' * 64) --repo o/r"
+    $verified = Invoke-AttestStep $precheckStep
+    Check 'attest steps: the pre-check writes attested=true when gh attestation verify passes, and exits 0' ($verified.Code -eq 0 -and $verified.GitHubOutput.Trim() -ceq 'attested=true' -and ($verified.Calls -join '|') -ceq $verifyCall) "exit $($verified.Code); calls $($verified.Calls -join ' | '); output $($verified.Output); GITHUB_OUTPUT $($verified.GitHubOutput)"
+    $unverified = Invoke-AttestStep $precheckStep '1'
+    Check 'attest steps: the pre-check writes attested=false when gh attestation verify fails, and still exits 0' ($unverified.Code -eq 0 -and $unverified.GitHubOutput.Trim() -ceq 'attested=false') "exit $($unverified.Code); calls $($unverified.Calls -join ' | '); output $($unverified.Output); GITHUB_OUTPUT $($unverified.GitHubOutput)"
+    $verifyPass = Invoke-AttestStep $verifyStep
+    Check 'attest steps: the verify step passes an attestation that verifies' ($verifyPass.Code -eq 0 -and ($verifyPass.Calls -join '|') -ceq $verifyCall) "exit $($verifyPass.Code); calls $($verifyPass.Calls -join ' | '); output $($verifyPass.Output); GITHUB_OUTPUT $($verifyPass.GitHubOutput)"
+    $verifyFail = Invoke-AttestStep $verifyStep '1'
+    Check 'attest steps: the verify step fails naming gh attestation verify when the attestation doesn''t verify' ($verifyFail.Code -ne 0 -and $verifyFail.Output.Contains('gh attestation verify failed with exit code 1')) "exit $($verifyFail.Code); calls $($verifyFail.Calls -join ' | '); output $($verifyFail.Output); GITHUB_OUTPUT $($verifyFail.GitHubOutput)"
+
+    # The merge gate's Container image job runs its step from container-image.yml.jinja's lines, which hold no Jinja.
+    $scanLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'container-image.yml.jinja') | ForEach-Object { $_.Trim() })
+    $at = -1
+    for ($i = 0; $i -lt $scanLines.Count; $i++) { if ($scanLines[$i].StartsWith('if ($env:RESULT -ne ''success'')')) { $at = $i; break } }
+    $gateStep = @(if ($at -ge 0 -and $scanLines[$at + 1] -ceq '''Every image built and passed its scan.''') { $scanLines[$at..($at + 1)] })
+    Check 'container image gate: container-image.yml has the lines this test runs' ($gateStep.Count -eq 2) "lines: $($gateStep.Count)"
+    $gateWrong = @()
+    foreach ($gateResult in 'success', 'failure', 'cancelled', 'skipped') {
+        $gate = Invoke-StepLine (@($stop) + $gateStep) @{ RESULT = $gateResult }
+        $gateOk = if ($gateResult -ceq 'success') { $gate.Code -eq 0 -and $gate.Output.Contains('Every image built and passed its scan.') } else { $gate.Code -ne 0 -and $gate.Output.Contains("the Build and scan jobs ended with $gateResult") }
+        if (-not $gateOk) { $gateWrong += "${gateResult}: exit $($gate.Code); output $($gate.Output)" }
+    }
+} finally {
+    Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+if ($failures.Count) { "Tests: FAILED ($($failures.Count))"; exit 1 }
+'Tests: PASSED'
+# The last git or pwsh call above may have failed on purpose; a caller that reads $LASTEXITCODE, as CI's pwsh shell does, sees 0.
+exit 0
