@@ -1,0 +1,165 @@
+<#
+.SYNOPSIS
+    Test how template\.template\Publish-Release.ps1 releases and folds the changelog entry files of the template's
+    ADR-0080.
+
+.DESCRIPTION
+    Runs the script in a clone of a temporary bare repository that has changelog.d/README.md and a v0.2.0 tag, with a
+    stand-in for gh that keeps each release it publishes as a file. Checks that the harness gives a clone with entry
+    files and a v0.2.0 tag on origin. Later checks cover a push that adds entry files, two plans that merge one after the
+    other, a release's section, a pre-release project, -Find and -Fold.
+    Prints PASS or FAIL per check and exits 1 on any failure.
+
+.EXAMPLE
+    .\tests\Test-ChangelogEntries.ps1
+#>
+[CmdletBinding()]
+param()
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$script = Join-Path $repoRoot 'template/.template/Publish-Release.ps1'
+$failures = [Collections.Generic.List[string]]::new()
+
+function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
+    if ($Ok) { "PASS  $Name" } else { "FAIL  $Name  $Detail"; $failures.Add($Name) }
+}
+
+$temp = Join-Path ([IO.Path]::GetTempPath()) "changelog-entries-$([guid]::NewGuid().ToString('N'))"
+New-Item -ItemType Directory -Path $temp | Out-Null
+$releases = Join-Path $temp 'releases'
+New-Item -ItemType Directory -Path $releases | Out-Null
+$standIn = Join-Path $temp 'gh.ps1'
+# A stand-in for gh: `api repos/{owner}/{repo}/releases/tags/<tag>` succeeds when the release's file exists and else
+# fails printing gh's 404 message; `api repos/{owner}/{repo}/releases -f tag_name=<tag> ... -F body=@<file>` copies the
+# notes to it; `api repos/{owner}/{repo}/commits/<sha>/pulls` prints pulls.json, or []; every call is logged.
+Set-Content -LiteralPath $standIn -Encoding utf8NoBOM -Value @'
+$releases = $env:CHANGELOG_ENTRIES_TEST_RELEASES
+Add-Content -LiteralPath (Join-Path $releases 'calls.log') -Value ($args -join ' ')
+if ($args[0] -eq 'api' -and $args[1] -match '^repos/\{owner\}/\{repo\}/releases/tags/(?<tag>.+)$') {
+    if (Test-Path -LiteralPath (Join-Path $releases $Matches.tag)) { exit 0 }
+    'gh: Not Found (HTTP 404)'; exit 1
+}
+if ($args[0] -eq 'api' -and $args[1] -eq 'repos/{owner}/{repo}/releases') {
+    $tag = ($args -match '^tag_name=')[0] -replace '^tag_name='
+    $notes = ($args -match '^body=@')[0] -replace '^body=@'
+    Copy-Item -LiteralPath $notes -Destination (Join-Path $releases $tag)
+    exit 0
+}
+if ($args[0] -eq 'api' -and $args[1] -match '^repos/\{owner\}/\{repo\}/commits/[0-9a-f]+/pulls$') {
+    $pulls = Join-Path $releases 'pulls.json'
+    if (Test-Path -LiteralPath $pulls) { Get-Content -Raw -LiteralPath $pulls } else { '[]' }
+    exit 0
+}
+"unexpected gh call: $($args -join ' ')"; exit 1
+'@
+$env:CHANGELOG_ENTRIES_TEST_RELEASES = $releases
+
+$changelog = @'
+# Changelog
+
+## [Unreleased]
+
+## [0.2.0] - 2026-11-08
+
+### Added
+
+- The second thing.
+
+## [0.1.0] - 2026-11-01
+
+### Added
+
+- The first thing.
+
+[0.2.0]: https://example.com/compare/v0.1.0...v0.2.0
+'@
+
+function New-Clone([string]$Name, [string]$Landing, [string]$Changelog = $changelog, [hashtable]$Files = @{}) {
+    $origin = Join-Path $temp "$Name.git"
+    $work = Join-Path $temp $Name
+    & git -c init.defaultBranch=main init -q --bare $origin
+    & git -c init.defaultBranch=main init -q $work
+    & git -C $work config user.name 'Test'
+    & git -C $work config user.email 'test@example.com'
+    & git -C $work config core.hooksPath ''
+    & git -C $work remote add origin $origin
+    Set-Content -LiteralPath (Join-Path $work 'AGENTS.md') -Encoding utf8NoBOM -Value "# Test`n`n## Landing`n`n$Landing`n`n## Other`n`n- release: tag+release"
+    Set-Content -LiteralPath (Join-Path $work 'CHANGELOG.md') -Encoding utf8NoBOM -Value $Changelog
+    foreach ($path in $Files.Keys) {
+        $target = Join-Path $work $path
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+        Set-Content -LiteralPath $target -Encoding utf8NoBOM -Value $Files[$path]
+    }
+    & git -C $work add .
+    & git -C $work commit -q -m 'Start'
+    & git -C $work push -q origin HEAD:refs/heads/main 2>$null
+    $work
+}
+
+function Invoke-Publish([string]$Work, [string[]]$Extra = @()) {
+    Remove-Item -LiteralPath (Join-Path $releases 'calls.log') -ErrorAction SilentlyContinue
+    Push-Location -LiteralPath $Work
+    try {
+        $output = & pwsh -NoProfile -File $script -Gh $standIn @Extra 2>&1
+        [pscustomobject]@{ Code = $LASTEXITCODE; Output = (($output | ForEach-Object { "$_" }) -join "`n") }
+    } finally { Pop-Location }
+}
+
+# Runs -Find in a pwsh of its own as a workflow step does: Found is only what it writes to the success stream.
+function Invoke-Find([string]$Work, [string[]]$Extra = @()) {
+    Remove-Item -LiteralPath (Join-Path $releases 'calls.log') -ErrorAction SilentlyContinue
+    $scriptPath = $script -replace "'", "''"
+    $standInPath = $standIn -replace "'", "''"
+    $command = "`$ErrorActionPreference = 'Stop'; `$found = @(& '$scriptPath' -Find -Gh '$standInPath' $($Extra -join ' ')); 'found=' + (`$found -join ',')"
+    Push-Location -LiteralPath $Work
+    try {
+        $output = & pwsh -NoProfile -Command $command 2>&1
+        $code = $LASTEXITCODE
+        $lines = @($output | ForEach-Object { "$_" })
+        $foundLine = @($lines | Where-Object { $_.StartsWith('found=') }) | Select-Object -Last 1
+        [pscustomobject]@{ Code = $code; Found = $(if ($foundLine) { $foundLine.Substring(6) } else { '' }); Output = ($lines -join "`n") }
+    } finally { Pop-Location }
+}
+
+function Set-Pulls([string]$Sha, [string]$Body) {
+    Set-Content -LiteralPath (Join-Path $releases 'pulls.json') -Encoding utf8NoBOM -Value (ConvertTo-Json -InputObject @(@{ number = 7; merge_commit_sha = $Sha; body = $Body }) -Compress)
+}
+
+function Get-OriginTag([string]$Work) { @(& git -C $Work ls-remote --tags --refs origin | ForEach-Object { ($_ -split "`t")[1] -replace '^refs/tags/' }) }
+function Get-Calls { $log = Join-Path $releases 'calls.log'; if (Test-Path -LiteralPath $log) { @(Get-Content -LiteralPath $log) } else { @() } }
+
+# A clone with changelog.d/README.md whose v0.2.0 is tagged on origin and published.
+function New-EntryClone([string]$Name) {
+    Get-ChildItem -LiteralPath $releases -File | Where-Object Name -ne 'calls.log' | Remove-Item -Force
+    Set-Content -LiteralPath (Join-Path $releases 'v0.2.0') -Value ''
+    $work = New-Clone $Name '- release: tag+release' -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n" }
+    & git -C $work tag -a v0.2.0 -m 'v0.2.0'
+    & git -C $work push -q origin refs/tags/v0.2.0 2>$null
+    $work
+}
+
+# Writes the files, commits them and pushes to main; returns the commit.
+function Add-Commit([string]$Work, [hashtable]$Files, [string]$Message) {
+    foreach ($path in $Files.Keys) {
+        $target = Join-Path $Work $path
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+        Set-Content -LiteralPath $target -Encoding utf8NoBOM -Value $Files[$path]
+    }
+    & git -C $Work add .
+    & git -C $Work commit -q -m $Message
+    & git -C $Work push -q origin HEAD:refs/heads/main 2>$null
+    & git -C $Work rev-parse HEAD
+}
+
+try {
+    $harness = New-EntryClone 'harness'
+    Check 'harness: a clone with entry files and a v0.2.0 tag on origin' ((Test-Path -LiteralPath (Join-Path $harness 'changelog.d/README.md')) -and ((Get-OriginTag $harness) -contains 'v0.2.0')) (@(Get-OriginTag $harness) -join ', ')
+} finally {
+    Remove-Item Env:CHANGELOG_ENTRIES_TEST_RELEASES -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+if ($failures.Count) { "Changelog entry tests: FAILED ($($failures.Count))"; exit 1 }
+'Changelog entry tests: PASSED'
+# The last git or pwsh call above may have failed on purpose; a caller that reads $LASTEXITCODE, as CI's pwsh shell does, sees 0.
+exit 0

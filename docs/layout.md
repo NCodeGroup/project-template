@@ -84,6 +84,7 @@
 - `tests/Test-PlanStateConcurrency.ps1`: Test that the plan state script makes its network calls at the same time and stops the ones it never received when it fails
 - `tests/Test-ChangelogBackfill.ps1`: Test the check that names the version tags the changelog has no section for
 - `tests/Test-ChangelogHeadings.ps1`: Test the check behind the plan state script's `changelog-duplicates` line, and check this repository's `CHANGELOG.md` with it
+- `tests/Test-ChangelogEntries.ps1`: Test how the release script releases and folds the changelog's entry files
 - `tests/Test-Coverage.ps1`: Test the coverage check every project gets
 - `tests/Test-FileHeaders.ps1`: Test the file header check every project gets
 - `tests/Test-Readme.ps1`: Test the README layout check a .NET library gets
@@ -180,7 +181,7 @@
   - Runs `tests/Test-ProjectUpdateHooks.ps1`, `tests/Test-UpdateKeptLines.ps1`, `tests/Test-UpdateConflictStaging.ps1`, `tests/Test-UpdateExitCode.ps1`, `tests/Test-UpdateTemplateAddress.ps1`, `tests/Test-UpdateLibrary.ps1`, `tests/Test-LicenseWarning.ps1`, `tests/Test-GitHooks.ps1`, `tests/Test-NodeSetup.ps1` and `tests/Test-UpdateIgnoredFiles.ps1`.
   - Runs `tests/Test-UpdateOwnedFiles.ps1`, `tests/Test-UpdateOwnedTemplateFiles.ps1`, `tests/Test-UpdateSkipPatterns.ps1`, `tests/Test-UpdatePackageIcon.ps1`, `tests/Test-UpdateReadme.ps1`, `tests/Test-UpdateTemplateOwnedConflicts.ps1`, `tests/Test-AdoptEdgeCases.ps1`, `tests/Test-AdoptOwnedFiles.ps1`, `tests/Test-ChangelogBackfill.ps1` and `tests/Test-LibraryRelease.ps1`.
   - Runs `tests/Test-NuGetLogistics.ps1`, `tests/Test-UpdateBaseline.ps1`, `tests/Test-ReproducibleBuild.ps1`, `tests/Test-CSharpierWrapper.ps1`, `tests/Test-WorktreeBuildScripts.ps1`, `tests/Test-GitVersioningReference.ps1`, `tests/Test-ChangelogHeadings.ps1`, `tests/Test-PlanStateConcurrency.ps1`, `tests/Test-DecisionIndex.ps1` and `tests/Test-EnsurePwsh.ps1`.
-  - Runs `tests/Test-EnsureTools.ps1`, `tests/Test-PublishRelease.ps1`, `tests/Test-PublishImage.ps1`, `tests/Test-PublishChart.ps1` and `tests/Test-ScorecardAlerts.ps1`.
+  - Runs `tests/Test-EnsureTools.ps1`, `tests/Test-PublishRelease.ps1`, `tests/Test-ChangelogEntries.ps1`, `tests/Test-PublishImage.ps1`, `tests/Test-PublishChart.ps1` and `tests/Test-ScorecardAlerts.ps1`.
   - Runs `tests/Test-AdoptionChecklist.ps1`, `tests/Test-NewProjectRemote.ps1`, `tests/Test-AgentRunner.ps1`, `tests/Test-WindowsFileNames.ps1`, `tests/Test-BestPracticesCriteria.ps1`, `tests/Test-UpdateWindowsCheckout.ps1` and `tests/Test-BrandIcon.ps1`.
   - Runs `tests/Test-UpdateNotes.ps1`, `tests/Test-Coverage.ps1`, `tests/Test-FileHeaders.ps1`, `tests/Test-Readme.ps1`, `tests/Test-DotnetVersionProse.ps1`, `tests/Test-KanbanBoard.ps1`, `tests/Test-SignOff.ps1`, `tests/Test-OutsideContributions.ps1`, `tests/Test-ClaimReplies.ps1`, `tests/Test-CodeQLAlerts.ps1` and `tests/Test-Markdown.ps1`.
   - Runs `tests/Test-MergeGate.ps1`.

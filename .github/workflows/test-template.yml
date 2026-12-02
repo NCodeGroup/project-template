@@ -143,6 +143,8 @@ jobs:
             run: ./tests/Test-EnsureTools.ps1
           - name: Test the release workflow's script
             run: ./tests/Test-PublishRelease.ps1
+          - name: Test the release and fold of changelog entry files
+            run: ./tests/Test-ChangelogEntries.ps1
           - name: Test the image workflows' steps
             run: ./tests/Test-PublishImage.ps1
           - name: Test the chart workflows' steps

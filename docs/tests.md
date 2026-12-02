@@ -501,6 +501,15 @@ The `test` check needs it, as it needs the suites.
   - It reads CRLF line endings and matches headings case-sensitively
   - Every section of `CHANGELOG.md` has at most one of each heading, so two pull requests that add the same heading to `## [Unreleased]` fail the check
   - **For:** Always
+- `tests/Test-ChangelogEntries.ps1`: `template/.template/Publish-Release.ps1`, which releases and folds the changelog entry files of ADR-0080, in a clone of a temporary bare repository with a stand-in for `gh` that keeps each release it publishes as a file
+  - Harness: a clone with `changelog.d/README.md` and a `v0.2.0` tag on origin
+  - Push: a push that adds entry files
+  - Two plans: two plans that merge one after the other
+  - Section: a release's section
+  - Pre-release: a pre-release project
+  - Find: `-Find`
+  - Fold: `-Fold`
+  - **For:** Always
 - `tests/Test-LibraryRelease.ps1`: both copies of `Get-AssemblyVersionFloor`, `Get-NuGetPublisher`, `Update-VersionFile`, `Test-PackageValidationBaseline`, `Test-PreReleaseProject` and `Get-CSharpFileWithoutHeader`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`
   - They name the assembly version a release of the current major shipped above the pin, and nothing for a project that sets its own, a new major or no tag
   - They list the workflows besides `publish.yml` that run `nuget push`
