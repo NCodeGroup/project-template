@@ -38,9 +38,10 @@ events again.
    watches no commit.
 2. Each workflow that watches a commit has a run on it, whatever the run's event, such as a `workflow_dispatch` run a
    person started on the commit or an hourly `schedule` run. Until it has one, the commit's runs haven't completed. Two
-   hours after the commit reached the default branch, a watching workflow without a run is missing, and the branch is
-   broken, as ADR-0067 decision 1 says of a failed run, so an agent lands nothing more there and recommends no merge, as
-   its decision 2 says. A missing run never counts as passed.
+   hours after the commit reached the default branch, at its committer date, which GitHub sets to the time it merges a
+   pull request by any method, a watching workflow without a run is missing, and the branch is broken, as ADR-0067
+   decision 1 says of a failed run, so an agent lands nothing more there and recommends no merge, as its decision 2
+   says. A missing run never counts as passed.
 3. A missing run is no fault of the merge, so no agent reverts the merge for it, and no agent starts the missing
    workflow itself: a `workflow_dispatch` run starts on the branch's newest commit, which can be a later one, and a
    workflow that tests or builds the commit runs on that commit, not on the one that lacks the run. The notice ADR-0067
