@@ -585,6 +585,32 @@ exit 2
         $gateOk = if ($gateResult -ceq 'success') { $gate.Code -eq 0 -and $gate.Output.Contains('Every image built and passed its checks and its scan on every platform.') } else { $gate.Code -ne 0 -and $gate.Output.Contains("the Build and scan jobs ended with $gateResult") }
         if (-not $gateOk) { $gateWrong += "${gateResult}: exit $($gate.Code); output $($gate.Output)" }
     }
+
+    # The image's own check step, in both build jobs: the same lines, run in a temporary folder.
+    function Get-CheckStep([string[]]$Lines) {
+        $from = [Array]::FindIndex($Lines, [Predicate[string]] { param($l) $l -ceq '$check = "$env:DOCKERFILE.test.ps1"' })
+        $to = [Array]::FindIndex($Lines, [Predicate[string]] { param($l) $l.StartsWith('"$check passed for') })
+        if ($from -ge 0 -and $to -gt $from) { @($Lines[$from..$to]) } else { @() }
+    }
+    $checkStep = Get-CheckStep $scanLines
+    $releaseCheckStep = Get-CheckStep $imageLines
+    Check 'image check: both workflows run the same lines' ($checkStep.Count -eq 5 -and ($checkStep -join "`n") -ceq ($releaseCheckStep -join "`n")) "lines: $($checkStep.Count) and $($releaseCheckStep.Count)"
+    $checkDir = Join-Path $temp 'image-check'
+    New-Item -ItemType Directory -Path (Join-Path $checkDir 'src') | Out-Null
+    $checkArgs = Join-Path $checkDir 'args.txt'
+    $checkVars = @{ DOCKERFILE = 'src/Dockerfile'; PLATFORM = 'linux/arm64'; IMAGE = 'container-image:ci' }
+    Push-Location $checkDir
+    try {
+        $noCheck = Invoke-StepLine (@($stop) + $checkStep) $checkVars
+        Set-Content -LiteralPath (Join-Path $checkDir 'src/Dockerfile.test.ps1') -Value @('param([string]$Image, [string]$Platform)', "Set-Content -LiteralPath '$checkArgs' -Value `"`$Image `$Platform`"", 'exit 0')
+        $passes = Invoke-StepLine (@($stop) + $checkStep) $checkVars
+        Set-Content -LiteralPath (Join-Path $checkDir 'src/Dockerfile.test.ps1') -Value @('param([string]$Image, [string]$Platform)', 'exit 3')
+        $fails = Invoke-StepLine (@($stop) + $checkStep) $checkVars
+    } finally { Pop-Location }
+    Check 'image check: no check file passes, saying there is nothing to check' ($noCheck.Code -eq 0 -and $noCheck.Output.Contains('nothing to check')) "exit $($noCheck.Code); output $($noCheck.Output)"
+    $passedArgs = if (Test-Path -LiteralPath $checkArgs) { (Get-Content -LiteralPath $checkArgs -Raw).Trim() } else { '' }
+    Check 'image check: a check that exits 0 passes and gets -Image and -Platform' ($passes.Code -eq 0 -and $passedArgs -ceq 'container-image:ci linux/arm64' -and $passes.Output.Contains('passed for')) "exit $($passes.Code); args $passedArgs; output $($passes.Output)"
+    Check 'image check: a check that exits 3 fails naming it and the exit code' ($fails.Code -ne 0 -and $fails.Output.Contains('src/Dockerfile.test.ps1 failed with exit code 3')) "exit $($fails.Code); output $($fails.Output)"
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
 }

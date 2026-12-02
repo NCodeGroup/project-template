@@ -165,6 +165,21 @@ jobs:{% raw %}
           SOURCE: ${{ github.server_url }}/${{ github.repository }}
           VERSION: ${{ needs.check.outputs.version }}
         run: docker buildx build --platform "$PLATFORM" --file "$DOCKERFILE" --tag container-image:release --load --provenance=false --sbom=false --label "org.opencontainers.image.source=$SOURCE" --label "org.opencontainers.image.version=$VERSION" --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
+      # A Dockerfile's own check, <Dockerfile>.test.ps1 beside it, runs against the built image with -Image and
+      # -Platform, such as docker image inspect of its environment, ports and files; an image without one is built and
+      # scanned only (the template's ADR-0073).
+      - name: Run the image's own check
+        shell: pwsh
+        env:
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          PLATFORM: ${{ matrix.platform }}
+          IMAGE: container-image:release
+        run: |
+          $check = "$env:DOCKERFILE.test.ps1"
+          if (-not (Test-Path -LiteralPath $check -PathType Leaf)) { "$env:DOCKERFILE has no $check beside it: nothing to check beyond the build and the scan."; exit 0 }
+          & pwsh -NoProfile -File $check -Image $env:IMAGE -Platform $env:PLATFORM
+          if ($LASTEXITCODE) { throw "$check failed with exit code $LASTEXITCODE for $env:IMAGE on ${env:PLATFORM}: the image breaks its own check, so nothing is pushed (the template's ADR-0073)." }
+          "$check passed for $env:IMAGE on $env:PLATFORM."
       - name: Scan the image for vulnerabilities
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
