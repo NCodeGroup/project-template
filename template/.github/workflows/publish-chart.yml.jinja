@@ -355,22 +355,18 @@ jobs:{% raw %}
       - name: Sign the chart
         shell: pwsh
         run: |
-          foreach ($subject in @($env:DIGEST)) {
-            $verify = cosign verify "$($env:CHART)@$subject" --certificate-identity $env:IDENTITY --certificate-oidc-issuer https://token.actions.githubusercontent.com 2>&1
-            if (-not $LASTEXITCODE) { "$($env:CHART)@$subject is signed already: nothing to sign."; continue }
-            cosign sign --yes "$($env:CHART)@$subject"
-            if ($LASTEXITCODE) { throw "cosign sign failed with exit code $LASTEXITCODE for $($env:CHART)@$subject; cosign verify said: $($verify -join ' ')" }
-          }
+          $verify = cosign verify "$($env:CHART)@$($env:DIGEST)" --certificate-identity $env:IDENTITY --certificate-oidc-issuer https://token.actions.githubusercontent.com 2>&1
+          if (-not $LASTEXITCODE) { "$($env:CHART)@$($env:DIGEST) is signed already: nothing to sign."; exit 0 }
+          cosign sign --yes "$($env:CHART)@$($env:DIGEST)"
+          if ($LASTEXITCODE) { throw "cosign sign failed with exit code $LASTEXITCODE for $($env:CHART)@$($env:DIGEST); cosign verify said: $($verify -join ' ')" }
       # The verify with the job's registry login fails the job: a signature that doesn't verify even there is wrong. No
       # anonymous verify follows, as it does for an image: a chart package is private until its owner makes it public,
       # and no consumer without a login can verify it before then (the template's ADR-0076).
       - name: Verify the signature
         shell: pwsh
         run: |
-          foreach ($subject in @($env:DIGEST)) {
-            cosign verify "$($env:CHART)@$subject" --certificate-identity $env:IDENTITY --certificate-oidc-issuer https://token.actions.githubusercontent.com
-            if ($LASTEXITCODE) { throw "cosign verify failed with exit code $LASTEXITCODE for $($env:CHART)@$subject." }
-          }
+          cosign verify "$($env:CHART)@$($env:DIGEST)" --certificate-identity $env:IDENTITY --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          if ($LASTEXITCODE) { throw "cosign verify failed with exit code $LASTEXITCODE for $($env:CHART)@$($env:DIGEST)." }
 
   record:
     name: Record the charts on the release
