@@ -27,7 +27,7 @@
     that request, or else the newest one.
     merge is the commit that request merged as, when it merged. When origin has a version tag on that commit other than
     the plan's Release: version, as when the release raised the version past one another plan took first (the
-    template's ADR-0080), release is the highest such tag, and tag is present. issue is the plan's Issue: line, which
+    template's ADR-0081), release is the highest such tag, and tag is present. issue is the plan's Issue: line, which
     names one
     issue or up to three separated by spaces; issue-states gives each one's state as <reference>=<state>, and
     issue-state is OPEN while any of them is open, CLOSED when all are closed, and unknown otherwise. refs is the plan's
@@ -108,7 +108,7 @@
     once both merge. changelog-entries is files when changelog.d/README.md exists and the changelog's format isn't
     other, so a plan writes its changelog entries to a file of its own in changelog.d/, and changelog otherwise, so a
     plan writes them to the changelog; changelog-backfill leaves out a tag whose tree has changelog.d/README.md, as its
-    release kept its entries in files (ADR-0080).
+    release kept its entries in files (ADR-0081).
     version-file is match when the root version.json's version is the plan's Release: version without its v, mismatch
     <version> when it holds another (mismatch unreadable when it can't be read), and - without the file or a Release:
     line.
@@ -646,7 +646,7 @@ try {
     $merge = if ($prState -eq 'MERGED' -and $prMerge) { $prMerge } else { '-' }
 
     # A merge can release as a higher version than the plan's Release: line, which the release takes past a version
-    # another plan tagged first (the template's ADR-0080): report the tag on the merge commit as the release.
+    # another plan tagged first (the template's ADR-0081): report the tag on the merge commit as the release.
     if ($merge -ne '-' -and $release -ne '-' -and $hostName -ne 'none' -and $null -ne $originTags) {
         $mergeTag = Get-MergeTag $merge
         if ($null -ne $mergeTag -and $mergeTag -cne $release) {

@@ -8,7 +8,7 @@
 // folder, whose copies of other repositories' files keep their source's links, as .template/Test-FileHeaders.ps1
 // skips them. A file named on the command line is checked as given.
 // An entry file, changelog.d/<name>.md, has its links written for the changelog at the root, so a relative path in it
-// resolves against the repository root, not its own folder (the template's ADR-0080).
+// resolves against the repository root, not its own folder (the template's ADR-0081).
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';

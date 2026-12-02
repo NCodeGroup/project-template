@@ -8,7 +8,7 @@
     Keep a Changelog heading (### Added, Changed, Deprecated, Removed, Fixed or Security) that a section has twice, and checks
     the sections and headings it names. Then checks that every section of this repository's CHANGELOG.md has at most one of each
     heading: two pull requests that each add the same heading to ## [Unreleased] merge cleanly and leave it twice, and CI runs
-    this suite on every pull request and push to main. Then checks that every entry file in this repository's changelog.d (ADR-0080),
+    this suite on every pull request and push to main. Then checks that every entry file in this repository's changelog.d (ADR-0081),
     except README.md, is a list of entries under Keep a Changelog headings: no ## line, no other ### heading, no heading twice,
     no link definition and at least one - entry. Prints PASS or FAIL per check, a failure naming the section and heading,
     and exits 1 on any failure. The copies projects run, .template\Get-PlanState.ps1 and template\.template\Get-PlanState.ps1,

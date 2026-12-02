@@ -503,7 +503,7 @@ The `test` check needs it, as it needs the suites.
   - Entry files: `Get-EntryFileProblem` names a `## ` line, a `### ` heading that isn't a Keep a Changelog group, a heading twice, a link definition and a file with no `- ` entry, and nothing for a good file
   - Every entry file in `changelog.d/` except `README.md` passes it, and the check passes with no entry file
   - **For:** Always
-- `tests/Test-ChangelogEntries.ps1`: `template/.template/Publish-Release.ps1`, which releases and folds the changelog entry files of ADR-0080, in a clone of a temporary bare repository with a stand-in for `gh` that keeps each release it publishes as a file
+- `tests/Test-ChangelogEntries.ps1`: `template/.template/Publish-Release.ps1`, which releases and folds the changelog entry files of ADR-0081, in a clone of a temporary bare repository with a stand-in for `gh` that keeps each release it publishes as a file
   - Harness: a clone with `changelog.d/README.md` and a `v0.2.0` tag on origin
   - Push: a push that adds entry files
   - Two plans: two plans that merge one after the other

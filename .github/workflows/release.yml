@@ -4,7 +4,7 @@ name: Release
 # version from the newest section of CHANGELOG.md, which a plan's last step writes, or from the merged pull request's
 # `Release:` line, and when origin has no tag for that version yet, tags the commit that landed it and publishes the
 # GitHub release with that section as its notes. The version can also come from the `Release:` line, raised past a
-# version another plan took first, with the notes from the entry files in changelog.d/ (ADR-0080). Nobody has to run /ship-plan after the merge for these, and it works
+# version another plan took first, with the notes from the entry files in changelog.d/ (ADR-0081). Nobody has to run /ship-plan after the merge for these, and it works
 # for a plan landed from a Claude Code cloud session, whose GitHub proxy refuses a tag push and the GraphQL API
 # `gh release create` uses. /ship-plan run after the merge finds the tag and the release done and skips them; it still
 # closes the plan's issue and files its follow-ups.

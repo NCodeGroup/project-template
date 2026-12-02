@@ -1,4 +1,4 @@
-# 0080. A plan's changelog entries are a file of its own, and its merge settles its version
+# 0081. A plan's changelog entries are a file of its own, and its merge settles its version
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
@@ -44,7 +44,7 @@ release heading the plan writes, so it is fixed when the plan is written, before
    `.template/Get-PlanState.ps1`. A commit that already has a version tag keeps it, so a second run does nothing.
    `/ship-plan` renumbers an entry-file plan by changing its `Release:` line alone, with no step. A project whose
    `version.json` holds the version still gets the version file step, because that file is shared state; when such a
-   project skips that step, `Publish-Release.ps1` refuses the mismatch, as it does today.
+   project skips that step, `Publish-Release.ps1` refuses the mismatch.
    [ADR-0016](0016-releases-are-tagged-and-published-when-their-pull-request-merges.md) and
    [ADR-0032](0032-a-plan-is-released-only-when-it-changes-what-a-release-ships.md) still decide which merges release
    and which plans carry a `Release:` line.

@@ -40,7 +40,7 @@
     and pushes and publishes nothing.
 
     Where the commit has changelog.d/README.md and the merged pull request has a `Release:` line, the push releases the
-    plan's entry files instead of a changelog section (the template's ADR-0080). The version is the one a tag on the
+    plan's entry files instead of a changelog section (the template's ADR-0081). The version is the one a tag on the
     commit already has; else the `Release:` version, when it is newer than every version tag; else the newest version
     tag raised as /ship-plan raises a plan's version: patch, else minor, else major. The notes are each
     changelog.d/<name>.md that the previous version tag's commit lacks, plus each line `## [Unreleased]` gained since
@@ -101,7 +101,7 @@
     last 100 on the first-parent history and back to the newest version tag, whose merged pull request has a Release:
     line. In a project with changelog.d/README.md, a release whose version has no section tag yet is found the same way,
     and its number is the one a push would give it: the version the pull request names, raised past a version tag
-    another plan took first (the template's ADR-0080). It prints nothing when that version is tagged, and with
+    another plan took first (the template's ADR-0081). It prints nothing when that version is tagged, and with
     release: tag+release published, or a newer version is tagged. It counts the clone's own tags, which a checkout with
     fetch-depth: 0 holds, since the job that runs it keeps no token.
 
@@ -111,7 +111,7 @@
     run's own commit and it never tags a commit it didn't test.
 
 .PARAMETER Fold
-    Fold the entry files that releases published into the changelog (the template's ADR-0080), and exit without tagging
+    Fold the entry files that releases published into the changelog (the template's ADR-0081), and exit without tagging
     or publishing, under any release policy. Each version tag merged into HEAD that has changelog.d/README.md and no
     release heading in the changelog, and that isn't below 1.0.0 in a pre-release: untracked project, gets a section,
     `## [<number>] - <date>` dated by the tagged commit, with the notes its release published, placed in version order
@@ -245,7 +245,7 @@ function Get-ChangelogAt([string]$Sha) {
 }
 
 # Whether the commit $Sha has changelog.d/README.md, the file that makes a project write its changelog entries to files
-# of their own (the template's ADR-0080).
+# of their own (the template's ADR-0081).
 function Test-EntryLayout([string]$Sha) {
     & git cat-file -e "${Sha}:changelog.d/README.md" 2>$null
     $LASTEXITCODE -eq 0
@@ -569,7 +569,7 @@ function Get-RegistryPublisher([string]$Root) {
     }
 }
 
-# Moves what releases published as entry files into the changelog (the template's ADR-0080): a section for each version
+# Moves what releases published as entry files into the changelog (the template's ADR-0081): a section for each version
 # tag merged into HEAD whose entries are still in files, the entry files and `## [Unreleased]` lines it took in deleted,
 # and the link lines. It writes the working tree only.
 function Invoke-ChangelogFold {

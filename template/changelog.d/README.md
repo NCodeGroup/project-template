@@ -1,6 +1,6 @@
 # Changelog Entries
 
-Each plan writes its changelog entries to a file of its own in this folder instead of editing the changelog, so plans that run at the same time don't conflict on it (the template's ADR-0080, in `docs/decisions/project-template/`).
+Each plan writes its changelog entries to a file of its own in this folder instead of editing the changelog, so plans that run at the same time don't conflict on it (the template's ADR-0081, in `docs/decisions/project-template/`).
 
 - A plan's file is `changelog.d/<name>.md`, where `<name>` is its branch's name without a leading `worktree-`, with each `/` written as `-`, such as `issue-42.md`.
 - It holds the plan's entries under the Keep a Changelog headings `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed` and `### Security`, in that order and each once, each entry a `- ` line written as it would be in the changelog, its links relative to the repository's root.

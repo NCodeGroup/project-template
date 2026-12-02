@@ -13,7 +13,7 @@
     oldest of several open notices, the old address and Copier's gh: shorthand (rewritten to the fixture with Git's
     insteadOf, so nothing reaches the network), a template folder that isn't here, a changelog too long for one issue,
     one with no section for the new version, a tag without CHANGELOG.md, a section that brings the body to exactly the
-    60,000-character limit and one a character longer, entry files in changelog.d/ (the template's ADR-0080) that the
+    60,000-character limit and one a character longer, entry files in changelog.d/ (the template's ADR-0081) that the
     project's version lacks, listed in the body except README.md, a project ahead of the newest tag, and the runs that fail: an
     unreadable template (with Git's message), no _src_path, no version tags, an unreadable or empty project version, and
     a failing gh call, and a repository that refuses the new issue's type Task, which only warns with gh's message.

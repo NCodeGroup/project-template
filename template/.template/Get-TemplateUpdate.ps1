@@ -20,7 +20,7 @@
     has no CHANGELOG.md, the issue links to that release instead of listing its changes; a failure to read the template
     fails the run with Git's message.
 
-    A template that keeps changelog entries in files (its ADR-0080) holds the changes of versions that no changelog
+    A template that keeps changelog entries in files (its ADR-0081) holds the changes of versions that no changelog
     section covers yet in changelog.d/. The issue then adds "Changes the changelog has no section for yet:" with the
     entry files at the newest tag that the project's version's tag lacks; when that tag can't be fetched, it lists none.
 
@@ -161,7 +161,7 @@ try {
     }
     else { Write-Warning "The project template has no CHANGELOG.md at $($newest.Tag), so the issue links to the release instead of listing its changes." }
 
-    # A template that keeps changelog entries in files (its ADR-0080) holds a release's changes in changelog.d/ until a
+    # A template that keeps changelog entries in files (its ADR-0081) holds a release's changes in changelog.d/ until a
     # fold moves them into the changelog. The entry files the project's version lacks are the changes the changelog
     # has no section for yet. A project version whose tag can't be fetched lists none.
     $entryPattern = '^changelog\.d/[^/]+\.md\z'

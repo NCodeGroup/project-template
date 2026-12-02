@@ -6,7 +6,7 @@ name: Tag and publish release
 # a run that no push started the commit Publish-Release.ps1 -Find names, signed with gitsign in a public repository,
 # and publishes the GitHub release with that section as its notes. Where the project has changelog.d/README.md, the
 # version can also come from the `Release:` line, raised past a taken version, with the notes from the entry files in
-# changelog.d/ (ADR-0080).
+# changelog.d/ (ADR-0081).
 #
 # GitHub can delay or drop the push event that starts a run, and then no run starts. Where AGENTS.md's Landing section
 # tags releases, this workflow also runs every hour. A run that no push started, hourly or by Run workflow, finds with

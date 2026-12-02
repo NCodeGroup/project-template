@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Test how template\.template\Publish-Release.ps1 releases and folds the changelog entry files of the template's
-    ADR-0080.
+    ADR-0081.
 
 .DESCRIPTION
     Runs the script in a clone of a temporary bare repository that has changelog.d/README.md and a v0.2.0 tag, with a
