@@ -643,8 +643,8 @@ function Get-CiPermissionNote {
 # Calls the host's API and returns the HTTP status and the body. The status comes from the response's own status line
 # (--include), never from the CLI's wording, and stderr stays out of the body, so a warning can't spoil the JSON. A call
 # that got no response at all (no network, no login) has no status.
-# A deliberate copy of workflow/Get-PlanState.ps1's, not shared code: this script runs on its own, from an older
-# template's copy. Change both together; tests/Test-UpdateNotes.ps1 keeps the two equal.
+# A deliberate copy of the template's Get-PlanState.ps1 function, not shared code: this script runs on its own,
+# from an older template's copy. Change both together; tests/Test-UpdateNotes.ps1 keeps the two equal.
 function Invoke-HostApi([string]$Cli, [string]$Path) {
     $lines = @(& $Cli api --include $Path 2>$null)
     $status = $null
