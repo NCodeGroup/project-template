@@ -619,15 +619,18 @@ exit 2
     # `verify` exits 1 for the digests in PUBLISH_IMAGE_TEST_UNSIGNED, `sign` exits 1 when PUBLISH_IMAGE_TEST_SIGN_FAIL
     # is set.
     $foreachAt = @(0..($imageLines.Count - 1) | Where-Object { $imageLines[$_] -ceq 'foreach ($subject in @($env:DIGEST) + @($env:PLATFORM_DIGESTS.Split('' ''))) {' })
-    $cosignSignStep = @(if ($foreachAt.Count -eq 2 -and $imageLines[$foreachAt[0] + 1].StartsWith('$verify = cosign verify ') -and $imageLines[$foreachAt[0] + 1].EndsWith('2>&1') -and $imageLines[$foreachAt[0] + 2].StartsWith('if (-not $LASTEXITCODE) {') -and $imageLines[$foreachAt[0] + 3].StartsWith('cosign sign --yes ') -and $imageLines[$foreachAt[0] + 5] -ceq '}') { $imageLines[$foreachAt[0]..($foreachAt[0] + 5)] })
-    $cosignVerifyStep = @(if ($foreachAt.Count -eq 2 -and $imageLines[$foreachAt[1] + 1].StartsWith('cosign verify ') -and -not $imageLines[$foreachAt[1] + 1].EndsWith('2>&1') -and $imageLines[$foreachAt[1] + 2].StartsWith('if ($LASTEXITCODE) { throw "cosign verify failed') -and $imageLines[$foreachAt[1] + 3] -ceq '}') { $imageLines[$foreachAt[1]..($foreachAt[1] + 3)] })
-    Check 'cosign steps: publish-image.yml has the lines this test runs' ($cosignSignStep.Count -eq 6 -and $cosignVerifyStep.Count -eq 4) "lines: $($cosignSignStep.Count), $($cosignVerifyStep.Count)"
+    $cosignSignStep = @(if ($foreachAt.Count -eq 3 -and $imageLines[$foreachAt[0] + 1].StartsWith('$verify = cosign verify ') -and $imageLines[$foreachAt[0] + 1].EndsWith('2>&1') -and $imageLines[$foreachAt[0] + 2].StartsWith('if (-not $LASTEXITCODE) {') -and $imageLines[$foreachAt[0] + 3].StartsWith('cosign sign --yes ') -and $imageLines[$foreachAt[0] + 5] -ceq '}') { $imageLines[$foreachAt[0]..($foreachAt[0] + 5)] })
+    $verifyEnd = @(0..($imageLines.Count - 1) | Where-Object { $imageLines[$_].StartsWith('if ($unverified.Count) { "::warning::') })
+    $cosignVerifyStep = @(if ($foreachAt.Count -eq 3 -and $verifyEnd.Count -eq 1 -and $verifyEnd[0] -gt $foreachAt[2] -and $imageLines[$foreachAt[1] + 1].StartsWith('cosign verify ') -and -not $imageLines[$foreachAt[1] + 1].EndsWith('*> $null') -and $imageLines[$foreachAt[1] + 2].StartsWith('if ($LASTEXITCODE) { throw "cosign verify failed') -and $imageLines[$foreachAt[1] + 3] -ceq '}' -and $imageLines[$foreachAt[2] + 1].EndsWith('*> $null') -and $imageLines[$foreachAt[1]..$verifyEnd[0]] -contains '$env:DOCKER_CONFIG = $anonymous') { $imageLines[$foreachAt[1]..$verifyEnd[0]] })
+    Check 'cosign steps: publish-image.yml has the lines this test runs' ($cosignSignStep.Count -eq 6 -and $cosignVerifyStep.Count -gt 4) "lines: $($cosignSignStep.Count), $($cosignVerifyStep.Count)"
     $cosignStub = Join-Path $temp 'cosign-stub.ps1'
     $cosignLog = Join-Path $temp 'cosign-stub.log'
     Set-Content -LiteralPath $cosignStub -Encoding utf8NoBOM -Value @'
-Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value ($args -join ' ')
+$anonymous = $env:DOCKER_CONFIG -and $env:DOCKER_CONFIG.StartsWith($env:RUNNER_TEMP)
+Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value (($args -join ' ') + $(if ($anonymous) { ' (anonymous)' }))
 if ($args[0] -eq 'verify') {
     $subject = $args[1].Substring($args[1].IndexOf('@') + 1)
+    if ($anonymous -and $env:PUBLISH_IMAGE_TEST_PRIVATE -and @(Get-ChildItem -LiteralPath $env:DOCKER_CONFIG).Count -eq 0) { 'denied: the package is private'; exit 1 }
     if (@($env:PUBLISH_IMAGE_TEST_UNSIGNED.Split(' ')) -contains $subject) { 'no signatures found'; exit 1 }
     exit 0
 }
@@ -637,12 +640,13 @@ if ($args[0] -eq 'sign') {
 }
 exit 2
 '@
-    function Invoke-CosignStep([string[]]$Lines, [string[]]$Unsigned = @(), [string]$SignFail = '') {
+    function Invoke-CosignStep([string[]]$Lines, [string[]]$Unsigned = @(), [string]$SignFail = '', [switch]$Private) {
         if (Test-Path -LiteralPath $cosignLog) { Remove-Item -LiteralPath $cosignLog }
         $variables = @{
             IMAGE = 'ghcr.io/o/api'; DIGEST = "sha256:$('a' * 64)"; PLATFORM_DIGESTS = "sha256:$('b' * 64) sha256:$('c' * 64)"
             IDENTITY = 'https://github.com/o/r/.github/workflows/publish-image.yml@refs/tags/v1.2.3'
             PUBLISH_IMAGE_TEST_LOG = $cosignLog; PUBLISH_IMAGE_TEST_UNSIGNED = ($Unsigned -join ' '); PUBLISH_IMAGE_TEST_SIGN_FAIL = $SignFail
+            PUBLISH_IMAGE_TEST_PRIVATE = $(if ($Private) { '1' } else { '' }); RUNNER_TEMP = $temp
         }
         $result = Invoke-StepLine (@($stop, "function cosign { & pwsh -NoProfile -File '$cosignStub' @args }") + $Lines) $variables
         $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $cosignLog) { Get-Content -LiteralPath $cosignLog })
@@ -657,8 +661,13 @@ exit 2
     $signFail = Invoke-CosignStep $cosignSignStep @($subjectA) '1'
     Check 'cosign steps: a failed signing fails the step naming cosign sign' ($signFail.Code -ne 0 -and $signFail.Output.Contains('cosign sign failed with exit code 1') -and $signFail.Output.Contains('cosign verify said: no signatures found')) "exit $($signFail.Code); calls $($signFail.Calls -join ' | '); output $($signFail.Output)"
     $cosignVerifyPass = Invoke-CosignStep $cosignVerifyStep
-    Check 'cosign steps: the verify step passes when the index and every platform verify' ($cosignVerifyPass.Code -eq 0 -and $cosignVerifyPass.Calls.Count -eq 3) "exit $($cosignVerifyPass.Code); calls $($cosignVerifyPass.Calls -join ' | '); output $($cosignVerifyPass.Output)"
+    Check 'cosign steps: the verify step passes when the index and every platform verify' ($cosignVerifyPass.Code -eq 0 -and $cosignVerifyPass.Calls.Count -eq 6 -and $cosignVerifyPass.Output -notmatch '::warning::' -and $cosignVerifyPass.Output.Contains('verified anonymously too')) "exit $($cosignVerifyPass.Code); calls $($cosignVerifyPass.Calls -join ' | '); output $($cosignVerifyPass.Output)"
     $cosignVerifyFail = Invoke-CosignStep $cosignVerifyStep @($subjectB)
+    $anonymousWarn = Invoke-CosignStep $cosignVerifyStep -Private
+    $anonymousCalls = @($anonymousWarn.Calls)
+    Check 'cosign steps: when the anonymous verify fails, the verify step still passes with one warning naming every subject, after the logged-in verify' ($anonymousWarn.Code -eq 0 -and @([regex]::Matches($anonymousWarn.Output, '::warning::')).Count -eq 1 -and $anonymousWarn.Output.Contains("ghcr.io/o/api@$subjectA") -and $anonymousWarn.Output.Contains("ghcr.io/o/api@$subjectB") -and $anonymousWarn.Output.Contains("ghcr.io/o/api@$subjectC") -and $anonymousCalls.Count -eq 6 -and @($anonymousCalls[0..2] | Where-Object { $_.EndsWith('(anonymous)') }).Count -eq 0 -and @($anonymousCalls[3..5] | Where-Object { $_.EndsWith('(anonymous)') }).Count -eq 3) "exit $($anonymousWarn.Code); calls $($anonymousWarn.Calls -join ' | '); output $($anonymousWarn.Output)"
+    $loggedInFail = Invoke-CosignStep $cosignVerifyStep @($subjectB) -Private
+    Check 'cosign steps: when the logged-in verify fails, the verify step fails before the anonymous one' ($loggedInFail.Code -ne 0 -and @($loggedInFail.Calls | Where-Object { $_.EndsWith('(anonymous)') }).Count -eq 0) "exit $($loggedInFail.Code); calls $($loggedInFail.Calls -join ' | '); output $($loggedInFail.Output)"
     Check 'cosign steps: the verify step fails naming cosign verify and the digest that doesn''t verify' ($cosignVerifyFail.Code -ne 0 -and $cosignVerifyFail.Output.Contains('cosign verify failed with exit code 1') -and $cosignVerifyFail.Output.Contains($subjectB)) "exit $($cosignVerifyFail.Code); calls $($cosignVerifyFail.Calls -join ' | '); output $($cosignVerifyFail.Output)"
 
     # The merge gate's Container image job runs its step from container-image.yml.jinja's lines, which hold no Jinja.

@@ -566,6 +566,9 @@ jobs:{% raw %}
             cosign sign --yes "$($env:IMAGE)@$subject"
             if ($LASTEXITCODE) { throw "cosign sign failed with exit code $LASTEXITCODE for $($env:IMAGE)@$subject; cosign verify said: $($verify -join ' ')" }
           }
+      # The verify with the job's registry login fails the job: a signature that doesn't verify even there is wrong. The
+      # anonymous verify only warns: a first package is private (ADR-0071 decision 11) until its owner makes it public,
+      # and no consumer without a login can verify it before then (the template's ADR-0073).
       - name: Verify the signatures
         shell: pwsh
         run: |
@@ -573,6 +576,17 @@ jobs:{% raw %}
             cosign verify "$($env:IMAGE)@$subject" --certificate-identity $env:IDENTITY --certificate-oidc-issuer https://token.actions.githubusercontent.com
             if ($LASTEXITCODE) { throw "cosign verify failed with exit code $LASTEXITCODE for $($env:IMAGE)@$subject." }
           }
+          $anonymous = Join-Path $env:RUNNER_TEMP "anonymous-$([guid]::NewGuid())"
+          New-Item -ItemType Directory -Path $anonymous | Out-Null
+          $dockerConfig = $env:DOCKER_CONFIG
+          $env:DOCKER_CONFIG = $anonymous
+          $unverified = @()
+          foreach ($subject in @($env:DIGEST) + @($env:PLATFORM_DIGESTS.Split(' '))) {
+            cosign verify "$($env:IMAGE)@$subject" --certificate-identity $env:IDENTITY --certificate-oidc-issuer https://token.actions.githubusercontent.com *> $null
+            if ($LASTEXITCODE) { $unverified += "$($env:IMAGE)@$subject" }
+          }
+          $env:DOCKER_CONFIG = $dockerConfig
+          if ($unverified.Count) { "::warning::A consumer without a registry login can't verify the signature of $($unverified -join ', ') yet, most likely because the package is still private, as the publish job's visibility step says (ADR-0071 decision 11, the template's ADR-0073)." } else { "Every signature of $($env:IMAGE) verified anonymously too." }
 
   record:
     name: Record the images on the release
