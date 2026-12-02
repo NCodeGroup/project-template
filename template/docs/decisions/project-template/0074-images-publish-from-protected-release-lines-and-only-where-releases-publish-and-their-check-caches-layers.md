@@ -1,7 +1,7 @@
 # 0074. Images publish from protected release lines and only where releases publish, and their check caches layers
 
 - **Status:** Accepted
-- **Date:** 2026-12-01
+- **Date:** 2026-12-02
 - **Amends:** 0071, 0073
 
 ## Context

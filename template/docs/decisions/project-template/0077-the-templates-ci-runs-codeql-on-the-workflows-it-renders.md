@@ -1,7 +1,7 @@
 # 0077. The template's CI runs CodeQL on the workflows it renders
 
 - **Status:** Accepted
-- **Date:** 2026-12-01
+- **Date:** 2026-12-02
 
 ## Context
 
