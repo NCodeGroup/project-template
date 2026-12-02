@@ -287,6 +287,7 @@ $cases = @(
     @{ Name = 'python-platform-no-dockerfile'; Stack = 'python'; Data = @{ container_platforms = 'linux/arm64' }; Refused = 'Names platforms only for' }
     @{ Name = 'python-bad-release-workflow'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile'; container_release_workflows = 'charts.yml' }; Refused = 'A workflow in .github/workflows/' }
     @{ Name = 'python-release-workflow-image'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile'; container_release_workflows = '.github/workflows/publish-image.yml' }; Refused = 'A workflow in .github/workflows/' }
+    @{ Name = 'python-release-workflow-container-image'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile'; container_release_workflows = '.github/workflows/container-image.yml' }; Refused = 'A workflow in .github/workflows/' }
     @{ Name = 'python-release-workflow-twice'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile'; container_release_workflows = '.github/workflows/a.yml, .github/workflows/a.yml' }; Refused = 'Each workflow once' }
     @{ Name = 'python-release-workflow-no-dockerfile'; Stack = 'python'; Data = @{ container_release_workflows = '.github/workflows/a.yml' }; Refused = 'Starts workflows only after' }
     @{ Name = 'python-bad-e2e-check'; Stack = 'python'; Data = @{ e2e_check = 'e2e, smoke' }; Refused = "The check's name" }
