@@ -484,6 +484,14 @@ function crane {
     $detail = "exit $($failedLogin.Code); calls: $($failedLogin.Calls -join ' | '); output: $($failedLogin.Output)"
     Check 'image gates: the push step fails naming a failed docker login, pushing nothing and writing no digest' ($failedLogin.Code -ne 0 -and $failedLogin.Output.Contains('docker login failed with exit code 1') -and (& $callsStarting $failedLogin 'crane ') -eq 0 -and -not $failedLogin.GitHubOutput.Trim()) $detail
 
+    $failedInspect = Invoke-PushStep '404,200' $imageDigest 'inspect'
+    $detail = "exit $($failedInspect.Code); calls: $($failedInspect.Calls -join ' | '); output: $($failedInspect.Output); GITHUB_OUTPUT: $($failedInspect.GitHubOutput)"
+    Check 'image gates: the push step fails naming a failed imagetools inspect after creating the index, writing no digest or platforms' ($failedInspect.Code -ne 0 -and (& $callsStarting $failedInspect 'docker buildx imagetools create') -eq 1 -and (& $callsStarting $failedInspect $inspectCall) -eq 1 -and $failedInspect.Output.Contains('docker buildx imagetools inspect failed with exit code 1') -and $failedInspect.GitHubOutput -notmatch 'digest=' -and $failedInspect.GitHubOutput -notmatch 'platforms=') $detail
+
+    $failedCraneDigest = Invoke-PushStep '404' $imageDigest '' $goodIndex 'digest'
+    $detail = "exit $($failedCraneDigest.Code); calls: $($failedCraneDigest.Calls -join ' | '); output: $($failedCraneDigest.Output); GITHUB_OUTPUT: $($failedCraneDigest.GitHubOutput)"
+    Check 'image gates: the push step fails naming a failed crane digest and its platform, pushing nothing, creating no index and writing no digest or platforms' ($failedCraneDigest.Code -ne 0 -and $failedCraneDigest.Output.Contains('crane digest failed with exit code 1 for linux/amd64') -and (& $callsStarting $failedCraneDigest 'crane push') -eq 0 -and (& $callsStarting $failedCraneDigest 'docker buildx imagetools create') -eq 0 -and $failedCraneDigest.GitHubOutput -notmatch 'digest=' -and $failedCraneDigest.GitHubOutput -notmatch 'platforms=') $detail
+
     $indexCases = @{
         'an index missing a platform'  = @{ Index = (New-TestIndex @($twoImages[0])); Message = 'holds 0 images for linux/arm64' }
         'an index with an extra image' = @{ Index = (New-TestIndex ($twoImages + (New-TestManifest 's390x' "sha256:$('d' * 64)"))); Message = 'more images than the platforms' }
