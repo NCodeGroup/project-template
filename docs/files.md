@@ -129,6 +129,9 @@ Replaced on every update. A project never edits them; an edit is discarded by th
     - It always exits 0
   - It does nothing on a developer's machine
   - A project bootstraps another tool in its cloud sessions by adding `.claude/hooks/ensure-<tool>.sh`, which template updates leave alone ([ADR-0017](../template/docs/decisions/project-template/0017-cloud-sessions-bootstrap-their-tools-through-ensure-scripts.md))
+- `.claude/hooks/ensure-githooks.sh`: Run by `session-start.sh`
+  - In a Claude Code cloud session whose clone has `.githooks/pre-push`, no `core.hooksPath`, no `.pre-commit-config.yaml` and no hook of its own in the folder `git rev-parse --git-path hooks` prints, it runs `git config core.hooksPath .githooks` and prints one line, so `.githooks/pre-push` runs and `protect: hook` holds there ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md))
+  - It leaves any other clone as it is, does nothing on a developer's machine, and never fails the session
 - `.claude/hooks/ensure-pwsh.sh`: Run by `session-start.sh`
   - In a Claude Code cloud session without `pwsh`, it installs the pinned PowerShell package from Microsoft's apt repository after checking its SHA-256 (Ubuntu 24.04 x86_64), so the session never stops to ask for PowerShell
   - It does nothing on a developer's machine or when `pwsh` is present

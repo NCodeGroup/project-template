@@ -680,7 +680,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - The install itself downloads a package from Microsoft, so it isn't run
   - The bash checks are skipped, with a SKIP line, when bash isn't on the `PATH`
   - **For:** Claude Code, where `workflow_tools` names `claude`, and this repository
-- `tests/Test-EnsureTools.ps1`: the SessionStart hooks that bootstrap a Claude Code cloud session's tools, `.claude/hooks/session-start.sh` and `template/.claude/hooks/ensure-nvs.sh`
+- `tests/Test-EnsureTools.ps1`: the SessionStart hooks that bootstrap a Claude Code cloud session's tools, `.claude/hooks/session-start.sh`, `template/.claude/hooks/ensure-nvs.sh` and `template/.claude/hooks/ensure-githooks.sh`
   - `session-start.sh`:
     - Both copies are identical, have LF line endings and parse as bash
     - The template's and this repository's `.claude/settings.json` each run it from `$CLAUDE_PROJECT_DIR` as the one SessionStart hook, with a timeout of at least 600 seconds
@@ -694,6 +694,11 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It installs nvs and selects the `.node-version` Node.js through `use-node.sh` when the `node` on the `PATH` is another release
     - It uses an nvs already there without installing it
     - It exits 0 with one line when installing nvs or selecting Node.js fails
+  - `ensure-githooks.sh`, in fixture clones with `.githooks/pre-push` and an `AGENTS.md` that says `protect: hook`, with no global or system Git config:
+    - It has LF line endings and parses as bash
+    - It exits 0, prints nothing and sets nothing outside a cloud session
+    - Run by `session-start.sh` in a cloud session, it sets `core.hooksPath` to `.githooks` in a fresh clone and prints one line, and the state script then prints `protected: hook`; run again, it prints nothing
+    - It leaves a clone that sets `core.hooksPath`, has a `.pre-commit-config.yaml`, has a hook of its own in `.git/hooks` or has no `.githooks/pre-push`
   - Cloning nvs needs the network, so it isn't run
   - **For:** Claude Code, where `workflow_tools` names `claude` (`ensure-nvs.sh` also needs `uses_node`), and this repository
 - `tests/Test-NodeSetup.ps1`: the template's Node.js setup scripts `.template/Initialize-Nvs.ps1`, `Use-Node.ps1`, `use-node.sh` and `install-nvs.sh`, copied into fixture project folders
