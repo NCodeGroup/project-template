@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.161.3] - 2026-12-02
+## [0.161.4] - 2026-12-02
 
 ### Fixed
 
@@ -15,6 +15,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - `tag-release.yml` reads whether the repository is public through the REST API, as `codeql.yml` does, and signs a release tag only where it is, also in a scheduled run, whose event may carry no repository ([#731](https://github.com/NCodeGroup/project-template/issues/731), [ADR-0056](template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md))
+
+## [0.161.3] - 2026-12-02
+
+### Fixed
+
+- In a Claude Code cloud session, `/run-epic`'s child sessions no longer stall at the first story. The pass starts each with a request in words, which `create_session` accepts, and a child session takes its actions once you send it `I started run-epic in session <session>: take its requests for <owner/repo>.`, which covers every later request from that session. The pass names each child session that waits for you at once, in the story's row as `your confirmation in <session>` and in a notice with the sentence to send, and takes a story's action itself when `create_session` starts no session. A repository whose `run-epic` is older can't run a child session until its template update ([#734](https://github.com/NCodeGroup/project-template/issues/734), [ADR-0079](template/docs/decisions/project-template/0079-a-run-epic-worker-acts-once-a-person-confirms-the-run-in-its-session.md))
 
 ## [0.161.2] - 2026-12-02
 
@@ -2744,7 +2750,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.161.3...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.161.4...HEAD
+[0.161.4]: https://github.com/NCodeGroup/project-template/compare/v0.161.3...v0.161.4
 [0.161.3]: https://github.com/NCodeGroup/project-template/compare/v0.161.2...v0.161.3
 [0.161.2]: https://github.com/NCodeGroup/project-template/compare/v0.161.1...v0.161.2
 [0.161.1]: https://github.com/NCodeGroup/project-template/compare/v0.161.0...v0.161.1
