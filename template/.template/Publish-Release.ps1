@@ -97,8 +97,10 @@
     the branch, the commit that pull request merged as. It is never a later commit, so nothing merged after a release is
     released under its version. In a pre-release project with no release section, it is the newest commit, among the
     last 100 on the first-parent history and back to the newest version tag, whose merged pull request has a Release:
-    line. It prints nothing when that version is tagged, and with release: tag+release published, or a newer version is
-    tagged. It counts the clone's own tags, which a checkout with fetch-depth: 0 holds, since the job that runs it keeps
+    line. In a project with changelog.d/README.md, a release whose version has no section tag yet is found the same way,
+    and its number is the one a push would give it: the version the pull request names, raised past a version tag
+    another plan took first (the template's ADR-0080). It prints nothing when that version is tagged, and with
+    release: tag+release published, or a newer version is tagged. It counts the clone's own tags, which a checkout with fetch-depth: 0 holds, since the job that runs it keeps
     no token.
 
 .PARAMETER RequireCommit
@@ -404,12 +406,14 @@ function Find-ReleaseCommit([switch]$RequireCommit) {
     $versionTags = @($tags | Where-Object { $_ -match '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })
     $prefix = if ($versionTags.Count -and -not @($versionTags | Where-Object { $_ -like 'v*' }).Count) { '' } else { 'v' }
     $preRelease = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -eq 'untracked'
+    $entries = Test-EntryLayout $tip
     $landed = $null
     $newest = Get-NewestRelease $lines
-    if ($newest) {
+    if ($newest -and -not ($entries -and $tags -ccontains "$prefix$($newest.Number)")) {
         if ($newest.Number -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { Write-Host "$changelogName's newest release, $($newest.Number), isn't a release version such as 1.2.3: a release's version carries no prerelease label (the template's ADR-0075), so retitle the section to its version without one."; return }
         $number = $newest.Number
-    } elseif ($preRelease) {
+    } elseif ($preRelease -or $entries) {
+        $tagCommits = if ($entries) { Get-RemoteTagCommit '.' }
         # The tag objects and, through ^{}, the commits the version tags name.
         $tagRefs = @(& git ls-remote --tags .)
         if ($LASTEXITCODE) { throw "Can't read the tags of . (git ls-remote exited $LASTEXITCODE)." }
@@ -420,7 +424,7 @@ function Find-ReleaseCommit([switch]$RequireCommit) {
             $planned = Get-PlannedRelease $sha
             if ($planned) {
                 $landed = $sha
-                $number = $planned.Version -replace '^v'
+                $number = if ($entries) { Get-EntryVersion $sha ($planned.Version -replace '^v') $tagCommits } else { $planned.Version -replace '^v' }
                 break
             }
             if ($tagged -contains $sha) { break }

@@ -266,6 +266,24 @@ try {
     $preFileH = Join-Path $releases 'v0.2.0'
     $preNotesH = if (Test-Path -LiteralPath $preFileH) { Get-Content -Raw -LiteralPath $preFileH } else { '' }
     Check 'pre-release: the next release has every entry' ($run.Code -eq 0 -and $preNotesH -match '- Catalog entry\.' -and $preNotesH -match '- G thing\.' -and $preNotesH -match '- H thing\.') "$($run.Output) | $preNotesH"
+
+    # -Find names an entry release that no push started, and finds nothing once it is tagged and published.
+    $find = New-EntryClone 'find'
+    $shaFindA = Add-Commit $find @{ 'changelog.d/plan-a.md' = "### Added`n`n- A thing.`n" } 'Plan A'
+    Set-Pulls $shaFindA 'Release: v0.3.0'
+    $found = Invoke-Find $find
+    Check 'find: an untagged entry release is named' ($found.Code -eq 0 -and $found.Found -ceq $shaFindA) "$($found.Output) | found=$($found.Found)"
+
+    $null = Invoke-Publish $find @('-Commit', $shaFindA)
+    $found = Invoke-Find $find
+    Check 'find: nothing is named once the release is tagged and published' ($found.Code -eq 0 -and $found.Found -ceq '') "$($found.Output) | found=$($found.Found)"
+
+    $shaFindB = Add-Commit $find @{ 'changelog.d/plan-b.md' = "### Fixed`n`n- B fix.`n" } 'Plan B'
+    Set-Pulls $shaFindB 'Release: v0.3.0'
+    $found = Invoke-Find $find
+    $run = Invoke-Publish $find @('-Commit', $shaFindB)
+    $findTag = (& git -C $find ls-remote origin 'refs/tags/v0.4.0^{}') -replace "`t.*$"
+    Check 'find: a later entry release whose version another plan took is named and tagged with the next version' ($found.Code -eq 0 -and $found.Found -ceq $shaFindB -and $run.Code -eq 0 -and $findTag -eq $shaFindB) "$($found.Output) | found=$($found.Found) | $($run.Output) | tag=$findTag"
 } finally {
     Remove-Item Env:CHANGELOG_ENTRIES_TEST_RELEASES -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
