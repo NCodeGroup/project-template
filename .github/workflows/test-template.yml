@@ -179,6 +179,8 @@ jobs:
             run: ./tests/Test-OutsideContributions.ps1
           - name: Test the claim reply an open repository can turn on
             run: ./tests/Test-ClaimReplies.ps1
+          - name: Test the CodeQL alert check
+            run: ./tests/Test-CodeQLAlerts.ps1
           - name: Check the README's tables and links
             run: ./tests/Test-Markdown.ps1
     defaults:
@@ -206,14 +208,65 @@ jobs:
       - name: ${{ matrix.name }}
         run: ${{ matrix.run }}
 
-  # The ruleset requires a check named test: this job passes only when every suite passed.
+  # CodeQL's actions analysis reads the rendered workflows, not the .jinja sources, so this job renders two projects
+  # that between them render every workflow the template owns, and fails on an alert ADR-0077 doesn't accept.
+  workflows:
+    name: CodeQL on the ${{ matrix.case }} project's workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: read
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [library, deployable]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ".node-version"
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Install Copier once, at the version tests/requirements.txt pins, so the tests don't resolve it through uvx on every run
+        run: |
+          uv tool install --constraints tests/requirements.txt copier
+          uv tool dir --bin >> $env:GITHUB_PATH
+      - name: Set a Git identity for Copier's update merge
+        run: |
+          git config --global user.name "template-test"
+          git config --global user.email "template-test@example.invalid"
+      - name: Render the project
+        env:
+          CASE: ${{ matrix.case }}
+        run: ./tests/New-WorkflowRender.ps1 -Case $env:CASE -Path rendered
+      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          languages: actions
+          build-mode: none
+          queries: security-extended
+          source-root: rendered
+      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          category: /language:actions/${{ matrix.case }}
+          upload: never
+          output: codeql-results
+      - name: Fail on an alert ADR-0077 doesn't accept
+        run: node tests/node/codeql-alerts.mjs codeql-results/actions.sarif template/docs/decisions/project-template/0077-the-templates-ci-runs-codeql-on-the-workflows-it-renders.md
+
+  # The ruleset requires a check named test: this job passes only when every suite and every workflows analysis passed.
   test:
-    needs: suite
+    needs: [suite, workflows]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check that every suite passed
+      - name: Check that every suite and every workflows analysis passed
         env:
           RESULT: ${{ needs.suite.result }}
-        run: test "$RESULT" = success
+          WORKFLOWS: ${{ needs.workflows.result }}
+        run: test "$RESULT" = success && test "$WORKFLOWS" = success
