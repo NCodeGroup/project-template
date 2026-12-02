@@ -1624,8 +1624,21 @@ Check 'repository: the suite description check names a test script either page l
 $undescribed = @(Get-UndescribedTestScript $repoRoot)
 Check 'repository: docs/tests.md names every tests/Test-*.ps1 and docs/layout.md gives each its own item (add the missing ones)' (-not $undescribed) ($undescribed -join ', ')
 # tests/Test-Markdown.ps1 holds README.md, USAGE.md, CONTRIBUTING.md and the docs pages to the limits CI's Markdown job does; running it here, whatever -Only names, has a plan's local run of this suite catch an over-long line before CI.
-$markdownRun = @(& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File (Join-Path $repoRoot 'tests\Test-Markdown.ps1') 2>&1 | ForEach-Object { "$_" -split '\r?\n' } | Where-Object { $_.Trim() })
-Check 'repository: tests/Test-Markdown.ps1 passes, so README.md, USAGE.md, CONTRIBUTING.md and the docs pages keep table rows to 300 characters, other lines to 400 and relative links resolving' ($LASTEXITCODE -eq 0) (@($markdownRun | Where-Object { $_ -notmatch '^(PASS|FAIL)  ' }) -join '; ')
+function Invoke-MarkdownPageCheck([string]$Root) {
+    $lines = @(& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File (Join-Path $Root 'tests\Test-Markdown.ps1') 2>&1 | ForEach-Object { "$_" -split '\r?\n' } | Where-Object { $_.Trim() })
+    $code = $LASTEXITCODE
+    [pscustomobject]@{ ExitCode = $code; Detail = (@($lines | Where-Object { $_ -notmatch '^(PASS|FAIL)  ' }) -join '; ') }
+}
+$mdFixture = Join-Path $Work 'markdown-pages'
+New-Item -ItemType Directory -Force (Join-Path $mdFixture 'tests\node'), (Join-Path $mdFixture 'docs') | Out-Null
+Copy-Item -LiteralPath (Join-Path $repoRoot 'tests\Test-Markdown.ps1') -Destination (Join-Path $mdFixture 'tests')
+foreach ($n in 'markdown.mjs', 'markdown.test.mjs') { Copy-Item -LiteralPath (Join-Path $repoRoot "tests\node\$n") -Destination (Join-Path $mdFixture 'tests\node') }
+foreach ($n in 'USAGE.md', 'CONTRIBUTING.md', 'docs\index.md') { [IO.File]::WriteAllText((Join-Path $mdFixture $n), "# Page`n") }
+[IO.File]::WriteAllText((Join-Path $mdFixture 'README.md'), "# Page`n`n" + ('x' * 401) + "`n")
+$markdownRun = Invoke-MarkdownPageCheck $mdFixture
+Check 'repository: the Markdown page check fails on a fixture README.md with a 401-character line and names the line' ($markdownRun.ExitCode -ne 0 -and $markdownRun.Detail -match 'README\.md:3: line is 401 characters') $markdownRun.Detail
+$markdownRun = Invoke-MarkdownPageCheck $repoRoot
+Check 'repository: tests/Test-Markdown.ps1 passes, so README.md, USAGE.md, CONTRIBUTING.md and the docs pages keep table rows to 300 characters, other lines to 400 and relative links resolving' ($markdownRun.ExitCode -eq 0) $markdownRun.Detail
 # CI installs Copier from the exact pin in tests/requirements.txt, and Dependabot's pip entry for /tests moves that pin.
 $copierPinPath = Join-Path $repoRoot 'tests\requirements.txt'
 $copierPin = if (Test-Path -LiteralPath $copierPinPath) { [IO.File]::ReadAllText($copierPinPath) } else { '' }
