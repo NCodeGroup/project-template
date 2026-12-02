@@ -148,6 +148,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - That choice picks a rebase where the settings turn merge commits off or a ruleset requires linear history
     - It picks a squash in a squash-only repository or where a ruleset allows only squash, with rules on one page or two
     - It turns on nothing, failing with its reason, where no method is left
+    - It leaves the pull request for a person, turning on nothing and saying why, where the base branch's rules require no status check or the repository's plan offers no rulesets, and fails where the rules can't be read for another reason
   - **For:** Every render
 - CI sets up and installs with the `package_manager` answer, the default commands run it and no other manager, and Dependabot uses its ecosystem
   - **For:** Node.js with npm, pnpm, Yarn and Bun
@@ -245,6 +246,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - Each copy runs one pass over an epic, in this repository or another, from GitHub alone, with its bounds (the project's own authors, two stories in progress, five fix attempts, 24 hours without a pull request, the `autopilot: stop` label) and one status comment whose counts it checks before it trusts them
   - Every section of `run-issues`, `run-feedback` and `address-feedback` it follows by name is still there, and no Copilot copy names a Claude Code tool or a background sleep
   - Each copy works only in the repositories the epic's Repositories callout names and holds a story until its blocker's release is published, reading an image release's `image.json` and the registry listing of every image it records; only the Claude Code copies have the Cloud Sessions section, which hands each repository's actions to a child session
+  - The Claude Code copies' Cloud Sessions section uses a repository the session already has attached, calls `add_repo` at most once for each in a pass, and tells a call that auto mode's safety check refused, giving the line that attaches its repository, apart from one that failed
   - **For:** Always
 - Every generated copy of each workflow command or agent whose text runs `gh pr`, `gh issue`, `gh release` or `gh api graphql` includes `workflow/templates/_github-rest.md`, the REST forms of those commands for a session that refuses GitHub's GraphQL API, with the review-thread route and the reply route
   - **For:** Always
@@ -669,6 +671,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - `Get-RequiredContexts` is the same text in `Test-MergeGate.ps1` and `Set-RepositoryBaseline.ps1`
   - `-Landing` refuses every missing part, an open `merge-gate` issue and anything it can't read
   - `-KeepIssue` opens, updates and closes the issue, and leaves it as it is, exiting 1, when a part its token should read can't be read
+  - `-Merge auto` checks the gate as `merge: auto` without reading `AGENTS.md`, and is refused with `-Landing` or `-KeepIssue` or any other value
   - **For:** Always
 - `tests/Test-GitHooks.ps1`: the `.githooks/pre-push` hook and the scripts that set it up and report on it
   - `.githooks/pre-push` refuses a push to `main` only while the Landing section says `protect: hook`, and lets a branch and a tag through
@@ -693,7 +696,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
   - The install itself downloads a package from Microsoft, so it isn't run
   - The bash checks are skipped, with a SKIP line, when bash isn't on the `PATH`
   - **For:** Claude Code, where `workflow_tools` names `claude`, and this repository
-- `tests/Test-EnsureTools.ps1`: the SessionStart hooks that bootstrap a Claude Code cloud session's tools, `.claude/hooks/session-start.sh` and `template/.claude/hooks/ensure-nvs.sh`
+- `tests/Test-EnsureTools.ps1`: the SessionStart hooks that bootstrap a Claude Code cloud session's tools, `.claude/hooks/session-start.sh`, `template/.claude/hooks/ensure-nvs.sh` and `template/.claude/hooks/ensure-githooks.sh`
   - `session-start.sh`:
     - Both copies are identical, have LF line endings and parse as bash
     - The template's and this repository's `.claude/settings.json` each run it from `$CLAUDE_PROJECT_DIR` as the one SessionStart hook, with a timeout of at least 600 seconds
@@ -707,6 +710,12 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It installs nvs and selects the `.node-version` Node.js through `use-node.sh` when the `node` on the `PATH` is another release
     - It uses an nvs already there without installing it
     - It exits 0 with one line when installing nvs or selecting Node.js fails
+  - `ensure-githooks.sh`, in fixture clones with `.githooks/pre-push` and an `AGENTS.md` that says `protect: hook`, with no global or system Git config:
+    - It has LF line endings and parses as bash
+    - It exits 0, prints nothing and sets nothing outside a cloud session
+    - Run by `session-start.sh` in a cloud session, it sets `core.hooksPath` to `.githooks` in a fresh clone and prints one line, and the state script then prints `protected: hook`; run again, it prints nothing
+    - It leaves a clone that sets `core.hooksPath`, has a `.pre-commit-config.yaml`, has a hook of its own in `.git/hooks` or has no `.githooks/pre-push`
+    - When Git can't write the config, such as while `.git/config.lock` exists, it prints one line and exits 0
   - Cloning nvs needs the network, so it isn't run
   - **For:** Claude Code, where `workflow_tools` names `claude` (`ensure-nvs.sh` also needs `uses_node`), and this repository
 - `tests/Test-NodeSetup.ps1`: the template's Node.js setup scripts `.template/Initialize-Nvs.ps1`, `Use-Node.ps1`, `use-node.sh` and `install-nvs.sh`, copied into fixture project folders
@@ -787,6 +796,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It reports an unknown, unreadable or refused policy and leaves it as it is without failing the run
     - It allows auto-merge, with a PATCH that changes nothing else, only where it is off, on a repository whose branch ruleset it leaves alone too
     - It reports an answer without the setting, as GitHub gives someone who can't change it, or a refusal without failing the run
+    - On a private repository on GitHub Free it reports auto-merge as not available and off and sends no PATCH for it, also with `-WhatIf`, and reports the merge gate as unenforceable, with a notice to set `merge: person` where `AGENTS.md` says `merge: auto`
   - The Actions event policy for the code-review workflows:
     - It gives a public repository with either code-review workflow, last, an active Actions event policy for those two files alone that allows `pull_request_target`, `issue_comment` and every other event their top-level `on:` keys name, read from the files' base64 content in each form `on:` takes, which `-WhatIf` shows
     - It does so unless it isn't public, has neither file, or has an active policy, its own or its organization's, that allows each of those events already
@@ -832,6 +842,9 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It reads a CRLF answers file
     - It prints the step for each setting with no REST API that the policy asks for, in a `-WhatIf` run too, `maintainers`' for a repository without a policy, with no sign-off, none for one whose policy can't be read and no issue creation step with the issues off
     - With `-OrganizationPolicy` it creates or rewrites the organization's property and fails the run when it can't
+  - The merge gate:
+    - With `-Merge auto` and `-Repo` it adds the merge queue and checks the gate as under `merge: auto` whatever `AGENTS.md` says, which `-WhatIf` shows without a write, and refuses `-Merge` without `-Repo`
+    - Once the gate check finds every part present, it starts `merge-gate.yml` where a `merge-gate` issue is open, which `-WhatIf` shows, and reports a refused start or an issue list it can't read as a notice without failing the run
   - Narrowed runs:
     - With `-ManifestOnly` it runs only section 15, the manifest checks, in seconds
     - With `-CodeQLWorkflowOnly`, it runs only those checks

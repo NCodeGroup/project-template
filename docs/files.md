@@ -129,6 +129,10 @@ Replaced on every update. A project never edits them; an edit is discarded by th
     - It always exits 0
   - It does nothing on a developer's machine
   - A project bootstraps another tool in its cloud sessions by adding `.claude/hooks/ensure-<tool>.sh`, which template updates leave alone ([ADR-0017](../template/docs/decisions/project-template/0017-cloud-sessions-bootstrap-their-tools-through-ensure-scripts.md))
+- `.claude/hooks/ensure-githooks.sh`: Run by `session-start.sh`
+  - In a Claude Code cloud session whose clone has `.githooks/pre-push`, no `core.hooksPath`, no `.pre-commit-config.yaml` and no hook of its own in the folder `git rev-parse --git-path hooks` prints, it runs `git config core.hooksPath .githooks` and prints one line
+  - So `.githooks/pre-push` runs and `protect: hook` holds there ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md))
+  - It leaves any other clone as it is, does nothing on a developer's machine, and never fails the session
 - `.claude/hooks/ensure-pwsh.sh`: Run by `session-start.sh`
   - In a Claude Code cloud session without `pwsh`, it installs the pinned PowerShell package from Microsoft's apt repository after checking its SHA-256 (Ubuntu 24.04 x86_64), so the session never stops to ask for PowerShell
   - It does nothing on a developer's machine or when `pwsh` is present
@@ -261,7 +265,8 @@ The project edits them freely, and later template changes merge in: an update ke
     - A command that mentions `.env` or `secrets/` runs without asking too, since an ask rule would override the allow even in Auto mode and prompt for every command whose text names them
   - `.env` files and the root `secrets/` folder can't be read with the Read tool
   - Entering a plan's worktree doesn't ask
-  - A cloud session attaches another repository (`mcp__claude-code-remote__add_repo`) without asking, so an epic started in one repository can reach the others its stories land in
+  - A cloud session may attach another repository (`mcp__claude-code-remote__add_repo`) without a permission prompt, so an epic started in one repository can reach the others its stories land in
+    - In auto mode, Claude Code's safety check runs after this allow rule and can still refuse the call, such as for a repository the session picked itself. A message of your own that asks for it, such as `attach <owner/repo> with push access`, or a session started with the repositories selected, lets it through. `/run-epic` names each repository it couldn't attach and the line to send
   - A `SessionStart` hook that runs `.claude/hooks/session-start.sh`
 - `.vscode/settings.json`, `.vscode/extensions.json`: LF and final newlines, `git.addAICoAuthor` off, the Ollama timeout (only with the local model); recommended extensions (Claude Code, GitHub Copilot Chat, Ollama, EditorConfig, and the stack's language extension; the Ollama extension only with the local model)
 - `.editorconfig`, `.gitattributes`, `.gitignore`: UTF-8 and LF everywhere, binary types, and ignores for Claude Code's local files and worktrees, the plan in progress (`PLAN.md`), secrets and build output.

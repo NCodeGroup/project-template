@@ -12,8 +12,11 @@
     a cloud session or without a .node-version, accepts the image's matching node without installing nvs, installs
     nvs and selects the .node-version Node.js through use-node.sh when the node on PATH is another release, appends
     the node's folder to CLAUDE_ENV_FILE, uses an nvs already there, and exits 0 with one line when installing or
-    selecting fails. Cloning nvs needs the network, so it is not run here. Prints PASS, FAIL or SKIP per check and
-    exits 1 on any failure.
+    selecting fails. Cloning nvs needs the network, so it is not run here. Then checks
+    template\.claude\hooks\ensure-githooks.sh in fixture clones: that it does nothing outside a cloud session, sets
+    core.hooksPath to .githooks once in a fresh clone (so the state script prints protected: hook), and leaves a
+    clone that has a hooks path, uses pre-commit, has a hook of its own or lacks .githooks/pre-push. Prints PASS, FAIL
+    or SKIP per check and exits 1 on any failure.
 
 .EXAMPLE
     .\tests\Test-EnsureTools.ps1
@@ -196,10 +199,96 @@ nvs() {
         $calls = (Read-CaseFile "$case/nvs/calls").Trim().Replace("`n", '|')
         $envText = Read-CaseFile "$case/env"
         Check 'ensure-nvs.sh uses an nvs already there without installing it' ($r.Code -eq 0 -and $r.Output -eq '' -and -not (Test-Path "$case/nvs.install-ran") -and $calls -eq 'use 22' -and $envText -eq ('export PATH="{0}/nvs/bin:$PATH"' -f $case) + "`n") "exit $($r.Code): $($r.Output) calls: $calls env: $envText"
+        # --- ensure-githooks.sh, in fixture clones ---
+        $githooksScript = Join-Path $repoRoot 'template/.claude/hooks/ensure-githooks.sh'
+        Check 'ensure-githooks.sh exists' (Test-Path -LiteralPath $githooksScript) $githooksScript
+        if (Test-Path -LiteralPath $githooksScript) {
+            Check 'ensure-githooks.sh has LF line endings' (-not ((Get-Content -Raw -LiteralPath $githooksScript) -match "`r"))
+            & $bash.Source -n $githooksScript
+            Check 'ensure-githooks.sh parses as bash' ($LASTEXITCODE -eq 0)
+
+            # An empty Git config, so a developer's own settings can't change the results.
+            $emptyConfig = Join-Path $work 'empty.gitconfig'
+            [IO.File]::WriteAllText($emptyConfig, '')
+            $savedGlobal = $env:GIT_CONFIG_GLOBAL
+            $savedNoSystem = $env:GIT_CONFIG_NOSYSTEM
+            $env:GIT_CONFIG_GLOBAL = $emptyConfig
+            $env:GIT_CONFIG_NOSYSTEM = '1'
+            try {
+                function New-HooksCase([string]$Name) {
+                    $case = Join-Path $work $Name
+                    New-Item -ItemType Directory -Force (Join-Path $case '.githooks'), (Join-Path $case '.claude/hooks') | Out-Null
+                    Copy-Item -LiteralPath (Join-Path $repoRoot 'template/.githooks/pre-push') -Destination (Join-Path $case '.githooks')
+                    Copy-Item -LiteralPath (Join-Path $repoRoot 'template/.claude/hooks/session-start.sh') -Destination (Join-Path $case '.claude/hooks')
+                    Copy-Item -LiteralPath $githooksScript -Destination (Join-Path $case '.claude/hooks')
+                    [IO.File]::WriteAllText((Join-Path $case 'AGENTS.md'), "# Fixture`n`n## Landing`n`n- integrate: pull-request`n- protect: hook`n")
+                    git -C $case init -q
+                    $case
+                }
+
+                function Invoke-Githooks([string]$Case, [string]$Remote = 'true', [string]$Script = 'ensure-githooks.sh') {
+                    Invoke-Hook @{
+                        CLAUDE_CODE_REMOTE = $(if ($Remote) { $Remote } else { $null })
+                        CLAUDE_PROJECT_DIR = $Case.Replace('\', '/')
+                    } (Join-Path $Case ".claude/hooks/$Script")
+                }
+
+                function Get-HooksPath([string]$Case) {
+                    "$(git -C $Case config --get core.hooksPath)"
+                }
+
+                $set = 'ensure-githooks: set core.hooksPath to .githooks, so .githooks/pre-push runs in this clone.'
+
+                $case = New-HooksCase 'githooks-outside'
+                $r = Invoke-Githooks $case -Remote ''
+                Check 'ensure-githooks.sh outside a cloud session exits 0, prints nothing and leaves core.hooksPath unset' ($r.Code -eq 0 -and $r.Output -eq '' -and (Get-HooksPath $case) -eq '') "exit $($r.Code): $($r.Output) hooksPath: $(Get-HooksPath $case)"
+
+                $case = New-HooksCase 'githooks-fresh'
+                $r = Invoke-Githooks $case -Script 'session-start.sh'
+                Check 'ensure-githooks.sh, run by session-start.sh in a cloud session, sets core.hooksPath to .githooks in a fresh clone with one line' ($r.Code -eq 0 -and $r.Output -eq $set -and (Get-HooksPath $case) -eq '.githooks') "exit $($r.Code): $($r.Output) hooksPath: $(Get-HooksPath $case)"
+
+                $state = & pwsh -NoProfile -File (Join-Path $repoRoot 'template/.template/Get-PlanState.ps1') -Path $case -NoFetch 2>$null
+                $line = @($state | Where-Object { $_ -like 'protected: *' })[0]
+                Check 'ensure-githooks.sh leaves the state script printing protected: hook under protect: hook' ($line -eq 'protected: hook') "line: $line"
+
+                $r = Invoke-Githooks $case
+                Check 'ensure-githooks.sh run again exits 0 and prints nothing' ($r.Code -eq 0 -and $r.Output -eq '' -and (Get-HooksPath $case) -eq '.githooks') "exit $($r.Code): $($r.Output) hooksPath: $(Get-HooksPath $case)"
+
+                $case = New-HooksCase 'githooks-has-path'
+                git -C $case config core.hooksPath .husky
+                $r = Invoke-Githooks $case
+                Check 'ensure-githooks.sh leaves a hooks path the clone has' ($r.Code -eq 0 -and $r.Output -eq '' -and (Get-HooksPath $case) -eq '.husky') "exit $($r.Code): $($r.Output) hooksPath: $(Get-HooksPath $case)"
+
+                $case = New-HooksCase 'githooks-pre-commit'
+                [IO.File]::WriteAllText((Join-Path $case '.pre-commit-config.yaml'), "repos: []`n")
+                $r = Invoke-Githooks $case
+                Check 'ensure-githooks.sh leaves a clone that uses pre-commit' ($r.Code -eq 0 -and $r.Output -eq '' -and (Get-HooksPath $case) -eq '') "exit $($r.Code): $($r.Output) hooksPath: $(Get-HooksPath $case)"
+
+                $case = New-HooksCase 'githooks-own-hook'
+                New-Item -ItemType Directory -Force (Join-Path $case '.git/hooks') | Out-Null
+                [IO.File]::WriteAllText((Join-Path $case '.git/hooks/pre-commit'), "#!/bin/sh`n")
+                $r = Invoke-Githooks $case
+                Check 'ensure-githooks.sh leaves a clone with a hook of its own in .git/hooks' ($r.Code -eq 0 -and $r.Output -eq '' -and (Get-HooksPath $case) -eq '') "exit $($r.Code): $($r.Output) hooksPath: $(Get-HooksPath $case)"
+
+                $case = New-HooksCase 'githooks-no-pre-push'
+                Remove-Item -LiteralPath (Join-Path $case '.githooks') -Recurse -Force
+                $r = Invoke-Githooks $case
+                Check 'ensure-githooks.sh leaves a clone without .githooks/pre-push' ($r.Code -eq 0 -and $r.Output -eq '' -and (Get-HooksPath $case) -eq '') "exit $($r.Code): $($r.Output) hooksPath: $(Get-HooksPath $case)"
+
+                $case = New-HooksCase 'githooks-write-fails'
+                [IO.File]::WriteAllText((Join-Path $case '.git/config.lock'), '')
+                $r = Invoke-Githooks $case
+                $failed = 'ensure-githooks: could not set core.hooksPath to .githooks; run git config core.hooksPath .githooks.'
+                Check 'ensure-githooks.sh exits 0 with one line when Git cannot set core.hooksPath' ($r.Code -eq 0 -and $r.Output -eq $failed -and (Get-HooksPath $case) -eq '') "exit $($r.Code): $($r.Output) hooksPath: $(Get-HooksPath $case)"
+            } finally {
+                $env:GIT_CONFIG_GLOBAL = $savedGlobal
+                $env:GIT_CONFIG_NOSYSTEM = $savedNoSystem
+            }
+        }
     } finally {
         Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 
 if ($failures.Count) { "Tests: FAILED ($($failures.Count))"; exit 1 }
-'Tests: PASSED'
+'Tests: PASSED'; exit 0
