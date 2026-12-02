@@ -1,0 +1,171 @@
+# Publish Helm charts: when every image of a release is recorded in the release's image.json, Publish container image
+# (publish-image.yml) starts this workflow through workflow_dispatch on the tag, with the tag as input; where the project
+# builds no container image, the Tag and publish release workflow (tag-release.yml) starts it the same way, and a
+# release a person publishes starts it too (the project has no publish-image.yml to start it then), and so does a run by
+# hand from the tag. It packages each chart the helm_chart answer names a folder for, at the release's version as the
+# chart's version and its appVersion, pushes it to oci://ghcr.io/<owner>/charts, attests and signs it in a public
+# repository, and records every chart in the release's chart.json (the template's ADR-0076).
+#
+# Five jobs, so the job that packages the code never holds a credential that writes; package, publish and sign run once
+# for each chart, and a failure in one leg doesn't stop the other legs of that job. Each job waits for every leg of the
+# job before it, though, so one chart's failed package pushes no chart:
+#   - check checks once that the run is on the tag, that the tag is a version (v1.2.3 or v1.2.3-rc.1), still names the
+#     run's commit, which the default branch or a protected release line holds (a branch whose rulesets require a pull
+#     request and refuse force pushes and deletion; the template's ADR-0074), and has a release that can take the
+#     record, that the release records its images where the project publishes any, then names the charts. It refuses
+#     before anything is pushed, and holds contents: read only;
+#   - package packages a chart from the run's own commit, which check proved is the tag's, and uploads it. It holds
+#     contents: read only;
+#   - publish pushes each chart under the version, and holds packages: write only. It reads the version in the registry
+#     first and never pushes over one the registry holds, so a rerun takes the chart already there;
+#   - sign, for each chart, attests the chart's provenance and signs it with cosign, keyless, then verifies the
+#     attestation and the signature, in a public repository only. It holds attestations, id-token and packages write
+#     with contents read;
+#   - record uploads chart.json to the release once every chart is pushed and signed, and holds contents: write only.
+#     Each entry is {"chart", "version", "digest"}.
+#
+# Each chart is ghcr.io/<owner>/charts/<name>, lowercased: the <name> is the chart's own name, from its Chart.yaml, and
+# the owner is always the repository's, since GITHUB_TOKEN pushes only under it. The release's version without its v is
+# the chart's version and its appVersion: one version names the release. A private repository's packages stay private,
+# unattested and unsigned, as its release tags stay unsigned. Releases stay mutable, as the record is uploaded after they
+# are published.
+#
+# The template owns this file and renders it only where the helm_chart answer names a chart and AGENTS.md's release line
+# isn't none, so a template update replaces it. Actions are pinned to a full commit SHA with the tag in a comment, and
+# Helm and cosign each to one release. To publish the charts by hand: Actions > Publish Helm charts > Run workflow, with
+# "Use workflow from" set to the release's tag and the tag as input.
+name: Publish Helm charts
+
+on:
+{%- if not (container_dockerfile | default('')) %}
+  release:
+    types: [published]
+{%- endif %}
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag to publish, such as v1.2.3
+        required: true
+        type: string
+
+permissions: {}
+
+# A second run of the same tag waits rather than racing the first to the registry; runs of other tags don't wait on it.
+concurrency:
+  group: publish-chart-{% raw %}${{ github.event.release.tag_name || inputs.tag }}{% endraw %}
+  cancel-in-progress: false
+
+# The helm_chart answer's chart folders, separated by commas.
+env:
+  CHARTS: '{{ helm_chart }}'
+
+jobs:{% raw %}
+  check:
+    name: Check the release and name the charts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      matrix: ${{ steps.charts.outputs.matrix }}
+    steps:
+      - name: Read the version from the tag
+        id: version
+        shell: pwsh
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          REF: ${{ github.ref }}
+          WORKFLOW: ${{ github.workflow }}
+        run: |
+          if ($env:TAG -cnotmatch '^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)\z') { throw "The release tag '$env:TAG' isn't a version such as v1.2.3." }
+          if ($env:REF -cne "refs/tags/$env:TAG") { throw "This run is on $env:REF, not the tag ${env:TAG}: run $env:WORKFLOW with Use workflow from set to the tag $env:TAG, so its signatures and attestations name the tag (the template's ADR-0073)." }
+          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+          "tag=$env:TAG" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Every branch's history, for the check below.
+          fetch-depth: 0
+          persist-credentials: false
+      # Only reviewed code publishes: the run's own commit, which the checkout holds, must be the tag's, so the tag
+      # hasn't moved since the run started, and the default branch or a protected release line must already hold it
+      # (ADR-0074). The build jobs build it.
+      - name: Check the tagged commit is on the default branch or a protected release line
+        id: commit
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          TAG: ${{ steps.version.outputs.tag }}
+          WORKFLOW: ${{ github.workflow }}
+        run: |
+          $tagCommit = "$(git rev-parse "refs/tags/$env:TAG^{commit}")"
+          if ($LASTEXITCODE) { throw "git rev-parse failed with exit code $LASTEXITCODE for the tag ${env:TAG}: nothing is pushed. Start $env:WORKFLOW again from the tag (the template's ADR-0073)." }
+          if ($tagCommit -cne $env:GITHUB_SHA) { throw "The tag $env:TAG now names $tagCommit, not this run's commit $env:GITHUB_SHA, because it moved after the run started, so nothing is pushed: start $env:WORKFLOW again from the tag (the template's ADR-0073)." }
+          git merge-base --is-ancestor HEAD "origin/$env:DEFAULT_BRANCH"
+          $onDefault = $LASTEXITCODE
+          if ($onDefault -gt 1) { throw "git merge-base failed with exit code $onDefault." }
+          $line = if ($onDefault -eq 0) { $env:DEFAULT_BRANCH } else { '' }
+          $branches = @(if (-not $line) { git for-each-ref --contains HEAD --format='%(refname:lstrip=3)' refs/remotes/origin })
+          if ($LASTEXITCODE) { throw "git for-each-ref failed with exit code $LASTEXITCODE." }
+          foreach ($branch in @($branches | Where-Object { $_ -and $_ -cne 'HEAD' -and $_ -cne $env:DEFAULT_BRANCH })) {
+            $types = @(gh api "repos/$env:GH_REPO/rules/branches/$([uri]::EscapeDataString($branch))" --jq '.[].type')
+            if ($LASTEXITCODE) { throw "gh api couldn't read the rules of the branch $branch (exit code $LASTEXITCODE), so nothing is pushed: start $env:WORKFLOW again from the tag (the template's ADR-0074)." }
+            if ($types -ccontains 'pull_request' -and $types -ccontains 'non_fast_forward' -and $types -ccontains 'deletion') { $line = $branch; break }
+          }
+          if (-not $line) { throw "The release tag names a commit that isn't on $env:DEFAULT_BRANCH or on a protected release line, a branch whose rulesets require a pull request and refuse force pushes and deletion: tag a commit that is (the template's ADR-0074)." }
+          "The tagged commit is on $line."
+          "commit=$env:GITHUB_SHA" >> $env:GITHUB_OUTPUT
+      # The images' record is uploaded to the release, so it must exist and must not be immutable: nothing is pushed
+      # for a release that can't take the record.
+      - name: Check the release can take the record
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          $release = gh api "repos/$env:GH_REPO/releases/tags/$env:TAG" | ConvertFrom-Json
+          if ($LASTEXITCODE) { throw "gh api couldn't read the GitHub release $env:TAG (exit code $LASTEXITCODE): this workflow records what it publishes on the release, so publish the release first." }
+          if ($release.immutable -eq $true) { throw "The release $env:TAG is immutable, so it can't take image.json: nothing is pushed. Turn immutable releases off with gh api -X DELETE repos/$env:GH_REPO/immutable-releases, then publish the next version (the template's ADR-0071)." }
+      # Where the project publishes images, the charts wait for them: Publish container image uploads image.json once
+      # every image is pushed, attested and signed, and starts this workflow after that (the template's ADR-0076).
+      - name: Check the release records its images
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if (-not (Test-Path -LiteralPath .github/workflows/publish-image.yml -PathType Leaf)) { 'The project builds no container image: nothing to wait for.'; exit 0 }
+          $names = @(gh api "repos/$env:GH_REPO/releases/tags/$env:TAG" --jq '.assets[].name')
+          if ($LASTEXITCODE) { throw "gh api couldn't read the assets of the release $env:TAG (exit code $LASTEXITCODE): nothing is pushed. Start this workflow again from the tag." }
+          if ($names -cnotcontains 'image.json') { throw "The release $env:TAG has no image.json yet, so its images aren't all published: nothing is pushed. Publish container image starts this workflow once it records every image (the template's ADR-0076)." }
+          "The release $env:TAG records its images."
+      # One entry for each chart folder, named by the chart's own name, sorted by the chart's reference in ordinal order:
+      # the package, publish and sign jobs run once for each entry, and chart.json lists the charts in this order.
+      - name: Name the charts
+        id: charts
+        shell: pwsh
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          $folders = @("$env:CHARTS".Split(',') | ForEach-Object { $_.Trim() })
+          if ($folders -contains '') { throw "The helm_chart answer, '$env:CHARTS', has an empty entry: name one chart folder between each two commas." }
+          $names = @(foreach ($folder in $folders) {
+            $file = "$folder/Chart.yaml"
+            $line = if (Test-Path -LiteralPath $file -PathType Leaf) { "$(Get-Content -LiteralPath $file | Where-Object { $_ -cmatch '^name:' } | Select-Object -First 1)" }
+            if ($line -cnotmatch '^name:\s*[''"]?([a-z0-9]([-a-z0-9]*[a-z0-9])?)[''"]?\s*(#.*)?$') { throw "${file}, which the helm_chart answer names, is missing or has no name: line holding lowercase letters, digits and - in the tagged commit: nothing is pushed. Fix it, then publish the next version (the template's ADR-0076)." }
+            $Matches[1]
+          })
+          if (@($names | Select-Object -Unique).Count -ne $names.Count) { throw "The charts $($names -join ', ') hold one name twice: give each chart's Chart.yaml a name of its own (the template's ADR-0076)." }
+          $owner = $env:OWNER.ToLowerInvariant()
+          $order = [string[]]$names
+          $files = [string[]]$folders
+          [Array]::Sort($order, $files, [StringComparer]::Ordinal)
+          $include = @(for ($i = 0; $i -lt $order.Count; $i++) { [ordered]@{ key = "$($i + 1)"; name = $order[$i]; folder = $files[$i]; chart = "ghcr.io/$owner/charts/$($order[$i])" } })
+          "matrix=$(ConvertTo-Json -InputObject ([ordered]@{ include = $include }) -Depth 3 -Compress)" >> $env:GITHUB_OUTPUT
+
+# The template's ADR-0076 says why each job holds only the permissions it lists.{% endraw %}

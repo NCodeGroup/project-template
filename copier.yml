@@ -219,6 +219,7 @@ _exclude:
   - "{% if container_dockerfile is defined and not container_dockerfile %}.github/workflows/container-image.yml{% endif %}"
   - "{% if (container_dockerfile is defined and not container_dockerfile) or (release_policy is defined and release_policy == 'none') %}.github/workflows/publish-image.yml{% endif %}"
   - "{% if helm_chart is defined and not helm_chart %}.github/workflows/helm-chart.yml{% endif %}"
+  - "{% if (helm_chart is defined and not helm_chart) or (release_policy is defined and release_policy == 'none') %}.github/workflows/publish-chart.yml{% endif %}"
   - |-
     {% if stack is defined and stack != 'dotnet' %}
     .github/actions
