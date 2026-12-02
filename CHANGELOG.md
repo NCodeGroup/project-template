@@ -6,9 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.161.5] - 2026-12-02
+
 ### Changed
 
 - `tests/Test-Template.ps1` runs `tests/Test-Markdown.ps1` among its repository checks, whatever `-Only` names, so a plan's local run of the suite fails on a line over 400 characters, a table row over 300 or a broken relative link in `README.md`, `USAGE.md`, `CONTRIBUTING.md` or a page in `docs/`, before CI does. `AGENTS.md` names `pwsh -NoProfile -File tests/Test-Template.ps1 -Only python-claude` as a plan's test command ([#741](https://github.com/NCodeGroup/project-template/issues/741)).
+
+### Fixed
+
+- `.\.template\Update-Project.ps1` no longer asks for NCode Review's approval setup in a repository whose rulesets GitHub refuses with HTTP 403 and an upgrade message, such as a private repository on GitHub Free: no ruleset can require the approval there, and a person merges every pull request. It reads the repository's rulesets only when that setup lacks something, and a public repository, or a private one whose plan offers rulesets, gets the note as before ([#740](https://github.com/NCodeGroup/project-template/issues/740), [ADR-0056](template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
 
 ## [0.161.4] - 2026-12-02
 
@@ -2754,7 +2760,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.161.4...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.161.5...HEAD
+[0.161.5]: https://github.com/NCodeGroup/project-template/compare/v0.161.4...v0.161.5
 [0.161.4]: https://github.com/NCodeGroup/project-template/compare/v0.161.3...v0.161.4
 [0.161.3]: https://github.com/NCodeGroup/project-template/compare/v0.161.2...v0.161.3
 [0.161.2]: https://github.com/NCodeGroup/project-template/compare/v0.161.1...v0.161.2
