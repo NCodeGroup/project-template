@@ -324,10 +324,10 @@ exit 2
     & git -C $ancestry update-ref refs/remotes/origin/main HEAD
     & git -C $ancestry -c user.name=Test -c user.email=test@example.com commit -q --allow-empty -m 'Off main'
     & git -C $ancestry tag v1.0.1
-    function Invoke-AncestryStep([string]$Tag, [string]$Branch = 'main', [string[]]$Lines = $ancestryStep) {
+    function Invoke-AncestryStep([string]$Tag, [string]$Branch = 'main', [string[]]$Lines = $ancestryStep, [hashtable]$Extra = @{}) {
         & git -C $ancestry checkout -q --detach $Tag
         Push-Location -LiteralPath $ancestry
-        try { Invoke-StepLine (@($stop) + $Lines) @{ DEFAULT_BRANCH = $Branch } } finally { Pop-Location }
+        try { Invoke-StepLine (@($stop) + $Lines) (@{ DEFAULT_BRANCH = $Branch } + $Extra) } finally { Pop-Location }
     }
     $onMain = Invoke-AncestryStep 'v1.0.0'
     Check 'image gates: the default-branch check passes a tag whose commit main holds' ($onMain.Code -eq 0 -and -not $onMain.Output.Trim()) "exit $($onMain.Code); output: $($onMain.Output)"
@@ -335,12 +335,19 @@ exit 2
     Check 'image gates: the default-branch check refuses a tag whose commit main doesn''t hold, naming main' ($offMain.Code -ne 0 -and $offMain.Output.Contains('names a commit that isn''t on main')) "exit $($offMain.Code); output: $($offMain.Output)"
     $noBranch = Invoke-AncestryStep 'v1.0.0' 'gone'
     Check 'image gates: the default-branch check fails naming git merge-base and its exit code when git can''t compare' ($noBranch.Code -ne 0 -and $noBranch.Output.Contains('git merge-base failed with exit code 128') -and -not $noBranch.Output.Contains('isn''t on')) "exit $($noBranch.Code); output: $($noBranch.Output)"
-    # The check's last line hands the commit it checked to the build jobs, which build that commit, not the tag.
+    # The check's first lines read the tag's commit and refuse one that isn't the run's own commit, GITHUB_SHA; its last
+    # line hands that commit to anything that reads it.
     $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('git merge-base --is-ancestor HEAD') })
+    $tagLines = @(if ($at -ge 3 -and $imageLines[$at - 3].StartsWith('$tagCommit = ') -and $imageLines[$at - 1].StartsWith('if ($tagCommit -cne $env:GITHUB_SHA)')) { $imageLines[($at - 3)..($at - 1)] })
     $commitLine = @(if ($at -ge 0 -and $imageLines[$at + 3].StartsWith('"commit=')) { $imageLines[$at + 3] })
-    $checked = Invoke-AncestryStep 'v1.0.0' 'main' ($ancestryStep + $commitLine)
     $onMainCommit = (& git -C $ancestry rev-parse v1.0.0) -join ''
-    Check 'image gates: the default-branch check writes the commit it checked' ($commitLine.Count -eq 1 -and $checked.Code -eq 0 -and $checked.GitHubOutput.Trim() -ceq "commit=$onMainCommit") "exit $($checked.Code); output: $($checked.Output); GITHUB_OUTPUT: $($checked.GitHubOutput)"
+    $offMainCommit = (& git -C $ancestry rev-parse v1.0.1) -join ''
+    $checked = Invoke-AncestryStep 'v1.0.0' 'main' ($tagLines + $ancestryStep + $commitLine) @{ TAG = 'v1.0.0'; GITHUB_SHA = $onMainCommit }
+    Check 'image gates: the default-branch check passes a tag on the run''s own commit and writes that commit' ($tagLines.Count -eq 3 -and $commitLine.Count -eq 1 -and $checked.Code -eq 0 -and $checked.GitHubOutput.Trim() -ceq "commit=$onMainCommit") "exit $($checked.Code); output: $($checked.Output); GITHUB_OUTPUT: $($checked.GitHubOutput)"
+    $moved = Invoke-AncestryStep 'v1.0.0' 'main' ($tagLines + $ancestryStep + $commitLine) @{ TAG = 'v1.0.1'; GITHUB_SHA = $onMainCommit }
+    Check 'image gates: the default-branch check refuses a tag that names another commit than the run''s, naming both, and writes no commit' ($moved.Code -ne 0 -and $moved.Output.Contains("now names $offMainCommit, not this run's commit $onMainCommit") -and $moved.Output.Contains('ADR-0073') -and -not $moved.GitHubOutput.Contains('commit=')) "exit $($moved.Code); output: $($moved.Output); GITHUB_OUTPUT: $($moved.GitHubOutput)"
+    $noTag = Invoke-AncestryStep 'v1.0.0' 'main' ($tagLines + $ancestryStep + $commitLine) @{ TAG = 'v9.9.9'; GITHUB_SHA = $onMainCommit }
+    Check 'image gates: the default-branch check fails naming git rev-parse for a tag the clone lacks' ($noTag.Code -ne 0 -and $noTag.Output.Contains('git rev-parse failed') -and -not $noTag.GitHubOutput.Contains('commit=')) "exit $($noTag.Code); output: $($noTag.Output)"
     # publish.yml, which packs a .NET library's packages, has the same default-branch check.
     $publishLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'publish.yml') | ForEach-Object { $_.Trim() })
     $at = [Array]::FindIndex($publishLines, [Predicate[string]] { param($l) $l.StartsWith('git merge-base --is-ancestor HEAD') })
