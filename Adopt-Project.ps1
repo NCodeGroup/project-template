@@ -225,17 +225,17 @@ function Get-CodeQLWorkflowNote([object[]]$Changes, [string]$Repository) {
     "Once it merges, run tools/Set-RepositoryBaseline.ps1 -Repo $slug from the template's clone, which adds the code-scanning rule."
 }
 
-# A .NET library on GitHub, or a project whose container_dockerfile answer gave it .github/workflows/publish-image.yml, whose AGENTS.md says release: none or tag, or has no release line, publishes nothing as a release's pull request merges, though the template gives it tag+release (the template's ADR-0016, ADR-0071 and ADR-0137). One note covers a library that also builds an image.
+# A .NET library on GitHub, or a project whose container_dockerfile answer gave it .github/workflows/publish-image.yml, whose AGENTS.md says release: none or tag, or has no release line, publishes nothing as a release's pull request merges, though the template gives it tag+release (the template's ADR-0016, ADR-0071 and ADR-0137). One note covers a library that also builds an image. Under release: none an image project gets the note without publish-image.yml, which the template renders only where the line isn't none (the template's ADR-0074).
 # A copy of .template/Update-Project.ps1's; tests/Test-UpdateNotes.ps1 keeps the copies equal. Get-ReleasePolicyAnswer comes from tools/adopt/Adoption.psm1.
 function Get-ReleasePolicyNote {
     if (-not (Test-Path -LiteralPath .github/workflows/tag-release.yml)) { return }
-    $library = (Get-Answer 'nuget_package') -eq 'true'
-    $image = "$(Get-Answer 'container_dockerfile')".Trim() -and (Test-Path -LiteralPath .github/workflows/publish-image.yml -PathType Leaf)
-    if (-not ($library -or $image)) { return }
     $policy = Get-ReleasePolicyAnswer
     if ($policy -notin 'none', 'tag') { return }
+    $library = (Get-Answer 'nuget_package') -eq 'true'
+    $image = "$(Get-Answer 'container_dockerfile')".Trim() -and ($policy -eq 'none' -or (Test-Path -LiteralPath .github/workflows/publish-image.yml -PathType Leaf))
+    if (-not ($library -or $image)) { return }
     $publishers = @(if ($library) { "$(Get-Answer 'nuget_publisher')" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } })
-    foreach ($workflow in $publishers + @(if ($image) { '.github/workflows/publish-image.yml' })) {
+    foreach ($workflow in $publishers + @(if ($image -and (Test-Path -LiteralPath .github/workflows/publish-image.yml -PathType Leaf)) { '.github/workflows/publish-image.yml' })) {
         if (-not (Test-Path -LiteralPath $workflow -PathType Leaf) -or @(Get-WorkflowEvents (Get-Content -LiteralPath $workflow -Raw)) -notcontains 'workflow_dispatch') { return }
     }
     $merge = if ($policy -eq 'none') { 'tags nothing, publishes no GitHub release' } else { 'tags the release but publishes no GitHub release' }
@@ -252,6 +252,7 @@ function Get-ReleasePolicyNote {
     '  - release: tag+release'
     "The first run after that change publishes nothing while the changelog's newest release section is already tagged and has its GitHub release; when that tag has no GitHub release yet, the run publishes it and starts the publishing workflow$(if ($library -and $image) { 's' }) for it. SECURITY.md can then say how to verify a release tag's gitsign signature, as the SECURITY.md the template gives $(if ($library) { 'a library' } else { 'a project' }) with release: tag+release does (the template's ADR-0028)."
     "./.template/Publish-Release.ps1 -Policy then prints tag+release, the policy tag-release.yml reads. The change ships nothing, so it gets no Release: line: record it under the changelog's ## [Unreleased] heading as a ### Changed entry, as the template's ADR-0032 item 2 says, such as the one below. Work already under ## [Unreleased] waits until a plan with a Release: line gives it a version section."
+    if ($image -and $policy -eq 'none') { 'Until then the template renders no .github/workflows/publish-image.yml, so the Container image check runs and no image is published; once the line says tag+release, run ./.template/Update-Project.ps1, which adds it (the template''s ADR-0074).' }
     "  - Merging a release's pull request now tags the release, publishes its GitHub release and starts the $publishing publishing (release: tag+release in AGENTS.md)."
 }
 

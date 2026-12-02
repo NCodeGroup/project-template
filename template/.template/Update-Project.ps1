@@ -109,7 +109,9 @@
     nothing while .github/workflows/tag-release.yml is missing or a workflow the nuget_publisher answer names has no
     workflow_dispatch trigger or doesn't exist, and never changes AGENTS.md (the template's ADR-0016 and ADR-0137). The
     note also names ./.template/Publish-Release.ps1 -Policy and the ## [Unreleased] Changed entry that records the
-    change (the template's ADR-0032 item 2).
+    change (the template's ADR-0032 item 2). A project that builds a container image gets the note under release: none
+    even without .github/workflows/publish-image.yml, which the template then doesn't render, and the note says the
+    update adds it once the line says tag+release (the template's ADR-0074).
     When -Data turns csharp_format on, it counts the C# files that don't start with the header .editorconfig sets and
     names the first five, because IDE0073 then fails the build for each (the template's ADR-0148); it rewrites none.
     An existing project keeps off the checks a new one starts with until -Data turns them on: csharp_format, node_lint,
@@ -457,17 +459,18 @@ function Get-ReleaseWorkflowNote {
 # ADR-0071 and ADR-0137). One note covers a library that also builds an image. AGENTS.md is the project's, so the note
 # names the line to change and the update never changes it. Nothing without .github/workflows/tag-release.yml, or
 # while a workflow tag-release.yml would start through workflow_dispatch, one the nuget_publisher answer names or
-# publish-image.yml, doesn't exist or has no workflow_dispatch trigger.
+# publish-image.yml, doesn't exist or has no workflow_dispatch trigger. Under release: none an image project gets the
+# note without publish-image.yml, which the template renders only where the line isn't none (the template's ADR-0074).
 # The template's Adopt-Project.ps1 has a copy; tests/Test-UpdateNotes.ps1 keeps the copies equal.
 function Get-ReleasePolicyNote {
     if (-not (Test-Path -LiteralPath .github/workflows/tag-release.yml)) { return }
-    $library = (Get-Answer 'nuget_package') -eq 'true'
-    $image = "$(Get-Answer 'container_dockerfile')".Trim() -and (Test-Path -LiteralPath .github/workflows/publish-image.yml -PathType Leaf)
-    if (-not ($library -or $image)) { return }
     $policy = Get-ReleasePolicyAnswer
     if ($policy -notin 'none', 'tag') { return }
+    $library = (Get-Answer 'nuget_package') -eq 'true'
+    $image = "$(Get-Answer 'container_dockerfile')".Trim() -and ($policy -eq 'none' -or (Test-Path -LiteralPath .github/workflows/publish-image.yml -PathType Leaf))
+    if (-not ($library -or $image)) { return }
     $publishers = @(if ($library) { "$(Get-Answer 'nuget_publisher')" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } })
-    foreach ($workflow in $publishers + @(if ($image) { '.github/workflows/publish-image.yml' })) {
+    foreach ($workflow in $publishers + @(if ($image -and (Test-Path -LiteralPath .github/workflows/publish-image.yml -PathType Leaf)) { '.github/workflows/publish-image.yml' })) {
         if (-not (Test-Path -LiteralPath $workflow -PathType Leaf) -or @(Get-WorkflowEvents (Get-Content -LiteralPath $workflow -Raw)) -notcontains 'workflow_dispatch') { return }
     }
     $merge = if ($policy -eq 'none') { 'tags nothing, publishes no GitHub release' } else { 'tags the release but publishes no GitHub release' }
@@ -484,6 +487,7 @@ function Get-ReleasePolicyNote {
     '  - release: tag+release'
     "The first run after that change publishes nothing while the changelog's newest release section is already tagged and has its GitHub release; when that tag has no GitHub release yet, the run publishes it and starts the publishing workflow$(if ($library -and $image) { 's' }) for it. SECURITY.md can then say how to verify a release tag's gitsign signature, as the SECURITY.md the template gives $(if ($library) { 'a library' } else { 'a project' }) with release: tag+release does (the template's ADR-0028)."
     "./.template/Publish-Release.ps1 -Policy then prints tag+release, the policy tag-release.yml reads. The change ships nothing, so it gets no Release: line: record it under the changelog's ## [Unreleased] heading as a ### Changed entry, as the template's ADR-0032 item 2 says, such as the one below. Work already under ## [Unreleased] waits until a plan with a Release: line gives it a version section."
+    if ($image -and $policy -eq 'none') { 'Until then the template renders no .github/workflows/publish-image.yml, so the Container image check runs and no image is published; once the line says tag+release, run ./.template/Update-Project.ps1, which adds it (the template''s ADR-0074).' }
     "  - Merging a release's pull request now tags the release, publishes its GitHub release and starts the $publishing publishing (release: tag+release in AGENTS.md)."
 }
 
