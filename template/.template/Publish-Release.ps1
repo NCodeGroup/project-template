@@ -102,8 +102,8 @@
     line. In a project with changelog.d/README.md, a release whose version has no section tag yet is found the same way,
     and its number is the one a push would give it: the version the pull request names, raised past a version tag
     another plan took first (the template's ADR-0080). It prints nothing when that version is tagged, and with
-    release: tag+release published, or a newer version is tagged. It counts the clone's own tags, which a checkout with fetch-depth: 0 holds, since the job that runs it keeps
-    no token.
+    release: tag+release published, or a newer version is tagged. It counts the clone's own tags, which a checkout with
+    fetch-depth: 0 holds, since the job that runs it keeps no token.
 
 .PARAMETER RequireCommit
     With -Find, name the release's commit only when it is -Commit itself, and otherwise fail naming the version, the
@@ -271,8 +271,8 @@ function Get-PreviousVersionTag([string]$Number, [string[]]$Tags) {
     $below | Sort-Object { [version]($_ -replace '^v') } | Select-Object -Last 1
 }
 
-# The number a merge's release takes: the version tag the commit has already; else the pull request's version, when it is
-# newer than every version tag; else the newest version tag raised as the plan raised its own version (patch, else
+# The number a merge's release takes: the version tag the commit has already; else the pull request's version, when it
+# is newer than every version tag; else the newest version tag raised as the plan raised its own version (patch, else
 # minor, else major), as workflow/Get-PlanState.ps1's renumber does.
 function Get-EntryVersion([string]$Sha, [string]$Planned, [hashtable]$TagCommits) {
     $versionTags = @($TagCommits.Keys | Where-Object { $_ -cmatch '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })

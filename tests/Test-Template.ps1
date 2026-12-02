@@ -436,6 +436,17 @@ $fixtureOutput = node $markdownScript a.md docs/b.md 2>&1 | Out-String
 $fixtureExit = $LASTEXITCODE
 Pop-Location
 Check 'check-markdown.mjs: resolves a leading / against the repository root, matches an anchor whatever its case and skips a // link' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('a.md:3: link to a missing heading: docs/b.md#gone') -and $fixtureOutput.Contains('a.md:3: link to a missing file: /docs/none.md') -and -not $fixtureOutput.Contains('a.md:2:') -and -not $fixtureOutput.Contains('example.com')) $fixtureOutput.Trim()
+$markdownEntries = Join-Path $nodeFixture 'markdown-entries'
+New-Item -ItemType Directory -Force (Join-Path $markdownEntries 'docs'), (Join-Path $markdownEntries 'changelog.d') | Out-Null
+[IO.File]::WriteAllText((Join-Path $markdownEntries 'docs/x.md'), "# X`n")
+[IO.File]::WriteAllText((Join-Path $markdownEntries 'changelog.d/README.md'), "[x](../docs/x.md)`n")
+[IO.File]::WriteAllText((Join-Path $markdownEntries 'changelog.d/a.md'), "- A ([x](docs/x.md))`n")
+[IO.File]::WriteAllText((Join-Path $markdownEntries 'changelog.d/b.md'), "- B ([x](../docs/x.md))`n")
+Push-Location $markdownEntries
+$fixtureOutput = node $markdownScript changelog.d/README.md changelog.d/a.md changelog.d/b.md 2>&1 | Out-String
+$fixtureExit = $LASTEXITCODE
+Pop-Location
+Check 'check-markdown.mjs: resolves an entry file''s links from the repository root' ($fixtureExit -eq 1 -and $fixtureOutput.Contains('changelog.d/b.md:1: link to a missing file: ../docs/x.md') -and -not $fixtureOutput.Contains('changelog.d/a.md') -and -not $fixtureOutput.Contains('changelog.d/README.md')) $fixtureOutput.Trim()
 $markdownFences = Join-Path $nodeFixture 'markdown-fences'
 New-Item -ItemType Directory -Force $markdownFences | Out-Null
 $markdownFencesB = Join-Path $markdownFences 'b.md'; $markdownFencesA = Join-Path $markdownFences 'a.md'

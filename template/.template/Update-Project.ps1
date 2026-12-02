@@ -1136,8 +1136,8 @@ function Get-DevContainerNote([object[]]$Changes) {
     '  The quickest way to start is the dev container: open the repository in a GitHub Codespace, or in VS Code with the Dev Containers extension, and [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) installs PowerShell 7 and the project''s tools and packages, so the commands below run as they are.'
 }
 
-# An update that adds changelog.d/README.md switches the project's plans to an entry file each (the template's ADR-0080),
-# so it prints what changes.
+# An update that adds changelog.d/README.md switches the project's plans to an entry file each (the template's
+# ADR-0080), so it prints what changes.
 function Get-ChangelogEntriesNote([object[]]$Changes) {
     if (-not ($Changes | Where-Object { $_.Kind -eq 'added' -and $_.File -eq 'changelog.d/README.md' })) { return }
     ''
