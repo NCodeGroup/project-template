@@ -143,15 +143,15 @@ jobs:{% raw %}
           "platforms=$($platforms -join ',')" >> $env:GITHUB_OUTPUT
 
   build:
-    name: Build and scan ${{ matrix.image }}
+    name: Build and scan ${{ matrix.image }} for ${{ matrix.platform }}
     needs: check
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
       contents: read
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.check.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.check.outputs.builds) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -161,9 +161,10 @@ jobs:{% raw %}
       - name: Build the image
         env:
           DOCKERFILE: ${{ matrix.dockerfile }}
+          PLATFORM: ${{ matrix.platform }}
           SOURCE: ${{ github.server_url }}/${{ github.repository }}
           VERSION: ${{ needs.check.outputs.version }}
-        run: docker build --file "$DOCKERFILE" --tag container-image:release --label "org.opencontainers.image.source=$SOURCE" --label "org.opencontainers.image.version=$VERSION" --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
+        run: docker buildx build --platform "$PLATFORM" --file "$DOCKERFILE" --tag container-image:release --load --provenance=false --sbom=false --label "org.opencontainers.image.source=$SOURCE" --label "org.opencontainers.image.version=$VERSION" --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
       - name: Scan the image for vulnerabilities
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
@@ -177,7 +178,7 @@ jobs:{% raw %}
         run: docker save container-image:release --output image.tar
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: container-image-${{ matrix.key }}
+          name: container-image-${{ matrix.key }}-${{ matrix.arch }}
           path: image.tar
           if-no-files-found: error
           retention-days: 14
