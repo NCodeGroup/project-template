@@ -13,9 +13,10 @@
 # that job. Each job waits for every leg of the job before it, though, so one image's failed build, check or scan
 # pushes no image:
 #   - check checks once that the run is on the tag, that the tag is a version (v1.2.3 or v1.2.3-rc.1), still names the
-#     run's commit, which the default branch holds and has a release that can take the record, and that each release
-#     workflow exists at the tag with a workflow_dispatch trigger and a tag input, then names the images. It refuses
-#     before anything is pushed, and holds contents: read only;
+#     run's commit, which the default branch or a protected release line holds (a branch whose rulesets require a pull
+#     request and refuse force pushes and deletion; the template's ADR-0074), and has a release that can take the
+#     record, and that each release workflow exists at the tag with a workflow_dispatch trigger and a tag input, then
+#     names the images. It refuses before anything is pushed, and holds contents: read only;
 #   - build builds, labels, checks and scans an image for a platform from the run's own commit, which check proved is
 #     the tag's, and uploads it. It holds contents: read only;
 #   - publish pushes each platform's image by digest, then one index under the version tag, and holds packages: write
@@ -40,10 +41,14 @@
 # every reference names a version or a digest. A private repository's packages stay private, unattested and unsigned,
 # as its release tags stay unsigned. Releases stay mutable, as the record is uploaded after they are published.
 #
-# The template owns this file and renders it only where the container_dockerfile answer names a Dockerfile, so a
-# template update replaces it. Actions are pinned to a full commit SHA with the tag in a comment, and Grype, crane and
-# cosign each to one release. To publish the images by hand: Actions > Publish container image > Run workflow, with
-# "Use workflow from" set to the release's tag and the tag as input.
+# This workflow reads no layer cache, so a release builds every layer from the tagged commit (the template's ADR-0074).
+# A patch on a protected release line is tagged and its release published by hand, which starts this workflow (the
+# template's ADR-0074).
+#
+# The template owns this file and renders it only where the container_dockerfile answer names a Dockerfile and
+# AGENTS.md's release line isn't none, so a template update replaces it. Actions are pinned to a full commit SHA with
+# the tag in a comment, and Grype, crane and cosign each to one release. To publish the images by hand: Actions >
+# Publish container image > Run workflow, with "Use workflow from" set to the release's tag and the tag as input.
 name: Publish container image
 
 on:
