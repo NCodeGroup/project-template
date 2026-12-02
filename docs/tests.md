@@ -128,7 +128,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It runs on `release: published`, by hand and through `workflow_dispatch` with the tag as input, and pins each action to a full commit SHA with its tag in a comment
     - Its scan action, Grype version and thresholds equal `container-image.yml`'s, it pushes only the version's tag and it ends by recording every image in `image.json` on the release
     - Its `publish` job's last step, only in a public repository, warns while the package is private, with no `throw`, no failing `exit` and no `${{ }}` in its script
-    - From its `jobs:` line on, it is the `.jinja` source's text between `jobs:{% raw %}` and the last `{% endraw %}`, so the step lines `tests/Test-PublishRelease.ps1` runs from the source are the rendered ones
+    - From its `jobs:` line on, it is the `.jinja` source's text between `jobs:{% raw %}` and the last `{% endraw %}`, so the step lines `tests/Test-PublishImage.ps1` runs from the source are the rendered ones
     - There `SECURITY.md` says how to verify an image and leaves out the immutable-releases paragraph, and the rules have a Container image bullet that names the one `Container image` check and each image's name
     - `AGENTS.md` names `publish-image.yml`, and a render with `container_dockerfile` gets `release: tag+release`
     - Copier refuses a `container_image` the registry doesn't take, as in `python-bad-image`
@@ -514,11 +514,18 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - `release.yml` runs the script on a push to `main` that changes `CHANGELOG.md`, with `contents: write` and the merged commit
     - `tag-release.yml` is named Tag and publish release, reads the policy in a read-only job and runs its write job only for `release: tag` or `tag+release`
     - A merged pull request without a `Release:` line, once the newest section is tagged and published, tags, publishes and starts nothing
-    - `container-image.yml`'s `Container image` step, run from its lines, passes for a build result of `success` and fails naming the result for `failure`, `cancelled` and `skipped`
   - The tag and run-id checks of `publish.yml`, `publish-image.yml`, `release-provenance.yml` and `raise-baseline.yml`, run in a `pwsh` process of their own:
     - Each accepts `v1.2.3` and `v1.2.3-rc.1`, and refuses a tag with other Unicode digits, a final line break, a capital V or the Kelvin sign
     - `release-provenance.yml` accepts only a run id of ASCII digits
     - `raise-baseline.yml` reads `v1.2.3` as 1.2.3 and `v1.2.3-rc.1` as a prerelease
+  - The issue step of `raise-baseline.yml`, with a stand-in for `gh`:
+    - A new issue gets the type Task and its pull request link
+    - When gh refuses the type, the step warns with gh's message, still writes the link and exits 0
+    - An open issue from an earlier run is reused, with no new issue and no type call
+    - A failed `gh issue` call stops the step with its exit code and writes no summary line
+  - **For:** Always
+- `tests/Test-PublishImage.ps1`: the steps of `container-image.yml` and `publish-image.yml`, run from their lines in a `pwsh` process of their own with stand-ins
+  - `container-image.yml`'s `Container image` step, run from its lines, passes for a build result of `success` and fails naming the result for `failure`, `cancelled` and `skipped`
   - The images, record, visibility, digest and attestation steps of `publish-image.yml`, with a stand-in for `gh`:
     - Each Dockerfile is paired with its name, the repository's for one unnamed image or the `container_image` answer's after the owner, lowercased, and the images are sorted by name in ordinal order
     - It refuses two Dockerfiles without names, fewer names than Dockerfiles, an empty entry and a name twice
@@ -538,11 +545,6 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - With a stand-in for `gh`, its release check passes a mutable release and refuses an immutable one, saying nothing is pushed, and a missing one
     - With stand-ins for the registry and `docker`, its push step pushes only after a 404 and then writes the digest it reads, and pushes nothing for a tag the registry holds, writing the digest it holds
     - It fails and writes no digest on a 401 or a 500, pushing nothing, on a tag the registry doesn't list after the push, on a 200 whose digest is missing or isn't `sha256:` and 64 lowercase hex digits, pushing nothing over the tag, and on a failed `docker load`, `docker login`, `docker tag` or `docker push`
-  - The issue step of `raise-baseline.yml`, with a stand-in for `gh`:
-    - A new issue gets the type Task and its pull request link
-    - When gh refuses the type, the step warns with gh's message, still writes the link and exits 0
-    - An open issue from an earlier run is reused, with no new issue and no type call
-    - A failed `gh issue` call stops the step with its exit code and writes no summary line
   - **For:** Always
 - `tests/Test-NuGetLogistics.ps1`: both copies of Get-NuGetLogistics, in .template/Update-Project.ps1 and tools/adopt/Adoption.psm1, name an unimported .props file, GeneratePackageOnBuild, repeated template settings, a .sln, a byte order mark and a project at the root, and nothing for a clean library
   - **For:** Always

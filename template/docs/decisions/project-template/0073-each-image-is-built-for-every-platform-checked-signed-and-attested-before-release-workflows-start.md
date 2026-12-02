@@ -96,7 +96,7 @@ ADR-0071's decisions 2, 5, 6, 7, 8 and 12.
 - Provenance alone, with no signature (rejected): Flux, Kyverno and the policy controller verify cosign signatures,
   and none reads a GitHub attestation as one.
 - Release workflows started by `Publish-Release.ps1` waiting for the images (rejected): it would hold
-  `contents: write` throughout and miss runs started by a release event or by hand; ADR-0151's reasoning, that
+  `contents: write` throughout and miss runs started by a release event or by hand; the reasoning that a release's
   follow-ups run from the run that did the work, only after it succeeded and on one path, favours a job.
 - Release workflows as reusable workflows (rejected): a caller the template owns must grant exactly the permissions
   the project's workflow declares.
@@ -116,9 +116,8 @@ ADR-0071's decisions 2, 5, 6, 7, 8 and 12.
 - [ADR-0010](0010-a-change-consumers-can-observe-is-decided-before-it-is-built.md),
   [ADR-0021](0021-tooling-is-written-in-nodejs-then-go-then-powershell.md),
   [ADR-0064](0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md),
-  [ADR-0071](0071-a-release-publishes-its-container-image-to-the-github-container-registry.md),
-  [ADR-0072](0072-a-story-blocked-by-an-image-release-starts-once-the-registry-lists-its-digest.md) and
-  [ADR-0151](0151-release-follow-ups-are-jobs-publish-calls.md)
+  [ADR-0071](0071-a-release-publishes-its-container-image-to-the-github-container-registry.md) and
+  [ADR-0072](0072-a-story-blocked-by-an-image-release-starts-once-the-registry-lists-its-digest.md)
 - `.github/workflows/publish-image.yml` and `.github/workflows/container-image.yml`
 - [#711](https://github.com/NCodeGroup/project-template/issues/711),
   [#712](https://github.com/NCodeGroup/project-template/issues/712),

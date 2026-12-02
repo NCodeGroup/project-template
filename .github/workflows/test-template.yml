@@ -143,6 +143,8 @@ jobs:
             run: ./tests/Test-EnsureTools.ps1
           - name: Test the release workflow's script
             run: ./tests/Test-PublishRelease.ps1
+          - name: Test the image workflows' steps
+            run: ./tests/Test-PublishImage.ps1
           - name: Test the Scorecard alert helper
             run: ./tests/Test-ScorecardAlerts.ps1
           - name: Test the adoption checklist script
