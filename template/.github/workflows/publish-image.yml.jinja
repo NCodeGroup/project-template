@@ -1,34 +1,49 @@
 # Publish container image: when the Tag and publish release workflow (tag-release.yml) publishes a release, it starts
 # this workflow through workflow_dispatch on the tag, with the tag as input; a release a person publishes starts it
-# too, and so does a run by hand on a tag. It builds each image the container_dockerfile answer names a Dockerfile for
-# from the tagged commit, with the repository root as its build context, scans it as container-image.yml does, pushes
-# ghcr.io/<owner>/<name>:<version>, attests it in a public repository and records every image with its digest in the
-# release's image.json (the template's ADR-0071).
+# too, and so does a run by hand from the tag. It builds each image the container_dockerfile answer names a Dockerfile
+# for, for each platform the container_platforms answer names (linux/amd64 when blank), from the tagged commit on that
+# platform's native runner, with the repository root as its build context. It runs the Dockerfile's own
+# <Dockerfile>.test.ps1 check when there is one, scans the image as container-image.yml does, pushes one index,
+# ghcr.io/<owner>/<name>:<version>, of every platform's image, attests and signs it in a public repository, records
+# every image in the release's image.json, and starts the container_release_workflows answer's workflows (the
+# template's ADR-0071 and ADR-0073).
 #
-# Five jobs, so the job that builds the code never holds a credential that writes; build, publish and attest run once
-# for each image, and a failure in one image's leg doesn't stop the other images' legs of that job. Each job waits for
-# every leg of the job before it, though, so one image's failed build or scan pushes no image:
-#   - check checks once that the tag is a version (v1.2.3 or v1.2.3-rc.1), names a commit the default branch holds and
-#     has a release that can take the record, then names the images. It holds contents: read only;
-#   - build builds, labels and scans an image from the commit check checked, and uploads it. It holds contents: read
-#     only;
-#   - publish pushes the image and holds packages: write only. It reads the version's tag in the registry first and
-#     never pushes over one the registry holds, so a rerun takes the digest already there. In a public repository it
+# Seven jobs, so the job that builds the code never holds a credential that writes; build, publish, attest and sign run
+# once for each image (build and attest for each platform too), and a failure in one leg doesn't stop the other legs of
+# that job. Each job waits for every leg of the job before it, though, so one image's failed build, check or scan
+# pushes no image:
+#   - check checks once that the run is on the tag, that the tag is a version (v1.2.3 or v1.2.3-rc.1), names a commit
+#     the default branch holds and has a release that can take the record, and that each release workflow exists at the
+#     tag with a workflow_dispatch trigger and a tag input, then names the images. It refuses before anything is
+#     pushed, and holds contents: read only;
+#   - build builds, labels, checks and scans an image for a platform from the commit check checked, and uploads it. It
+#     holds contents: read only;
+#   - publish pushes each platform's image by digest, then one index under the version tag, and holds packages: write
+#     only. It reads the version's tag in the registry first and never pushes over one the registry holds, so a rerun
+#     takes the index already there, which must hold exactly one image for each platform. In a public repository it
 #     then warns, without failing, while the package is still private, which anonymous pulls can't reach;
-#   - attest attests the image's provenance and verifies it, in a public repository only, and holds attestations,
+#   - attest, for each platform of an image, attests the platform image's provenance on its digest, makes its SBOM with
+#     Syft and attests the SBOM on its digest and on the index's, then verifies them, in a public repository only. It
+#     holds attestations, id-token and packages write with contents read;
+#   - sign, for each image, attests the index's provenance, signs the index and each platform's image with cosign,
+#     keyless, then verifies the attestation and the signatures, in a public repository only. It holds attestations,
 #     id-token and packages write with contents read;
-#   - record uploads image.json to the release once every image is pushed and attested, and holds contents: write only.
+#   - record uploads image.json to the release once every image is pushed, attested and signed, and holds contents:
+#     write only. Each entry is {"image", "tag", "digest", "platforms": [{"platform", "digest"}]}, the digest being the
+#     index's, and the platforms in the answer's order;
+#   - dispatch starts each of the container_release_workflows answer's workflows on the tag, with the tag as its tag
+#     input, once record succeeded, and holds actions: write only.
 #
 # Each name is ghcr.io/<owner>/<name>, lowercased: the container_image answer gives one <name> for each Dockerfile, in
 # the same order, and is blank only for one image, whose <name> is the repository's; the owner is always the
 # repository's, since GITHUB_TOKEN pushes only under it. The version without its v is the only tag: nothing moves, so
-# every reference names a version or a digest. A private repository's packages stay private and unattested, as its
-# release tags stay unsigned. Releases stay mutable, as the record is uploaded after they are published.
+# every reference names a version or a digest. A private repository's packages stay private, unattested and unsigned,
+# as its release tags stay unsigned. Releases stay mutable, as the record is uploaded after they are published.
 #
 # The template owns this file and renders it only where the container_dockerfile answer names a Dockerfile, so a
-# template update replaces it. Actions are pinned to a full commit SHA with the tag in a comment, and Grype to one
-# release. To publish the images by hand: Actions > Publish container image > Run workflow, with "Use workflow from"
-# set to the release's tag and the tag as input.
+# template update replaces it. Actions are pinned to a full commit SHA with the tag in a comment, and Grype, crane and
+# cosign each to one release. To publish the images by hand: Actions > Publish container image > Run workflow, with
+# "Use workflow from" set to the release's tag and the tag as input.
 name: Publish container image
 
 on:
