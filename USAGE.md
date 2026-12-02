@@ -471,8 +471,10 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 - With `release: tag+release` it also tags the plan's `Release:` version and publishes the release from the changelog.
   - Where the `container_dockerfile` answer names Dockerfiles, the release's merge also publishes each image to the GitHub container registry as `ghcr.io/<owner>/<name>:<version>`, one index of every platform the `container_platforms` answer names, attested and signed in a public repository, and records every image in the release's `image.json`.
     - Then it starts the workflows the `container_release_workflows` answer names.
+    - A patch on a protected release line publishes its images once a maintainer tags it and publishes its release; under `release: none` the template renders no `publish-image.yml`, and the `Container image` check runs alone.
     - [ADR-0071](template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md)
     - [ADR-0073](template/docs/decisions/project-template/0073-each-image-is-built-for-every-platform-checked-signed-and-attested-before-release-workflows-start.md)
+    - [ADR-0074](template/docs/decisions/project-template/0074-images-publish-from-protected-release-lines-and-only-where-releases-publish-and-their-check-caches-layers.md)
 
 A plan has a `Release:` line only when it changes something a release ships, such as the product's code, its package's readme or its build.
 
