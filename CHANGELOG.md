@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.161.0] - 2026-12-02
+
+### Added
+
+- `publish-image.yml` publishes a release's images from a tag whose commit a protected release line holds, a branch such as `release/v1.2` whose rulesets require a pull request and refuse force pushes and deletion, as well as from the default branch, and refuses a tag on any other branch; a maintainer tags a patch on such a line and publishes its release, which starts the publication ([#716](https://github.com/NCodeGroup/project-template/issues/716), [ADR-0074](template/docs/decisions/project-template/0074-images-publish-from-protected-release-lines-and-only-where-releases-publish-and-their-check-caches-layers.md))
+- `container-image.yml` builds with Buildx and reuses layers from the GitHub Actions cache, one scope per image and platform, `<Dockerfile>@<platform>`, which a project's own workflow can read too; only a push to the default branch writes it, and `publish-image.yml` still builds every layer from the tagged commit ([#717](https://github.com/NCodeGroup/project-template/issues/717), [ADR-0074](template/docs/decisions/project-template/0074-images-publish-from-protected-release-lines-and-only-where-releases-publish-and-their-check-caches-layers.md))
+- The `helm_chart` answer takes a comma-separated list of chart folders: `helm-chart.yml` lints and dry-runs each in a run of its own, and its one `Helm chart` check passes only once every chart did. A release publishes each chart through the new template-owned `publish-chart.yml`, at the release's version and `appVersion`, to `oci://ghcr.io/<owner>/charts`, attested and signed with cosign in a public repository and recorded in the release's `chart.json`, only after every image is recorded ([#719](https://github.com/NCodeGroup/project-template/issues/719), [ADR-0076](template/docs/decisions/project-template/0076-a-release-publishes-each-helm-chart-after-its-images.md))
+- The template's CI renders two projects that between them render every workflow the template owns and runs CodeQL's actions analysis on them, failing on an alert ADR-0077 doesn't accept ([#727](https://github.com/NCodeGroup/project-template/issues/727), [ADR-0077](template/docs/decisions/project-template/0077-the-templates-ci-runs-codeql-on-the-workflows-it-renders.md))
+
+### Changed
+
+- Under `release: none`, a project whose `container_dockerfile` answer names Dockerfiles gets `container-image.yml` and its `Container image` check without `publish-image.yml`, which the update deletes, and its `SECURITY.md` doesn't say how to verify an image; once the release line says `tag+release`, the update adds the publication ([#718](https://github.com/NCodeGroup/project-template/issues/718), [ADR-0074](template/docs/decisions/project-template/0074-images-publish-from-protected-release-lines-and-only-where-releases-publish-and-their-check-caches-layers.md))
+- `.\.template\Update-Project.ps1` and `Adopt-Project.ps1` name the change to `- release: tag+release` for such a project also without `publish-image.yml`, and `.template/Test-MergeGate.ps1` warns when the answers name a Dockerfile, or a Helm chart (`publish-chart.yml`), under `release: none`, and when it can't read `.copier-answers.yml` ([#720](https://github.com/NCodeGroup/project-template/issues/720), [ADR-0074](template/docs/decisions/project-template/0074-images-publish-from-protected-release-lines-and-only-where-releases-publish-and-their-check-caches-layers.md))
+- A release's version carries no prerelease label: `Publish-Release.ps1` refuses a merged pull request whose `Release:` line has one, such as `v0.3.0-alpha`, `Get-PlanState.ps1` prints `renumber: invalid` for it, `/ship-plan` stops on it, and a plan's `Release:` step sets `version.json` to the release's version, dropping a label it held ([#721](https://github.com/NCodeGroup/project-template/issues/721), [ADR-0075](template/docs/decisions/project-template/0075-a-releases-version-carries-no-prerelease-label.md))
+- A new project whose `helm_chart` answer names a chart starts with `release: tag+release` ([#719](https://github.com/NCodeGroup/project-template/issues/719), [ADR-0076](template/docs/decisions/project-template/0076-a-release-publishes-each-helm-chart-after-its-images.md))
+- A new .NET library's publish.yml publishes packages from a version tag on a protected release line too, as publish-image.yml does ([ADR-0074](template/docs/decisions/project-template/0074-images-publish-from-protected-release-lines-and-only-where-releases-publish-and-their-check-caches-layers.md))
+- The update's and adoption's release-line note also speaks for a project that publishes Helm charts, and under release: none says the template renders no publish-chart.yml until the line says tag+release ([ADR-0076](template/docs/decisions/project-template/0076-a-release-publishes-each-helm-chart-after-its-images.md))
+
 ## [0.160.0] - 2026-12-02
 
 ### Added
@@ -2704,7 +2722,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.160.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.161.0...HEAD
+[0.161.0]: https://github.com/NCodeGroup/project-template/compare/v0.160.0...v0.161.0
 [0.160.0]: https://github.com/NCodeGroup/project-template/compare/v0.159.1...v0.160.0
 [0.159.1]: https://github.com/NCodeGroup/project-template/compare/v0.159.0...v0.159.1
 [0.159.0]: https://github.com/NCodeGroup/project-template/compare/v0.158.0...v0.159.0

@@ -92,6 +92,7 @@
 - `tests/Test-LibraryRelease.ps1`: Test the checks that name an assembly version to keep and a second NuGet publisher, `Get-PublishedPackageVersion`, the baseline check and the file header check and the package metadata comparison with the newest published package
 - `tests/Test-PublishRelease.ps1`: Test `template/.template/Publish-Release.ps1`, which this repository's `.github/workflows/release.yml` and a project's `.github/workflows/tag-release.yml` run to tag and publish a release when it merges
 - `tests/Test-PublishImage.ps1`: Test the steps of `container-image.yml` and `publish-image.yml`, run from their lines with stand-ins for `docker`, `crane`, `cosign` and `gh`
+- `tests/Test-PublishChart.ps1`: Test the steps of `publish-chart.yml` and `helm-chart.yml`'s gate, run from their lines with stand-ins for `helm`, `cosign` and `gh`
 - `tests/Test-NuGetLogistics.ps1`: both copies of Get-NuGetLogistics, in .template/Update-Project.ps1 and tools/adopt/Adoption.psm1, name an unimported .props file, GeneratePackageOnBuild, repeated template settings, a .sln, a byte order mark and a project at the root, and nothing for a clean library
 - `tests/Test-UpdateBaseline.ps1`: Test `build/Update-Baseline.ps1` offline: the baseline raise, its changelog entry, the suppressions it removes and the nuget.org wait, against stand-ins for nuget.org and `Start-Sleep`, and the lines of `raise-baseline.yml` that name the suppression files in its pull request description
 - `tests/Test-ReproducibleBuild.ps1`: Test `.template/Test-ReproducibleBuild.ps1` on a generated class library: two packs that match, delete the project's `bin` and `obj` folders and leave those under its `.claude`, `artifacts` and `node_modules` folders in place, a build that takes a value from the clock, and a project with no package
@@ -139,9 +140,11 @@
 - `tests/Test-AgentRunner.ps1`: Test the end-to-end tests' runner against stand-ins for `claude` and `copilot`
 - `tests/Test-SignOff.ps1`: Test the sign-off check an open repository gets, `template/.template/check-sign-off.mjs`
 - `tests/Test-ClaimReplies.ps1`: Test the claim reply an open repository can turn on, `template/.template/answer-claim.mjs`
+- `tests/Test-CodeQLAlerts.ps1`: Test the check that fails on a CodeQL alert ADR-0077 doesn't accept, `tests/node/codeql-alerts.mjs`
 - `tests/Test-KanbanBoard.ps1`: Test the Kanban board tool, `tools/kanban-board.mjs`
 - `tests/Test-OutsideContributions.ps1`: Test the outside contributions report, `tools/outside-contributions.mjs`
 - `tests/Remove-TestWork.ps1`: Delete a passing run's own work folder, or say it couldn't
+- `tests/New-WorkflowRender.ps1`: Render the `library` or the `deployable` project, the two that `test-template.yml`'s `workflows` job analyzes with CodeQL ([ADR-0077](../template/docs/decisions/project-template/0077-the-templates-ci-runs-codeql-on-the-workflows-it-renders.md))
 - `tests/New-TemplateSnapshot.ps1`: Build the tagged snapshot of the working tree that these render from and adopt from
   - Render from it:
     - `tests/Test-Template.ps1`, `tests/Test-TemplateDotnet.ps1`, `tests/Test-ProjectUpdate.ps1`, `tests/Test-ProjectUpdateHooks.ps1`, `tests/Test-UpdateIgnoredFiles.ps1`, `tests/Test-UpdateExitCode.ps1`, `tests/Test-UpdateTemplateAddress.ps1`
@@ -177,14 +180,16 @@
   - Runs `tests/Test-ProjectUpdateHooks.ps1`, `tests/Test-UpdateKeptLines.ps1`, `tests/Test-UpdateConflictStaging.ps1`, `tests/Test-UpdateExitCode.ps1`, `tests/Test-UpdateTemplateAddress.ps1`, `tests/Test-UpdateLibrary.ps1`, `tests/Test-LicenseWarning.ps1`, `tests/Test-GitHooks.ps1`, `tests/Test-NodeSetup.ps1` and `tests/Test-UpdateIgnoredFiles.ps1`.
   - Runs `tests/Test-UpdateOwnedFiles.ps1`, `tests/Test-UpdateOwnedTemplateFiles.ps1`, `tests/Test-UpdateSkipPatterns.ps1`, `tests/Test-UpdatePackageIcon.ps1`, `tests/Test-UpdateReadme.ps1`, `tests/Test-UpdateTemplateOwnedConflicts.ps1`, `tests/Test-AdoptEdgeCases.ps1`, `tests/Test-AdoptOwnedFiles.ps1`, `tests/Test-ChangelogBackfill.ps1` and `tests/Test-LibraryRelease.ps1`.
   - Runs `tests/Test-NuGetLogistics.ps1`, `tests/Test-UpdateBaseline.ps1`, `tests/Test-ReproducibleBuild.ps1`, `tests/Test-CSharpierWrapper.ps1`, `tests/Test-WorktreeBuildScripts.ps1`, `tests/Test-GitVersioningReference.ps1`, `tests/Test-ChangelogHeadings.ps1`, `tests/Test-PlanStateConcurrency.ps1`, `tests/Test-DecisionIndex.ps1` and `tests/Test-EnsurePwsh.ps1`.
-  - Runs `tests/Test-EnsureTools.ps1`, `tests/Test-PublishRelease.ps1`, `tests/Test-PublishImage.ps1`, `tests/Test-ScorecardAlerts.ps1`, `tests/Test-AdoptionChecklist.ps1`, `tests/Test-NewProjectRemote.ps1`, `tests/Test-AgentRunner.ps1`, `tests/Test-WindowsFileNames.ps1`, `tests/Test-BestPracticesCriteria.ps1`, `tests/Test-UpdateWindowsCheckout.ps1` and `tests/Test-BrandIcon.ps1`.
-  - Runs `tests/Test-UpdateNotes.ps1`, `tests/Test-Coverage.ps1`, `tests/Test-FileHeaders.ps1`, `tests/Test-Readme.ps1`, `tests/Test-DotnetVersionProse.ps1`, `tests/Test-KanbanBoard.ps1`, `tests/Test-SignOff.ps1`, `tests/Test-OutsideContributions.ps1`, `tests/Test-ClaimReplies.ps1` and `tests/Test-Markdown.ps1`.
+  - Runs `tests/Test-EnsureTools.ps1`, `tests/Test-PublishRelease.ps1`, `tests/Test-PublishImage.ps1`, `tests/Test-PublishChart.ps1` and `tests/Test-ScorecardAlerts.ps1`.
+  - Runs `tests/Test-AdoptionChecklist.ps1`, `tests/Test-NewProjectRemote.ps1`, `tests/Test-AgentRunner.ps1`, `tests/Test-WindowsFileNames.ps1`, `tests/Test-BestPracticesCriteria.ps1`, `tests/Test-UpdateWindowsCheckout.ps1` and `tests/Test-BrandIcon.ps1`.
+  - Runs `tests/Test-UpdateNotes.ps1`, `tests/Test-Coverage.ps1`, `tests/Test-FileHeaders.ps1`, `tests/Test-Readme.ps1`, `tests/Test-DotnetVersionProse.ps1`, `tests/Test-KanbanBoard.ps1`, `tests/Test-SignOff.ps1`, `tests/Test-OutsideContributions.ps1`, `tests/Test-ClaimReplies.ps1`, `tests/Test-CodeQLAlerts.ps1` and `tests/Test-Markdown.ps1`.
   - Runs `tests/Test-MergeGate.ps1`.
   - Sets up the end-to-end fixtures:
     - With `tests/e2e/Test-RunIssues.ps1 -SetupOnly`, also with `-Scenario max-rounds`, `-Scenario review-with-footer`, `-Scenario push-branch`, `-Scenario fix-now` and `-Scenario blocked-board`.
     - With `tests/e2e/Test-AddressFeedback.ps1 -SetupOnly`, also with `-Scenario rest`, `-Scenario resume-claude` and `-Scenario resume-copilot`.
     - With `tests/e2e/Test-RunFeedback.ps1 -SetupOnly`, also with `-Scenario review-with-footer`, `-Scenario protected-approval` and `-Scenario clean-first-review`.
-  - A final `test` job, the check the ruleset requires, passes only when all of them pass.
+  - A `workflows` job renders the `library` and the `deployable` project with `tests/New-WorkflowRender.ps1`, runs CodeQL's actions analysis with `security-extended` on each and fails on an alert [ADR-0077](../template/docs/decisions/project-template/0077-the-templates-ci-runs-codeql-on-the-workflows-it-renders.md) doesn't accept.
+  - A final `test` job, the check the ruleset requires, passes only when all of them and the `workflows` jobs pass.
   - A newer push to a pull request cancels the older run.
 - `.github/dependabot.yml`: Dependabot for the actions in `test-template.yml`, the pins in `tests/requirements.txt` and the packages in `tests/node/package.json`, each waiting three days before it offers a new version and giving security updates a pull request of their own
 - `PSScriptAnalyzerSettings.psd1`: The PSScriptAnalyzer rules this repository's scripts leave out, each with its reason

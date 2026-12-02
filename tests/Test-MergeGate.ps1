@@ -11,6 +11,9 @@
     person (and no AGENTS.md, and a value that is neither person nor auto), an AGENTS.md it can't read, a repository
     whose plan gives it no ruleset (unenforceable), rulesets it can't read, a ruleset answer without bypass_actors, a
     private repository, and a ruleset that is not active or does not apply to the default branch.
+    It checks that release: none with a container_dockerfile answer warns that no release publishes the images, that one
+    with a helm_chart answer warns the same for the charts, and that answers it can't read warn that it can't say (the
+    exit code unchanged each time), and that release: tag+release warns nothing.
     It checks -Merge auto, which checks the gate as merge: auto without reading AGENTS.md, and refuses it with -Landing
     or -KeepIssue or with any other value.
     Prints PASS or FAIL per check and exits 1 on any failure. The checks take seconds.
@@ -353,6 +356,28 @@ try {
     $s = New-GateState; $s.files['AGENTS.md'] = 'fail:500'; Set-GateState $s
     $r = Invoke-Gate
     Check 'merge key: an AGENTS.md it can''t read is unreadable, exit 2' ($r.ExitCode -eq 2 -and (Test-Summary $r "merge gate: unreadable (couldn't read AGENTS.md: HTTP 500")) $r.Output
+    $s = New-GateState
+    $s.files['AGENTS.md'] = "# Sample`n`n## Landing`n`n- merge: person`n- release: none`n"
+    $s.files['.copier-answers.yml'] += "container_dockerfile: Dockerfile`n"
+    Set-GateState $s
+    $r = Invoke-Gate
+    Check 'release none: answers that name a Dockerfile warn that no image publishes, naming tag+release, and the exit code stays 0' ($r.ExitCode -eq 0 -and $r.Output.Contains('no release publishes the container images') -and $r.Output.Contains('- release: tag+release')) $r.Output
+    $s.files['AGENTS.md'] = "# Sample`n`n## Landing`n`n- merge: person`n- release: tag+release`n"
+    Set-GateState $s
+    $r = Invoke-Gate
+    Check 'release tag+release: answers that name a Dockerfile warn nothing' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('WARNING')) $r.Output
+    $s = New-GateState
+    $s.files['AGENTS.md'] = "# Sample`n`n## Landing`n`n- merge: person`n- release: none`n"
+    $s.files['.copier-answers.yml'] += "helm_chart: charts/api`n"
+    Set-GateState $s
+    $r = Invoke-Gate
+    Check 'release none: answers that name a Helm chart warn that no chart publishes, naming publish-chart.yml and tag+release, and the exit code stays 0' ($r.ExitCode -eq 0 -and $r.Output.Contains('no release publishes the Helm charts') -and $r.Output.Contains('publish-chart.yml') -and $r.Output.Contains('- release: tag+release')) $r.Output
+    $s = New-GateState
+    $s.files['AGENTS.md'] = "# Sample`n`n## Landing`n`n- merge: person`n- release: none`n"
+    $s.files['.copier-answers.yml'] = 'fail:500'
+    Set-GateState $s
+    $r = Invoke-Gate
+    Check 'release none: answers it can''t read warn that it can''t say, and the exit code stays 0' ($r.ExitCode -eq 0 -and $r.Output.Contains(".copier-answers.yml couldn't be read")) $r.Output
 
     # 5. A repository it can't read, rulesets it can't read, and a plan without rulesets.
     $s = New-GateState; $s.info = 'fail:500'; Set-GateState $s

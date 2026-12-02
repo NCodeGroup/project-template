@@ -1,11 +1,12 @@
-# Lints the Helm chart in {{ helm_chart }} and applies it, with its default values, to a real API server as a
-# server-side dry run, helm install --dry-run=server on a kind cluster that lives only for the job, on each push to the
-# default branch, every pull request, the merge queue and by hand, so the merge gate's required Helm chart check holds
-# back a chart the API server refuses (the template's ADR-0064). It holds only contents: read. The template renders this
-# file only where the helm_chart answer names a chart, and owns it, so a template update replaces it: a chart that needs
-# other values or dependencies from a chart repository makes it project-owned with the project_owned_files answer and
-# keeps the job's name. Actions are pinned to a full commit SHA with the tag in a comment, and Helm, kind and kubectl to
-# one release each.
+# Lints each Helm chart the helm_chart answer names and applies it, with its default values, to a real API server as a
+# server-side dry run, helm install --dry-run=server on a kind cluster that lives only for its job, in a run of its own
+# for each chart, on each push to the default branch, every pull request, the merge queue and by hand. One Helm chart
+# check passes only once every chart did, so the merge gate's required check holds back a chart the API server refuses
+# and stays the same whatever the number of charts (the template's ADR-0064 and ADR-0076). It holds only contents:
+# read. The template renders this file only where the helm_chart answer names a chart, and owns it, so a template
+# update replaces it: a chart that needs other values or dependencies from a chart repository makes it project-owned
+# with the project_owned_files answer and keeps the Helm chart job's name. Actions are pinned to a full commit SHA with
+# the tag in a comment, and Helm, kind and kubectl to one release each.
 name: Helm chart
 
 on:
@@ -28,10 +29,19 @@ concurrency:
   cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name != 'merge_group' }}{% endraw %}
 
 jobs:
+  # One run for each chart, so each chart's lint and dry run report on their own, and a failure in one doesn't stop the
+  # others.
   chart:
-    name: Helm chart
+    name: Check {% raw %}${{ matrix.chart }}{% endraw %}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        chart:
+{%- for chart in helm_chart.split(',') %}
+          - '{{ chart | trim }}'
+{%- endfor %}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,8 +58,31 @@ jobs:
           kubectl_version: v1.37.1
           cluster_name: helm-chart
       - name: Lint the chart
-        run: helm lint '{{ helm_chart }}'
+        env:
+          CHART: {% raw %}${{ matrix.chart }}{% endraw %}
+        run: helm lint "$CHART"
       - name: Apply the chart to the cluster as a server-side dry run
+        env:
+          CHART: {% raw %}${{ matrix.chart }}{% endraw %}
         run: |
           kubectl create namespace helm-chart
-          helm install helm-chart '{{ helm_chart }}' --namespace helm-chart --dry-run=server
+          helm install helm-chart "$CHART" --namespace helm-chart --dry-run=server
+
+  # The check the merge gate requires: one name, which passes only once every chart passed its lint and its dry run, so
+  # the ruleset requires the same check whatever the number of charts (the template's ADR-0064 and ADR-0076). It runs
+  # even when a chart failed or the run was cancelled, since a required check that is skipped counts as passed.
+  check:
+    name: Helm chart
+    needs: chart
+    if: {% raw %}${{ always() }}{% endraw %}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check every chart passed its lint and its dry run
+        shell: pwsh
+        env:
+          RESULT: {% raw %}${{ needs.chart.result }}{% endraw %}
+        run: |
+          if ($env:RESULT -ne 'success') { throw "A chart didn't pass its lint or its dry run: the Check jobs ended with ${env:RESULT}, and each names its chart." }
+          'Every chart passed its lint and its dry run.'

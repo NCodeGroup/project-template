@@ -18,15 +18,17 @@
     /ship-plan names it, unless the remote's version tags have no v. Its section, without the heading, is the release's
     notes: up to the next `## ` heading or the link reference definitions that end a Keep a Changelog file. When the
     merged pull request's description also has a `Release:` line, which /ship-plan writes, that names another version,
-    it fails. When the commit has a version.json whose version isn't the release's, or that Git can't read, it fails
-    without tagging. With pre-release: untracked and no release heading, the version is the pull request's `Release:`
-    line and the notes are the `## [Unreleased]` section. With no such line, or with pre-release: tracked and no
-    release heading, it publishes nothing and leaves the release to /ship-plan. The merged pull request is the one
-    GitHub's commits/<sha>/pulls endpoint returns whose merge_commit_sha is -Commit. A pull request without a Release:
-    line, such as a plan's that changes nothing a release ships, tags and publishes nothing once the newest section's
-    release is done, its tag on the remote and its GitHub release published, and its changelog entries wait under
-    ## [Unreleased] for the next release. When that earlier release's tag or GitHub release is still missing, such as
-    after its own run failed, a later merge's run tags or publishes it, as any run does.
+    it fails. It also fails, tagging nothing, when the `Release:` line carries a prerelease label such as -alpha or
+    -rc.1: a release's version is major.minor.patch with no label (the template's ADR-0075), and a changelog heading
+    with a label tags nothing. When the commit has a version.json whose version isn't the release's, or that Git can't
+    read, it fails without tagging. With pre-release: untracked and no release heading, the version is the pull
+    request's `Release:` line and the notes are the `## [Unreleased]` section. With no such line, or with pre-release:
+    tracked and no release heading, it publishes nothing and leaves the release to /ship-plan. The merged pull request
+    is the one GitHub's commits/<sha>/pulls endpoint returns whose merge_commit_sha is -Commit. A pull request without a
+    Release: line, such as a plan's that changes nothing a release ships, tags and publishes nothing once the newest
+    section's release is done, its tag on the remote and its GitHub release published, and its changelog entries wait
+    under ## [Unreleased] for the next release. When that earlier release's tag or GitHub release is still missing, such
+    as after its own run failed, a later merge's run tags or publishes it, as any run does.
 
     It tags -Commit, the commit the pull request merged as, with an annotated tag, and only when the version is newer
     than every version tag the remote has, so an edit to an older section tags nothing. It's safe to run again: a tag
@@ -45,7 +47,9 @@
     fails, naming the trigger, when one of them has no workflow_dispatch trigger, and naming the answer when a workflow
     the answer names doesn't exist. Where the project builds a container image, it also starts
     .github/workflows/publish-image.yml the same way, with the tag as input, and fails naming the trigger when it has
-    none (the template's ADR-0071).
+    none (the template's ADR-0071). Where the project has no publish-image.yml but builds Helm charts, it starts
+    .github/workflows/publish-chart.yml instead, the same way; with both, publish-image.yml starts publish-chart.yml
+    itself once every image is recorded (the template's ADR-0076).
 
 .PARAMETER Commit
     The commit to tag: in the workflow, the commit the push made main point to.
@@ -134,6 +138,9 @@ function Get-PlannedRelease([string]$Sha) {
     if ($LASTEXITCODE) { throw "Can't read the pull request that merged as ${Sha}: $output" }
     $pull = @(@(ConvertFrom-Json $output) | Where-Object { $_.PSObject.Properties['merge_commit_sha'] -and $_.merge_commit_sha -eq $Sha }) | Select-Object -First 1
     if (-not $pull -or -not $pull.PSObject.Properties['body'] -or -not $pull.body) { return $null }
+    if ($pull.body -match '(?m)^Release:[ \t]*(?<version>v?[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+)[ \t]*\r?$') {
+        throw "Pull request #$($pull.number) says Release: $($Matches.version), a version with a prerelease label: a release's version is major.minor.patch, such as $($Matches.version -replace '-.*$'), with no label (the template's ADR-0075). Correct the line in the pull request's description, then run the workflow again."
+    }
     if ($pull.body -notmatch '(?m)^Release:[ \t]*(?<version>v?[0-9]+\.[0-9]+\.[0-9]+)[ \t]*\r?$') { return $null }
     [pscustomobject]@{ Number = $pull.number; Version = $Matches.version }
 }
@@ -216,9 +223,12 @@ function Get-PackagePublisher([string]$Root) {
 }
 
 # The template's workflow that publishes the project's container image, when the project has it (the template's
-# ADR-0071).
-function Get-ImagePublisher([string]$Root) {
-    @('.github/workflows/publish-image.yml' | Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
+# ADR-0071), else the one that publishes its Helm charts, when it has that. publish-image.yml starts publish-chart.yml
+# itself once every image is recorded (the template's ADR-0076), so only one of them is started here.
+function Get-RegistryPublisher([string]$Root) {
+    foreach ($workflow in '.github/workflows/publish-image.yml', '.github/workflows/publish-chart.yml') {
+        if (Test-Path -LiteralPath (Join-Path $Root $workflow) -PathType Leaf) { return $workflow }
+    }
 }
 
 $root = (& git rev-parse --show-toplevel)
@@ -242,7 +252,7 @@ $untracked = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -e
 
 $newest = Get-NewestRelease $lines
 if ($newest) {
-    if ($newest.Number -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { "$changelogName's newest release, $($newest.Number), isn't shaped like 1.2.3: tag it with /ship-plan."; exit 0 }
+    if ($newest.Number -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { "$changelogName's newest release, $($newest.Number), isn't a release version such as 1.2.3: a release's version carries no prerelease label (the template's ADR-0075), so retitle the section to its version without one."; exit 0 }
     if ($planned -and ($planned.Version -replace '^v') -ne $newest.Number) {
         throw "Pull request #$($planned.Number) says Release: $($planned.Version), but $changelogName's newest release is $($newest.Number): make them agree, then run the workflow again."
     }
@@ -284,7 +294,7 @@ if ($tags -ccontains $version) {
         $versionJson = & git show "${sha}:version.json" 2>$null
         if ($LASTEXITCODE) { throw "version.json at $sha can't be read (git show exited $LASTEXITCODE): nothing is tagged." }
         $held = try { "$((($versionJson -join "`n") | ConvertFrom-Json).version)" } catch { '' }
-        if ($held -ne $number) { throw "version.json at $sha holds version '$held', but the release is ${number}: set its version to $number in a pull request, whose merge tags the release." }
+        if ($held -ne $number) { throw "version.json at $sha holds version '$held', but the release is ${number}: set its version to $number in a pull request, whose merge tags the release.$(if ($held -match '-') { ' A release''s version.json holds the release''s version exactly, without the prerelease label it may carry between releases (the template''s ADR-0075).' })" }
     }
     if ($PSCmdlet.ShouldProcess("$sha on $Remote", "Tag $version")) {
         $tagFlag = if ($Sign) { '-s' } else { '-a' }
@@ -338,12 +348,13 @@ if ($release -eq 'tag+release') {
 }
 
 # A release made with the workflow's GITHUB_TOKEN starts no other workflow, so a .NET library's publishing workflows,
-# which run on a published release, and a project's publish-image.yml, which pushes its container image, are started
-# through workflow_dispatch (the template's ADR-0137 and ADR-0071).
+# which run on a published release, and a project's publish-image.yml, which pushes its container image, or else its
+# publish-chart.yml, which pushes its Helm charts, are started through workflow_dispatch (the template's ADR-0137,
+# ADR-0071 and ADR-0076).
 if ($publishedNow) {
     $untriggered = [Collections.Generic.List[string]]::new()
     $missing = [Collections.Generic.List[string]]::new()
-    foreach ($workflow in @(Get-PackagePublisher $root) + @(Get-ImagePublisher $root)) {
+    foreach ($workflow in @(Get-PackagePublisher $root) + @(Get-RegistryPublisher $root)) {
         $path = Join-Path $root $workflow
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $missing.Add($workflow); continue }
         $text = Get-Content -LiteralPath $path -Raw
@@ -362,6 +373,8 @@ if ($publishedNow) {
                 "Published the release $version, but .github/workflows/publish.yml has no workflow_dispatch trigger, so nothing publishes its packages: a release made with the workflow's token starts no other workflow. Add the trigger with a tag input, as the project template's publish.yml has it, then run Publish packages from the Actions tab with the tag $version."
             } elseif ($_ -eq '.github/workflows/publish-image.yml') {
                 "Published the release $version, but .github/workflows/publish-image.yml has no workflow_dispatch trigger, so nothing publishes its container image: a release made with the workflow's token starts no other workflow. Add the trigger with a tag input, as the project template's publish-image.yml has it, then run Publish container image from the Actions tab with the tag $version."
+            } elseif ($_ -eq '.github/workflows/publish-chart.yml') {
+                "Published the release $version, but .github/workflows/publish-chart.yml has no workflow_dispatch trigger, so nothing publishes its Helm charts: a release made with the workflow's token starts no other workflow. Add the trigger with a tag input, as the project template's publish-chart.yml has it, then run Publish Helm charts from the Actions tab with the tag $version."
             } else {
                 "Published the release $version, but $_, which the nuget_publisher answer in .copier-answers.yml names as this library's publishing workflow, has no workflow_dispatch trigger, so nothing publishes its packages: a release made with the workflow's token starts no other workflow. Add a workflow_dispatch trigger to it, reading the tag from inputs.tag or github.ref_name when the run has no release, then run it from the Actions tab on the tag $version."
             }

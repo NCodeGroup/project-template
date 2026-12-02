@@ -47,10 +47,10 @@ The packages are built in CI from a tagged commit of this repository, determinis
 {%- else %}
 Fixes go into the default branch and the next release. Only the latest release is supported: update to it to get a fix.
 {%- endif %}
-{%- if (not library and not (container_dockerfile | default(''))) or release_policy != 'none' %}
+{%- if (not library and not (container_dockerfile | default('')) and not (helm_chart | default('') and release_policy != 'none')) or release_policy != 'none' %}
 
 ## Verify a Release
-{%- if not library and not (container_dockerfile | default('')) %}
+{%- if not library and not (container_dockerfile | default('')) and not (helm_chart | default('') and release_policy != 'none') %}
 
 Releases are immutable: once one is published, its tag and files can't change, and GitHub signs an attestation of them. `gh release verify <tag> --repo OWNER/REPO` checks a release's attestation, and `gh release verify-asset <tag> <file> --repo OWNER/REPO` checks a file downloaded from it. Replace OWNER/REPO with this repository's path.
 {%- endif %}
@@ -63,7 +63,7 @@ gitsign verify-tag --certificate-identity https://github.com/OWNER/REPO/.github/
 ```
 {%- endif %}
 {%- endif %}
-{%- if container_dockerfile | default('') %}
+{%- if container_dockerfile | default('') and release_policy != 'none' %}
 
 ## Verify an Image
 
@@ -74,6 +74,18 @@ cosign verify ghcr.io/OWNER/IMAGE@<digest> --certificate-identity-regexp '^https
 ```
 
 Replace OWNER/REPO with this repository's path, OWNER/IMAGE with the image's name and `<digest>` with its digest in `image.json`.
+{%- endif %}
+{%- if helm_chart | default('') and release_policy != 'none' %}
+
+## Verify a Chart
+
+Each Helm chart of a release is packaged in CI from the tagged commit at the release's version, which is also its `appVersion`, and pushed by `.github/workflows/publish-chart.yml` to the GitHub container registry as `oci://ghcr.io/OWNER/charts/CHART`, a version that is never pushed again, once every image of the release is recorded. The release's `chart.json` lists each chart with its digest, and releases stay mutable so the record can be attached. While the repository is public, each digest is attested and signed: `gh attestation verify oci://ghcr.io/OWNER/charts/CHART@<digest> --repo OWNER/REPO` checks that this repository's workflows built it from the tagged commit, and this command checks its cosign signature:
+
+```shell
+cosign verify ghcr.io/OWNER/charts/CHART@<digest> --certificate-identity-regexp '^https://github\.com/OWNER/REPO/\.github/workflows/publish-chart\.yml@refs/tags/v' --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Replace OWNER/REPO with this repository's path, CHART with the chart's name and `<digest>` with its digest in `chart.json`.
 {%- endif %}
 
 ## Scope

@@ -471,11 +471,15 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 - With `release: tag+release` it also tags the plan's `Release:` version and publishes the release from the changelog.
   - Where the `container_dockerfile` answer names Dockerfiles, the release's merge also publishes each image to the GitHub container registry as `ghcr.io/<owner>/<name>:<version>`, one index of every platform the `container_platforms` answer names, attested and signed in a public repository, and records every image in the release's `image.json`.
     - Then it starts the workflows the `container_release_workflows` answer names.
+    - A patch on a protected release line publishes its images once a maintainer tags it and publishes its release; under `release: none` the template renders no `publish-image.yml`, and the `Container image` check runs alone.
     - [ADR-0071](template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md)
     - [ADR-0073](template/docs/decisions/project-template/0073-each-image-is-built-for-every-platform-checked-signed-and-attested-before-release-workflows-start.md)
+    - [ADR-0074](template/docs/decisions/project-template/0074-images-publish-from-protected-release-lines-and-only-where-releases-publish-and-their-check-caches-layers.md)
+  - Where the `helm_chart` answer names charts, the release publishes each to `oci://ghcr.io/<owner>/charts` once every image is recorded, attested and signed in a public repository, and records them in `chart.json` ([ADR-0076](template/docs/decisions/project-template/0076-a-release-publishes-each-helm-chart-after-its-images.md)).
 
 A plan has a `Release:` line only when it changes something a release ships, such as the product's code, its package's readme or its build.
 
+- Its version is major.minor.patch, with no prerelease label, also before 1.0.0: `version.json` takes it exactly, dropping a label it held between releases ([ADR-0075](template/docs/decisions/project-template/0075-a-releases-version-carries-no-prerelease-label.md)).
 - One that changes only site pages, CI, decision records, tests or repository docs has none.
   - It lands with no tag and no release, its changelog entries waiting under `## [Unreleased]` for the next release.
 - When another plan landed that version first, it moves the plan to the next free version.
