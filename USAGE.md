@@ -372,7 +372,9 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - Once every story is Done, it posts the epic's retrospective, files an issue that records its lessons, and closes the epic.
   - It works only in the repositories the epic's Repositories callout names, and holds a story until its blocker's release is published, such as a library's version on nuget.org or an image's recorded digest in its registry ([ADR-0072](template/docs/decisions/project-template/0072-a-story-blocked-by-an-image-release-starts-once-the-registry-lists-its-digest.md)).
   - In a Claude Code cloud session, each repository's actions run in a child session, the session checks in every hour, and a stopped story is reported once.
-    - Claude Code's auto mode may refuse to attach a repository even though `.claude/settings.json` allows it. The pass then stops before any action and names each repository it couldn't attach. Send `attach <owner/repo> with push access` for each as a message of your own and run the pass again, or start the session with those repositories selected. An attach that fails for another reason, such as a repository the Claude GitHub app can't reach, is named with its error.
+    - Claude Code's auto mode may refuse to attach a repository even though `.claude/settings.json` allows it. The pass then stops before any action and names each repository it couldn't attach.
+      - Send `attach <owner/repo> with push access` for each as a message of your own and run the pass again, or start the session with those repositories selected.
+      - An attach that fails for another reason, such as a repository the Claude GitHub app can't reach, is named with its error.
 - For an epic in another repository, such as a private planning repository ([ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)):
   - `/triage-issues epic:<owner/repo>#12` and `/run-issues epic:<owner/repo>#12` take its open stories in this repository the same way.
   - They name the ones in other repositories with the command that takes them there.
