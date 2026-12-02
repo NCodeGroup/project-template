@@ -219,9 +219,11 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - The bump merges once the required checks pass ([Keep a Project Current](stay-current.md))
   - Where an approval is required, the NCode Review Approver approves it after a clean review, where NCode Review's approver is set up ([ADR-0041](../template/docs/decisions/project-template/0041-ncode-review-reviews-and-approves-dependabots-pull-requests.md))
 - `.github/workflows/tag-release.yml`: The Tag and publish release workflow
-  - On each push to `main`, a first job reads `release` from `AGENTS.md`'s Landing section with `.template/Publish-Release.ps1 -Policy`
-    - The job has only `contents: read`
+  - On each push to `main`, by hand and, where `release` isn't `none`, every hour, a first job reads `release` from `AGENTS.md`'s Landing section with `.template/Publish-Release.ps1 -Policy`
+    - The job has only `contents: read` and `pull-requests: read`
     - Its checkout keeps no token
+    - It reads whether the repository is public through the REST API, as `codeql.yml` does ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md))
+    - A push names its own commit; a run that no push started asks `Publish-Release.ps1 -Find -RequireCommit` for the commit that landed the newest release when its tag or GitHub release is missing: the run's own commit goes on as a push run would, none skips the test and release jobs, and any other commit fails the run, naming it and how to tag it ([ADR-0016](../template/docs/decisions/project-template/0016-releases-are-tagged-and-published-when-their-pull-request-merges.md.jinja))
   - Only with `release: tag` or `tag+release`:
     - A test job runs `ci.yml` again on the commit, as a reusable workflow
     - Once it passes, a third job runs `.template/Publish-Release.ps1` with `contents: write`, `actions: write`, `pull-requests: read` and `id-token: write`
