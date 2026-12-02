@@ -274,8 +274,9 @@ jobs:{% raw %}
         shell: pwsh
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
+          PLATFORM_DIGESTS: ${{ steps.push.outputs.platforms }}
         run: |
-          $entry = [ordered]@{ image = $env:IMAGE; tag = $env:VERSION; digest = $env:DIGEST } | ConvertTo-Json -Compress
+          $entry = [ordered]@{ image = $env:IMAGE; tag = $env:VERSION; digest = $env:DIGEST; platforms = @($env:PLATFORM_DIGESTS | ConvertFrom-Json) } | ConvertTo-Json -Depth 4 -Compress
           Set-Content -LiteralPath entry.json -Value $entry -NoNewline -Encoding utf8NoBOM
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -387,8 +388,9 @@ jobs:{% raw %}
         with:
           pattern: image-entry-*
           path: entries
-      # image.json lists every image in the check job's order, as {"images":[{"image","tag","digest"}, ...]}, and is
-      # written once: a release that holds another record fails the run and keeps it.
+      # image.json lists every image in the check job's order, as {"images":[{"image","tag","digest","platforms":
+      # [{"platform","digest"}, ...]}, ...]}, the digest being the index's, and is written once: a release that holds
+      # another record fails the run and keeps it.
       - name: Record the images on the release
         shell: pwsh
         env:
@@ -397,14 +399,19 @@ jobs:{% raw %}
           TAG: ${{ needs.check.outputs.tag }}
           VERSION: ${{ needs.check.outputs.version }}
           MATRIX: ${{ needs.check.outputs.matrix }}
+          IMAGE_PLATFORMS: ${{ needs.check.outputs.platforms }}
         run: |
           $images = @(foreach ($want in @(($env:MATRIX | ConvertFrom-Json).include)) {
             $file = "entries/image-entry-$($want.key)/entry.json"
             $entry = if (Test-Path -LiteralPath $file -PathType Leaf) { Get-Content -LiteralPath $file -Raw | ConvertFrom-Json }
-            if ($entry.image -cne $want.image -or $entry.tag -cne $env:VERSION -or "$($entry.digest)" -cnotmatch '^sha256:[0-9a-f]{64}\z') { throw "The publish job left no entry for $($want.image):$($env:VERSION) with a sha256 digest in ${file}: run the workflow again." }
-            [ordered]@{ image = $entry.image; tag = $entry.tag; digest = $entry.digest }
+            $platforms = @($env:IMAGE_PLATFORMS.Split(','))
+            $listed = @($entry.platforms)
+            $listsAll = $listed.Count -eq $platforms.Count
+            for ($i = 0; $listsAll -and $i -lt $platforms.Count; $i++) { if ($listed[$i].platform -cne $platforms[$i] -or "$($listed[$i].digest)" -cnotmatch '^sha256:[0-9a-f]{64}\z') { $listsAll = $false } }
+            if ($entry.image -cne $want.image -or $entry.tag -cne $env:VERSION -or "$($entry.digest)" -cnotmatch '^sha256:[0-9a-f]{64}\z' -or -not $listsAll) { throw "The publish job left no entry for $($want.image):$($env:VERSION) with a sha256 digest in ${file}: run the workflow again." }
+            [ordered]@{ image = $entry.image; tag = $entry.tag; digest = $entry.digest; platforms = @(foreach ($item in $listed) { [ordered]@{ platform = $item.platform; digest = $item.digest } }) }
           })
-          $record = ConvertTo-Json -InputObject ([ordered]@{ images = $images }) -Depth 3 -Compress
+          $record = ConvertTo-Json -InputObject ([ordered]@{ images = $images }) -Depth 5 -Compress
           $release = gh api "repos/$env:GH_REPO/releases/tags/$env:TAG" | ConvertFrom-Json
           if ($LASTEXITCODE) { throw "gh api couldn't read the release $env:TAG (exit code $LASTEXITCODE)." }
           $held = @($release.assets | Where-Object { $_.name -ceq 'image.json' })
@@ -417,6 +424,6 @@ jobs:{% raw %}
           Set-Content -LiteralPath image.json -Value $record -NoNewline -Encoding utf8NoBOM
           gh release upload $env:TAG image.json
           if ($LASTEXITCODE) { throw "gh release upload failed with exit code $LASTEXITCODE." }
-          foreach ($image in $images) { "Recorded $($image.image):$($image.tag) at $($image.digest) on the release $env:TAG." >> $env:GITHUB_STEP_SUMMARY }
+          foreach ($image in $images) { "Recorded $($image.image):$($image.tag) at $($image.digest) for $(@($image.platforms | ForEach-Object { $_.platform }) -join ' and ') on the release $env:TAG." >> $env:GITHUB_STEP_SUMMARY }
 
 # The template's ADR-0071 says why each job holds only the permissions it lists.{% endraw %}

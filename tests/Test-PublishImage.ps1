@@ -150,8 +150,10 @@ exit 2
     $recordFolder = Join-Path $temp 'record-step'
     $digest = "sha256:$('a' * 64)"
     $workerDigest = "sha256:$('b' * 64)"
-    $apiEntry = '{"image":"ghcr.io/o/api","tag":"1.2.3","digest":"' + $digest + '"}'
-    $workerEntry = '{"image":"ghcr.io/o/worker","tag":"1.2.3","digest":"' + $workerDigest + '"}'
+    $apiPlatforms = '[{"platform":"linux/amd64","digest":"sha256:' + ('1' * 64) + '"},{"platform":"linux/arm64","digest":"sha256:' + ('2' * 64) + '"}]'
+    $workerPlatforms = '[{"platform":"linux/amd64","digest":"sha256:' + ('3' * 64) + '"},{"platform":"linux/arm64","digest":"sha256:' + ('4' * 64) + '"}]'
+    $apiEntry = '{"image":"ghcr.io/o/api","tag":"1.2.3","digest":"' + $digest + '","platforms":[' + $apiPlatforms.Substring(1)  + '}'
+    $workerEntry = '{"image":"ghcr.io/o/worker","tag":"1.2.3","digest":"' + $workerDigest + '","platforms":' + $workerPlatforms + '}'
     $bothEntries = @{ '1' = $apiEntry; '2' = $workerEntry }
     $twoImages = '{"include":[{"key":"1","image":"ghcr.io/o/api","dockerfile":"src/api/Dockerfile"},{"key":"2","image":"ghcr.io/o/worker","dockerfile":"src/worker/Dockerfile"}]}'
     $expected = '{"images":[' + $apiEntry + ',' + $workerEntry + ']}'
@@ -164,7 +166,7 @@ exit 2
             Set-Content -LiteralPath (Join-Path $entryFolder 'entry.json') -Value $Entries[$key] -NoNewline -Encoding utf8NoBOM
         }
         $variables = @{
-            GH_REPO = 'o/r'; TAG = 'v1.2.3'; VERSION = '1.2.3'; MATRIX = $Matrix
+            GH_REPO = 'o/r'; TAG = 'v1.2.3'; VERSION = '1.2.3'; MATRIX = $Matrix; IMAGE_PLATFORMS = 'linux/amd64,linux/arm64'
             PUBLISH_IMAGE_TEST_LOG = $recordLog; PUBLISH_IMAGE_TEST_RELEASE = $Release; PUBLISH_IMAGE_TEST_HELD = $Held
             PUBLISH_IMAGE_TEST_UPLOAD_FAIL = $UploadFail; PUBLISH_IMAGE_TEST_UPLOADED = $recordUploaded
             PUBLISH_IMAGE_TEST_LOOKUP_FAIL = $LookupFail; PUBLISH_IMAGE_TEST_HELD_FAIL = $HeldFail
@@ -179,7 +181,7 @@ exit 2
 
     $recorded = Invoke-RecordStep '{"assets":[]}'
     $detail = "exit $($recorded.Code); calls: $($recorded.Calls -join ' | '); output: $($recorded.Output); summary: $($recorded.Summary)"
-    Check 'record step: a release without image.json gets one upload of every image''s entry, in the matrix''s order, as one compact list, with a summary line for each' ($recorded.Code -eq 0 -and (& $uploads $recorded) -eq 1 -and $recorded.Uploaded -ceq $expected -and $recorded.Summary.Contains("Recorded ghcr.io/o/api:1.2.3 at $digest on the release v1.2.3.") -and $recorded.Summary.Contains("Recorded ghcr.io/o/worker:1.2.3 at $workerDigest on the release v1.2.3.")) "$detail; uploaded: $($recorded.Uploaded)"
+    Check 'record step: a release without image.json gets one upload of every image''s entry, in the matrix''s order, as one compact list, with a summary line for each' ($recorded.Code -eq 0 -and (& $uploads $recorded) -eq 1 -and $recorded.Uploaded -ceq $expected -and $recorded.Summary.Contains("Recorded ghcr.io/o/api:1.2.3 at $digest for linux/amd64 and linux/arm64 on the release v1.2.3.") -and $recorded.Summary.Contains("Recorded ghcr.io/o/worker:1.2.3 at $workerDigest for linux/amd64 and linux/arm64 on the release v1.2.3.")) "$detail; uploaded: $($recorded.Uploaded)"
 
     $single = Invoke-RecordStep '{"assets":[]}' @{ '1' = $apiEntry } '{"include":[{"key":"1","image":"ghcr.io/o/api","dockerfile":"Dockerfile"}]}'
     $detail = "exit $($single.Code); output: $($single.Output); uploaded: $($single.Uploaded)"
@@ -205,6 +207,10 @@ exit 2
         'an entry for another image' = @{ '1' = $apiEntry; '2' = $apiEntry }
         'an entry for another tag'   = @{ '1' = $apiEntry; '2' = $workerEntry.Replace('"1.2.3"', '"1.2.4"') }
         'a digest in capitals'       = @{ '1' = $apiEntry; '2' = $workerEntry.Replace($workerDigest, "sha256:$('B' * 64)") }
+        'platforms missing'          = @{ '1' = $apiEntry; '2' = $workerEntry.Replace(',"platforms":' + $workerPlatforms, '') }
+        'one platform missing'       = @{ '1' = $apiEntry; '2' = $workerEntry.Replace(',{"platform":"linux/arm64","digest":"sha256:' + ('4' * 64) + '"}', '') }
+        'platforms in another order' = @{ '1' = $apiEntry; '2' = $workerEntry.Replace($workerPlatforms, '[{"platform":"linux/arm64","digest":"sha256:' + ('4' * 64) + '"},{"platform":"linux/amd64","digest":"sha256:' + ('3' * 64) + '"}]') }
+        'a platform digest not sha256' = @{ '1' = $apiEntry; '2' = $workerEntry.Replace('sha256:' + ('4' * 64), 'sha512:' + ('4' * 64)) }
     }
     $unrecorded = foreach ($name in $badEntries.Keys) {
         $bad = Invoke-RecordStep '{"assets":[]}' $badEntries[$name]
