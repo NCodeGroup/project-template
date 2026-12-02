@@ -173,6 +173,38 @@ function Get-RemoteTag([string]$Name) {
     @($refs | ForEach-Object { if ($_ -match '\trefs/tags/(?<tag>.+)$') { $Matches.tag } })
 }
 
+# The lines of the changelog at commit $Sha, or $null when that commit has no changelog.
+function Get-ChangelogAt([string]$Sha) {
+    $text = @(& git show "${Sha}:$($changelogName -replace '\\', '/')" 2>$null)
+    if ($LASTEXITCODE) { return $null }
+    , $text
+}
+
+# Whether GitHub has the release for $Version, or an error when it can't be told.
+function Test-GitHubRelease([string]$Version) {
+    $lookup = (& $Gh api "repos/{owner}/{repo}/releases/tags/$Version" --silent 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    if (-not $LASTEXITCODE) { return $true }
+    if ($lookup -notmatch 'HTTP 404') { throw "Can't tell whether GitHub has the release ${Version}: $lookup" }
+    $false
+}
+
+# The commit a rebased pull request's last commit is when $Sha came from one; a merge commit's pull request names $Sha
+# itself, and a commit no pull request merged stays as it is.
+function Get-PullMergeCommit([string]$Sha, [string]$Tip) {
+    $output = (& $Gh api "repos/{owner}/{repo}/commits/$Sha/pulls" 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    if ($LASTEXITCODE) { throw "Can't read the pull request that merged ${Sha}: $output" }
+    foreach ($pull in @(ConvertFrom-Json $output)) {
+        if (-not $pull.PSObject.Properties['merge_commit_sha'] -or $pull.merge_commit_sha -notmatch '^[0-9a-f]{40}\z') { continue }
+        $merged = $pull.merge_commit_sha
+        & git merge-base --is-ancestor $Sha $merged 2>$null
+        if ($LASTEXITCODE) { continue }
+        & git merge-base --is-ancestor $merged $Tip 2>$null
+        if ($LASTEXITCODE) { continue }
+        return $merged
+    }
+    $Sha
+}
+
 # The events a workflow's top-level on: key names, in order: one event (on: push), a list in brackets, the keys or items
 # indented below it, or - items at its own indent, with quotes, comments and blank lines allowed. A mapping in braces,
 # or no on: key, gives none.
