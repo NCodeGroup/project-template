@@ -9,8 +9,9 @@
     Reads the Git repository that contains the folder and prints one "key: value" line per fact, in a fixed order:
     folder, worktree, branch, push-branch, pr-branch, default, host, plan, issue, refs, feedback, release, steps,
     reviewed, landing, pre-release, protected, ahead, behind, landed, pr, pr-branch-state, merge, tag, renumber,
-    conflicts, changelog-format, changelog-version, changelog-backfill, changelog-duplicates, version-file, published,
-    issue-state, issue-states, unfiled, dirty, plans, analyses and next. A fact that does not apply prints "-". With an
+    conflicts, changelog-format, changelog-version, changelog-backfill, changelog-duplicates, changelog-entries,
+    version-file, published, issue-state, issue-states, unfiled, dirty, plans, analyses and next. A fact that does not
+    apply prints "-". With an
     origin remote, the script fetches it, ignoring a failure, unless -NoFetch is given. The calls that wait on the
     network start together, each in a runspace of its own: the fetch, git ls-remote for origin's tags, and, through gh's
     REST API (gh api, which works where GitHub's GraphQL API is refused, as in a Claude Code cloud session), the pull
@@ -101,7 +102,10 @@
     names each Keep a Changelog heading (### Added, Changed, Deprecated, Removed, Fixed or Security) that a section of
     the changelog has more than once, as <section> <heading> joined by ", ", such as [Unreleased] Changed, or - when
     every section has at most one of each; two pull requests that each add the same heading to a section leave it twice
-    once both merge.
+    once both merge. changelog-entries is files when changelog.d/README.md exists and the changelog's format isn't
+    other, so a plan writes its changelog entries to a file of its own in changelog.d/, and changelog otherwise, so a
+    plan writes them to the changelog; changelog-backfill leaves out a tag whose tree has changelog.d/README.md, as its
+    release kept its entries in files (ADR-0080).
     version-file is match when the root version.json's version is the plan's Release: version without its v, mismatch
     <version> when it holds another (mismatch unreadable when it can't be read), and - without the file or a Release:
     line.
@@ -192,6 +196,7 @@ function Get-ChangelogFormat([string[]]$Lines) {
 function Get-ChangelogBackfill([string[]]$Lines, [object[]]$Tags, [switch]$Untracked) {
     $listed = @(foreach ($line in $Lines) { if ("$line" -match '^## \[?(v?[0-9]+\.[0-9]+\.[0-9]+)\]?(?: - [0-9]{4}-[0-9]{2}-[0-9]{2})?(?: \[YANKED\])?\s*\z') { ConvertTo-PlanVersion $Matches[1] } })
     $missing = @($Tags | Where-Object { $_.Version -notin $listed -and -not ($Untracked -and $_.Version.Major -lt 1) } | Sort-Object Version)
+    $missing = @($missing | Where-Object { & git cat-file -e "$($_.Tag):changelog.d/README.md" 2>$null; $LASTEXITCODE -ne 0 })
     if ($missing.Count -eq 0) { '-' } elseif ($missing.Count -eq 1) { $missing[0].Tag } else { "$($missing[0].Tag)..$($missing[-1].Tag)" }
 }
 
@@ -655,6 +660,7 @@ try {
     $mergedTags = @(foreach ($t in @(& git tag --list --merged HEAD 2>$null)) { $tv = ConvertTo-PlanVersion "$t"; if ($null -ne $tv) { [pscustomobject]@{ Tag = "$t"; Version = $tv } } })
     $changelogBackfill = Get-ChangelogBackfill $changelogLines $mergedTags -Untracked:($policy['pre-release'] -eq 'untracked')
     $changelogDuplicates = Get-ChangelogDuplicate $changelogLines
+    $changelogEntries = if ($changelogFormat -ne 'other' -and (Test-Path -LiteralPath (Join-Path $folder 'changelog.d/README.md') -PathType Leaf)) { 'files' } else { 'changelog' }
     $versionFile = Get-VersionFileState (Join-Path $folder 'version.json') $release
     # Pre-release: the Landing section says untracked, no stable version (1.0.0 or later) is tagged in HEAD's history,
     # and the plan's Release: version isn't stable. .template/Test-Readme.ps1's Test-PreRelease copies the first two
@@ -823,6 +829,7 @@ try {
     Write-Output "changelog-version: $changelogVersion"
     Write-Output "changelog-backfill: $changelogBackfill"
     Write-Output "changelog-duplicates: $changelogDuplicates"
+    Write-Output "changelog-entries: $changelogEntries"
     Write-Output "version-file: $versionFile"
     Write-Output "published: $published"
     Write-Output "issue-state: $issueState"

@@ -906,6 +906,22 @@ Remove-Item -LiteralPath $lateLog
 $r = Test-State (Get-State $lateRepo) @{ 'changelog-format' = 'missing'; 'changelog-version' = '-'; 'changelog-duplicates' = '-' }
 Check 'changelog: a missing changelog' $r.Ok $r.Detail
 
+$lateEntries = Join-Path $lateRepo 'changelog.d'
+$lateEntriesReadme = Join-Path $lateEntries 'README.md'
+New-Item -ItemType Directory -Path $lateEntries | Out-Null
+Write-Text $lateEntriesReadme "# Changelog entries`n"
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'changelog-entries' = 'files' }
+Check 'changelog-entries: changelog.d/README.md without a changelog is files' $r.Ok $r.Detail
+
+Write-Text $lateLog "# Changes`n`n## 0.1.0`n"
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'changelog-format' = 'other'; 'changelog-entries' = 'changelog' }
+Check 'changelog-entries: a changelog of format other is changelog, whatever changelog.d holds' $r.Ok $r.Detail
+Remove-Item -LiteralPath $lateLog
+
+Remove-Item -LiteralPath $lateEntries -Recurse
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'changelog-entries' = 'changelog' }
+Check 'changelog-entries: no changelog.d/README.md is changelog' $r.Ok $r.Detail
+
 $lateVersion = Join-Path $lateRepo 'version.json'
 Write-Text $lateVersion "{ `"version`": `"0.3.1`" }`n"
 $r = Test-State (Get-State $lateRepo -NoFetch) @{ 'version-file' = 'match' }
@@ -949,6 +965,26 @@ Check 'backfill: a changelog started mid-history names the older tags' $r.Ok $r.
 Write-Text $lateLog "# Changelog`n`n## [Unreleased]`n`n## [0.1.2] - 2026-10-28`n`n## v0.1.1`n`n## [0.1.0] - 2026-10-01 [YANKED]`n"
 $r = Test-State (Get-State $lateRepo -NoFetch) @{ 'changelog-backfill' = '-' }
 Check 'backfill: every tag merged into HEAD has a section' $r.Ok $r.Detail
+
+New-Item -ItemType Directory -Path $lateEntries | Out-Null
+Write-Text $lateEntriesReadme "# Changelog entries`n"
+Push-Location $lateRepo
+try {
+    Invoke-Git add changelog.d/README.md
+    Invoke-Git commit -q -m 'Entry files' -- changelog.d/README.md
+    Invoke-Git tag v0.1.3
+}
+finally { Pop-Location }
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'changelog-backfill' = '-' }
+Check 'backfill: a tag whose release kept its entries in files needs no section' $r.Ok $r.Detail
+Push-Location $lateRepo
+try {
+    Invoke-Git tag -d v0.1.3 | Out-Null
+    Invoke-Git reset -q --soft HEAD~1
+    Invoke-Git rm -q --cached changelog.d/README.md
+}
+finally { Pop-Location }
+Remove-Item -LiteralPath $lateEntries -Recurse
 
 # 20b. A pre-release project.
 $lateAgentsText = [IO.File]::ReadAllText((Join-Path $lateRepo 'AGENTS.md'))
