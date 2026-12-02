@@ -1571,7 +1571,7 @@ function Set-AutoMerge([string]$Name, $Info, $Merge, [string]$NoRulesets = '') {
         Write-Host "${Name}: allow auto-merge: not available and $onOff ($NoRulesets; GitHub offers auto-merge on a private repository only on a paid plan, so the baseline writes nothing; the template's ADR-0056)"
         Write-Host "${Name}: merge gate: unenforceable (no ruleset can require any part of it here, so a person merges every pull request, as merge: person says; the template's ADR-0064 and ADR-0065)"
         if ($script:Merge) {
-            Write-Host "${Name}: notice: -Merge auto asks for merge: auto, which this repository can't hold: keep - merge: person, since nothing here can enforce the merge gate (the template's ADR-0065)"
+            Write-Host "${Name}: notice: -Merge auto asks for merge: auto, which this repository can't hold: write - merge: person in the Landing section of AGENTS.md, since nothing here can enforce the merge gate (the template's ADR-0065)"
         }
         elseif ($Merge.Value -eq 'auto') {
             Write-Host "${Name}: notice: AGENTS.md's Landing section says merge: auto, which this repository can't hold: set - merge: person, since nothing here can enforce the merge gate (the template's ADR-0065)"
