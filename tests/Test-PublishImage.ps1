@@ -676,6 +676,65 @@ exit 2
     $passedArgs = if (Test-Path -LiteralPath $checkArgs) { (Get-Content -LiteralPath $checkArgs -Raw).Trim() } else { '' }
     Check 'image check: a check that exits 0 passes and gets -Image and -Platform' ($passes.Code -eq 0 -and $passedArgs -ceq 'container-image:ci linux/arm64' -and $passes.Output.Contains('passed for')) "exit $($passes.Code); args $passedArgs; output $($passes.Output)"
     Check 'image check: a check that exits 3 fails naming it and the exit code' ($fails.Code -ne 0 -and $fails.Output.Contains('src/Dockerfile.test.ps1 failed with exit code 3')) "exit $($fails.Code); output $($fails.Output)"
+
+    # publish-image.yml's release workflows check, run in a temporary folder that holds the workflows each case gives,
+    # and its dispatch step, run with a stand-in for gh that logs its calls and fails for the workflow named in
+    # PUBLISH_IMAGE_TEST_FAIL.
+    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$names = @(foreach ($workflow in ') })
+    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"workflows=') })
+    $workflowsStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
+    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$failed = @(foreach ($workflow in ') })
+    $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('if ($failed.Count) {') })
+    $dispatchStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
+    Check 'release workflows: publish-image.yml has the lines this test runs' ($workflowsStep.Count -gt 0 -and $dispatchStep.Count -gt 0) "lines: $($workflowsStep.Count) and $($dispatchStep.Count)"
+    $withTrigger = "on:`n  workflow_dispatch:`n    inputs:`n      tag:`n        required: true`n"
+    function Invoke-WorkflowsStep([string]$Answer, [hashtable]$Files) {
+        $folder = Join-Path $temp "workflows-$([guid]::NewGuid().ToString('N'))"
+        New-Item -ItemType Directory -Path (Join-Path $folder '.github/workflows') | Out-Null
+        foreach ($file in $Files.Keys) { Set-Content -LiteralPath (Join-Path $folder $file) -Value $Files[$file] -NoNewline }
+        Push-Location -LiteralPath $folder
+        try { Invoke-StepLine (@($stop) + $workflowsStep) @{ RELEASE_WORKFLOWS = $Answer } } finally { Pop-Location }
+    }
+    $blank = Invoke-WorkflowsStep '' @{}
+    Check 'release workflows: a blank answer writes workflows=[]' ($blank.Code -eq 0 -and $blank.GitHubOutput.Trim() -ceq 'workflows=[]') "exit $($blank.Code); $($blank.GitHubOutput); $($blank.Output)"
+    $good = Invoke-WorkflowsStep '.github/workflows/publish-charts.yml' @{ '.github/workflows/publish-charts.yml' = $withTrigger }
+    Check 'release workflows: a workflow with a workflow_dispatch trigger and a tag input is written as a list of its file name' ($good.Code -eq 0 -and $good.GitHubOutput.Trim() -ceq 'workflows=["publish-charts.yml"]') "exit $($good.Code); $($good.GitHubOutput); $($good.Output)"
+    $two = Invoke-WorkflowsStep '.github/workflows/a.yml, .github/workflows/b.yaml' @{ '.github/workflows/a.yml' = $withTrigger; '.github/workflows/b.yaml' = $withTrigger }
+    Check 'release workflows: two workflows are written in the answer''s order' ($two.Code -eq 0 -and $two.GitHubOutput.Trim() -ceq 'workflows=["a.yml","b.yaml"]') "exit $($two.Code); $($two.GitHubOutput); $($two.Output)"
+    $refusals = @(
+        @{ Name = 'a missing file'; Answer = '.github/workflows/gone.yml'; Files = @{}; Said = 'isn''t in the tagged commit' }
+        @{ Name = 'no trigger'; Answer = '.github/workflows/a.yml'; Files = @{ '.github/workflows/a.yml' = "on:`n  push:`n" }; Said = 'no workflow_dispatch trigger with a tag input' }
+        @{ Name = 'no tag input'; Answer = '.github/workflows/a.yml'; Files = @{ '.github/workflows/a.yml' = "on:`n  workflow_dispatch:`n" }; Said = 'no workflow_dispatch trigger with a tag input' }
+        @{ Name = 'publish-image.yml'; Answer = '.github/workflows/publish-image.yml'; Files = @{ '.github/workflows/publish-image.yml' = $withTrigger }; Said = 'other than publish-image.yml and container-image.yml' }
+        @{ Name = 'a path outside .github/workflows/'; Answer = 'scripts/a.yml'; Files = @{}; Said = 'name workflows in .github/workflows/' }
+        @{ Name = 'a name twice'; Answer = '.github/workflows/a.yml, .github/workflows/a.yml'; Files = @{ '.github/workflows/a.yml' = $withTrigger }; Said = 'names a workflow twice' }
+    )
+    $notRefused = foreach ($case in $refusals) {
+        $result = Invoke-WorkflowsStep $case.Answer $case.Files
+        if ($result.Code -eq 0 -or $result.GitHubOutput.Trim() -or -not $result.Output.Contains($case.Said)) { "$($case.Name): exit $($result.Code); $($result.GitHubOutput.Trim()); $($result.Output)" }
+    }
+    Check 'release workflows: a missing file, no trigger, no tag input, publish-image.yml, a path outside .github/workflows/ and a name twice are refused, writing nothing' (-not $notRefused) ($notRefused -join ' || ')
+
+    $dispatchGh = Join-Path $temp 'dispatch-gh.ps1'
+    $dispatchLog = Join-Path $temp 'dispatch-gh.log'
+    Set-Content -LiteralPath $dispatchGh -Encoding utf8NoBOM -Value @'
+Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value ($args -join ' ')
+if ($env:PUBLISH_IMAGE_TEST_FAIL -and "$($args[1])".Contains($env:PUBLISH_IMAGE_TEST_FAIL)) { exit 1 }
+exit 0
+'@
+    function Invoke-DispatchStep([string]$Fail = '') {
+        if (Test-Path -LiteralPath $dispatchLog) { Remove-Item -LiteralPath $dispatchLog }
+        $variables = @{ GH_REPO = 'o/r'; TAG = 'v1.2.3'; WORKFLOWS = '["a.yml","b.yml"]'; PUBLISH_IMAGE_TEST_LOG = $dispatchLog; PUBLISH_IMAGE_TEST_FAIL = $Fail }
+        $result = Invoke-StepLine (@($stop, "function gh { & pwsh -NoProfile -File '$dispatchGh' @args }") + $dispatchStep) $variables
+        $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $dispatchLog) { Get-Content -LiteralPath $dispatchLog })
+        $result
+    }
+    $started = Invoke-DispatchStep
+    $callA = 'api repos/o/r/actions/workflows/a.yml/dispatches -f ref=v1.2.3 -f inputs[tag]=v1.2.3 --silent'
+    $callB = $callA.Replace('a.yml', 'b.yml')
+    Check 'dispatch step: two workflows start once each on the tag with the tag as input, each named in the summary' ($started.Code -eq 0 -and $started.Calls.Count -eq 2 -and $started.Calls[0] -ceq $callA -and $started.Calls[1] -ceq $callB -and $started.Summary.Contains('Started a.yml on v1.2.3.') -and $started.Summary.Contains('Started b.yml on v1.2.3.')) "exit $($started.Code); calls: $($started.Calls -join ' | '); $($started.Output)"
+    $oneFails = Invoke-DispatchStep 'a.yml'
+    Check 'dispatch step: a workflow that fails to start still lets the next start, then the step fails naming it' ($oneFails.Code -ne 0 -and $oneFails.Calls.Count -eq 2 -and $oneFails.Calls[1] -ceq $callB -and $oneFails.Output.Contains('Starting a.yml on v1.2.3 failed') -and -not $oneFails.Output.Contains('a.yml, b.yml') -and $oneFails.Summary.Contains('Started b.yml on v1.2.3.') -and -not $oneFails.Summary.Contains('Started a.yml')) "exit $($oneFails.Code); calls: $($oneFails.Calls -join ' | '); $($oneFails.Output)"
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
 }

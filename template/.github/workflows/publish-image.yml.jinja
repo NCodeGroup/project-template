@@ -50,11 +50,13 @@ concurrency:
 
 # The container_dockerfile answer's Dockerfiles and the container_image answer's names, each separated by commas and in
 # the same order; the names are blank for one image named after the repository. The container_platforms answer's
-# platforms, separated by commas, are blank for linux/amd64.
+# platforms, separated by commas, are blank for linux/amd64. The container_release_workflows answer's workflows,
+# separated by commas, are blank for none.
 env:
   DOCKERFILES: '{{ container_dockerfile }}'
   IMAGE_NAMES: '{{ container_image | default('') }}'
   PLATFORMS: '{{ container_platforms | default('') }}'
+  RELEASE_WORKFLOWS: '{{ container_release_workflows | default('') }}'
 
 jobs:{% raw %}
   check:
@@ -70,6 +72,7 @@ jobs:{% raw %}
       matrix: ${{ steps.images.outputs.matrix }}
       builds: ${{ steps.images.outputs.builds }}
       platforms: ${{ steps.images.outputs.platforms }}
+      workflows: ${{ steps.workflows.outputs.workflows }}
     steps:
       - name: Read the version from the tag
         id: version
@@ -141,6 +144,21 @@ jobs:{% raw %}
           $builds = @(foreach ($entry in $include) { foreach ($platform in $platforms) { [ordered]@{ key = $entry.key; arch = $platform.Split('/')[1]; image = $entry.image; dockerfile = $entry.dockerfile; platform = $platform; runner = $(if ($platform -ceq 'linux/arm64') { 'ubuntu-24.04-arm' } else { 'ubuntu-latest' }) } } })
           "builds=$(ConvertTo-Json -InputObject ([ordered]@{ include = $builds }) -Depth 3 -Compress)" >> $env:GITHUB_OUTPUT
           "platforms=$($platforms -join ',')" >> $env:GITHUB_OUTPUT
+      # The release workflows the dispatch job starts once every image is recorded must exist at the tag and take a tag
+      # input, so nothing is pushed for a release whose follow-up can't start (the template's ADR-0073).
+      - name: Check the release workflows can start
+        id: workflows
+        shell: pwsh
+        run: |
+          $names = @(foreach ($workflow in @("$env:RELEASE_WORKFLOWS".Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+            if ($workflow -cnotmatch '^\.github/workflows/[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml\z' -or (Split-Path -Leaf $workflow) -cin 'publish-image.yml', 'container-image.yml') { throw "The container_release_workflows answer names ${workflow}: name workflows in .github/workflows/ other than publish-image.yml and container-image.yml, such as .github/workflows/publish-charts.yml." }
+            if (-not (Test-Path -LiteralPath $workflow -PathType Leaf)) { throw "$workflow, which the container_release_workflows answer names, isn't in the tagged commit: nothing is pushed. Restore it, or take it out of the answer with ./.template/Update-Project.ps1, then publish the next version." }
+            $text = Get-Content -LiteralPath $workflow -Raw
+            if ($text -notmatch '(?m)^\s+workflow_dispatch:' -or $text -notmatch '(?m)^\s+tag:') { throw "$workflow, which the container_release_workflows answer names, has no workflow_dispatch trigger with a tag input: nothing is pushed. Add one, as publish-image.yml's own trigger has it, then publish the next version." }
+            Split-Path -Leaf $workflow
+          })
+          if (@($names | Select-Object -Unique).Count -ne $names.Count) { throw "The container_release_workflows answer, '$env:RELEASE_WORKFLOWS', names a workflow twice: name each once." }
+          "workflows=$(ConvertTo-Json -InputObject $names -Compress)" >> $env:GITHUB_OUTPUT
 
   build:
     name: Build and scan ${{ matrix.image }} for ${{ matrix.platform }}
@@ -573,5 +591,31 @@ jobs:{% raw %}
           gh release upload $env:TAG image.json
           if ($LASTEXITCODE) { throw "gh release upload failed with exit code $LASTEXITCODE." }
           foreach ($image in $images) { "Recorded $($image.image):$($image.tag) at $($image.digest) for $(@($image.platforms | ForEach-Object { $_.platform }) -join ' and ') on the release $env:TAG." >> $env:GITHUB_STEP_SUMMARY }
+
+  # The project's own release workflows start once every image is recorded, from this run, whoever started it, holding
+  # only actions: write. A full rerun starts them again, so they must push nothing over a version they published.
+  dispatch:
+    name: Start the release workflows
+    needs: [check, record]
+    if: ${{ !cancelled() && needs.record.result == 'success' && needs.check.outputs.workflows != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start each release workflow on the tag
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.check.outputs.tag }}
+          WORKFLOWS: ${{ needs.check.outputs.workflows }}
+        run: |
+          $failed = @(foreach ($workflow in @($env:WORKFLOWS | ConvertFrom-Json)) {
+            gh api "repos/$env:GH_REPO/actions/workflows/$workflow/dispatches" -f "ref=$env:TAG" -f "inputs[tag]=$env:TAG" --silent
+            if ($LASTEXITCODE) { $workflow; continue }
+            "Started $workflow on $env:TAG." >> $env:GITHUB_STEP_SUMMARY
+          })
+          if ($failed.Count) { throw "Starting $($failed -join ', ') on $env:TAG failed: every image is recorded, so run each from the Actions tab with Use workflow from set to $env:TAG and the tag as input." }
 
 # The template's ADR-0071 says why each job holds only the permissions it lists.{% endraw %}
