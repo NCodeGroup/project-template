@@ -169,7 +169,7 @@ exit 2
     $workerDigest = "sha256:$('b' * 64)"
     $apiPlatforms = '[{"platform":"linux/amd64","digest":"sha256:' + ('1' * 64) + '"},{"platform":"linux/arm64","digest":"sha256:' + ('2' * 64) + '"}]'
     $workerPlatforms = '[{"platform":"linux/amd64","digest":"sha256:' + ('3' * 64) + '"},{"platform":"linux/arm64","digest":"sha256:' + ('4' * 64) + '"}]'
-    $apiEntry = '{"image":"ghcr.io/o/api","tag":"1.2.3","digest":"' + $digest + '","platforms":[' + $apiPlatforms.Substring(1)  + '}'
+    $apiEntry = '{"image":"ghcr.io/o/api","tag":"1.2.3","digest":"' + $digest + '","platforms":' + $apiPlatforms + '}'
     $workerEntry = '{"image":"ghcr.io/o/worker","tag":"1.2.3","digest":"' + $workerDigest + '","platforms":' + $workerPlatforms + '}'
     $bothEntries = @{ '1' = $apiEntry; '2' = $workerEntry }
     $twoImages = '{"include":[{"key":"1","image":"ghcr.io/o/api","dockerfile":"src/api/Dockerfile"},{"key":"2","image":"ghcr.io/o/worker","dockerfile":"src/worker/Dockerfile"}]}'
