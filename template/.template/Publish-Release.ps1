@@ -12,6 +12,9 @@
     Claude Code cloud session, whose GitHub proxy refuses a tag push and GitHub's GraphQL API, which `gh release create`
     uses. It reads and publishes the release through GitHub's REST API, so it runs in such a session too.
 
+    GitHub can delay or drop the push event that starts the workflow, so it also runs every hour, and a run that no push
+    started finds the release's commit with -Find (#731).
+
     It reads the release, changelog and pre-release lines of the ## Landing section of AGENTS.md, as Get-PlanState.ps1
     does. release: none publishes nothing, tag pushes the tag alone, and tag+release also publishes the GitHub release.
     The version is the changelog's newest release heading, `## [<number>] - <date>`, with a v before the number, as
@@ -78,8 +81,21 @@
     Sign the tag, with git tag -s and the signing program Git is set up with, such as the gitsign that tag-release.yml
     sets up in a public repository (the template's ADR-0028). Without it the tag is annotated and unsigned.
 
+.PARAMETER Find
+    Print the commit to tag and publish for a run that no push started, the hourly run or one started by hand, or
+    nothing when there is none, and exit without tagging or publishing; every other line goes to the host. The commit
+    landed the release the changelog's newest section names at -Commit, the default branch's newest commit: the first
+    commit on its first-parent history whose newest section is that version, or, when a pull request was rebased onto
+    the branch, the commit that pull request merged as. It is never a later commit, so nothing merged after a release is
+    released under its version. It prints nothing when that version is tagged, and with release: tag+release published,
+    or a newer version is tagged. It counts the clone's own tags, which a checkout with fetch-depth: 0 holds, since the
+    job that runs it keeps no token.
+
 .EXAMPLE
     ./.template/Publish-Release.ps1 -Commit $env:GITHUB_SHA
+
+.EXAMPLE
+    ./.template/Publish-Release.ps1 -Find -Commit $env:GITHUB_SHA
 
 .EXAMPLE
     ./.template/Publish-Release.ps1 -WhatIf
@@ -93,7 +109,8 @@ param(
     [string]$Remote = 'origin',
     [string]$Gh = 'gh',
     [switch]$Policy,
-    [switch]$Sign
+    [switch]$Sign,
+    [switch]$Find
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -205,6 +222,54 @@ function Get-PullMergeCommit([string]$Sha, [string]$Tip) {
     $Sha
 }
 
+# The commit a run that no push started tags: the one that landed the newest release when its tag, or with
+# release: tag+release its GitHub release, is missing; nothing, after saying why on the host, otherwise. The clone's own
+# tags count.
+function Find-ReleaseCommit {
+    $tip = (& git rev-parse --verify --quiet "$Commit^{commit}")
+    if ($LASTEXITCODE -or -not $tip) { throw "$Commit isn't a commit in this clone." }
+    $lines = Get-ChangelogAt $tip
+    if ($null -eq $lines) { Write-Host "$changelogName is missing: nothing to publish."; return }
+    $tags = Get-RemoteTag '.'
+    $versionTags = @($tags | Where-Object { $_ -match '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })
+    $prefix = if ($versionTags.Count -and -not @($versionTags | Where-Object { $_ -like 'v*' }).Count) { '' } else { 'v' }
+    $landed = $null
+    $newest = Get-NewestRelease $lines
+    if ($newest) {
+        if ($newest.Number -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { Write-Host "$changelogName's newest release, $($newest.Number), isn't a release version such as 1.2.3: a release's version carries no prerelease label (the template's ADR-0075), so retitle the section to its version without one."; return }
+        $number = $newest.Number
+    } else {
+        Write-Host "$changelogName has no release section yet: nothing to publish."
+        return
+    }
+    $version = "$prefix$number"
+
+    $newer = @($versionTags | Where-Object { [version]($_ -replace '^v') -ge [version]$number })
+    if ($tags -cnotcontains $version -and $newer.Count) {
+        Write-Host "The release is $version, but the clone has $(($newer | Sort-Object { [version]($_ -replace '^v') } | Select-Object -Last 1)) already: nothing to tag."
+        return
+    }
+    if ($tags -ccontains $version -and ($release -eq 'tag' -or (Test-GitHubRelease $version))) {
+        Write-Host "$version is tagged$(if ($release -eq 'tag+release') { ' and published' }) already: nothing to do."
+        return
+    }
+
+    if ($null -eq $landed) {
+        $landed = $tip
+        $history = @(& git rev-list --first-parent $tip)
+        if ($LASTEXITCODE) { throw "git rev-list couldn't list the history of $tip (exit $LASTEXITCODE)." }
+        foreach ($sha in $history) {
+            $at = Get-ChangelogAt $sha
+            $section = if ($null -ne $at) { Get-NewestRelease $at }
+            if (-not $section -or $section.Number -ne $number) { break }
+            $landed = $sha
+        }
+        $landed = Get-PullMergeCommit $landed $tip
+    }
+    Write-Host "The release $version landed in ${landed}: tag and publish that commit."
+    $landed
+}
+
 # The events a workflow's top-level on: key names, in order: one event (on: push), a list in brackets, the keys or items
 # indented below it, or - items at its own indent, with quotes, comments and blank lines allowed. A mapping in braces,
 # or no on: key, gives none.
@@ -287,14 +352,15 @@ function Get-RegistryPublisher([string]$Root) {
 $root = (& git rev-parse --show-toplevel)
 if ($LASTEXITCODE) { throw 'Run this in a clone of the repository.' }
 $agents = Join-Path $root 'AGENTS.md'
-if (-not (Test-Path -LiteralPath $agents)) { if ($Policy) { 'none' } else { 'AGENTS.md is missing, so there is no release policy: nothing to publish.' }; exit 0 }
+if (-not (Test-Path -LiteralPath $agents)) { if ($Policy) { 'none' } elseif ($Find) { Write-Host 'AGENTS.md is missing, so there is no release policy: nothing to publish.' } else { 'AGENTS.md is missing, so there is no release policy: nothing to publish.' }; exit 0 }
 $landing = Get-LandingPolicy @(Get-Content -LiteralPath $agents)
 $release = if ($landing.ContainsKey('release')) { $landing['release'] } else { 'none' }
 if ($release -notin 'none', 'tag', 'tag+release') { throw "AGENTS.md's Landing section says release: $release; use none, tag or tag+release." }
 if ($Policy) { $release; exit 0 }
-if ($release -eq 'none') { "AGENTS.md's Landing section says release: none: nothing to publish."; exit 0 }
+if ($release -eq 'none') { if ($Find) { Write-Host "AGENTS.md's Landing section says release: none: nothing to publish." } else { "AGENTS.md's Landing section says release: none: nothing to publish." }; exit 0 }
 
 $changelogName = if ($landing.ContainsKey('changelog') -and $landing['changelog']) { $landing['changelog'] } else { 'CHANGELOG.md' }
+if ($Find) { $found = Find-ReleaseCommit; if ($found) { $found }; exit 0 }
 $changelog = Join-Path $root $changelogName
 if (-not (Test-Path -LiteralPath $changelog)) { "$changelogName is missing: nothing to publish."; exit 0 }
 $lines = @(Get-Content -LiteralPath $changelog)
