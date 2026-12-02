@@ -87,7 +87,9 @@
     landed the release the changelog's newest section names at -Commit, the default branch's newest commit: the first
     commit on its first-parent history whose newest section is that version, or, when a pull request was rebased onto
     the branch, the commit that pull request merged as. It is never a later commit, so nothing merged after a release is
-    released under its version. It prints nothing when that version is tagged, and with release: tag+release published,
+    released under its version. In a pre-release project with no release section, it is the newest commit, among the
+    last 100 on the first-parent history and back to the newest version tag, whose merged pull request has a Release:
+    line. It prints nothing when that version is tagged, and with release: tag+release published,
     or a newer version is tagged. It counts the clone's own tags, which a checkout with fetch-depth: 0 holds, since the
     job that runs it keeps no token.
 
@@ -233,11 +235,32 @@ function Find-ReleaseCommit {
     $tags = Get-RemoteTag '.'
     $versionTags = @($tags | Where-Object { $_ -match '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })
     $prefix = if ($versionTags.Count -and -not @($versionTags | Where-Object { $_ -like 'v*' }).Count) { '' } else { 'v' }
+    $preRelease = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -eq 'untracked'
     $landed = $null
     $newest = Get-NewestRelease $lines
     if ($newest) {
         if ($newest.Number -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { Write-Host "$changelogName's newest release, $($newest.Number), isn't a release version such as 1.2.3: a release's version carries no prerelease label (the template's ADR-0075), so retitle the section to its version without one."; return }
         $number = $newest.Number
+    } elseif ($preRelease) {
+        # The tag objects and, through ^{}, the commits the version tags name.
+        $tagRefs = @(& git ls-remote --tags .)
+        if ($LASTEXITCODE) { throw "Can't read the tags of . (git ls-remote exited $LASTEXITCODE)." }
+        $tagged = @($tagRefs | ForEach-Object { if ($_ -match '^(?<sha>[^\t]+)\trefs/tags/v?[0-9]+\.[0-9]+\.[0-9]+(\^\{\})?$') { $Matches.sha } })
+        $recent = @(& git rev-list --first-parent --max-count=100 $tip)
+        if ($LASTEXITCODE) { throw "git rev-list couldn't list the history of $tip (exit $LASTEXITCODE)." }
+        foreach ($sha in $recent) {
+            $planned = Get-PlannedRelease $sha
+            if ($planned) {
+                $landed = $sha
+                $number = $planned.Version -replace '^v'
+                break
+            }
+            if ($tagged -contains $sha) { break }
+        }
+        if ($null -eq $landed) {
+            Write-Host "No pull request merged since the newest version tag, among the default branch's last 100 first-parent commits, has a Release: line: nothing to publish."
+            return
+        }
     } else {
         Write-Host "$changelogName has no release section yet: nothing to publish."
         return
