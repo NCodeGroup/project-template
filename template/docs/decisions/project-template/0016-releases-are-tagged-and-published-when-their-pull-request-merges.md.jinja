@@ -28,8 +28,13 @@ section with `.template/Publish-Release.ps1 -Policy`. Only for `tag` or `tag+rel
    release heading and the line names another version, the run fails and names both.
 3. With `release: tag` or `tag+release`, the script creates an annotated tag on the merged commit, only when the version
    is higher than every version tag, with the prefix origin's tags use. With `tag+release`, it publishes the GitHub
-   release through the REST API with the section as its notes. It never moves a tag or changes a release, so a run
-   repeated on the same commit does nothing.
+   release through the REST API with the section as its notes. A section longer than the 125,000 characters GitHub
+   allows in a release's description becomes a description that links the section at the tag,
+   `<web>/blob/<tag>/<changelog>#<anchor>`, and says why, and the release carries the section as the file
+   `release-notes-<tag>.md`, attached while the release is a draft, since an immutable release refuses a file attached
+   after it is published (ADR-0028). The script reads the repository's address for that link before it tags, so a
+   release it can't publish leaves no tag, and `/ship-plan` publishes such a section the same way. It never moves a tag
+   or changes a release, so a run repeated on the same commit does nothing.
 4. The workflow has no `paths` filter, because a pre-release plan can land a release without touching the changelog.
 5. `/ship-plan` writes the `Release:` line into the pull request description. Run after the merge, it tags and publishes
    only what the workflow did not. On GitLab, which has no such workflow, `/ship-plan` tags and publishes after the
