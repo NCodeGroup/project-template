@@ -311,6 +311,7 @@ A .NET library on GitHub, or a project with `.github/workflows/publish-image.yml
     - It tags that commit with the newest changelog section's version.
     - It publishes the GitHub release from that section.
     - For a .NET library, it starts `publish.yml`, or the workflows its `nuget_publisher` answer names.
+  - When GitHub never delivers the merge's push event, the workflow's hourly run tags and publishes the release within the hour when nothing merged since; when something did, the run fails naming the release's commit, and `/ship-plan` tags and publishes it.
 - **Check:** the Actions tab's "Tag and publish release" run passed; `gh release view <tag> --repo <owner>/<name>` shows the release.
 - **Goes wrong:**
   - A `ci.yml` without `workflow_call`, or one that asks for more than `contents: read`, stops the run.
