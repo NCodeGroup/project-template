@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.158.1] - 2026-12-01
+
+### Fixed
+
+- In a Claude Code cloud session, `/run-epic` tells an `add_repo` call that auto mode's safety check refused apart from one that failed. It uses a repository the session already has attached, tries every repository the epic's callout names, calls `add_repo` at most once for each in a pass, and stops before any action, naming each repository it couldn't attach. For a refused one it gives the line that lets it through, `attach <owner/repo> with push access` sent as your own message, or says to start the session with the repositories selected. `docs/files.md` says that auto mode's check runs after the `add_repo` allow rule and can still refuse the call ([#723](https://github.com/NCodeGroup/project-template/issues/723))
+- A Claude Code cloud session's clone runs `.githooks/pre-push`, so `protect: hook` holds there. The new `.claude/hooks/ensure-githooks.sh`, which `session-start.sh` runs, sets `core.hooksPath` to `.githooks` when the clone has no hooks path, no `.pre-commit-config.yaml` and no hook of its own. `Get-PlanState.ps1` then prints `protected: hook`, and `/run-issues` doesn't stop at Start ([#722](https://github.com/NCodeGroup/project-template/issues/722))
+
 ## [0.158.0] - 2026-12-01
 
 ### Added
@@ -2671,7 +2678,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.158.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.158.1...HEAD
+[0.158.1]: https://github.com/NCodeGroup/project-template/compare/v0.158.0...v0.158.1
 [0.158.0]: https://github.com/NCodeGroup/project-template/compare/v0.157.0...v0.158.0
 [0.157.0]: https://github.com/NCodeGroup/project-template/compare/v0.156.1...v0.157.0
 [0.156.1]: https://github.com/NCodeGroup/project-template/compare/v0.156.0...v0.156.1
