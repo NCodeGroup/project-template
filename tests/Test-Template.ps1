@@ -273,6 +273,7 @@ $cases = @(
     @{ Name = 'python-private'; Stack = 'python'; Data = @{ private_repository = 'true' } }
     @{ Name = 'python-deployable'; Stack = 'python'; Data = @{ container_dockerfile = 'src/api/Dockerfile'; helm_chart = 'charts/api'; e2e_check = 'End-to-end tests'; container_image = 'platform/api' } }
     @{ Name = 'python-images'; Stack = 'python'; Data = @{ container_dockerfile = 'src/worker/Dockerfile, src/api/Dockerfile'; container_image = 'worker, platform/api'; container_platforms = 'linux/amd64, linux/arm64'; container_release_workflows = '.github/workflows/publish-charts.yml'; helm_chart = 'charts/api, charts/worker' } }
+    @{ Name = 'python-charts'; Stack = 'python'; Data = @{ helm_chart = 'charts/api, charts/worker' } }
     @{ Name = 'python-image-check-only'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile'; release_policy = 'none' } }
     @{ Name = 'python-bad-dockerfile'; Stack = 'python'; Data = @{ container_dockerfile = '../Dockerfile' }; Refused = 'A file path from the repository root' }
     @{ Name = 'python-bad-image'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile'; container_image = 'Platform/API' }; Refused = 'A name of lowercase letters' }
@@ -1272,6 +1273,7 @@ foreach ($case in $cases) {
     $imageWanted = [bool]($case.Data -and $case.Data.container_dockerfile)
     $publishWanted = $imageWanted -and $releasePolicy -ne 'none'
     $chartWanted = [bool]($case.Data -and $case.Data.helm_chart)
+    $chartPublishWanted = $chartWanted -and $releasePolicy -ne 'none'
     $imagePath = Join-Path $dest '.github\workflows\container-image.yml'
     $chartPath = Join-Path $dest '.github\workflows\helm-chart.yml'
     Check "${name}: container-image.yml exactly where container_dockerfile names a Dockerfile, and helm-chart.yml exactly where helm_chart names a chart" ((Test-Path -LiteralPath $imagePath) -eq $imageWanted -and (Test-Path -LiteralPath $chartPath) -eq $chartWanted)
@@ -1344,6 +1346,34 @@ foreach ($case in $cases) {
         $chartMatrix = @($case.Data.helm_chart -split ',' | ForEach-Object { "          - '$($_.Trim())'" }) -join "`n"
         Check "${name}: helm-chart.yml lints and dry-runs each chart the answer names in a run of its own on a pinned kind cluster, and reports one Helm chart check that runs whatever their result and passes only when they all did, on pushes, pull requests, the merge queue and by hand, reading only contents, with each action pinned to a full commit SHA and its tag in a comment, and a checkout that keeps no token" ([regex]::Matches($chartText, '(?m)^    name: Helm chart\r?$').Count -eq 1 -and $chartText.Contains('name: Check ${{ matrix.chart }}') -and ($chartText -replace "`r", '').Contains("      fail-fast: false`n      matrix:`n        chart:`n$chartMatrix`n    steps:") -and $chartText.Contains('run: helm lint "$CHART"') -and $chartText.Contains('kubectl create namespace helm-chart') -and $chartText.Contains('helm install helm-chart "$CHART" --namespace helm-chart --dry-run=server') -and $chartText.Contains('CHART: ${{ matrix.chart }}') -and $chartText -match '(?m)^    needs: chart\r?\n    if: \$\{\{ always\(\) \}\}\r?$' -and $chartText.Contains('RESULT: ${{ needs.chart.result }}') -and $chartText.Contains('if ($env:RESULT -ne ''success'') { throw') -and $chartText.Contains('version: v4.3.2') -and $chartText.Contains('checksum-policy: required') -and $chartText.Contains('version: v0.33.0') -and $chartText.Contains('kubectl_version: v1.37.1') -and $chartText.Contains('pull_request:') -and $chartText.Contains('merge_group:') -and $chartText.Contains('workflow_dispatch:') -and $chartText -match '(?m)^permissions:\r?\n  contents: read\r?$' -and $chartText -notmatch '(?m)^\s+[a-z-]+: write\r?$' -and $chartUses.Count -gt 0 -and $chartPinned -and [regex]::Matches($chartText, 'persist-credentials: false').Count -eq [regex]::Matches($chartText, 'actions/checkout@').Count) $chartText
     }
+    $publishChartPath = Join-Path $dest '.github\workflows\publish-chart.yml'
+    Check "${name}: publish-chart.yml exactly where helm_chart names a chart and AGENTS.md's release line isn't none" ((Test-Path -LiteralPath $publishChartPath) -eq $chartPublishWanted)
+    if ($chartPublishWanted) {
+        $publishChartText = (Get-Content -LiteralPath $publishChartPath -Raw) -replace "`r", ''
+        $publishChartUses = [regex]::Matches($publishChartText, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?$')
+        $publishChartPinned = @($publishChartUses | Where-Object { $_.Groups[2].Value -notmatch '^[0-9a-f]{40}$' -or $_.Groups[3].Value -notmatch '^# v\d+\.\d+\.\d+$' }).Count -eq 0
+        $eachChart = @('    strategy:', '      fail-fast: false', '      matrix: ${{ fromJSON(needs.check.outputs.matrix) }}')
+        $chartJobHeaders = @(
+            (@('  check:', '    name: Check the release and name the charts', '    runs-on: ubuntu-latest', '    timeout-minutes: 10', '    permissions:', '      contents: read') -join "`n"),
+            ((@('  package:', '    name: Package ${{ matrix.name }}', '    needs: check', '    runs-on: ubuntu-latest', '    timeout-minutes: 10', '    permissions:', '      contents: read') + $eachChart) -join "`n"),
+            ((@('  publish:', '    name: Push ${{ matrix.chart }}', '    needs: [check, package]', '    runs-on: ubuntu-latest', '    timeout-minutes: 15', '    permissions:', '      packages: write') + $eachChart) -join "`n"),
+            ((@('  sign:', '    name: Attest and sign ${{ matrix.chart }}', '    needs: [check, publish]', '    if: ${{ !github.event.repository.private }}', '    runs-on: ubuntu-latest', '    timeout-minutes: 15', '    permissions:', '      attestations: write', '      contents: read', '      id-token: write', '      packages: write') + $eachChart) -join "`n"),
+            (@('  record:', '    name: Record the charts on the release', '    needs: [check, publish, sign]', '    if: ${{ !cancelled() && needs.publish.result == ''success'' && (needs.sign.result == ''success'' || needs.sign.result == ''skipped'') }}', '    runs-on: ubuntu-latest', '    timeout-minutes: 5', '    permissions:', '      contents: write') -join "`n")
+        )
+        $chartJobMisses = @($chartJobHeaders | Where-Object { -not $publishChartText.Contains($_) })
+        # tests/Test-PublishChart.ps1 runs step lines from the .jinja source, so its jobs must render unchanged, as
+        # publish-image.yml's do.
+        $publishChartSource = (Get-Content -LiteralPath (Join-Path $repoRoot 'template/.github/workflows/publish-chart.yml.jinja') -Raw) -replace "`r", ''
+        $chartRawStart = $publishChartSource.IndexOf("`njobs:{% raw %}`n")
+        $chartRawEnd = $publishChartSource.LastIndexOf('{% endraw %}')
+        $chartSourceJobLines = @(if ($chartRawStart -ge 0 -and $chartRawEnd -gt $chartRawStart) { ('jobs:' + $publishChartSource.Substring($chartRawStart + 15, $chartRawEnd - $chartRawStart - 15)).TrimEnd("`n") -split "`n" })
+        $chartRenderedJobLines = @([regex]::Match($publishChartText, '(?ms)^jobs:\n.*\z').Value.TrimEnd("`n") -split "`n")
+        $chartJobLineMiss = @(for ($i = 0; $i -lt [Math]::Max($chartSourceJobLines.Count, $chartRenderedJobLines.Count); $i++) { if ($chartSourceJobLines[$i] -cne $chartRenderedJobLines[$i]) { "line $($i + 1) from jobs:, rendered: $($chartRenderedJobLines[$i]); source: $($chartSourceJobLines[$i])"; break } })
+        Check "${name}: publish-chart.yml renders its jobs exactly as the .jinja source's raw block holds them, so the step lines tests/Test-PublishChart.ps1 runs are the rendered ones" ($chartSourceJobLines.Count -gt 1 -and -not $chartJobLineMiss) "$($chartSourceJobLines.Count) source lines, $($chartRenderedJobLines.Count) rendered; $chartJobLineMiss"
+        $chartReleaseTrigger = $publishChartText -match '(?m)^  release:\n    types: \[published\]$'
+        Check "${name}: publish-chart.yml publishes each chart in five least-privilege jobs, pinning each action, and starts from a release only where the project builds no image" ($publishChartText.Contains('name: Publish Helm charts') -and $publishChartText.Contains("CHARTS: '$($case.Data.helm_chart)'") -and -not $chartJobMisses -and $publishChartText -match '(?m)^permissions: \{\}$' -and $chartReleaseTrigger -eq (-not $imageWanted) -and $publishChartText -match '(?m)^  workflow_dispatch:\n    inputs:\n      tag:$' -and [regex]::Matches($publishChartText, '(?m)^\s+runs-on:').Count -eq 5 -and [regex]::Matches($publishChartText, '(?m)^\s+timeout-minutes:').Count -eq 5 -and $publishChartUses.Count -gt 0 -and $publishChartPinned -and $publishChartText.Contains('gh release upload $env:TAG chart.json') -and $publishChartText -notmatch '(?<!ubuntu-)latest') $publishChartText
+    }
+    Check "${name}: SECURITY.md says how to verify a chart, and leaves out the immutable-releases paragraph, exactly where publish-chart.yml renders" (($securityText.Contains('## Verify a Chart') -eq $chartPublishWanted) -and ($securityText.Contains('publish-chart\.yml@refs/tags/v') -eq $chartPublishWanted) -and ($securityText.Contains('`chart.json` lists each chart with its digest') -eq $chartPublishWanted) -and (-not $chartPublishWanted -or -not $securityText.Contains('Releases are immutable'))) $securityText
     # The code review auto-merge workflow: every GitHub project gets it, and it merges nothing where no Dependabot pull
     # request moves the NCode Review pin.
     $autoMerge = Get-Content -LiteralPath (Join-Path $dest '.github\workflows\code-review-auto-merge.yml') -Raw
