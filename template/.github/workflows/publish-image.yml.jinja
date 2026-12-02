@@ -496,6 +496,32 @@ jobs:{% raw %}
         run: |
           gh attestation verify "oci://$($env:IMAGE)@$($env:DIGEST)" --repo $env:GH_REPO
           if ($LASTEXITCODE) { throw "gh attestation verify failed with exit code $LASTEXITCODE." }
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+      # cosign keyless signs with this run's GitHub token: a consumer pins the identity
+      # https://github.com/<owner>/<repo>/.github/workflows/publish-image.yml@refs/tags/<tag> and the issuer
+      # https://token.actions.githubusercontent.com (the template's ADR-0073).
+      - name: Sign the index and each platform's image
+        shell: pwsh
+        env:
+          IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
+        run: |
+          foreach ($subject in @($env:DIGEST) + @($env:PLATFORM_DIGESTS.Split(' '))) {
+            cosign verify "$($env:IMAGE)@$subject" --certificate-identity $env:IDENTITY --certificate-oidc-issuer https://token.actions.githubusercontent.com *> $null
+            if (-not $LASTEXITCODE) { "$($env:IMAGE)@$subject is signed already: nothing to sign."; continue }
+            cosign sign --yes "$($env:IMAGE)@$subject"
+            if ($LASTEXITCODE) { throw "cosign sign failed with exit code $LASTEXITCODE for $($env:IMAGE)@$subject." }
+          }
+      - name: Verify the signatures
+        shell: pwsh
+        env:
+          IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
+        run: |
+          foreach ($subject in @($env:DIGEST) + @($env:PLATFORM_DIGESTS.Split(' '))) {
+            cosign verify "$($env:IMAGE)@$subject" --certificate-identity $env:IDENTITY --certificate-oidc-issuer https://token.actions.githubusercontent.com
+            if ($LASTEXITCODE) { throw "cosign verify failed with exit code $LASTEXITCODE for $($env:IMAGE)@$subject." }
+          }
 
   record:
     name: Record the images on the release
