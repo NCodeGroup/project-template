@@ -23,7 +23,9 @@
 
     It warns (Write-Warning, the exit code unchanged) when AGENTS.md's Landing section says release: none and the
     container_dockerfile answer names a Dockerfile: no release publishes the images then, and the template renders no
-    publish-image.yml (the template's ADR-0074).
+    publish-image.yml (the template's ADR-0074). It warns the same way for a helm_chart answer that names charts, and
+    when .copier-answers.yml can't be read, since it can't say then whether a release would publish either (the
+    template's ADR-0076).
 
     It only reads. It reads every file from the default branch through gh's REST API, so GH_TOKEN or a gh login must
     reach the repository; the rulesets of the organization that apply to the default branch count too.
@@ -241,9 +243,13 @@ if (-not $Merge) {
     if ($agents.Why) { Write-Output "merge gate: unreadable ($($agents.Why))"; exit (Get-ExitCode 2) }
     $merge = if ($agents.Missing) { 'person' } else { Get-MergeValue $agents.Text }
     if (-not $agents.Missing -and (Get-ReleaseValue $agents.Text) -ceq 'none') {
-        $imageAnswers = Get-RepositoryFile '.copier-answers.yml'
-        if ($imageAnswers.Text -match '(?m)^container_dockerfile:[ \t]*[''"]?[^\s''"#]') {
+        $answers = Get-RepositoryFile '.copier-answers.yml'
+        if ($answers.Why) { Write-Warning "AGENTS.md's Landing section says release: none, but .copier-answers.yml couldn't be read ($($answers.Why)), so this check can't say whether a release would publish the project's container images or Helm charts (the template's ADR-0074 and ADR-0076)." }
+        if ($answers.Text -match '(?m)^container_dockerfile:[ \t]*[''"]?[^\s''"#]') {
             Write-Warning "AGENTS.md's Landing section says release: none, so no release publishes the container images the container_dockerfile answer names: the template renders no .github/workflows/publish-image.yml under it, and the Container image check runs alone. To publish them from each release, change the line to - release: tag+release and run ./.template/Update-Project.ps1 (the template's ADR-0074)."
+        }
+        if ($answers.Text -match '(?m)^helm_chart:[ \t]*[''"]?[^\s''"#]') {
+            Write-Warning "AGENTS.md's Landing section says release: none, so no release publishes the Helm charts the helm_chart answer names: the template renders no .github/workflows/publish-chart.yml under it, and the Helm chart check runs alone. To publish them from each release, change the line to - release: tag+release and run ./.template/Update-Project.ps1 (the template's ADR-0076)."
         }
     }
 }

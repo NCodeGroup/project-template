@@ -55,7 +55,8 @@ A release publishes every chart the project holds, after its images are recorded
 - A chart with dependencies from a chart repository needs a project-owned workflow, as `helm-chart.yml` does.
 - A public repository's first chart package is private until its owner changes it.
 - Releases stay mutable, as in [ADR-0071](0071-a-release-publishes-its-container-image-to-the-github-container-registry.md).
-- A project under `release: none` renders no `publish-chart.yml`, so it enrols as it does for images.
+- A project under `release: none` renders no `publish-chart.yml`, so it enrols as it does for images, and the update's
+  note and `.template/Test-MergeGate.ps1` say so.
 
 ## References
 

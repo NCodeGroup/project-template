@@ -699,7 +699,7 @@ The `test` check needs it, as it needs the suites.
   - It handles `merge: person`, an invalid value and an unenforceable gate
   - It requires `Markdown checks` and `Dependency review` everywhere, and `Container image`, `Helm chart` and the `e2e_check` check where the answers name them
   - `Get-RequiredContexts` is the same text in `Test-MergeGate.ps1` and `Set-RepositoryBaseline.ps1`
-  - Under `release: none`, answers that name a Dockerfile make it warn that no release publishes the images and name `- release: tag+release`, with the exit code unchanged; under `release: tag+release` it warns nothing
+  - Under `release: none`, answers that name a Dockerfile make it warn that no release publishes the images and name `- release: tag+release`, with the exit code unchanged; answers that name a Helm chart make it warn the same for the charts and name `publish-chart.yml`; answers it can't read make it warn that it can't say; under `release: tag+release` it warns nothing
   - `-Landing` refuses every missing part, an open `merge-gate` issue and anything it can't read
   - `-KeepIssue` opens, updates and closes the issue, and leaves it as it is, exiting 1, when a part its token should read can't be read
   - `-Merge auto` checks the gate as `merge: auto` without reading `AGENTS.md`, and is refused with `-Landing` or `-KeepIssue` or any other value
