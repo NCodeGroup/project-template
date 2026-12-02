@@ -433,7 +433,7 @@ test_command:
     {%- elif stack == 'powershell' -%}{% if coverage_gate %}Invoke-Pester -Configuration (New-PesterConfiguration -Hashtable @{ Run = @{ Exit = $true }; CodeCoverage = @{ Enabled = $true; OutputFormat = "Cobertura" } }){% else %}Invoke-Pester -CI{% endif %}
     {%- endif -%}
 
-# Not asked when the project is created; recorded only while set, as nuget_publisher is. container_dockerfile and helm_chart render .github/workflows/container-image.yml and helm-chart.yml, and e2e_check names the check a project's own workflow reports for its end-to-end suite; the merge gate requires each check (the template's ADR-0064). container_dockerfile also renders .github/workflows/publish-image.yml, which publishes the images from each release, only where AGENTS.md's release line isn't none (the template's ADR-0074), and container_image names them (the template's ADR-0071). Both are comma-separated lists, as nuget_publisher is, so an existing answer of one Dockerfile and one name is a list of one: container_dockerfile names one Dockerfile for each image, and container_image one name for each, in the same order, blank only for one image named after the repository. .devcontainer/Dockerfile is the dev container's, not an image the repository builds. container_platforms names the platforms each image is built for on native runners, and container_release_workflows the project's workflows publish-image.yml starts once every image is recorded (the template's ADR-0073).
+# Not asked when the project is created; recorded only while set, as nuget_publisher is. container_dockerfile and helm_chart render .github/workflows/container-image.yml and helm-chart.yml, and e2e_check names the check a project's own workflow reports for its end-to-end suite; the merge gate requires each check (the template's ADR-0064). container_dockerfile also renders .github/workflows/publish-image.yml, which publishes the images from each release, only where AGENTS.md's release line isn't none (the template's ADR-0074), and container_image names them (the template's ADR-0071). Both are comma-separated lists, as nuget_publisher is, so an existing answer of one Dockerfile and one name is a list of one; helm_chart is a comma-separated list too, a list of one for one chart, and renders .github/workflows/publish-chart.yml, which publishes the charts from each release (the template's ADR-0076): container_dockerfile names one Dockerfile for each image, and container_image one name for each, in the same order, blank only for one image named after the repository. .devcontainer/Dockerfile is the dev container's, not an image the repository builds. container_platforms names the platforms each image is built for on native runners, and container_release_workflows the project's workflows publish-image.yml starts once every image is recorded (the template's ADR-0073).
 container_dockerfile:
   type: str
   help: "The Dockerfiles of the container images the repository builds, separated by commas, such as Dockerfile or src/api/Dockerfile, src/worker/Dockerfile, each built with the repository root as its context, or blank for none"
@@ -464,10 +464,10 @@ container_release_workflows:
 
 helm_chart:
   type: str
-  help: "The folder of the Helm chart the repository holds, the one with its Chart.yaml, such as charts/api, or blank for none"
+  help: "The folders of the Helm charts the repository holds, each with its Chart.yaml, separated by commas, such as charts/api or charts/api, charts/worker, or blank for none"
   default: ""
   when: "{{ helm_chart | default('') | string | length > 0 }}"
-  validator: "{% if helm_chart and ((helm_chart | regex_replace('^[A-Za-z0-9_.][A-Za-z0-9._/-]*$', '')) or '..' in helm_chart) %}A folder path from the repository root of letters, digits, ., _, - and /, without .., such as charts/api{% endif %}"
+  validator: "{% set charts = helm_chart.split(',') | map('trim') | list %}{% set ns = namespace(bad=false) %}{% for chart in charts %}{% if not chart or (chart | regex_replace('^[A-Za-z0-9_.][A-Za-z0-9._/-]*$', '')) or '..' in chart %}{% set ns.bad = true %}{% endif %}{% endfor %}{% if helm_chart and ns.bad %}A folder path from the repository root of letters, digits, ., _, - and /, without .., such as charts/api, or several separated by commas{% elif helm_chart and charts | unique(case_sensitive=true) | list | length != charts | length %}Each chart folder once{% endif %}"
 
 e2e_check:
   type: str
@@ -500,7 +500,7 @@ pre_release:
 release_policy:
   type: str
   when: false
-  default: "{% if (nuget_package | default(false)) or (container_dockerfile | default('')) %}tag+release{% else %}none{% endif %}"
+  default: "{% if (nuget_package | default(false)) or (container_dockerfile | default('')) or (helm_chart | default('')) %}tag+release{% else %}none{% endif %}"
   validator: "{% if release_policy not in ['none', 'tag', 'tag+release'] %}One of none, tag or tag+release{% endif %}"
 
 project_owned_files:
