@@ -100,6 +100,7 @@ Set-StrictMode -Version Latest
 
 # GitHub refuses a release whose description is longer than this many characters (#728).
 $releaseBodyLimit = 125000
+$releaseBodyLimitText = $releaseBodyLimit.ToString('N0', [cultureinfo]::InvariantCulture)
 
 # The value of each `- <key>: <value>` line in the ## Landing section of AGENTS.md, without the quotes around a value.
 function Get-LandingPolicy([string[]]$Lines) {
@@ -148,6 +149,9 @@ function Get-UnreleasedNotes([string[]]$Lines) {
 function Get-HeadingAnchor([string]$Text) {
     ($Text.Trim().ToLowerInvariant() -replace '[^\p{L}\p{M}\p{N}\p{Pc} -]', '') -replace ' ', '-'
 }
+
+# What a gh call captured with 2>&1 wrote: Out is its stdout alone, All is everything, for error messages.
+function Split-GhOutput([object[]]$Output) { [pscustomobject]@{ Out = (@($Output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"); All = (@($Output | ForEach-Object { "$_" }) -join "`n") } }
 
 # The pull request that merged as $Sha and the version of its `Release:` line, or $null when it has none.
 function Get-PlannedRelease([string]$Sha) {
@@ -302,11 +306,16 @@ $version = "$prefix$number"
 $body = $notes
 $assetName = $null
 if ($release -eq 'tag+release' -and $notes.Length -gt $releaseBodyLimit) {
-    $web = (& $Gh api 'repos/{owner}/{repo}' --jq .html_url 2>&1 | ForEach-Object { "$_" }) -join "`n"
-    if ($LASTEXITCODE) { throw "The notes for $version are longer than the 125,000 characters GitHub allows in a release's description, and the repository's web address, which the release would link them at, can't be read, so nothing is tagged: $web" }
+    $answer = @(& $Gh api 'repos/{owner}/{repo}' --jq .html_url 2>&1)
+    $code = $LASTEXITCODE
+    $split = Split-GhOutput $answer
+    $web = $split.Out.Trim()
+    if ($code -or $web -notmatch '^https?://\S+$') { throw "The notes for $version are longer than the $releaseBodyLimitText characters GitHub allows in a release's description, and the repository's web address, which the release would link them at, can't be read, so nothing is tagged: $($split.All)" }
     $changelogPath = (($changelogName -replace '\\', '/') -split '/' | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
     $assetName = "release-notes-$version.md"
-    $body = "The notes for $version are longer than the 125,000 characters GitHub allows in a release's description, so they are in [$label at $version]($($web.Trim())/blob/$version/$changelogPath#$anchor) and in the attached $assetName."
+    # /ship-plan's item 8 (workflow/templates/ship-plan.md) writes the same description and anchor, so a change here
+    # changes it there too.
+    $body = "The notes for $version are longer than the $releaseBodyLimitText characters GitHub allows in a release's description, so they are in [$label at $version]($web/blob/$version/$changelogPath#$anchor) and in the attached $assetName."
 }
 
 if ($tags -ccontains $version) {
@@ -380,27 +389,37 @@ if ($release -eq 'tag+release') {
                 # An immutable release refuses a file attached once it is published (the template's ADR-0028), so the
                 # draft gets the notes first.
                 Set-Content -LiteralPath $notesFile -Value $notes -Encoding utf8NoBOM -NoNewline
-                $created = (& $Gh api 'repos/{owner}/{repo}/releases' -f "tag_name=$version" -f "name=$version" -F "body=@$bodyFile" -F draft=true 2>&1 | ForEach-Object { "$_" }) -join "`n"
-                if ($LASTEXITCODE) { throw "Drafting the GitHub release $version failed (gh api exited $LASTEXITCODE): $created" }
-                $draft = $created | ConvertFrom-Json
-                $upload = "$($draft.upload_url -replace '\{\?[^}]*\}$')?name=$assetName"
-                $failure = $null
-                $created = (& $Gh api --method POST -H 'Content-Type: text/markdown' $upload --input $notesFile --silent 2>&1 | ForEach-Object { "$_" }) -join "`n"
+                $answer = @(& $Gh api 'repos/{owner}/{repo}/releases' -f "tag_name=$version" -f "name=$version" -F "body=@$bodyFile" -F draft=true 2>&1)
                 $code = $LASTEXITCODE
+                $split = Split-GhOutput $answer
+                if ($code) { throw "Drafting the GitHub release $version failed (gh api exited ${code}): $($split.All)" }
+                $draft = $null
+                try { $draft = $split.Out | ConvertFrom-Json } catch { $draft = $null }
+                if ($null -eq $draft -or -not $draft.PSObject.Properties['id'] -or -not $draft.PSObject.Properties['upload_url']) {
+                    throw "GitHub drafted the release $version but its answer has no release id and upload address, so the draft may be left behind: delete it on the repository's Releases page, then run this again. The answer was: $($split.All)"
+                }
+                $upload = "$($draft.upload_url -replace '\{\?[^}]*\}$')?name=$([uri]::EscapeDataString($assetName))"
+                $failure = $null
+                $answer = @(& $Gh api --method POST -H 'Content-Type: text/markdown' $upload --input $notesFile --silent 2>&1)
+                $code = $LASTEXITCODE
+                $split = Split-GhOutput $answer
                 if ($code) {
-                    $failure = "Attaching $assetName to the draft release $version failed (gh api exited ${code}): $created"
+                    $failure = "Attaching $assetName to the draft release $version failed (gh api exited ${code}): $($split.All)"
                 } else {
-                    $created = (& $Gh api -X PATCH "repos/{owner}/{repo}/releases/$($draft.id)" -F draft=false --silent 2>&1 | ForEach-Object { "$_" }) -join "`n"
+                    $answer = @(& $Gh api -X PATCH "repos/{owner}/{repo}/releases/$($draft.id)" -F draft=false --silent 2>&1)
                     $code = $LASTEXITCODE
-                    if ($code) { $failure = "Publishing the draft release $version failed (gh api exited ${code}): $created" }
+                    $split = Split-GhOutput $answer
+                    if ($code) { $failure = "Publishing the draft release $version failed (gh api exited ${code}): $($split.All)" }
                 }
                 if ($failure) {
-                    & $Gh api -X DELETE "repos/{owner}/{repo}/releases/$($draft.id)" --silent
-                    if ($LASTEXITCODE) { Write-Warning "Couldn't delete the draft release $version (id $($draft.id)): delete it on the repository's Releases page." }
+                    $answer = @(& $Gh api -X DELETE "repos/{owner}/{repo}/releases/$($draft.id)" --silent 2>&1)
+                    $code = $LASTEXITCODE
+                    $split = Split-GhOutput $answer
+                    if ($code) { throw "$failure Deleting the draft release $version (id $($draft.id)) failed too (gh api exited ${code}): $($split.All). Delete it on the repository's Releases page, then run this again." }
                     throw "$failure The draft is deleted, so the next run publishes the release."
                 }
                 $publishedNow = $true
-                "Published the GitHub release $version from $source, whose notes are longer than the 125,000 characters GitHub allows in a release's description: its description links them, and $assetName holds them."
+                "Published the GitHub release $version from $source, whose notes are longer than the $releaseBodyLimitText characters GitHub allows in a release's description: its description links them, and $assetName holds them."
             }
         } finally {
             Remove-Item -LiteralPath $bodyFile, $notesFile -ErrorAction SilentlyContinue
