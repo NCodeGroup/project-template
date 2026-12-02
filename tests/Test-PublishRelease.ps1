@@ -50,6 +50,10 @@
     uploads nothing; that a failed publication deletes the draft; that a draft that can't be deleted after a failure
     says to delete it on the Releases page; that a warning gh writes to stderr stays out of the link; and that notes
     one character past the limit are the long ones (#728).
+    Also checks -Find, which a run that no push started uses: it names the merge that landed the changelog's newest
+    release, not a later commit, or a rebased pull request's last commit, and the release tags that commit; it names it
+    again while its GitHub release is missing, and nothing once it is tagged and published, when a newer version is
+    tagged or with release: none, and tags and publishes nothing itself (#731).
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -218,6 +222,40 @@ function Invoke-Publish([string]$Work, [string[]]$Extra = @()) {
         $output = & pwsh -NoProfile -File $script -Gh $standIn @Extra 2>&1
         [pscustomobject]@{ Code = $LASTEXITCODE; Output = (($output | ForEach-Object { "$_" }) -join "`n") }
     } finally { Pop-Location }
+}
+
+# Runs -Find in a pwsh of its own as a workflow step does: Found is only what it writes to the success stream.
+function Invoke-Find([string]$Work, [string[]]$Extra = @()) {
+    Remove-Item -LiteralPath (Join-Path $releases 'calls.log') -ErrorAction SilentlyContinue
+    $scriptPath = $script -replace "'", "''"
+    $standInPath = $standIn -replace "'", "''"
+    $command = "`$ErrorActionPreference = 'Stop'; `$found = @(& '$scriptPath' -Find -Gh '$standInPath' $($Extra -join ' ')); 'found=' + (`$found -join ',')"
+    Push-Location -LiteralPath $Work
+    try {
+        $output = & pwsh -NoProfile -Command $command 2>&1
+        $code = $LASTEXITCODE
+        $lines = @($output | ForEach-Object { "$_" })
+        $foundLine = @($lines | Where-Object { $_.StartsWith('found=') }) | Select-Object -Last 1
+        [pscustomobject]@{ Code = $code; Found = $(if ($foundLine) { $foundLine.Substring(6) } else { '' }); Output = ($lines -join "`n") }
+    } finally { Pop-Location }
+}
+
+function Add-Change([string]$Work, [string]$Message, [string]$Changelog = '', [switch]$Merge) {
+    if ($Merge) { & git -C $Work checkout -q -b topic }
+    if ($Changelog) {
+        Set-Content -LiteralPath (Join-Path $Work 'CHANGELOG.md') -Encoding utf8NoBOM -Value $Changelog
+    } else {
+        Add-Content -LiteralPath (Join-Path $Work 'notes.txt') -Value $Message
+    }
+    & git -C $Work add .
+    & git -C $Work commit -q -m $Message
+    if ($Merge) {
+        & git -C $Work checkout -q main
+        & git -C $Work merge -q --no-ff -m "Merge $Message" topic
+        & git -C $Work branch -q -D topic
+    }
+    & git -C $Work push -q origin HEAD:refs/heads/main 2>$null
+    & git -C $Work rev-parse HEAD
 }
 
 function Set-Pulls([string]$Sha, [string]$Body) {
@@ -769,6 +807,53 @@ exit 2
     $env:PUBLISH_RELEASE_TEST_DISPATCH_ERROR = '1'
     try { $run = Invoke-Publish $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_DISPATCH_ERROR }
     Check 'publish.yml start that fails: it fails and names publish.yml and the tag' ($run.Code -ne 0 -and $run.Output -match 'publish\.yml' -and $run.Output -match 'v0\.2\.0' -and (Test-Path -LiteralPath (Join-Path $releases 'v0.2.0'))) $run.Output
+
+    $changelog030 = $changelog -replace '(?m)^## \[Unreleased\]\r?$', "## [Unreleased]`n`n## [0.3.0] - 2026-12-02`n`n### Fixed`n`n- The third thing."
+    $body = "Summary.`n`nRelease: v0.3.0`nCloses #9"
+    $createdCall = '^api repos/\{owner\}/\{repo\}/releases -f'
+
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.3.0') -ErrorAction SilentlyContinue
+    $work = New-Clone 'find-merge' '- release: tag+release'
+    $null = Invoke-Publish $work
+    $merge = Add-Change $work 'Release 0.3.0' $changelog030 -Merge
+    Set-Pulls $merge $body
+    $later = Add-Change $work 'A later change' -Merge
+    $find = Invoke-Find $work
+    Check 'find: a release whose push never ran: it names the merge that landed it, not the default branch''s newest commit (#731)' ($find.Code -eq 0 -and $find.Found -eq $merge -and $merge -ne $later) "exit $($find.Code); found $($find.Found); merge $merge; later $later; $($find.Output)"
+    Check 'find: it tags and publishes nothing itself (#731)' ($find.Code -eq 0 -and -not ((Get-OriginTag $work) -ccontains 'v0.3.0') -and -not (@(Get-Calls) -match $createdCall)) "$($find.Output) | $((Get-Calls) -join ' | ')"
+    if ($find.Found) { & git -C $work checkout -q --detach $find.Found }
+    $run = Invoke-Publish $work @('-Commit', $(if ($find.Found) { $find.Found } else { 'HEAD' }))
+    & git -C $work checkout -q main
+    Check 'find: the release job tags the commit it names: v0.3.0 is on the merge (#731)' ($run.Code -eq 0 -and $find.Found -and (& git -C $work rev-parse 'v0.3.0^{commit}') -eq $merge -and (Test-Path -LiteralPath (Join-Path $releases 'v0.3.0'))) $run.Output
+    $find = Invoke-Find $work
+    Check 'find: a release tagged and published: it names no commit and changes nothing (#731)' ($find.Code -eq 0 -and -not $find.Found -and -not (@(Get-Calls) -match $createdCall)) "$($find.Output) | $((Get-Calls) -join ' | ')"
+    Remove-Item -LiteralPath (Join-Path $releases 'v0.3.0')
+    $find = Invoke-Find $work
+    Check 'find: a tag without its release: it names the merge again (#731)' ($find.Code -eq 0 -and $find.Found -eq $merge) "exit $($find.Code); found $($find.Found); $($find.Output)"
+
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.3.0') -ErrorAction SilentlyContinue
+    $work = New-Clone 'find-rebase' '- release: tag+release'
+    $null = Invoke-Publish $work
+    $first = Add-Change $work 'Add the 0.3.0 section' $changelog030
+    $last = Add-Change $work 'Fix after the review'
+    Set-Pulls $last $body
+    $null = Add-Change $work 'A later change' -Merge
+    $find = Invoke-Find $work
+    Check 'find: a pull request rebased onto main: it names the pull request''s last commit, not the one that added the section (#731)' ($find.Code -eq 0 -and $find.Found -eq $last -and $first -ne $last) "exit $($find.Code); found $($find.Found); first $first; last $last; $($find.Output)"
+
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.3.0') -ErrorAction SilentlyContinue
+    $work = New-Clone 'find-newer' '- release: tag+release'
+    $null = Invoke-Publish $work
+    $null = Add-Change $work 'Release 0.3.0' $changelog030 -Merge
+    & git -C $work tag v0.4.0
+    & git -C $work push -q origin refs/tags/v0.4.0 2>$null
+    $find = Invoke-Find $work
+    Check 'find: a newer version tag: it names no commit (#731)' ($find.Code -eq 0 -and -not $find.Found) "exit $($find.Code); found $($find.Found); $($find.Output)"
+
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.3.0') -ErrorAction SilentlyContinue
+    $work = New-Clone 'find-none' '- release: none'
+    $find = Invoke-Find $work
+    Check 'find: release: none: it names no commit and calls nothing (#731)' ($find.Code -eq 0 -and -not $find.Found -and @(Get-Calls).Count -eq 0) "exit $($find.Code); found $($find.Found); $($find.Output) | $((Get-Calls) -join ' | ')"
 } finally {
     Remove-Item Env:PUBLISH_RELEASE_TEST_RELEASES -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
