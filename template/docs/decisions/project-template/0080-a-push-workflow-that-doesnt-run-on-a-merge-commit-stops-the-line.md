@@ -31,14 +31,15 @@ started every push workflow. GitHub can drop or delay those events again.
    filters, and a file the commit changes against its first parent passes its path filters. A workflow without a `paths`
    or `paths-ignore` filter watches every commit pushed to the default branch.
 2. Each workflow that watches a commit has a run on it, whatever the run's event, such as a `workflow_dispatch` run a
-   person started on the commit. Until it has one, the commit's runs haven't completed. Two hours after the commit
-   reached the default branch, a watching workflow without a run is missing, and the branch is broken, as ADR-0067
-   decision 1 says of a failed run, so an agent lands nothing more there and recommends no merge, as its decision 2
-   says. A missing run never counts as passed.
+   person started on the commit or an hourly `schedule` run. Until it has one, the commit's runs haven't completed. Two
+   hours after the commit reached the default branch, a watching workflow without a run is missing, and the branch is
+   broken, as ADR-0067 decision 1 says of a failed run, so an agent lands nothing more there and recommends no merge, as
+   its decision 2 says. A missing run never counts as passed.
 3. A missing run is no fault of the merge, so no agent reverts the merge for it, and no agent starts the missing
    workflow itself: a `workflow_dispatch` run starts on the branch's newest commit, which can be a later one, and a
-   release workflow started there tags that commit. The notice ADR-0067 decision 5 gives names each missing workflow,
-   and a person starts a run of it on the commit or lands a later commit, either of which lets the line run again.
+   workflow that tests or builds the commit runs on that commit, not on the one that lacks the run. The notice ADR-0067
+   decision 5 gives names each missing workflow, and a person starts a run of it on the commit or lands a later commit,
+   either of which lets the line run again.
 4. A commit no workflow watches, such as one whose changes every path filter skips, and on which no run has started two
    hours after it reached the default branch, counts as passed: it can't fail a run.
 
@@ -53,7 +54,7 @@ started every push workflow. GitHub can drop or delay those events again.
   commit that lacks it.
 - Catch only the release, with a scheduled run of the release workflow that tags a release whose push never arrived.
   Rejected as the whole answer: it catches the release, not the tests and publications a dropped push skips;
-  [#731](https://github.com/NCodeGroup/project-template/issues/731) takes it as a change of its own.
+  [#731](https://github.com/NCodeGroup/project-template/issues/731) added it, in v0.161.4, as a change of its own.
 - Stop the line on each workflow that watches the commit, by the filters GitHub applies, and has no run on it two hours
   after the commit reached the default branch (chosen): it catches a dropped event even when other runs are listed, and
   expects nothing of a commit no workflow watches.
