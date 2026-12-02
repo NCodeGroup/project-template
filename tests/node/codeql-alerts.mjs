@@ -50,6 +50,10 @@ export function main(argv) {
     console.error(`${sarifPath} has no runs: it isn't a SARIF file CodeQL wrote.`);
     return 2;
   }
+  if (sarif.runs.length === 0) {
+    console.error(`${sarifPath} holds no run: nothing was analyzed, so it isn't a SARIF file CodeQL wrote.`);
+    return 2;
+  }
   try {
     adrText = readFileSync(adrPath, 'utf8');
   } catch (error) {

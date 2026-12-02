@@ -1019,7 +1019,7 @@ The `test` check needs it, as it needs the suites.
   - A SARIF with no results has nothing unaccepted
   - A result no row accepts is listed with its rule, file, line and message
   - A row of ADR-0077 for the result's rule and file accepts it, while a row for the same rule on another file doesn't, and neither does a row without a reason
-  - `main` returns 0 for accepted results and 1 for an unaccepted one, and exits 2 for a SARIF without `runs`
+  - `main` returns 0 for accepted results and 1 for an unaccepted one, and exits 2 for a SARIF without `runs` and for one whose `runs` is empty, since nothing was analyzed
   - **For:** Always
 - `tests/Test-Markdown.ps1`: `node --test tests/node/markdown.test.mjs` passes
   - Its cases drive `tests/node/markdown.mjs`:

@@ -67,6 +67,15 @@ test('main returns 0 for accepted results and 1 for an unaccepted one', () => {
   }
 });
 
+test('main exits 2 for a SARIF with an empty runs array', () => {
+  const { dir, paths } = fixture({ 'none.sarif': JSON.stringify({ runs: [] }), 'adr.md': header });
+  try {
+    assert.equal(main([paths['none.sarif'], paths['adr.md']]), 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('main exits 2 for a SARIF without runs', () => {
   const { dir, paths } = fixture({ 'empty.sarif': '{}', 'adr.md': header });
   try {
