@@ -461,6 +461,8 @@ function Get-ReleaseWorkflowNote {
 # while a workflow tag-release.yml would start through workflow_dispatch, one the nuget_publisher answer names or
 # publish-image.yml, doesn't exist or has no workflow_dispatch trigger. Under release: none an image project gets the
 # note without publish-image.yml, which the template renders only where the line isn't none (the template's ADR-0074).
+# A project whose helm_chart answer names charts gets the note too, and under release: none without publish-chart.yml
+# (the template's ADR-0076).
 # The template's Adopt-Project.ps1 has a copy; tests/Test-UpdateNotes.ps1 keeps the copies equal.
 function Get-ReleasePolicyNote {
     if (-not (Test-Path -LiteralPath .github/workflows/tag-release.yml)) { return }
@@ -468,26 +470,32 @@ function Get-ReleasePolicyNote {
     if ($policy -notin 'none', 'tag') { return }
     $library = (Get-Answer 'nuget_package') -eq 'true'
     $image = "$(Get-Answer 'container_dockerfile')".Trim() -and ($policy -eq 'none' -or (Test-Path -LiteralPath .github/workflows/publish-image.yml -PathType Leaf))
-    if (-not ($library -or $image)) { return }
+    $chart = "$(Get-Answer 'helm_chart')".Trim() -and ($policy -eq 'none' -or (Test-Path -LiteralPath .github/workflows/publish-chart.yml -PathType Leaf))
+    if (-not ($library -or $image -or $chart)) { return }
     $publishers = @(if ($library) { "$(Get-Answer 'nuget_publisher')" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } })
-    foreach ($workflow in $publishers + @(if ($image -and (Test-Path -LiteralPath .github/workflows/publish-image.yml -PathType Leaf)) { '.github/workflows/publish-image.yml' })) {
+    foreach ($workflow in $publishers + @(if ($image -and (Test-Path -LiteralPath .github/workflows/publish-image.yml -PathType Leaf)) { '.github/workflows/publish-image.yml' }) + @(if ($chart -and (Test-Path -LiteralPath .github/workflows/publish-chart.yml -PathType Leaf)) { '.github/workflows/publish-chart.yml' })) {
         if (-not (Test-Path -LiteralPath $workflow -PathType Leaf) -or @(Get-WorkflowEvents (Get-Content -LiteralPath $workflow -Raw)) -notcontains 'workflow_dispatch') { return }
     }
     $merge = if ($policy -eq 'none') { 'tags nothing, publishes no GitHub release' } else { 'tags the release but publishes no GitHub release' }
-    $kind = if ($library -and $image) { 'a .NET library on GitHub, and a project that builds a container image,' } elseif ($library) { 'a .NET library on GitHub' } else { 'a project that builds a container image' }
+    $kinds = @(if ($library) { 'a .NET library on GitHub' }; if ($image) { 'a project that builds a container image' }; if ($chart) { 'a project that publishes Helm charts' })
+    $kind = ($kinds -join ', and ') + $(if ($kinds.Count -gt 1) { ',' })
     $starts = @(
         if ($library -and $publishers.Count) { "$($publishers -join ', '), this library's own publishing workflow$(if ($publishers.Count -gt 1) { 's' })" }
         elseif ($library) { '.github/workflows/publish.yml, which publishes the packages to nuget.org through trusted publishing' }
         if ($image) { '.github/workflows/publish-image.yml, which pushes the container image to the GitHub container registry and records it on the release' }
+        if ($chart -and $image) { 'once every image is recorded, .github/workflows/publish-chart.yml, which pushes the Helm charts to the GitHub container registry and records them on the release' } elseif ($chart) { '.github/workflows/publish-chart.yml, which pushes the Helm charts to the GitHub container registry and records them on the release' }
     ) -join ', and '
-    $records = if ($library -and $image) { 'ADR-0016, ADR-0071 and ADR-0137' } elseif ($library) { 'ADR-0016 and ADR-0137' } else { 'ADR-0016 and ADR-0071' }
-    $publishing = if ($library -and $image) { 'package and image' } elseif ($library) { 'package' } else { 'image' }
+    $adrs = @('ADR-0016'; if ($image) { 'ADR-0071' }; if ($chart) { 'ADR-0076' }; if ($library) { 'ADR-0137' })
+    $records = if ($adrs.Count -gt 1) { ($adrs[0..($adrs.Count - 2)] -join ', ') + ' and ' + $adrs[-1] } else { $adrs[0] }
+    $nouns = @(if ($library) { 'package' }; if ($image) { 'image' }; if ($chart) { 'chart' })
+    $publishing = if ($nouns.Count -gt 1) { ($nouns[0..($nouns.Count - 2)] -join ', ') + ' and ' + $nouns[-1] } else { $nouns[0] }
     ''
     "AGENTS.md's Landing section says release: $policy, so merging a release's pull request $merge and starts no publishing workflow. The template gives $kind release: tag+release, under which .github/workflows/tag-release.yml tags each release and publishes its GitHub release from the changelog as its pull request merges, then starts $starts (the template's $records, in docs/decisions/project-template/). To publish on merge, change the release line of AGENTS.md's Landing section to:"
     '  - release: tag+release'
-    "The first run after that change publishes nothing while the changelog's newest release section is already tagged and has its GitHub release; when that tag has no GitHub release yet, the run publishes it and starts the publishing workflow$(if ($library -and $image) { 's' }) for it. SECURITY.md can then say how to verify a release tag's gitsign signature, as the SECURITY.md the template gives $(if ($library) { 'a library' } else { 'a project' }) with release: tag+release does (the template's ADR-0028)."
+    "The first run after that change publishes nothing while the changelog's newest release section is already tagged and has its GitHub release; when that tag has no GitHub release yet, the run publishes it and starts the publishing workflow$(if ($kinds.Count -gt 1) { 's' }) for it. SECURITY.md can then say how to verify a release tag's gitsign signature, as the SECURITY.md the template gives $(if ($library) { 'a library' } else { 'a project' }) with release: tag+release does (the template's ADR-0028)."
     "./.template/Publish-Release.ps1 -Policy then prints tag+release, the policy tag-release.yml reads. The change ships nothing, so it gets no Release: line: record it under the changelog's ## [Unreleased] heading as a ### Changed entry, as the template's ADR-0032 item 2 says, such as the one below. Work already under ## [Unreleased] waits until a plan with a Release: line gives it a version section."
     if ($image -and $policy -eq 'none') { 'Until then the template renders no .github/workflows/publish-image.yml, so the Container image check runs and no image is published; once the line says tag+release, run ./.template/Update-Project.ps1, which adds it (the template''s ADR-0074).' }
+    if ($chart -and $policy -eq 'none') { 'Until then the template renders no .github/workflows/publish-chart.yml, so the Helm chart check runs and no chart is published; once the line says tag+release, run ./.template/Update-Project.ps1, which adds it (the template''s ADR-0076).' }
     "  - Merging a release's pull request now tags the release, publishes its GitHub release and starts the $publishing publishing (release: tag+release in AGENTS.md)."
 }
 

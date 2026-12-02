@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A release's version carries no prerelease label: `Publish-Release.ps1` refuses a merged pull request whose `Release:` line has one, such as `v0.3.0-alpha`, `Get-PlanState.ps1` prints `renumber: invalid` for it, `/ship-plan` stops on it, and a plan's `Release:` step sets `version.json` to the release's version, dropping a label it held ([#721](https://github.com/NCodeGroup/project-template/issues/721), [ADR-0075](template/docs/decisions/project-template/0075-a-releases-version-carries-no-prerelease-label.md))
 - A new project whose `helm_chart` answer names a chart starts with `release: tag+release` ([#719](https://github.com/NCodeGroup/project-template/issues/719), [ADR-0076](template/docs/decisions/project-template/0076-a-release-publishes-each-helm-chart-after-its-images.md))
 - A new .NET library's publish.yml publishes packages from a version tag on a protected release line too, as publish-image.yml does ([ADR-0074](template/docs/decisions/project-template/0074-images-publish-from-protected-release-lines-and-only-where-releases-publish-and-their-check-caches-layers.md))
+- The update's and adoption's release-line note also speaks for a project that publishes Helm charts, and under release: none says the template renders no publish-chart.yml until the line says tag+release ([ADR-0076](template/docs/decisions/project-template/0076-a-release-publishes-each-helm-chart-after-its-images.md))
 
 ## [0.160.0] - 2026-12-02
 
