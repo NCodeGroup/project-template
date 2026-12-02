@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.162.0] - 2026-12-02
+
+### Changed
+
+- `/decompose-issue`, `/plan-issue`, `/ship-plan` and `/plan-template-update` write a dependent issue that links a file its blocker's release adds, such as a template decision record, to say that its plan takes that release first, in a `Take <repository> <version>` step, and to link the file the way the repository links its other files of that kind, relatively for a decision record, never at the other repository's default branch or through a later template update ([#739](https://github.com/NCodeGroup/project-template/issues/739), [ADR-0070](template/docs/decisions/project-template/0070-a-story-blocked-by-a-release-starts-once-the-release-is-published.md))
+
+### Fixed
+
+- Stop the Line doesn't count a merge commit as passed when a workflow whose `push` trigger takes it, by its branch and `paths` filters, judged by every commit the push brought, never ran on it: two hours after the commit reached the default branch, such a missing workflow stops the line as a failed run does, `/run-issues`, `/run-issues-all-in`, `/run-feedback` and `/run-epic` name it in their notice and status comment, revert nothing and start no run for it, and a person starts a run of it on the commit or lands a later commit. ADR-0080 records the likely cause, GitHub's Webhooks and Actions incident of 2026-12-02, which most likely dropped the push events of two merges into this repository's `main` ([#737](https://github.com/NCodeGroup/project-template/issues/737), [ADR-0080](template/docs/decisions/project-template/0080-a-push-workflow-that-doesnt-run-on-a-merge-commit-stops-the-line.md))
+- A dependent issue that `/decompose-issue`, `/plan-issue`, `/ship-plan` or `/plan-template-update` files, whose text names a version its blocker releases, says it can start once that release is published, as ADR-0070 says: tagged, with every run on the tagged commit passed and its packages listed, not as soon as the tag exists ([#739](https://github.com/NCodeGroup/project-template/issues/739), [ADR-0070](template/docs/decisions/project-template/0070-a-story-blocked-by-a-release-starts-once-the-release-is-published.md))
+
 ## [0.161.5] - 2026-12-02
 
 ### Changed
@@ -2760,7 +2771,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.161.5...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.162.0...HEAD
+[0.162.0]: https://github.com/NCodeGroup/project-template/compare/v0.161.5...v0.162.0
 [0.161.5]: https://github.com/NCodeGroup/project-template/compare/v0.161.4...v0.161.5
 [0.161.4]: https://github.com/NCodeGroup/project-template/compare/v0.161.3...v0.161.4
 [0.161.3]: https://github.com/NCodeGroup/project-template/compare/v0.161.2...v0.161.3
