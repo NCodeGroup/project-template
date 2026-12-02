@@ -195,6 +195,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `docs/tests.md` names every `tests/Test-*.ps1` script, and `docs/layout.md` gives each its own ``- `tests/<name>`:`` item, so every suite is described
   - **For:** Always
+- `tests/Test-Markdown.ps1` passes, run in a child PowerShell whatever `-Only` names, so `README.md`, `USAGE.md`, `CONTRIBUTING.md` and every page in `docs/` keep every table row to 300 characters, every other line outside code to 400 and every relative link resolving before CI's Markdown job runs
+  - **For:** Always
 - `.github/workflows/test-template.yml` installs Copier with `uv tool install --constraints tests/requirements.txt copier`, `tests/requirements.txt` pins it with `copier==<version>`, and `.github/dependabot.yml` has a `pip` entry for `/tests` that moves the pin
   - **For:** Always
 - `.github/workflows/test-template.yml` sets up Node.js from `.node-version` with `actions/setup-node`, `tests/node/package.json` pins every package exactly, and `.github/dependabot.yml` has an `npm` entry for `/tests/node` that moves them
@@ -1032,6 +1034,7 @@ The `test` check needs it, as it needs the suites.
     - `check --max-line` fails a line outside tables and code over the limit
     - `facts` fails when a code span, fenced code line or link target of the base text is missing from the new files
   - Then `node tests/node/markdown.mjs check --max-line 400` passes on `README.md`, `USAGE.md`, `CONTRIBUTING.md` and every page in `docs/`: every table row is 300 characters or fewer, every other line outside code 400 or fewer, and every relative link resolves.
+  - `tests/Test-Template.ps1` runs this suite too, among its repository checks, whatever `-Only` names
   - **For:** Always
 - `tests/Test-UpdateNotes.ps1`: the notes of `.template/Update-Project.ps1` and their copies:
   - `.template/Update-Project.ps1` passes `<answer>=false` for each opt-in answer the answers file lacks and `-Data` doesn't set
