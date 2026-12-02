@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.159.0] - 2026-12-02
+
+### Added
+
+- The `container_platforms` answer names the platforms each container image is built for, `linux/amd64`, `linux/arm64` or both: `container-image.yml` and `publish-image.yml` build, check and scan each image for each on its own native runner with Buildx, and a release pushes one multi-architecture index per image; blank builds `linux/amd64`, as before ([#711](https://github.com/NCodeGroup/project-template/issues/711), [ADR-0073](template/docs/decisions/project-template/0073-each-image-is-built-for-every-platform-checked-signed-and-attested-before-release-workflows-start.md))
+- A Dockerfile's own `<Dockerfile>.test.ps1` runs against each image built from it, with `-Image` and `-Platform`, before the scan, so the `Container image` check and the release fail on an image that breaks it ([#712](https://github.com/NCodeGroup/project-template/issues/712), [ADR-0073](template/docs/decisions/project-template/0073-each-image-is-built-for-every-platform-checked-signed-and-attested-before-release-workflows-start.md))
+- In a public repository, `publish-image.yml` attests an SPDX SBOM of each platform's image, made with Syft from the pushed digest, on that digest and on the index, which `gh attestation verify --predicate-type https://spdx.dev/Document/v2.3` checks ([#713](https://github.com/NCodeGroup/project-template/issues/713), [ADR-0073](template/docs/decisions/project-template/0073-each-image-is-built-for-every-platform-checked-signed-and-attested-before-release-workflows-start.md))
+- In a public repository, `publish-image.yml` signs the index and each platform's image with cosign keyless, which Flux, Kyverno and Sigstore's policy controller verify; `SECURITY.md` gives the identity and the command ([#714](https://github.com/NCodeGroup/project-template/issues/714), [ADR-0073](template/docs/decisions/project-template/0073-each-image-is-built-for-every-platform-checked-signed-and-attested-before-release-workflows-start.md))
+- The `container_release_workflows` answer names the project's workflows that publish what names the images, such as a Helm chart: `publish-image.yml` starts each on the tag once every image is pushed, attested and recorded, never after a failed publication, and refuses, before it pushes, a release whose workflow is missing or has no `workflow_dispatch` trigger with a `tag` input, which the update also names ([#715](https://github.com/NCodeGroup/project-template/issues/715), [ADR-0073](template/docs/decisions/project-template/0073-each-image-is-built-for-every-platform-checked-signed-and-attested-before-release-workflows-start.md))
+
+### Changed
+
+- `image.json` records each image's index digest and each platform's under `platforms`, and `publish-image.yml` refuses a run whose ref isn't the release's tag, so its signatures and attestations name the tag ([#711](https://github.com/NCodeGroup/project-template/issues/711), [#714](https://github.com/NCodeGroup/project-template/issues/714), [ADR-0073](template/docs/decisions/project-template/0073-each-image-is-built-for-every-platform-checked-signed-and-attested-before-release-workflows-start.md))
+
 ## [0.158.0] - 2026-12-01
 
 ### Added
@@ -2671,7 +2685,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.158.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.159.0...HEAD
+[0.159.0]: https://github.com/NCodeGroup/project-template/compare/v0.158.0...v0.159.0
 [0.158.0]: https://github.com/NCodeGroup/project-template/compare/v0.157.0...v0.158.0
 [0.157.0]: https://github.com/NCodeGroup/project-template/compare/v0.156.1...v0.157.0
 [0.156.1]: https://github.com/NCodeGroup/project-template/compare/v0.156.0...v0.156.1
