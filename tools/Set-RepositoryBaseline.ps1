@@ -607,7 +607,7 @@ function Set-Baseline([string]$Name) {
         }
         $state = if ($null -eq $info.delete_branch_on_merge) { "couldn't read it: the repository's answer doesn't include it" } else { [bool]$info.delete_branch_on_merge }
         Set-SecuritySetting $Name 'delete branch on merge' $state PATCH "repos/$Owner/$Name" @{ delete_branch_on_merge = $true }
-        Set-RepositorySettings $Name $info $merge
+        Set-RepositorySettings $Name $info $merge -NoRulesets $read.Refusal
         return
     }
     $rulesets = @($read.Rulesets)
@@ -636,10 +636,10 @@ function Set-Baseline([string]$Name) {
 }
 
 # Every setting that comes after the rulesets, for a repository with rulesets or without.
-function Set-RepositorySettings([string]$Name, $Info, $Merge) {
+function Set-RepositorySettings([string]$Name, $Info, $Merge, [string]$NoRulesets = '') {
     $contribution = Read-ContributionPolicy $Name $Info
     Set-SecuritySettings $Name $Info $contribution.Policy
-    Set-AutoMerge $Name $Info $Merge
+    Set-AutoMerge $Name $Info $Merge -NoRulesets $NoRulesets
     Set-ContributionPolicy $Name $contribution
     if ($contribution.Policy -eq 'open') { Set-SignOffCheck $Name $Info }
     Write-ContributionSettingSteps $Name $Info $contribution.Policy
@@ -1538,9 +1538,20 @@ function Set-SecuritySettings([string]$Name, $Info, [string]$Policy = '') {
 # once the merge gate is complete (template/.template/Test-MergeGate.ps1 -WithoutAutoMerge, which checks every part of
 # the gate but this setting); until then it is left off, and one already on is left on with a notice, since
 # code-review-auto-merge.yml needs it and the landing stage checks the gate itself (the template's ADR-0064). Under
-# merge: person it is turned on as before. A merge value the script couldn't read leaves it as it is.
-function Set-AutoMerge([string]$Name, $Info, $Merge) {
+# merge: person it is turned on as before. A merge value the script couldn't read leaves it as it is. Where the plan
+# refuses the rulesets (NoRulesets holds its reason), GitHub offers no auto-merge either, so it writes nothing, reports
+# it as not available and the merge gate as unenforceable, and under merge: auto notices that merge: person fits.
+function Set-AutoMerge([string]$Name, $Info, $Merge, [string]$NoRulesets = '') {
     $state = if ($null -eq $Info.allow_auto_merge) { "couldn't read it: the repository's answer doesn't include it" } else { [bool]$Info.allow_auto_merge }
+    if ($NoRulesets) {
+        $onOff = if ($Info.allow_auto_merge -eq $true) { 'on' } else { 'off' }
+        Write-Host "${Name}: allow auto-merge: not available and $onOff ($NoRulesets; GitHub offers auto-merge on a private repository only on a paid plan, so the baseline writes nothing; the template's ADR-0056)"
+        Write-Host "${Name}: merge gate: unenforceable (no ruleset can require any part of it here, so a person merges every pull request, as merge: person says; the template's ADR-0064 and ADR-0065)"
+        if ($Merge.Value -eq 'auto') {
+            Write-Host "${Name}: notice: AGENTS.md's Landing section says merge: auto, which this repository can't hold: set - merge: person, since nothing here can enforce the merge gate (the template's ADR-0065)"
+        }
+        return
+    }
     if ($Merge.Why) {
         Write-Host "${Name}: allow auto-merge: left as it is ($($Merge.Why), so the baseline can't tell merge: person from merge: auto)"
         return

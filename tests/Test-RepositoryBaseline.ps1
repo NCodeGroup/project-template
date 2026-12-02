@@ -99,9 +99,11 @@
     -Repo, and a public or parentless lookalike isn't; and NCodeGroup/brand's publish.yml, which attaches files to a
     draft release before publishing it, gets immutable releases and no notice, while an upload after publishing or a
     release: published trigger still gets the notice. Section 13 runs a private repository whose rulesets GitHub refuses
-    for its plan. It gets every other setting, each reported, delete branch on merge among them, the protect: hook fix
-    or the hook's protection read from its AGENTS.md, and the CodeQL and Scorecard line. A ruleset 403 that asks for no
-    upgrade still fails. Section 14 runs the merge gate (ADR-0064): under merge: auto the baseline adds a merge queue
+    for its plan. It gets every other setting, each reported, delete branch on merge among them, but auto-merge, which
+    it reports as not available and off and writes nothing for, with -WhatIf too, and the merge gate as unenforceable,
+    the protect: hook fix or the hook's protection read from its AGENTS.md, and the CodeQL and Scorecard line. A
+    ruleset 403 that asks for no upgrade still fails. Section 14 runs the merge gate (ADR-0064): under merge: auto the
+    baseline adds a merge queue
     that merges with a merge commit, never drops one, leaves an owner's ruleset with a notice, and turns on allow
     auto-merge only once template/.template/Test-MergeGate.ps1 finds every other part present, while merge: person
     changes nothing. Prints PASS or FAIL per check and exits 1 on any failure.
@@ -2444,7 +2446,7 @@ try {
     $r = Invoke-Baseline @('-Repo', 'mgQuoted', '-RequireChecks', 'build-and-test')
     Check 'merge gate: merge: auto" is neither person nor auto, so the baseline adds no merge queue and runs no gate' ($r.Output.Contains("mgQuoted: notice: AGENTS.md's Landing section gives merge a value that is neither person nor auto") -and $r.Output -notmatch 'mgQuoted: merge gate:') "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgFree')
-    Check 'merge gate: a repository whose plan gives it no ruleset has an unenforceable gate and allow auto-merge stays off' ($r.Output.Contains('mgFree: merge gate: unenforceable (') -and $r.Output.Contains('mgFree: allow auto-merge: left off') -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
+    Check 'merge gate: a repository whose plan gives it no ruleset has an unenforceable gate, auto-merge not available and a notice to set merge: person' ($r.Output.Contains('mgFree: merge gate: unenforceable (') -and $r.Output.Contains('mgFree: allow auto-merge: not available and off (') -and $r.Output.Contains("mgFree: notice: AGENTS.md's Landing section says merge: auto, which this repository can't hold") -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgAgentsFail')
     Check 'merge gate: an AGENTS.md that can''t be read leaves allow auto-merge as it is' ($r.Output.Contains("mgAgentsFail: allow auto-merge: left as it is (couldn't read AGENTS.md") -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgOwner')
