@@ -41,3 +41,40 @@ started every push workflow. GitHub can drop or delay those events again.
    and a person starts a run of it on the commit or lands a later commit, either of which lets the line run again.
 4. A commit no workflow watches, such as one whose changes every path filter skips, and on which no run has started two
    hours after it reached the default branch, counts as passed: it can't fail a run.
+
+## Options considered
+
+- Count a commit with no runs as passed two hours after it reached the default branch. Rejected: a push event GitHub
+  drops leaves the commit untested and unreleased, and the line runs on.
+- Stop the line on any commit whose run list is still empty after a set time. Rejected: CodeQL's default setup and every
+  `issue_comment` run fill the list of a commit whose push event was dropped, as they did for #730 and #735, and a
+  commit that path filters skip would stop the line for nothing.
+- Start a missing workflow with `workflow_dispatch`. Rejected: the run starts on the branch's newest commit, not on the
+  commit that lacks it.
+- Catch only the release, with a scheduled run of the release workflow that tags a release whose push never arrived.
+  Rejected as the whole answer: it catches the release, not the tests and publications a dropped push skips;
+  [#731](https://github.com/NCodeGroup/project-template/issues/731) takes it as a change of its own.
+- Stop the line on each workflow that watches the commit, by the filters GitHub applies, and has no run on it two hours
+  after the commit reached the default branch (chosen): it catches a dropped event even when other runs are listed, and
+  expects nothing of a commit no workflow watches.
+
+## Consequences
+
+- A dropped push event stops every agent's landing in its repository until a person starts the missing run or lands a
+  later commit, as a failed run does; a delay shorter than two hours only holds the merge recommendation until the run
+  starts.
+- The check reads each workflow file at the commit, with its branch and path filters, as GitHub reads them. A filter it
+  misreads stops the line for nothing or misses a dropped event; the notice names the workflow, so a person sees which.
+- After a rebase merge, only the newest commit's own changes are compared, so a workflow whose paths only an earlier
+  commit of the merge changed isn't expected to run on it.
+- A workflow that is disabled, or whose file the commit doesn't have, is never expected to run.
+
+## References
+
+- [ADR-0067](0067-a-failed-run-on-a-merge-commit-stops-the-line.md): a failed run on a merge commit stops the line.
+- [ADR-0069](0069-a-dependabot-update-job-doesnt-stop-the-line.md): a Dependabot update job doesn't stop the line.
+- [ADR-0065](0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md): under `merge: auto`, an
+  agent lands a clean pull request through auto-merge.
+- [#737](https://github.com/NCodeGroup/project-template/issues/737),
+  [#731](https://github.com/NCodeGroup/project-template/issues/731) and GitHub's [incident with Webhooks and
+  Actions](https://www.githubstatus.com/incidents/121bhnw0ptrb) of 2026-12-02
