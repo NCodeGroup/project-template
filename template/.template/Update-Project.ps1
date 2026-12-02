@@ -155,7 +155,10 @@
     approve: true or passes approve: true without approver-private-key, or AGENTS.md's Landing section doesn't say
     draft: yes, it says what to change, to store the approver's key with tools/Enable-CodeReview.ps1
     -ApproverPrivateKeyPath from NCodeGroup/code-review and to run the template's tools/Set-RepositoryBaseline.ps1
-    again, also when the project is already up to date (the template's ADR-0022 and ADR-0036).
+    again, also when the project is already up to date (the template's ADR-0022 and ADR-0036). It says nothing where
+    GitHub refuses the repository's rulesets with HTTP 403 and asks for an upgrade, as for a private repository on
+    GitHub Free, where no ruleset can require the approval and a person merges every pull request (the template's
+    ADR-0056 and ADR-0064).
     When the update adds .github/workflows/codeql.yml, it says to run tools/Set-RepositoryBaseline.ps1 once the update
     merges, which turns CodeQL's default setup off, since GitHub refuses the workflow's results until then (the
     template's ADR-0044). It leaves .github/workflows/codeql.yml out of a project whose own workflow already runs CodeQL
@@ -637,11 +640,41 @@ function Get-CiPermissionNote {
     ".github/workflows/ci.yml asks for more than contents: read: $($findings -join '; '). .github/workflows/tag-release.yml runs ci.yml as a reusable workflow before it tags a release and grants it only contents: read, and GitHub fails that run as it starts when a job of ci.yml asks for more, whatever the job's if: says, so no release is tagged or published. Move each such job into a workflow of its own, such as .github/workflows/coverage.yml, and keep ci.yml's top-level permissions at contents: read (the template's ADR-0026, in docs/decisions/project-template/)."
 }
 
+# Calls the host's API and returns the HTTP status and the body. The status comes from the response's own status line
+# (--include), never from the CLI's wording, and stderr stays out of the body, so a warning can't spoil the JSON. A call
+# that got no response at all (no network, no login) has no status.
+# A deliberate copy of the template's Get-PlanState.ps1 function, not shared code: this script runs on its own,
+# from an older template's copy. Change both together; tests/Test-UpdateNotes.ps1 keeps the two equal.
+function Invoke-HostApi([string]$Cli, [string]$Path) {
+    $lines = @(& $Cli api --include $Path 2>$null)
+    $status = $null
+    if ($lines.Count -and $lines[0] -cmatch '^HTTP/\S+\s+([0-9]{3})\b') { $status = [int]$Matches[1] }
+    $blank = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) { if (-not $lines[$i].Trim()) { $blank = $i; break } }
+    $body = if ($blank -ge 0 -and $blank -lt $lines.Count - 1) { $lines[($blank + 1)..($lines.Count - 1)] -join "`n" } else { '' }
+    [pscustomobject]@{ Status = $status; Body = $body }
+}
+
+# Whether GitHub refuses the rulesets of the repository Owner/Name with HTTP 403 and a message that asks to upgrade, as
+# for a private repository on GitHub Free (the template's ADR-0056): the answer .template/Get-PlanState.ps1 reads as
+# merge=unenforceable, where no ruleset can require an approval (the template's ADR-0064). False for any other answer,
+# no answer, no repository or no gh.
+function Test-RulesetRefused([string]$Repository) {
+    if (-not $Repository -or -not (Get-Command gh -ErrorAction SilentlyContinue)) { return $false }
+    # A call that throws, or a body that isn't JSON, is no refusal: the note stays, as for any other answer.
+    try { $rulesets = Invoke-HostApi gh "repos/$Repository/rulesets" }
+    catch { return $false }
+    $message = try { "$(($rulesets.Body | ConvertFrom-Json -ErrorAction Stop).message)" } catch { '' }
+    $rulesets.Status -eq 403 -and $message -like '*Upgrade to GitHub*'
+}
+
 # NCode Review approves a clean pull request only with approve: true, and from NCodeGroup/code-review v1.5.0 on submits
 # the approval as the NCode Review Approver, which meets a required approval, when approver-private-key is passed;
 # code-review.yml and AGENTS.md are project-owned, so the update can only say what they still lack (the template's
-# ADR-0022 and ADR-0036).
-function Get-CodeReviewNote {
+# ADR-0022 and ADR-0036). It says nothing where GitHub refuses the repository's rulesets (Test-RulesetRefused): no
+# ruleset can require the approval there, and a person merges every pull request. It asks GitHub only when the setup
+# lacks something.
+function Get-CodeReviewNote([string]$Repository) {
     $workflow = '.github/workflows/code-review.yml'
     if (-not (Test-Path -LiteralPath $workflow -PathType Leaf)) { return }
     $text = Get-Content -LiteralPath $workflow -Raw
@@ -667,6 +700,7 @@ function Get-CodeReviewNote {
         if ($draft -ne 'yes') { $findings.Add($(if ($null -eq $draft) { 'AGENTS.md''s Landing section has no draft line' } else { "AGENTS.md's Landing section says draft: $draft" })) }
     }
     if (-not $findings.Count) { return }
+    if (Test-RulesetRefused $Repository) { return }
     ''
     "NCode Review approves a clean pull request only with approve: true, and from NCodeGroup/code-review v1.5.0 on, given approver-private-key, submits the approval as the NCode Review Approver, an app that can write, so the approval meets a required approval (the template's ADR-0022, ADR-0034 and ADR-0036, in docs/decisions/project-template/): $($findings -join '; '). Pin v1.5.0 or later and pass approve: true and approver-private-key: `${{ secrets.NCODE_REVIEW_APPROVER_PRIVATE_KEY }} in the review job of .github/workflows/code-review.yml, as the template's code-review.yml does, store the approver's key in the code-review environment with tools/Enable-CodeReview.ps1 -ApproverPrivateKeyPath from NCodeGroup/code-review, set - draft: yes in AGENTS.md's Landing section, so a pull request opens as a draft and marking it ready is the maintainer's review, then run the template's tools/Set-RepositoryBaseline.ps1 again, so the default branch dismisses stale approvals and requires one approval, of the last push, where the approver is set up or a second person has write access."
 }
@@ -1883,7 +1917,7 @@ try {
 
     # A success ends with exit 0, not return, which would hand a caller that runs this with & the exit code of the last
     # git command, such as git apply --check's 1 for a hunk the project lacks.
-    if (-not (git status --porcelain)) { "Already up to date: template $to."; Get-ReleasePolicyNote; Get-LicenseWarning; Get-BadgeReminder; Get-ReadmeNote; Get-ImmutableReleaseNote $false; Get-CodeReviewNote; Get-CodeQLVisibilityNote; exit 0 }
+    if (-not (git status --porcelain)) { "Already up to date: template $to."; Get-ReleasePolicyNote; Get-LicenseWarning; Get-BadgeReminder; Get-ReadmeNote; Get-ImmutableReleaseNote $false; Get-CodeReviewNote $originRepository; Get-CodeQLVisibilityNote; exit 0 }
     "Template $from -> ${to}:"
     $changes | Sort-Object Kind, File | ForEach-Object { '  {0,-9} {1}' -f $_.Kind, $_.File }
     # A file the update leaves as the project had it lost nothing, such as a local edit the new version also makes or a
@@ -2012,7 +2046,7 @@ try {
     Get-CodeQLVisibilityNote
     $offered = [bool]@($shown | Where-Object { $_.File -eq 'SECURITY.md' } | ForEach-Object Lines | Where-Object { $_ -match '^\s*\+Releases are immutable' }).Count
     Get-ImmutableReleaseNote $offered
-    Get-CodeReviewNote
+    Get-CodeReviewNote $originRepository
     # A publish.yml that doesn't call one of the release follow-ups, or either (ADR-0151): they no longer start on
     # workflow_run, so a release misses what each one it doesn't call makes.
     $publishText = if (Test-Path -LiteralPath .github/workflows/publish.yml) { Get-Content -LiteralPath .github/workflows/publish.yml -Raw } else { '' }
