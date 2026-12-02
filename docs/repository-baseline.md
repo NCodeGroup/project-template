@@ -220,7 +220,7 @@ Under `merge: person`, the default, the baseline changes nothing for the gate. A
   - It builds and merges up to 5 entries, and waits 5 minutes for a smaller group.
   - A rewrite of "Protect main" keeps a merge queue it finds, since the script never loosens a ruleset.
   - A ruleset of the owner's gets a notice that it has no merge queue, never a change.
-- It then runs `template/.template/Test-MergeGate.ps1 -WithoutAutoMerge` after every other setting and prints its lines, one `merge gate: <part>: <state>` per part, each `present`, `missing`, `not readable` or `not required`.
+- It then runs `template/.template/Test-MergeGate.ps1 -WithoutAutoMerge -Merge auto` after every other setting and prints its lines, one `merge gate: <part>: <state>` per part, each `present`, `missing`, `not readable` or `not required`.
   - The parts are: pull requests required, force pushes refused, deletion refused, stale approvals dismissed on push, every conversation resolved, one approval, of the last push, no bypass actor, merge queue, and required checks on an up-to-date branch.
   - Then come one `required check <context>` per context, code scanning by CodeQL, the review bot's approver, secret scanning, and secret scanning push protection.
   - The check reads every file from the default branch and every setting through `gh api` with REST paths only.
@@ -247,6 +247,17 @@ Under `merge: person`, the default, the baseline changes nothing for the gate. A
   - It keeps one open issue labeled `merge-gate` while a part is missing, and closes it once nothing is missing and every part it can't read is one the workflow's token never sees.
   - The workflow's token can't read the approver's secret, secret scanning's settings, "Allow auto-merge" or a ruleset's bypass list, so those parts show as `not readable` there, and the baseline checks them with an admin's token. Any other part it can't read, such as a ruleset or a file whose read failed, fails the run and leaves the issue as it is.
 - The landing stage runs `.template/Test-MergeGate.ps1 -Landing`, which exits 1 for a missing part, an open `merge-gate` issue, a part it can't read, and a repository that doesn't say `merge: auto`.
+
+### Adopting `merge: auto`
+
+Set up the gate before the switch, so the pull request that says `merge: auto` lands on a complete gate.
+
+- `-Merge auto`, with `-Repo`, checks and sets up the gate as under `merge: auto`, whatever the default branch's `AGENTS.md` says: it adds the merge queue to "Protect main", runs the check, and turns "Allow auto-merge" on once every other part is present.
+  - `-WhatIf` shows each part and what the run would add, so the gap shows before the switch lands.
+- Run it until `-WhatIf` prints `merge gate: complete`, then merge the pull request that writes `- merge: auto` in the Landing section ([ADR-0064](../template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
+  - That merge starts `merge-gate.yml`, which finds the gate complete and opens no `merge-gate` issue.
+- Where the check finds every part present and a `merge-gate` issue is open, the run starts `merge-gate.yml` on the default branch, which closes it, and `-WhatIf` says it would.
+  - A start GitHub refuses, or an issue list it can't read, is a notice with the `gh workflow run merge-gate.yml` command, and the run goes on.
 
 ## The Contribution Policy
 
