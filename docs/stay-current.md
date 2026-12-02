@@ -51,6 +51,8 @@ A Dependabot pull request that only moves the NCode Review pin in `.github/workf
 - It runs `gh pr merge --auto` for the commit it checked, with the first merge method that both the repository's settings and the active rules of the branch it merges into allow: a merge commit, else a rebase, else a squash.
   - A ruleset's allowed merge methods and its "Require linear history" rule count; when no method is left, the run fails and says so.
   - Classic branch protection's "Require linear history" can't be read with the workflow's token: a repository that sets it there should turn merge commits off in its settings, or require linear history in a ruleset instead.
+  - It turns nothing on where the rules of that branch require no status check, as where the repository's plan offers no rulesets, such as a private repository on GitHub Free: `gh pr merge --auto` would merge the pull request at once, before CI and NCode Review report, so it waits for you and the run's log says why.
+  - Classic branch protection's required checks can't be read with the workflow's token either, so a repository that requires its checks only there gets the same: require them in a ruleset instead.
 - The bump then merges once the checks the default branch requires pass, and, where the ruleset requires an approval, once it is approved.
   - Where NCode Review's approver is set up, `code-review.yml` reviews Dependabot's pull requests by itself and the NCode Review Approver approves a clean review, so the bump merges with no person's action ([ADR-0041](../template/docs/decisions/project-template/0041-ncode-review-reviews-and-approves-dependabots-pull-requests.md)).
   - The workflow approves nothing.

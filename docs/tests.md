@@ -145,6 +145,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - That choice picks a rebase where the settings turn merge commits off or a ruleset requires linear history
     - It picks a squash in a squash-only repository or where a ruleset allows only squash, with rules on one page or two
     - It turns on nothing, failing with its reason, where no method is left
+    - It leaves the pull request for a person, turning on nothing and saying why, where the base branch's rules require no status check or the repository's plan offers no rulesets, and fails where the rules can't be read for another reason
   - **For:** Every render
 - CI sets up and installs with the `package_manager` answer, the default commands run it and no other manager, and Dependabot uses its ecosystem
   - **For:** Node.js with npm, pnpm, Yarn and Bun
