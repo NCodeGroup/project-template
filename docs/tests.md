@@ -117,6 +117,7 @@ The `test` check needs it, as it needs the suites.
     - It runs on pull requests and in the merge queue in one `Dependency review` job that reads only contents
     - It reviews a public repository's pull request, failing on a moderate vulnerability, and passes a merge group and a private repository at once
     - Its visibility step is the one `codeql.yml` and `scorecard.yml` run, and its one action is pinned to a full commit SHA with its tag in a comment
+  - `.github/workflows/tag-release.yml` runs every hour exactly when `release` isn't `none`, tags only the commit its run tests, and signs only where its policy job read the repository as public; its visibility step is the one `codeql.yml`, `scorecard.yml` and `dependency-review.yml` run
   - `.github/workflows/codeql.yml`'s detect step, run on fixture repositories, picks each language from the tracked files, and `javascript-typescript` only for a script outside folders whose names start with a dot, such as `src/.eslintrc.js` but not `.template/check-markdown.mjs`
   - CI's `Markdown checks` job runs `.template/check-markdown.mjs`, and every relative link and heading anchor in each render's Markdown resolves
     - On fixtures first, the script names a missing file and a missing heading, skips code, fenced code and links with a scheme, and with no file checks what `git ls-files` lists, leaving out ignored files, and leaves out a file under a `vendor/` folder unless it is named, but checks a folder whose name only ends in `vendor`
@@ -529,6 +530,19 @@ The `test` check needs it, as it needs the suites.
     - A `version.json` that disagrees with the changelog or isn't JSON fails
     - A `version.json` with a prerelease label fails naming ADR-0075 and tags nothing
     - It stops with gh's message when the pull request lookup fails
+  - `-Find`, for a run that no push started:
+    - It names the merge that landed the changelog's newest release, not the default branch's newest commit, and tags and publishes nothing itself
+    - It names a rebased pull request's last commit, not the one that added the section
+    - The release's run tags that commit and publishes the release
+    - It names the merge again while the release's GitHub release is missing, and no commit once the release is tagged and published
+    - It names no commit when a newer version is tagged, and with `release: none` it names none and calls nothing
+    - In a pre-release project it names the newest merge whose pull request has a `Release:` line, not the newest commit, and the release tags that merge
+    - A pre-release project with no `Release:` line since the newest version tag, or whose release is tagged and published, gets no commit
+    - With `-RequireCommit` and a default branch that has moved on, it fails naming the version, the merge and the `git tag -a` and `/ship-plan` commands that tag it, and tags nothing
+    - With `-RequireCommit` it names the release's merge when that is the newest commit, and no commit, without failing, once the release is tagged and published
+    - A release lookup that GitHub answers with another error than 404 fails, naming the error and no commit, and tags nothing
+    - A merged pull request read that fails makes it fail, naming the error and no commit
+    - A changelog with CRLF line endings gives the same commit as one with LF
   - Starting `publish.yml`:
     - With a `workflow_dispatch` trigger it starts the workflow once, on the tag, after publishing the release, and starts nothing on a second run or without a `publish.yml`
     - Without the trigger it publishes the release, then fails naming it, and a start that fails names `publish.yml` and the tag
@@ -537,8 +551,11 @@ The `test` check needs it, as it needs the suites.
     - It starts `publish-image.yml` once, on the tag with the tag as input, beside `publish.yml`, and without the trigger publishes the release, then fails naming it
     - With only `publish-chart.yml` (`chart-dispatch`) it starts it once, on the tag with the tag as input; beside `publish-image.yml` (`chart-after-image`) it starts `publish-image.yml` only, which starts the charts itself; without the trigger (`chart-no-dispatch`) it publishes the release, then fails naming `publish-chart.yml` and the trigger
   - The workflows:
-    - `release.yml` runs the script on a push to `main` that changes `CHANGELOG.md`, with `contents: write` and the merged commit
-    - `tag-release.yml` is named Tag and publish release, reads the policy in a read-only job and runs its write job only for `release: tag` or `tag+release`
+    - `release.yml` finds the commit to tag on a run that no push started, then tags and publishes that commit, with `contents: write`
+    - `release.yml` also runs every hour and by hand
+    - `tag-release.yml` is named Tag and publish release, reads the release policy, the visibility and the commit to tag in a job that only reads and keeps no token, and runs its write job only for `release: tag` or `tag+release` and a commit to tag
+    - `tag-release.yml` runs every hour where `AGENTS.md` tags releases
+    - `tag-release.yml` tests and tags only the run's own commit, calls `ci.yml` with no input, and signs only where the policy job read the repository as public
     - A merged pull request without a `Release:` line, once the newest section is tagged and published, tags, publishes and starts nothing
   - The tag and run-id checks of `publish.yml`, `publish-image.yml`, `release-provenance.yml` and `raise-baseline.yml`, run in a `pwsh` process of their own:
     - Each accepts `v1.2.3` and `v1.2.3-rc.1`, and refuses a tag with other Unicode digits, a final line break, a capital V or the Kelvin sign
