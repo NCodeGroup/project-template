@@ -216,11 +216,8 @@ _exclude:
     .github/workflows/release-provenance.yml
     .github/workflows/raise-baseline.yml
     {% endif %}
-  - |-
-    {% if container_dockerfile is defined and not container_dockerfile %}
-    .github/workflows/container-image.yml
-    .github/workflows/publish-image.yml
-    {% endif %}
+  - "{% if container_dockerfile is defined and not container_dockerfile %}.github/workflows/container-image.yml{% endif %}"
+  - "{% if (container_dockerfile is defined and not container_dockerfile) or (release_policy is defined and release_policy == 'none') %}.github/workflows/publish-image.yml{% endif %}"
   - "{% if helm_chart is defined and not helm_chart %}.github/workflows/helm-chart.yml{% endif %}"
   - |-
     {% if stack is defined and stack != 'dotnet' %}
@@ -436,7 +433,7 @@ test_command:
     {%- elif stack == 'powershell' -%}{% if coverage_gate %}Invoke-Pester -Configuration (New-PesterConfiguration -Hashtable @{ Run = @{ Exit = $true }; CodeCoverage = @{ Enabled = $true; OutputFormat = "Cobertura" } }){% else %}Invoke-Pester -CI{% endif %}
     {%- endif -%}
 
-# Not asked when the project is created; recorded only while set, as nuget_publisher is. container_dockerfile and helm_chart render .github/workflows/container-image.yml and helm-chart.yml, and e2e_check names the check a project's own workflow reports for its end-to-end suite; the merge gate requires each check (the template's ADR-0064). container_dockerfile also renders .github/workflows/publish-image.yml, which publishes the images from each release, and container_image names them (the template's ADR-0071). Both are comma-separated lists, as nuget_publisher is, so an existing answer of one Dockerfile and one name is a list of one: container_dockerfile names one Dockerfile for each image, and container_image one name for each, in the same order, blank only for one image named after the repository. .devcontainer/Dockerfile is the dev container's, not an image the repository builds. container_platforms names the platforms each image is built for on native runners, and container_release_workflows the project's workflows publish-image.yml starts once every image is recorded (the template's ADR-0073).
+# Not asked when the project is created; recorded only while set, as nuget_publisher is. container_dockerfile and helm_chart render .github/workflows/container-image.yml and helm-chart.yml, and e2e_check names the check a project's own workflow reports for its end-to-end suite; the merge gate requires each check (the template's ADR-0064). container_dockerfile also renders .github/workflows/publish-image.yml, which publishes the images from each release, only where AGENTS.md's release line isn't none (the template's ADR-0074), and container_image names them (the template's ADR-0071). Both are comma-separated lists, as nuget_publisher is, so an existing answer of one Dockerfile and one name is a list of one: container_dockerfile names one Dockerfile for each image, and container_image one name for each, in the same order, blank only for one image named after the repository. .devcontainer/Dockerfile is the dev container's, not an image the repository builds. container_platforms names the platforms each image is built for on native runners, and container_release_workflows the project's workflows publish-image.yml starts once every image is recorded (the template's ADR-0073).
 container_dockerfile:
   type: str
   help: "The Dockerfiles of the container images the repository builds, separated by commas, such as Dockerfile or src/api/Dockerfile, src/worker/Dockerfile, each built with the repository root as its context, or blank for none"

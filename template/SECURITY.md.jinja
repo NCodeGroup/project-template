@@ -63,7 +63,7 @@ gitsign verify-tag --certificate-identity https://github.com/OWNER/REPO/.github/
 ```
 {%- endif %}
 {%- endif %}
-{%- if container_dockerfile | default('') %}
+{%- if container_dockerfile | default('') and release_policy != 'none' %}
 
 ## Verify an Image
 
