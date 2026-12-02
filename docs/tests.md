@@ -699,6 +699,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It exits 0, prints nothing and sets nothing outside a cloud session
     - Run by `session-start.sh` in a cloud session, it sets `core.hooksPath` to `.githooks` in a fresh clone and prints one line, and the state script then prints `protected: hook`; run again, it prints nothing
     - It leaves a clone that sets `core.hooksPath`, has a `.pre-commit-config.yaml`, has a hook of its own in `.git/hooks` or has no `.githooks/pre-push`
+    - When Git can't write the config, such as while `.git/config.lock` exists, it prints one line and exits 0
   - Cloning nvs needs the network, so it isn't run
   - **For:** Claude Code, where `workflow_tools` names `claude` (`ensure-nvs.sh` also needs `uses_node`), and this repository
 - `tests/Test-NodeSetup.ps1`: the template's Node.js setup scripts `.template/Initialize-Nvs.ps1`, `Use-Node.ps1`, `use-node.sh` and `install-nvs.sh`, copied into fixture project folders

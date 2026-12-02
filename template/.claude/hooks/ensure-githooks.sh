@@ -29,7 +29,7 @@ for hook in "$hooks"/*; do
         *) exit 0 ;;
     esac
 done
-if git config core.hooksPath .githooks; then
+if git config core.hooksPath .githooks 2>/dev/null; then
     echo "ensure-githooks: set core.hooksPath to .githooks, so .githooks/pre-push runs in this clone."
 else
     echo "ensure-githooks: could not set core.hooksPath to .githooks; run git config core.hooksPath .githooks."

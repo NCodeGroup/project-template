@@ -274,6 +274,12 @@ nvs() {
                 Remove-Item -LiteralPath (Join-Path $case '.githooks') -Recurse -Force
                 $r = Invoke-Githooks $case
                 Check 'ensure-githooks.sh leaves a clone without .githooks/pre-push' ($r.Code -eq 0 -and $r.Output -eq '' -and (Get-HooksPath $case) -eq '') "exit $($r.Code): $($r.Output) hooksPath: $(Get-HooksPath $case)"
+
+                $case = New-HooksCase 'githooks-write-fails'
+                [IO.File]::WriteAllText((Join-Path $case '.git/config.lock'), '')
+                $r = Invoke-Githooks $case
+                $failed = 'ensure-githooks: could not set core.hooksPath to .githooks; run git config core.hooksPath .githooks.'
+                Check 'ensure-githooks.sh exits 0 with one line when Git cannot set core.hooksPath' ($r.Code -eq 0 -and $r.Output -eq $failed -and (Get-HooksPath $case) -eq '') "exit $($r.Code): $($r.Output) hooksPath: $(Get-HooksPath $case)"
             } finally {
                 $env:GIT_CONFIG_GLOBAL = $savedGlobal
                 $env:GIT_CONFIG_NOSYSTEM = $savedNoSystem
