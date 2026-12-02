@@ -54,7 +54,9 @@
     release, not a later commit, or a rebased pull request's last commit, and the release tags that commit; it names it
     again while its GitHub release is missing, and nothing once it is tagged and published, when a newer version is
     tagged or with release: none, and tags and publishes nothing itself; in a pre-release project it names the newest
-    merge whose pull request has a Release: line, and nothing without one or once that version is done (#731).
+    merge whose pull request has a Release: line, and nothing without one or once that version is done; with
+    -RequireCommit, it names the release's commit only when it is -Commit itself, and otherwise fails naming the
+    version, the commit and the commands that tag it (#731).
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -876,6 +878,29 @@ exit 2
     Set-Pulls $merge "Summary.`n`nCloses #5"
     $find = Invoke-Find $work
     Check 'find, pre-release: with no Release: line since the newest version tag, it names no commit (#731)' ($find.Code -eq 0 -and -not $find.Found) "exit $($find.Code); found $($find.Found); $($find.Output)"
+
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.3.0') -ErrorAction SilentlyContinue
+    $work = New-Clone 'require-later' '- release: tag+release'
+    $null = Invoke-Publish $work
+    $merge = Add-Change $work 'Release 0.3.0' $changelog030 -Merge
+    Set-Pulls $merge $body
+    $null = Add-Change $work 'A later change' -Merge
+    $find = Invoke-Find $work @('-RequireCommit')
+    $flat = Get-Flat $find.Output
+    $names = @('v0.3.0', $merge, "git tag -a v0.3.0 -m v0.3.0 $merge", 'git push origin refs/tags/v0.3.0', '/ship-plan')
+    Check 'find, one commit: the default branch moved on: it fails naming the version, the merge and the commands that tag it, and tags nothing (#731)' ($find.Code -ne 0 -and -not $find.Found -and -not @($names | Where-Object { -not $flat.Contains((Get-Flat $_)) }).Count -and -not ((Get-OriginTag $work) -ccontains 'v0.3.0')) "exit $($find.Code); found $($find.Found); $($find.Output)"
+
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.3.0') -ErrorAction SilentlyContinue
+    $work = New-Clone 'require-tip' '- release: tag+release'
+    $null = Invoke-Publish $work
+    $merge = Add-Change $work 'Release 0.3.0' $changelog030 -Merge
+    Set-Pulls $merge $body
+    $find = Invoke-Find $work @('-RequireCommit')
+    Check 'find, one commit: the release''s merge is the newest commit: it names it (#731)' ($find.Code -eq 0 -and $find.Found -eq $merge) "exit $($find.Code); found $($find.Found); merge $merge; $($find.Output)"
+    $null = Invoke-Publish $work @('-Commit', $merge)
+    $null = Add-Change $work 'A later change' -Merge
+    $find = Invoke-Find $work @('-RequireCommit')
+    Check 'find, one commit: once the release is tagged and published, a later commit fails nothing and names no commit (#731)' ($find.Code -eq 0 -and -not $find.Found) "exit $($find.Code); found $($find.Found); $($find.Output)"
 } finally {
     Remove-Item Env:PUBLISH_RELEASE_TEST_RELEASES -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
