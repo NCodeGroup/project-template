@@ -758,6 +758,7 @@ exit 2
         @{ Name = 'publish-image.yml'; Answer = '.github/workflows/publish-image.yml'; Files = @{ '.github/workflows/publish-image.yml' = $withTrigger }; Said = 'other than publish-image.yml and container-image.yml' }
         @{ Name = 'a path outside .github/workflows/'; Answer = 'scripts/a.yml'; Files = @{}; Said = 'name workflows in .github/workflows/' }
         @{ Name = 'a name twice'; Answer = '.github/workflows/a.yml, .github/workflows/a.yml'; Files = @{ '.github/workflows/a.yml' = $withTrigger }; Said = 'names a workflow twice' }
+        @{ Name = 'an empty entry'; Answer = '.github/workflows/a.yml,,.github/workflows/b.yml'; Files = @{ '.github/workflows/a.yml' = $withTrigger; '.github/workflows/b.yml' = $withTrigger }; Said = 'has an empty entry' }
     )
     $notRefused = foreach ($case in $refusals) {
         $result = Invoke-WorkflowsStep $case.Answer $case.Files
