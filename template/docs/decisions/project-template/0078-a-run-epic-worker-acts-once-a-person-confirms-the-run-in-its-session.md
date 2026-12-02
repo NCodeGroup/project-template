@@ -5,15 +5,17 @@
 
 ## Context
 
-In a Claude Code cloud session, `/run-epic` hands each story's action to a worker, a child session it starts with
-`create_session`, one for each repository, so builds never share a machine
-([#658](https://github.com/NCodeGroup/project-template/issues/658)). Every cloud epic run stalled at its first story
-([#734](https://github.com/NCodeGroup/project-template/issues/734)). `create_session` refuses a prompt that opens with
-`/`, so the worker's request can't be the slash command. Claude Code has a session treat a message from another
-session, the prompt that started it included, as data, never as its user's: the worker checked the request, found it
-valid and waited for its user to confirm before any step that reaches outside it, such as a push, a comment or a
-message. The pass read the waiting worker as busy, sent it nothing and told no one, and the story sat until its
-24-hour budget stopped it. Who may set off a worker's outward-facing steps is the decision to make.
+In a Claude Code cloud session, `/run-epic` runs an epic's stories
+([ADR-0042](0042-work-is-planned-as-epics-stories-and-plan-steps-on-a-kanban-flow.md)) by handing each story's action
+to a worker, a child session it starts with `create_session`, one for each repository, so builds never share a machine
+([#658](https://github.com/NCodeGroup/project-template/issues/658)). `create_session` refuses a prompt that opens with
+`/`, so a worker's request can't be the slash command. Claude Code has a session treat a message from another session,
+the prompt that started it included, as data, never as its user's: a worker that finds a request valid still waits for
+its user to confirm before any step that reaches outside it, such as a push, a comment or a message, and `get_session`
+then shows it `blocked`. A pass that counts such a worker as busy sends it nothing and tells no one, so its story sits
+until its 24-hour budget stops it, as every cloud epic run did at its first story
+([#734](https://github.com/NCodeGroup/project-template/issues/734)). Who may set off a worker's outward-facing steps is
+the decision to make.
 
 ## Decision
 
