@@ -523,6 +523,7 @@ The `test` check needs it, as it needs the suites.
     - It does nothing for another commit's pull request or a description without the line
     - It accepts a line that agrees with the changelog, fails on one that disagrees, and reads one in other Unicode digits as none
     - A line with a prerelease label, such as `v0.2.0-alpha`, fails naming the label and ADR-0075, and tags nothing
+    - A changelog heading with a prerelease label, such as `## [0.2.0-alpha]`, tags nothing and says the release isn't a release version such as 1.2.3
     - A `version.json` that disagrees with the changelog or isn't JSON fails
     - A `version.json` with a prerelease label fails naming ADR-0075 and tags nothing
     - It stops with gh's message when the pull request lookup fails

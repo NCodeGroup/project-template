@@ -348,6 +348,10 @@ exit 2
     $run = Invoke-Publish $work
     Check 'a release heading in other digits: it tags nothing and says the release isn''t a release version such as 1.2.3' ($run.Code -eq 0 -and $run.Output -match 'isn''t a release version such as 1\.2\.3' -and -not (Get-OriginTag $work)) $run.Output
 
+    $work = New-Clone 'prerelease-heading' '- release: tag+release' $changelog.Replace('## [0.2.0] - 2026-11-08', '## [0.2.0-alpha] - 2026-12-02')
+    $run = Invoke-Publish $work
+    Check 'a release heading with a prerelease label: it tags nothing and says the release isn''t a release version such as 1.2.3' ($run.Code -eq 0 -and $run.Output -match 'isn''t a release version such as 1\.2\.3' -and $run.Output -match 'prerelease label' -and -not (Get-OriginTag $work)) $run.Output
+
     $work = New-Clone 'signed' '- release: tag+release'
     # A stand-in for the signing program: it reads the tag's text, reports a signature on Git's status file descriptor and prints one.
     $signer = Join-Path $temp 'fake-sign'
