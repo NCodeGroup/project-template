@@ -94,9 +94,10 @@ jobs:{% raw %}
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
           REF: ${{ github.ref }}
+          WORKFLOW: ${{ github.workflow }}
         run: |
           if ($env:TAG -cnotmatch '^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)\z') { throw "The release tag '$env:TAG' isn't a version such as v1.2.3." }
-          if ($env:REF -cne "refs/tags/$env:TAG") { throw "This run is on $env:REF, not the tag ${env:TAG}: run Publish container image with Use workflow from set to the tag $env:TAG, so its signatures and attestations name the tag (the template's ADR-0073)." }
+          if ($env:REF -cne "refs/tags/$env:TAG") { throw "This run is on $env:REF, not the tag ${env:TAG}: run $env:WORKFLOW with Use workflow from set to the tag $env:TAG, so its signatures and attestations name the tag (the template's ADR-0073)." }
           "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
           "tag=$env:TAG" >> $env:GITHUB_OUTPUT
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -105,24 +106,38 @@ jobs:{% raw %}
           fetch-depth: 0
           persist-credentials: false
       # Only reviewed code publishes: the run's own commit, which the checkout holds, must be the tag's, so the tag
-      # hasn't moved since the run started, and the default branch must already hold it. The build jobs build it.
-      - name: Check the tagged commit is on the default branch
+      # hasn't moved since the run started, and the default branch or a protected release line must already hold it
+      # (ADR-0074). The build jobs build it.
+      - name: Check the tagged commit is on the default branch or a protected release line
         id: commit
         shell: pwsh
         env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           TAG: ${{ steps.version.outputs.tag }}
+          WORKFLOW: ${{ github.workflow }}
         run: |
           $tagCommit = "$(git rev-parse "refs/tags/$env:TAG^{commit}")"
-          if ($LASTEXITCODE) { throw "git rev-parse failed with exit code $LASTEXITCODE for the tag ${env:TAG}: nothing is pushed. Start Publish container image again from the tag (the template's ADR-0073)." }
-          if ($tagCommit -cne $env:GITHUB_SHA) { throw "The tag $env:TAG now names $tagCommit, not this run's commit $env:GITHUB_SHA, because it moved after the run started, so nothing is pushed: start Publish container image again from the tag (the template's ADR-0073)." }
+          if ($LASTEXITCODE) { throw "git rev-parse failed with exit code $LASTEXITCODE for the tag ${env:TAG}: nothing is pushed. Start $env:WORKFLOW again from the tag (the template's ADR-0073)." }
+          if ($tagCommit -cne $env:GITHUB_SHA) { throw "The tag $env:TAG now names $tagCommit, not this run's commit $env:GITHUB_SHA, because it moved after the run started, so nothing is pushed: start $env:WORKFLOW again from the tag (the template's ADR-0073)." }
           git merge-base --is-ancestor HEAD "origin/$env:DEFAULT_BRANCH"
-          if ($LASTEXITCODE -eq 1) { throw "The release tag names a commit that isn't on ${env:DEFAULT_BRANCH}: tag a commit that is." }
-          if ($LASTEXITCODE) { throw "git merge-base failed with exit code $LASTEXITCODE." }
+          $onDefault = $LASTEXITCODE
+          if ($onDefault -gt 1) { throw "git merge-base failed with exit code $onDefault." }
+          $line = if ($onDefault -eq 0) { $env:DEFAULT_BRANCH } else { '' }
+          $branches = @(if (-not $line) { git for-each-ref --contains HEAD --format='%(refname:lstrip=3)' refs/remotes/origin })
+          if ($LASTEXITCODE) { throw "git for-each-ref failed with exit code $LASTEXITCODE." }
+          foreach ($branch in @($branches | Where-Object { $_ -and $_ -cne 'HEAD' -and $_ -cne $env:DEFAULT_BRANCH })) {
+            $types = @(gh api "repos/$env:GH_REPO/rules/branches/$([uri]::EscapeDataString($branch))" --jq '.[].type')
+            if ($LASTEXITCODE) { throw "gh api couldn't read the rules of the branch $branch (exit code $LASTEXITCODE), so nothing is pushed: start $env:WORKFLOW again from the tag (the template's ADR-0074)." }
+            if ($types -ccontains 'pull_request' -and $types -ccontains 'non_fast_forward' -and $types -ccontains 'deletion') { $line = $branch; break }
+          }
+          if (-not $line) { throw "The release tag names a commit that isn't on $env:DEFAULT_BRANCH or on a protected release line, a branch whose rulesets require a pull request and refuse force pushes and deletion: tag a commit that is (the template's ADR-0074)." }
+          "The tagged commit is on $line."
           "commit=$env:GITHUB_SHA" >> $env:GITHUB_OUTPUT
       # The images' record is uploaded to the release, so it must exist and must not be immutable: nothing is pushed
       # for a release that can't take the record.
-      - name: Check the release can take the image record
+      - name: Check the release can take the record
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -130,7 +145,7 @@ jobs:{% raw %}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           $release = gh api "repos/$env:GH_REPO/releases/tags/$env:TAG" | ConvertFrom-Json
-          if ($LASTEXITCODE) { throw "gh api couldn't read the GitHub release $env:TAG (exit code $LASTEXITCODE): the image is recorded on it, so publish the release first." }
+          if ($LASTEXITCODE) { throw "gh api couldn't read the GitHub release $env:TAG (exit code $LASTEXITCODE): this workflow records what it publishes on the release, so publish the release first." }
           if ($release.immutable -eq $true) { throw "The release $env:TAG is immutable, so it can't take image.json: nothing is pushed. Turn immutable releases off with gh api -X DELETE repos/$env:GH_REPO/immutable-releases, then publish the next version (the template's ADR-0071)." }
       # One entry for each Dockerfile, paired with its name, sorted by the image's name in ordinal order: the build,
       # publish and attest jobs run once for each entry, and image.json lists the images in this order.

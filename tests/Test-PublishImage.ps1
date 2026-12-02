@@ -300,13 +300,14 @@ exit 2
     # publish-image.yml's gates before and at the push, each run from its lines with the $ErrorActionPreference that
     # GitHub's pwsh shell sets: the build job's default-branch and release checks, and the publish job's push step.
     $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('git merge-base --is-ancestor HEAD') })
-    $ancestryStep = if ($at -ge 0 -and $imageLines[$at + 2].StartsWith('if ($LASTEXITCODE) { throw "git merge-base failed')) { @($imageLines[$at..($at + 2)]) } else { @() }
+    $ancestryEnd = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"The tagged commit is on') })
+    $ancestryStep = if ($at -ge 0 -and $ancestryEnd -gt $at) { @($imageLines[$at..$ancestryEnd]) } else { @() }
     $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('if ($release.immutable -eq $true)') })
     $releaseStep = if ($at -ge 2 -and $imageLines[$at - 2].StartsWith('$release = gh api')) { @($imageLines[($at - 2)..$at]) } else { @() }
     $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$path = $env:IMAGE.Substring(') })
     $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"platforms=$(ConvertTo-Json') })
     $pushStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
-    Check 'image gates: publish-image.yml has the lines this test runs' ($ancestryStep.Count -eq 3 -and $releaseStep.Count -eq 3 -and @($pushStep | Where-Object { $_.StartsWith('docker buildx imagetools create ') }).Count -eq 1) "lines: $($ancestryStep.Count), $($releaseStep.Count), $($pushStep.Count)"
+    Check 'image gates: publish-image.yml has the lines this test runs' ($ancestryStep.Count -ge 2 -and $ancestryStep[-1].StartsWith('"The tagged commit is on') -and $releaseStep.Count -eq 3 -and @($pushStep | Where-Object { $_.StartsWith('docker buildx imagetools create ') }).Count -eq 1) "lines: $($ancestryStep.Count), $($releaseStep.Count), $($pushStep.Count)"
     $stop = '$ErrorActionPreference = ''Stop'''
 
     # The version step's tag check and the line after it, which refuses a run that isn't on the tag.
@@ -330,7 +331,7 @@ exit 2
         try { Invoke-StepLine (@($stop) + $Lines) (@{ DEFAULT_BRANCH = $Branch } + $Extra) } finally { Pop-Location }
     }
     $onMain = Invoke-AncestryStep 'v1.0.0'
-    Check 'image gates: the default-branch check passes a tag whose commit main holds' ($onMain.Code -eq 0 -and -not $onMain.Output.Trim()) "exit $($onMain.Code); output: $($onMain.Output)"
+    Check 'image gates: the default-branch check passes a tag whose commit main holds' ($onMain.Code -eq 0 -and $onMain.Output.Trim() -ceq 'The tagged commit is on main.') "exit $($onMain.Code); output: $($onMain.Output)"
     $offMain = Invoke-AncestryStep 'v1.0.1'
     Check 'image gates: the default-branch check refuses a tag whose commit main doesn''t hold, naming main' ($offMain.Code -ne 0 -and $offMain.Output.Contains('names a commit that isn''t on main')) "exit $($offMain.Code); output: $($offMain.Output)"
     $noBranch = Invoke-AncestryStep 'v1.0.0' 'gone'
@@ -339,7 +340,7 @@ exit 2
     # line hands that commit to anything that reads it.
     $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('git merge-base --is-ancestor HEAD') })
     $tagLines = @(if ($at -ge 3 -and $imageLines[$at - 3].StartsWith('$tagCommit = ') -and $imageLines[$at - 1].StartsWith('if ($tagCommit -cne $env:GITHUB_SHA)')) { $imageLines[($at - 3)..($at - 1)] })
-    $commitLine = @(if ($at -ge 0 -and $imageLines[$at + 3].StartsWith('"commit=')) { $imageLines[$at + 3] })
+    $commitLine = @(if ($at -ge 0) { $imageLines | Where-Object { $_.StartsWith('"commit=') } })
     $onMainCommit = (& git -C $ancestry rev-parse v1.0.0) -join ''
     $offMainCommit = (& git -C $ancestry rev-parse v1.0.1) -join ''
     $checked = Invoke-AncestryStep 'v1.0.0' 'main' ($tagLines + $ancestryStep + $commitLine) @{ TAG = 'v1.0.0'; GITHUB_SHA = $onMainCommit }
