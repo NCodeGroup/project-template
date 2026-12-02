@@ -21,6 +21,10 @@
     for complete or not required, 1 for incomplete or unenforceable, and 2 for unreadable: nothing missing, but
     something not readable.
 
+    It warns (Write-Warning, the exit code unchanged) when AGENTS.md's Landing section says release: none and the
+    container_dockerfile answer names a Dockerfile: no release publishes the images then, and the template renders no
+    publish-image.yml (the template's ADR-0074).
+
     It only reads. It reads every file from the default branch through gh's REST API, so GH_TOKEN or a gh login must
     reach the repository; the rulesets of the organization that apply to the default branch count too.
 
@@ -120,6 +124,17 @@ function Get-MergeValue([string]$Text) {
         }
     }
     $value
+}
+
+# The Landing section's release value, none without the line, as .template/Publish-Release.ps1 reads it.
+function Get-ReleaseValue([string]$Text) {
+    $inLanding = $false
+    foreach ($line in $Text -split '\r?\n') {
+        if ($line -match '^## Landing\s*$') { $inLanding = $true; continue }
+        if ($inLanding -and $line -match '^## ') { break }
+        if ($inLanding -and $line -match '^- release:\s*(.*?)\s*$') { return ($Matches[1] -replace '^"(.*)"$', '$1') }
+    }
+    'none'
 }
 
 # Whether an active branch ruleset applies to the default branch: it names ~DEFAULT_BRANCH, ~ALL or the branch, and its
@@ -225,6 +240,12 @@ if (-not $Merge) {
     $agents = Get-RepositoryFile 'AGENTS.md'
     if ($agents.Why) { Write-Output "merge gate: unreadable ($($agents.Why))"; exit (Get-ExitCode 2) }
     $merge = if ($agents.Missing) { 'person' } else { Get-MergeValue $agents.Text }
+    if (-not $agents.Missing -and (Get-ReleaseValue $agents.Text) -ceq 'none') {
+        $imageAnswers = Get-RepositoryFile '.copier-answers.yml'
+        if ($imageAnswers.Text -match '(?m)^container_dockerfile:[ \t]*[''"]?[^\s''"#]') {
+            Write-Warning "AGENTS.md's Landing section says release: none, so no release publishes the container images the container_dockerfile answer names: the template renders no .github/workflows/publish-image.yml under it, and the Container image check runs alone. To publish them from each release, change the line to - release: tag+release and run ./.template/Update-Project.ps1 (the template's ADR-0074)."
+        }
+    }
 }
 if ($merge -cne 'auto') {
     $says = if ($merge -ceq 'person') { 'merge: person' } else { "merge: $merge, which is neither person nor auto, so the repository lands as under merge: person" }
