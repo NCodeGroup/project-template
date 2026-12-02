@@ -106,10 +106,10 @@
     baseline adds a merge queue
     that merges with a merge commit, never drops one, leaves an owner's ruleset with a notice, and turns on allow
     auto-merge only once template/.template/Test-MergeGate.ps1 finds every other part present, while merge: person
-    changes nothing. Prints PASS or FAIL per check and exits 1 on any failure.
+    changes nothing, and that -Merge auto, only with -Repo, does what merge: auto does whatever AGENTS.md says, which
+    -WhatIf shows. Prints PASS or FAIL per check and exits 1 on any failure.
 
-.PARAMETER Work
-    The scratch folder, deleted and recreated. Defaults to project-template-baseline-test-<process ID> in the
+.PARAMETER Work    The scratch folder, deleted and recreated. Defaults to project-template-baseline-test-<process ID> in the
     temp folder, the run's own: deleted when every check passes, kept when one fails.
 
 .PARAMETER ForkApprovalOnly
@@ -2457,6 +2457,12 @@ try {
     Check 'merge gate: an empty approver-private-key followed by another input sets up no approver' (-not $r.Output.Contains('mgEmptyKey: NCode Review approves as the NCode Review Approver') -and $r.Output.Contains('mgEmptyKey: code-review.yml passes approve: true, but one person has write access') -and $r.Output.Contains("mgEmptyKey: merge gate: the review bot's approver: missing (code-review.yml doesn't pass approve: true and approver-private-key)")) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgApproveNextLine')
     Check 'merge gate: approve: with true on the next line passes no approve: true' (-not $r.Output.Contains('mgApproveNextLine: NCode Review approves as the NCode Review Approver') -and -not $r.Output.Contains('mgApproveNextLine: code-review.yml passes approve: true') -and $r.Output.Contains("mgApproveNextLine: merge gate: the review bot's approver: missing (")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgPerson', '-Merge', 'auto')
+    Check 'merge gate: -Merge auto on a merge: person repository adds the merge queue and checks the gate as merge: auto' ($r.ExitCode -eq 0 -and $r.Output.Contains('mgPerson: merge: auto, as -Merge auto says, though AGENTS.md''s Landing section says merge: person') -and $r.Output.Contains("mgPerson: 'Protect main': $queueLabel`: set") -and $r.Output.Contains('mgPerson: merge gate: merge queue: missing')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgPerson', '-Merge', 'auto', '-WhatIf')
+    Check 'merge gate: -Merge auto -WhatIf sends no body and shows the missing merge queue before the switch' ($r.Bodies.Count -eq 0 -and $r.Output.Contains("mgPerson: 'Protect main': $queueLabel`: would set") -and $r.Output.Contains('mgPerson: merge gate: incomplete (1 missing: merge queue')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-All', '-Merge', 'auto')
+    Check 'merge gate: -Merge without -Repo stops the run' ($r.ExitCode -ne 0 -and $r.Output.Contains('-Merge auto needs -Repo')) $r.Output
   }
 
   if (-not $ForkApprovalOnly -and -not $CodeQLWorkflowOnly -and -not $ContributionPolicyOnly -and -not $RealRunOnly -and -not $PrivateFreeOnly -and -not $MergeGateOnly) {

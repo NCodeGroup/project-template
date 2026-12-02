@@ -268,6 +268,9 @@ param(
     [switch]$OrganizationPolicy,
     # Leaves immutable releases off in each repository, for one whose releases get files after they are published.
     [switch]$SkipImmutableReleases,
+    # Checks and sets up the merge gate as merge: auto, whatever the default branch's AGENTS.md says, so a repository
+    # completes the gate before the pull request that says merge: auto lands. Only with -Repo.
+    [ValidateSet('auto')][string]$Merge,
     # The owner of the repositories: an organization or a user.
     [Alias('Org')][string]$Owner = 'NCodeGroup'
 )
@@ -281,6 +284,7 @@ elseif ($Repo.Contains('/')) { throw "-Repo $Repo is not <owner>/<name>: an owne
 if ($OrganizationPolicy -and ($Repo -or $All -or $RequireChecks.Count -or $SkipImmutableReleases)) { throw '-OrganizationPolicy sets the organization''s policy alone: pass it with -Owner only.' }
 if (-not $Repo -and -not $All -and -not $OrganizationPolicy) { throw 'Pass -Repo <name> or -All, or -OrganizationPolicy.' }
 if ($Repo -and $All) { throw 'Pass -Repo or -All, not both.' }
+if ($Merge -and -not $Repo) { throw '-Merge auto needs -Repo: it sets up one repository''s merge gate before its AGENTS.md says merge: auto.' }
 $RequireChecks = @($RequireChecks | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $autoChecks = $RequireChecks -contains 'auto'
 if ($autoChecks -and $RequireChecks.Count -gt 1) { throw "-RequireChecks auto reads the checks itself: pass auto alone, or name the jobs." }
@@ -598,6 +602,13 @@ function Set-Baseline([string]$Name) {
     $advisory = Get-AdvisoryForkReason $Name $info
     if ($advisory) { Write-Host "${Name}: left alone ($advisory)"; return }
     $merge = Read-MergeKey $Name $info
+    if ($script:Merge) {
+        if ($merge.Value -ne 'auto') {
+            $says = if ($merge.Why) { $merge.Why } else { "AGENTS.md's Landing section says merge: $($merge.Value)" }
+            Write-Host "${Name}: merge: auto, as -Merge auto says, though $says; the baseline sets up the merge gate before the pull request that says merge: auto lands (the template's ADR-0064)"
+        }
+        $merge = [pscustomobject]@{ Value = 'auto'; Why = $null }
+    }
     if ($info.private) { Write-Host "${Name}: CodeQL and Scorecard: off in a private repository (the template's codeql.yml and scorecard.yml run only in a public one, since GitHub Free offers code scanning only there; their skipped jobs pass, so their checks stay green; the template's ADR-0056)" }
     $read = Read-Rulesets $Name
     if ($null -ne $read.Refusal) {
@@ -1569,7 +1580,7 @@ function Set-AutoMerge([string]$Name, $Info, $Merge, [string]$NoRulesets = '') {
         return
     }
     $gate = Join-Path (Split-Path -Parent $PSScriptRoot) 'template/.template/Test-MergeGate.ps1'
-    $lines = @(& pwsh -NoProfile -File $gate -Repository "$Owner/$Name" -WithoutAutoMerge 2>&1 | ForEach-Object { "$_" })
+    $lines = @(& pwsh -NoProfile -File $gate -Repository "$Owner/$Name" -WithoutAutoMerge -Merge auto 2>&1 | ForEach-Object { "$_" })
     $code = $LASTEXITCODE
     foreach ($line in $lines) { Write-Host "${Name}: $line" }
     $global:LASTEXITCODE = 0
