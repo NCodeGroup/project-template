@@ -573,6 +573,25 @@ exit 2
     $verifyFail = Invoke-AttestStep $verifyStep '1'
     Check 'attest steps: the verify step fails naming gh attestation verify when the attestation doesn''t verify' ($verifyFail.Code -ne 0 -and $verifyFail.Output.Contains('gh attestation verify failed with exit code 1')) "exit $($verifyFail.Code); calls $($verifyFail.Calls -join ' | '); output $($verifyFail.Output); GITHUB_OUTPUT $($verifyFail.GitHubOutput)"
 
+    # The attest job's SBOM pre-check and its SBOM verify step, run with the same stand-in for gh. The verify step reads
+    # the platform's digest in DIGEST and the index's in INDEX_DIGEST.
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"sbom-attested=$(') })
+    $sbomPrecheckStep = @(if ($at -ge 1 -and $imageLines[$at - 1].StartsWith('gh attestation verify ') -and $imageLines[$at - 1].Contains('--predicate-type https://spdx.dev/Document/v2.3') -and $imageLines[$at + 1] -ceq 'exit 0') { $imageLines[($at - 1)..($at + 1)] })
+    $at = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('foreach ($subject in $env:DIGEST, $env:INDEX_DIGEST) {') })
+    $sbomVerifyStep = @(if ($at -ge 0 -and $imageLines[$at + 1].StartsWith('gh attestation verify ') -and $imageLines[$at + 2].StartsWith('if ($LASTEXITCODE) { throw "gh attestation verify --predicate-type') -and $imageLines[$at + 3] -ceq '}') { $imageLines[$at..($at + 3)] })
+    Check 'sbom steps: publish-image.yml has the lines this test runs' ($sbomPrecheckStep.Count -eq 3 -and $sbomVerifyStep.Count -eq 4) "lines: $($sbomPrecheckStep.Count), $($sbomVerifyStep.Count)"
+    $sbomCall = "attestation verify oci://ghcr.io/o/api@sha256:$('a' * 64) --repo o/r --predicate-type https://spdx.dev/Document/v2.3"
+    $sbomVerified = Invoke-AttestStep $sbomPrecheckStep
+    Check 'sbom steps: the pre-check writes sbom-attested=true when gh attestation verify passes for the SBOM predicate type, and exits 0' ($sbomVerified.Code -eq 0 -and $sbomVerified.GitHubOutput.Trim() -ceq 'sbom-attested=true' -and ($sbomVerified.Calls -join '|') -ceq $sbomCall) "exit $($sbomVerified.Code); calls $($sbomVerified.Calls -join ' | '); output $($sbomVerified.Output); GITHUB_OUTPUT $($sbomVerified.GitHubOutput)"
+    $sbomUnverified = Invoke-AttestStep $sbomPrecheckStep '1'
+    Check 'sbom steps: the pre-check writes sbom-attested=false when gh attestation verify fails, and still exits 0' ($sbomUnverified.Code -eq 0 -and $sbomUnverified.GitHubOutput.Trim() -ceq 'sbom-attested=false') "exit $($sbomUnverified.Code); calls $($sbomUnverified.Calls -join ' | '); output $($sbomUnverified.Output); GITHUB_OUTPUT $($sbomUnverified.GitHubOutput)"
+    $sbomIndexLine = '$env:INDEX_DIGEST = ''sha256:' + ('b' * 64) + ''''
+    $sbomIndexCall = "attestation verify oci://ghcr.io/o/api@sha256:$('b' * 64) --repo o/r --predicate-type https://spdx.dev/Document/v2.3"
+    $sbomVerifyPass = Invoke-AttestStep (@($sbomIndexLine) + $sbomVerifyStep)
+    Check 'sbom steps: the verify step verifies the platform''s and the index''s digest with the SBOM predicate type' ($sbomVerifyPass.Code -eq 0 -and ($sbomVerifyPass.Calls -join '|') -ceq (@($sbomCall, $sbomIndexCall) -join '|')) "exit $($sbomVerifyPass.Code); calls $($sbomVerifyPass.Calls -join ' | '); output $($sbomVerifyPass.Output)"
+    $sbomVerifyFail = Invoke-AttestStep (@($sbomIndexLine) + $sbomVerifyStep) '1'
+    Check 'sbom steps: the verify step fails naming gh attestation verify and the predicate type when an SBOM doesn''t verify' ($sbomVerifyFail.Code -ne 0 -and $sbomVerifyFail.Output.Contains('gh attestation verify --predicate-type https://spdx.dev/Document/v2.3 failed with exit code 1')) "exit $($sbomVerifyFail.Code); calls $($sbomVerifyFail.Calls -join ' | '); output $($sbomVerifyFail.Output)"
+
     # The merge gate's Container image job runs its step from container-image.yml.jinja's lines, which hold no Jinja.
     $scanLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'container-image.yml.jinja') | ForEach-Object { $_.Trim() })
     $at = -1

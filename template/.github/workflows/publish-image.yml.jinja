@@ -393,6 +393,47 @@ jobs:{% raw %}
         run: |
           gh attestation verify "oci://$($env:IMAGE)@$($env:DIGEST)" --repo $env:GH_REPO
           if ($LASTEXITCODE) { throw "gh attestation verify failed with exit code $LASTEXITCODE." }
+      - name: Generate the image's SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ matrix.image }}@${{ env.DIGEST }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ github.token }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          syft-version: v1.57.2
+          upload-artifact: false
+          upload-release-assets: false
+          dependency-snapshot: false
+      - name: Check for an SBOM attestation from an earlier run
+        id: sbom
+        shell: pwsh
+        run: |
+          gh attestation verify "oci://$($env:IMAGE)@$($env:DIGEST)" --repo $env:GH_REPO --predicate-type https://spdx.dev/Document/v2.3
+          "sbom-attested=$(if ($LASTEXITCODE) { 'false' } else { 'true' })" >> $env:GITHUB_OUTPUT
+          exit 0
+      - uses: actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d # v4.2.1
+        if: steps.sbom.outputs.sbom-attested != 'true'
+        with:
+          subject-name: ${{ matrix.image }}
+          subject-digest: ${{ env.DIGEST }}
+          sbom-path: sbom.spdx.json
+          push-to-registry: true
+      # The index gets each platform's SBOM, so a consumer verifies the version's tag; a rerun may add a duplicate,
+      # which verifies the same.
+      - uses: actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d # v4.2.1
+        with:
+          subject-name: ${{ matrix.image }}
+          subject-digest: ${{ env.INDEX_DIGEST }}
+          sbom-path: sbom.spdx.json
+          push-to-registry: true
+      - name: Verify the SBOM attestations
+        shell: pwsh
+        run: |
+          foreach ($subject in $env:DIGEST, $env:INDEX_DIGEST) {
+            gh attestation verify "oci://$($env:IMAGE)@$subject" --repo $env:GH_REPO --predicate-type https://spdx.dev/Document/v2.3
+            if ($LASTEXITCODE) { throw "gh attestation verify --predicate-type https://spdx.dev/Document/v2.3 failed with exit code $LASTEXITCODE for $($env:IMAGE)@$subject." }
+          }
 
   sign:
     name: Attest and sign ${{ matrix.image }}
