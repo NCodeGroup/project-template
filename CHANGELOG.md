@@ -18,6 +18,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A dependent issue that `/decompose-issue`, `/ship-plan` or `/plan-template-update` files, whose text names a version its blocker releases, says it can start once that release is published, as ADR-0070 says: tagged, with every run on the tagged commit passed and its packages listed, not as soon as the tag exists ([#739](https://github.com/NCodeGroup/project-template/issues/739), [ADR-0070](template/docs/decisions/project-template/0070-a-story-blocked-by-a-release-starts-once-the-release-is-published.md))
 
+## [0.161.4] - 2026-12-02
+
+### Fixed
+
+- A release whose push event GitHub delays or never delivers is still found within the hour: where `AGENTS.md` tags releases, `tag-release.yml` also runs every hour, and a run that no push started, hourly or by Run workflow, finds with `Publish-Release.ps1 -Find` the commit that landed the newest release when its tag or GitHub release is missing. When that is the run's own commit, as after a dropped push with nothing merged since, it tests, tags and publishes it as a push run does; when the default branch has moved on, the run fails naming the version, the commit and how to tag it, since the workflow tags only the commit it tested; once the release is done it does nothing ([#731](https://github.com/NCodeGroup/project-template/issues/731), [ADR-0016](template/docs/decisions/project-template/0016-releases-are-tagged-and-published-when-their-pull-request-merges.md.jinja))
+
+### Changed
+
+- `tag-release.yml` reads whether the repository is public through the REST API, as `codeql.yml` does, and signs a release tag only where it is, also in a scheduled run, whose event may carry no repository ([#731](https://github.com/NCodeGroup/project-template/issues/731), [ADR-0056](template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md))
+
 ## [0.161.3] - 2026-12-02
 
 ### Fixed
@@ -2753,7 +2763,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
 [unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.162.0...HEAD
-[0.162.0]: https://github.com/NCodeGroup/project-template/compare/v0.161.3...v0.162.0
+[0.162.0]: https://github.com/NCodeGroup/project-template/compare/v0.161.4...v0.162.0
+[0.161.4]: https://github.com/NCodeGroup/project-template/compare/v0.161.3...v0.161.4
 [0.161.3]: https://github.com/NCodeGroup/project-template/compare/v0.161.2...v0.161.3
 [0.161.2]: https://github.com/NCodeGroup/project-template/compare/v0.161.1...v0.161.2
 [0.161.1]: https://github.com/NCodeGroup/project-template/compare/v0.161.0...v0.161.1
