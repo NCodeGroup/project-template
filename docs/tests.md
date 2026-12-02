@@ -774,6 +774,7 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - It reports an unknown, unreadable or refused policy and leaves it as it is without failing the run
     - It allows auto-merge, with a PATCH that changes nothing else, only where it is off, on a repository whose branch ruleset it leaves alone too
     - It reports an answer without the setting, as GitHub gives someone who can't change it, or a refusal without failing the run
+    - On a private repository on GitHub Free it reports auto-merge as not available and off and sends no PATCH for it, also with `-WhatIf`, and reports the merge gate as unenforceable, with a notice to set `merge: person` where `AGENTS.md` says `merge: auto`
   - The Actions event policy for the code-review workflows:
     - It gives a public repository with either code-review workflow, last, an active Actions event policy for those two files alone that allows `pull_request_target`, `issue_comment` and every other event their top-level `on:` keys name, read from the files' base64 content in each form `on:` takes, which `-WhatIf` shows
     - It does so unless it isn't public, has neither file, or has an active policy, its own or its organization's, that allows each of those events already

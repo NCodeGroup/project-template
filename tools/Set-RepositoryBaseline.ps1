@@ -52,11 +52,12 @@
         maintainers, it sets all_external_contributors instead, as the template's ADR-0052 amends ADR-0039 for a
         repository that takes no outside pull request;
       - turns on "Allow auto-merge" where it is off, so the template's code-review-auto-merge.yml workflow can turn on
-        auto-merge for a Dependabot pull request that only moves the NCode Review pin. Allowing it merges nothing by
-        itself: a pull request merges itself only once someone, or that workflow, turns it on, and still waits for what
-        the ruleset requires and merges only as it allows. Under merge: auto in the default branch's AGENTS.md, it does
-        so only once template/.template/Test-MergeGate.ps1 finds every other part of the merge gate present (the
-        template's ADR-0064);
+        auto-merge for a Dependabot pull request that only moves the NCode Review pin. Where GitHub refuses the
+        rulesets for the repository's plan, as on a private repository on GitHub Free, it writes nothing for it, as
+        below. Allowing it merges nothing by itself: a pull request merges itself only once someone, or that workflow,
+        turns it on, and still waits for what the ruleset requires and merges only as it allows. Under merge: auto in
+        the default branch's AGENTS.md, it does so only once template/.template/Test-MergeGate.ps1 finds every other
+        part of the merge gate present (the template's ADR-0064);
       - under merge: auto, adds a merge queue that merges with a merge commit to its "Protect main" ruleset, keeps one it
         finds under either value, and prints a notice for a ruleset of the owner's without one;
       - applies the repository's contribution policy (the template's ADR-0052): the contributions answer in the default
@@ -187,12 +188,16 @@
 
     Where GitHub refuses a repository's rulesets for its plan, with HTTP 403 and a message that asks to upgrade, as it
     does for a private repository on GitHub Free, the script reports the branch and tag rulesets as not available. It
-    turns on delete branch on merge as a setting of its own and applies every other setting, each reported. It reads
-    the default branch's AGENTS.md: where its Landing section says protect: hook, it says the pre-push hook protects
-    the default branch; otherwise it prints the fix, - protect: hook and core.hooksPath .githooks. A ruleset read that
-    fails in any other way still fails the repository. Every private repository gets a line saying CodeQL and
-    Scorecard are off there, since the template's codeql.yml and scorecard.yml run only in a public one (the template's
-    ADR-0056).
+    turns on delete branch on merge as a setting of its own and applies every other setting, each reported.
+    Auto-merge is the exception: GitHub offers it on a private repository only on a paid plan and keeps it off, so the
+    script writes nothing for it and reports it as not available and off, with the reason. It also prints that the
+    merge gate is unenforceable there, since no ruleset can require any part of it, so a person merges every pull
+    request (merge: person), and, where AGENTS.md says merge: auto, a notice to set merge: person (the template's
+    ADR-0064 and ADR-0065). It reads the default branch's AGENTS.md: where its Landing section says protect: hook, it
+    says the pre-push hook protects the default branch; otherwise it prints the fix, - protect: hook and
+    core.hooksPath .githooks. A ruleset read that fails in any other way still fails the repository. Every private
+    repository gets a line saying CodeQL and Scorecard are off there, since the template's codeql.yml and
+    scorecard.yml run only in a public one (the template's ADR-0056).
 
     A repository that fails prints FAILED with the reason, and the run goes on with the next one, then exits 1.
 

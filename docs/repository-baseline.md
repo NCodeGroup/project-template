@@ -51,6 +51,7 @@ The script runs for a new repository, an adopted one and one that is protected a
   - A new project has `.github/workflows/codeql.yml`, so this run counts it as CodeQL's setup instead: it turns the default setup off and adds the rule ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
 - **A private repository on GitHub Free:** it has no rulesets, because GitHub refuses them with "Upgrade to GitHub Pro or make this repository public to enable this feature."
   - The script reports both rulesets as not available and applies every other setting.
+    - It writes nothing for auto-merge, which GitHub offers on a private repository only on a paid plan, and reports it as not available and off, with the reason; it reports the merge gate as unenforceable, so a person merges every pull request (`merge: person`).
   - It says the pre-push hook protects the default branch where AGENTS.md says protect: hook, or else names that fix ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
 - **An adopted repository:** `Adopt-Project.ps1` only commits locally, so it prints the command to run.
   - `Adopt-Project.ps1` prints `-Repo <owner>/<name>` alone: the run reads the checks from the manifest, or, for a repository with its own CI, from its latest merged pull request.
@@ -204,6 +205,7 @@ The script allows auto-merge where it is off, read and reported the same way, so
 - Allowing it merges nothing by itself.
 - A pull request merges itself only once someone, or that workflow, turns auto-merge on, and still waits for what the ruleset requires and merges only as it allows.
 - Under `merge: auto` in the default branch's `AGENTS.md`, it waits for the merge gate: see [The Merge Gate](#the-merge-gate).
+- On a private repository on GitHub Free, where GitHub refuses the rulesets, it writes nothing: the line says `not available and off`, with the reason ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
 
 ## The Merge Gate
 
@@ -240,7 +242,7 @@ Under `merge: person`, the default, the baseline changes nothing for the gate. A
 - It turns "Allow auto-merge" on only when the check exits 0, so nothing is missing or not readable.
   - Where it is already on, it stays on with a notice, since `code-review-auto-merge.yml` needs it under either value; the landing stage checks the gate itself.
   - Where `AGENTS.md` can't be read, it leaves the setting as it is and says so.
-- A private repository on GitHub Free is `unenforceable`: GitHub refuses it the rulesets the gate needs, so it can't say `merge: auto` and a person merges its pull requests ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
+- A private repository on GitHub Free is `unenforceable`: GitHub refuses it the rulesets the gate needs, so under either `merge` value the baseline prints `merge gate: unenforceable`, runs no check and writes nothing for auto-merge, and under `merge: auto` prints a notice to set `merge: person`; a person merges its pull requests ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
 - `.github/workflows/merge-gate.yml` runs the same check with the workflow's token every week, after a change to the workflows, `AGENTS.md` or `.copier-answers.yml`, and by hand.
   - It keeps one open issue labeled `merge-gate` while a part is missing, and closes it once nothing is missing and every part it can't read is one the workflow's token never sees.
   - The workflow's token can't read the approver's secret, secret scanning's settings, "Allow auto-merge" or a ruleset's bypass list, so those parts show as `not readable` there, and the baseline checks them with an admin's token. Any other part it can't read, such as a ruleset or a file whose read failed, fails the run and leaves the issue as it is.
