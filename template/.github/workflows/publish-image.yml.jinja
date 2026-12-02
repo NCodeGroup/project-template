@@ -165,11 +165,27 @@ jobs:{% raw %}
         id: workflows
         shell: pwsh
         run: |
+          function Test-DispatchTagInput([string]$Text) {
+              $lines = @($Text -split '\r?\n')
+              for ($i = 0; $i -lt $lines.Count; $i++) {
+                  if ($lines[$i] -notmatch '^(\s+)workflow_dispatch\s*:\s*(#.*)?$') { continue }
+                  $indent = $Matches[1].Length
+                  for ($j = $i + 1; $j -lt $lines.Count; $j++) {
+                      $line = $lines[$j]
+                      if ($line -match '^\s*(#.*)?$') { continue }
+                      $null = $line -match '^(\s*)'
+                      if ($Matches[1].Length -le $indent) { break }
+                      if ($line -match '^\s+tag\s*:') { return $true }
+                  }
+                  return $false
+              }
+              $false
+          }
           $names = @(foreach ($workflow in @("$env:RELEASE_WORKFLOWS".Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
             if ($workflow -cnotmatch '^\.github/workflows/[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml\z' -or (Split-Path -Leaf $workflow) -cin 'publish-image.yml', 'container-image.yml') { throw "The container_release_workflows answer names ${workflow}: name workflows in .github/workflows/ other than publish-image.yml and container-image.yml, such as .github/workflows/publish-charts.yml." }
             if (-not (Test-Path -LiteralPath $workflow -PathType Leaf)) { throw "$workflow, which the container_release_workflows answer names, isn't in the tagged commit: nothing is pushed. Restore it, or take it out of the answer with ./.template/Update-Project.ps1, then publish the next version." }
             $text = Get-Content -LiteralPath $workflow -Raw
-            if ($text -notmatch '(?m)^\s+workflow_dispatch:' -or $text -notmatch '(?m)^\s+tag:') { throw "$workflow, which the container_release_workflows answer names, has no workflow_dispatch trigger with a tag input: nothing is pushed. Add one, as publish-image.yml's own trigger has it, then publish the next version." }
+            if (-not (Test-DispatchTagInput $text)) { throw "$workflow, which the container_release_workflows answer names, has no workflow_dispatch trigger with a tag input: nothing is pushed. Add one, as publish-image.yml's own trigger has it, then publish the next version." }
             Split-Path -Leaf $workflow
           })
           if (@($names | Select-Object -Unique).Count -ne $names.Count) { throw "The container_release_workflows answer, '$env:RELEASE_WORKFLOWS', names a workflow twice: name each once." }

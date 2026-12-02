@@ -697,13 +697,29 @@ exit 2
     # publish-image.yml's release workflows check, run in a temporary folder that holds the workflows each case gives,
     # and its dispatch step, run with a stand-in for gh that logs its calls and fails for the workflow named in
     # PUBLISH_IMAGE_TEST_FAIL.
-    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$names = @(foreach ($workflow in ') })
+    $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('function Test-DispatchTagInput(') })
     $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('"workflows=') })
     $workflowsStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
     $first = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('$failed = @(foreach ($workflow in ') })
     $last = [Array]::FindIndex($imageLines, [Predicate[string]] { param($l) $l.StartsWith('if ($failed.Count) {') })
     $dispatchStep = if ($first -ge 0 -and $last -gt $first) { @($imageLines[$first..$last]) } else { @() }
     Check 'release workflows: publish-image.yml has the lines this test runs' ($workflowsStep.Count -gt 0 -and $dispatchStep.Count -gt 0) "lines: $($workflowsStep.Count) and $($dispatchStep.Count)"
+    $functionLines = {
+        param([string[]]$Lines)
+        $start = [Array]::FindIndex($Lines, [Predicate[string]] { param($l) $l.StartsWith('function Test-DispatchTagInput(') })
+        if ($start -lt 0) { return @() }
+        # Lines are trimmed, so the function ends where its braces balance.
+        $depth = 0
+        for ($end = $start; $end -lt $Lines.Count; $end++) {
+            $depth += ([regex]::Matches($Lines[$end], '\{')).Count - ([regex]::Matches($Lines[$end], '\}')).Count
+            if ($depth -le 0) { break }
+        }
+        @($Lines[$start..$end])
+    }
+    $releaseScriptLines = @(Get-Content -LiteralPath (Join-Path $repoRoot 'template/.template/Publish-Release.ps1') | ForEach-Object { $_.Trim() })
+    $workflowFunction = @(& $functionLines $imageLines)
+    $scriptFunction = @(& $functionLines $releaseScriptLines)
+    Check 'release workflows: the workflow''s Test-DispatchTagInput is Publish-Release.ps1''s, line for line' ($workflowFunction.Count -gt 5 -and ($workflowFunction -join "`n") -ceq ($scriptFunction -join "`n")) "workflow: $($workflowFunction.Count) lines; script: $($scriptFunction.Count) lines"
     $withTrigger = "on:`n  workflow_dispatch:`n    inputs:`n      tag:`n        required: true`n"
     function Invoke-WorkflowsStep([string]$Answer, [hashtable]$Files) {
         $folder = Join-Path $temp "workflows-$([guid]::NewGuid().ToString('N'))"
@@ -722,6 +738,7 @@ exit 2
         @{ Name = 'a missing file'; Answer = '.github/workflows/gone.yml'; Files = @{}; Said = 'isn''t in the tagged commit' }
         @{ Name = 'no trigger'; Answer = '.github/workflows/a.yml'; Files = @{ '.github/workflows/a.yml' = "on:`n  push:`n" }; Said = 'no workflow_dispatch trigger with a tag input' }
         @{ Name = 'no tag input'; Answer = '.github/workflows/a.yml'; Files = @{ '.github/workflows/a.yml' = "on:`n  workflow_dispatch:`n" }; Said = 'no workflow_dispatch trigger with a tag input' }
+        @{ Name = 'a tag input outside the workflow_dispatch block'; Answer = '.github/workflows/a.yml'; Files = @{ '.github/workflows/a.yml' = "on:`n  workflow_dispatch:`njobs:`n  a:`n    steps:`n      - uses: x/y@v1`n        with:`n          tag: v1`n" }; Said = 'a.yml, which the container_release_workflows answer names, has no workflow_dispatch trigger with a tag input' }
         @{ Name = 'publish-image.yml'; Answer = '.github/workflows/publish-image.yml'; Files = @{ '.github/workflows/publish-image.yml' = $withTrigger }; Said = 'other than publish-image.yml and container-image.yml' }
         @{ Name = 'a path outside .github/workflows/'; Answer = 'scripts/a.yml'; Files = @{}; Said = 'name workflows in .github/workflows/' }
         @{ Name = 'a name twice'; Answer = '.github/workflows/a.yml, .github/workflows/a.yml'; Files = @{ '.github/workflows/a.yml' = $withTrigger }; Said = 'names a workflow twice' }
