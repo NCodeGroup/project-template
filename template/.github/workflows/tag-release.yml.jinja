@@ -114,7 +114,7 @@ jobs:
   test:
     name: Test before the release
     needs: policy
-    if: needs.policy.outputs.release == 'tag' || needs.policy.outputs.release == 'tag+release'
+    if: needs.policy.outputs.target != ''
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
@@ -122,7 +122,7 @@ jobs:
   release:
     name: Tag and publish
     needs: [policy, test]
-    if: needs.policy.outputs.release == 'tag' || needs.policy.outputs.release == 'tag+release'
+    if: (needs.policy.outputs.release == 'tag' || needs.policy.outputs.release == 'tag+release') && needs.policy.outputs.target != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -138,7 +138,7 @@ jobs:
       # A public repository's tag is signed through Sigstore's keyless signing; a private one's stays unsigned, since
       # Sigstore's public transparency log would publish its name (the template's ADR-0028).
       - uses: chainguard-dev/actions/setup-gitsign@d496b2ab65497cac13d77ccd5038b8aae7e8c43b # v1.8.2
-{% raw %}        if: ${{ !github.event.repository.private }}{% endraw %}
+        if: needs.policy.outputs.public == 'true'
 
       - name: Tag and publish the newest release
         shell: pwsh
@@ -147,5 +147,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-          SIGN: ${{ !github.event.repository.private }}{% endraw %}
+          SIGN: ${{ needs.policy.outputs.public }}{% endraw %}
         run: ./.template/Publish-Release.ps1 -Commit $env:GITHUB_SHA -Sign:($env:SIGN -eq 'true')
