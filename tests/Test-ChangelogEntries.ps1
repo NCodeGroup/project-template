@@ -284,6 +284,48 @@ try {
     $run = Invoke-Publish $find @('-Commit', $shaFindB)
     $findTag = (& git -C $find ls-remote origin 'refs/tags/v0.4.0^{}') -replace "`t.*$"
     Check 'find: a later entry release whose version another plan took is named and tagged with the next version' ($found.Code -eq 0 -and $found.Found -ceq $shaFindB -and $run.Code -eq 0 -and $findTag -eq $shaFindB) "$($found.Output) | found=$($found.Found) | $($run.Output) | tag=$findTag"
+
+    # -Fold moves the entries of published releases into the changelog: one section per tag that has none, the link
+    # lines, and the files and [Unreleased] lines it took in removed.
+    $fold = New-EntryClone 'fold'
+    $withLinks = ($changelog -replace '\[0\.2\.0\]: ', "[unreleased]: https://example.com/compare/v0.2.0...HEAD`n[0.2.0]: ")
+    Add-Commit $fold @{ 'CHANGELOG.md' = $withLinks } 'Links' | Out-Null
+    $withOld = $withLinks -replace '## \[Unreleased\]', "## [Unreleased]`n`n### Changed`n`n- Old entry."
+    $env:GIT_AUTHOR_DATE = '2026-12-01T12:00:00'
+    $shaFoldA = Add-Commit $fold @{ 'CHANGELOG.md' = $withOld; 'changelog.d/plan-a.md' = "### Added`n`n- A.`n" } 'Plan A'
+    $env:GIT_AUTHOR_DATE = '2026-12-02T12:00:00'
+    $shaFoldB = Add-Commit $fold @{ 'changelog.d/plan-b.md' = "### Added`n`n- B.`n" } 'Plan B'
+    Remove-Item Env:GIT_AUTHOR_DATE -ErrorAction SilentlyContinue
+    Add-Commit $fold @{ 'changelog.d/plan-c.md' = "### Added`n`n- C.`n" } 'Plan C' | Out-Null
+    & git -C $fold tag -a v0.3.0 -m 'v0.3.0' $shaFoldA
+    & git -C $fold tag -a v0.4.0 -m 'v0.4.0' $shaFoldB
+    & git -C $fold push -q origin refs/tags/v0.3.0 refs/tags/v0.4.0 2>$null
+    $changelogPath = Join-Path $fold 'CHANGELOG.md'
+    $foldBefore = Get-Content -Raw -LiteralPath $changelogPath
+
+    $run = Invoke-Publish $fold @('-Fold', '-WhatIf')
+    $status = @(& git -C $fold status --porcelain)
+    Check 'fold: -WhatIf names the releases and files and changes nothing' ($run.Code -eq 0 -and $run.Output -match 'v0\.3\.0, v0\.4\.0' -and $run.Output -match 'changelog\.d/plan-a\.md' -and (Get-Content -Raw -LiteralPath $changelogPath) -ceq $foldBefore -and -not $status.Count -and (Test-Path -LiteralPath (Join-Path $fold 'changelog.d/plan-a.md'))) "$($run.Output) | status=$($status -join ',')"
+
+    $run = Invoke-Publish $fold @('-Fold')
+    $text = Get-Content -Raw -LiteralPath $changelogPath
+    $order = @([regex]::Matches($text, '(?m)^## \[(?<n>[^\]]+)\](?: - (?<d>\S+))?') | ForEach-Object { "$($_.Groups['n'].Value) $($_.Groups['d'].Value)".Trim() }) -join ', '
+    Check 'fold: the sections come newest first, with the tags'' dates' ($run.Code -eq 0 -and $run.Output -match 'Folded 2 release' -and $order -ceq 'Unreleased, 0.4.0 2026-12-02, 0.3.0 2026-12-01, 0.2.0 2026-11-08, 0.1.0 2026-11-01') "$($run.Output) | $order"
+
+    $section030 = if ($text -match '(?s)## \[0\.3\.0\] - 2026-12-01\r?\n(?<body>.*?)\r?\n## ') { $Matches.body } else { '' }
+    Check 'fold: a release''s section has its entry file and the [Unreleased] line it took in' ($section030 -match '- A\.' -and $section030 -match '- Old entry\.' -and $section030 -notmatch '- B\.') $section030
+
+    $unreleased = if ($text -match '(?s)## \[Unreleased\]\r?\n(?<body>.*?)\r?\n## ') { $Matches.body } else { 'no section' }
+    Check 'fold: [Unreleased] loses the line and its heading' ($unreleased -notmatch 'Old entry' -and $unreleased -notmatch '### ') $unreleased
+
+    Check 'fold: the entry files taken in are deleted and the others stay' ((-not (Test-Path -LiteralPath (Join-Path $fold 'changelog.d/plan-a.md'))) -and -not (Test-Path -LiteralPath (Join-Path $fold 'changelog.d/plan-b.md')) -and (Test-Path -LiteralPath (Join-Path $fold 'changelog.d/plan-c.md')) -and (Test-Path -LiteralPath (Join-Path $fold 'changelog.d/README.md'))) ((Get-ChildItem -LiteralPath (Join-Path $fold 'changelog.d') | ForEach-Object Name) -join ', ')
+
+    $linkLines = @($text -split '\r?\n' | Where-Object { $_ -match '^\[[^\]]+\]:' }) -join ' | '
+    $expectedLinks = '[unreleased]: https://example.com/compare/v0.4.0...HEAD | [0.4.0]: https://example.com/compare/v0.3.0...v0.4.0 | [0.3.0]: https://example.com/compare/v0.2.0...v0.3.0 | [0.2.0]: https://example.com/compare/v0.1.0...v0.2.0'
+    Check 'fold: the link lines follow the new sections' ($linkLines -ceq $expectedLinks) $linkLines
+
+    $run = Invoke-Publish $fold @('-Fold')
+    Check 'fold: a second fold has nothing to do' ($run.Code -eq 0 -and $run.Output -match 'Nothing to fold\.' -and (Get-Content -Raw -LiteralPath $changelogPath) -ceq $text) $run.Output
 } finally {
     Remove-Item Env:CHANGELOG_ENTRIES_TEST_RELEASES -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue

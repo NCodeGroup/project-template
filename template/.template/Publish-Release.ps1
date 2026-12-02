@@ -70,6 +70,8 @@
     .github/workflows/publish-chart.yml instead, the same way; with both, publish-image.yml starts publish-chart.yml
     itself once every image is recorded (the template's ADR-0076).
 
+    With -Fold it moves the entry files that releases published into the changelog instead (see -Fold).
+
 .PARAMETER Commit
     The commit to tag: in the workflow, the commit the push made main point to.
 
@@ -108,6 +110,15 @@
     commit and how a person tags it. .github/workflows/tag-release.yml passes it, since its test job tests only the
     run's own commit and it never tags a commit it didn't test.
 
+.PARAMETER Fold
+    Fold the entry files that releases published into the changelog (the template's ADR-0080), and exit without tagging
+    or publishing, under any release policy. Each version tag merged into HEAD that has changelog.d/README.md and no
+    release heading in the changelog, and that isn't below 1.0.0 in a pre-release: untracked project, gets a section,
+    `## [<number>] - <date>` dated by the tagged commit, with the notes its release published, placed in version order
+    above the first older section, with its link line. The entry files it took in and the `## [Unreleased]` lines it
+    took in are deleted. It writes the working tree and commits nothing, so a person runs it in a pull request of its
+    own. -WhatIf prints the releases and files and changes nothing. It prints `Nothing to fold.` when there is none.
+
 .EXAMPLE
     ./.template/Publish-Release.ps1 -Commit $env:GITHUB_SHA
 
@@ -122,6 +133,9 @@
 
 .EXAMPLE
     ./.template/Publish-Release.ps1 -Policy
+
+.EXAMPLE
+    ./.template/Publish-Release.ps1 -Fold
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -131,7 +145,8 @@ param(
     [switch]$Policy,
     [switch]$Sign,
     [switch]$Find,
-    [switch]$RequireCommit
+    [switch]$RequireCommit,
+    [switch]$Fold
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -554,6 +569,124 @@ function Get-RegistryPublisher([string]$Root) {
     }
 }
 
+# Moves what releases published as entry files into the changelog (the template's ADR-0080): a section for each version
+# tag merged into HEAD whose entries are still in files, the entry files and `## [Unreleased]` lines it took in deleted,
+# and the link lines. It writes the working tree only.
+function Invoke-ChangelogFold {
+    [CmdletBinding(SupportsShouldProcess)]
+    param()
+    $path = Join-Path $root $changelogName
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or -not (Test-Path -LiteralPath (Join-Path $root 'changelog.d/README.md') -PathType Leaf)) { 'Nothing to fold.'; return }
+    $original = [IO.File]::ReadAllText($path)
+    $newline = if ($original.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $lines = [Collections.Generic.List[string]]::new([string[]]@($original -split '\r?\n'))
+
+    $merged = @(& git tag --list --merged HEAD)
+    if ($LASTEXITCODE) { throw "Can't list the tags merged into HEAD (git tag exited $LASTEXITCODE)." }
+    $versionTags = @($merged | Where-Object { $_ -cmatch '^v?[0-9]+\.[0-9]+\.[0-9]+\z' } | Sort-Object { [version]($_ -replace '^v') })
+    $listed = @($lines | ForEach-Object { if ($_ -match '^## \[?v?(?<number>[0-9]+\.[0-9]+\.[0-9]+)\]?( - \S+)?( \[YANKED\])?\s*$') { $Matches.number } })
+    $untracked = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -eq 'untracked'
+
+    $folds = [Collections.Generic.List[object]]::new()
+    foreach ($tag in $versionTags) {
+        $number = $tag -replace '^v'
+        if ($listed -ccontains $number) { continue }
+        if ($untracked -and [version]$number -lt [version]'1.0.0') { continue }
+        if (-not (Test-EntryLayout $tag)) { continue }
+        $sha = (& git rev-parse "$tag^{commit}")
+        if ($LASTEXITCODE) { throw "Can't read the commit of the tag $tag (git rev-parse exited $LASTEXITCODE)." }
+        $date = (& git log -1 --format=%as $sha)
+        if ($LASTEXITCODE) { throw "Can't read the date of $tag (git log exited $LASTEXITCODE)." }
+        $previous = Get-PreviousVersionTag $number $versionTags
+        $folds.Add([pscustomobject]@{ Number = $number; Tag = $tag; Previous = $previous; Date = "$date".Trim(); Entry = (Get-EntryNotes $sha $previous) })
+    }
+    if (-not $folds.Count) { 'Nothing to fold.'; return }
+
+    $toDelete = @($folds | ForEach-Object { $_.Entry.Files } | Select-Object -Unique | Where-Object { $_ -cne 'changelog.d/README.md' -and (Test-Path -LiteralPath (Join-Path $root $_) -PathType Leaf) })
+    "Releases to fold into ${changelogName}: $(($folds | ForEach-Object { $_.Tag }) -join ', '); entry files to delete: $(if ($toDelete.Count) { $toDelete -join ', ' } else { 'none' })."
+
+    # The lines under [Unreleased] that the folds took in.
+    $taken = @($folds | ForEach-Object { $_.Entry.Unreleased })
+    $at = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^## \[Unreleased\]') { $at = $i; break } }
+    if ($at -ge 0 -and $taken.Count) {
+        $end = $lines.Count
+        for ($i = $at + 1; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^## ' -or $lines[$i] -match '^\[[^\]]+\]:\s') { $end = $i; break } }
+        $body = @($lines.GetRange($at + 1, $end - $at - 1) | Where-Object { $taken -cnotcontains $_ })
+        $kept = [Collections.Generic.List[string]]::new()
+        for ($i = 0; $i -lt $body.Count; $i++) {
+            if ($body[$i] -match '^###\s') {
+                $next = $i + 1
+                while ($next -lt $body.Count -and $body[$next] -match '^\s*$') { $next++ }
+                if ($next -ge $body.Count -or $body[$next] -match '^###\s') { continue }
+            }
+            if ($body[$i] -match '^\s*$' -and $kept.Count -and $kept[$kept.Count - 1] -match '^\s*$') { continue }
+            $kept.Add($body[$i])
+        }
+        if (-not $kept.Count) { $kept.Add('') }
+        $lines.RemoveRange($at + 1, $end - $at - 1)
+        $lines.InsertRange($at + 1, $kept)
+    }
+
+    # Each section goes above the first release heading with a lower version, else above the first link definition, else
+    # at the end.
+    foreach ($fold in $folds) {
+        $block = [Collections.Generic.List[string]]::new()
+        $block.Add("## [$($fold.Number)] - $($fold.Date)")
+        $block.Add('')
+        if ($fold.Entry.Notes) {
+            foreach ($line in @($fold.Entry.Notes -split '\r?\n')) { $block.Add($line) }
+            $block.Add('')
+        }
+        $at = -1
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^## \[?v?(?<number>[0-9]+\.[0-9]+\.[0-9]+)\]?' -and [version]$Matches.number -lt [version]$fold.Number) { $at = $i; break }
+        }
+        if ($at -lt 0) {
+            for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^\[[^\]]+\]:\s') { $at = $i; break } }
+        }
+        if ($at -lt 0) {
+            while ($lines.Count -and $lines[$lines.Count - 1] -match '^\s*$') { $lines.RemoveAt($lines.Count - 1) }
+            if ($lines.Count) { $lines.Add('') }
+            $at = $lines.Count
+        }
+        $lines.InsertRange($at, $block)
+    }
+
+    # The link lines: [unreleased] compares from the newest folded tag, and each fold gets its own line.
+    $unreleasedAt = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^\[(?<label>unreleased)\]:\s*(?<web>\S+?)/compare/\S+\.\.\.HEAD\s*$') { $unreleasedAt = $i; break }
+    }
+    if ($unreleasedAt -ge 0) {
+        $label = $Matches.label
+        $web = $Matches.web
+        $listedVersions = @($lines | ForEach-Object { if ($_ -match '^\[v?(?<number>[0-9]+\.[0-9]+\.[0-9]+)\]:\s') { [version]$Matches.number } })
+        $newest = $folds[$folds.Count - 1]
+        if (-not $listedVersions.Count -or [version]$newest.Number -gt ($listedVersions | Sort-Object | Select-Object -Last 1)) {
+            $lines[$unreleasedAt] = "[$label]: $web/compare/$($newest.Tag)...HEAD"
+        }
+        foreach ($fold in $folds) {
+            $target = if ($fold.Previous) { "$web/compare/$($fold.Previous)...$($fold.Tag)" } else { "$web/releases/tag/$($fold.Tag)" }
+            $at = -1
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+                if ($lines[$i] -match '^\[v?(?<number>[0-9]+\.[0-9]+\.[0-9]+)\]:\s' -and [version]$Matches.number -lt [version]$fold.Number) { $at = $i; break }
+            }
+            if ($at -lt 0) {
+                for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^\[[^\]]+\]:\s') { $at = $i + 1 } }
+            }
+            $lines.Insert($at, "[$($fold.Number)]: $target")
+        }
+    }
+
+    while ($lines.Count -and $lines[$lines.Count - 1] -match '^\s*$') { $lines.RemoveAt($lines.Count - 1) }
+    if ($PSCmdlet.ShouldProcess($changelogName, 'Fold')) {
+        [IO.File]::WriteAllText($path, (($lines -join $newline) + $newline), [Text.UTF8Encoding]::new($false))
+        foreach ($file in $toDelete) { Remove-Item -LiteralPath (Join-Path $root $file) }
+        "Folded $($folds.Count) release(s) into $changelogName."
+    }
+}
+
 $root = (& git rev-parse --show-toplevel)
 if ($LASTEXITCODE) { throw 'Run this in a clone of the repository.' }
 $agents = Join-Path $root 'AGENTS.md'
@@ -562,9 +695,10 @@ $landing = Get-LandingPolicy @(Get-Content -LiteralPath $agents)
 $release = if ($landing.ContainsKey('release')) { $landing['release'] } else { 'none' }
 if ($release -notin 'none', 'tag', 'tag+release') { throw "AGENTS.md's Landing section says release: $release; use none, tag or tag+release." }
 if ($Policy) { $release; exit 0 }
+$changelogName = if ($landing.ContainsKey('changelog') -and $landing['changelog']) { $landing['changelog'] } else { 'CHANGELOG.md' }
+if ($Fold) { Invoke-ChangelogFold; exit 0 }
 if ($release -eq 'none') { Write-Note "AGENTS.md's Landing section says release: none: nothing to publish."; exit 0 }
 
-$changelogName = if ($landing.ContainsKey('changelog') -and $landing['changelog']) { $landing['changelog'] } else { 'CHANGELOG.md' }
 if ($Find) { $found = Find-ReleaseCommit -RequireCommit:$RequireCommit; if ($found) { $found }; exit 0 }
 $changelog = Join-Path $root $changelogName
 if (-not (Test-Path -LiteralPath $changelog)) { "$changelogName is missing: nothing to publish."; exit 0 }
