@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `tests/Test-Template.ps1` runs `tests/Test-Markdown.ps1` among its repository checks, whatever `-Only` names, so a plan's local run of the suite fails on a line over 400 characters, a table row over 300 or a broken relative link in `README.md`, `USAGE.md`, `CONTRIBUTING.md` or a page in `docs/`, before CI does. `AGENTS.md` names `pwsh -NoProfile -File tests/Test-Template.ps1 -Only python-claude` as a plan's test command ([#741](https://github.com/NCodeGroup/project-template/issues/741)).
+
 ## [0.161.3] - 2026-12-02
 
 ### Fixed
