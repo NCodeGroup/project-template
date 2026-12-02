@@ -162,10 +162,21 @@ Project-owned files take the answers once, when the project is created; template
     - Several Dockerfiles are separated by commas, such as `src/api/Dockerfile, src/worker/Dockerfile`, one for each image; an answer of one Dockerfile is a list of one.
     - Copier refuses a path with `..` or a character other than letters, digits, `.`, `_`, `-` and `/`, an empty entry, a Dockerfile named twice, and several Dockerfiles without a `container_image` name for each.
     - Also `.github/workflows/publish-image.yml`, which publishes every image from each release ([ADR-0071](../template/docs/decisions/project-template/0071-a-release-publishes-its-container-image-to-the-github-container-registry.md)), and `release: tag+release` for a new project.
+    - Each image is built for each platform the `container_platforms` answer names, and a Dockerfile's own `<Dockerfile>.test.ps1` beside it, given `-Image` and `-Platform`, checks each built image before its scan ([ADR-0073](../template/docs/decisions/project-template/0073-each-image-is-built-for-every-platform-checked-signed-and-attested-before-release-workflows-start.md)).
 - `container_image`
   - **Default:** Blank, for the repository's name, which only one image can take; not asked, set with `.\.template\Update-Project.ps1 -Data @{ container_image = 'api' }`, or `'api, worker'` for several images, or `New-Project.ps1 -Data`, and recorded only while it is set
   - **Affects:** The names `publish-image.yml` pushes, `ghcr.io/<owner>/<name>:<version>` for each name, paired with the `container_dockerfile` answer's Dockerfiles in order, else `ghcr.io/<owner>/<repository>:<version>`, lowercased
     - Copier refuses a name the registry doesn't take, a name given twice, a number of names other than the number of Dockerfiles, and a name with no `container_dockerfile` answer.
+- `container_platforms`
+  - **Default:** Blank, for `linux/amd64`; not asked, set with `.\.template\Update-Project.ps1 -Data @{ container_platforms = 'linux/amd64, linux/arm64' }` or `New-Project.ps1 -Data`, and recorded only while it is set
+  - **Affects:** The build legs of `container-image.yml` and `publish-image.yml`, one for each image and platform, each on a native runner (`ubuntu-latest` for `linux/amd64`, `ubuntu-24.04-arm` for `linux/arm64`), and the one multi-architecture index each image is pushed as
+    - See [ADR-0073](../template/docs/decisions/project-template/0073-each-image-is-built-for-every-platform-checked-signed-and-attested-before-release-workflows-start.md).
+    - Copier refuses a platform other than `linux/amd64` and `linux/arm64`, a platform named twice, and platforms with no `container_dockerfile` answer.
+- `container_release_workflows`
+  - **Default:** Blank, for none; not asked, set with `.\.template\Update-Project.ps1 -Data @{ container_release_workflows = '.github/workflows/publish-charts.yml' }` or `New-Project.ps1 -Data`, and recorded only while it is set
+  - **Affects:** The `dispatch` job of `publish-image.yml`, which starts each workflow on the release's tag once every image is pushed, attested and recorded; each workflow needs a `workflow_dispatch` trigger with a `tag` input, which `dispatch` sets to the tag
+    - See [ADR-0073](../template/docs/decisions/project-template/0073-each-image-is-built-for-every-platform-checked-signed-and-attested-before-release-workflows-start.md).
+    - Copier refuses a path other than a workflow in `.github/workflows/`, `publish-image.yml` and `container-image.yml`, a workflow named twice, and workflows with no `container_dockerfile` answer.
 - `helm_chart`
   - **Default:** Blank; not asked, set with `.\.template\Update-Project.ps1 -Data @{ helm_chart = 'charts/api' }` or `New-Project.ps1 -Data`, and recorded only while it is set
   - **Affects:** `.github/workflows/helm-chart.yml`, whose `Helm chart` job lints the chart and runs `helm install --dry-run=server` on a `kind` cluster, with the chart's default values; the merge gate requires that check ([The Merge Gate](repository-baseline.md#the-merge-gate))
