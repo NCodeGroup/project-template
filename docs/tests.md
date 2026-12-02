@@ -12,6 +12,8 @@ A suite that builds a template snapshot keeps Copier's mirrors in a `copier-cach
 
 Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull request, from its own `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, as do the end-to-end tests' `-SetupOnly` fixture setups. The checks each makes are below.
 
+The workflow's `workflows` job renders the `library` and `deployable` projects with `tests/New-WorkflowRender.ps1`, runs CodeQL's actions analysis on each with the `security-extended` suite, and fails on an alert that [ADR-0077](../template/docs/decisions/project-template/0077-the-templates-ci-runs-codeql-on-the-workflows-it-renders.md) doesn't accept. The `test` check needs it, as it needs the suites.
+
 ## Checks on Renders and on This Repository
 
 - Common files present
@@ -991,6 +993,12 @@ Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull reque
     - the script posts and exits 0
     - it answers nothing on a pull request or when `IS_PULL_REQUEST` is missing or garbled
     - it exits 1 posting nothing when the read fails or `docs/replies.md` is missing or has no claim reply
+  - **For:** Always
+- `tests/Test-CodeQLAlerts.ps1`: `node --test tests/node/codeql-alerts.test.mjs` passes, whose cases drive `tests/node/codeql-alerts.mjs` with SARIF fixtures:
+  - A SARIF with no results has nothing unaccepted
+  - A result no row accepts is listed with its rule, file, line and message
+  - A row of ADR-0077 for the result's rule and file accepts it, while a row for the same rule on another file doesn't, and neither does a row without a reason
+  - `main` returns 0 for accepted results and 1 for an unaccepted one, and exits 2 for a SARIF without `runs`
   - **For:** Always
 - `tests/Test-Markdown.ps1`: `node --test tests/node/markdown.test.mjs` passes
   - Its cases drive `tests/node/markdown.mjs`:
