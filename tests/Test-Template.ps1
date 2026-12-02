@@ -450,7 +450,7 @@ $markdownFencesLines = @(
 [IO.File]::WriteAllText($markdownFencesA, ($markdownFencesLines -join "`r`n") + "`r`n")
 $fixtureOutput = node $markdownScript $markdownFencesA $markdownFencesB 2>&1 | Out-String
 Check 'check-markdown.mjs: reads CRLF files, skips a ~~~ fence, a four-backtick fence holding a three-backtick line and an unclosed fence, and names a broken link after a closed fence' ($LASTEXITCODE -eq 1 -and ([regex]::Matches($fixtureOutput, ': link to a missing').Count -eq 1) -and $fixtureOutput.Contains('a.md:11: link to a missing file: missing-after.md') -and -not $fixtureOutput.Contains('missing-tilde.md') -and -not $fixtureOutput.Contains('missing-four.md') -and -not $fixtureOutput.Contains('missing-unclosed.md') -and -not $fixtureOutput.Contains('two-words')) $fixtureOutput.Trim()
-# The step that reads whether the repository is public is in codeql.yml and scorecard.yml: the two copies must match, and the body runs against a stand-in for gh.
+# The step that reads whether the repository is public is in codeql.yml, scorecard.yml, dependency-review.yml and tag-release.yml: the four copies must match, and the body runs against a stand-in for gh.
 function Get-VisibilityStepBody([string]$Path) {
     $lines = @((Get-Content -LiteralPath $Path -Raw) -split "`r?`n")
     $step = 0..($lines.Count - 1) | Where-Object { $lines[$_] -match '^\s*- name: Read whether the repository is public\s*$' } | Select-Object -First 1
@@ -470,9 +470,10 @@ function Get-VisibilityStepBody([string]$Path) {
 $codeqlBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/codeql.yml.jinja')
 $scorecardBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/scorecard.yml.jinja')
 $dependencyBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/dependency-review.yml')
-Check 'visibility step: codeql.yml, scorecard.yml and dependency-review.yml run the same body' ($codeqlBody -and $codeqlBody -ceq $scorecardBody -and $dependencyBody -ceq $codeqlBody) "codeql.yml: $codeqlBody`nscorecard.yml: $scorecardBody`ndependency-review.yml: $dependencyBody"
-$m = @('codeql.yml.jinja', 'scorecard.yml.jinja', 'dependency-review.yml' | Where-Object { -not [IO.File]::ReadAllText((Join-Path $repoRoot "template/.github/workflows/$_")).Contains('(the template''s tests/Test-Template.ps1 checks it).') })
-Check 'visibility step: codeql.yml, scorecard.yml and dependency-review.yml cite the template''s test, which a project doesn''t have (#636)' (-not $m) ($m -join ', ')
+$tagReleaseBody = Get-VisibilityStepBody (Join-Path $repoRoot 'template/.github/workflows/tag-release.yml.jinja')
+Check 'visibility step: codeql.yml, scorecard.yml, dependency-review.yml and tag-release.yml run the same body' ($codeqlBody -and $codeqlBody -ceq $scorecardBody -and $dependencyBody -ceq $codeqlBody -and $tagReleaseBody -ceq $codeqlBody) "codeql.yml: $codeqlBody`nscorecard.yml: $scorecardBody`ndependency-review.yml: $dependencyBody`ntag-release.yml: $tagReleaseBody"
+$m = @('codeql.yml.jinja', 'scorecard.yml.jinja', 'dependency-review.yml', 'tag-release.yml.jinja' | Where-Object { -not [IO.File]::ReadAllText((Join-Path $repoRoot "template/.github/workflows/$_")).Contains('(the template''s tests/Test-Template.ps1 checks it).') })
+Check 'visibility step: codeql.yml, scorecard.yml, dependency-review.yml and tag-release.yml cite the template''s test, which a project doesn''t have (#636)' (-not $m) ($m -join ', ')
 $visibilityFolder = Join-Path $Work 'visibility-step'
 New-Item -ItemType Directory -Force $visibilityFolder | Out-Null
 $visibilityCases = @(
@@ -1201,7 +1202,9 @@ foreach ($case in $cases) {
     $uses = [regex]::Matches($releaseWorkflow, '(?m)^\s+- uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
     Check "${name}: the release workflow pins each action to a full commit SHA, with its tag in a comment" ($uses.Count -gt 0 -and -not ($uses | Where-Object { $_.Groups[2].Value -notmatch '^[0-9a-f]{40}$' -or $_.Groups[3].Value -notmatch '^# v\d+\.\d+\.\d+$' })) $releaseWorkflow
     Check "${name}: the release workflow runs CI again before it tags, and CI can be called" ($releaseWorkflow -match '(?m)^    uses: \./\.github/workflows/ci\.yml\r?$' -and $releaseWorkflow -match '(?m)^    needs: \[policy, test\]\r?$' -and $ci.Contains('workflow_call:')) $releaseWorkflow
-    Check "${name}: the release workflow signs a public repository's tag with a pinned gitsign" ($releaseWorkflow.Contains('chainguard-dev/actions/setup-gitsign@d496b2ab65497cac13d77ccd5038b8aae7e8c43b # v1.8.2') -and $releaseWorkflow.Contains('if: ${{ !github.event.repository.private }}') -and $releaseWorkflow.Contains('id-token: write') -and $releaseWorkflow.Contains("-Sign:(`$env:SIGN -eq 'true')")) $releaseWorkflow
+    Check "${name}: the release workflow signs a public repository's tag with a pinned gitsign" ($releaseWorkflow.Contains('chainguard-dev/actions/setup-gitsign@d496b2ab65497cac13d77ccd5038b8aae7e8c43b # v1.8.2') -and $releaseWorkflow.Contains("if: needs.policy.outputs.public == 'true'") -and $releaseWorkflow.Contains('id-token: write') -and $releaseWorkflow.Contains("-Sign:(`$env:SIGN -eq 'true')")) $releaseWorkflow
+    Check "${name}: the release workflow runs every hour exactly when AGENTS.md's release line tags releases" ($releaseWorkflow.Contains("- cron: '17 * * * *'") -eq ($releasePolicy -ne 'none')) $releaseWorkflow
+    Check "${name}: the release workflow tags only the commit its run tests: a run that no push started requires -Find's commit to be its own, and no checkout names another" ($releaseWorkflow.Contains('./.template/Publish-Release.ps1 -Find -RequireCommit -Commit $env:GITHUB_SHA') -and $releaseWorkflow -notmatch '(?m)^\s+ref:') $releaseWorkflow
     # The Scorecard workflow: every GitHub project gets it.
     $scorecard = Get-Content -LiteralPath (Join-Path $dest '.github\workflows\scorecard.yml') -Raw
     $uses = [regex]::Matches($scorecard, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
