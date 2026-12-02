@@ -8,7 +8,7 @@
     pwsh run: blocks and copier.yml's _exclude patterns with the Node.js scripts in tests/node, which use the yaml and nunjucks versions tests/node/package.json
     pins exactly; it installs them with npm ci when tests/node/node_modules doesn't hold what tests/node/package-lock.json locks, so it needs Node.js and npm
     on PATH. It checks those scripts on small fixtures first. Also checks that .github/workflows/test-template.yml runs every tests/Test-*.ps1, sets up Node.js from .node-version and installs the Copier version tests/requirements.txt pins, which a Dependabot pip entry keeps current, that tests/node/package.json pins every package exactly and a Dependabot npm entry keeps them current, that tests/requirements.txt pins only the Python programs the tests run and no Python file outside template/ is in the repository (ADR-0021), that this repository's own .github/workflows/code-review.yml is identical to the template's, that the generated workflow files under template/ and at the repository root
-    match a fresh run of workflow\Install-HybridWorkflow.ps1, that the installer writes .template-version and template/ has no copy of it, that the Claude Code commands and the Copilot prompts, skills and agents carry their tool's plan-worktree sections, that every executor runs its Done-when command in a child pwsh that prints exit=<code>, that the Landing section's prelude runs, dot-sourced, before the gate and each Done-when command and stops them with its error when it fails, that run-issues reaches Claude Code from run-issues.md and Copilot from run-issues-copilot.md, that address-feedback resumes a stopped run in either tool, moving a run an earlier Copilot version left on a branch into its worktree, and every other command sends its plan there, and that the workflow scripts run and New-PlanPrompt.ps1 -List shows each template's targets. Also checks that docs/tests.md names every tests/Test-*.ps1 and docs/layout.md gives each its own item. It runs the code review auto-merge workflow's diff check, as rendered, against a stand-in for gh with fixture pages of changed files. It runs its merge-method choice the same way, against a stand-in that answers with fixture repository settings and branch rules. It checks each render's dev container (ADR-0062): the Dockerfile's one FROM names the stack's image by tag and digest, devcontainer.json pins each Feature to a version, builds the Dockerfile and runs .template/Initialize-DevContainer.ps1, which parses, Dependabot has the docker and devcontainers entries that move them, README.md and CONTRIBUTING.md point to it, and, where the render has copilot-setup-steps.yml, tests/node/check-devcontainer.mjs finds every step of it mirrored in the setup script. For the Python render, it runs the setup's Test-HashFiles on a fixture folder, and the setup script itself in a child pwsh with a stand-in python, which runs no step without a .py file, both pip lines with one and stops with a non-zero exit code when one fails. Prints PASS or FAIL
+    match a fresh run of workflow\Install-HybridWorkflow.ps1, that the installer writes .template-version and template/ has no copy of it, that the Claude Code commands and the Copilot prompts, skills and agents carry their tool's plan-worktree sections, that every executor runs its Done-when command in a child pwsh that prints exit=<code>, that the Landing section's prelude runs, dot-sourced, before the gate and each Done-when command and stops them with its error when it fails, that run-issues reaches Claude Code from run-issues.md and Copilot from run-issues-copilot.md, that address-feedback resumes a stopped run in either tool, moving a run an earlier Copilot version left on a branch into its worktree, and every other command sends its plan there, and that the workflow scripts run and New-PlanPrompt.ps1 -List shows each template's targets. Also checks that docs/tests.md names every tests/Test-*.ps1 and docs/layout.md gives each its own item. It runs the code review auto-merge workflow's diff check, as rendered, against a stand-in for gh with fixture pages of changed files. It runs its merge-method choice the same way, against a stand-in that answers with fixture repository settings and branch rules. It checks that choice leaves the pull request for a person, turning on nothing, where the rules require no status check or the plan offers no rulesets, and fails where the rules can't be read for another reason. It checks each render's dev container (ADR-0062): the Dockerfile's one FROM names the stack's image by tag and digest, devcontainer.json pins each Feature to a version, builds the Dockerfile and runs .template/Initialize-DevContainer.ps1, which parses, Dependabot has the docker and devcontainers entries that move them, README.md and CONTRIBUTING.md point to it, and, where the render has copilot-setup-steps.yml, tests/node/check-devcontainer.mjs finds every step of it mirrored in the setup script. For the Python render, it runs the setup's Test-HashFiles on a fixture folder, and the setup script itself in a child pwsh with a stand-in python, which runs no step without a .py file, both pip lines with one and stops with a non-zero exit code when one fails. Prints PASS or FAIL
     per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -89,18 +89,20 @@ function Invoke-AutoMergeDiffCheck([string]$Script, [object[]]$Pages, [string]$F
 }
 # Runs the code review auto-merge workflow's merge step as the runner does, with gh as a stand-in that answers the
 # settings of o/r with $Settings and the rules of its main branch with $Pages. Returns what it printed, the gh calls it
-# made and the error it stopped with, if any.
-function Invoke-AutoMergeMethod([string]$Script, [hashtable]$Settings, [object[]]$Pages) {
+# made and the error it stopped with, if any. $Pages may be 'upgrade' (the plan refuses rulesets, HTTP 403) or 'fail'
+# (another refusal): gh then prints the refusal's JSON for the rules and exits with 1.
+function Invoke-AutoMergeMethod([string]$Script, [hashtable]$Settings, $Pages) {
     $calls = [Collections.Generic.List[string]]::new()
     $settingsJson = ConvertTo-Json -Compress -InputObject $Settings
-    $rulesJson = '[' + ($(for ($i = 0; $i -lt $Pages.Count; $i++) { ConvertTo-Json -Compress -Depth 6 -InputObject @($Pages[$i]) }) -join ',') + ']'
-    function gh { $call = $args -join ' '; $calls.Add($call); if ($call -eq 'repo view o/r --json mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed') { $settingsJson } elseif ($call -eq 'api --paginate --slurp repos/o/r/rules/branches/main') { $rulesJson } elseif ($call -notlike 'pr merge *') { throw "unexpected gh $call" } }
+    $refusal = if ($Pages -is [string]) { @{ upgrade = 'Upgrade to GitHub Pro or make this repository public to enable this feature.'; fail = 'Server Error' }[$Pages] }
+    $rulesJson = if ($refusal) { ConvertTo-Json -Compress -InputObject @{ message = $refusal } } else { '[' + ($(for ($i = 0; $i -lt $Pages.Count; $i++) { ConvertTo-Json -Compress -Depth 6 -InputObject @($Pages[$i]) }) -join ',') + ']' }
+    function gh { $global:LASTEXITCODE = 0; $call = $args -join ' '; $calls.Add($call); if ($call -eq 'repo view o/r --json mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed') { $settingsJson } elseif ($call -eq 'api --paginate --slurp repos/o/r/rules/branches/main') { $rulesJson; if ($refusal) { $global:LASTEXITCODE = 1 } } elseif ($call -notlike 'pr merge *') { throw "unexpected gh $call" } }
     $saved = @{ GH_REPO = $env:GH_REPO; BASE_REF = $env:BASE_REF; HEAD_SHA = $env:HEAD_SHA; PR_URL = $env:PR_URL }
     $env:GH_REPO = 'o/r'; $env:BASE_REF = 'main'; $env:HEAD_SHA = '0123456789abcdef0123456789abcdef01234567'; $env:PR_URL = 'https://github.com/o/r/pull/7'
     $printed = ''; $failed = ''
     try { $printed = (& ([scriptblock]::Create("`$ErrorActionPreference = 'Stop'`n$Script")) 2>&1 | Out-String).Trim() }
     catch { $failed = "$_" }
-    finally { foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) } }
+    finally { foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) }; $global:LASTEXITCODE = 0 }
     [pscustomobject]@{ Printed = $printed; Calls = @($calls); Error = $failed }
 }
 
@@ -1391,13 +1393,28 @@ foreach ($case in $cases) {
             'a pull request rule that lists no merge methods' = @($all, @(, @(@{ type = 'pull_request'; parameters = @{ required_approving_review_count = 0 } })), 'merge')
             'a squash-only repository whose rules, on two pages, require linear history and allow only squash' = @($squashOnly, @(@(@{ type = 'required_linear_history' }), @(@{ type = 'pull_request'; parameters = @{ allowed_merge_methods = @('squash') } })), 'squash')
         }
+        $checksRule = @{ type = 'required_status_checks'; parameters = @{ strict_required_status_checks_policy = $true; required_status_checks = @(@{ context = 'build-and-test'; integration_id = 15368 }) } }
         foreach ($scenario in $picks.Keys) {
             $method = $picks[$scenario][2]
-            $r = Invoke-AutoMergeMethod $mergeScript $picks[$scenario][0] $picks[$scenario][1]
+            $pages = @($picks[$scenario][1]); $pages[0] = @(@($pages[0]) + @($checksRule))
+            $r = Invoke-AutoMergeMethod $mergeScript $picks[$scenario][0] $pages
             Check "${name}: the auto-merge method check picks $method for $scenario" ($mergeScript -and -not $r.Error -and ($r.Calls -join '|') -eq "repo view o/r --json mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed|api --paginate --slurp repos/o/r/rules/branches/main|pr merge --auto --$method --match-head-commit 0123456789abcdef0123456789abcdef01234567 https://github.com/o/r/pull/7") "calls=$($r.Calls -join '|') error=$($r.Error)"
         }
-        $r = Invoke-AutoMergeMethod $mergeScript $squashOnly @(, @(@{ type = 'pull_request'; parameters = @{ allowed_merge_methods = @('merge') } }))
+        $r = Invoke-AutoMergeMethod $mergeScript $squashOnly @(, @(@{ type = 'pull_request'; parameters = @{ allowed_merge_methods = @('merge') } }, $checksRule))
         Check "${name}: the auto-merge method check turns on nothing for a squash-only repository whose ruleset allows only merge commits" ($mergeScript -and $r.Error -like 'No merge method is allowed by both*' -and -not ($r.Calls -like 'pr merge*')) "calls=$($r.Calls -join '|') error=$($r.Error)"
+        $leaves = [ordered]@{
+            'rules that require no status check' = @(, @(@{ type = 'pull_request'; parameters = @{ allowed_merge_methods = @('merge') } }))
+            'no rule at all' = @(, @())
+            'a required status check rule that names no check' = @(, @(@{ type = 'required_status_checks'; parameters = @{ required_status_checks = @() } }))
+            'a plan that offers no rulesets' = 'upgrade'
+        }
+        foreach ($scenario in $leaves.Keys) {
+            $r = Invoke-AutoMergeMethod $mergeScript $all $leaves[$scenario]
+            $why = if ($scenario -eq 'a plan that offers no rulesets') { $r.Printed -like '*offers no rulesets*' } else { $r.Printed -like '*require no status check*' }
+            Check "${name}: the auto-merge method check leaves the pull request for a person, turning on nothing, for $scenario" ($mergeScript -and -not $r.Error -and ($r.Calls -join '|') -eq 'repo view o/r --json mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed|api --paginate --slurp repos/o/r/rules/branches/main' -and $r.Printed -like 'Left for a person to merge: *' -and $why) "calls=$($r.Calls -join '|') printed=$($r.Printed) error=$($r.Error)"
+        }
+        $r = Invoke-AutoMergeMethod $mergeScript $all 'fail'
+        Check "${name}: the auto-merge method check fails, turning on nothing, where the rules can't be read for another reason" ($mergeScript -and $r.Error -and -not ($r.Calls -like 'pr merge*')) "calls=$($r.Calls -join '|') printed=$($r.Printed) error=$($r.Error)"
     }
     if ($case.Stack -eq 'node') {
         $pm = if ($case.Data.package_manager) { $case.Data.package_manager } else { 'npm' }
