@@ -1,8 +1,8 @@
 # Publish Helm charts: when every image of a release is recorded in the release's image.json, Publish container image
-# (publish-image.yml) starts this workflow through workflow_dispatch on the tag, with the tag as input; where the project
-# builds no container image, the Tag and publish release workflow (tag-release.yml) starts it the same way, and a
-# release a person publishes starts it too (the project has no publish-image.yml to start it then), and so does a run by
-# hand from the tag. It packages each chart the helm_chart answer names a folder for, at the release's version as the
+# (publish-image.yml) starts this workflow through workflow_dispatch on the tag, with the tag as input; where the
+# project builds no container image, the Tag and publish release workflow (tag-release.yml) starts it the same way, and
+# a release a person publishes starts it too (the project has no publish-image.yml to start it then), and so does a run
+# by hand from the tag. It packages each chart the helm_chart answer names a folder for, at the release's version as the
 # chart's version and its appVersion, pushes it to oci://ghcr.io/<owner>/charts, attests and signs it in a public
 # repository, and records every chart in the release's chart.json (the template's ADR-0076).
 #
@@ -27,8 +27,8 @@
 # Each chart is ghcr.io/<owner>/charts/<name>, lowercased: the <name> is the chart's own name, from its Chart.yaml, and
 # the owner is always the repository's, since GITHUB_TOKEN pushes only under it. The release's version without its v is
 # the chart's version and its appVersion: one version names the release. A private repository's packages stay private,
-# unattested and unsigned, as its release tags stay unsigned. Releases stay mutable, as the record is uploaded after they
-# are published.
+# unattested and unsigned, as its release tags stay unsigned. Releases stay mutable, as the record is uploaded after
+# they are published.
 #
 # The template owns this file and renders it only where the helm_chart answer names a chart and AGENTS.md's release line
 # isn't none, so a template update replaces it. Actions are pinned to a full commit SHA with the tag in a comment, and
@@ -144,8 +144,9 @@ jobs:{% raw %}
           if ($LASTEXITCODE) { throw "gh api couldn't read the assets of the release $env:TAG (exit code $LASTEXITCODE): nothing is pushed. Start this workflow again from the tag." }
           if ($names -cnotcontains 'image.json') { throw "The release $env:TAG has no image.json yet, so its images aren't all published: nothing is pushed. Publish container image starts this workflow once it records every image (the template's ADR-0076)." }
           "The release $env:TAG records its images."
-      # One entry for each chart folder, named by the chart's own name, sorted by the chart's reference in ordinal order:
-      # the package, publish and sign jobs run once for each entry, and chart.json lists the charts in this order.
+      # One entry for each chart folder, named by the chart's own name, sorted by the chart's reference in ordinal
+      # order: the package, publish and sign jobs run once for each entry, and chart.json lists the charts in this
+      # order.
       - name: Name the charts
         id: charts
         shell: pwsh

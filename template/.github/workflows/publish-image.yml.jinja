@@ -33,7 +33,8 @@
 #     write only. Each entry is {"image", "tag", "digest", "platforms": [{"platform", "digest"}]}, the digest being the
 #     index's, and the platforms in the answer's order;
 #   - dispatch starts each of the container_release_workflows answer's workflows on the tag, with the tag as its tag
-#     input, once record succeeded, and holds actions: write only.
+#     input, once record succeeded, and also starts publish-chart.yml where the helm_chart answer names charts (the
+#     template's ADR-0076). It holds actions: write only.
 #
 # Each name is ghcr.io/<owner>/<name>, lowercased: the container_image answer gives one <name> for each Dockerfile, in
 # the same order, and is blank only for one image, whose <name> is the repository's; the owner is always the
@@ -71,12 +72,14 @@ concurrency:
 # The container_dockerfile answer's Dockerfiles and the container_image answer's names, each separated by commas and in
 # the same order; the names are blank for one image named after the repository. The container_platforms answer's
 # platforms, separated by commas, are blank for linux/amd64. The container_release_workflows answer's workflows,
-# separated by commas, are blank for none.
+# separated by commas, then .github/workflows/publish-chart.yml where the helm_chart answer names charts (the template's
+# ADR-0076), are blank for none.
+{%- set release_workflows = (container_release_workflows | default('')).split(',') | map('trim') | select | list %}{%- if helm_chart | default('') %}{%- set release_workflows = release_workflows + ['.github/workflows/publish-chart.yml'] %}{%- endif %}
 env:
   DOCKERFILES: '{{ container_dockerfile }}'
   IMAGE_NAMES: '{{ container_image | default('') }}'
   PLATFORMS: '{{ container_platforms | default('') }}'
-  RELEASE_WORKFLOWS: '{{ container_release_workflows | default('') }}'
+  RELEASE_WORKFLOWS: '{{ release_workflows | join(', ') }}'
 
 jobs:{% raw %}
   check:
