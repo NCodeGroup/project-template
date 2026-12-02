@@ -1,4 +1,4 @@
-# 0078. A run-epic worker acts once a person confirms the run in its session
+# 0079. A run-epic worker acts once a person confirms the run in its session
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
