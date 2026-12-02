@@ -269,7 +269,7 @@ $cases = @(
     @{ Name = 'python-curated'; Stack = 'python'; Data = @{ contributions = 'curated' } }
     @{ Name = 'python-private'; Stack = 'python'; Data = @{ private_repository = 'true' } }
     @{ Name = 'python-deployable'; Stack = 'python'; Data = @{ container_dockerfile = 'src/api/Dockerfile'; helm_chart = 'charts/api'; e2e_check = 'End-to-end tests'; container_image = 'platform/api' } }
-    @{ Name = 'python-images'; Stack = 'python'; Data = @{ container_dockerfile = 'src/worker/Dockerfile, src/api/Dockerfile'; container_image = 'worker, platform/api' } }
+    @{ Name = 'python-images'; Stack = 'python'; Data = @{ container_dockerfile = 'src/worker/Dockerfile, src/api/Dockerfile'; container_image = 'worker, platform/api'; container_platforms = 'linux/amd64, linux/arm64' } }
     @{ Name = 'python-bad-dockerfile'; Stack = 'python'; Data = @{ container_dockerfile = '../Dockerfile' }; Refused = 'A file path from the repository root' }
     @{ Name = 'python-bad-image'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile'; container_image = 'Platform/API' }; Refused = 'A name of lowercase letters' }
     @{ Name = 'python-images-unnamed'; Stack = 'python'; Data = @{ container_dockerfile = 'src/api/Dockerfile, src/worker/Dockerfile' }; Refused = 'With several Dockerfiles, the container_image answer names each image' }
@@ -279,6 +279,9 @@ $cases = @(
     @{ Name = 'python-images-same-dockerfile'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile, Dockerfile'; container_image = 'api, worker' }; Refused = 'Each Dockerfile once' }
     @{ Name = 'python-dockerfile-empty-entry'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile,' }; Refused = 'A file path from the repository root' }
     @{ Name = 'python-image-empty-entry'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile'; container_image = 'api,' }; Refused = 'A name of lowercase letters' }
+    @{ Name = 'python-bad-platform'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile'; container_platforms = 'linux/s390x' }; Refused = 'linux/amd64, linux/arm64 or both' }
+    @{ Name = 'python-platform-twice'; Stack = 'python'; Data = @{ container_dockerfile = 'Dockerfile'; container_platforms = 'linux/arm64, linux/arm64' }; Refused = 'Each platform once' }
+    @{ Name = 'python-platform-no-dockerfile'; Stack = 'python'; Data = @{ container_platforms = 'linux/arm64' }; Refused = 'Names platforms only for' }
     @{ Name = 'python-bad-e2e-check'; Stack = 'python'; Data = @{ e2e_check = 'e2e, smoke' }; Refused = "The check's name" }
     @{ Name = 'dotnet-author-comment'; Stack = 'dotnet'; Data = @{ author_name = 'C# Tools; Inc.' } }
 )
@@ -1259,13 +1262,13 @@ foreach ($case in $cases) {
     $chartPath = Join-Path $dest '.github\workflows\helm-chart.yml'
     Check "${name}: container-image.yml exactly where container_dockerfile names a Dockerfile, and helm-chart.yml exactly where helm_chart names a chart" ((Test-Path -LiteralPath $imagePath) -eq $imageWanted -and (Test-Path -LiteralPath $chartPath) -eq $chartWanted)
     $deployAnswers = Get-Content -LiteralPath (Join-Path $dest '.copier-answers.yml') -Raw
-    $answerMisses = @(foreach ($key in 'container_dockerfile', 'container_image', 'helm_chart', 'e2e_check') {
+    $answerMisses = @(foreach ($key in 'container_dockerfile', 'container_image', 'container_platforms', 'helm_chart', 'e2e_check') {
         if ($case.Data -and $case.Data.$key) {
             if ($deployAnswers -notmatch ('(?m)^' + $key + ': ' + [regex]::Escape($case.Data.$key) + '\r?$')) { $key }
         }
         elseif ($deployAnswers -match ('(?m)^' + $key + ':')) { $key }
     })
-    Check "${name}: .copier-answers.yml records container_dockerfile, container_image, helm_chart and e2e_check only where they are set" (-not $answerMisses) ($answerMisses -join ', ')
+    Check "${name}: .copier-answers.yml records container_dockerfile, container_image, container_platforms, helm_chart and e2e_check only where they are set" (-not $answerMisses) ($answerMisses -join ', ')
     if ($imageWanted) {
         $imageText = Get-Content -LiteralPath $imagePath -Raw
         $imageUses = [regex]::Matches($imageText, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
