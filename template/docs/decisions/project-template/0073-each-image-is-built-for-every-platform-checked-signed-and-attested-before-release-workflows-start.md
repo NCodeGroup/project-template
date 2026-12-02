@@ -46,7 +46,9 @@ release workflows.
    no other platform, since GitHub hosts native runners for these two only.
 3. Build: `docker buildx build --platform <platform> --file <Dockerfile> --tag <local tag> --load --provenance=false
    --sbom=false .` on the platform's runner with Buildx's docker driver. BuildKit's attestations are off, since the
-   build holds no registry credential.
+   build holds no registry credential. container-image.yml builds with Buildx's docker-container driver and reads the
+   GitHub Actions cache instead; publish-image.yml keeps this build and reads no cache
+   ([ADR-0074](0074-images-publish-from-protected-release-lines-and-only-where-releases-publish-and-their-check-caches-layers.md)).
 4. Push: `publish` installs crane v0.22.1 from its release archive, checked against a SHA-256 the workflow holds. For
    each platform it takes `crane digest --tarball` and runs `crane push <tar> <image>@<digest>`, with no tag, then
    `docker buildx imagetools create --tag <image>:<version> <refs>` makes the index. The version stays the image's only
