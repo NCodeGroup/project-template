@@ -60,7 +60,7 @@
                 rulesets with HTTP 403 and asks for an upgrade, asks GitHub nothing when the setup is complete, and
                 names what is missing for any other answer, no answer, no repository or no gh; its Invoke-HostApi is
                 workflow/Get-PlanState.ps1's, character for character.
-      codeql   Get-CodeQLWorkflowNote names codeql.yml, the languages, the gh api command that turns the default setup
+      codeql    Get-CodeQLWorkflowNote names codeql.yml, the languages, the gh api command that turns the default setup
                 off for the origin's repository, or <owner>/<name>, before the merge, the re-run, the baseline command
                 tools/Set-RepositoryBaseline.ps1 -Repo with that same <owner>/<name> and no -Owner, and 'Enabled with
                 advanced setup allowed' when the update adds codeql.yml, and says nothing when it modifies it or adds
@@ -866,7 +866,7 @@ $codeReviewNote = & {
         $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
         if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
     }
-    $pin ='NCodeGroup/code-review@0123456789abcdef0123456789abcdef01234567'
+    $pin = 'NCodeGroup/code-review@0123456789abcdef0123456789abcdef01234567'
     $review = { param([string]$Tag, [bool]$Approve) "jobs:`n  review:`n    steps:`n      - uses: $pin # $Tag`n        with:`n$(if ($Approve) { "          approve: true`n          approver-private-key: `${{ secrets.NCODE_REVIEW_APPROVER_PRIVATE_KEY }}`n" })" }
     $reviewCases = [ordered]@{
         'old pin, no approve, draft no' = @{ Workflow = (& $review 'v1.3.0' $false); Agents = "# P`n`n## Landing`n`n- draft: no`n"; Want = @('pins NCodeGroup/code-review v1.3.0', 'passes no approve: true', 'says draft: no', 'Set-RepositoryBaseline.ps1 again', 'Pin v1.5.0 or later and pass approve: true'); Not = @('cooldown', 'commented exception', '2026-11-2') }
