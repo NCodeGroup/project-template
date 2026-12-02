@@ -1,0 +1,11 @@
+# Changelog Entries
+
+Each plan writes its changelog entries to a file of its own in this folder instead of editing the changelog, so plans that run at the same time don't conflict on it (the template's ADR-0080, in `docs/decisions/project-template/`).
+
+- A plan's file is `changelog.d/<name>.md`, where `<name>` is its branch's name without a leading `worktree-`, with each `/` written as `-`, such as `issue-42.md`.
+- It holds the plan's entries under the Keep a Changelog headings `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed` and `### Security`, in that order and each once, each entry a `- ` line written as it would be in the changelog, its links relative to the repository's root.
+- It has no `##` heading, no version and no link reference definitions.
+- When the plan's pull request merges, `template/.template/Publish-Release.ps1` publishes the release with the entries the merge added as its notes, under the version the pull request's `Release:` line names, or the next free one.
+- `template/.template/Publish-Release.ps1 -Fold`, run in a pull request of its own, writes the entries of each published release into the changelog as that release's section and deletes their files. Run it in a plan of its own from time to time.
+
+This repository's own entries; the template ships template/changelog.d/README.md.

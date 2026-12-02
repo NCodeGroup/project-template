@@ -176,6 +176,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - `/ship-plan`, `/continue-plan`, `/finish-plan` and `/run-issues` run it
   - `Install-HybridWorkflow.ps1` installs it with the commands — generated
 - `.template/Publish-Release.ps1`: The script `tag-release.yml` runs; this repository's own Release workflow runs the same file
+- `changelog.d/README.md`: Marks the project's changelog as kept in entry files, one per plan, and says how to write one ([ADR-0080](../template/docs/decisions/project-template/0080-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md))
 - `.githooks/pre-push`: Refuses a push to the default branch when `AGENTS.md`'s Landing section says `protect: hook`
   - It is for a host that can't require pull requests, such as a private repository on GitHub Free
   - It does nothing otherwise
