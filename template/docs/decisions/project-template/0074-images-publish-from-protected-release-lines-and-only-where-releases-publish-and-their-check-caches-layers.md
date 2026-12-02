@@ -34,7 +34,9 @@ layers through the GitHub Actions cache, and `publish-image.yml` renders only wh
    names the lines, since a pattern would let an unprotected branch publish. A failed read refuses the run. A private
    repository on GitHub Free has no rulesets (ADR-0056), so it publishes only from its default branch. A project
    protects its lines with a ruleset of its own, such as one over `refs/heads/release/v*`;
-   `tools/Set-RepositoryBaseline.ps1` manages only `Protect main`.
+   `tools/Set-RepositoryBaseline.ps1` manages only `Protect main`. The template's `publish.yml`, which a .NET library
+   owns once rendered, takes the same lines, so a patch on a protected line publishes its packages too; a project
+   updates its own copy by hand.
 2. The manual path: `Publish-Release.ps1`, `tag-release.yml` and `/ship-plan` stay on the default branch. Once a
    patch's pull request merges into the line with its changelog section, a maintainer runs
    `git tag -s v1.2.4 <merge commit>` (`-a` in a private repository), `git push origin refs/tags/v1.2.4` and

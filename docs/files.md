@@ -417,7 +417,7 @@ Any other name, such as a file that version no longer renders, stops the update 
   - Project-owned ([ADR-0023](../template/docs/decisions/project-template/0023-a-project-ships-the-documents-the-best-practices-silver-level-asks-for.md.jinja))
 - `LICENSE.txt`, `COPYRIGHT.txt`: The license text for an Apache-2.0 or MIT `license`, and for Apache-2.0 the copyright notice; `Adopt-Project.ps1` leaves them out of a repository that already has a license file, and it and `.template\Update-Project.ps1` warn when the repository has no `LICENSE` or `COPYING` file
 - `.github/workflows/publish.yml` (.NET, `nuget_package`): Publishes the packages to nuget.org when a GitHub release is published, or when `tag-release.yml` starts it for the release it published
-  - It refuses a tag whose commit the default branch doesn't hold, so a tag on an unreviewed commit publishes nothing
+  - It refuses a tag whose commit neither the default branch nor a protected release line holds ([ADR-0074](../template/docs/decisions/project-template/0074-images-publish-from-protected-release-lines-and-only-where-releases-publish-and-their-check-caches-layers.md)), so a tag on an unreviewed commit publishes nothing
   - It packs in Release as a public release, with the version `version.json` holds, which must be the tag's
   - It then pushes through nuget.org trusted publishing (OIDC, no stored API key) in the `nuget` environment, which takes release tags only and waits for no approval
   - Every action is pinned to a full commit SHA
