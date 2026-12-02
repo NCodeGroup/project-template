@@ -667,6 +667,7 @@ exit 2
         $gateOk = if ($gateResult -ceq 'success') { $gate.Code -eq 0 -and $gate.Output.Contains('Every image built and passed its checks and its scan on every platform.') } else { $gate.Code -ne 0 -and $gate.Output.Contains("the Build and scan jobs ended with $gateResult") }
         if (-not $gateOk) { $gateWrong += "${gateResult}: exit $($gate.Code); output $($gate.Output)" }
     }
+    Check 'container image gate: the Container image step passes only for a Build and scan result of success, and fails naming failure, cancelled or skipped' (-not $gateWrong) (@($gateWrong) -join ' || ')
 
     # The image's own check step, in both build jobs: the same lines, run in a temporary folder.
     function Get-CheckStep([string[]]$Lines) {

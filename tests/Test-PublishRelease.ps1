@@ -310,7 +310,6 @@ exit 2
     $detail = "exit $($reused.Code); calls: $($reused.Calls -join ' | ')"
     Check 'issue step: an open issue from an earlier run is reused, with no new issue and no type call' ($reused.Code -eq 0 -and -not @($reused.Calls | Where-Object { $_.StartsWith('issue create') -or $_.StartsWith('api ') }).Count -and @($reused.Calls | Where-Object { $_.StartsWith('issue edit 7 --body') }).Count -eq 1) $detail
 
-    Check 'container image gate: the Container image step passes only for a Build and scan result of success, and fails naming failure, cancelled or skipped' (-not $gateWrong) (@($gateWrong) -join ' || ')
     $work = New-Clone 'full' '- release: tag+release'
     $head = (& git -C $work rev-parse HEAD)
     $run = Invoke-Publish $work
