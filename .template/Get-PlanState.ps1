@@ -25,7 +25,10 @@
     refs/pull/<number>/head, which GitHub keeps after it deletes the branch, in one git fetch for every such head,
     or one fetch per head when that fails, unless -NoFetch is given; a head still missing doesn't hold HEAD. pr names
     that request, or else the newest one.
-    merge is the commit that request merged as, when it merged. issue is the plan's Issue: line, which names one
+    merge is the commit that request merged as, when it merged. When origin has a version tag on that commit other than
+    the plan's Release: version, as when the release raised the version past one another plan took first (the
+    template's ADR-0080), release is the highest such tag, and tag is present. issue is the plan's Issue: line, which
+    names one
     issue or up to three separated by spaces; issue-states gives each one's state as <reference>=<state>, and
     issue-state is OPEN while any of them is open, CLOSED when all are closed, and unknown otherwise. refs is the plan's
     Refs: line, the issues it relates to without resolving them; the script reads no state for them. feedback is the
@@ -246,6 +249,21 @@ function Get-OriginTags {
     $out = @(& git ls-remote --tags --refs origin 2>$null)
     if ($LASTEXITCODE) { return $null }
     , [string[]]@(foreach ($line in $out) { if ("$line" -match '\trefs/tags/(.+)$') { $Matches[1] } })
+}
+
+# The highest version tag on origin whose commit is $Merge, from git ls-remote (a ^{} line gives an annotated tag's
+# commit), or $null when none is or origin can't be read.
+function Get-MergeTag([string]$Merge) {
+    $out = @(& git ls-remote --tags origin 2>$null)
+    if ($LASTEXITCODE) { return $null }
+    $found = @(foreach ($line in $out) {
+        if ("$line" -match '^([0-9a-f]+)\trefs/tags/(.+?)(\^\{\})?$' -and $Matches[1] -eq $Merge) {
+            $v = ConvertTo-PlanVersion $Matches[2]
+            if ($null -ne $v) { [pscustomobject]@{ Tag = $Matches[2]; Version = $v } }
+        }
+    })
+    if ($found.Count -eq 0) { return $null }
+    ($found | Sort-Object Version | Select-Object -Last 1).Tag
 }
 
 function Get-IssueState([string]$Ref, [string]$HostName) {
@@ -626,6 +644,17 @@ try {
         }
     }
     $merge = if ($prState -eq 'MERGED' -and $prMerge) { $prMerge } else { '-' }
+
+    # A merge can release as a higher version than the plan's Release: line, which the release takes past a version
+    # another plan tagged first (the template's ADR-0080): report the tag on the merge commit as the release.
+    if ($merge -ne '-' -and $release -ne '-' -and $hostName -ne 'none' -and $null -ne $originTags) {
+        $mergeTag = Get-MergeTag $merge
+        if ($null -ne $mergeTag -and $mergeTag -cne $release) {
+            $release = $mergeTag; $tag = 'present'
+            $releaseArgs = @('api', "repos/{owner}/{repo}/releases/tags/$release")
+            if ($releaseCall) { $null = Receive-Concurrent $releaseCall; $releaseCall = $null }
+        }
+    }
 
     # Whether origin's copy of pr-branch can take this plan
     $prBranchState = '-'

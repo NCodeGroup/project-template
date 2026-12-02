@@ -761,6 +761,23 @@ try {
     $r = Test-State (Get-State $gh.Repo) @{ tag = 'present'; published = 'no'; next = 'ship-plan' }
     Check 'release: a GitHub release read that fails with anything but not found is not published, so ship-plan runs again rather than finish-plan' $r.Ok $r.Detail
     Set-HostApi @{}
+    # The release raised past a version another plan took reports the tag on the merge commit (#744).
+    Push-Location $gh.Repo
+    try {
+        Invoke-Git tag v0.3.0 $gh.Squash
+        Invoke-Git push -q origin v0.3.0
+    }
+    finally { Pop-Location }
+    Set-HostApi @{ 'repos/{owner}/{repo}/releases/tags/v0.3.0' = @{ tag_name = 'v0.3.0' } }
+    $r = Test-State (Get-State $gh.Repo) @{ release = 'v0.3.0'; tag = 'present'; published = 'yes' }
+    Check 'release-follows-merge: a landed plan reports the version tag on its merge commit as its release (#744)' $r.Ok $r.Detail
+    Push-Location $gh.Repo
+    try {
+        Invoke-Git push -q origin :refs/tags/v0.3.0
+        Invoke-Git tag -d v0.3.0 | Out-Null
+    }
+    finally { Pop-Location }
+    Set-HostApi @{}
     Push-Location $gh.Repo
     try {
         Invoke-Git push -q origin :refs/tags/v0.2.0
