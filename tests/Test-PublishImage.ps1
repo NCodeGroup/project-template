@@ -18,10 +18,11 @@
       the call, each exiting 0.
     - The gates: the version step passes a run on the tag and refuses one on a branch; in a temporary repository, the
       default-branch check passes a tag on main, writing the commit it checked, refuses one off it, naming main, as
-      publish.yml's does, and names git merge-base's exit code when git can't compare; the commit check passes a tag a
-      protected release line holds, naming the line and reading its rules, refuses one on a branch whose rules don't
-      protect it, refuses naming the branch when the rules can't be read, and reads no rules for a tag on main; the
-      release check passes a mutable release and refuses an immutable or missing one.
+      publish.yml's does, and its release-line check passes a protected line's tag and refuses on a failed rules read,
+      and names git merge-base's exit code when git can't compare; the commit check passes a tag a protected release
+      line holds, naming the line and reading its rules, refuses one on a branch whose rules don't protect it,
+      refuses naming the branch when the rules can't be read, and reads no rules for a tag on main; the release check
+      passes a mutable release and refuses an immutable or missing one.
     - The push step: pushes each platform's image by digest and then one index under the version tag only after a 404,
       pushes nothing for a tag the registry holds, writes the index's digest and the platforms it reads, and fails,
       writing no digest, on any other status, a tag missing after the push, a digest that isn't sha256, a failed crane
@@ -44,8 +45,8 @@
     - container-image.yml's Container image step, which passes only for a Build and scan result of success and fails
       naming failure, cancelled or skipped.
     It doesn't run publish-image.yml's if: conditions, which only GitHub evaluates; tests/Test-Template.ps1 checks
-    them as text. Also runs publish.yml's default-branch check, which shares the fixture. Prints PASS or FAIL per check
-    and exits 1 on any failure.
+    them as text. Also runs publish.yml's default-branch and release-line check, which shares the fixture. Prints PASS
+    or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
     .\tests\Test-PublishImage.ps1
@@ -367,10 +368,10 @@ if ($args[0] -eq 'api' -and "$($args[1])".StartsWith($prefix) -and $args[2] -eq 
 exit 2
 '@
     $rulesJson = '{"release%2Fv1.0":["deletion","non_fast_forward","pull_request"],"feature%2Fx":["deletion"]}'
-    function Invoke-RulesStep([string]$Tag, [string]$Fail = '') {
+    function Invoke-RulesStep([string]$Tag, [string]$Fail = '', [string[]]$Lines = $ancestryStep) {
         Remove-Item -LiteralPath $rulesLog -ErrorAction SilentlyContinue
         $prelude = @("function gh { & pwsh -NoProfile -File '$rulesGh' @args }")
-        $result = Invoke-AncestryStep $Tag 'main' ($prelude + $ancestryStep) @{ GH_REPO = 'o/r'; PUBLISH_IMAGE_TEST_RULES = $rulesJson; PUBLISH_IMAGE_TEST_RULES_FAIL = $Fail; PUBLISH_IMAGE_TEST_LOG = $rulesLog }
+        $result = Invoke-AncestryStep $Tag 'main' ($prelude + $Lines) @{ GH_REPO = 'o/r'; PUBLISH_IMAGE_TEST_RULES = $rulesJson; PUBLISH_IMAGE_TEST_RULES_FAIL = $Fail; PUBLISH_IMAGE_TEST_LOG = $rulesLog }
         $result | Add-Member -NotePropertyName Log -NotePropertyValue "$(if (Test-Path -LiteralPath $rulesLog) { Get-Content -Raw -LiteralPath $rulesLog })"
         $result
     }
@@ -395,12 +396,17 @@ exit 2
     Check 'image gates: the default-branch check refuses a tag that names another commit than the run''s, naming both, and writes no commit' ($moved.Code -ne 0 -and $moved.Output.Contains("now names $offMainCommit, not this run's commit $onMainCommit") -and $moved.Output.Contains('ADR-0073') -and -not $moved.GitHubOutput.Contains('commit=')) "exit $($moved.Code); output: $($moved.Output); GITHUB_OUTPUT: $($moved.GitHubOutput)"
     $noTag = Invoke-AncestryStep 'v1.0.0' 'main' ($tagLines + $ancestryStep + $commitLine) @{ TAG = 'v9.9.9'; GITHUB_SHA = $onMainCommit }
     Check 'image gates: the default-branch check fails naming git rev-parse for a tag the clone lacks' ($noTag.Code -ne 0 -and $noTag.Output.Contains('git rev-parse failed') -and -not $noTag.GitHubOutput.Contains('commit=')) "exit $($noTag.Code); output: $($noTag.Output)"
-    # publish.yml, which packs a .NET library's packages, has the same default-branch check.
+    # publish.yml, which packs a .NET library's packages, has the same default-branch and release-line check.
     $publishLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'publish.yml') | ForEach-Object { $_.Trim() })
     $at = [Array]::FindIndex($publishLines, [Predicate[string]] { param($l) $l.StartsWith('git merge-base --is-ancestor HEAD') })
-    $publishAncestry = if ($at -ge 0 -and $publishLines[$at + 2].StartsWith('if ($LASTEXITCODE) { throw "git merge-base failed')) { @($publishLines[$at..($at + 2)]) } else { @() }
+    $publishEnd = [Array]::FindIndex($publishLines, [Predicate[string]] { param($l) $l.StartsWith('"The tagged commit is on') })
+    $publishAncestry = if ($at -ge 0 -and $publishEnd -gt $at) { @($publishLines[$at..$publishEnd]) } else { @() }
     $publishOffMain = Invoke-AncestryStep 'v1.0.1' 'main' $publishAncestry
-    Check 'publish gates: publish.yml''s default-branch check refuses a tag whose commit main doesn''t hold, naming main' ($publishAncestry.Count -eq 3 -and $publishOffMain.Code -ne 0 -and $publishOffMain.Output.Contains('names a commit that isn''t on main')) "lines: $($publishAncestry.Count); exit $($publishOffMain.Code); output: $($publishOffMain.Output)"
+    Check 'publish gates: publish.yml''s default-branch check refuses a tag whose commit main doesn''t hold, naming main' ($publishAncestry.Count -ge 2 -and $publishOffMain.Code -ne 0 -and $publishOffMain.Output.Contains('names a commit that isn''t on main')) "lines: $($publishAncestry.Count); exit $($publishOffMain.Code); output: $($publishOffMain.Output)"
+    $publishOnLine = Invoke-RulesStep 'v1.0.2' '' $publishAncestry
+    Check 'publish gates: publish.yml''s commit check passes a tag a protected release line holds, naming the line' ($publishOnLine.Code -eq 0 -and $publishOnLine.Output.Trim() -ceq 'The tagged commit is on release/v1.0.' -and $publishOnLine.Log.Contains('rules/branches/release%2Fv1.0')) "exit $($publishOnLine.Code); output: $($publishOnLine.Output); log: $($publishOnLine.Log)"
+    $publishUnread = Invoke-RulesStep 'v1.0.2' '1' $publishAncestry
+    Check 'publish gates: publish.yml''s commit check refuses, naming the branch, when the rules can''t be read' ($publishUnread.Code -ne 0 -and $publishUnread.Output.Contains('couldn''t read the rules of the branch release/v1.0')) "exit $($publishUnread.Code); output: $($publishUnread.Output)"
 
     # A stand-in for gh that answers the release lookup with PUBLISH_IMAGE_TEST_RELEASE or, when that is empty, as gh
     # answers a 404: the error's body, gh's message on stderr and exit code 1.
