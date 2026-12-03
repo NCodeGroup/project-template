@@ -1,18 +1,20 @@
 <#
 .SYNOPSIS
-    Test Get-ChangelogDuplicate, the check in workflow\Get-PlanState.ps1 behind its changelog-duplicates line, and check this
-    repository's CHANGELOG.md and entry files with it.
+    Test Get-ChangelogDuplicate, the check in workflow\Get-PlanState.ps1 behind its changelog-duplicates line, and check
+    this repository's CHANGELOG.md and entry files with it.
 
 .DESCRIPTION
-    Runs the copy of Get-ChangelogDuplicate in workflow\Get-PlanState.ps1 on changelogs of different shapes, with and without a
-    Keep a Changelog heading (### Added, Changed, Deprecated, Removed, Fixed or Security) that a section has twice, and checks
-    the sections and headings it names. Then checks that every section of this repository's CHANGELOG.md has at most one of each
-    heading: two pull requests that each add the same heading to ## [Unreleased] merge cleanly and leave it twice, and CI runs
-    this suite on every pull request and push to main. Then checks that every entry file in this repository's changelog.d (ADR-0081),
-    except README.md, is a list of entries under Keep a Changelog headings: no ## line, no other ### heading, no heading twice,
-    no link definition and at least one - entry, and is named <yyyyMMdd>-<name>.md. Prints PASS or FAIL per check, a failure naming the section and heading,
-    and exits 1 on any failure. The copies projects run, .template\Get-PlanState.ps1 and template\.template\Get-PlanState.ps1,
-    are generated from workflow\Get-PlanState.ps1 by tools\Update-Template.ps1, and Test-Template.ps1 fails when either differs.
+    Runs the copy of Get-ChangelogDuplicate in workflow\Get-PlanState.ps1 on changelogs of different shapes, with and
+    without a Keep a Changelog heading (### Added, Changed, Deprecated, Removed, Fixed or Security) that a section has
+    twice, and checks the sections and headings it names. Then checks that every section of this repository's
+    CHANGELOG.md has at most one of each heading: two pull requests that each add the same heading to ## [Unreleased]
+    merge cleanly and leave it twice, and CI runs this suite on every pull request and push to main. Then checks that
+    every entry file in this repository's changelog.d (ADR-0081), except README.md, is a list of entries under Keep a
+    Changelog headings: no ## line, no other ### heading, no heading twice, no link definition and at least one - entry,
+    and is named <yyyyMMdd>-<name>.md. Prints PASS or FAIL per check, a failure naming the section and heading, and
+    exits 1 on any failure. The copies projects run, .template\Get-PlanState.ps1 and
+    template\.template\Get-PlanState.ps1, are generated from workflow\Get-PlanState.ps1 by tools\Update-Template.ps1,
+    and Test-Template.ps1 fails when either differs.
 
 .PARAMETER Changelog
     The changelog to check. Defaults to the repository's CHANGELOG.md.

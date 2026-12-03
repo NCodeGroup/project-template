@@ -9,4 +9,4 @@ Each plan writes its changelog entries to a file of its own in this folder inste
 - A release lists its entries in the order their files reached the default branch, whatever the files' names.
 - `template/.template/Publish-Release.ps1 -Fold`, run in a pull request of its own, writes the entries of each published release into the changelog as that release's section and deletes their files. Run it in a plan of its own from time to time.
 
-This repository's own entries; the template ships template/changelog.d/README.md.
+This repository's own entries; the template ships `template/changelog.d/README.md`.
