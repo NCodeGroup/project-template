@@ -216,6 +216,32 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - Generated workflow files, under `template/` and at the repository root, match a fresh run of `workflow\Install-HybridWorkflow.ps1`
   - **For:** Always, including CI
+- Every rendered `.gitignore` ignores `.claude/worktrees/`
+  - **For:** Always
+- `New-Project.ps1` passes a list answer in `-Data` to Copier
+  - **For:** Always
+- `New-Project.ps1` and `Update-Project.ps1` enable `.githooks`, with `pre-push` executable, keep a hooks path Git already has and warn with the command to run
+  - **For:** Always; the update check in `tests/Test-ProjectUpdateHooks.ps1`
+- `dotnet new classlib` and `xunit`, added to a root solution, pass the default `dotnet build` and `dotnet test` under `Directory.Build.props` and `global.json`
+  - **For:** .NET, in `tests/Test-TemplateDotnet.ps1` (skip with `-SkipDotnetBuild`)
+- A project's own `.template\Update-Project.ps1` hands the update over to the new version's script
+  - It replaces template-owned files:
+    - it discards and reports an edit to one, and restores a deleted one
+    - it lists neither an edit the new version also makes, alone or beside changes of its own to the file, nor a deleted file it also deletes
+    - it keeps an action pin the project moved past the new version's and lists it as kept
+  - It merges a merged file, keeping the project's edit, and keeps a deleted one deleted
+  - It leaves project-owned files untouched and shows the template's changes to them, leaving out those the project already has
+  - It deletes and adds files as the template did
+  - It makes one commit, and changes nothing on a second run
+  - On a same-line change to a merged file it stops with exit code 1, commits nothing, still replaces the template-owned files, and finishes once the conflict is resolved
+  - The root wrapper updates another project by `-Path`
+  - The root wrapper's update keeps Copier's mirror out of the `COPIER_CACHE_DIR` it was given, in a folder of its own, and puts the variable back
+  - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`; the root wrapper on a Node.js project, in `tests/Test-ProjectUpdateHooks.ps1`
+
+## Checks on the Workflow
+
+`tests/Test-Workflow.ps1` makes these checks, on the workflow's text and its scripts, with no render.
+
 - The installer writes both variants for every tool; `New-PlanPrompt.ps1` composes a prompt; `Invoke-PlanSteps.ps1 -DryRun` parses the example plan
   - **For:** Always
 - The installer writes the template version to `.template-version` at the repository root; `template/` and this repository's root have no installer-written copy
@@ -229,8 +255,6 @@ The `test` check needs it, as it needs the suites.
 - The planning commands' worktree setup, in each tool, runs a Node.js project's install in the main checkout too when it has none, through `workflow/templates/_main-checkout-install.md`; Copilot's `/run-issues` allows that install there, the Node.js rules say why, and USAGE.md's troubleshooting names the fix
   - **For:** Always
 - No generated command, prompt, skill or agent switches or creates a branch in the main checkout
-  - **For:** Always
-- Every rendered `.gitignore` ignores `.claude/worktrees/`
   - **For:** Always
 - `ship-plan` and `run-issues` delete agent attribution lines from a pull request's title and description before `gh pr create` or `gh pr edit` sends them, through `workflow/templates/_pr-attribution.md`
   - **For:** Always
@@ -276,25 +300,6 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - Every command that posts comments and replies from files includes `workflow/templates/_reply-check.md`, which reads each post back by its id and writes the file's text over it once when it differs
   - **For:** Always
-- `New-Project.ps1` passes a list answer in `-Data` to Copier
-  - **For:** Always
-- `New-Project.ps1` and `Update-Project.ps1` enable `.githooks`, with `pre-push` executable, keep a hooks path Git already has and warn with the command to run
-  - **For:** Always; the update check in `tests/Test-ProjectUpdateHooks.ps1`
-- `dotnet new classlib` and `xunit`, added to a root solution, pass the default `dotnet build` and `dotnet test` under `Directory.Build.props` and `global.json`
-  - **For:** .NET, in `tests/Test-TemplateDotnet.ps1` (skip with `-SkipDotnetBuild`)
-- A project's own `.template\Update-Project.ps1` hands the update over to the new version's script
-  - It replaces template-owned files:
-    - it discards and reports an edit to one, and restores a deleted one
-    - it lists neither an edit the new version also makes, alone or beside changes of its own to the file, nor a deleted file it also deletes
-    - it keeps an action pin the project moved past the new version's and lists it as kept
-  - It merges a merged file, keeping the project's edit, and keeps a deleted one deleted
-  - It leaves project-owned files untouched and shows the template's changes to them, leaving out those the project already has
-  - It deletes and adds files as the template did
-  - It makes one commit, and changes nothing on a second run
-  - On a same-line change to a merged file it stops with exit code 1, commits nothing, still replaces the template-owned files, and finishes once the conflict is resolved
-  - The root wrapper updates another project by `-Path`
-  - The root wrapper's update keeps Copier's mirror out of the `COPIER_CACHE_DIR` it was given, in a folder of its own, and puts the variable back
-  - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`; the root wrapper on a Node.js project, in `tests/Test-ProjectUpdateHooks.ps1`
 
 ## The Other Suites
 
