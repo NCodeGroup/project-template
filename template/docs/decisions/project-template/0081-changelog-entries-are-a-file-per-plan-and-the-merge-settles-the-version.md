@@ -56,10 +56,10 @@ release heading the plan writes, so it is fixed when the plan is written, before
    one heading per group, in Keep a Changelog order. Within a group, the entries come in the order their files reached
    the default branch, the oldest first, read from its first-parent history, which a shallow clone fetches whole first;
    a file's name orders no release. The template update notice lists them under the version that released them, newest
-   first. In a pre-release project the notes are all of `## [Unreleased]` plus every entry file, the catalog. A changelog
-   section that an older plan wrote and that has no tag yet is released as before, with the entry files since the
-   previous tag added. The release workflow's push run checks out with depth 1, so the script fetches the previous tag
-   when the clone lacks it; no workflow's `fetch-depth` changes.
+   first. In a pre-release project the notes are all of `## [Unreleased]` plus every entry file, the catalog. A
+   changelog section that an older plan wrote and that has no tag yet is released as before, with the entry files since
+   the previous tag added. The release workflow's push run checks out with depth 1, so the script fetches the previous
+   tag when the clone lacks it; no workflow's `fetch-depth` changes.
 4. The fold. The changelog keeps every section it has. `.template/Publish-Release.ps1 -Fold` gives it one
    `## [<number>] - <date>` section for each version tag whose entries are still in files, dated by the tagged
    commit, with its link lines. It deletes the entry files and `## [Unreleased]` lines it took in.
