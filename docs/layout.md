@@ -4,6 +4,7 @@
 
 - `copier.yml`: Questions and Copier settings: `_subdirectory: template` keeps everything else out of projects; `_merged_files` and `_skip_if_exists` list the merged and project-owned files
 - `template/`: The files a project gets
+- `decision-index/`: The rows of the template's decision index, one file per record, `<table>/<number>.md`, which `template/docs/decisions/project-template/README.md.jinja` includes when Copier renders it; Copier never copies the folder into a project
 - `New-Project.ps1`: Create a project, its first commit and optionally its remote
 - `Adopt-Project.ps1`: Bring an existing repository under the template, with no questions asked
 - `docs/adopt.md`: The runbook that takes a maintainer from nothing to a fully adopted repository: every manual step in order, who does it, where, how to check it and what usually goes wrong, and a checklist to audit an adopted repository
@@ -44,6 +45,7 @@
 - `.claude/`, `.github/agents/`, `.github/prompts/`, `.github/skills/`, `.template/Get-PlanState.ps1`: This repository's own workflow: the same generated files as `template/` gets, committed so that working on the template with Claude Code or Copilot has `/plan-feature`, `/orchestrate-plan` and the rest on any PC that clones it. Never edit them; `tools/Update-Template.ps1` regenerates them
 - `tests/`: This repository's tests, one script per area: they find the repository root themselves, run from any folder, and CI runs them all, except the end-to-end tests in `tests/e2e/`, which it only sets up
 - `tests/Test-Template.ps1`: Render every stack and check the result
+- `tests/Test-Workflow.ps1`: Check the workflow's text in its generated commands, prompts, skills and agents, and its scripts on fixtures
 - `tests/Test-TemplateDotnet.ps1`: Build, test and pack the rendered .NET projects, including the CP0002 package-validation probe and the Format stage probes
 - `tests/Test-ProjectUpdate.ps1`: Update a rendered project through two template versions, the second with a conflict, and check that `csharp_format` defaults to no
 - `tests/Test-ProjectUpdateHooks.ps1`: Check that an update keeps a hooks path a project already has, and update a project through the root wrapper
@@ -84,6 +86,7 @@
 - `tests/Test-PlanStateConcurrency.ps1`: Test that the plan state script makes its network calls at the same time and stops the ones it never received when it fails
 - `tests/Test-ChangelogBackfill.ps1`: Test the check that names the version tags the changelog has no section for
 - `tests/Test-ChangelogHeadings.ps1`: Test the check behind the plan state script's `changelog-duplicates` line, and check this repository's `CHANGELOG.md` with it
+- `tests/Test-ChangelogEntries.ps1`: Test how the release script releases and folds the changelog's entry files
 - `tests/Test-Coverage.ps1`: Test the coverage check every project gets
 - `tests/Test-FileHeaders.ps1`: Test the file header check every project gets
 - `tests/Test-Readme.ps1`: Test the README layout check a .NET library gets
@@ -180,7 +183,7 @@
   - Runs `tests/Test-ProjectUpdateHooks.ps1`, `tests/Test-UpdateKeptLines.ps1`, `tests/Test-UpdateConflictStaging.ps1`, `tests/Test-UpdateExitCode.ps1`, `tests/Test-UpdateTemplateAddress.ps1`, `tests/Test-UpdateLibrary.ps1`, `tests/Test-LicenseWarning.ps1`, `tests/Test-GitHooks.ps1`, `tests/Test-NodeSetup.ps1` and `tests/Test-UpdateIgnoredFiles.ps1`.
   - Runs `tests/Test-UpdateOwnedFiles.ps1`, `tests/Test-UpdateOwnedTemplateFiles.ps1`, `tests/Test-UpdateSkipPatterns.ps1`, `tests/Test-UpdatePackageIcon.ps1`, `tests/Test-UpdateReadme.ps1`, `tests/Test-UpdateTemplateOwnedConflicts.ps1`, `tests/Test-AdoptEdgeCases.ps1`, `tests/Test-AdoptOwnedFiles.ps1`, `tests/Test-ChangelogBackfill.ps1` and `tests/Test-LibraryRelease.ps1`.
   - Runs `tests/Test-NuGetLogistics.ps1`, `tests/Test-UpdateBaseline.ps1`, `tests/Test-ReproducibleBuild.ps1`, `tests/Test-CSharpierWrapper.ps1`, `tests/Test-WorktreeBuildScripts.ps1`, `tests/Test-GitVersioningReference.ps1`, `tests/Test-ChangelogHeadings.ps1`, `tests/Test-PlanStateConcurrency.ps1`, `tests/Test-DecisionIndex.ps1` and `tests/Test-EnsurePwsh.ps1`.
-  - Runs `tests/Test-EnsureTools.ps1`, `tests/Test-PublishRelease.ps1`, `tests/Test-PublishImage.ps1`, `tests/Test-PublishChart.ps1` and `tests/Test-ScorecardAlerts.ps1`.
+  - Runs `tests/Test-EnsureTools.ps1`, `tests/Test-PublishRelease.ps1`, `tests/Test-ChangelogEntries.ps1`, `tests/Test-Workflow.ps1`, `tests/Test-PublishImage.ps1`, `tests/Test-PublishChart.ps1` and `tests/Test-ScorecardAlerts.ps1`.
   - Runs `tests/Test-AdoptionChecklist.ps1`, `tests/Test-NewProjectRemote.ps1`, `tests/Test-AgentRunner.ps1`, `tests/Test-WindowsFileNames.ps1`, `tests/Test-BestPracticesCriteria.ps1`, `tests/Test-UpdateWindowsCheckout.ps1` and `tests/Test-BrandIcon.ps1`.
   - Runs `tests/Test-UpdateNotes.ps1`, `tests/Test-Coverage.ps1`, `tests/Test-FileHeaders.ps1`, `tests/Test-Readme.ps1`, `tests/Test-DotnetVersionProse.ps1`, `tests/Test-KanbanBoard.ps1`, `tests/Test-SignOff.ps1`, `tests/Test-OutsideContributions.ps1`, `tests/Test-ClaimReplies.ps1`, `tests/Test-CodeQLAlerts.ps1` and `tests/Test-Markdown.ps1`.
   - Runs `tests/Test-MergeGate.ps1`.

@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.163.0] - 2026-12-02
+
+### Added
+
+- Plans that run at the same time no longer conflict on the changelog. A project with `changelog.d/README.md`, which this version adds, keeps each plan's entries in a file of its own, `changelog.d/<date>-<branch>.md`, which the plan's last step writes in place of editing `CHANGELOG.md`. When its pull request merges, `.template/Publish-Release.ps1` tags it with the version its `Release:` line names, or the next free one when another plan took that version first, and publishes the entry files the merge added as the release's notes, in the order they reached the default branch, so the changelog needs no merge or renumber step. `./.template/Publish-Release.ps1 -Fold`, run in a pull request of its own, writes each published release's entries into `CHANGELOG.md` as its section and deletes their files, and a template update's plan runs it. A plan written before the update still edits `CHANGELOG.md`, and lands and releases as before ([#744](https://github.com/NCodeGroup/project-template/issues/744), [ADR-0081](template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md))
+
+### Changed
+
+- Where a project keeps its entries in files, the state script prints `changelog-entries: files`, `changelog-backfill` leaves out the versions whose entries are still in files, and a landed plan's `release` is the version tag on the commit it merged as; `/ship-plan` moves a plan whose version another plan took by its `Release:` line alone and has `.template/Publish-Release.ps1` release it; the template update notice lists the entries of the versions the changelog has no section for yet; `.template/check-markdown.mjs` resolves an entry file's links from the repository's root; and `.template/Update-Project.ps1` says what the switch changes ([#744](https://github.com/NCodeGroup/project-template/issues/744), [ADR-0081](template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md))
+- The state script prints `decision-renumber`, each decision record a plan adds whose number a record merged into the default branch since took, with the lowest number neither uses, and `/ship-plan` then adds a step that renumbers the plan's record, as it moves a taken release version ([#744](https://github.com/NCodeGroup/project-template/issues/744), [ADR-0081](template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md))
+- Each row of the template's decision index is a file of its own, `decision-index/<table>/<number>.md`, which `template/docs/decisions/project-template/README.md.jinja` includes when Copier renders it, so two plans that each write a decision record no longer conflict on the index, and a project's index renders as before; the checks on the workflow's text and scripts moved from `tests/Test-Template.ps1` to `tests/Test-Workflow.ps1` ([#744](https://github.com/NCodeGroup/project-template/issues/744), [ADR-0081](template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md))
+
 ## [0.162.1] - 2026-12-02
 
 ### Changed
@@ -2788,7 +2800,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.162.1...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.163.0...HEAD
+[0.163.0]: https://github.com/NCodeGroup/project-template/compare/v0.162.1...v0.163.0
 [0.162.1]: https://github.com/NCodeGroup/project-template/compare/v0.162.0...v0.162.1
 [0.162.0]: https://github.com/NCodeGroup/project-template/compare/v0.161.5...v0.162.0
 [0.161.5]: https://github.com/NCodeGroup/project-template/compare/v0.161.4...v0.161.5

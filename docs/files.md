@@ -176,6 +176,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - `/ship-plan`, `/continue-plan`, `/finish-plan` and `/run-issues` run it
   - `Install-HybridWorkflow.ps1` installs it with the commands — generated
 - `.template/Publish-Release.ps1`: The script `tag-release.yml` runs; this repository's own Release workflow runs the same file
+- `changelog.d/README.md`: Marks the project's changelog as kept in entry files, one per plan, and says how to write one ([ADR-0081](../template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md))
 - `.githooks/pre-push`: Refuses a push to the default branch when `AGENTS.md`'s Landing section says `protect: hook`
   - It is for a host that can't require pull requests, such as a private repository on GitHub Free
   - It does nothing otherwise
@@ -230,13 +231,13 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - Only with `release: tag` or `tag+release`:
     - A test job runs `ci.yml` again on the commit, as a reusable workflow
     - Once it passes, a third job runs `.template/Publish-Release.ps1` with `contents: write`, `actions: write`, `pull-requests: read` and `id-token: write`
-    - That job tags the commit a pull request merged as with the plan's version, signed with gitsign in a public repository, from the changelog's newest section or, in a pre-release project, the pull request's `Release:` line
+    - That job tags the commit a pull request merged as with the plan's version, signed with gitsign in a public repository, from the changelog's newest section, or from the pull request's `Release:` line, raised past a version another plan took, with the entries in `changelog.d/` as its notes where the project keeps them in files (ADR-0081), or, in a pre-release project, from that line
     - It publishes the GitHub release through the REST API
     - For a .NET library, it starts `publish.yml`, or the library's own publishing workflows its `nuget_publisher` answer names, through `workflow_dispatch`
     - For a .NET library, it also fails after the release for a publishing workflow without that trigger or one the answer names that doesn't exist
     - It never moves a tag or changes a release, so `/ship-plan` run after the merge finds both done
   - A merge whose pull request has no `Release:` line, such as a plan's that changes nothing a release ships:
-    - It finds the changelog's newest section already tagged and published, so it tags nothing, publishes nothing and starts nothing
+    - It finds the changelog's newest section already tagged and published, and leaves its entry files for the next release, so it tags nothing, publishes nothing and starts nothing
     - When that earlier release's tag or GitHub release is still missing, it finishes that release (ADR-0032)
   - It refuses to tag a commit whose `version.json`, when it has one, holds another version
 - `.github/workflows/scorecard.yml`: Runs OpenSSF Scorecard on each push to the default branch and weekly, publishes the score and uploads the findings to code scanning (ADR-0020); it runs only in a public repository (ADR-0056)
