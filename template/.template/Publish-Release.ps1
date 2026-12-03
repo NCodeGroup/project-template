@@ -119,6 +119,10 @@
     above the first older section, with its link line. The entry files it took in and the `## [Unreleased]` lines it
     took in are deleted. It writes the working tree and commits nothing, so a person runs it in a pull request of its
     own. -WhatIf prints the releases and files and changes nothing. It prints `Nothing to fold.` when there is none.
+    Under release: none, where no merge releases anything, it also folds each entry file no release published, one HEAD
+    has and the commit of the newest version tag merged into HEAD lacks (a tag below 1.0.0 doesn't count in a
+    pre-release: untracked project), into ## [Unreleased], merged with the entries there under one heading per group,
+    in the order the files reached the branch, and deletes it (the template's ADR-0087).
 
 .PARAMETER Notes
     Write the notes of this version, v1.2.3 or 1.2.3, to -OutFile, and exit without tagging or publishing, under any
@@ -655,7 +659,8 @@ function Get-RegistryPublisher([string]$Root) {
 
 # Moves what releases published as entry files into the changelog (the template's ADR-0081): a section for each version
 # tag merged into HEAD whose entries are still in files, the entry files and `## [Unreleased]` lines it took in deleted,
-# and the link lines. It writes the working tree only.
+# and the link lines; under release: none also each entry file no release published, into [Unreleased] (ADR-0087). It
+# writes the working tree only.
 function Invoke-ChangelogFold {
     [CmdletBinding(SupportsShouldProcess)]
     param()
@@ -684,10 +689,35 @@ function Invoke-ChangelogFold {
         $previous = Get-PreviousVersionTag $number $versionTags
         $folds.Add([pscustomobject]@{ Number = $number; Tag = $tag; Previous = $previous; Date = "$date".Trim(); Entry = (Get-EntryNotes $sha $previous) })
     }
-    if (-not $folds.Count) { 'Nothing to fold.'; return }
 
-    $toDelete = @($folds | ForEach-Object { $_.Entry.Files } | Select-Object -Unique | Where-Object { $_ -cne $entryMarker -and (Test-Path -LiteralPath (Join-Path $root $_) -PathType Leaf) })
-    "Releases to fold into ${changelogName}: $(($folds | ForEach-Object { $_.Tag }) -join ', '); entry files to delete: $(if ($toDelete.Count) { $toDelete -join ', ' } else { 'none' })."
+    # Under release: none no merge releases an entry file, so the fold also takes in each one no version tag released:
+    # one HEAD has and the newest counted version tag's commit lacks (the template's ADR-0087).
+    $pending = @()
+    if ($release -eq 'none') {
+        $head = (& git rev-parse --verify HEAD)
+        if ($LASTEXITCODE) { throw "Can't read HEAD (git rev-parse exited $LASTEXITCODE)." }
+        $counted = @($versionTags | Where-Object { -not ($untracked -and [version]($_ -replace '^v') -lt [version]'1.0.0') })
+        $newestTag = if ($counted.Count) { $counted[$counted.Count - 1] } else { '' }
+        $atHead = @(& git ls-tree --name-only $head -- changelog.d/)
+        if ($LASTEXITCODE) { throw "Can't read the tree of HEAD (git ls-tree exited $LASTEXITCODE)." }
+        $released = @()
+        if ($newestTag) {
+            $released = @(& git ls-tree --name-only "refs/tags/$newestTag" -- changelog.d/)
+            if ($LASTEXITCODE) { throw "Can't read the tree of $newestTag (git ls-tree exited $LASTEXITCODE)." }
+        }
+        $foldedFiles = @($folds | ForEach-Object { $_.Entry.Files })
+        $pending = [string[]]@($atHead | Where-Object { $_ -cmatch $entryFilePattern -and $_ -cne $entryMarker -and $released -cnotcontains $_ -and $foldedFiles -cnotcontains $_ -and (Test-Path -LiteralPath (Join-Path $root $_) -PathType Leaf) })
+        if ($pending.Count) { $pending = Get-EntryOrder $head $newestTag $pending }
+    }
+    if (-not $folds.Count -and -not $pending.Count) { 'Nothing to fold.'; return }
+
+    $toDelete = @(@($folds | ForEach-Object { $_.Entry.Files }) + @($pending) | Select-Object -Unique | Where-Object { $_ -cne $entryMarker -and (Test-Path -LiteralPath (Join-Path $root $_) -PathType Leaf) })
+    if ($folds.Count) {
+        "Releases to fold into ${changelogName}: $(($folds | ForEach-Object { $_.Tag }) -join ', '); entry files to delete: $(if ($toDelete.Count) { $toDelete -join ', ' } else { 'none' })."
+    }
+    if ($pending.Count) {
+        "Entry files no release published, to fold into the [Unreleased] section of ${changelogName}, since AGENTS.md's Landing section says release: none: $($pending -join ', ')."
+    }
 
     # The lines under [Unreleased] that the folds took in.
     $taken = @($folds | ForEach-Object { $_.Entry.Unreleased })
@@ -742,7 +772,7 @@ function Invoke-ChangelogFold {
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i] -match '^\[(?<label>unreleased)\]:\s*(?<web>\S+?)/compare/\S+\.\.\.HEAD\s*$') { $unreleasedAt = $i; break }
     }
-    if ($unreleasedAt -ge 0) {
+    if ($unreleasedAt -ge 0 -and $folds.Count) {
         $label = $Matches.label
         $web = $Matches.web
         $listedVersions = @($lines | ForEach-Object { if ($_ -match '^\[v?(?<number>[0-9]+\.[0-9]+\.[0-9]+)\]:\s') { [version]$Matches.number } })
@@ -763,11 +793,32 @@ function Invoke-ChangelogFold {
         }
     }
 
+    if ($pending.Count) {
+        $texts = @($pending | ForEach-Object { Get-Content -LiteralPath (Join-Path $root $_) -Raw })
+        $at = -1
+        for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^## \[Unreleased\]') { $at = $i; break } }
+        if ($at -lt 0) {
+            for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^## ' -or $lines[$i] -match '^\[[^\]]+\]:\s') { $at = $i; break } }
+            if ($at -lt 0) {
+                while ($lines.Count -and $lines[$lines.Count - 1] -match '^\s*$') { $lines.RemoveAt($lines.Count - 1) }
+                if ($lines.Count) { $lines.Add('') }
+                $at = $lines.Count
+            }
+            $lines.InsertRange($at, [string[]]@('## [Unreleased]', ''))
+        }
+        $end = $lines.Count
+        for ($i = $at + 1; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^## ' -or $lines[$i] -match '^\[[^\]]+\]:\s') { $end = $i; break } }
+        $merged = Merge-ChangelogGroup (@($lines.GetRange($at + 1, $end - $at - 1) -join "`n") + $texts)
+        $lines.RemoveRange($at + 1, $end - $at - 1)
+        $lines.InsertRange($at + 1, [string[]](@('') + @($merged -split '\r?\n') + @('')))
+    }
+
     while ($lines.Count -and $lines[$lines.Count - 1] -match '^\s*$') { $lines.RemoveAt($lines.Count - 1) }
     if ($PSCmdlet.ShouldProcess($changelogName, 'Fold')) {
         [IO.File]::WriteAllText($path, (($lines -join $newline) + $newline), [Text.UTF8Encoding]::new($false))
         foreach ($file in $toDelete) { Remove-Item -LiteralPath (Join-Path $root $file) }
-        "Folded $($folds.Count) release(s) into $changelogName."
+        if ($folds.Count) { "Folded $($folds.Count) release(s) into $changelogName." }
+        if ($pending.Count) { "Folded $($pending.Count) entry file(s) into the [Unreleased] section of $changelogName." }
     }
 }
 
