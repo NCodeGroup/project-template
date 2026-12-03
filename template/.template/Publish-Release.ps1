@@ -233,6 +233,12 @@ function Get-UnreleasedNotes([string[]]$Lines) {
     ''
 }
 
+# The index of the changelog's ## [Unreleased] line in $Lines, or -1.
+function Find-UnreleasedHeading($Lines) {
+    for ($i = 0; $i -lt $Lines.Count; $i++) { if ($Lines[$i] -match '^## \[Unreleased\]') { return $i } }
+    -1
+}
+
 # GitHub's anchor for a Markdown heading's text.
 function Get-HeadingAnchor([string]$Text) {
     ($Text.Trim().ToLowerInvariant() -replace '[^\p{L}\p{M}\p{N}\p{Pc} -]', '') -replace ' ', '-'
@@ -445,7 +451,6 @@ function Write-VersionNote([string]$Version, [string]$Path) {
     $sha = (& git rev-parse --verify --quiet "$at^{commit}")
     if ($LASTEXITCODE -or -not $sha) { throw "$at isn't a commit in this clone." }
     $lines = Get-ChangelogAt $sha
-    $untracked = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -eq 'untracked'
     $previous = Get-PreviousVersionTag $number $versionTags
     $section = if ($null -ne $lines) { Get-NewestRelease $lines $number }
     if ($section) {
@@ -510,14 +515,13 @@ function Find-ReleaseCommit([switch]$RequireCommit) {
     $tags = Get-RemoteTag '.'
     $versionTags = @($tags | Where-Object { $_ -cmatch $versionTagPattern })
     $prefix = if ($versionTags.Count -and -not @($versionTags | Where-Object { $_ -like 'v*' }).Count) { '' } else { 'v' }
-    $preRelease = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -eq 'untracked'
     $entries = Test-EntryLayout $tip
     $landed = $null
     $newest = Get-NewestRelease $lines
     if ($newest -and -not ($entries -and $tags -ccontains "$prefix$($newest.Number)")) {
         if ($newest.Number -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { Write-Host "$changelogName's newest release, $($newest.Number), isn't a release version such as 1.2.3: a release's version carries no prerelease label (the template's ADR-0075), so retitle the section to its version without one."; return }
         $number = $newest.Number
-    } elseif ($preRelease -or $entries) {
+    } elseif ($untracked -or $entries) {
         # The tag objects and, through ^{}, the commits the version tags name.
         $tagRefs = @(& git ls-remote --tags .)
         if ($LASTEXITCODE) { throw "Can't read the tags of . (git ls-remote exited $LASTEXITCODE)." }
@@ -676,7 +680,6 @@ function Invoke-ChangelogFold {
     if ($LASTEXITCODE) { throw "Can't list the tags merged into HEAD (git tag exited $LASTEXITCODE)." }
     $versionTags = @($merged | Where-Object { $_ -cmatch $versionTagPattern } | Sort-Object { [version]($_ -replace '^v') })
     $listed = @($lines | ForEach-Object { if ($_ -cmatch '^## \[?v?(?<number>[0-9]+\.[0-9]+\.[0-9]+)\]?( - \S+)?( \[YANKED\])?\s*\z') { $Matches.number } })
-    $untracked = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -eq 'untracked'
 
     $folds = [Collections.Generic.List[object]]::new()
     foreach ($tag in $versionTags) {
@@ -723,8 +726,7 @@ function Invoke-ChangelogFold {
 
     # The lines under [Unreleased] that the folds took in.
     $taken = @($folds | ForEach-Object { $_.Entry.Unreleased })
-    $at = -1
-    for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^## \[Unreleased\]') { $at = $i; break } }
+    $at = Find-UnreleasedHeading $lines
     if ($at -ge 0 -and $taken.Count) {
         $end = $lines.Count
         for ($i = $at + 1; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^## ' -or $lines[$i] -match '^\[[^\]]+\]:\s') { $end = $i; break } }
@@ -797,8 +799,7 @@ function Invoke-ChangelogFold {
 
     if ($pending.Count) {
         $texts = @($pending | ForEach-Object { Get-Content -LiteralPath (Join-Path $root $_) -Raw })
-        $at = -1
-        for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^## \[Unreleased\]') { $at = $i; break } }
+        $at = Find-UnreleasedHeading $lines
         if ($at -lt 0) {
             for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^## ' -or $lines[$i] -match '^\[[^\]]+\]:\s') { $at = $i; break } }
             if ($at -lt 0) {
@@ -830,6 +831,8 @@ $agents = Join-Path $root 'AGENTS.md'
 if (-not (Test-Path -LiteralPath $agents) -and ($Policy -or -not ($Notes -or $Fold))) { if ($Policy) { 'none' } else { Write-Note 'AGENTS.md is missing, so there is no release policy: nothing to publish.' }; exit 0 }
 $landing = if (Test-Path -LiteralPath $agents) { Get-LandingPolicy @(Get-Content -LiteralPath $agents) } else { @{} }
 $release = if ($landing.ContainsKey('release')) { $landing['release'] } else { 'none' }
+# Whether AGENTS.md's Landing section says pre-release: untracked; every path reads this one value.
+$untracked = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -eq 'untracked'
 if ($release -notin 'none', 'tag', 'tag+release') { throw "AGENTS.md's Landing section says release: $release; use none, tag or tag+release." }
 if ($Policy) { $release; exit 0 }
 $changelogName = if ($landing.ContainsKey('changelog') -and $landing['changelog']) { $landing['changelog'] } else { 'CHANGELOG.md' }
@@ -848,7 +851,6 @@ $lines = @(Get-Content -LiteralPath $changelog)
 $sha = (& git rev-parse --verify --quiet "$Commit^{commit}")
 if ($LASTEXITCODE -or -not $sha) { throw "$Commit isn't a commit in this clone." }
 $planned = Get-PlannedRelease $sha
-$untracked = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -eq 'untracked'
 $newest = Get-NewestRelease $lines
 # Exits that need no tags come first, so a run with nothing to publish never reads the remote.
 if ($newest -and $newest.Number -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { "$changelogName's newest release, $($newest.Number), isn't a release version such as 1.2.3: a release's version carries no prerelease label (the template's ADR-0075), so retitle the section to its version without one."; exit 0 }
