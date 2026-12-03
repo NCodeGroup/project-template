@@ -71,10 +71,18 @@ release heading the plan writes, so it is fixed when the plan is written, before
    changelog-only layout stays for a project without the marker or with a changelog of another format.
 6. Other high-churn files:
    - A list that every plan adds to at one place becomes a file per item, wherever tooling can assemble or check the
-     whole, as the changelog does here. The decision index is the next candidate.
+     whole, as the changelog does here.
+   - The project template's decision index is such a list. In the template's repository each record's index row is a
+     file of its own, `decision-index/<table>/<number>.md`, and the index's tables include those files in number order
+     when Copier renders it, so a project's `docs/decisions/project-template/README.md` is the same table. A plan that
+     writes a record adds the record and its row file, and edits another row file only to note an amendment.
+   - Two plans can still take one record number. `.template/Get-PlanState.ps1` prints `decision-renumber`: each
+     decision record the plan adds whose number a record on the default branch already has, with the lowest number
+     neither side uses. `/ship-plan` then adds a step that renumbers the plan's record, as it moves a taken version.
    - A list whose items land at different places stays one file.
    - A code file that many plans change, such as `tests/Test-Template.ps1`, keeps its conflicts, which are real
-     overlaps, and is split by concern as it grows, as the `tests/Test-*.ps1` suites already are.
+     overlaps, and is split by concern as it grows, as the `tests/Test-*.ps1` suites already are: its checks of the
+     workflow's text and scripts are `tests/Test-Workflow.ps1`.
 
 ## Options considered
 
@@ -89,6 +97,8 @@ release heading the plan writes, so it is fixed when the plan is written, before
   person to approve and merge it.
 - Fold the entries into the changelog inside every plan's pull request. Rejected: two plans that fold different
   releases insert at the same place again.
+- A decision index generated from its records and committed, or checked against them. Rejected: two plans that each
+  add a row still insert at one place of one file, so they conflict whatever writes the row.
 - Entry files, the version settled at merge, and a fold in a pull request of its own (chosen). Two plans that change
   different files change different lines, and the one writer of `CHANGELOG.md` is the fold.
 
@@ -103,8 +113,11 @@ release heading the plan writes, so it is fixed when the plan is written, before
   checkout.
 - A `version.json` project still renumbers in a step.
 - Entry files that the release of an older plan's section took in stay in `changelog.d/` until a person moves them.
-- A rule for other lists is in place: a list every plan adds to at one place moves to a file per item, so a later
-  record of that move starts from this one.
+- Two plans that each write a template decision record add different files and merge with no Merge Step; a plan
+  whose record number another plan took first gets a step that renumbers its record instead of a conflict.
+- A project's own index, `docs/decisions/README.md`, stays one table, which the project owns and
+  `.template/Test-AdrIndex.ps1` checks: two plans that each add a row to it still conflict, and the Merge Step keeps
+  both rows.
 - Smells: an entry file edited after its release, because the edit reaches no notes; two entry files from one plan;
   a fold that conflicts, because some plan edited the changelog.
 
@@ -113,6 +126,7 @@ release heading the plan writes, so it is fixed when the plan is written, before
 - `.template/Publish-Release.ps1`, `.template/Get-PlanState.ps1`, `.template/Get-TemplateUpdate.ps1`,
   `.template/check-markdown.mjs`, `changelog.d/README.md`, the plan format's The Changelog, `/ship-plan`,
   `/plan-template-update`
+- `decision-index/` and `tests/Test-Workflow.ps1` in the project template's repository
 - [ADR-0005](0005-the-default-branch-accepts-changes-only-through-pull-requests.md): the default branch accepts
   changes only through pull requests.
 - [ADR-0015](0015-a-pre-release-project-describes-the-product-as-it-is.md): a pre-release project describes the
