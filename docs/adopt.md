@@ -242,15 +242,17 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 - **Do:** `scorecard.yml` runs on each push to the default branch and every Tuesday.
   - With one writer, the baseline ends with a notice naming `tools/Dismiss-ScorecardAlerts.ps1`.
   - Run `.\tools\Dismiss-ScorecardAlerts.ps1 -Repo <owner>/<name> -WhatIf`, then run it without `-WhatIf`.
-  - It dismisses only the Branch-Protection, CII-Best-Practices and Contributors alerts as won't fix, with a standard comment:
+  - With one writer, it dismisses the Branch-Protection, CII-Best-Practices and Contributors alerts as won't fix, with a standard comment:
     - For CII-Best-Practices and Contributors, the one [ADR-0035](../template/docs/decisions/project-template/0035-a-sole-maintainer-dismisses-the-scorecard-alerts-one-person-cannot-clear.md) gives.
     - For Branch-Protection, one that cites [ADR-0034](../template/docs/decisions/project-template/0034-with-one-writer-the-baseline-requires-no-approval.md) and [ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md), since the one ADR-0035 gives predates ADR-0036.
-  - It dismisses nothing with two or more writers.
+  - Whatever the number of writers, it dismisses each Token-Permissions alert for a job-level write [ADR-0020](../template/docs/decisions/project-template/0020-github-projects-are-scored-by-openssf-scorecard.md.jinja)'s Token-Permissions row lists.
+    - Its comment names the workflow and the permission and cites ADR-0020 and [ADR-0084](../template/docs/decisions/project-template/0084-a-token-permissions-alert-for-a-write-the-scorecard-record-lists-is-dismissed.md).
+  - With two or more writers, it dismisses none of the three checks' alerts.
   - Re-run Scorecard once the approver is set up and approver-approved pull requests fill the last 30 commits.
     - Open the latest Scorecard run and choose Re-run all jobs.
     - Then compare each check with the table in [ADR-0020](../template/docs/decisions/project-template/0020-github-projects-are-scored-by-openssf-scorecard.md.jinja), where Branch-Protection scores 8 with the approver set up.
 - **Check:** the `-WhatIf` run lists nothing to dismiss; `https://scorecard.dev/viewer/?uri=github.com/<owner>/<name>` shows the score.
-- **Goes wrong:** an alert of any other check is the project's to fix, and stays open.
+- **Goes wrong:** an alert of any other check, or a Token-Permissions alert for a write ADR-0020's row doesn't list, is the project's to fix, and stays open.
 
 ### 2.5 Contribution Settings Without an API
 
