@@ -529,6 +529,7 @@ The `test` check needs it, as it needs the suites.
   - Fold: `-Fold`
   - Notes: `-Notes` writes a version's notes at its tag, or at `-Commit` for a version with no tag, from its section, its entry files or a pre-release catalog, and tags and publishes nothing; a version that isn't major.minor.patch and a missing `-OutFile` fail
   - Fold under `release: none`: `-Fold` also writes the entry files no release published into `## [Unreleased]`, in the order they reached the branch, beside a hand release's section
+  - Without `AGENTS.md`: `-Notes` and `-Fold` run as under `release: none`, and a plain run still publishes nothing
   - **For:** Always
 - `tests/Test-LibraryRelease.ps1`: both copies of `Get-AssemblyVersionFloor`, `Get-NuGetPublisher`, `Update-VersionFile`, `Test-PackageValidationBaseline`, `Test-PreReleaseProject` and `Get-CSharpFileWithoutHeader`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`
   - They name the assembly version a release of the current major shipped above the pin, and nothing for a project that sets its own, a new major or no tag

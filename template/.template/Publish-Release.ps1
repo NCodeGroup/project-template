@@ -123,6 +123,7 @@
     has and the commit of the newest version tag merged into HEAD lacks (a tag below 1.0.0 doesn't count in a
     pre-release: untracked project), into ## [Unreleased], merged with the entries there under one heading per group,
     in the order the files reached the branch, and deletes it (the template's ADR-0087).
+    Without AGENTS.md it runs as under release: none.
 
 .PARAMETER Notes
     Write the notes of this version, v1.2.3 or 1.2.3, to -OutFile, and exit without tagging or publishing, under any
@@ -134,6 +135,7 @@
     It counts the clone's own tags, which a checkout with fetch-depth: 0 holds, and it fails when the notes are empty.
     A project's own publishing workflow, or a person releasing by hand, reads a release's notes this way rather than
     from the changelog alone, which lacks the entries still in changelog.d/.
+    Without AGENTS.md it runs as under release: none.
 
 .PARAMETER OutFile
     The file -Notes writes, UTF-8 without a byte order mark.
@@ -825,8 +827,8 @@ function Invoke-ChangelogFold {
 $root = (& git rev-parse --show-toplevel)
 if ($LASTEXITCODE) { throw 'Run this in a clone of the repository.' }
 $agents = Join-Path $root 'AGENTS.md'
-if (-not (Test-Path -LiteralPath $agents)) { if ($Policy) { 'none' } else { Write-Note 'AGENTS.md is missing, so there is no release policy: nothing to publish.' }; exit 0 }
-$landing = Get-LandingPolicy @(Get-Content -LiteralPath $agents)
+if (-not (Test-Path -LiteralPath $agents) -and ($Policy -or -not ($Notes -or $Fold))) { if ($Policy) { 'none' } else { Write-Note 'AGENTS.md is missing, so there is no release policy: nothing to publish.' }; exit 0 }
+$landing = if (Test-Path -LiteralPath $agents) { Get-LandingPolicy @(Get-Content -LiteralPath $agents) } else { @{} }
 $release = if ($landing.ContainsKey('release')) { $landing['release'] } else { 'none' }
 if ($release -notin 'none', 'tag', 'tag+release') { throw "AGENTS.md's Landing section says release: $release; use none, tag or tag+release." }
 if ($Policy) { $release; exit 0 }

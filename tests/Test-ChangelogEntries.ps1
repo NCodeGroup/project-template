@@ -422,6 +422,23 @@ try {
     $section030 = if ($text -match '(?s)## \[0\.3\.0\] - \S+\r?\n(?<body>.*?)\r?\n## ') { $Matches.body } else { 'no section' }
     $unreleased = if ($text -match '(?s)## \[Unreleased\]\r?\n(?<body>.*?)\r?\n## ') { $Matches.body } else { 'no section' }
     Check 'fold under release: none: a hand release''s tag becomes its section and a later entry file goes to [Unreleased]' ($run.Code -eq 0 -and $section030 -match '- Hand A\.' -and $section030 -notmatch 'Hand B' -and $unreleased -match '- Hand B\.' -and $unreleased -notmatch 'Hand A' -and (-not (Test-Path -LiteralPath (Join-Path $hand 'changelog.d/plan-a.md'))) -and -not (Test-Path -LiteralPath (Join-Path $hand 'changelog.d/plan-b.md'))) "$($run.Output) | $text"
+
+    # Without AGENTS.md, -Notes and -Fold run as under release: none (the template's ADR-0087).
+    $bare = New-Clone 'no-agents' '- release: none' -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n" }
+    $null = Add-Commit $bare @{ 'changelog.d/plan-a.md' = "### Added`n`n- Bare A.`n" } 'Plan A'
+    Remove-Item -LiteralPath (Join-Path $bare 'AGENTS.md')
+
+    $notesBare = Join-Path $temp 'notes-bare.md'
+    $run = Invoke-Publish $bare @('-Notes', 'v0.3.0', '-OutFile', $notesBare)
+    Check 'no AGENTS.md: -Notes writes the entry files'' notes' ($run.Code -eq 0 -and (Test-Path -LiteralPath $notesBare) -and (Get-Content -Raw -LiteralPath $notesBare).Contains('- Bare A.')) $run.Output
+
+    $run = Invoke-Publish $bare
+    Check 'no AGENTS.md: a plain run still publishes nothing' ($run.Code -eq 0 -and $run.Output -match 'AGENTS\.md is missing' -and -not (Test-Path -LiteralPath (Join-Path $releases 'calls.log'))) $run.Output
+
+    $run = Invoke-Publish $bare @('-Fold')
+    $text = Get-Content -Raw -LiteralPath (Join-Path $bare 'CHANGELOG.md')
+    $unreleased = if ($text -match '(?s)## \[Unreleased\]\r?\n(?<body>.*?)\r?\n## ') { $Matches.body } else { 'no section' }
+    Check 'no AGENTS.md: -Fold writes the entry files into [Unreleased]' ($run.Code -eq 0 -and $run.Output -match 'Folded 1 entry file' -and $unreleased -match '- Bare A\.' -and -not (Test-Path -LiteralPath (Join-Path $bare 'changelog.d/plan-a.md'))) "$($run.Output) | $text"
 } finally {
     Remove-Item Env:CHANGELOG_ENTRIES_TEST_RELEASES -ErrorAction SilentlyContinue
     Remove-Item Env:GIT_AUTHOR_DATE -ErrorAction SilentlyContinue
