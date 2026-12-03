@@ -7,9 +7,9 @@
     Runs the script in a clone of a temporary bare repository that has changelog.d/README.md and a v0.2.0 tag, with a
     stand-in for gh that keeps each release it publishes as a file. Checks that the harness gives a clone with entry
     files and a v0.2.0 tag on origin. Later checks cover a push that adds entry files, two plans that merge one after the
-    other, a release's section, a pre-release project, -Find and -Fold, -Notes, which writes a version's notes, the
-    order a release lists several entry files in, in a shallow and a full clone, and a merge with nothing to publish,
-    which exits 0 before it reads the remote's tags.
+    other, a release's section, a pre-release project, -Find and -Fold, -Fold under release: none, -Notes, which
+    writes a version's notes, the order a release lists several entry files in, in a shallow and a full clone, and a
+    merge with nothing to publish, which exits 0 before it reads the remote's tags.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -389,6 +389,39 @@ try {
 
     $run = Invoke-Publish $notes @('-Notes', 'v0.3.0')
     Check 'notes: -Notes without -OutFile fails' ($run.Code -ne 0 -and $run.Output -match '-Notes needs -OutFile') $run.Output
+
+    # Under release: none no merge releases an entry file, so -Fold also folds the ones no release published into [Unreleased] (the template's ADR-0087).
+    $noneLog = $changelog -replace '## \[Unreleased\]', "## [Unreleased]`n`n### Changed`n`n- Old entry."
+    $none = New-Clone 'fold-none' '- release: none' -Changelog $noneLog -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n" }
+    $null = Add-Commit $none @{ 'changelog.d/plan-b.md' = "### Changed`n`n- B change.`n" } 'Plan B'
+    $null = Add-Commit $none @{ 'changelog.d/plan-a.md' = "### Added`n`n- A thing.`n" } 'Plan A'
+    $nonePath = Join-Path $none 'CHANGELOG.md'
+    $noneBefore = Get-Content -Raw -LiteralPath $nonePath
+
+    $run = Invoke-Publish $none @('-Fold', '-WhatIf')
+    $status = @(& git -C $none status --porcelain)
+    Check 'fold under release: none: -WhatIf names the entry files in the order they reached the branch and changes nothing' ($run.Code -eq 0 -and $run.Output -match 'release: none' -and $run.Output -match 'changelog\.d/plan-b\.md, changelog\.d/plan-a\.md' -and (Get-Content -Raw -LiteralPath $nonePath) -ceq $noneBefore -and -not $status.Count) "$($run.Output) | status=$($status -join ',')"
+
+    $run = Invoke-Publish $none @('-Fold')
+    $text = Get-Content -Raw -LiteralPath $nonePath
+    $unreleased = if ($text -match '(?s)## \[Unreleased\]\r?\n(?<body>.*?)\r?\n## ') { $Matches.body } else { 'no section' }
+    Check 'fold under release: none: [Unreleased] holds every entry, one heading per group' ($run.Code -eq 0 -and $run.Output -match 'Folded 2 entry file' -and ([regex]::Matches($unreleased, '### Changed')).Count -eq 1 -and $unreleased.IndexOf('### Added') -ge 0 -and $unreleased.IndexOf('### Added') -lt $unreleased.IndexOf('### Changed') -and $unreleased.IndexOf('- Old entry.') -ge 0 -and $unreleased.IndexOf('- Old entry.') -lt $unreleased.IndexOf('- B change.') -and $unreleased -match '- A thing\.') "$($run.Output) | $unreleased"
+
+    Check 'fold under release: none: the entry files are deleted, README.md stays and no release section is added' ((-not (Test-Path -LiteralPath (Join-Path $none 'changelog.d/plan-a.md'))) -and -not (Test-Path -LiteralPath (Join-Path $none 'changelog.d/plan-b.md')) -and (Test-Path -LiteralPath (Join-Path $none 'changelog.d/README.md')) -and ([regex]::Matches($text, '(?m)^## \[')).Count -eq 3 -and $text.Contains('[0.2.0]: https://example.com/compare/v0.1.0...v0.2.0')) $text
+
+    $run = Invoke-Publish $none @('-Fold')
+    Check 'fold under release: none: a second fold has nothing to do' ($run.Code -eq 0 -and $run.Output -match 'Nothing to fold\.' -and (Get-Content -Raw -LiteralPath $nonePath) -ceq $text) $run.Output
+
+    $hand = New-Clone 'fold-hand' '- release: none' -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n" }
+    & git -C $hand tag -a v0.2.0 -m 'v0.2.0'
+    $shaHand = Add-Commit $hand @{ 'changelog.d/plan-a.md' = "### Added`n`n- Hand A.`n" } 'Plan A'
+    & git -C $hand tag -a v0.3.0 -m 'v0.3.0' $shaHand
+    $null = Add-Commit $hand @{ 'changelog.d/plan-b.md' = "### Fixed`n`n- Hand B.`n" } 'Plan B'
+    $run = Invoke-Publish $hand @('-Fold')
+    $text = Get-Content -Raw -LiteralPath (Join-Path $hand 'CHANGELOG.md')
+    $section030 = if ($text -match '(?s)## \[0\.3\.0\] - \S+\r?\n(?<body>.*?)\r?\n## ') { $Matches.body } else { 'no section' }
+    $unreleased = if ($text -match '(?s)## \[Unreleased\]\r?\n(?<body>.*?)\r?\n## ') { $Matches.body } else { 'no section' }
+    Check 'fold under release: none: a hand release''s tag becomes its section and a later entry file goes to [Unreleased]' ($run.Code -eq 0 -and $section030 -match '- Hand A\.' -and $section030 -notmatch 'Hand B' -and $unreleased -match '- Hand B\.' -and $unreleased -notmatch 'Hand A' -and (-not (Test-Path -LiteralPath (Join-Path $hand 'changelog.d/plan-a.md'))) -and -not (Test-Path -LiteralPath (Join-Path $hand 'changelog.d/plan-b.md'))) "$($run.Output) | $text"
 } finally {
     Remove-Item Env:CHANGELOG_ENTRIES_TEST_RELEASES -ErrorAction SilentlyContinue
     Remove-Item Env:GIT_AUTHOR_DATE -ErrorAction SilentlyContinue
