@@ -8,7 +8,10 @@
     bot, which isn't counted), -WhatIf makes no PATCH, lists every alert, and says would dismiss for the
     Branch-Protection, CII-Best-Practices and Contributors alerts only; that a run makes exactly three PATCH calls, for
     those alerts in order, each with the state, the won't fix reason and its check's comment of at most 280
-    characters, after listing every alert; that a repository with two people with write access is left alone; that a
+    characters, after listing every alert; that a repository with two people with write access keeps those three
+    checks' alerts open, and the run says so; that a Token-Permissions alert for a job-level write ADR-0020 lists is
+    dismissed with two writers too, with a comment naming the workflow and the permission, while a top-level write, a
+    workflow the template lacks, an unlisted permission and Branch-Protection stay open; that a
     list of writers or of alerts that can't be read exits 1 without a PATCH, giving gh's reason; that a repository with
     no open alert says so; that an alert gh refuses to dismiss is named and counted while the others are still
     dismissed; and that a -Repo that isn't <owner>/<repository> fails without a call.
@@ -63,7 +66,7 @@ if ($args -contains '--paginate' -and $path -match '^repos/[^/]+/(?<name>[^/]+)/
     $items = if ($Matches.what -eq 'collaborators') { $repo.writers } else { $repo.alerts }
     if ($items -is [string] -and $items.StartsWith('fail:')) { Write-Error -Message "gh: Stand-in refused (HTTP $($items.Substring(5)))" -ErrorAction Continue; exit 1 }
     if ($Matches.what -eq 'collaborators') { $items = @($items | ForEach-Object { if ($_.StartsWith('bot:')) { @{ login = $_.Substring(4); type = 'Bot' } } else { @{ login = $_; type = 'User' } } }) }
-    ConvertTo-Json -Compress -Depth 6 -InputObject @(, @($items))
+    ConvertTo-Json -Compress -Depth 10 -InputObject @(, @($items))
     exit 0
 }
 exit 1
@@ -77,10 +80,19 @@ $alerts = @(
     @{ number = 15; rule = @{ name = 'Contributors' } }
     @{ number = 16; rule = @{ name = 'Maintained' } }
 )
-Write-Text (Join-Path $bin 'data.json') (ConvertTo-Json -Depth 6 -InputObject @{
+function New-TokenAlert([int]$Number, [string]$Path, [string]$Permission, [string]$Level = 'jobLevel') { @{ number = $Number; rule = @{ name = 'Token-Permissions' }; most_recent_instance = @{ location = @{ path = $Path }; message = @{ text = "score is 0: $Level '$Permission' permission set to 'write'`nRemediation tip: see the remediation section." } } } }
+$tokenAlerts = @(
+    New-TokenAlert 21 '.github/workflows/publish-image.yml' 'packages'
+    New-TokenAlert 22 '.github/workflows/tag-release.yml' 'contents' 'topLevel'
+    New-TokenAlert 23 '.github/workflows/deploy.yml' 'contents'
+    New-TokenAlert 24 '.github/workflows/publish-chart.yml' 'actions'
+    @{ number = 25; rule = @{ name = 'Branch-Protection' } }
+)
+Write-Text (Join-Path $bin 'data.json') (ConvertTo-Json -Depth 10 -InputObject @{
     repos = @{
         sole = @{ writers = @('maintainer', 'bot:release-app'); alerts = $alerts }
         two = @{ writers = @('maintainer', 'colleague'); alerts = $alerts }
+        tokens = @{ writers = @('maintainer', 'colleague'); alerts = $tokenAlerts }
         writersUnreadable = @{ writers = 'fail:403'; alerts = $alerts }
         alertsUnreadable = @{ writers = @('maintainer'); alerts = 'fail:404' }
         none = @{ writers = @('maintainer'); alerts = @() }
@@ -178,6 +190,14 @@ try {
     # 7. A -Repo that isn't <owner>/<repository>.
     $r = Invoke-Dismiss @('-Repo', 'PropertyBag')
     Check 'repo: a name without an owner fails without a call' ($r.ExitCode -ne 0 -and $r.Log.Count -eq 0 -and (Test-Line $r ([regex]::Escape('-Repo takes <owner>/<repository>')))) "exit=$($r.ExitCode) calls=$($r.Log -join '|') output=$($r.Output)"
+
+    # 8. Two writers, and Token-Permissions alerts.
+    $r = Invoke-Dismiss @('-Repo', 'NCodeGroup/tokens')
+    $tokenComment = 'The template''s .github/workflows/publish-image.yml grants packages: write only to the jobs that need it, ' +
+        'as ADR-0020''s Token-Permissions row lists with the reason, and its top-level token is read-only or empty ' +
+        '(project-template ADR-0020 and ADR-0084).'
+    Check 'tokens: two writers still get one PATCH, for the listed job-level write, with its comment' ($r.ExitCode -eq 0 -and $r.Patches.Count -eq 1 -and $r.Patches[0] -match 'alerts/21 ' -and $r.Patches[0].EndsWith(" -f dismissed_comment=$tokenComment") -and $tokenComment.Length -le 280) "exit=$($r.ExitCode) patches=$($r.Patches -join '|') output=$($r.Output)"
+    Check 'tokens: a top-level write, a workflow the template lacks, an unlisted permission and Branch-Protection stay open' ((Test-Line $r '#22 \(Token-Permissions\): left open') -and (Test-Line $r '#23 \(Token-Permissions\): left open') -and (Test-Line $r '#24 \(Token-Permissions\): left open') -and (Test-Line $r '#25 \(Branch-Protection\): left open')) $r.Output
 }
 finally { $env:PATH = $savedPath }
 
