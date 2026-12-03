@@ -50,7 +50,8 @@
                 nothing when README.md names it, the file is modified or another file is added.
       changelog-entries-note Get-ChangelogEntriesNote prints the paragraph that says plans now write changelog.d/ entry
                 files, citing ADR-0081, when the update adds changelog.d/README.md, and nothing when the file is
-                modified or another file is added. It also names the project's own scripts and workflows that read
+                modified or another file is added, and, under release: none or without AGENTS.md, how to fold and
+                release by hand. It also names the project's own scripts and workflows that read
                 [Unreleased], leaving out .template/, the template's files and Markdown.
       release-policy Get-ReleasePolicyAnswer reads the release line of AGENTS.md's Landing section, with or without
                 double quotes, none without the line or outside that section, and nothing for a value
@@ -736,6 +737,8 @@ $changelogEntriesNote = & {
             Want   = @('lacks the entries in changelog.d/: tools/release-notes.mjs. Where one', '-Notes <version> -OutFile <file>')
             Not    = @()
         }
+        'release: none'      = @{ Change = $addedReadme; Agents = "## Landing`n`n- release: none`n"; Files = @{}; Want = @('release: none', '-Fold', '[Unreleased]', '-Notes <version> -OutFile <file>', 'tag the default branch''s commit first', 'ADR-0087'); Not = @('Release: line names') }
+        'no AGENTS.md'       = @{ Change = $addedReadme; Agents = $null; Files = @{}; Want = @('release: none', '-Notes <version> -OutFile <file>'); Not = @('Release: line names') }
         'modified'           = @{ Change = [pscustomobject]@{ Kind = 'modified'; File = 'changelog.d/README.md' }; Agents = $null; Files = @{}; Want = @(); Not = @() }
         'another file added' = @{ Change = [pscustomobject]@{ Kind = 'added'; File = 'changelog.d/other.md' }; Agents = $null; Files = @{}; Want = @(); Not = @() }
     }
