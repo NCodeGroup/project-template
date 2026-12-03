@@ -169,7 +169,8 @@ try {
     $index = [IO.File]::ReadAllText($renderNested)
     $detail = "exit $($r.ExitCode)`n$($r.Output.Trim())"
     $finished = (($r.ExitCode -eq 0 -and $r.Output.Contains('Committed "Update from project-template v0.2.0"')) -or ($r.ExitCode -eq 1 -and $r.Output.Contains('file(s) conflict'))) -and [bool](Select-String -LiteralPath (Join-Path $renderPath '.copier-answers.yml') -Pattern '^_commit: v0\.2\.0\s*$')
-    Check 'render failure: warns with Copier''s error and says it skipped refreshing the decision index' ($r.Output.Contains("Copier couldn't render template v0.1.0 with this project's answers:") -and $r.Output.Contains('Not yet') -and $r.Output.Contains("Skipped refreshing docs/decisions/project-template/README.md: without template v0.1.0 rendered, the update can't reset them.") -and $r.Output -notmatch '(?m)^Refreshed ') $detail
+    # The fixture's v0.1.0 skips README.md by a name without a /, so changelog.d/README.md is stale as well.
+    Check 'render failure: warns with Copier''s error and says it skipped refreshing the decision index' ($r.Output.Contains("Copier couldn't render template v0.1.0 with this project's answers:") -and $r.Output.Contains('Not yet') -and $r.Output.Contains("Skipped refreshing changelog.d/README.md, docs/decisions/project-template/README.md: without template v0.1.0 rendered, the update can't reset them.") -and $r.Output -notmatch '(?m)^Refreshed ') $detail
     Check 'render failure: leaves the stale index''s local line and still reaches v0.2.0' ($index.Contains('Local note the refresh discards.') -and $finished) $detail
 }
 finally { Pop-Location }
