@@ -10,26 +10,23 @@
     folder, worktree, branch, push-branch, pr-branch, default, host, plan, issue, refs, feedback, release, steps,
     reviewed, landing, pre-release, protected, ahead, behind, landed, pr, pr-branch-state, merge, tag, renumber,
     conflicts, decision-renumber, changelog-format, changelog-version, changelog-backfill, changelog-duplicates,
-    changelog-entries, version-file, published, issue-state, issue-states, unfiled, dirty, plans, analyses and
-    next. A fact that does not
-    apply prints "-". With an
-    origin remote, the script fetches it, ignoring a failure, unless -NoFetch is given. The calls that wait on the
-    network start together, each in a runspace of its own: the fetch, git ls-remote for origin's tags, and, through gh's
-    REST API (gh api, which works where GitHub's GraphQL API is refused, as in a Claude Code cloud session), the pull
-    request list, the branch protection, each issue's state and the release. The release check starts with them only
-    when the clone already has the Release: tag, and otherwise once the fetch shows origin has it. The script waits for
-    the fetch before it reads origin's refs, and for each other call where it uses the answer. landed is yes when HEAD
-    is on the default branch, or when any of the branch's merged pull requests has its merge commit there and its head
-    holds HEAD, or has HEAD's tree while HEAD changes a file since it left the default branch, so a new plan's empty
-    commits on top of an earlier request's merge don't count. Before that check, a merged request's head that the clone
-    lacks, such as the merge of the default branch that GitHub's Update branch makes, is fetched from
-    refs/pull/<number>/head, which GitHub keeps after it deletes the branch, in one git fetch for every such head,
-    or one fetch per head when that fails, unless -NoFetch is given; a head still missing doesn't hold HEAD. pr names
-    that request, or else the newest one.
+    changelog-entries, version-file, published, issue-state, issue-states, unfiled, dirty, plans, analyses and next. A
+    fact that does not apply prints "-". With an origin remote, the script fetches it, ignoring a failure, unless
+    -NoFetch is given. The calls that wait on the network start together, each in a runspace of its own: the fetch, git
+    ls-remote for origin's tags, and, through gh's REST API (gh api, which works where GitHub's GraphQL API is refused,
+    as in a Claude Code cloud session), the pull request list, the branch protection, each issue's state and the
+    release. The release check starts with them only when the clone already has the Release: tag, and otherwise once the
+    fetch shows origin has it. The script waits for the fetch before it reads origin's refs, and for each other call
+    where it uses the answer. landed is yes when HEAD is on the default branch, or when any of the branch's merged pull
+    requests has its merge commit there and its head holds HEAD, or has HEAD's tree while HEAD changes a file since it
+    left the default branch, so a new plan's empty commits on top of an earlier request's merge don't count. Before that
+    check, a merged request's head that the clone lacks, such as the merge of the default branch that GitHub's Update
+    branch makes, is fetched from refs/pull/<number>/head, which GitHub keeps after it deletes the branch, in one git
+    fetch for every such head, or one fetch per head when that fails, unless -NoFetch is given; a head still missing
+    doesn't hold HEAD. pr names that request, or else the newest one.
     merge is the commit that request merged as, when it merged. When origin has a version tag on that commit other than
-    the plan's Release: version, as when the release raised the version past one another plan took first (the
-    template's ADR-0081), release is the highest such tag, and tag is present. issue is the plan's Issue: line, which
-    names one
+    the plan's Release: version, as when the release raised the version past one another plan took first (the template's
+    ADR-0081), release is the highest such tag, and tag is present. issue is the plan's Issue: line, which names one
     issue or up to three separated by spaces; issue-states gives each one's state as <reference>=<state>, and
     issue-state is OPEN while any of them is open, CLOSED when all are closed, and unknown otherwise. refs is the plan's
     Refs: line, the issues it relates to without resolving them; the script reads no state for them. feedback is the
@@ -405,20 +402,26 @@ function Get-DecisionRenumber([string]$Default) {
     $added = @(& git -c core.quotePath=false diff --name-only --no-renames --diff-filter=A $base HEAD 2>$null)
     if ($LASTEXITCODE) { return 'unknown' }
     $used = @{}
+    $unreadable = $false
     $moves = foreach ($path in @($added | Sort-Object)) {
-        if ("$path" -notmatch '^(?<folder>(?:.+/)?docs/decisions(?:/[^/]+)*)/(?<number>\d{4})-[^/]+\.md(?:\.jinja)?$' -or $Matches.number -eq '0000') { continue }
+        if ("$path" -cnotmatch '^(?<folder>(?:.+/)?docs/decisions(?:/[^/]+)*)/(?<number>[0-9]{4})-[^/]+\.md(?:\.jinja)?\z' -or $Matches.number -eq '0000') { continue }
         $folder = $Matches.folder; $number = [int]$Matches.number; $name = ($path -split '/')[-1]
+        # A folder origin's default branch lacks holds no record this one's number can collide with.
+        & git cat-file -e "origin/${Default}:$folder" 2>$null
+        if ($LASTEXITCODE) { $global:LASTEXITCODE = 0; continue }
         $onDefault = @(& git -c core.quotePath=false ls-tree --name-only "origin/${Default}:$folder" 2>$null)
-        if (-not @($onDefault | Where-Object { "$_" -ne $name -and "$_" -match '^(\d{4})-[^/]+\.md(\.jinja)?$' -and [int]$Matches[1] -eq $number }).Count) { continue }
+        if ($LASTEXITCODE) { $unreadable = $true; break }
+        if (-not @($onDefault | Where-Object { "$_" -ne $name -and "$_" -cmatch '^([0-9]{4})-[^/]+\.md(\.jinja)?\z' -and [int]$Matches[1] -eq $number }).Count) { continue }
         if (-not $used.ContainsKey($folder)) {
             $used[$folder] = [Collections.Generic.HashSet[int]]::new()
-            foreach ($file in @($onDefault) + @(& git -c core.quotePath=false ls-tree --name-only "HEAD:$folder" 2>$null)) { if ("$file" -match '^(\d{4})-[^/]+\.md(\.jinja)?$') { $null = $used[$folder].Add([int]$Matches[1]) } }
+            foreach ($file in @($onDefault) + @(& git -c core.quotePath=false ls-tree --name-only "HEAD:$folder" 2>$null)) { if ("$file" -cmatch '^([0-9]{4})-[^/]+\.md(\.jinja)?\z') { $null = $used[$folder].Add([int]$Matches[1]) } }
         }
         $next = $number + 1
         while ($used[$folder].Contains($next)) { $next++ }
         $null = $used[$folder].Add($next)
         '{0}={1:D4}' -f $path, $next
     }
+    if ($unreadable) { return 'unknown' }
     if ($moves) { @($moves) -join ', ' } else { 'none' }
 }
 
@@ -686,6 +689,8 @@ try {
         if ($null -ne $mergeTag -and $mergeTag -cne $release) {
             $release = $mergeTag; $tag = 'present'
             $releaseArgs = @('api', "repos/{owner}/{repo}/releases/tags/$release")
+            # The call started for the plan's own Release: version answers the wrong question: drop its answer, so the
+            # release check below asks again about $release.
             if ($releaseCall) { $null = Receive-Concurrent $releaseCall; $releaseCall = $null }
         }
     }
