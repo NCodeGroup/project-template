@@ -31,7 +31,8 @@ version tag whose entries are still in files. Three projects updating from v0.16
    changelog alone and never with a copy of the rule.
 2. The update that adds `changelog.d/README.md` names each tracked script or workflow of the project's own (`.yml`,
    `.yaml`, `.ps1`, `.psm1`, `.sh`, `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.py`, outside `.template/` and the template's
-   files) whose text has `[Unreleased]`, and says to read the notes with `-Notes`.
+   files) whose text has `[Unreleased]`, and says to read the notes with `-Notes`. When the project's files can't be
+   listed, it says so and names `-Notes` all the same.
 3. Under `release: none` plans still write entry files, and `changelog-entries` stays `files`: plans that run at once
    conflict on `[Unreleased]` under every policy.
 4. Under `release: none`, `-Fold` also takes in each entry file no release published, one HEAD has and the newest
@@ -45,7 +46,9 @@ version tag whose entries are still in files. Three projects updating from v0.16
    its own, which writes the release's section from the entry files and `[Unreleased]` lines the tag took in, whichever
    an earlier fold moved.
 6. Under `release: none` the update notice says 3 to 5 instead of naming a merge's release and a `Release:` line;
-   `changelog.d/README.md` says them too.
+   `changelog.d/README.md` says them too. A project without `AGENTS.md`, or whose Landing section has no `release:`
+   line, is under `release: none`: its update notice says 3 to 5, and `-Notes` and `-Fold` run as they do under
+   `release: none`.
 
 ## Options considered
 

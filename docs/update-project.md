@@ -146,7 +146,7 @@ No license: the license answer is blank and the repository has no LICENSE or COP
   - From then on each plan writes its changelog entries to a file of its own in `changelog.d/`, and a release takes its version and notes from the merge.
   - A plan written before the update still edits the changelog, and `.template/Publish-Release.ps1 -Fold`, run in a pull request of its own, writes the published entries into it.
   - Under `release: none`, the note says instead that no merge makes a release, that `-Fold` writes the entry files no release published into `## [Unreleased]`, and that a release made by hand tags the default branch's commit first, writes its notes with `.template/Publish-Release.ps1 -Notes <version> -OutFile <file>` and publishes them, then runs `-Fold` in a pull request of its own.
-  - It names each script or workflow of the project's own, outside `.template/` and the files the template renders, whose text has `[Unreleased]`, and says to read a release's notes with `-Notes` instead.
+  - It names each script or workflow of the project's own, outside `.template/` and the files the template renders, whose text has `[Unreleased]`, and says to read a release's notes with `-Notes` instead. When the project's files can't be listed, it says so and names `-Notes` all the same.
 - **Changelog backfill:** When the project has version tags merged into the current branch that its changelog has no section for, such as releases from before it had a changelog, the update ends with a request to backfill them:
 
 ```text
