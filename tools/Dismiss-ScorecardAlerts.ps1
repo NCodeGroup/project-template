@@ -117,7 +117,7 @@ foreach ($alert in $sorted) {
     elseif ($check -ceq 'Token-Permissions') {
         $path = "$($alert.most_recent_instance.location.path)"
         $text = "$($alert.most_recent_instance.message.text)"
-        if ($text -cmatch "^score is \d+: jobLevel '([a-z-]+)' permission set to 'write'" -and $grants.Contains($path) -and @($grants[$path]) -ccontains $Matches[1]) {
+        if ($text -cmatch "^score is [0-9]+: jobLevel '([a-z-]+)' permission set to 'write'" -and $grants.Contains($path) -and @($grants[$path]) -ccontains $Matches[1]) {
             $comment = "The template's $path grants $($Matches[1]): write only to the jobs that need it, as ADR-0020's Token-Permissions row lists with the reason, and its top-level token is read-only or empty (project-template ADR-0020 and ADR-0084)."
         }
     }
