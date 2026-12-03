@@ -50,7 +50,8 @@
                 nothing when README.md names it, the file is modified or another file is added.
       changelog-entries-note Get-ChangelogEntriesNote prints the paragraph that says plans now write changelog.d/ entry
                 files, citing ADR-0081, when the update adds changelog.d/README.md, and nothing when the file is
-                modified or another file is added.
+                modified or another file is added. It also names the project's own scripts and workflows that read
+                [Unreleased], leaving out .template/, the template's files and Markdown.
       release-policy Get-ReleasePolicyAnswer reads the release line of AGENTS.md's Landing section, with or without
                 double quotes, none without the line or outside that section, and nothing for a value
                 .template\Publish-Release.ps1 refuses or without AGENTS.md. tools\adopt\Adoption.psm1's copy answers the same.
@@ -711,21 +712,54 @@ $devContainerNote = & {
 }
 $devContainerNote
 
-# changelog-entries-note: Get-ChangelogEntriesNote takes the update's changes.
+# changelog-entries-note: Get-ChangelogEntriesNote takes the update's changes and the template's files, and reads the
+# tracked files in the current folder, which is also the project.
 $changelogEntriesNote = & {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
-    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-ChangelogEntriesNote' }, $true)
-    . ([scriptblock]::Create($fn.Extent.Text))
+    foreach ($fnName in 'Get-ReleasePolicyAnswer', 'Get-ChangelogNotesReader', 'Get-ChangelogEntriesNote') {
+        $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
+        . ([scriptblock]::Create($fn.Extent.Text))
+    }
+    $addedReadme = [pscustomobject]@{ Kind = 'added'; File = 'changelog.d/README.md' }
     $noteCases = [ordered]@{
-        'added'              = @{ Change = [pscustomobject]@{ Kind = 'added'; File = 'changelog.d/README.md' }; Want = $true }
-        'modified'           = @{ Change = [pscustomobject]@{ Kind = 'modified'; File = 'changelog.d/README.md' }; Want = $false }
-        'another file added' = @{ Change = [pscustomobject]@{ Kind = 'added'; File = 'changelog.d/other.md' }; Want = $false }
+        'added'              = @{ Change = $addedReadme; Agents = "## Landing`n`n- release: tag+release`n"; Files = @{}; Want = @('This adds changelog.d/README.md:', 'Release: line names', 'ADR-0081'); Not = @('These files of the project''s own') }
+        'a reader'           = @{
+            Change = $addedReadme
+            Agents = "## Landing`n`n- release: tag`n"
+            Files  = @{
+                'tools/release-notes.mjs'     = "const start = '## [Unreleased]';`n"
+                '.template/Release-Notes.ps1' = "'## [Unreleased]'`n"
+                'build/Update-Baseline.ps1'   = "'## [Unreleased]'`n"
+                'docs/releasing.md'           = "Move ## [Unreleased] into a section.`n"
+                'tools/other.mjs'             = "export {};`n"
+            }
+            Want   = @('lacks the entries in changelog.d/: tools/release-notes.mjs. Where one', '-Notes <version> -OutFile <file>')
+            Not    = @()
+        }
+        'modified'           = @{ Change = [pscustomobject]@{ Kind = 'modified'; File = 'changelog.d/README.md' }; Agents = $null; Files = @{}; Want = @(); Not = @() }
+        'another file added' = @{ Change = [pscustomobject]@{ Kind = 'added'; File = 'changelog.d/other.md' }; Agents = $null; Files = @{}; Want = @(); Not = @() }
     }
     foreach ($name in $noteCases.Keys) {
         $case = $noteCases[$name]
-        $note = (Get-ChangelogEntriesNote @($case.Change)) -join "`n"
-        $ok = if ($case.Want) { $note.Contains('This adds changelog.d/README.md:') -and $note.Contains('changelog.d/') -and $note.Contains('ADR-0081') } else { -not $note }
-        Check "changelog-entries-note: $name" $ok "[$note]"
+        $folder = Join-Path $Work "changelog-entries-$($name -replace '\W+', '-')"
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        & git -C $folder init -q
+        if ($null -ne $case.Agents) { [IO.File]::WriteAllText((Join-Path $folder 'AGENTS.md'), $case.Agents) }
+        foreach ($path in $case.Files.Keys) {
+            $file = Join-Path $folder $path
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $file) -Force
+            [IO.File]::WriteAllText($file, $case.Files[$path])
+        }
+        & git -C $folder add .
+        Push-Location $folder
+        try { $note = (Get-ChangelogEntriesNote @($case.Change) @('build/Update-Baseline.ps1')) -join "`n" }
+        finally { Pop-Location }
+        if ($case.Want.Count) {
+            $missing = @($case.Want | Where-Object { -not $note.Contains($_) })
+            $extra = @($case.Not | Where-Object { $note.Contains($_) })
+            Check "changelog-entries-note: $name" (-not $missing.Count -and -not $extra.Count) "missing [$($missing -join '], [')], extra [$($extra -join '], [')] in [$note]"
+        }
+        else { Check "changelog-entries-note: $name" (-not $note.Trim()) "got [$note]" }
     }
 }
 $changelogEntriesNote

@@ -1221,12 +1221,26 @@ function Get-DevContainerNote([object[]]$Changes) {
     '  The quickest way to start is the dev container: open the repository in a GitHub Codespace, or in VS Code with the Dev Containers extension, and [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) installs PowerShell 7 and the project''s tools and packages, so the commands below run as they are.'
 }
 
+# The project's own scripts and workflows that read the changelog's [Unreleased] section, which misses the entries in
+# changelog.d/ once plans write entry files (the template's ADR-0087): the tracked files of the kinds that hold code
+# and have that text, leaving out .template/ and the template's files in $TemplateFiles. It runs in the project folder.
+function Get-ChangelogNotesReader([string[]]$TemplateFiles) {
+    $tracked = @(& git -c core.quotePath=false ls-files -- '*.yml' '*.yaml' '*.ps1' '*.psm1' '*.sh' '*.js' '*.mjs' '*.cjs' '*.ts' '*.mts' '*.py' 2>$null)
+    if ($LASTEXITCODE) { $global:LASTEXITCODE = 0; return }
+    @($tracked | Where-Object { $_ -notlike '.template/*' -and $_ -notin $TemplateFiles -and (Test-Path -LiteralPath $_ -PathType Leaf) -and "$(Get-Content -LiteralPath $_ -Raw)" -cmatch '\[Unreleased\]' } | Sort-Object)
+}
+
 # An update that adds changelog.d/README.md switches the project's plans to an entry file each (the template's
 # ADR-0081), so it prints what changes.
-function Get-ChangelogEntriesNote([object[]]$Changes) {
+function Get-ChangelogEntriesNote([object[]]$Changes, [string[]]$TemplateFiles) {
     if (-not ($Changes | Where-Object { $_.Kind -eq 'added' -and $_.File -eq 'changelog.d/README.md' })) { return }
     ''
     'This adds changelog.d/README.md: from now on each plan writes its changelog entries to a file of its own in changelog.d/ instead of editing the changelog, so plans that run at the same time don''t conflict on it, and the release a merge makes takes the version its pull request''s Release: line names, or the next free one, and its notes from those files (the template''s ADR-0081, in docs/decisions/project-template/). A plan written before this update still edits the changelog, and lands and releases as before. ./.template/Publish-Release.ps1 -Fold, run in a pull request of its own, writes each published release''s entries into the changelog as its section; a template update''s plan runs it.'
+    $readers = @(Get-ChangelogNotesReader $TemplateFiles)
+    if ($readers.Count) {
+        ''
+        "These files of the project's own read the changelog's [Unreleased] section, which from now on lacks the entries in changelog.d/: $($readers -join ', '). Where one writes a release's notes, have it read them with ./.template/Publish-Release.ps1 -Notes <version> -OutFile <file>, which takes the entry files and the changelog by the template's rule (ADR-0087), instead of reading the changelog itself."
+    }
 }
 
 # codeql.yml is project-owned, so an update can only name the change that keeps CodeQL out of a private repository (the
@@ -2179,7 +2193,7 @@ try {
     Get-CodeQLWorkflowNote $changes $originRepository
     Get-BaselineNote $originRepository
     Get-DevContainerNote $changes
-    Get-ChangelogEntriesNote $changes
+    Get-ChangelogEntriesNote $changes $ownable
     Get-ContributionsNote $contributionsBefore
     if ($visibility -and $null -eq $visibility.Private) { $written = @($visibilityFiles | Where-Object { Test-Path -LiteralPath $_ }); if ($written) { Get-VisibilityNote $visibility.Reason $written } }
     Get-LicenseWarning
