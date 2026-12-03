@@ -333,9 +333,32 @@ function Merge-ChangelogGroup([string[]]$Texts) {
     ($blocks -join "`n`n").Trim()
 }
 
+# Orders entry files by when they reached the branch: the first-parent commit of $Sha's history, after the tag
+# $Previous when it is given, that added each, oldest first. A shallow clone, as the release workflow's push run
+# checks out, is deepened first; files the history doesn't place keep their name order, after the others.
+function Get-EntryOrder([string]$Sha, [string]$Previous, [string[]]$Files) {
+    if ($Files.Count -lt 2) { return , $Files }
+    if ((& git rev-parse --is-shallow-repository) -ceq 'true') {
+        $fetched = @(& git fetch --quiet --unshallow $Remote 2>&1)
+        if ($LASTEXITCODE) {
+            Write-Warning "Can't fetch the history of $Sha from $Remote, so its entry files are listed by name: $((Split-GhOutput $fetched).All)"
+            $global:LASTEXITCODE = 0
+            return , $Files
+        }
+    }
+    $range = if ($Previous) { "refs/tags/$Previous..$Sha" } else { $Sha }
+    $added = @(& git -c core.quotePath=false log --first-parent --diff-merges=first-parent --no-renames --reverse --diff-filter=A --name-only '--format=' $range -- changelog.d/)
+    if ($LASTEXITCODE) { throw "Can't read the history of $Sha (git log exited $LASTEXITCODE), so its entry files can't be ordered." }
+    $ordered = [Collections.Generic.List[string]]::new()
+    foreach ($name in $added) { if ($Files -ccontains $name -and -not $ordered.Contains($name)) { $ordered.Add($name) } }
+    foreach ($name in $Files) { if (-not $ordered.Contains($name)) { $ordered.Add($name) } }
+    , $ordered.ToArray()
+}
+
 # The notes of a merge that released entry files: each entry file of $Sha that the commit of the tag $Previous lacks,
 # and each line `## [Unreleased]` gained since that tag, merged under one heading per group; -All takes every entry file
 # and every Unreleased line. The tag's commit is fetched, one commit deep, when a shallow clone lacks it.
+# Entry files come in the order they reached the branch (Get-EntryOrder).
 function Get-EntryNotes([string]$Sha, [string]$Previous, [switch]$All) {
     if ($Previous) {
         & git rev-parse --verify --quiet "refs/tags/$Previous^{commit}" | Out-Null
@@ -360,6 +383,7 @@ function Get-EntryNotes([string]$Sha, [string]$Previous, [switch]$All) {
         $heldLines = @(Get-UnreleasedEntry (Get-ChangelogAt "refs/tags/$Previous") | ForEach-Object { $_.Line })
         $unreleased = @($unreleased | Where-Object { $heldLines -cnotcontains $_.Line })
     }
+    $files = Get-EntryOrder $Sha $(if ($since) { $Previous } else { '' }) $files
     $texts = [Collections.Generic.List[string]]::new()
     foreach ($entry in $unreleased) { $texts.Add($(if ($entry.Heading) { "### $($entry.Heading)`n$($entry.Line)" } else { $entry.Line })) }
     foreach ($file in $files) {

@@ -7,7 +7,8 @@
     Runs the script in a clone of a temporary bare repository that has changelog.d/README.md and a v0.2.0 tag, with a
     stand-in for gh that keeps each release it publishes as a file. Checks that the harness gives a clone with entry
     files and a v0.2.0 tag on origin. Later checks cover a push that adds entry files, two plans that merge one after the
-    other, a release's section, a pre-release project, -Find and -Fold.
+    other, a release's section, a pre-release project, -Find and -Fold, and the order a release lists several entry files
+    in, in a shallow and a full clone.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -185,6 +186,27 @@ try {
     $run = Invoke-Publish $push @('-Commit', $shaD)
     $notesD = if (Test-Path -LiteralPath (Join-Path $releases 'v0.5.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.5.0') } else { '' }
     Check 'push: a line that [Unreleased] gained joins the entry files under one heading' ($run.Code -eq 0 -and ([regex]::Matches($notesD, '### Changed')).Count -eq 1 -and $notesD.IndexOf('- Old-style entry.') -ge 0 -and $notesD.IndexOf('- Old-style entry.') -lt $notesD.IndexOf('- D change.')) "$($run.Output) | $notesD"
+
+    # Several entry files in one release come in the order they reached the branch, not by name, also in a
+    # shallow clone like the release workflow's.
+    $order = New-EntryClone 'order'
+    $null = Add-Commit $order @{ 'changelog.d/zz-first.md' = "### Added`n`n- Z first.`n" } 'A plan without a Release: line'
+    $shaO = Add-Commit $order @{ 'changelog.d/aa-second.md' = "### Added`n`n- A second.`n" } 'Plan with a Release: line'
+    Set-Pulls $shaO 'Release: v0.3.0'
+    $shallow = Join-Path $temp 'order-shallow'
+    & git clone -q --depth 1 --branch main ('file:///' + ((Join-Path $temp 'order.git') -replace '\\', '/')) $shallow 2>$null
+    & git -C $shallow config user.name 'Test'
+    & git -C $shallow config user.email 'test@example.com'
+    & git -C $shallow config core.hooksPath ''
+    $shallowBefore = (& git -C $shallow rev-parse --is-shallow-repository)
+    $run = Invoke-Publish $shallow @('-Commit', $shaO)
+    $notesO = if (Test-Path -LiteralPath (Join-Path $releases 'v0.3.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.3.0') } else { '' }
+    Check 'order: a shallow clone''s release lists the entry files of several merges in the order they reached the branch, not by name' ($run.Code -eq 0 -and $shallowBefore -eq 'true' -and $notesO.IndexOf('- Z first.') -ge 0 -and $notesO.IndexOf('- Z first.') -lt $notesO.IndexOf('- A second.')) "$($run.Output) | shallow=$shallowBefore | $notesO"
+    Remove-Item -LiteralPath (Join-Path $releases 'v0.3.0') -Force
+    & git -C $order push -q origin --delete refs/tags/v0.3.0 2>$null
+    $run = Invoke-Publish $order @('-Commit', $shaO)
+    $notesO = if (Test-Path -LiteralPath (Join-Path $releases 'v0.3.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.3.0') } else { '' }
+    Check 'order: a full clone''s release lists them in that order too' ($run.Code -eq 0 -and $notesO.IndexOf('- Z first.') -ge 0 -and $notesO.IndexOf('- Z first.') -lt $notesO.IndexOf('- A second.')) "$($run.Output) | $notesO"
 
     # Two plans branch from one commit, each with an entry file of its own; they merge one after the other with no
     # merge or renumber step, and the second release takes the next free version.
