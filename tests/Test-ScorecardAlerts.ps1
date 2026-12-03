@@ -219,7 +219,7 @@ try {
     $r = Invoke-Dismiss @('-Repo', 'NCodeGroup/tokens')
     $tokenComment = 'The template''s .github/workflows/publish-image.yml grants packages: write only to the jobs that need it, ' +
         'as ADR-0020''s Token-Permissions row lists with the reason, and its top-level token is read-only or empty ' +
-        '(project-template ADR-0020 and ADR-0084).'
+        '(project-template ADR-0020 and ADR-0086).'
     Check 'tokens: two writers still get one PATCH, for the listed job-level write, with its comment' ($r.ExitCode -eq 0 -and $r.Patches.Count -eq 1 -and $r.Patches[0] -match 'alerts/21 ' -and $r.Patches[0].EndsWith(" -f dismissed_comment=$tokenComment") -and $tokenComment.Length -le 280) "exit=$($r.ExitCode) patches=$($r.Patches -join '|') output=$($r.Output)"
     Check 'tokens: a top-level write, a workflow the template lacks, an unlisted permission and Branch-Protection stay open' ((Test-Line $r '#22 \(Token-Permissions\): left open') -and (Test-Line $r '#23 \(Token-Permissions\): left open') -and (Test-Line $r '#24 \(Token-Permissions\): left open') -and (Test-Line $r '#25 \(Branch-Protection\): left open')) $r.Output
 
@@ -249,7 +249,7 @@ try {
     $r = Invoke-Dismiss @('-Repo', 'NCodeGroup/tokensSole')
     $soleTokenComment = 'The template''s .github/workflows/publish-chart.yml grants packages: write only to the jobs that need it, ' +
         'as ADR-0020''s Token-Permissions row lists with the reason, and its top-level token is read-only or empty ' +
-        '(project-template ADR-0020 and ADR-0084).'
+        '(project-template ADR-0020 and ADR-0086).'
     $soleOk = $r.ExitCode -eq 0 -and $r.Patches.Count -eq 2
     if ($soleOk) {
         $soleOk = $r.Patches[0] -match 'alerts/31 ' -and $r.Patches[0].EndsWith(" -f dismissed_comment=$soleTokenComment") -and

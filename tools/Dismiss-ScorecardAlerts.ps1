@@ -15,7 +15,7 @@
     of any other check is left open, as the project can clear it: Code-Review and Maintained reach 10 with one person.
 
     It also dismisses, whatever the number of writers, each open Token-Permissions alert for a job-level write that
-    ADR-0020's Token-Permissions row lists for the template's workflow (ADR-0084), such as publish-image.yml's
+    ADR-0020's Token-Permissions row lists for the template's workflow (ADR-0086), such as publish-image.yml's
     packages: write, with a comment that names the workflow and the permission. A top-level write, a workflow the
     template doesn't have and a permission the row doesn't list for that workflow stay open.
 
@@ -51,7 +51,7 @@ $reasons = [ordered]@{
 }
 
 # The job-level writes the template's workflows grant, which ADR-0020's Token-Permissions row lists with their reasons
-# (ADR-0084); tests/Test-ScorecardAlerts.ps1 keeps this table equal to the writes the template's workflows grant.
+# (ADR-0086); tests/Test-ScorecardAlerts.ps1 keeps this table equal to the writes the template's workflows grant.
 $grants = [ordered]@{
     '.github/workflows/claim-replies.yml'          = @('issues')
     '.github/workflows/code-review-auto-merge.yml' = @('contents', 'pull-requests')
@@ -118,7 +118,7 @@ foreach ($alert in $sorted) {
         $path = "$($alert.most_recent_instance.location.path)"
         $text = "$($alert.most_recent_instance.message.text)"
         if ($text -cmatch "^score is [0-9]+: jobLevel '([a-z-]+)' permission set to 'write'" -and $grants.Contains($path) -and @($grants[$path]) -ccontains $Matches[1]) {
-            $comment = "The template's $path grants $($Matches[1]): write only to the jobs that need it, as ADR-0020's Token-Permissions row lists with the reason, and its top-level token is read-only or empty (project-template ADR-0020 and ADR-0084)."
+            $comment = "The template's $path grants $($Matches[1]): write only to the jobs that need it, as ADR-0020's Token-Permissions row lists with the reason, and its top-level token is read-only or empty (project-template ADR-0020 and ADR-0086)."
         }
     }
     if ($comment) {

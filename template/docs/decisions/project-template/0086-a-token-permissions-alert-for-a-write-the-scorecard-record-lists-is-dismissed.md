@@ -1,4 +1,4 @@
-# 0084. A Token-Permissions alert for a write the Scorecard record lists is dismissed
+# 0086. A Token-Permissions alert for a write the Scorecard record lists is dismissed
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
@@ -34,7 +34,7 @@ standard way to close an alert for a write the template needs
    of people with write access. Its comment is:
 
    ```text
-   The template's <workflow> grants <permission>: write only to the jobs that need it, as ADR-0020's Token-Permissions row lists with the reason, and its top-level token is read-only or empty (project-template ADR-0020 and ADR-0084).
+   The template's <workflow> grants <permission>: write only to the jobs that need it, as ADR-0020's Token-Permissions row lists with the reason, and its top-level token is read-only or empty (project-template ADR-0020 and ADR-0086).
    ```
 
    It holds the row's writes as a table, which the same test keeps equal to the workflows.
