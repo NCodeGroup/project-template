@@ -7,9 +7,9 @@
     Runs the script in a clone of a temporary bare repository that has changelog.d/README.md and a v0.2.0 tag, with a
     stand-in for gh that keeps each release it publishes as a file. Checks that the harness gives a clone with entry
     files and a v0.2.0 tag on origin. Later checks cover a push that adds entry files, two plans that merge one after the
-    other, a release's section, a pre-release project, -Find and -Fold, the order a release lists several entry files
-    in, in a shallow and a full clone, and a merge with nothing to publish, which exits 0 before it reads the remote's
-    tags.
+    other, a release's section, a pre-release project, -Find and -Fold, -Notes, which writes a version's notes, the
+    order a release lists several entry files in, in a shallow and a full clone, and a merge with nothing to publish,
+    which exits 0 before it reads the remote's tags.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -355,6 +355,40 @@ try {
 
     $run = Invoke-Publish $fold @('-Fold')
     Check 'fold: a second fold has nothing to do' ($run.Code -eq 0 -and $run.Output -match 'Nothing to fold\.' -and (Get-Content -Raw -LiteralPath $changelogPath) -ceq $text) $run.Output
+
+    # -Notes writes a version's notes by ADR-0081's rule and tags and publishes nothing (the template's ADR-0087).
+    $notes = New-EntryClone 'notes'
+    $shaNA = Add-Commit $notes @{ 'changelog.d/plan-a.md' = "### Added`n`n- Notes A.`n" } 'Plan A'
+    & git -C $notes tag -a v0.3.0 -m 'v0.3.0' $shaNA
+    $null = Add-Commit $notes @{ 'changelog.d/plan-b.md' = "### Fixed`n`n- Notes B.`n" } 'Plan B'
+    $tagsBefore = @(Get-OriginTag $notes) -join ','
+    $notesFile = Join-Path $temp 'notes-030.md'
+    $run = Invoke-Publish $notes @('-Notes', 'v0.3.0', '-OutFile', $notesFile)
+    $text = if (Test-Path -LiteralPath $notesFile) { Get-Content -Raw -LiteralPath $notesFile } else { '' }
+    Check 'notes: a tagged version''s notes are the entry files its tag added, read at the tag though HEAD moved on, with no gh call and no tag pushed' ($run.Code -eq 0 -and $text -match '### Added' -and $text -match '- Notes A\.' -and $text -notmatch 'Notes B' -and $text -notmatch 'The second thing' -and -not (Test-Path -LiteralPath (Join-Path $releases 'calls.log')) -and (@(Get-OriginTag $notes) -join ',') -ceq $tagsBefore) "$($run.Output) | $text"
+
+    $notesFile = Join-Path $temp 'notes-040.md'
+    $run = Invoke-Publish $notes @('-Notes', '0.4.0', '-OutFile', $notesFile)
+    $text = if (Test-Path -LiteralPath $notesFile) { Get-Content -Raw -LiteralPath $notesFile } else { '' }
+    Check 'notes: an untagged version''s notes, at -Commit, are the entry files since the newest tag below it' ($run.Code -eq 0 -and $text -match '- Notes B\.' -and $text -notmatch 'Notes A') "$($run.Output) | $text"
+
+    $notesFile = Join-Path $temp 'notes-020.md'
+    $run = Invoke-Publish $notes @('-Notes', 'v0.2.0', '-OutFile', $notesFile)
+    $text = if (Test-Path -LiteralPath $notesFile) { Get-Content -Raw -LiteralPath $notesFile } else { '' }
+    Check 'notes: a version with a changelog section has that section' ($run.Code -eq 0 -and $text -match '- The second thing\.' -and $text -notmatch 'The first thing') "$($run.Output) | $text"
+
+    $preNotes = New-Clone 'notes-pre' "- release: none`n- pre-release: untracked" -Changelog $catalog -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n"; 'changelog.d/plan-g.md' = "### Added`n`n- G thing.`n" }
+    $notesFile = Join-Path $temp 'notes-pre.md'
+    $run = Invoke-Publish $preNotes @('-Notes', 'v0.1.0', '-OutFile', $notesFile)
+    $text = if (Test-Path -LiteralPath $notesFile) { Get-Content -Raw -LiteralPath $notesFile } else { '' }
+    Check 'notes: under release: none, a pre-release project''s notes are the catalog and every entry file' ($run.Code -eq 0 -and $text -match '- Catalog entry\.' -and $text -match '- G thing\.' -and ([regex]::Matches($text, '### Added')).Count -eq 1) "$($run.Output) | $text"
+
+    $notesFile = Join-Path $temp 'notes-bad.md'
+    $run = Invoke-Publish $notes @('-Notes', 'v1.2', '-OutFile', $notesFile)
+    Check 'notes: a version that isn''t major.minor.patch fails and writes nothing' ($run.Code -ne 0 -and $run.Output -match '-Notes takes a release version' -and -not (Test-Path -LiteralPath $notesFile)) $run.Output
+
+    $run = Invoke-Publish $notes @('-Notes', 'v0.3.0')
+    Check 'notes: -Notes without -OutFile fails' ($run.Code -ne 0 -and $run.Output -match '-Notes needs -OutFile') $run.Output
 } finally {
     Remove-Item Env:CHANGELOG_ENTRIES_TEST_RELEASES -ErrorAction SilentlyContinue
     Remove-Item Env:GIT_AUTHOR_DATE -ErrorAction SilentlyContinue
