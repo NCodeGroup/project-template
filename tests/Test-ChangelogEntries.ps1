@@ -393,12 +393,13 @@ try {
     $plain = New-Clone 'notes-plain' '- release: tag'
     $notesFile = Join-Path $temp 'notes-none.md'
     $run = Invoke-Publish $plain @('-Notes', 'v0.9.0', '-OutFile', $notesFile)
-    Check 'notes: a version with no section and no entry files fails and writes nothing' ($run.Code -ne 0 -and $run.Output -match 'there are no notes to write' -and -not (Test-Path -LiteralPath $notesFile)) $run.Output
+    # The error view wraps a long message onto lines that start with "|", which the match joins again.
+    Check 'notes: a version with no section and no entry files fails and writes nothing' ($run.Code -ne 0 -and (($run.Output -replace '\r?\n\s*\|\s*', ' ') -replace '\s+', ' ') -match 'there are no notes to write' -and -not (Test-Path -LiteralPath $notesFile)) $run.Output
 
     $blank = New-Clone 'notes-blank' '- release: tag' -Changelog ($changelog -replace '## \[0\.2\.0\]', "## [0.3.0] - 2026-01-01`n`n## [0.2.0]")
     $notesFile = Join-Path $temp 'notes-blank.md'
     $run = Invoke-Publish $blank @('-Notes', 'v0.3.0', '-OutFile', $notesFile)
-    Check 'notes: a version whose section is blank fails and writes nothing' ($run.Code -ne 0 -and $run.Output -match 'are empty: nothing to write' -and -not (Test-Path -LiteralPath $notesFile)) $run.Output
+    Check 'notes: a version whose section is blank fails and writes nothing' ($run.Code -ne 0 -and (($run.Output -replace '\r?\n\s*\|\s*', ' ') -replace '\s+', ' ') -match 'are empty: nothing to write' -and -not (Test-Path -LiteralPath $notesFile)) $run.Output
 
     $notesFile = Join-Path $temp 'notes-capital.md'
     $run = Invoke-Publish $notes @('-Notes', 'V0.3.0', '-OutFile', $notesFile)
