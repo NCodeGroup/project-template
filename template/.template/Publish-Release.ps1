@@ -255,9 +255,11 @@ function Test-EntryLayout([string]$Sha) {
 # names its commit, overrides the tag object's line.
 function Get-RemoteTagCommit {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseLiteralInitializerForHashtable', '', Justification = 'Tag names are case-sensitive, and a literal @{} is not.')]
-    param([string]$Name)
-    $refs = @(& git ls-remote --tags $Name)
-    if ($LASTEXITCODE) { throw "Can't read the tags of $Name (git ls-remote exited $LASTEXITCODE)." }
+    param([string]$Name, [string[]]$Refs)
+    if ($PSBoundParameters.ContainsKey('Refs')) { $refs = $Refs } else {
+        $refs = @(& git ls-remote --tags $Name)
+        if ($LASTEXITCODE) { throw "Can't read the tags of $Name (git ls-remote exited $LASTEXITCODE)." }
+    }
     $commits = [hashtable]::new([StringComparer]::Ordinal)
     foreach ($ref in $refs) { if ("$ref" -cmatch '^(?<sha>[^\t]+)\trefs/tags/(?<tag>.+)\z' -and $Matches.tag -notlike '*^{}') { $commits[$Matches.tag] = $Matches.sha } }
     foreach ($ref in $refs) { if ("$ref" -cmatch '^(?<sha>[^\t]+)\trefs/tags/(?<tag>.+)\^\{\}\z') { $commits[$Matches.tag] = $Matches.sha } }
@@ -452,10 +454,10 @@ function Find-ReleaseCommit([switch]$RequireCommit) {
         if ($newest.Number -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { Write-Host "$changelogName's newest release, $($newest.Number), isn't a release version such as 1.2.3: a release's version carries no prerelease label (the template's ADR-0075), so retitle the section to its version without one."; return }
         $number = $newest.Number
     } elseif ($preRelease -or $entries) {
-        $tagCommits = if ($entries) { Get-RemoteTagCommit '.' }
         # The tag objects and, through ^{}, the commits the version tags name.
         $tagRefs = @(& git ls-remote --tags .)
         if ($LASTEXITCODE) { throw "Can't read the tags of . (git ls-remote exited $LASTEXITCODE)." }
+        $tagCommits = if ($entries) { Get-RemoteTagCommit '.' $tagRefs }
         $tagged = @($tagRefs | ForEach-Object { if ($_ -match '^(?<sha>[^\t]+)\trefs/tags/v?[0-9]+\.[0-9]+\.[0-9]+(\^\{\})?$') { $Matches.sha } })
         $recent = @(& git rev-list --first-parent --max-count=100 $tip)
         if ($LASTEXITCODE) { throw "git rev-list couldn't list the history of $tip (exit $LASTEXITCODE)." }

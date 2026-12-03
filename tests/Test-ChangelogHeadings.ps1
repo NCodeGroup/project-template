@@ -14,7 +14,7 @@
     and is named <yyyyMMdd>-<name>.md. Prints PASS or FAIL per check, a failure naming the section and heading, and
     exits 1 on any failure. The copies projects run, .template\Get-PlanState.ps1 and
     template\.template\Get-PlanState.ps1, are generated from workflow\Get-PlanState.ps1 by tools\Update-Template.ps1,
-    and Test-Template.ps1 fails when either differs.
+    and Test-Workflow.ps1 fails when either differs.
 
 .PARAMETER Changelog
     The changelog to check. Defaults to the repository's CHANGELOG.md.
