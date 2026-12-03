@@ -519,6 +519,7 @@ The `test` check needs it, as it needs the suites.
   - Harness: a clone with `changelog.d/README.md` and a `v0.2.0` tag on origin
   - Push: a push that adds entry files
   - Two plans: two plans that merge one after the other
+  - Order: a release, also from a shallow clone, lists the entry files of several merges in the order they reached the branch, not by name
   - Section: a release's section
   - Pre-release: a pre-release project
   - Find: `-Find`
@@ -736,6 +737,7 @@ The `test` check needs it, as it needs the suites.
     - when GitHub refuses the type, still opens it, warns and exits 0
   - It changes nothing on a second run
   - Three versions behind, it edits and retitles that same issue, with the three sections newest first
+  - For versions whose changes are still in entry files, it lists each version's entry files under that version, newest first, leaves out the files the project's version has, and warns when it can't fetch the project's tag for a reason other than its absence
   - It closes it with a comment once the project is current
   - It ignores tags that aren't versions
   - It keeps a section that, with its two closing line breaks, brings the body to exactly 60,000 characters, and leaves out one a character longer

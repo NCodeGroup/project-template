@@ -51,10 +51,14 @@ release heading the plan writes, so it is fixed when the plan is written, before
 3. Notes. A release's notes are each entry file in the merged commit that the previous version tag's commit lacks (the
    previous tag is the highest version tag below the release), plus each line `## [Unreleased]` gained since that tag,
    so entries written before the switch, or by a plan written before it, still reach a release. They are merged under
-   one heading per group, in Keep a Changelog order. In a pre-release project the notes are all of `## [Unreleased]`
-   plus every entry file, the catalog. A changelog section that an older plan wrote and that has no tag yet is
-   released as before, with the entry files since the previous tag added. The release workflow's push run checks out
-   with depth 1, so the script fetches the previous tag when the clone lacks it; no workflow's `fetch-depth` changes.
+   one heading per group, in Keep a Changelog order. Within a group, the entries come in the order their files reached
+   the default branch, the oldest first, read from its first-parent history, which a shallow clone fetches whole first;
+   a file's name orders nothing, so a plan names its file only to keep it apart from another plan's. The template update
+   notice lists them under the version that released them, newest first. In a pre-release project the notes are all of
+   `## [Unreleased]` plus every entry file, the catalog. A changelog section that an older plan wrote and that has no
+   tag yet is released as before, with the entry files since the previous tag added. The release workflow's push run
+   checks out with depth 1, so the script fetches the previous tag when the clone lacks it; no workflow's `fetch-depth`
+   changes.
 4. The fold. The changelog keeps every section it has. `.template/Publish-Release.ps1 -Fold` gives it one
    `## [<number>] - <date>` section for each version tag whose entries are still in files, dated by the tagged
    commit, with its link lines. It deletes the entry files and `## [Unreleased]` lines it took in.

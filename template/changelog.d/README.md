@@ -6,6 +6,7 @@ Each plan writes its changelog entries to a file of its own in this folder inste
 - It holds the plan's entries under the Keep a Changelog headings `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed` and `### Security`, in that order and each once, each entry a `- ` line written as it would be in the changelog, its links relative to the repository's root.
 - It has no `##` heading, no version and no link reference definitions.
 - When the plan's pull request merges, `.template/Publish-Release.ps1` publishes the release with the entries the merge added as its notes, under the version the pull request's `Release:` line names, or the next free one.
+- A release lists its entries in the order their files reached the default branch, so a file's name orders nothing.
 - `.template/Publish-Release.ps1 -Fold`, run in a pull request of its own, writes the entries of each published release into the changelog as that release's section and deletes their files. A template update's plan runs it.
 
 This file is template-owned: a template update replaces it.
