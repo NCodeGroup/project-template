@@ -72,11 +72,13 @@ function Get-Head([string]$Dir) {
 }
 # Writes a tree of one entry, which may name an object the repository lacks, and returns its id. git mktree reads the
 # entry from standard input, which a PowerShell pipe ends with a carriage return on Windows, so it reads a file.
+# The file has no line break, because Start-Process on Linux adds one after each line.
+# A copy of New-MissingTree in tests/Test-TemplateUpdate.ps1; change both.
 function New-MissingTree([string]$Repo, [string]$Entry) {
     $in = Join-Path ([IO.Path]::GetTempPath()) "mktree-in-$([guid]::NewGuid()).txt"
     $out = Join-Path ([IO.Path]::GetTempPath()) "mktree-out-$([guid]::NewGuid()).txt"
     try {
-        [IO.File]::WriteAllText($in, "$Entry`n")
+        [IO.File]::WriteAllText($in, $Entry)
         $p = Start-Process git -ArgumentList '-C', $Repo, 'mktree', '--missing' -RedirectStandardInput $in -RedirectStandardOutput $out -NoNewWindow -Wait -PassThru
         if ($p.ExitCode -ne 0) { throw "git mktree --missing failed with exit code $($p.ExitCode)." }
         (Get-Content -Raw -LiteralPath $out).Trim()

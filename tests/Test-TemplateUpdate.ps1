@@ -176,11 +176,12 @@ function Invoke-Notice {
 function Get-Change($Run) { @($Run.Calls | Where-Object { $_ -match '^(issue (create|edit|close)|label create)' }) }
 # Makes a tree whose entry names a blob the repository lacks and returns its id. mktree reads its entries from
 # standard input, and a PowerShell pipe adds a carriage return on Windows that ends up in the entry's name, so it reads
-# a file.
+# a file. The file has no line break, because Start-Process on Linux adds one after each line.
+# A copy of New-MissingTree in tests/Test-PlanState.ps1; change both.
 function New-MissingTree([string]$Repo, [string]$Entry) {
     $in = Join-Path ([IO.Path]::GetTempPath()) "mktree-in-$PID-$([guid]::NewGuid().ToString('N')).txt"
     $out = Join-Path ([IO.Path]::GetTempPath()) "mktree-out-$PID-$([guid]::NewGuid().ToString('N')).txt"
-    [IO.File]::WriteAllText($in, "$Entry`n")
+    [IO.File]::WriteAllText($in, $Entry)
     $p = Start-Process git -ArgumentList '-C', $Repo, 'mktree', '--missing' -RedirectStandardInput $in -RedirectStandardOutput $out -NoNewWindow -Wait -PassThru
     $id = "$(Get-Content -Raw -LiteralPath $out)".Trim()
     Remove-Item -LiteralPath $in, $out -Force
