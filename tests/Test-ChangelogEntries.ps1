@@ -7,9 +7,9 @@
     Runs the script in a clone of a temporary bare repository that has changelog.d/README.md and a v0.2.0 tag, with a
     stand-in for gh that keeps each release it publishes as a file. Checks that the harness gives a clone with entry
     files and a v0.2.0 tag on origin. Later checks cover a push that adds entry files, two plans that merge one after the
-    other, a release's section, a pre-release project, -Find and -Fold, the order a release lists several entry files
-    in, in a shallow and a full clone, and a merge with nothing to publish, which exits 0 before it reads the remote's
-    tags.
+    other, a release's section, a pre-release project, -Find and -Fold, -Fold under release: none, -Notes, which
+    writes a version's notes, the order a release lists several entry files in, in a shallow and a full clone, and a
+    merge with nothing to publish, which exits 0 before it reads the remote's tags.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -98,12 +98,13 @@ function New-Clone([string]$Name, [string]$Landing, [string]$Changelog = $change
     $work
 }
 
+# Output is plain text: the ANSI color codes a CI runner's pwsh writes are stripped.
 function Invoke-Publish([string]$Work, [string[]]$Extra = @()) {
     Remove-Item -LiteralPath (Join-Path $releases 'calls.log') -ErrorAction SilentlyContinue
     Push-Location -LiteralPath $Work
     try {
         $output = & pwsh -NoProfile -File $script -Gh $standIn @Extra 2>&1
-        [pscustomobject]@{ Code = $LASTEXITCODE; Output = (($output | ForEach-Object { "$_" }) -join "`n") }
+        [pscustomobject]@{ Code = $LASTEXITCODE; Output = ((($output | ForEach-Object { "$_" }) -join "`n") -replace '\x1b\[[0-9;?]*[A-Za-z]', '') }
     } finally { Pop-Location }
 }
 
@@ -355,6 +356,114 @@ try {
 
     $run = Invoke-Publish $fold @('-Fold')
     Check 'fold: a second fold has nothing to do' ($run.Code -eq 0 -and $run.Output -match 'Nothing to fold\.' -and (Get-Content -Raw -LiteralPath $changelogPath) -ceq $text) $run.Output
+
+    # -Notes writes a version's notes by ADR-0081's rule and tags and publishes nothing (the template's ADR-0087).
+    $notes = New-EntryClone 'notes'
+    $shaNA = Add-Commit $notes @{ 'changelog.d/plan-a.md' = "### Added`n`n- Notes A.`n" } 'Plan A'
+    & git -C $notes tag -a v0.3.0 -m 'v0.3.0' $shaNA
+    $null = Add-Commit $notes @{ 'changelog.d/plan-b.md' = "### Fixed`n`n- Notes B.`n" } 'Plan B'
+    $tagsBefore = @(Get-OriginTag $notes) -join ','
+    $notesFile = Join-Path $temp 'notes-030.md'
+    $run = Invoke-Publish $notes @('-Notes', 'v0.3.0', '-OutFile', $notesFile)
+    $text = if (Test-Path -LiteralPath $notesFile) { Get-Content -Raw -LiteralPath $notesFile } else { '' }
+    Check 'notes: a tagged version''s notes are the entry files its tag added, read at the tag though HEAD moved on, with no gh call and no tag pushed' ($run.Code -eq 0 -and $text -match '### Added' -and $text -match '- Notes A\.' -and $text -notmatch 'Notes B' -and $text -notmatch 'The second thing' -and -not (Test-Path -LiteralPath (Join-Path $releases 'calls.log')) -and (@(Get-OriginTag $notes) -join ',') -ceq $tagsBefore) "$($run.Output) | $text"
+
+    $notesFile = Join-Path $temp 'notes-040.md'
+    $run = Invoke-Publish $notes @('-Notes', '0.4.0', '-OutFile', $notesFile)
+    $text = if (Test-Path -LiteralPath $notesFile) { Get-Content -Raw -LiteralPath $notesFile } else { '' }
+    Check 'notes: an untagged version''s notes, at -Commit, are the entry files since the newest tag below it' ($run.Code -eq 0 -and $text -match '- Notes B\.' -and $text -notmatch 'Notes A') "$($run.Output) | $text"
+
+    $notesFile = Join-Path $temp 'notes-020.md'
+    $run = Invoke-Publish $notes @('-Notes', 'v0.2.0', '-OutFile', $notesFile)
+    $text = if (Test-Path -LiteralPath $notesFile) { Get-Content -Raw -LiteralPath $notesFile } else { '' }
+    Check 'notes: a version with a changelog section has that section' ($run.Code -eq 0 -and $text -match '- The second thing\.' -and $text -notmatch 'The first thing') "$($run.Output) | $text"
+
+    $preNotes = New-Clone 'notes-pre' "- release: none`n- pre-release: untracked" -Changelog $catalog -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n"; 'changelog.d/plan-g.md' = "### Added`n`n- G thing.`n" }
+    $notesFile = Join-Path $temp 'notes-pre.md'
+    $run = Invoke-Publish $preNotes @('-Notes', 'v0.1.0', '-OutFile', $notesFile)
+    $text = if (Test-Path -LiteralPath $notesFile) { Get-Content -Raw -LiteralPath $notesFile } else { '' }
+    Check 'notes: under release: none, a pre-release project''s notes are the catalog and every entry file' ($run.Code -eq 0 -and $text -match '- Catalog entry\.' -and $text -match '- G thing\.' -and ([regex]::Matches($text, '### Added')).Count -eq 1) "$($run.Output) | $text"
+
+    $notesFile = Join-Path $temp 'notes-bad.md'
+    $run = Invoke-Publish $notes @('-Notes', 'v1.2', '-OutFile', $notesFile)
+    Check 'notes: a version that isn''t major.minor.patch fails and writes nothing' ($run.Code -ne 0 -and $run.Output -match '-Notes takes a release version' -and -not (Test-Path -LiteralPath $notesFile)) $run.Output
+
+    $run = Invoke-Publish $notes @('-Notes', 'v0.3.0')
+    Check 'notes: -Notes without -OutFile fails' ($run.Code -ne 0 -and $run.Output -match '-Notes needs -OutFile') $run.Output
+
+    $plain = New-Clone 'notes-plain' '- release: tag'
+    $notesFile = Join-Path $temp 'notes-none.md'
+    $run = Invoke-Publish $plain @('-Notes', 'v0.9.0', '-OutFile', $notesFile)
+    # The error view wraps a long message onto lines that start with "|", which the match joins again.
+    Check 'notes: a version with no section and no entry files fails and writes nothing' ($run.Code -ne 0 -and (($run.Output -replace '\r?\n\s*\|\s*', ' ') -replace '\s+', ' ') -match 'there are no notes to write' -and -not (Test-Path -LiteralPath $notesFile)) $run.Output
+
+    $blank = New-Clone 'notes-blank' '- release: tag' -Changelog ($changelog -replace '## \[0\.2\.0\]', "## [0.3.0] - 2026-01-01`n`n## [0.2.0]")
+    $notesFile = Join-Path $temp 'notes-blank.md'
+    $run = Invoke-Publish $blank @('-Notes', 'v0.3.0', '-OutFile', $notesFile)
+    Check 'notes: a version whose section is blank fails and writes nothing' ($run.Code -ne 0 -and (($run.Output -replace '\r?\n\s*\|\s*', ' ') -replace '\s+', ' ') -match 'are empty: nothing to write' -and -not (Test-Path -LiteralPath $notesFile)) $run.Output
+
+    $notesFile = Join-Path $temp 'notes-capital.md'
+    $run = Invoke-Publish $notes @('-Notes', 'V0.3.0', '-OutFile', $notesFile)
+    Check 'notes: a version with a capital V fails' ($run.Code -ne 0 -and $run.Output -match '-Notes takes a release version' -and -not (Test-Path -LiteralPath $notesFile)) $run.Output
+
+    # Under release: none no merge releases an entry file, so -Fold also folds the ones no release published into [Unreleased] (the template's ADR-0087).
+    $noneLog = $changelog -replace '## \[Unreleased\]', "## [Unreleased]`n`n### Changed`n`n- Old entry."
+    $none = New-Clone 'fold-none' '- release: none' -Changelog $noneLog -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n" }
+    $null = Add-Commit $none @{ 'changelog.d/plan-b.md' = "### Changed`n`n- B change.`n" } 'Plan B'
+    $null = Add-Commit $none @{ 'changelog.d/plan-a.md' = "### Added`n`n- A thing.`n" } 'Plan A'
+    $nonePath = Join-Path $none 'CHANGELOG.md'
+    $noneBefore = Get-Content -Raw -LiteralPath $nonePath
+
+    $run = Invoke-Publish $none @('-Fold', '-WhatIf')
+    $status = @(& git -C $none status --porcelain)
+    Check 'fold under release: none: -WhatIf names the entry files in the order they reached the branch and changes nothing' ($run.Code -eq 0 -and $run.Output -match 'release: none' -and $run.Output -match 'changelog\.d/plan-b\.md, changelog\.d/plan-a\.md' -and (Get-Content -Raw -LiteralPath $nonePath) -ceq $noneBefore -and -not $status.Count) "$($run.Output) | status=$($status -join ',')"
+
+    $run = Invoke-Publish $none @('-Fold')
+    $text = Get-Content -Raw -LiteralPath $nonePath
+    $unreleased = if ($text -match '(?s)## \[Unreleased\]\r?\n(?<body>.*?)\r?\n## ') { $Matches.body } else { 'no section' }
+    Check 'fold under release: none: [Unreleased] holds every entry, one heading per group' ($run.Code -eq 0 -and $run.Output -match 'Folded 2 entry file' -and ([regex]::Matches($unreleased, '### Changed')).Count -eq 1 -and $unreleased.IndexOf('### Added') -ge 0 -and $unreleased.IndexOf('### Added') -lt $unreleased.IndexOf('### Changed') -and $unreleased.IndexOf('- Old entry.') -ge 0 -and $unreleased.IndexOf('- Old entry.') -lt $unreleased.IndexOf('- B change.') -and $unreleased -match '- A thing\.') "$($run.Output) | $unreleased"
+
+    Check 'fold under release: none: the entry files are deleted, README.md stays and no release section is added' ((-not (Test-Path -LiteralPath (Join-Path $none 'changelog.d/plan-a.md'))) -and -not (Test-Path -LiteralPath (Join-Path $none 'changelog.d/plan-b.md')) -and (Test-Path -LiteralPath (Join-Path $none 'changelog.d/README.md')) -and ([regex]::Matches($text, '(?m)^## \[')).Count -eq 3 -and $text.Contains('[0.2.0]: https://example.com/compare/v0.1.0...v0.2.0')) $text
+
+    $run = Invoke-Publish $none @('-Fold')
+    Check 'fold under release: none: a second fold has nothing to do' ($run.Code -eq 0 -and $run.Output -match 'Nothing to fold\.' -and (Get-Content -Raw -LiteralPath $nonePath) -ceq $text) $run.Output
+
+    $hand = New-Clone 'fold-hand' '- release: none' -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n" }
+    & git -C $hand tag -a v0.2.0 -m 'v0.2.0'
+    $shaHand = Add-Commit $hand @{ 'changelog.d/plan-a.md' = "### Added`n`n- Hand A.`n" } 'Plan A'
+    & git -C $hand tag -a v0.3.0 -m 'v0.3.0' $shaHand
+    $null = Add-Commit $hand @{ 'changelog.d/plan-b.md' = "### Fixed`n`n- Hand B.`n" } 'Plan B'
+    $run = Invoke-Publish $hand @('-Fold')
+    $text = Get-Content -Raw -LiteralPath (Join-Path $hand 'CHANGELOG.md')
+    $section030 = if ($text -match '(?s)## \[0\.3\.0\] - \S+\r?\n(?<body>.*?)\r?\n## ') { $Matches.body } else { 'no section' }
+    $unreleased = if ($text -match '(?s)## \[Unreleased\]\r?\n(?<body>.*?)\r?\n## ') { $Matches.body } else { 'no section' }
+    Check 'fold under release: none: a hand release''s tag becomes its section and a later entry file goes to [Unreleased]' ($run.Code -eq 0 -and $section030 -match '- Hand A\.' -and $section030 -notmatch 'Hand B' -and $unreleased -match '- Hand B\.' -and $unreleased -notmatch 'Hand A' -and (-not (Test-Path -LiteralPath (Join-Path $hand 'changelog.d/plan-a.md'))) -and -not (Test-Path -LiteralPath (Join-Path $hand 'changelog.d/plan-b.md'))) "$($run.Output) | $text"
+
+    $preNone = New-Clone 'fold-none-pre' "- release: none`n- pre-release: untracked" -Changelog $catalog -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n" }
+    $shaPre = Add-Commit $preNone @{ 'changelog.d/plan-a.md' = "### Added`n`n- Pre A.`n" } 'Plan A'
+    & git -C $preNone tag -a v0.3.0 -m v0.3.0 $shaPre
+    $null = Add-Commit $preNone @{ 'changelog.d/plan-b.md' = "### Fixed`n`n- Pre B.`n" } 'Plan B'
+    $run = Invoke-Publish $preNone @('-Fold')
+    $text = Get-Content -Raw -LiteralPath (Join-Path $preNone 'CHANGELOG.md')
+    $unreleased = if ($text -match '(?s)## \[Unreleased\]\r?\n(?<body>.*?)(\r?\n## |\z)') { $Matches.body } else { 'no section' }
+    Check 'fold under release: none: a pre-release: untracked project''s v0.x tag doesn''t count, so every entry file goes to [Unreleased]' ($run.Code -eq 0 -and $unreleased -match '- Catalog entry\.' -and $unreleased -match '- Pre A\.' -and $unreleased -match '- Pre B\.' -and $text -notmatch '(?m)^## \[0\.3\.0\]' -and (-not (Test-Path -LiteralPath (Join-Path $preNone 'changelog.d/plan-a.md'))) -and -not (Test-Path -LiteralPath (Join-Path $preNone 'changelog.d/plan-b.md'))) "$($run.Output) | $text"
+
+    # Without AGENTS.md, -Notes and -Fold run as under release: none (the template's ADR-0087).
+    $bare = New-Clone 'no-agents' '- release: none' -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n" }
+    $null = Add-Commit $bare @{ 'changelog.d/plan-a.md' = "### Added`n`n- Bare A.`n" } 'Plan A'
+    Remove-Item -LiteralPath (Join-Path $bare 'AGENTS.md')
+
+    $notesBare = Join-Path $temp 'notes-bare.md'
+    $run = Invoke-Publish $bare @('-Notes', 'v0.3.0', '-OutFile', $notesBare)
+    Check 'no AGENTS.md: -Notes writes the entry files'' notes' ($run.Code -eq 0 -and (Test-Path -LiteralPath $notesBare) -and (Get-Content -Raw -LiteralPath $notesBare).Contains('- Bare A.')) $run.Output
+
+    $run = Invoke-Publish $bare
+    Check 'no AGENTS.md: a plain run still publishes nothing' ($run.Code -eq 0 -and $run.Output -match 'AGENTS\.md is missing' -and -not (Test-Path -LiteralPath (Join-Path $releases 'calls.log'))) $run.Output
+
+    $run = Invoke-Publish $bare @('-Fold')
+    $text = Get-Content -Raw -LiteralPath (Join-Path $bare 'CHANGELOG.md')
+    $unreleased = if ($text -match '(?s)## \[Unreleased\]\r?\n(?<body>.*?)\r?\n## ') { $Matches.body } else { 'no section' }
+    Check 'no AGENTS.md: -Fold writes the entry files into [Unreleased]' ($run.Code -eq 0 -and $run.Output -match 'Folded 1 entry file' -and $unreleased -match '- Bare A\.' -and -not (Test-Path -LiteralPath (Join-Path $bare 'changelog.d/plan-a.md'))) "$($run.Output) | $text"
 } finally {
     Remove-Item Env:CHANGELOG_ENTRIES_TEST_RELEASES -ErrorAction SilentlyContinue
     Remove-Item Env:GIT_AUTHOR_DATE -ErrorAction SilentlyContinue
