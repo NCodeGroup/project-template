@@ -4,6 +4,7 @@
 
 - `copier.yml`: Questions and Copier settings: `_subdirectory: template` keeps everything else out of projects; `_merged_files` and `_skip_if_exists` list the merged and project-owned files
 - `template/`: The files a project gets
+- `decision-index/`: The rows of the template's decision index, one file per record, `<table>/<number>.md`, which `template/docs/decisions/project-template/README.md.jinja` includes when Copier renders it; Copier never copies the folder into a project
 - `New-Project.ps1`: Create a project, its first commit and optionally its remote
 - `Adopt-Project.ps1`: Bring an existing repository under the template, with no questions asked
 - `docs/adopt.md`: The runbook that takes a maintainer from nothing to a fully adopted repository: every manual step in order, who does it, where, how to check it and what usually goes wrong, and a checklist to audit an adopted repository
