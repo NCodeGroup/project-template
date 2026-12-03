@@ -188,6 +188,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every rendered Markdown file
 - Every `ADR-0NNN` a rendered Markdown file cites names a decision record the project has, in `docs/decisions/` or `docs/decisions/project-template/`; ADR-0016 cites ADR-0137 only in a .NET library on GitHub
   - **For:** Every render
+- The rendered decision index has one row for each decision record the project has, and none for a record it doesn't
+  - **For:** Every render
 - No template-owned Markdown page links a heading of a file `copier.yml`'s `_skip_if_exists` makes the project's, which the project may write without that heading
   - **For:** Every render
 - Workflow files, editor settings, `.gitignore`, `AGENTS.md`, the template rules and `README.md` only for the chosen `workflow_tools`
@@ -220,6 +222,32 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - Generated workflow files, under `template/` and at the repository root, match a fresh run of `workflow\Install-HybridWorkflow.ps1`
   - **For:** Always, including CI
+- Every rendered `.gitignore` ignores `.claude/worktrees/`
+  - **For:** Always
+- `New-Project.ps1` passes a list answer in `-Data` to Copier
+  - **For:** Always
+- `New-Project.ps1` and `Update-Project.ps1` enable `.githooks`, with `pre-push` executable, keep a hooks path Git already has and warn with the command to run
+  - **For:** Always; the update check in `tests/Test-ProjectUpdateHooks.ps1`
+- `dotnet new classlib` and `xunit`, added to a root solution, pass the default `dotnet build` and `dotnet test` under `Directory.Build.props` and `global.json`
+  - **For:** .NET, in `tests/Test-TemplateDotnet.ps1` (skip with `-SkipDotnetBuild`)
+- A project's own `.template\Update-Project.ps1` hands the update over to the new version's script
+  - It replaces template-owned files:
+    - it discards and reports an edit to one, and restores a deleted one
+    - it lists neither an edit the new version also makes, alone or beside changes of its own to the file, nor a deleted file it also deletes
+    - it keeps an action pin the project moved past the new version's and lists it as kept
+  - It merges a merged file, keeping the project's edit, and keeps a deleted one deleted
+  - It leaves project-owned files untouched and shows the template's changes to them, leaving out those the project already has
+  - It deletes and adds files as the template did
+  - It makes one commit, and changes nothing on a second run
+  - On a same-line change to a merged file it stops with exit code 1, commits nothing, still replaces the template-owned files, and finishes once the conflict is resolved
+  - The root wrapper updates another project by `-Path`
+  - The root wrapper's update keeps Copier's mirror out of the `COPIER_CACHE_DIR` it was given, in a folder of its own, and puts the variable back
+  - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`; the root wrapper on a Node.js project, in `tests/Test-ProjectUpdateHooks.ps1`
+
+## Checks on the Workflow
+
+`tests/Test-Workflow.ps1` makes these checks, on the workflow's text and its scripts, with no render.
+
 - The installer writes both variants for every tool; `New-PlanPrompt.ps1` composes a prompt; `Invoke-PlanSteps.ps1 -DryRun` parses the example plan
   - **For:** Always
 - The installer writes the template version to `.template-version` at the repository root; `template/` and this repository's root have no installer-written copy
@@ -233,8 +261,6 @@ The `test` check needs it, as it needs the suites.
 - The planning commands' worktree setup, in each tool, runs a Node.js project's install in the main checkout too when it has none, through `workflow/templates/_main-checkout-install.md`; Copilot's `/run-issues` allows that install there, the Node.js rules say why, and USAGE.md's troubleshooting names the fix
   - **For:** Always
 - No generated command, prompt, skill or agent switches or creates a branch in the main checkout
-  - **For:** Always
-- Every rendered `.gitignore` ignores `.claude/worktrees/`
   - **For:** Always
 - `ship-plan` and `run-issues` delete agent attribution lines from a pull request's title and description before `gh pr create` or `gh pr edit` sends them, through `workflow/templates/_pr-attribution.md`
   - **For:** Always
@@ -280,25 +306,6 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - Every command that posts comments and replies from files includes `workflow/templates/_reply-check.md`, which reads each post back by its id and writes the file's text over it once when it differs
   - **For:** Always
-- `New-Project.ps1` passes a list answer in `-Data` to Copier
-  - **For:** Always
-- `New-Project.ps1` and `Update-Project.ps1` enable `.githooks`, with `pre-push` executable, keep a hooks path Git already has and warn with the command to run
-  - **For:** Always; the update check in `tests/Test-ProjectUpdateHooks.ps1`
-- `dotnet new classlib` and `xunit`, added to a root solution, pass the default `dotnet build` and `dotnet test` under `Directory.Build.props` and `global.json`
-  - **For:** .NET, in `tests/Test-TemplateDotnet.ps1` (skip with `-SkipDotnetBuild`)
-- A project's own `.template\Update-Project.ps1` hands the update over to the new version's script
-  - It replaces template-owned files:
-    - it discards and reports an edit to one, and restores a deleted one
-    - it lists neither an edit the new version also makes, alone or beside changes of its own to the file, nor a deleted file it also deletes
-    - it keeps an action pin the project moved past the new version's and lists it as kept
-  - It merges a merged file, keeping the project's edit, and keeps a deleted one deleted
-  - It leaves project-owned files untouched and shows the template's changes to them, leaving out those the project already has
-  - It deletes and adds files as the template did
-  - It makes one commit, and changes nothing on a second run
-  - On a same-line change to a merged file it stops with exit code 1, commits nothing, still replaces the template-owned files, and finishes once the conflict is resolved
-  - The root wrapper updates another project by `-Path`
-  - The root wrapper's update keeps Copier's mirror out of the `COPIER_CACHE_DIR` it was given, in a folder of its own, and puts the variable back
-  - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`; the root wrapper on a Node.js project, in `tests/Test-ProjectUpdateHooks.ps1`
 
 ## The Other Suites
 
@@ -452,6 +459,7 @@ The `test` check needs it, as it needs the suites.
     - It counts commits ahead of and behind the default branch, and with `-NoFetch` leaves out commits pushed after the last fetch
     - It lists the other plan worktrees
     - It names the files that conflict when the default branch merges into the plan's branch, `none` when it merges cleanly and `unknown` when `git merge-tree` can't merge them
+    - It names each decision record the plan adds whose number a record merged into the default branch took, with the lowest number neither side uses, `none` once the plan renumbers them, and `ship-plan` as the next command while its pull request is open
   - Changelog and release:
     - It names the version a plan moves to when a newer tag on `origin` or the default branch's changelog, with `## v1.4.0` or Keep a Changelog `## [1.4.0] - <date>` headings, took its release, by a minor or a patch raise
     - It reads the plan's tag as `local` when only the clone has it, which leaves its version free and ships a landed plan again, and as `unknown` when `origin` can't be read
@@ -495,7 +503,7 @@ The `test` check needs it, as it needs the suites.
   - They skip the tags below 1.0.0 when the Landing section's last `pre-release` line says `untracked`, as `Get-PreReleaseAnswer` reads it, in backticks or double quotes or followed by more words
   - They read the changelog the Landing section names
   - **For:** Always
-- `tests/Test-ChangelogHeadings.ps1`: `Get-ChangelogDuplicate` in `workflow/Get-PlanState.ps1`, the check behind its changelog-duplicates line, and this repository's `CHANGELOG.md`
+- `tests/Test-ChangelogHeadings.ps1`: `Get-ChangelogDuplicate` in `workflow/Get-PlanState.ps1`, the check behind its changelog-duplicates line, and this repository's `CHANGELOG.md` and entry files in `changelog.d/`
   - `workflow/Get-PlanState.ps1` defines `Get-ChangelogDuplicate`
   - On changelogs of different shapes, it names each section and Keep a Changelog heading that a section has twice, and nothing for:
     - an empty changelog or one heading of each kind per section
@@ -503,6 +511,19 @@ The `test` check needs it, as it needs the suites.
     - a heading before the first section, in a fenced block (backtick or tilde, closed as Markdown closes it), at a fourth level or of another word
   - It reads CRLF line endings and matches headings case-sensitively
   - Every section of `CHANGELOG.md` has at most one of each heading, so two pull requests that add the same heading to `## [Unreleased]` fail the check
+  - Entry files: `Get-EntryFileProblem` names a `## ` line, a `### ` heading that isn't a Keep a Changelog group, a heading twice, a link definition and a file with no `- ` entry, and nothing for a good file
+  - Entry file names: `Get-EntryNameProblem` passes `20261202-issue-42.md` and names `issue-42.md`, which lacks the `<yyyyMMdd>-` date
+  - Every entry file in `changelog.d/` except `README.md` passes both, and the check passes with no entry file
+  - **For:** Always
+- `tests/Test-ChangelogEntries.ps1`: `template/.template/Publish-Release.ps1`, which releases and folds the changelog entry files of ADR-0081, in a clone of a temporary bare repository with a stand-in for `gh` that keeps each release it publishes as a file
+  - Harness: a clone with `changelog.d/README.md` and a `v0.2.0` tag on origin
+  - Push: a push that adds entry files
+  - Two plans: two plans that merge one after the other
+  - Order: a release, also from a shallow clone, lists the entry files of several merges in the order they reached the branch, not by name
+  - Section: a release's section
+  - Pre-release: a pre-release project
+  - Find: `-Find`
+  - Fold: `-Fold`
   - **For:** Always
 - `tests/Test-LibraryRelease.ps1`: both copies of `Get-AssemblyVersionFloor`, `Get-NuGetPublisher`, `Update-VersionFile`, `Test-PackageValidationBaseline`, `Test-PreReleaseProject` and `Get-CSharpFileWithoutHeader`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`
   - They name the assembly version a release of the current major shipped above the pin, and nothing for a project that sets its own, a new major or no tag
@@ -677,7 +698,9 @@ The `test` check needs it, as it needs the suites.
   - Every template decision record, Jinja-named or not:
     - is numbered 0001–0999
     - has a number no other template record has
-    - is linked from the template's index, which lists each table's records in number order, with only records numbered 0001–0099 under Every Project
+    - is linked from a row file of its own, `decision-index/<table>/<number>.md`, which holds its row alone, under `every-project` only when numbered 0001–0099
+  - The template's index includes each table's row files, and lists no row of its own out of number order
+  - Two plans that each add a record and its row file, one of them noting an amendment in a third record's row file, merge one after the other with no conflict, and neither changes the index
   - A fixture shows each of those checks failing
   - **For:** Always
 - `tests/Test-DotnetVersionProse.ps1`: the files Git tracks
@@ -717,6 +740,7 @@ The `test` check needs it, as it needs the suites.
     - when GitHub refuses the type, still opens it, warns and exits 0
   - It changes nothing on a second run
   - Three versions behind, it edits and retitles that same issue, with the three sections newest first
+  - For versions whose changes are still in entry files, it lists each version's entry files under that version, newest first, leaves out the files the project's version has, and warns when it can't fetch the project's tag for a reason other than its absence
   - It closes it with a comment once the project is current
   - It ignores tags that aren't versions
   - It keeps a section that, with its two closing line breaks, brings the body to exactly 60,000 characters, and leaves out one a character longer

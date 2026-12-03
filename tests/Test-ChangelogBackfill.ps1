@@ -8,7 +8,8 @@
     tools\adopt\Adoption.psm1, writes changelogs of different shapes and checks the changelog file and the range of version tags
     without a section that the function returns, including a project whose Landing section's last pre-release line says untracked, in
     double quotes or followed by more words, which needs no section for a tag below 1.0.0, and a changelog heading whose version is in
-    other Unicode digits, which is no section. Prints PASS or FAIL per check and exits 1 on any failure.
+    other Unicode digits, which is no section, and a fixture whose v0.2.0 tag has changelog.d/README.md in its tree, which needs no
+    section (only v0.1.0 is named). Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-changelog-backfill-test-<process ID> in the
@@ -42,7 +43,8 @@ function Write-Text([string]$Path, [string]$Text) {
 if (Test-Path $Work) { Remove-Item -LiteralPath $Work -Recurse -Force }
 $repo = Join-Path $Work 'repo'
 $empty = Join-Path $Work 'empty'
-New-Item -ItemType Directory -Force $repo, $empty | Out-Null
+$entryRepo = Join-Path $Work 'entries'
+New-Item -ItemType Directory -Force $repo, $empty, $entryRepo | Out-Null
 Push-Location $repo
 try {
     Invoke-Git init -q -b main
@@ -61,6 +63,17 @@ Push-Location $empty
 try {
     Invoke-Git init -q -b main
     Invoke-Git commit -q --allow-empty -m 'Start'
+}
+finally { Pop-Location }
+Push-Location $entryRepo
+try {
+    Invoke-Git init -q -b main
+    Invoke-Git commit -q --allow-empty -m 'Release v0.1.0'
+    Invoke-Git tag v0.1.0
+    Write-Text (Join-Path $entryRepo 'changelog.d\README.md') "# Changelog entries`n"
+    Invoke-Git add changelog.d/README.md
+    Invoke-Git commit -q -m 'Entry files'
+    Invoke-Git tag v0.2.0
 }
 finally { Pop-Location }
 
@@ -85,6 +98,7 @@ $cases = [ordered]@{
     'pre-release as Get-PreReleaseAnswer reads it: untracked followed by more words needs no section for a tag below 1.0.0' = @{ Folder = $repo; Files = @{ 'AGENTS.md' = "# Fixture`n`n## Landing`n`n- pre-release: untracked until 1.0`n" }; File = 'CHANGELOG.md'; Range = '-' }
     'pre-release as Get-PreReleaseAnswer reads it: a later tracked line names the tags below 1.0.0' = @{ Folder = $repo; Files = @{ 'AGENTS.md' = "# Fixture`n`n## Landing`n`n- pre-release: untracked`n- pre-release: tracked`n" }; File = 'CHANGELOG.md'; Range = 'v0.1.0..v0.3.0' }
     'a heading in other digits is no section'               = @{ Folder = $repo; Files = @{ 'CHANGELOG.md' = "## [0.3.0] - 2026-01-03`n`n## [$([char]0x0661).2.0] - 2026-01-02`n" }; File = 'CHANGELOG.md'; Range = 'v0.1.0..v0.2.0' }
+    'a tag whose release kept its entries in files needs no section' = @{ Folder = $entryRepo; Files = @{ 'CHANGELOG.md' = "## [Unreleased]`n" }; File = 'CHANGELOG.md'; Range = 'v0.1.0' }
 }
 foreach ($source in $sources.Keys) {
     foreach ($name in $cases.Keys) {

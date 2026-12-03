@@ -5,7 +5,7 @@
 .DESCRIPTION
     Builds a bare origin and a clone in a scratch folder, then walks a plan through its life: no plan, open steps, an
     escalated step, finished steps, a review, a stale review, the Landing section of AGENTS.md and its prelude, valid or not, a push to the default
-    branch, a release tag only the clone has, a tag, an upstream commit, an upstream commit read with and without -NoFetch, a second plan worktree, analysis worktrees, no plan, and uncommitted changes, then merged GitHub pull requests, one of them squash-merged with a head that merges the default branch into the plan's branch, as GitHub's Update branch does, which the clone never fetched and origin keeps only as refs/pull/<number>/head, with fixtures where origin lacks that ref, where one of two merged requests lacks it, and where -NoFetch leaves the head out, then the issues of a one-issue plan and a group plan, and an open issue on the Refs: line, then the follow-ups of a merged plan, filed or not, and with follow-ups: none, and whether the default branch takes changes only through pull requests, read through a stand-in for gh, with a gh that refuses GitHub's GraphQL API, as a Claude Code cloud session's does, and answers only the REST paths, then a published release and one gh api doesn't find, then a plan whose release another plan took, before and while its pull request is open, and whose version tag only the clone has or origin can't be asked about, then Keep a Changelog headings, the changelog lines and the headings a section has twice, then the version tags merged into HEAD that the changelog has no section for, then the files that conflict with the default branch, before and while a pull request is open, then the plan an /address-feedback run leaves, which names its pull request on a Pull request: line, then a plan pushed through a session's push branch: the clone's plan.pushBranch setting, valid or not, the pull request found through that branch and through the branch the plan was pushed to, other plans' pull requests from it left out, and whether that branch is new, the plan's, landed, busy with another pull request, other work or unknown, then a new plan's empty Plan: commit on an earlier plan's pull request from that branch, merged with a merge commit or by squashing, and the plan's own pull request from it, merged with a merge commit, by squashing or by rebasing. After each move it runs
+    branch, a release tag only the clone has, a tag, an upstream commit, an upstream commit read with and without -NoFetch, a second plan worktree, analysis worktrees, no plan, and uncommitted changes, then merged GitHub pull requests, one of them squash-merged with a head that merges the default branch into the plan's branch, as GitHub's Update branch does, which the clone never fetched and origin keeps only as refs/pull/<number>/head, with fixtures where origin lacks that ref, where one of two merged requests lacks it, and where -NoFetch leaves the head out, then the issues of a one-issue plan and a group plan, and an open issue on the Refs: line, then the follow-ups of a merged plan, filed or not, and with follow-ups: none, and whether the default branch takes changes only through pull requests, read through a stand-in for gh, with a gh that refuses GitHub's GraphQL API, as a Claude Code cloud session's does, and answers only the REST paths, then a published release and one gh api doesn't find, then a plan whose release another plan took, before and while its pull request is open, and whose version tag only the clone has or origin can't be asked about, then Keep a Changelog headings, the changelog lines and the headings a section has twice, then the version tags merged into HEAD that the changelog has no section for, then the files that conflict with the default branch, before and while a pull request is open, then the decision records a plan adds whose number another plan's record took, before and while a pull request is open, with Get-DecisionRenumber called directly on a record numbered 0000, which it never renumbers, on a record in a folder the default branch lacks, which has no collision, on a branch Git can't find, and on a default branch whose copy of a record's folder Git can't read, which it answers unknown for, and on a record kept as a .md.jinja file whose number another plan's .md.jinja record took, which it names, then the plan an /address-feedback run leaves, which names its pull request on a Pull request: line, then a plan pushed through a session's push branch: the clone's plan.pushBranch setting, valid or not, the pull request found through that branch and through the branch the plan was pushed to, other plans' pull requests from it left out, and whether that branch is new, the plan's, landed, busy with another pull request, other work or unknown, then a new plan's empty Plan: commit on an earlier plan's pull request from that branch, merged with a merge commit or by squashing, and the plan's own pull request from it, merged with a merge commit, by squashing or by rebasing. After each move it runs
     Get-PlanState.ps1, in a runspace of its own in this process that a check compares once with a pwsh of its own, and compares the key: value lines it prints with what the state should be. Prints PASS or FAIL
     per check and exits 1 on any failure.
 
@@ -69,6 +69,21 @@ function Get-Head([string]$Dir) {
     Push-Location $Dir
     try { (git rev-parse HEAD).Trim() }
     finally { Pop-Location }
+}
+# Writes a tree of one entry, which may name an object the repository lacks, and returns its id. git mktree reads the
+# entry from standard input, which a PowerShell pipe ends with a carriage return on Windows, so it reads a file.
+# The file has no line break, because Start-Process on Linux adds one after each line.
+# A copy of New-MissingTree in tests/Test-TemplateUpdate.ps1; change both.
+function New-MissingTree([string]$Repo, [string]$Entry) {
+    $in = Join-Path ([IO.Path]::GetTempPath()) "mktree-in-$([guid]::NewGuid()).txt"
+    $out = Join-Path ([IO.Path]::GetTempPath()) "mktree-out-$([guid]::NewGuid()).txt"
+    try {
+        [IO.File]::WriteAllText($in, $Entry)
+        $p = Start-Process git -ArgumentList '-C', $Repo, 'mktree', '--missing' -RedirectStandardInput $in -RedirectStandardOutput $out -NoNewWindow -Wait -PassThru
+        if ($p.ExitCode -ne 0) { throw "git mktree --missing failed with exit code $($p.ExitCode)." }
+        (Get-Content -Raw -LiteralPath $out).Trim()
+    }
+    finally { Remove-Item -LiteralPath $in, $out -Force -ErrorAction SilentlyContinue }
 }
 function New-PlanText([string]$Step2, [string]$Reviewed = '', [string]$Issue = '#7') {
     $reviewedLine = if ($Reviewed) { "Reviewed: $Reviewed`n" } else { '' }
@@ -281,7 +296,7 @@ Remove-Item -LiteralPath (Join-Path $repo 'build') -Recurse -Force
 Push-Location $repo
 try { Invoke-Git push -q origin HEAD:refs/heads/main }
 finally { Pop-Location }
-$r = Test-State (Get-State $repo) @{ landed = 'yes'; ahead = '0'; conflicts = '-'; tag = 'absent' }
+$r = Test-State (Get-State $repo) @{ landed = 'yes'; ahead = '0'; conflicts = '-'; 'decision-renumber' = '-'; tag = 'absent' }
 Check 'local: work pushed to the default branch is landed' $r.Ok $r.Detail
 $r = Test-State (Get-State $repo) @{ next = 'ship-plan' }
 Check 'next: a landed plan without its tag is shipped again' $r.Ok $r.Detail
@@ -761,6 +776,38 @@ try {
     $r = Test-State (Get-State $gh.Repo) @{ tag = 'present'; published = 'no'; next = 'ship-plan' }
     Check 'release: a GitHub release read that fails with anything but not found is not published, so ship-plan runs again rather than finish-plan' $r.Ok $r.Detail
     Set-HostApi @{}
+    # The release raised past a version another plan took reports the tag on the merge commit (#744).
+    Push-Location $gh.Repo
+    try {
+        Invoke-Git tag v0.3.0 $gh.Squash
+        Invoke-Git push -q origin v0.3.0
+    }
+    finally { Pop-Location }
+    Set-HostApi @{ 'repos/{owner}/{repo}/releases/tags/v0.3.0' = @{ tag_name = 'v0.3.0' } }
+    $r = Test-State (Get-State $gh.Repo) @{ release = 'v0.3.0'; tag = 'present'; published = 'yes' }
+    Check 'release-follows-merge: a landed plan reports the version tag on its merge commit as its release (#744)' $r.Ok $r.Detail
+    Push-Location $gh.Repo
+    try {
+        Invoke-Git push -q origin :refs/tags/v0.3.0
+        Invoke-Git tag -d v0.3.0 | Out-Null
+    }
+    finally { Pop-Location }
+    Push-Location $gh.Repo
+    try {
+        Invoke-Git tag -a v0.3.0 -m v0.3.0 $gh.Squash
+        Invoke-Git push -q origin v0.3.0
+    }
+    finally { Pop-Location }
+    Set-HostApi @{ 'repos/{owner}/{repo}/releases/tags/v0.3.0' = @{ tag_name = 'v0.3.0' } }
+    $r = Test-State (Get-State $gh.Repo) @{ release = 'v0.3.0'; tag = 'present'; published = 'yes' }
+    Check 'release-follows-merge: an annotated version tag on the merge commit, as a release makes, is the landed plan''s release (#744)' $r.Ok $r.Detail
+    Push-Location $gh.Repo
+    try {
+        Invoke-Git push -q origin :refs/tags/v0.3.0
+        Invoke-Git tag -d v0.3.0 | Out-Null
+    }
+    finally { Pop-Location }
+    Set-HostApi @{}
     Push-Location $gh.Repo
     try {
         Invoke-Git push -q origin :refs/tags/v0.2.0
@@ -906,6 +953,22 @@ Remove-Item -LiteralPath $lateLog
 $r = Test-State (Get-State $lateRepo) @{ 'changelog-format' = 'missing'; 'changelog-version' = '-'; 'changelog-duplicates' = '-' }
 Check 'changelog: a missing changelog' $r.Ok $r.Detail
 
+$lateEntries = Join-Path $lateRepo 'changelog.d'
+$lateEntriesReadme = Join-Path $lateEntries 'README.md'
+New-Item -ItemType Directory -Path $lateEntries | Out-Null
+Write-Text $lateEntriesReadme "# Changelog entries`n"
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'changelog-entries' = 'files' }
+Check 'changelog-entries: changelog.d/README.md without a changelog is files' $r.Ok $r.Detail
+
+Write-Text $lateLog "# Changes`n`n## 0.1.0`n"
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'changelog-format' = 'other'; 'changelog-entries' = 'changelog' }
+Check 'changelog-entries: a changelog of format other is changelog, whatever changelog.d holds' $r.Ok $r.Detail
+Remove-Item -LiteralPath $lateLog
+
+Remove-Item -LiteralPath $lateEntries -Recurse
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'changelog-entries' = 'changelog' }
+Check 'changelog-entries: no changelog.d/README.md is changelog' $r.Ok $r.Detail
+
 $lateVersion = Join-Path $lateRepo 'version.json'
 Write-Text $lateVersion "{ `"version`": `"0.3.1`" }`n"
 $r = Test-State (Get-State $lateRepo -NoFetch) @{ 'version-file' = 'match' }
@@ -949,6 +1012,26 @@ Check 'backfill: a changelog started mid-history names the older tags' $r.Ok $r.
 Write-Text $lateLog "# Changelog`n`n## [Unreleased]`n`n## [0.1.2] - 2026-10-28`n`n## v0.1.1`n`n## [0.1.0] - 2026-10-01 [YANKED]`n"
 $r = Test-State (Get-State $lateRepo -NoFetch) @{ 'changelog-backfill' = '-' }
 Check 'backfill: every tag merged into HEAD has a section' $r.Ok $r.Detail
+
+New-Item -ItemType Directory -Path $lateEntries | Out-Null
+Write-Text $lateEntriesReadme "# Changelog entries`n"
+Push-Location $lateRepo
+try {
+    Invoke-Git add changelog.d/README.md
+    Invoke-Git commit -q -m 'Entry files' -- changelog.d/README.md
+    Invoke-Git tag v0.1.3
+}
+finally { Pop-Location }
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'changelog-backfill' = '-' }
+Check 'backfill: a tag whose release kept its entries in files needs no section' $r.Ok $r.Detail
+Push-Location $lateRepo
+try {
+    Invoke-Git tag -d v0.1.3 | Out-Null
+    Invoke-Git reset -q --soft HEAD~1
+    Invoke-Git rm -q --cached changelog.d/README.md
+}
+finally { Pop-Location }
+Remove-Item -LiteralPath $lateEntries -Recurse
 
 # 20b. A pre-release project.
 $lateAgentsText = [IO.File]::ReadAllText((Join-Path $lateRepo 'AGENTS.md'))
@@ -1076,6 +1159,129 @@ try {
     finally { Pop-Location }
     $r = Test-State (Get-State $cRepo) @{ conflicts = 'unknown'; next = 'wait pull request #4 is open: run ship-plan again once it merges' }
     Check 'conflicts: unknown when git merge-tree cannot merge the default branch' $r.Ok $r.Detail
+}
+finally { $env:PATH = $savedPath }
+
+# 21b. Decision records whose number another plan took.
+$dOrigin = Join-Path $Work 'decision/github.com/origin.git'
+$dSeed = Join-Path $Work 'decision/seed'
+$dRepo = Join-Path $Work 'decision/repo'
+Push-Location $Work
+try {
+    Invoke-Git init -q --bare -b main $dOrigin
+    Invoke-Git clone -q $dOrigin $dSeed
+}
+finally { Pop-Location }
+New-Item -ItemType Directory -Force (Join-Path $dSeed 'docs/decisions') | Out-Null
+Add-Commit $dSeed 'docs/decisions/1000-first.md' 'Add the first record'
+Push-Location $dSeed
+try { Invoke-Git push -q origin HEAD:refs/heads/main }
+finally { Pop-Location }
+Push-Location $Work
+try { Invoke-Git clone -q $dOrigin $dRepo }
+finally { Pop-Location }
+[IO.File]::AppendAllText((Join-Path $dRepo '.git/info/exclude'), "PLAN.md`n")
+Push-Location $dRepo
+try { Invoke-Git switch -q -c worktree-decision }
+finally { Pop-Location }
+Add-Commit $dRepo 'docs/decisions/1001-plan.md' 'Plan step 1: Add a record'
+Add-Commit $dRepo 'docs/decisions/1002-second.md' 'Plan step 2: Add a second record'
+$dPlan = Join-Path $dRepo 'PLAN.md'
+Write-Text $dPlan (New-PlanText 'x' (Get-Head $dRepo))
+Write-Text (Join-Path $bin 'pr.json') '[]'
+$savedPath = $env:PATH
+$env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
+try {
+    Add-Commit $dSeed 'other.txt' 'Add other'
+    Push-Location $dSeed
+    try { Invoke-Git push -q origin HEAD:refs/heads/main }
+    finally { Pop-Location }
+    $r = Test-State (Get-State $dRepo) @{ host = 'github'; behind = '1'; 'decision-renumber' = 'none' }
+    Check 'decision-renumber: none while no record on the default branch has the number of one the plan adds' $r.Ok $r.Detail
+
+    Add-Commit $dSeed 'docs/decisions/1001-other.md' 'Add another plan''s record'
+    Add-Commit $dSeed 'docs/decisions/1002-another.md' 'Add another plan''s second record'
+    Push-Location $dSeed
+    try { Invoke-Git push -q origin HEAD:refs/heads/main }
+    finally { Pop-Location }
+    $r = Test-State (Get-State $dRepo) @{ 'decision-renumber' = 'docs/decisions/1001-plan.md=1003, docs/decisions/1002-second.md=1004'; conflicts = 'none'; next = 'ship-plan' }
+    Check 'decision-renumber: names each record the plan adds whose number the default branch took, with the lowest number neither side uses' $r.Ok $r.Detail
+
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 5; state = 'OPEN'; mergeCommit = $null; headRefOid = (Get-Head $dRepo); baseRefName = 'main' }) -Depth 3)
+    $r = Test-State (Get-State $dRepo) @{ pr = '5 OPEN'; renumber = '-'; conflicts = 'none'; next = 'ship-plan' }
+    Check 'next: an open pull request whose decision record number another plan took goes back to ship-plan' $r.Ok $r.Detail
+
+    Push-Location $dRepo
+    try {
+        Invoke-Git mv docs/decisions/1001-plan.md docs/decisions/1003-plan.md
+        Invoke-Git mv docs/decisions/1002-second.md docs/decisions/1004-second.md
+        Invoke-Git commit -q -m 'Plan step 3: Renumber the records'
+    }
+    finally { Pop-Location }
+    Write-Text $dPlan (New-PlanText 'x' (Get-Head $dRepo))
+    $r = Test-State (Get-State $dRepo) @{ 'decision-renumber' = 'none'; next = 'wait pull request #5 is open: run ship-plan again once it merges' }
+    Check 'decision-renumber: none once the plan renumbers its records' $r.Ok $r.Detail
+
+    $function = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-DecisionRenumber' }, $true) | Select-Object -First 1
+    . ([scriptblock]::Create($function.Extent.Text))
+
+    Add-Commit $dSeed 'docs/decisions/0000-template.md' 'Add a template record'
+    Push-Location $dSeed
+    try { Invoke-Git push -q origin HEAD:refs/heads/main }
+    finally { Pop-Location }
+    Push-Location $dRepo
+    try {
+        Invoke-Git fetch -q origin
+        Add-Commit $dRepo 'docs/decisions/0000-plan-template.md' 'Plan step 4: Add a template record'
+        $answer = Get-DecisionRenumber 'main'
+    }
+    finally { Pop-Location }
+    Check 'decision-renumber: a record numbered 0000 is never renumbered, whatever the default branch holds' ($answer -eq 'none') "answer='$answer'"
+
+    New-Item -ItemType Directory -Force (Join-Path $dRepo 'docs/decisions/new') | Out-Null
+    Push-Location $dRepo
+    try {
+        Add-Commit $dRepo 'docs/decisions/new/1001-x.md' 'Plan step 5: Add a record in a new folder'
+        $answer = Get-DecisionRenumber 'main'
+    }
+    finally { Pop-Location }
+    Check 'decision-renumber: a record in a folder the default branch lacks has no collision' ($answer -eq 'none') "answer='$answer'"
+
+    Push-Location $dRepo
+    try { $answer = Get-DecisionRenumber 'no-such-branch' }
+    finally { Pop-Location }
+    Check 'decision-renumber: unknown when Git can''t find where the branch left the default branch' ($answer -eq 'unknown') "answer='$answer'"
+
+    # A default branch whose docs/decisions tree is missing, so origin's copy of a record's folder can't be read.
+    Push-Location $dRepo
+    try {
+        $gone = '1' * 40
+        $docs = New-MissingTree $dRepo "040000 tree $gone`tdecisions"
+        $root = New-MissingTree $dRepo "040000 tree $docs`tdocs"
+        $broken = git commit-tree $root -p origin/main -m 'A tree with a missing folder'
+        git update-ref refs/remotes/origin/broken $broken
+        $answer = Get-DecisionRenumber 'broken'
+    }
+    finally {
+        git update-ref -d refs/remotes/origin/broken
+        Pop-Location
+    }
+    Check 'decision-renumber: unknown when origin''s copy of a record''s folder can''t be read' ($answer -eq 'unknown') "answer='$answer'"
+
+    Add-Commit $dSeed 'docs/decisions/1005-other.md.jinja' 'Add another plan''s Jinja record'
+    Push-Location $dSeed
+    try { Invoke-Git push -q origin HEAD:refs/heads/main }
+    finally { Pop-Location }
+    Push-Location $dRepo
+    try {
+        Invoke-Git fetch -q origin
+        Add-Commit $dRepo 'docs/decisions/1005-plan.md.jinja' 'Plan step 6: Add a Jinja record'
+        $answer = Get-DecisionRenumber 'main'
+    }
+    finally { Pop-Location }
+    Check 'decision-renumber: a record kept as a .md.jinja file whose number another plan''s .md.jinja record took is named' ("$answer".Contains('docs/decisions/1005-plan.md.jinja=1006')) "answer='$answer'"
+    # Get-DecisionRenumber's git calls fail on purpose above (no-such-branch, broken): don't let their exit code leak into the next section.
+    $global:LASTEXITCODE = 0
 }
 finally { $env:PATH = $savedPath }
 

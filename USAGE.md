@@ -488,10 +488,11 @@ A plan has a `Release:` line only when it changes something a release ships, suc
 
 - Its version is major.minor.patch, with no prerelease label, also before 1.0.0: `version.json` takes it exactly, dropping a label it held between releases ([ADR-0075](template/docs/decisions/project-template/0075-a-releases-version-carries-no-prerelease-label.md)).
 - One that changes only site pages, CI, decision records, tests or repository docs has none.
-  - It lands with no tag and no release, its changelog entries waiting under `## [Unreleased]` for the next release.
+  - It lands with no tag and no release, its changelog entries waiting for the next release, under `## [Unreleased]` or, where the project keeps them in files, in its entry file in `changelog.d/`.
 - When another plan landed that version first, it moves the plan to the next free version.
   - It adds a step that merges in the default branch and retitles the changelog section.
   - It lands once that step is executed and reviewed.
+  - Where the project keeps its entries in files, `/ship-plan` moves only the plan's `Release:` line, and the merge's release takes the next free version itself ([ADR-0081](template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md)).
 - In a pre-release project, whose `AGENTS.md` Landing section says `pre-release: untracked` and which has no version tag of 1.0.0 or later, the changelog's `## [Unreleased]` describes the product as it is and has no release section.
   - `/ship-plan` moves only the plan's `Release:` line, and publishes the release from `## [Unreleased]`.
   - That works while the plan's pull request is open too: the next `/ship-plan` after the review pushes the step to the pull request, which then merges with a merge commit, not by rebasing.

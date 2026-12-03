@@ -1,0 +1,367 @@
+<#
+.SYNOPSIS
+    Test how template\.template\Publish-Release.ps1 releases and folds the changelog entry files of the template's
+    ADR-0081.
+
+.DESCRIPTION
+    Runs the script in a clone of a temporary bare repository that has changelog.d/README.md and a v0.2.0 tag, with a
+    stand-in for gh that keeps each release it publishes as a file. Checks that the harness gives a clone with entry
+    files and a v0.2.0 tag on origin. Later checks cover a push that adds entry files, two plans that merge one after the
+    other, a release's section, a pre-release project, -Find and -Fold, the order a release lists several entry files
+    in, in a shallow and a full clone, and a merge with nothing to publish, which exits 0 before it reads the remote's
+    tags.
+    Prints PASS or FAIL per check and exits 1 on any failure.
+
+.EXAMPLE
+    .\tests\Test-ChangelogEntries.ps1
+#>
+[CmdletBinding()]
+param()
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$script = Join-Path $repoRoot 'template/.template/Publish-Release.ps1'
+$failures = [Collections.Generic.List[string]]::new()
+
+function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
+    if ($Ok) { "PASS  $Name" } else { "FAIL  $Name  $Detail"; $failures.Add($Name) }
+}
+
+$temp = Join-Path ([IO.Path]::GetTempPath()) "changelog-entries-$([guid]::NewGuid().ToString('N'))"
+New-Item -ItemType Directory -Path $temp | Out-Null
+$releases = Join-Path $temp 'releases'
+New-Item -ItemType Directory -Path $releases | Out-Null
+$standIn = Join-Path $temp 'gh.ps1'
+# A stand-in for gh: `api repos/{owner}/{repo}/releases/tags/<tag>` succeeds when the release's file exists and else
+# fails printing gh's 404 message; `api repos/{owner}/{repo}/releases -f tag_name=<tag> ... -F body=@<file>` copies the
+# notes to it; `api repos/{owner}/{repo}/commits/<sha>/pulls` prints pulls.json, or []; every call is logged.
+Set-Content -LiteralPath $standIn -Encoding utf8NoBOM -Value @'
+$releases = $env:CHANGELOG_ENTRIES_TEST_RELEASES
+Add-Content -LiteralPath (Join-Path $releases 'calls.log') -Value ($args -join ' ')
+if ($args[0] -eq 'api' -and $args[1] -match '^repos/\{owner\}/\{repo\}/releases/tags/(?<tag>.+)$') {
+    if (Test-Path -LiteralPath (Join-Path $releases $Matches.tag)) { exit 0 }
+    'gh: Not Found (HTTP 404)'; exit 1
+}
+if ($args[0] -eq 'api' -and $args[1] -eq 'repos/{owner}/{repo}/releases') {
+    $tag = ($args -match '^tag_name=')[0] -replace '^tag_name='
+    $notes = ($args -match '^body=@')[0] -replace '^body=@'
+    Copy-Item -LiteralPath $notes -Destination (Join-Path $releases $tag)
+    exit 0
+}
+if ($args[0] -eq 'api' -and $args[1] -match '^repos/\{owner\}/\{repo\}/commits/[0-9a-f]+/pulls$') {
+    $pulls = Join-Path $releases 'pulls.json'
+    if (Test-Path -LiteralPath $pulls) { Get-Content -Raw -LiteralPath $pulls } else { '[]' }
+    exit 0
+}
+"unexpected gh call: $($args -join ' ')"; exit 1
+'@
+$env:CHANGELOG_ENTRIES_TEST_RELEASES = $releases
+
+$changelog = @'
+# Changelog
+
+## [Unreleased]
+
+## [0.2.0] - 2026-11-08
+
+### Added
+
+- The second thing.
+
+## [0.1.0] - 2026-11-01
+
+### Added
+
+- The first thing.
+
+[0.2.0]: https://example.com/compare/v0.1.0...v0.2.0
+'@
+
+function New-Clone([string]$Name, [string]$Landing, [string]$Changelog = $changelog, [hashtable]$Files = @{}) {
+    $origin = Join-Path $temp "$Name.git"
+    $work = Join-Path $temp $Name
+    & git -c init.defaultBranch=main init -q --bare $origin
+    & git -c init.defaultBranch=main init -q $work
+    & git -C $work config user.name 'Test'
+    & git -C $work config user.email 'test@example.com'
+    & git -C $work config core.hooksPath ''
+    & git -C $work remote add origin $origin
+    Set-Content -LiteralPath (Join-Path $work 'AGENTS.md') -Encoding utf8NoBOM -Value "# Test`n`n## Landing`n`n$Landing`n`n## Other`n`n- release: tag+release"
+    Set-Content -LiteralPath (Join-Path $work 'CHANGELOG.md') -Encoding utf8NoBOM -Value $Changelog
+    foreach ($path in $Files.Keys) {
+        $target = Join-Path $work $path
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+        Set-Content -LiteralPath $target -Encoding utf8NoBOM -Value $Files[$path]
+    }
+    & git -C $work add .
+    & git -C $work commit -q -m 'Start'
+    & git -C $work push -q origin HEAD:refs/heads/main 2>$null
+    $work
+}
+
+function Invoke-Publish([string]$Work, [string[]]$Extra = @()) {
+    Remove-Item -LiteralPath (Join-Path $releases 'calls.log') -ErrorAction SilentlyContinue
+    Push-Location -LiteralPath $Work
+    try {
+        $output = & pwsh -NoProfile -File $script -Gh $standIn @Extra 2>&1
+        [pscustomobject]@{ Code = $LASTEXITCODE; Output = (($output | ForEach-Object { "$_" }) -join "`n") }
+    } finally { Pop-Location }
+}
+
+# Runs -Find in a pwsh of its own as a workflow step does: Found is only what it writes to the success stream.
+function Invoke-Find([string]$Work, [string[]]$Extra = @()) {
+    Remove-Item -LiteralPath (Join-Path $releases 'calls.log') -ErrorAction SilentlyContinue
+    $scriptPath = $script -replace "'", "''"
+    $standInPath = $standIn -replace "'", "''"
+    $command = "`$ErrorActionPreference = 'Stop'; `$found = @(& '$scriptPath' -Find -Gh '$standInPath' $($Extra -join ' ')); 'found=' + (`$found -join ',')"
+    Push-Location -LiteralPath $Work
+    try {
+        $output = & pwsh -NoProfile -Command $command 2>&1
+        $code = $LASTEXITCODE
+        $lines = @($output | ForEach-Object { "$_" })
+        $foundLine = @($lines | Where-Object { $_.StartsWith('found=') }) | Select-Object -Last 1
+        [pscustomobject]@{ Code = $code; Found = $(if ($foundLine) { $foundLine.Substring(6) } else { '' }); Output = ($lines -join "`n") }
+    } finally { Pop-Location }
+}
+
+function Set-Pulls([string]$Sha, [string]$Body) {
+    Set-Content -LiteralPath (Join-Path $releases 'pulls.json') -Encoding utf8NoBOM -Value (ConvertTo-Json -InputObject @(@{ number = 7; merge_commit_sha = $Sha; body = $Body }) -Compress)
+}
+
+function Get-OriginTag([string]$Work) { @(& git -C $Work ls-remote --tags --refs origin | ForEach-Object { ($_ -split "`t")[1] -replace '^refs/tags/' }) }
+
+# A clone with changelog.d/README.md whose v0.2.0 is tagged on origin and published.
+function New-EntryClone([string]$Name) {
+    Get-ChildItem -LiteralPath $releases -File | Where-Object Name -ne 'calls.log' | Remove-Item -Force
+    Set-Content -LiteralPath (Join-Path $releases 'v0.2.0') -Value ''
+    $work = New-Clone $Name '- release: tag+release' -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n" }
+    & git -C $work tag -a v0.2.0 -m 'v0.2.0'
+    & git -C $work push -q origin refs/tags/v0.2.0 2>$null
+    $work
+}
+
+# Writes the files, commits them and pushes to main; returns the commit.
+function Add-Commit([string]$Work, [hashtable]$Files, [string]$Message) {
+    foreach ($path in $Files.Keys) {
+        $target = Join-Path $Work $path
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+        Set-Content -LiteralPath $target -Encoding utf8NoBOM -Value $Files[$path]
+    }
+    & git -C $Work add .
+    & git -C $Work commit -q -m $Message
+    & git -C $Work push -q origin HEAD:refs/heads/main 2>$null
+    & git -C $Work rev-parse HEAD
+}
+
+try {
+    $harness = New-EntryClone 'harness'
+    Check 'harness: a clone with entry files and a v0.2.0 tag on origin' ((Test-Path -LiteralPath (Join-Path $harness 'changelog.d/README.md')) -and ((Get-OriginTag $harness) -contains 'v0.2.0')) (@(Get-OriginTag $harness) -join ', ')
+
+    # A push that adds entry files is released under the version its merge settles, with the files' notes.
+    $push = New-EntryClone 'push'
+    $shaA = Add-Commit $push @{ 'changelog.d/plan-a.md' = "### Added`n`n- A thing.`n" } 'Plan A'
+    Set-Pulls $shaA 'Release: v0.3.0'
+    $run = Invoke-Publish $push @('-Commit', $shaA)
+    $notesA = if (Test-Path -LiteralPath (Join-Path $releases 'v0.3.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.3.0') } else { '' }
+    $tagA = (& git -C $push ls-remote origin "refs/tags/v0.3.0^{}") -replace "`t.*$"
+    Check 'push: the Release: version is tagged on the commit and published with the entry files' ($run.Code -eq 0 -and $tagA -eq $shaA -and $notesA -match '### Added' -and $notesA -match '- A thing\.' -and $notesA -notmatch 'The second thing\.' -and $notesA -notmatch 'Changelog Entries') "$($run.Output) | tag=$tagA | $notesA"
+
+    $run = Invoke-Publish $push @('-Commit', $shaA)
+    Check 'push: a second run finds the tag' ($run.Code -eq 0 -and $run.Output -match 'has the tag v0\.3\.0 already') $run.Output
+
+    $shaB = Add-Commit $push @{ 'changelog.d/plan-b.md' = "### Fixed`n`n- B fix.`n" } 'Plan B'
+    Set-Pulls $shaB 'Release: v0.3.0'
+    $run = Invoke-Publish $push @('-Commit', $shaB)
+    $tagB = (& git -C $push ls-remote origin "refs/tags/v0.4.0^{}") -replace "`t.*$"
+    $notesB = if (Test-Path -LiteralPath (Join-Path $releases 'v0.4.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.4.0') } else { '' }
+    Check 'push: a version another plan took is raised to the next minor, with only the new entry file' ($run.Code -eq 0 -and $tagB -eq $shaB -and $notesB -match '- B fix\.' -and $notesB -notmatch '- A thing\.') "$($run.Output) | tag=$tagB | $notesB"
+
+    $shaC = Add-Commit $push @{ 'changelog.d/plan-c.md' = "### Fixed`n`n- C fix.`n" } 'Plan C'
+    Set-Pulls $shaC 'Release: v0.3.1'
+    $run = Invoke-Publish $push @('-Commit', $shaC)
+    $tagC = (& git -C $push ls-remote origin "refs/tags/v0.4.1^{}") -replace "`t.*$"
+    Check 'push: a patch version another plan took is raised to the next patch' ($run.Code -eq 0 -and $tagC -eq $shaC) "$($run.Output) | tag=$tagC"
+
+    $oldStyle = $changelog -replace '## \[Unreleased\]', "## [Unreleased]`n`n### Changed`n`n- Old-style entry."
+    $shaD = Add-Commit $push @{ 'CHANGELOG.md' = $oldStyle; 'changelog.d/plan-d.md' = "### Changed`n`n- D change.`n" } 'Plan D'
+    Set-Pulls $shaD 'Release: v0.5.0'
+    $run = Invoke-Publish $push @('-Commit', $shaD)
+    $notesD = if (Test-Path -LiteralPath (Join-Path $releases 'v0.5.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.5.0') } else { '' }
+    Check 'push: a line that [Unreleased] gained joins the entry files under one heading' ($run.Code -eq 0 -and ([regex]::Matches($notesD, '### Changed')).Count -eq 1 -and $notesD.IndexOf('- Old-style entry.') -ge 0 -and $notesD.IndexOf('- Old-style entry.') -lt $notesD.IndexOf('- D change.')) "$($run.Output) | $notesD"
+
+    # Several entry files in one release come in the order they reached the branch, not by name, also in a
+    # shallow clone like the release workflow's.
+    $order = New-EntryClone 'order'
+    $null = Add-Commit $order @{ 'changelog.d/zz-first.md' = "### Added`n`n- Z first.`n" } 'A plan without a Release: line'
+    $shaO = Add-Commit $order @{ 'changelog.d/aa-second.md' = "### Added`n`n- A second.`n" } 'Plan with a Release: line'
+    Set-Pulls $shaO 'Release: v0.3.0'
+    $shallow = Join-Path $temp 'order-shallow'
+    & git clone -q --depth 1 --branch main ('file:///' + ((Join-Path $temp 'order.git') -replace '\\', '/')) $shallow 2>$null
+    & git -C $shallow config user.name 'Test'
+    & git -C $shallow config user.email 'test@example.com'
+    & git -C $shallow config core.hooksPath ''
+    $shallowBefore = (& git -C $shallow rev-parse --is-shallow-repository)
+    $run = Invoke-Publish $shallow @('-Commit', $shaO)
+    $notesO = if (Test-Path -LiteralPath (Join-Path $releases 'v0.3.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.3.0') } else { '' }
+    Check 'order: a shallow clone''s release lists the entry files of several merges in the order they reached the branch, not by name' ($run.Code -eq 0 -and $shallowBefore -eq 'true' -and $notesO.IndexOf('- Z first.') -ge 0 -and $notesO.IndexOf('- Z first.') -lt $notesO.IndexOf('- A second.')) "$($run.Output) | shallow=$shallowBefore | $notesO"
+    Remove-Item -LiteralPath (Join-Path $releases 'v0.3.0') -Force
+    & git -C $order push -q origin --delete refs/tags/v0.3.0 2>$null
+    $run = Invoke-Publish $order @('-Commit', $shaO)
+    $notesO = if (Test-Path -LiteralPath (Join-Path $releases 'v0.3.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.3.0') } else { '' }
+    Check 'order: a full clone''s release lists them in that order too' ($run.Code -eq 0 -and $notesO.IndexOf('- Z first.') -ge 0 -and $notesO.IndexOf('- Z first.') -lt $notesO.IndexOf('- A second.')) "$($run.Output) | $notesO"
+
+    # A merge with nothing to publish exits before it reads the remote's tags.
+    $early = New-Clone 'early' '- release: tag+release' "# Changelog`n`n## [Unreleased]`n"
+    & git -C $early remote set-url origin (Join-Path $temp 'missing.git')
+    Set-Pulls (& git -C $early rev-parse HEAD) 'No release line.'
+    $run = Invoke-Publish $early @('-Commit', (& git -C $early rev-parse HEAD))
+    Check 'early exit: a merge with nothing to publish exits 0 before it reads the remote''s tags' ($run.Code -eq 0 -and $run.Output -match 'has no release section yet: nothing to publish') "$($run.Code) | $($run.Output)"
+
+    # Two plans branch from one commit, each with an entry file of its own; they merge one after the other with no
+    # merge or renumber step, and the second release takes the next free version.
+    $two = New-EntryClone 'two'
+    & git -C $two checkout -q -b plan-a main
+    Set-Content -LiteralPath (Join-Path $two 'changelog.d/plan-a.md') -Encoding utf8NoBOM -Value "### Added`n`n- Plan A's feature.`n"
+    Set-Content -LiteralPath (Join-Path $two 'a.txt') -Encoding utf8NoBOM -Value 'a'
+    & git -C $two add .
+    & git -C $two commit -q -m 'Plan A'
+    & git -C $two checkout -q -b plan-b main
+    Set-Content -LiteralPath (Join-Path $two 'changelog.d/plan-b.md') -Encoding utf8NoBOM -Value "### Fixed`n`n- Plan B's fix.`n"
+    Set-Content -LiteralPath (Join-Path $two 'b.txt') -Encoding utf8NoBOM -Value 'b'
+    & git -C $two add .
+    & git -C $two commit -q -m 'Plan B'
+    & git -C $two checkout -q main
+
+    & git -C $two merge -q --no-ff -m 'Merge plan-a' plan-a
+    & git -C $two push -q origin main 2>$null
+    $mergeA = & git -C $two rev-parse HEAD
+    Set-Pulls $mergeA 'Release: v0.3.0'
+    $runA = Invoke-Publish $two @('-Commit', $mergeA)
+
+    & git -C $two merge-tree --write-tree main plan-b | Out-Null
+    $treeCode = $LASTEXITCODE
+    & git -C $two merge -q --no-ff -m 'Merge plan-b' plan-b
+    $mergeCode = $LASTEXITCODE
+    & git -C $two push -q origin main 2>$null
+    $mergeB = & git -C $two rev-parse HEAD
+    Set-Pulls $mergeB 'Release: v0.3.0'
+    $runB = Invoke-Publish $two @('-Commit', $mergeB)
+
+    $twoA = (& git -C $two ls-remote origin 'refs/tags/v0.3.0^{}') -replace "`t.*$"
+    $twoB = (& git -C $two ls-remote origin 'refs/tags/v0.4.0^{}') -replace "`t.*$"
+    $twoNotesA = if (Test-Path -LiteralPath (Join-Path $releases 'v0.3.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.3.0') } else { '' }
+    $twoNotesB = if (Test-Path -LiteralPath (Join-Path $releases 'v0.4.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.4.0') } else { '' }
+    $changelogMain = (& git -C $two show 'main:CHANGELOG.md') -join "`n"
+    $changelogTag = (& git -C $two show 'v0.2.0:CHANGELOG.md') -join "`n"
+    Check 'two plans: the second branch merges with no conflict after the first landed' ($treeCode -eq 0 -and $mergeCode -eq 0) "merge-tree=$treeCode merge=$mergeCode"
+    Check 'two plans: the first merge is released as v0.3.0 with only its own entry' ($runA.Code -eq 0 -and $twoA -eq $mergeA -and $twoNotesA -match "- Plan A's feature\." -and $twoNotesA -notmatch "Plan B's fix\.") "$($runA.Output) | tag=$twoA | $twoNotesA"
+    Check 'two plans: the second merge is released as v0.4.0 with only its own entry' ($runB.Code -eq 0 -and $twoB -eq $mergeB -and $twoNotesB -match "- Plan B's fix\." -and $twoNotesB -notmatch "Plan A's feature\.") "$($runB.Output) | tag=$twoB | $twoNotesB"
+    Check 'two plans: CHANGELOG.md is the same after both releases' ($changelogMain -ceq $changelogTag) 'CHANGELOG.md differs from v0.2.0'
+
+    # A changelog section an older plan wrote, with no tag yet, is released with the entry files merged since the previous tag.
+    $section = New-EntryClone 'section'
+    Add-Commit $section @{ 'changelog.d/plan-e.md' = "### Fixed`n`n- E fix.`n" } 'Plan E' | Out-Null
+    $withSection = $changelog -replace '## \[Unreleased\]', "## [Unreleased]`n`n## [0.3.0] - 2026-12-01`n`n### Added`n`n- Section thing."
+    $shaSection = Add-Commit $section @{ 'CHANGELOG.md' = $withSection } 'Section 0.3.0'
+    Set-Pulls $shaSection 'Release: v0.3.0'
+    $run = Invoke-Publish $section @('-Commit', $shaSection)
+    $sectionTag = (& git -C $section ls-remote origin 'refs/tags/v0.3.0^{}') -replace "`t.*$"
+    $sectionFile = Join-Path $releases 'v0.3.0'
+    $sectionNotes = if (Test-Path -LiteralPath $sectionFile) { Get-Content -Raw -LiteralPath $sectionFile } else { '' }
+    Check 'section: an older plan''s untagged section is released with the entry files merged since the previous tag' ($run.Code -eq 0 -and $sectionTag -eq $shaSection -and $sectionNotes -match '- Section thing\.' -and $sectionNotes -match '- E fix\.') "$($run.Output) | tag=$sectionTag | $sectionNotes"
+
+    $tagsBefore = @(Get-OriginTag $section) -join ','
+    $shaF = Add-Commit $section @{ 'changelog.d/plan-f.md' = "### Fixed`n`n- F fix.`n" } 'Plan F'
+    Set-Pulls $shaF 'No release line.'
+    $run = Invoke-Publish $section @('-Commit', $shaF)
+    $sectionAfter = if (Test-Path -LiteralPath $sectionFile) { Get-Content -Raw -LiteralPath $sectionFile } else { '' }
+    $releaseFiles = @(Get-ChildItem -LiteralPath $releases -File | Where-Object { $_.Name -like 'v*' } | ForEach-Object Name) -join ','
+    Check 'section: a merge without a Release: line after a tagged section publishes nothing' ($run.Code -eq 0 -and (@(Get-OriginTag $section) -join ',') -ceq $tagsBefore -and $releaseFiles -ceq 'v0.2.0,v0.3.0' -and $sectionAfter -ceq $sectionNotes) "$($run.Output) | tags=$(@(Get-OriginTag $section) -join ',') | files=$releaseFiles"
+
+    # A pre-release project's release is all of [Unreleased] and every entry file, the catalog.
+    Get-ChildItem -LiteralPath $releases -File | Where-Object Name -ne 'calls.log' | Remove-Item -Force
+    $catalog = "# Changelog`n`n## [Unreleased]`n`n### Added`n`n- Catalog entry.`n"
+    $pre = New-Clone 'pre' "- release: tag+release`n- pre-release: untracked" -Changelog $catalog -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n" }
+    $shaG = Add-Commit $pre @{ 'changelog.d/plan-g.md' = "### Added`n`n- G thing.`n" } 'Plan G'
+    Set-Pulls $shaG 'Release: v0.1.0'
+    $run = Invoke-Publish $pre @('-Commit', $shaG)
+    $preTag = (& git -C $pre ls-remote origin 'refs/tags/v0.1.0^{}') -replace "`t.*$"
+    $preFile = Join-Path $releases 'v0.1.0'
+    $preNotes = if (Test-Path -LiteralPath $preFile) { Get-Content -Raw -LiteralPath $preFile } else { '' }
+    Check 'pre-release: the first release has the catalog and the entry file under one heading' ($run.Code -eq 0 -and $preTag -eq $shaG -and ([regex]::Matches($preNotes, '### Added')).Count -eq 1 -and $preNotes -match '- Catalog entry\.' -and $preNotes -match '- G thing\.') "$($run.Output) | tag=$preTag | $preNotes"
+
+    $shaH = Add-Commit $pre @{ 'changelog.d/plan-h.md' = "### Added`n`n- H thing.`n" } 'Plan H'
+    Set-Pulls $shaH 'Release: v0.2.0'
+    $run = Invoke-Publish $pre @('-Commit', $shaH)
+    $preFileH = Join-Path $releases 'v0.2.0'
+    $preNotesH = if (Test-Path -LiteralPath $preFileH) { Get-Content -Raw -LiteralPath $preFileH } else { '' }
+    Check 'pre-release: the next release has every entry' ($run.Code -eq 0 -and $preNotesH -match '- Catalog entry\.' -and $preNotesH -match '- G thing\.' -and $preNotesH -match '- H thing\.') "$($run.Output) | $preNotesH"
+
+    # -Find names an entry release that no push started, and finds nothing once it is tagged and published.
+    $find = New-EntryClone 'find'
+    $shaFindA = Add-Commit $find @{ 'changelog.d/plan-a.md' = "### Added`n`n- A thing.`n" } 'Plan A'
+    Set-Pulls $shaFindA 'Release: v0.3.0'
+    $found = Invoke-Find $find
+    Check 'find: an untagged entry release is named' ($found.Code -eq 0 -and $found.Found -ceq $shaFindA) "$($found.Output) | found=$($found.Found)"
+
+    $null = Invoke-Publish $find @('-Commit', $shaFindA)
+    $found = Invoke-Find $find
+    Check 'find: nothing is named once the release is tagged and published' ($found.Code -eq 0 -and $found.Found -ceq '') "$($found.Output) | found=$($found.Found)"
+
+    $shaFindB = Add-Commit $find @{ 'changelog.d/plan-b.md' = "### Fixed`n`n- B fix.`n" } 'Plan B'
+    Set-Pulls $shaFindB 'Release: v0.3.0'
+    $found = Invoke-Find $find
+    $run = Invoke-Publish $find @('-Commit', $shaFindB)
+    $findTag = (& git -C $find ls-remote origin 'refs/tags/v0.4.0^{}') -replace "`t.*$"
+    Check 'find: a later entry release whose version another plan took is named and tagged with the next version' ($found.Code -eq 0 -and $found.Found -ceq $shaFindB -and $run.Code -eq 0 -and $findTag -eq $shaFindB) "$($found.Output) | found=$($found.Found) | $($run.Output) | tag=$findTag"
+
+    # -Fold moves the entries of published releases into the changelog: one section per tag that has none, the link
+    # lines, and the files and [Unreleased] lines it took in removed.
+    $fold = New-EntryClone 'fold'
+    $withLinks = ($changelog -replace '\[0\.2\.0\]: ', "[unreleased]: https://example.com/compare/v0.2.0...HEAD`n[0.2.0]: ")
+    Add-Commit $fold @{ 'CHANGELOG.md' = $withLinks } 'Links' | Out-Null
+    $withOld = $withLinks -replace '## \[Unreleased\]', "## [Unreleased]`n`n### Changed`n`n- Old entry."
+    $env:GIT_AUTHOR_DATE = '2026-12-01T12:00:00'
+    $shaFoldA = Add-Commit $fold @{ 'CHANGELOG.md' = $withOld; 'changelog.d/plan-a.md' = "### Added`n`n- A.`n" } 'Plan A'
+    $env:GIT_AUTHOR_DATE = '2026-12-02T12:00:00'
+    $shaFoldB = Add-Commit $fold @{ 'changelog.d/plan-b.md' = "### Added`n`n- B.`n" } 'Plan B'
+    Remove-Item Env:GIT_AUTHOR_DATE -ErrorAction SilentlyContinue
+    Add-Commit $fold @{ 'changelog.d/plan-c.md' = "### Added`n`n- C.`n" } 'Plan C' | Out-Null
+    & git -C $fold tag -a v0.3.0 -m 'v0.3.0' $shaFoldA
+    & git -C $fold tag -a v0.4.0 -m 'v0.4.0' $shaFoldB
+    & git -C $fold push -q origin refs/tags/v0.3.0 refs/tags/v0.4.0 2>$null
+    $changelogPath = Join-Path $fold 'CHANGELOG.md'
+    $foldBefore = Get-Content -Raw -LiteralPath $changelogPath
+
+    $run = Invoke-Publish $fold @('-Fold', '-WhatIf')
+    $status = @(& git -C $fold status --porcelain)
+    Check 'fold: -WhatIf names the releases and files and changes nothing' ($run.Code -eq 0 -and $run.Output -match 'v0\.3\.0, v0\.4\.0' -and $run.Output -match 'changelog\.d/plan-a\.md' -and (Get-Content -Raw -LiteralPath $changelogPath) -ceq $foldBefore -and -not $status.Count -and (Test-Path -LiteralPath (Join-Path $fold 'changelog.d/plan-a.md'))) "$($run.Output) | status=$($status -join ',')"
+
+    $run = Invoke-Publish $fold @('-Fold')
+    $text = Get-Content -Raw -LiteralPath $changelogPath
+    $order = @([regex]::Matches($text, '(?m)^## \[(?<n>[^\]]+)\](?: - (?<d>\S+))?') | ForEach-Object { "$($_.Groups['n'].Value) $($_.Groups['d'].Value)".Trim() }) -join ', '
+    Check 'fold: the sections come newest first, with the tags'' dates' ($run.Code -eq 0 -and $run.Output -match 'Folded 2 release' -and $order -ceq 'Unreleased, 0.4.0 2026-12-02, 0.3.0 2026-12-01, 0.2.0 2026-11-08, 0.1.0 2026-11-01') "$($run.Output) | $order"
+
+    $section030 = if ($text -match '(?s)## \[0\.3\.0\] - 2026-12-01\r?\n(?<body>.*?)\r?\n## ') { $Matches.body } else { '' }
+    Check 'fold: a release''s section has its entry file and the [Unreleased] line it took in' ($section030 -match '- A\.' -and $section030 -match '- Old entry\.' -and $section030 -notmatch '- B\.') $section030
+
+    $unreleased = if ($text -match '(?s)## \[Unreleased\]\r?\n(?<body>.*?)\r?\n## ') { $Matches.body } else { 'no section' }
+    Check 'fold: [Unreleased] loses the line and its heading' ($unreleased -notmatch 'Old entry' -and $unreleased -notmatch '### ') $unreleased
+
+    Check 'fold: the entry files taken in are deleted and the others stay' ((-not (Test-Path -LiteralPath (Join-Path $fold 'changelog.d/plan-a.md'))) -and -not (Test-Path -LiteralPath (Join-Path $fold 'changelog.d/plan-b.md')) -and (Test-Path -LiteralPath (Join-Path $fold 'changelog.d/plan-c.md')) -and (Test-Path -LiteralPath (Join-Path $fold 'changelog.d/README.md'))) ((Get-ChildItem -LiteralPath (Join-Path $fold 'changelog.d') | ForEach-Object Name) -join ', ')
+
+    $linkLines = @($text -split '\r?\n' | Where-Object { $_ -match '^\[[^\]]+\]:' }) -join ' | '
+    $expectedLinks = '[unreleased]: https://example.com/compare/v0.4.0...HEAD | [0.4.0]: https://example.com/compare/v0.3.0...v0.4.0 | [0.3.0]: https://example.com/compare/v0.2.0...v0.3.0 | [0.2.0]: https://example.com/compare/v0.1.0...v0.2.0'
+    Check 'fold: the link lines follow the new sections' ($linkLines -ceq $expectedLinks) $linkLines
+
+    $run = Invoke-Publish $fold @('-Fold')
+    Check 'fold: a second fold has nothing to do' ($run.Code -eq 0 -and $run.Output -match 'Nothing to fold\.' -and (Get-Content -Raw -LiteralPath $changelogPath) -ceq $text) $run.Output
+} finally {
+    Remove-Item Env:CHANGELOG_ENTRIES_TEST_RELEASES -ErrorAction SilentlyContinue
+    Remove-Item Env:GIT_AUTHOR_DATE -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+if ($failures.Count) { "Changelog entry tests: FAILED ($($failures.Count))"; exit 1 }
+'Changelog entry tests: PASSED'
+# The last git or pwsh call above may have failed on purpose; a caller that reads $LASTEXITCODE, as CI's pwsh shell does, sees 0.
+exit 0

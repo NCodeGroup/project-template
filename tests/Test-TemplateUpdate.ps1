@@ -13,7 +13,13 @@
     oldest of several open notices, the old address and Copier's gh: shorthand (rewritten to the fixture with Git's
     insteadOf, so nothing reaches the network), a template folder that isn't here, a changelog too long for one issue,
     one with no section for the new version, a tag without CHANGELOG.md, a section that brings the body to exactly the
-    60,000-character limit and one a character longer, a project ahead of the newest tag, and the runs that fail: an
+    60,000-character limit and one a character longer, entry files in changelog.d/ (the template's ADR-0081) that the
+    project's version lacks, listed in the body except README.md, a newer version that adds a second entry file (the body
+    leaves out the one the project's version already has), a project version whose tag the template lacks (no entry
+    files, and no warning about the fetch), a project version whose tag the template has but can't send (a warning,
+    and no entry files), a project two versions behind whose versions each added an entry file (the body lists each
+    under its version, newest first), a version between the project's and the newest that the template can't send (a
+    warning, and the entry files without their versions), a project ahead of the newest tag, and the runs that fail: an
     unreadable template (with Git's message), no _src_path, no version tags, an unreadable or empty project version, and
     a failing gh call, and a repository that refuses the new issue's type Task, which only warns with gh's message.
     Also checks that Get-ChangelogSection takes no section from a heading whose version is in other Unicode digits.
@@ -119,11 +125,17 @@ function Get-FixtureChangelog([string[]]$Versions, [int]$Filler = 0, [int]$Pad =
     $text += ($Versions | ForEach-Object { "[$_]: https://example.invalid/compare/$_" }) -join "`n"
     $text + "`n"
 }
-function Add-TemplateVersion([string]$Version, [string[]]$Versions, [int]$Filler = 0, [int]$Pad = 0, [switch]$Annotated, [switch]$NoChangelog, [switch]$Retag) {
+function Add-TemplateVersion([string]$Version, [string[]]$Versions, [int]$Filler = 0, [int]$Pad = 0, [switch]$Annotated, [switch]$NoChangelog, [switch]$Retag, [hashtable]$Entries = @{}) {
     if ($NoChangelog) { Invoke-Git -C $template rm -q CHANGELOG.md }
     else {
         Write-Text (Join-Path $template 'CHANGELOG.md') (Get-FixtureChangelog $Versions $Filler $Pad)
         Invoke-Git -C $template add CHANGELOG.md
+    }
+    # -Entries writes each changelog.d/<name> and stages it.
+    foreach ($name in $Entries.Keys) {
+        New-Item -ItemType Directory -Force (Join-Path $template 'changelog.d') | Out-Null
+        Write-Text (Join-Path $template "changelog.d\$name") $Entries[$name]
+        Invoke-Git -C $template add "changelog.d/$name"
     }
     Invoke-Git -C $template commit -q -m "Release $Version"
     # -Retag moves an existing tag to the new commit.
@@ -163,6 +175,20 @@ function Invoke-Notice {
     }
 }
 function Get-Change($Run) { @($Run.Calls | Where-Object { $_ -match '^(issue (create|edit|close)|label create)' }) }
+# Makes a tree whose entry names a blob the repository lacks and returns its id. mktree reads its entries from
+# standard input, and a PowerShell pipe adds a carriage return on Windows that ends up in the entry's name, so it reads
+# a file. The file has no line break, because Start-Process on Linux adds one after each line.
+# A copy of New-MissingTree in tests/Test-PlanState.ps1; change both.
+function New-MissingTree([string]$Repo, [string]$Entry) {
+    $in = Join-Path ([IO.Path]::GetTempPath()) "mktree-in-$PID-$([guid]::NewGuid().ToString('N')).txt"
+    $out = Join-Path ([IO.Path]::GetTempPath()) "mktree-out-$PID-$([guid]::NewGuid().ToString('N')).txt"
+    [IO.File]::WriteAllText($in, $Entry)
+    $p = Start-Process git -ArgumentList '-C', $Repo, 'mktree', '--missing' -RedirectStandardInput $in -RedirectStandardOutput $out -NoNewWindow -Wait -PassThru
+    $id = "$(Get-Content -Raw -LiteralPath $out)".Trim()
+    Remove-Item -LiteralPath $in, $out -Force
+    if ($p.ExitCode -ne 0) { throw "git mktree failed with exit code $($p.ExitCode)." }
+    $id
+}
 
 $savedPath = $env:PATH
 $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
@@ -333,6 +359,60 @@ try {
     $r = Invoke-Notice
     $body = "$((@($r.Issues) | Select-Object -First 1).body)"
     Check 'limit: one character over leaves the section out and links to CHANGELOG.md' ($r.ExitCode -eq 0 -and -not $body.Contains('## [0.9.0]') -and $body.TrimEnd().EndsWith("The release notes for these versions don't fit in an issue; read them in [CHANGELOG.md](https://github.com/NCodeGroup/project-template/blob/v0.9.0/CHANGELOG.md).")) "$($r.Output) length $($body.Length)"
+
+    # 14b. A newest version whose changelog has no section for it, and whose tree holds entry files: the body lists the
+    # entry files the project's version lacks, never README.md.
+    Add-TemplateVersion '0.10.0' @('0.9.0') -Entries @{ 'README.md' = "# Changelog Entries`n"; 'plan-x.md' = "### Added`n`n- Entry from plan x.`n" }
+    Set-ProjectVersion 'v0.9.0'
+    Set-GhState '{ "issues": [], "labels": ["bug"] }'
+    $r = Invoke-Notice
+    $body = "$((@($r.Issues) | Select-Object -First 1).body)"
+    Check 'entries: the body lists the entry files of the versions the changelog has no section for' ($r.ExitCode -eq 0 -and $body.Contains('Changes the changelog has no section for yet:') -and $body.Contains('- Entry from plan x.') -and -not $body.Contains('Changelog Entries') -and -not $body.Contains('no section for these versions')) "$($r.Output) $body"
+
+    # 14c. A newer version adds a second entry file: the body lists only the one the project's version lacks.
+    Add-TemplateVersion '0.11.0' @('0.9.0') -Entries @{ 'plan-y.md' = "### Fixed`n`n- Entry from plan y.`n" }
+    Set-ProjectVersion 'v0.10.0'
+    Set-GhState '{ "issues": [], "labels": ["bug"] }'
+    $r = Invoke-Notice
+    $body = "$((@($r.Issues) | Select-Object -First 1).body)"
+    Check 'entries: the body leaves out the entry files the project''s version already has' ($r.ExitCode -eq 0 -and $body.Contains('- Entry from plan y.') -and -not $body.Contains('- Entry from plan x.')) "$($r.Output) $body"
+
+    # 14d. A project version whose tag the template lacks: the body lists no entry files, and the run doesn't warn about the fetch.
+    Set-ProjectVersion 'v0.10.5'
+    Set-GhState '{ "issues": [], "labels": ["bug"] }'
+    $r = Invoke-Notice
+    $body = "$((@($r.Issues) | Select-Object -First 1).body)"
+    Check 'entries: a project version whose tag the template lacks lists no entry files' ($r.ExitCode -eq 0 -and -not $body.Contains('Changes the changelog has no section for yet:') -and $r.Output -notmatch "Can't fetch v0\.10\.5") "$($r.Output) $body"
+
+    # 14e. A project version whose tag the template has but can't send: the run warns and lists no entry files.
+    $missingBlob = New-MissingTree $template "100644 blob $('2' * 40)`tgone.txt"
+    $brokenCommit = git -C $template commit-tree $missingBlob -m 'A commit whose file is missing'
+    Invoke-Git -C $template tag v0.10.7 $brokenCommit
+    Set-ProjectVersion 'v0.10.7'
+    Set-GhState '{ "issues": [], "labels": ["bug"] }'
+    $r = Invoke-Notice
+    $body = "$((@($r.Issues) | Select-Object -First 1).body)"
+    Check 'entries: a project tag the template has but can''t send warns and lists no entry files' ($r.ExitCode -eq 0 -and $r.Output -match "Can't fetch v0\.10\.7" -and -not $body.Contains('Changes the changelog has no section for yet:')) "$($r.Output) $body"
+    Invoke-Git -C $template tag -d v0.10.7
+
+    # 14f. A project two versions behind, each of which added an entry file: the body lists each under its version, newest first.
+    Set-ProjectVersion 'v0.9.0'
+    Set-GhState '{ "issues": [], "labels": ["bug"] }'
+    $r = Invoke-Notice
+    $body = "$((@($r.Issues) | Select-Object -First 1).body)"
+    $at = @('## v0.11.0', '- Entry from plan y.', '## v0.10.0', '- Entry from plan x.' | ForEach-Object { $body.IndexOf($_) })
+    Check 'entries: the body lists the entry files under the version that released them, newest first' ($r.ExitCode -eq 0 -and $at[0] -ge 0 -and $at[0] -lt $at[1] -and $at[1] -lt $at[2] -and $at[2] -lt $at[3]) "$($r.Output) $body"
+
+    # 14g. A version between the project's and the newest that the template can't send: the notice warns and lists the entry files without their versions.
+    $brokenBlob = New-MissingTree $template "100644 blob $('3' * 40)`tgone.txt"
+    $brokenBetween = git -C $template commit-tree $brokenBlob -m 'A version whose file is missing'
+    Invoke-Git -C $template tag v0.10.8 $brokenBetween
+    Set-ProjectVersion 'v0.9.0'
+    Set-GhState '{ "issues": [], "labels": ["bug"] }'
+    $r = Invoke-Notice
+    $body = "$((@($r.Issues) | Select-Object -First 1).body)"
+    Check 'entries: a version between the project''s and the newest that can''t be fetched leaves the entry files without their versions, with a warning' ($r.ExitCode -eq 0 -and $r.Output -match "Can't fetch the project template's versions between v0\.9\.0 and v0\.11\.0" -and $body.Contains('- Entry from plan x.') -and $body.Contains('- Entry from plan y.') -and -not $body.Contains('## v0.1')) "$($r.Output) $body"
+    Invoke-Git -C $template tag -d v0.10.8
 
     # 15. A project ahead of the newest tag, as after a tag is removed, counts as current: the open notice is closed.
     Set-ProjectVersion 'v1.0.0'
