@@ -16,6 +16,7 @@
                  trigger, and says nothing when it has the trigger or the project has no tag-release.yml;
                 tools\adopt\Adoption.psm1's copy prints the same.
       release-follower Get-ReleaseFollowerNote names each workflow other than tag-release.yml that follows it through workflow_run and never names its Tag and publish job, and says nothing for one that reads the job, one that follows another workflow or a project without tag-release.yml.
+      release-line-docs Get-ReleaseLineDocNote names GOVERNANCE.md and docs/assurance-case.md, with the sentence to change, when beside publish.yml they still say a package publishes only from a commit the default branch holds, also across a line break, and says nothing for the protected-release-line sentences or a project without publish.yml.
       ci-perms  Get-CiPermissionNote names each job of ci.yml, or its top-level permissions, that asks for more than
                 contents: read when tag-release.yml calls it, and says nothing for contents: read, none or no tag-release.yml;
                 tools\adopt\Adoption.psm1's copy prints the same.
@@ -417,6 +418,39 @@ $releaseFollowerNote = & {
     }
 }
 $releaseFollowerNote
+
+# release-line-docs: Get-ReleaseLineDocNote, run from inside each fixture folder.
+$releaseLineDocNote = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-ReleaseLineDocNote' }, $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+    $publish = "name: Publish packages`n"
+    $staleGovernance = "Packages reach nuget.org from a release tag whose commit the default branch holds, through the ``nuget`` environment.`n"
+    $staleAssurance = "  ``publish.yml`` builds them from a tagged commit the default`n  branch holds and pushes them through`n"
+    $currentGovernance = $staleGovernance.Replace('the default branch holds', 'the default branch or a protected release line holds')
+    $currentAssurance = $staleAssurance.Replace("the default`n  branch holds", "the default`n  branch or a protected release line holds")
+    $lineCases = [ordered]@{
+        'stale'           = @{ Publish = $publish; Governance = $staleGovernance; Assurance = $staleAssurance; Note = $true }
+        'current'         = @{ Publish = $publish; Governance = $currentGovernance; Assurance = $currentAssurance; Note = $false }
+        'no publish.yml'  = @{ Publish = $null; Governance = $staleGovernance; Assurance = $staleAssurance; Note = $false }
+    }
+    foreach ($name in $lineCases.Keys) {
+        $folder = Join-Path $Work "release-line-docs-$($name -replace '[ .]', '-')"
+        $workflows = Join-Path $folder '.github/workflows'
+        $docs = Join-Path $folder 'docs'
+        $null = New-Item -ItemType Directory -Path $workflows, $docs -Force
+        [IO.File]::WriteAllText((Join-Path $folder 'GOVERNANCE.md'), $lineCases[$name].Governance)
+        [IO.File]::WriteAllText((Join-Path $docs 'assurance-case.md'), $lineCases[$name].Assurance)
+        if ($lineCases[$name].Publish) { [IO.File]::WriteAllText((Join-Path $workflows 'publish.yml'), $lineCases[$name].Publish) }
+        Push-Location $folder
+        try { $note = (Get-ReleaseLineDocNote) -join "`n" }
+        finally { Pop-Location }
+        $has = $note.Contains("  GOVERNANCE.md: 'from a release tag whose commit the default branch holds'") -and $note.Contains("  docs/assurance-case.md: 'from a tagged commit the default branch holds'")
+        $nothing = -not $note.Trim()
+        Check "release-line-docs: $name" ($(if ($lineCases[$name].Note) { $has } else { $nothing })) "got [$note]"
+    }
+}
+$releaseLineDocNote
 
 # ci-permissions: Get-CiPermissionNote, run from inside each fixture folder.
 $ciPermissionNote = & {

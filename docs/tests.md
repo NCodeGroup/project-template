@@ -1066,6 +1066,7 @@ The `test` check needs it, as it needs the suites.
   - `.template/Update-Project.ps1` passes `<answer>=false` for each opt-in answer the answers file lacks and `-Data` doesn't set
   - `Invoke-TemplateRender`, with a stand-in Copier that refuses a `-Data` value, renders the version again with the answers recorded before the update, without that value and keeping the update's own answers, and says so in one warning; it renders again only when `-Data` gave a value, and returns false with the first failure's warning when the second render fails too
   - The update names each workflow that follows `tag-release.yml` through `workflow_run` and never names its `Tag and publish` job, and nothing for one that does, one that follows another workflow, or a project without `tag-release.yml`
+  - Beside `publish.yml`, the update names `GOVERNANCE.md` and `docs/assurance-case.md` when they still say a package publishes only from a commit the default branch holds, also across a line break, and nothing for the protected-release-line sentences or without `publish.yml`
   - Adoption answers `node_lint`, `coverage_gate` and `file_headers` off
   - The update:
     - says to add `workflow_call` to `ci.yml` when `tag-release.yml` calls it without one

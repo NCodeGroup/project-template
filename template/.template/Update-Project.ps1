@@ -471,6 +471,22 @@ function Get-ReleaseFollowerNote {
     "These workflows follow .github/workflows/tag-release.yml, Tag and publish release, through workflow_run and never read its Tag and publish job: $($followers -join ', '). Since template v0.161.4 it also runs every hour and by Run workflow, and such a run tags a release whose push event GitHub dropped, on the commit it ran on, its head_sha, while an hourly run that finds nothing to tag succeeds too, with that job skipped. Follow its push, schedule and workflow_dispatch runs, and act on a run that no push started only when its Tag and publish job concluded success, as gh api repos/<owner>/<repo>/actions/runs/<run id>/jobs lists it for github.event.workflow_run.id (the template's ADR-0016, in docs/decisions/project-template/)."
 }
 
+# A .NET library's GOVERNANCE.md and docs/assurance-case.md are its own (_skip_if_exists), so an update keeps their
+# sentence that a package publishes only from a commit the default branch holds, which the template's publish.yml
+# widened to protected release lines in v0.161.0 (the template's ADR-0074, #747 and #748).
+function Get-ReleaseLineDocNote {
+    if (-not (Test-Path -LiteralPath .github/workflows/publish.yml -PathType Leaf)) { return }
+    $sentences = @(
+        @{ File = 'GOVERNANCE.md'; Old = 'from a release tag whose commit the default branch holds'; New = 'from a release tag whose commit the default branch or a protected release line holds' }
+        @{ File = 'docs/assurance-case.md'; Old = 'from a tagged commit the default branch holds'; New = 'from a tagged commit the default branch or a protected release line holds' }
+    )
+    $stale = @($sentences | Where-Object { (Test-Path -LiteralPath $_.File -PathType Leaf) -and ("$(Get-Content -LiteralPath $_.File -Raw)" -replace '\s+', ' ').Contains($_.Old) })
+    if (-not $stale.Count) { return }
+    ''
+    "These files of the project's own still say a package publishes only from a commit the default branch holds, while .github/workflows/publish.yml, once it takes the template's check, publishes from a release tag whose commit the default branch or a protected release line holds (the template's ADR-0074, in docs/decisions/project-template/). Change each sentence, and cite ADR-0074 in docs/assurance-case.md as the template's does:"
+    foreach ($sentence in $stale) { "  $($sentence.File): '$($sentence.Old)' -> '$($sentence.New)'" }
+}
+
 # A .NET library on GitHub, or a project whose container_dockerfile answer gave it .github/workflows/publish-image.yml,
 # whose AGENTS.md says release: none or tag, or has no release line, publishes nothing as a release's pull request
 # merges, though the template gives it tag+release and the workflows that publish on merge (the template's ADR-0016,
@@ -2084,6 +2100,7 @@ try {
     Get-ReleaseFollowerNote
     Get-CiCallNote
     Get-CiPermissionNote
+    Get-ReleaseLineDocNote
     Get-CodeQLVisibilityNote
     $offered = [bool]@($shown | Where-Object { $_.File -eq 'SECURITY.md' } | ForEach-Object Lines | Where-Object { $_ -match '^\s*\+Releases are immutable' }).Count
     Get-ImmutableReleaseNote $offered
