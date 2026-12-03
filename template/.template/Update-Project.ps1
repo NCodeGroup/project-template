@@ -458,8 +458,8 @@ function Get-ReleaseWorkflowNote {
 
 # A workflow that follows .github/workflows/tag-release.yml, Tag and publish release, through workflow_run and never
 # reads its Tag and publish job: a run that no push started, hourly or by Run workflow, tags a release whose push event
-# GitHub dropped since template v0.161.4, and an hourly run that finds nothing to tag succeeds too, with that job
-# skipped (the template's ADR-0016, #749).
+# GitHub dropped since template v0.161.4, and where the line tags releases an hourly run that finds nothing to tag
+# succeeds too, with that job skipped (the template's ADR-0016, #749).
 function Get-ReleaseFollowerNote {
     if (-not (Test-Path -LiteralPath .github/workflows/tag-release.yml -PathType Leaf)) { return }
     $followers = @(Get-ChildItem -LiteralPath .github/workflows -File | Where-Object { $_.Name -match '\.ya?ml$' -and $_.Name -ne 'tag-release.yml' } | Where-Object {
@@ -468,7 +468,7 @@ function Get-ReleaseFollowerNote {
         } | ForEach-Object { ".github/workflows/$($_.Name)" })
     if (-not $followers.Count) { return }
     ''
-    "These workflows follow .github/workflows/tag-release.yml, Tag and publish release, through workflow_run and never read its Tag and publish job: $($followers -join ', '). Since template v0.161.4 it also runs every hour and by Run workflow, and such a run tags a release whose push event GitHub dropped, on the commit it ran on, its head_sha, while an hourly run that finds nothing to tag succeeds too, with that job skipped. Follow its push, schedule and workflow_dispatch runs, and act on a run that no push started only when its Tag and publish job concluded success, as gh api repos/<owner>/<repo>/actions/runs/<run id>/jobs lists it for github.event.workflow_run.id (the template's ADR-0016, in docs/decisions/project-template/)."
+    "These workflows follow .github/workflows/tag-release.yml, Tag and publish release, through workflow_run and never read its Tag and publish job: $($followers -join ', '). Since template v0.161.4 it also runs by Run workflow and, where AGENTS.md's Landing section tags releases, every hour, and such a run tags a release whose push event GitHub dropped, on the commit it ran on, its head_sha, while an hourly run that finds nothing to tag succeeds too, with that job skipped. Follow its push, schedule and workflow_dispatch runs, and act on a run that no push started only when its Tag and publish job concluded success, as gh api repos/<owner>/<repo>/actions/runs/<run id>/jobs lists it for github.event.workflow_run.id (the template's ADR-0016, in docs/decisions/project-template/)."
 }
 
 # A .NET library's GOVERNANCE.md and docs/assurance-case.md are its own (_skip_if_exists), so an update keeps their
