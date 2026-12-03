@@ -45,7 +45,9 @@ jobs:
       # repository; a failed read fails the job, so a public repository never loses CodeQL silently (the template's
       # ADR-0056).
       # The same step is in scorecard.yml's visibility job, dependency-review.yml and tag-release.yml's policy job;
-      # keep the four the same (the template's tests/Test-Template.ps1 checks it).
+      # keep the four the same (the template's tests/Test-Template.ps1 checks it). This file is the project's, so it
+      # also lists the copies the project adds in workflows of its own, which the template's files can't name; keep
+      # them the same too. The project's own copies: none.
       - name: Read whether the repository is public
         id: visibility
         shell: pwsh
