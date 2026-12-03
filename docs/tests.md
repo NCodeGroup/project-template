@@ -527,7 +527,7 @@ The `test` check needs it, as it needs the suites.
   - Pre-release: a pre-release project
   - Find: `-Find`
   - Fold: `-Fold`
-  - Notes: `-Notes` writes a version's notes at its tag, or at `-Commit` for a version with no tag, from its section, its entry files or a pre-release catalog, and tags and publishes nothing; a version that isn't major.minor.patch and a missing `-OutFile` fail
+  - Notes: `-Notes` writes a version's notes at its tag, or at `-Commit` for a version with no tag, from its section, its entry files or a pre-release catalog, and tags and publishes nothing; a version that isn't major.minor.patch, one with a capital V, a missing `-OutFile`, and a version with no notes or blank notes fail
   - Fold under `release: none`: `-Fold` also writes the entry files no release published into `## [Unreleased]`, in the order they reached the branch, beside a hand release's section
   - Without `AGENTS.md`: `-Notes` and `-Fold` run as under `release: none`, and a plain run still publishes nothing
   - **For:** Always

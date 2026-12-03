@@ -435,7 +435,7 @@ function Get-EntryNotes([string]$Sha, [string]$Previous, [switch]$All) {
 
 # Writes the notes of the release $Version to $Path, as -Notes describes (the template's ADR-0087).
 function Write-VersionNote([string]$Version, [string]$Path) {
-    if ($Version -notmatch '^v?(?<number>[0-9]+\.[0-9]+\.[0-9]+)\z') { throw "-Notes takes a release version such as v1.2.3 or 1.2.3, not '$Version'." }
+    if ($Version -cnotmatch '^v?(?<number>[0-9]+\.[0-9]+\.[0-9]+)\z') { throw "-Notes takes a release version such as v1.2.3 or 1.2.3, not '$Version'." }
     $number = $Matches.number
     $tags = @(& git tag --list)
     if ($LASTEXITCODE) { throw "Can't list the tags of this clone (git tag exited $LASTEXITCODE)." }
@@ -449,20 +449,20 @@ function Write-VersionNote([string]$Version, [string]$Path) {
     $previous = Get-PreviousVersionTag $number $versionTags
     $section = if ($null -ne $lines) { Get-NewestRelease $lines $number }
     if ($section) {
-        $notes = $section.Notes
+        $text = $section.Notes
         if (Test-EntryLayout $sha) {
             $entry = Get-EntryNotes $sha $previous
-            if ($entry.Files.Count -or $entry.Unreleased.Count) { $notes = Merge-ChangelogGroup (@($section.Notes) + $entry.Texts) }
+            if ($entry.Files.Count -or $entry.Unreleased.Count) { $text = Merge-ChangelogGroup (@($section.Notes) + $entry.Texts) }
         }
     } elseif (Test-EntryLayout $sha) {
-        $notes = (Get-EntryNotes $sha $previous -All:($untracked -and -not ($null -ne $lines -and (Get-NewestRelease $lines)))).Notes
+        $text = (Get-EntryNotes $sha $previous -All:($untracked -and -not ($null -ne $lines -and (Get-NewestRelease $lines)))).Notes
     } elseif ($untracked -and $null -ne $lines) {
-        $notes = Get-UnreleasedNotes $lines
+        $text = Get-UnreleasedNotes $lines
     } else {
         throw "$changelogName at $sha has no section for $number, and the project keeps no entry files in changelog.d/: there are no notes to write."
     }
-    if (-not "$notes".Trim()) { throw "The notes for $number at $sha are empty: nothing to write." }
-    Set-Content -LiteralPath $Path -Value $notes -Encoding utf8NoBOM
+    if (-not "$text".Trim()) { throw "The notes for $number at $sha are empty: nothing to write." }
+    Set-Content -LiteralPath $Path -Value $text -Encoding utf8NoBOM
     "Wrote the notes of $number, read at $(if ($tag) { "the tag $tag" } else { $sha }), to $Path."
 }
 
