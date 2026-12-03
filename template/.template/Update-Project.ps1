@@ -460,12 +460,13 @@ function Get-ReleaseWorkflowNote {
 # whose AGENTS.md says release: none or tag, or has no release line, publishes nothing as a release's pull request
 # merges, though the template gives it tag+release and the workflows that publish on merge (the template's ADR-0016,
 # ADR-0071 and ADR-0137). One note covers a library that also builds an image. AGENTS.md is the project's, so the note
-# names the line to change and the update never changes it. Nothing without .github/workflows/tag-release.yml, or
-# while a workflow tag-release.yml would start through workflow_dispatch, one the nuget_publisher answer names or
-# publish-image.yml, doesn't exist or has no workflow_dispatch trigger. Under release: none an image project gets the
-# note without publish-image.yml, which the template renders only where the line isn't none (the template's ADR-0074).
-# A project whose helm_chart answer names charts gets the note too, and under release: none without publish-chart.yml
-# (the template's ADR-0076).
+# names the line to change and the update never changes it. A project whose helm_chart answer names charts gets the
+# note too (the template's ADR-0076). Nothing without .github/workflows/tag-release.yml, or while a workflow that
+# tag-release.yml would start through workflow_dispatch has no workflow_dispatch trigger: a workflow the
+# nuget_publisher answer names, which must also exist, and publish-image.yml and publish-chart.yml, each checked only
+# where it exists. Under release: tag, an image project gets the note only with publish-image.yml and a chart project
+# only with publish-chart.yml; under release: none, it gets the note without them, since the template renders each
+# only where the line isn't none (the template's ADR-0074 and ADR-0076).
 # The template's Adopt-Project.ps1 has a copy; tests/Test-UpdateNotes.ps1 keeps the copies equal.
 function Get-ReleasePolicyNote {
     if (-not (Test-Path -LiteralPath .github/workflows/tag-release.yml)) { return }
