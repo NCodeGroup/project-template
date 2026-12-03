@@ -248,20 +248,19 @@ function Get-UnfiledFollowUps([string[]]$Lines) {
     $count
 }
 
-# The tag names origin has, from git ls-remote, or $null when origin can't be read.
+# The lines git ls-remote prints for origin's tags, ^{} lines for annotated tags' commits included, or $null when origin
+# can't be read.
 function Get-OriginTags {
-    $out = @(& git ls-remote --tags --refs origin 2>$null)
-    if ($LASTEXITCODE) { return $null }
-    , [string[]]@(foreach ($line in $out) { if ("$line" -match '\trefs/tags/(.+)$') { $Matches[1] } })
-}
-
-# The highest version tag on origin whose commit is $Merge, from git ls-remote (a ^{} line gives an annotated tag's
-# commit), or $null when none is or origin can't be read.
-function Get-MergeTag([string]$Merge) {
     $out = @(& git ls-remote --tags origin 2>$null)
     if ($LASTEXITCODE) { return $null }
-    $found = @(foreach ($line in $out) {
-        if ("$line" -match '^([0-9a-f]+)\trefs/tags/(.+?)(\^\{\})?$' -and $Matches[1] -eq $Merge) {
+    , [string[]]$out
+}
+
+# The highest version tag on origin whose commit is $Merge, from the lines Get-OriginTags returned (a ^{} line gives an
+# annotated tag's commit), or $null when none is.
+function Get-MergeTag([string]$Merge, [string[]]$Lines) {
+    $found = @(foreach ($line in $Lines) {
+        if ("$line" -cmatch '^([0-9a-f]+)\trefs/tags/(.+?)(\^\{\})?\z' -and $Matches[1] -eq $Merge) {
             $v = ConvertTo-PlanVersion $Matches[2]
             if ($null -ne $v) { [pscustomobject]@{ Tag = $Matches[2]; Version = $v } }
         }
@@ -406,9 +405,11 @@ function Get-DecisionRenumber([string]$Default) {
     $moves = foreach ($path in @($added | Sort-Object)) {
         if ("$path" -cnotmatch '^(?<folder>(?:.+/)?docs/decisions(?:/[^/]+)*)/(?<number>[0-9]{4})-[^/]+\.md(?:\.jinja)?\z' -or $Matches.number -eq '0000') { continue }
         $folder = $Matches.folder; $number = [int]$Matches.number; $name = ($path -split '/')[-1]
-        # A folder origin's default branch lacks holds no record this one's number can collide with.
-        & git cat-file -e "origin/${Default}:$folder" 2>$null
-        if ($LASTEXITCODE) { $global:LASTEXITCODE = 0; continue }
+        # A folder origin's default branch lacks, which ls-tree answers with no line, holds no record this one's number
+        # can collide with; a read that fails is unknown.
+        $present = @(& git -c core.quotePath=false ls-tree --name-only "origin/$Default" -- $folder 2>$null)
+        if ($LASTEXITCODE) { $unreadable = $true; break }
+        if (-not $present.Count) { continue }
         $onDefault = @(& git -c core.quotePath=false ls-tree --name-only "origin/${Default}:$folder" 2>$null)
         if ($LASTEXITCODE) { $unreadable = $true; break }
         if (-not @($onDefault | Where-Object { "$_" -ne $name -and "$_" -cmatch '^([0-9]{4})-[^/]+\.md(\.jinja)?\z' -and [int]$Matches[1] -eq $number }).Count) { continue }
@@ -630,8 +631,8 @@ try {
     }
 
     $tag = '-'
-    $originTags = $null
-    if ($tagsCall) { $originTags = (Receive-Concurrent $tagsCall).Value }
+    $originTags = $null; $originTagLines = $null
+    if ($tagsCall) { $originTagLines = (Receive-Concurrent $tagsCall).Value; if ($null -ne $originTagLines) { $originTags = [string[]]@(foreach ($line in $originTagLines) { if ("$line" -cmatch '\trefs/tags/(?<tag>[^\t]+)\z' -and -not $Matches.tag.EndsWith('^{}')) { $Matches.tag } }) } }
     if ($release -ne '-') {
         if ($hostName -eq 'none') { $tag = if ($localTag) { 'present' } else { 'absent' } }
         elseif ($null -eq $originTags) { $tag = 'unknown' }
@@ -685,7 +686,7 @@ try {
     # A merge can release as a higher version than the plan's Release: line, which the release takes past a version
     # another plan tagged first (the template's ADR-0081): report the tag on the merge commit as the release.
     if ($merge -ne '-' -and $release -ne '-' -and $hostName -ne 'none' -and $null -ne $originTags) {
-        $mergeTag = Get-MergeTag $merge
+        $mergeTag = Get-MergeTag $merge $originTagLines
         if ($null -ne $mergeTag -and $mergeTag -cne $release) {
             $release = $mergeTag; $tag = 'present'
             $releaseArgs = @('api', "repos/{owner}/{repo}/releases/tags/$release")
