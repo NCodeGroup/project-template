@@ -46,6 +46,10 @@
 # A patch on a protected release line is tagged and its release published by hand, which starts this workflow (the
 # template's ADR-0074).
 #
+# Each attest step passes create-storage-record: false, so it attests and pushes as before but writes no artifact
+# metadata storage record, which would need artifact-metadata: write in the attest and sign jobs (the template's
+# ADR-0083).
+#
 # The template owns this file and renders it only where the container_dockerfile answer names a Dockerfile and
 # AGENTS.md's release line isn't none, so a template update replaces it. Actions are pinned to a full commit SHA with
 # the tag in a comment, and Grype, crane and cosign each to one release. To publish the images by hand: Actions >
@@ -466,6 +470,7 @@ jobs:{% raw %}
           subject-name: ${{ matrix.image }}
           subject-digest: ${{ env.DIGEST }}
           push-to-registry: true
+          create-storage-record: false
       - name: Verify the attestation
         shell: pwsh
         run: |
@@ -497,6 +502,7 @@ jobs:{% raw %}
           subject-digest: ${{ env.DIGEST }}
           sbom-path: sbom.spdx.json
           push-to-registry: true
+          create-storage-record: false
       # The index gets each platform's SBOM, so a consumer verifies the version's tag; a rerun may add a duplicate,
       # which verifies the same.
       - uses: actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d # v4.2.1
@@ -505,6 +511,7 @@ jobs:{% raw %}
           subject-digest: ${{ env.INDEX_DIGEST }}
           sbom-path: sbom.spdx.json
           push-to-registry: true
+          create-storage-record: false
       - name: Verify the SBOM attestations
         shell: pwsh
         run: |
@@ -570,6 +577,7 @@ jobs:{% raw %}
           subject-name: ${{ matrix.image }}
           subject-digest: ${{ env.DIGEST }}
           push-to-registry: true
+          create-storage-record: false
       - name: Verify the attestation
         shell: pwsh
         run: |
