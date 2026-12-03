@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
-- **Amends:** 0071, 0076
+- **Amends:** 0071, 0073, 0076
 
 ## Context
 
