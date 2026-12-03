@@ -792,6 +792,21 @@ try {
         Invoke-Git tag -d v0.3.0 | Out-Null
     }
     finally { Pop-Location }
+    Push-Location $gh.Repo
+    try {
+        Invoke-Git tag -a v0.3.0 -m v0.3.0 $gh.Squash
+        Invoke-Git push -q origin v0.3.0
+    }
+    finally { Pop-Location }
+    Set-HostApi @{ 'repos/{owner}/{repo}/releases/tags/v0.3.0' = @{ tag_name = 'v0.3.0' } }
+    $r = Test-State (Get-State $gh.Repo) @{ release = 'v0.3.0'; tag = 'present'; published = 'yes' }
+    Check 'release-follows-merge: an annotated version tag on the merge commit, as a release makes, is the landed plan''s release (#744)' $r.Ok $r.Detail
+    Push-Location $gh.Repo
+    try {
+        Invoke-Git push -q origin :refs/tags/v0.3.0
+        Invoke-Git tag -d v0.3.0 | Out-Null
+    }
+    finally { Pop-Location }
     Set-HostApi @{}
     Push-Location $gh.Repo
     try {
@@ -1264,7 +1279,8 @@ try {
         $answer = Get-DecisionRenumber 'main'
     }
     finally { Pop-Location }
-    Check 'decision-renumber: a record kept as a .md.jinja file whose number another plan''s .md.jinja record took is named' ("$answer" -match 'docs/decisions/1005-plan\.md\.jinja=(\d{4})\b' -and [int]$Matches[1] -gt 1005) "answer='$answer'"
+    Check 'decision-renumber: a record kept as a .md.jinja file whose number another plan''s .md.jinja record took is named' ("$answer".Contains('docs/decisions/1005-plan.md.jinja=1006')) "answer='$answer'"
+    # Get-DecisionRenumber's git calls fail on purpose above (no-such-branch, broken): don't let their exit code leak into the next section.
     $global:LASTEXITCODE = 0
 }
 finally { $env:PATH = $savedPath }
