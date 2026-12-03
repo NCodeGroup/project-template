@@ -151,6 +151,11 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# What a version tag and an entry file look like, for every reader in this script (the template's ADR-0081).
+$versionTagPattern = '^v?[0-9]+\.[0-9]+\.[0-9]+\z'
+$entryFilePattern = '^changelog\.d/[^/]+\.md\z'
+$entryMarker = 'changelog.d/README.md'
+
 # GitHub refuses a release whose description is longer than this many characters (#728).
 $releaseBodyLimit = 125000
 $releaseBodyLimitText = $releaseBodyLimit.ToString('N0', [cultureinfo]::InvariantCulture)
@@ -247,7 +252,7 @@ function Get-ChangelogAt([string]$Sha) {
 # Whether the commit $Sha has changelog.d/README.md, the file that makes a project write its changelog entries to files
 # of their own (the template's ADR-0081).
 function Test-EntryLayout([string]$Sha) {
-    & git cat-file -e "${Sha}:changelog.d/README.md" 2>$null
+    & git cat-file -e "${Sha}:$entryMarker" 2>$null
     $LASTEXITCODE -eq 0
 }
 
@@ -268,7 +273,7 @@ function Get-RemoteTagCommit {
 
 # The version tag with the highest version below $Number, or $null.
 function Get-PreviousVersionTag([string]$Number, [string[]]$Tags) {
-    $below = @($Tags | Where-Object { $_ -cmatch '^v?[0-9]+\.[0-9]+\.[0-9]+\z' -and [version]($_ -replace '^v') -lt [version]$Number })
+    $below = @($Tags | Where-Object { $_ -cmatch $versionTagPattern -and [version]($_ -replace '^v') -lt [version]$Number })
     if (-not $below.Count) { return $null }
     $below | Sort-Object { [version]($_ -replace '^v') } | Select-Object -Last 1
 }
@@ -277,7 +282,7 @@ function Get-PreviousVersionTag([string]$Number, [string[]]$Tags) {
 # is newer than every version tag; else the newest version tag raised as the plan raised its own version (patch, else
 # minor, else major), as workflow/Get-PlanState.ps1's renumber does.
 function Get-EntryVersion([string]$Sha, [string]$Planned, [hashtable]$TagCommits) {
-    $versionTags = @($TagCommits.Keys | Where-Object { $_ -cmatch '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })
+    $versionTags = @($TagCommits.Keys | Where-Object { $_ -cmatch $versionTagPattern })
     $here = @($versionTags | Where-Object { $TagCommits[$_] -eq $Sha })
     if ($here.Count) { return ($here | Sort-Object { [version]($_ -replace '^v') } | Select-Object -Last 1) -replace '^v' }
     if (-not $versionTags.Count) { return $Planned }
@@ -374,7 +379,7 @@ function Get-EntryNotes([string]$Sha, [string]$Previous, [switch]$All) {
         param([string]$At)
         $names = @(& git ls-tree --name-only $At -- changelog.d/)
         if ($LASTEXITCODE) { throw "Can't read the tree of $At (git ls-tree exited $LASTEXITCODE)." }
-        @($names | Where-Object { $_ -cmatch '^changelog\.d/[^/]+\.md\z' -and $_ -cne 'changelog.d/README.md' })
+        @($names | Where-Object { $_ -cmatch $entryFilePattern -and $_ -cne $entryMarker })
     }
     $files = [string[]]@(& $listEntries $Sha)
     [Array]::Sort($files, [StringComparer]::Ordinal)
@@ -444,7 +449,7 @@ function Find-ReleaseCommit([switch]$RequireCommit) {
     $lines = Get-ChangelogAt $tip
     if ($null -eq $lines) { Write-Host "$changelogName is missing: nothing to publish."; return }
     $tags = Get-RemoteTag '.'
-    $versionTags = @($tags | Where-Object { $_ -match '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })
+    $versionTags = @($tags | Where-Object { $_ -cmatch $versionTagPattern })
     $prefix = if ($versionTags.Count -and -not @($versionTags | Where-Object { $_ -like 'v*' }).Count) { '' } else { 'v' }
     $preRelease = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -eq 'untracked'
     $entries = Test-EntryLayout $tip
@@ -602,14 +607,14 @@ function Invoke-ChangelogFold {
     [CmdletBinding(SupportsShouldProcess)]
     param()
     $path = Join-Path $root $changelogName
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or -not (Test-Path -LiteralPath (Join-Path $root 'changelog.d/README.md') -PathType Leaf)) { 'Nothing to fold.'; return }
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or -not (Test-Path -LiteralPath (Join-Path $root $entryMarker) -PathType Leaf)) { 'Nothing to fold.'; return }
     $original = [IO.File]::ReadAllText($path)
     $newline = if ($original.Contains("`r`n")) { "`r`n" } else { "`n" }
     $lines = [Collections.Generic.List[string]]::new([string[]]@($original -split '\r?\n'))
 
     $merged = @(& git tag --list --merged HEAD)
     if ($LASTEXITCODE) { throw "Can't list the tags merged into HEAD (git tag exited $LASTEXITCODE)." }
-    $versionTags = @($merged | Where-Object { $_ -cmatch '^v?[0-9]+\.[0-9]+\.[0-9]+\z' } | Sort-Object { [version]($_ -replace '^v') })
+    $versionTags = @($merged | Where-Object { $_ -cmatch $versionTagPattern } | Sort-Object { [version]($_ -replace '^v') })
     $listed = @($lines | ForEach-Object { if ($_ -cmatch '^## \[?v?(?<number>[0-9]+\.[0-9]+\.[0-9]+)\]?( - \S+)?( \[YANKED\])?\s*\z') { $Matches.number } })
     $untracked = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -eq 'untracked'
 
@@ -628,7 +633,7 @@ function Invoke-ChangelogFold {
     }
     if (-not $folds.Count) { 'Nothing to fold.'; return }
 
-    $toDelete = @($folds | ForEach-Object { $_.Entry.Files } | Select-Object -Unique | Where-Object { $_ -cne 'changelog.d/README.md' -and (Test-Path -LiteralPath (Join-Path $root $_) -PathType Leaf) })
+    $toDelete = @($folds | ForEach-Object { $_.Entry.Files } | Select-Object -Unique | Where-Object { $_ -cne $entryMarker -and (Test-Path -LiteralPath (Join-Path $root $_) -PathType Leaf) })
     "Releases to fold into ${changelogName}: $(($folds | ForEach-Object { $_.Tag }) -join ', '); entry files to delete: $(if ($toDelete.Count) { $toDelete -join ', ' } else { 'none' })."
 
     # The lines under [Unreleased] that the folds took in.
@@ -738,7 +743,7 @@ $newest = Get-NewestRelease $lines
 if ($newest -and $newest.Number -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { "$changelogName's newest release, $($newest.Number), isn't a release version such as 1.2.3: a release's version carries no prerelease label (the template's ADR-0075), so retitle the section to its version without one."; exit 0 }
 if (-not $newest -and -not ($planned -and ($untracked -or (Test-EntryLayout $sha)))) { if ($untracked) { "$changelogName has no release section and the merged pull request has no Release: line: nothing to publish." } else { "$changelogName has no release section yet: nothing to publish." }; exit 0 }
 $tags = Get-RemoteTag $Remote
-$versionTags = @($tags | Where-Object { $_ -match '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })
+$versionTags = @($tags | Where-Object { $_ -cmatch $versionTagPattern })
 $prefix = if ($versionTags.Count -and -not @($versionTags | Where-Object { $_ -like 'v*' }).Count) { '' } else { 'v' }
 
 $entryRelease = $planned -and (Test-EntryLayout $sha) -and -not ($newest -and $tags -cnotcontains "$prefix$($newest.Number)")
