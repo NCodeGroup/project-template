@@ -257,6 +257,7 @@ The `test` check needs it, as it needs the suites.
   - A failed run on the merge commit stops every landing
   - Under every `merge` value, no generated copy of `run-issues`, `run-issues-all-in` or `run-feedback` recommends a merge while an Actions run on the default branch's newest commit has failed
   - Stop the Line leaves out every run whose `path` starts with `dynamic/dependabot/`, a Dependabot update job, which never breaks the line (ADR-0069)
+  - Stop the Line stops on a workflow whose `push` trigger takes the newest commit and that has no run on it two hours after the commit reached the default branch, never counting it as passed, and reverts nothing for it (ADR-0080)
   - `_land-auto.md` opens with its `merge=auto` guard, `_stop-the-line.md` with the guard that limits all but its hold on the recommendation to `merge: auto`, and the rules that keep `merge: person` from merging are still there word for word
   - **For:** Always
 - `run-epic.md` and `run-epic-copilot.md` reach Claude Code and Copilot through `_run-epic-body.md`, whose text each generated copy holds
@@ -266,6 +267,8 @@ The `test` check needs it, as it needs the suites.
   - The Claude Code copies' Cloud Sessions section uses a repository the session already has attached, calls `add_repo` at most once for each in a pass, and tells a call that auto mode's safety check refused, giving the line that attaches its repository, apart from one that failed
   - The Claude Code copies start each worker with a request in words, which `create_session` accepts, and a worker acts once a message of its user's own in its session confirms the run
   - A blocked worker waits on that confirmation, which the pass asks for at once with the worker's session and the sentence to send; a `create_session` that starts no worker leaves the action to the pass; and ADR-0079 is in the decision index
+  - **For:** Always
+- `_dependent-issues.md` has each generated copy of `decompose-issue`, `plan-issue`, `ship-plan` and `plan-template-update` say that a dependent issue which links a file its blocker's release adds takes that release first, in a `Take <repository> <version>` step, and links the file relatively, never at the other repository's default branch (ADR-0070)
   - **For:** Always
 - Every generated copy of each workflow command or agent whose text runs `gh pr`, `gh issue`, `gh release` or `gh api graphql` includes `workflow/templates/_github-rest.md`, the REST forms of those commands for a session that refuses GitHub's GraphQL API, with the review-thread route and the reply route
   - **For:** Always
@@ -1078,7 +1081,7 @@ The `test` check needs it, as it needs the suites.
   - The `publish.yml` warning of the update and of adoption holds only without a `workflow_dispatch` trigger, in a block or a flow sequence
   - The update:
     - names each job of a workflow other than `publish.yml` that builds in a checkout without `fetch-depth: 0`, by a step's own or default working directory, or passes `-p:Version` once `version.json` exists
-    - says what `code-review.yml` and `AGENTS.md` lack for NCode Review's approval
+    - says what `code-review.yml` and `AGENTS.md` lack for NCode Review's approval, and nothing where a stand-in for `gh` refuses the repository's rulesets and asks for an upgrade, with a copy of `Invoke-HostApi` that matches `Get-PlanState.ps1`'s and both of the update's calls passing the origin's repository
     - works out the `nuget_publisher` and `release_policy` answers
   - `tools/adopt/Adoption.psm1`'s copies print and answer the same
   - `Get-PreReleaseAnswer` and its copy in `tools/adopt/Adoption.psm1` are the same and each file's only reader of the Landing section's `pre-release` line: `untracked` from its last such line, in backticks or double quotes or followed by more words, with CRLF line endings, and `tracked` for any other value, no line, a line outside the Landing section or no `AGENTS.md`

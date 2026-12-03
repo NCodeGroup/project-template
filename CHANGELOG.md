@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.162.0] - 2026-12-02
+## [0.163.0] - 2026-12-02
 
 ### Added
 
@@ -14,8 +14,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- `tests/Test-Template.ps1` runs `tests/Test-Markdown.ps1` among its repository checks, whatever `-Only` names, so a plan's local run of the suite fails on a line over 400 characters, a table row over 300 or a broken relative link in `README.md`, `USAGE.md`, `CONTRIBUTING.md` or a page in `docs/`, before CI does. `AGENTS.md` names `pwsh -NoProfile -File tests/Test-Template.ps1 -Only python-claude` as a plan's test command ([#741](https://github.com/NCodeGroup/project-template/issues/741)).
 - Where a project keeps its entries in files, the state script prints `changelog-entries: files`, `changelog-backfill` leaves out the versions whose entries are still in files, and a landed plan's `release` is the version tag on the commit it merged as; `/ship-plan` moves a plan whose version another plan took by its `Release:` line alone and has `.template/Publish-Release.ps1` release it; the template update notice lists the entries of the versions the changelog has no section for yet; `.template/check-markdown.mjs` resolves an entry file's links from the repository's root; and `.template/Update-Project.ps1` says what the switch changes ([#744](https://github.com/NCodeGroup/project-template/issues/744), [ADR-0081](template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md))
+
+## [0.162.0] - 2026-12-02
+
+### Changed
+
+- `/decompose-issue`, `/plan-issue`, `/ship-plan` and `/plan-template-update` write a dependent issue that links a file its blocker's release adds, such as a template decision record, to say that its plan takes that release first, in a `Take <repository> <version>` step, and to link the file the way the repository links its other files of that kind, relatively for a decision record, never at the other repository's default branch or through a later template update ([#739](https://github.com/NCodeGroup/project-template/issues/739), [ADR-0070](template/docs/decisions/project-template/0070-a-story-blocked-by-a-release-starts-once-the-release-is-published.md))
+
+### Fixed
+
+- Stop the Line doesn't count a merge commit as passed when a workflow whose `push` trigger takes it, by its branch and `paths` filters, judged by every commit the push brought, never ran on it: two hours after the commit reached the default branch, such a missing workflow stops the line as a failed run does, `/run-issues`, `/run-issues-all-in`, `/run-feedback` and `/run-epic` name it in their notice and status comment, revert nothing and start no run for it, and a person starts a run of it on the commit or lands a later commit. ADR-0080 records the likely cause, GitHub's Webhooks and Actions incident of 2026-12-02, which most likely dropped the push events of two merges into this repository's `main` ([#737](https://github.com/NCodeGroup/project-template/issues/737), [ADR-0080](template/docs/decisions/project-template/0080-a-push-workflow-that-doesnt-run-on-a-merge-commit-stops-the-line.md))
+- A dependent issue that `/decompose-issue`, `/plan-issue`, `/ship-plan` or `/plan-template-update` files, whose text names a version its blocker releases, says it can start once that release is published, as ADR-0070 says: tagged, with every run on the tagged commit passed and its packages listed, not as soon as the tag exists ([#739](https://github.com/NCodeGroup/project-template/issues/739), [ADR-0070](template/docs/decisions/project-template/0070-a-story-blocked-by-a-release-starts-once-the-release-is-published.md))
+
+## [0.161.5] - 2026-12-02
+
+### Changed
+
+- `tests/Test-Template.ps1` runs `tests/Test-Markdown.ps1` among its repository checks, whatever `-Only` names, so a plan's local run of the suite fails on a line over 400 characters, a table row over 300 or a broken relative link in `README.md`, `USAGE.md`, `CONTRIBUTING.md` or a page in `docs/`, before CI does. `AGENTS.md` names `pwsh -NoProfile -File tests/Test-Template.ps1 -Only python-claude` as a plan's test command ([#741](https://github.com/NCodeGroup/project-template/issues/741)).
+
+### Fixed
+
+- `.\.template\Update-Project.ps1` no longer asks for NCode Review's approval setup in a repository whose rulesets GitHub refuses with HTTP 403 and an upgrade message, such as a private repository on GitHub Free: no ruleset can require the approval there, and a person merges every pull request. It reads the repository's rulesets only when that setup lacks something, and a public repository, or a private one whose plan offers rulesets, gets the note as before ([#740](https://github.com/NCodeGroup/project-template/issues/740), [ADR-0056](template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md), [ADR-0064](template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
 
 ## [0.161.4] - 2026-12-02
 
@@ -2761,8 +2781,10 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.162.0...HEAD
-[0.162.0]: https://github.com/NCodeGroup/project-template/compare/v0.161.4...v0.162.0
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.163.0...HEAD
+[0.163.0]: https://github.com/NCodeGroup/project-template/compare/v0.162.0...v0.163.0
+[0.162.0]: https://github.com/NCodeGroup/project-template/compare/v0.161.5...v0.162.0
+[0.161.5]: https://github.com/NCodeGroup/project-template/compare/v0.161.4...v0.161.5
 [0.161.4]: https://github.com/NCodeGroup/project-template/compare/v0.161.3...v0.161.4
 [0.161.3]: https://github.com/NCodeGroup/project-template/compare/v0.161.2...v0.161.3
 [0.161.2]: https://github.com/NCodeGroup/project-template/compare/v0.161.1...v0.161.2

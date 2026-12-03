@@ -339,6 +339,7 @@ function Test-RequestLanded([string]$Merge, [string]$Head, [string]$Default) {
 # Calls the host's API and returns the HTTP status and the body. The status comes from the response's own status line
 # (--include), never from the CLI's wording, and stderr stays out of the body, so a warning can't spoil the JSON. A call
 # that got no response at all (no network, no login) has no status.
+# Copies: Update-Project.ps1 and the template's tools/Set-RepositoryBaseline.ps1. Change all three together.
 function Invoke-HostApi([string]$Cli, [string]$Path) {
     $lines = @(& $Cli api --include $Path 2>$null)
     $status = $null
