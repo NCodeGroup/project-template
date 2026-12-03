@@ -16,7 +16,8 @@
     60,000-character limit and one a character longer, entry files in changelog.d/ (the template's ADR-0081) that the
     project's version lacks, listed in the body except README.md, a newer version that adds a second entry file (the body
     leaves out the one the project's version already has), a project version whose tag the template lacks (no entry
-    files, and no warning about the fetch), a project ahead of the newest tag, and the runs that fail: an
+    files, and no warning about the fetch), a project version whose tag the template has but can't send (a warning,
+    and no entry files), a project ahead of the newest tag, and the runs that fail: an
     unreadable template (with Git's message), no _src_path, no version tags, an unreadable or empty project version, and
     a failing gh call, and a repository that refuses the new issue's type Task, which only warns with gh's message.
     Also checks that Get-ChangelogSection takes no section from a heading whose version is in other Unicode digits.
@@ -172,6 +173,19 @@ function Invoke-Notice {
     }
 }
 function Get-Change($Run) { @($Run.Calls | Where-Object { $_ -match '^(issue (create|edit|close)|label create)' }) }
+# Makes a tree whose entry names a blob the repository lacks and returns its id. mktree reads its entries from
+# standard input, and a PowerShell pipe adds a carriage return on Windows that ends up in the entry's name, so it reads
+# a file.
+function New-MissingTree([string]$Repo, [string]$Entry) {
+    $in = Join-Path ([IO.Path]::GetTempPath()) "mktree-in-$PID-$([guid]::NewGuid().ToString('N')).txt"
+    $out = Join-Path ([IO.Path]::GetTempPath()) "mktree-out-$PID-$([guid]::NewGuid().ToString('N')).txt"
+    [IO.File]::WriteAllText($in, "$Entry`n")
+    $p = Start-Process git -ArgumentList '-C', $Repo, 'mktree', '--missing' -RedirectStandardInput $in -RedirectStandardOutput $out -NoNewWindow -Wait -PassThru
+    $id = "$(Get-Content -Raw -LiteralPath $out)".Trim()
+    Remove-Item -LiteralPath $in, $out -Force
+    if ($p.ExitCode -ne 0) { throw "git mktree failed with exit code $($p.ExitCode)." }
+    $id
+}
 
 $savedPath = $env:PATH
 $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
@@ -366,6 +380,17 @@ try {
     $r = Invoke-Notice
     $body = "$((@($r.Issues) | Select-Object -First 1).body)"
     Check 'entries: a project version whose tag the template lacks lists no entry files' ($r.ExitCode -eq 0 -and -not $body.Contains('Changes the changelog has no section for yet:') -and $r.Output -notmatch "Can't fetch v0\.10\.5") "$($r.Output) $body"
+
+    # 14e. A project version whose tag the template has but can't send: the run warns and lists no entry files.
+    $missingBlob = New-MissingTree $template "100644 blob $('2' * 40)`tgone.txt"
+    $brokenCommit = git -C $template commit-tree $missingBlob -m 'A commit whose file is missing'
+    Invoke-Git -C $template tag v0.10.7 $brokenCommit
+    Set-ProjectVersion 'v0.10.7'
+    Set-GhState '{ "issues": [], "labels": ["bug"] }'
+    $r = Invoke-Notice
+    $body = "$((@($r.Issues) | Select-Object -First 1).body)"
+    Check 'entries: a project tag the template has but can''t send warns and lists no entry files' ($r.ExitCode -eq 0 -and $r.Output -match "Can't fetch v0\.10\.7" -and -not $body.Contains('Changes the changelog has no section for yet:')) "$($r.Output) $body"
+    Invoke-Git -C $template tag -d v0.10.7
 
     # 15. A project ahead of the newest tag, as after a tag is removed, counts as current: the open notice is closed.
     Set-ProjectVersion 'v1.0.0'
