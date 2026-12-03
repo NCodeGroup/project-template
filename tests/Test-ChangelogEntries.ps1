@@ -7,8 +7,9 @@
     Runs the script in a clone of a temporary bare repository that has changelog.d/README.md and a v0.2.0 tag, with a
     stand-in for gh that keeps each release it publishes as a file. Checks that the harness gives a clone with entry
     files and a v0.2.0 tag on origin. Later checks cover a push that adds entry files, two plans that merge one after the
-    other, a release's section, a pre-release project, -Find and -Fold, and the order a release lists several entry files
-    in, in a shallow and a full clone.
+    other, a release's section, a pre-release project, -Find and -Fold, the order a release lists several entry files
+    in, in a shallow and a full clone, and a merge with nothing to publish, which exits 0 before it reads the remote's
+    tags.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
@@ -207,6 +208,13 @@ try {
     $run = Invoke-Publish $order @('-Commit', $shaO)
     $notesO = if (Test-Path -LiteralPath (Join-Path $releases 'v0.3.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.3.0') } else { '' }
     Check 'order: a full clone''s release lists them in that order too' ($run.Code -eq 0 -and $notesO.IndexOf('- Z first.') -ge 0 -and $notesO.IndexOf('- Z first.') -lt $notesO.IndexOf('- A second.')) "$($run.Output) | $notesO"
+
+    # A merge with nothing to publish exits before it reads the remote's tags.
+    $early = New-Clone 'early' '- release: tag+release' "# Changelog`n`n## [Unreleased]`n"
+    & git -C $early remote set-url origin (Join-Path $temp 'missing.git')
+    Set-Pulls (& git -C $early rev-parse HEAD) 'No release line.'
+    $run = Invoke-Publish $early @('-Commit', (& git -C $early rev-parse HEAD))
+    Check 'early exit: a merge with nothing to publish exits 0 before it reads the remote''s tags' ($run.Code -eq 0 -and $run.Output -match 'has no release section yet: nothing to publish') "$($run.Code) | $($run.Output)"
 
     # Two plans branch from one commit, each with an entry file of its own; they merge one after the other with no
     # merge or renumber step, and the second release takes the next free version.

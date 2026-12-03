@@ -259,8 +259,8 @@ function Get-RemoteTagCommit {
     $refs = @(& git ls-remote --tags $Name)
     if ($LASTEXITCODE) { throw "Can't read the tags of $Name (git ls-remote exited $LASTEXITCODE)." }
     $commits = [hashtable]::new([StringComparer]::Ordinal)
-    foreach ($ref in $refs) { if ("$ref" -match '^(?<sha>[^\t]+)\trefs/tags/(?<tag>.+)$' -and $Matches.tag -notlike '*^{}') { $commits[$Matches.tag] = $Matches.sha } }
-    foreach ($ref in $refs) { if ("$ref" -match '^(?<sha>[^\t]+)\trefs/tags/(?<tag>.+)\^\{\}$') { $commits[$Matches.tag] = $Matches.sha } }
+    foreach ($ref in $refs) { if ("$ref" -cmatch '^(?<sha>[^\t]+)\trefs/tags/(?<tag>.+)\z' -and $Matches.tag -notlike '*^{}') { $commits[$Matches.tag] = $Matches.sha } }
+    foreach ($ref in $refs) { if ("$ref" -cmatch '^(?<sha>[^\t]+)\trefs/tags/(?<tag>.+)\^\{\}\z') { $commits[$Matches.tag] = $Matches.sha } }
     $commits
 }
 
@@ -608,7 +608,7 @@ function Invoke-ChangelogFold {
     $merged = @(& git tag --list --merged HEAD)
     if ($LASTEXITCODE) { throw "Can't list the tags merged into HEAD (git tag exited $LASTEXITCODE)." }
     $versionTags = @($merged | Where-Object { $_ -cmatch '^v?[0-9]+\.[0-9]+\.[0-9]+\z' } | Sort-Object { [version]($_ -replace '^v') })
-    $listed = @($lines | ForEach-Object { if ($_ -match '^## \[?v?(?<number>[0-9]+\.[0-9]+\.[0-9]+)\]?( - \S+)?( \[YANKED\])?\s*$') { $Matches.number } })
+    $listed = @($lines | ForEach-Object { if ($_ -cmatch '^## \[?v?(?<number>[0-9]+\.[0-9]+\.[0-9]+)\]?( - \S+)?( \[YANKED\])?\s*\z') { $Matches.number } })
     $untracked = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -eq 'untracked'
 
     $folds = [Collections.Generic.List[object]]::new()
@@ -731,11 +731,14 @@ $sha = (& git rev-parse --verify --quiet "$Commit^{commit}")
 if ($LASTEXITCODE -or -not $sha) { throw "$Commit isn't a commit in this clone." }
 $planned = Get-PlannedRelease $sha
 $untracked = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -eq 'untracked'
+$newest = Get-NewestRelease $lines
+# Exits that need no tags come first, so a run with nothing to publish never reads the remote.
+if ($newest -and $newest.Number -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { "$changelogName's newest release, $($newest.Number), isn't a release version such as 1.2.3: a release's version carries no prerelease label (the template's ADR-0075), so retitle the section to its version without one."; exit 0 }
+if (-not $newest -and -not ($planned -and ($untracked -or (Test-EntryLayout $sha)))) { if ($untracked) { "$changelogName has no release section and the merged pull request has no Release: line: nothing to publish." } else { "$changelogName has no release section yet: nothing to publish." }; exit 0 }
 $tags = Get-RemoteTag $Remote
 $versionTags = @($tags | Where-Object { $_ -match '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })
 $prefix = if ($versionTags.Count -and -not @($versionTags | Where-Object { $_ -like 'v*' }).Count) { '' } else { 'v' }
 
-$newest = Get-NewestRelease $lines
 $entryRelease = $planned -and (Test-EntryLayout $sha) -and -not ($newest -and $tags -cnotcontains "$prefix$($newest.Number)")
 if ($entryRelease) {
     $number = Get-EntryVersion $sha ($planned.Version -replace '^v') (Get-RemoteTagCommit $Remote)
@@ -744,7 +747,6 @@ if ($entryRelease) {
     $anchor = ''
     $label = 'the entry files in changelog.d'
 } elseif ($newest) {
-    if ($newest.Number -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { "$changelogName's newest release, $($newest.Number), isn't a release version such as 1.2.3: a release's version carries no prerelease label (the template's ADR-0075), so retitle the section to its version without one."; exit 0 }
     if ($planned -and ($planned.Version -replace '^v') -ne $newest.Number) {
         throw "Pull request #$($planned.Number) says Release: $($planned.Version), but $changelogName's newest release is $($newest.Number): make them agree, then run the workflow again."
     }
