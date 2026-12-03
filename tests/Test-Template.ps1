@@ -817,6 +817,11 @@ foreach ($case in $cases) {
     # Each amendment and supersession between two decision records the project has shows on both sides, as Get-DecisionLinkGap compares them.
     $decisionLinkGaps = @(Get-DecisionLinkGap (Join-Path $dest 'docs\decisions\project-template'))
     Check "${name}: each amendment and supersession between the project's decision records shows in the changed record's status line and index row and in the other record's index row" (-not $decisionLinkGaps) ($decisionLinkGaps -join '; ')
+    # The index has a row for each decision record the project has and none for another, so a row file decision-index lacks, or a row condition that disagrees with copier.yml's _exclude, shows.
+    $indexRows = @(Get-Content -LiteralPath (Join-Path $dest 'docs\decisions\project-template\README.md') | ForEach-Object { if ($_ -match '^\| \[\d{4}\]\((\d{4}-[^)]+\.md)\) \|') { $Matches[1] } })
+    $projectRecords = @(Get-ChildItem -LiteralPath (Join-Path $dest 'docs\decisions\project-template') -File -Filter '0*.md' | ForEach-Object Name)
+    $indexGaps = @(@($projectRecords | Where-Object { $_ -notin $indexRows } | ForEach-Object { "$_ has no row" }) + @($indexRows | Group-Object | Where-Object Count -GT 1 | ForEach-Object { "$($_.Name) has $($_.Count) rows" }) + @($indexRows | Where-Object { $_ -notin $projectRecords } | ForEach-Object { "$_ has a row but isn't in the project" }))
+    Check "${name}: the decision index has one row for each decision record the project has, and none for another" (($projectRecords.Count -gt 0) -and -not $indexGaps) ($indexGaps -join '; ')
     $adr16 = [IO.File]::ReadAllText((Join-Path $dest 'docs\decisions\project-template\0016-releases-are-tagged-and-published-when-their-pull-request-merges.md'))
     $has137 = Test-Path -LiteralPath (Join-Path $dest 'docs\decisions\project-template\0137-the-release-workflow-starts-package-publishing.md')
     $adr16Starts = if ($case.Data.nuget_publisher) { 'the script starts\s+the workflow that publishes the project''s packages, `' + [regex]::Escape($case.Data.nuget_publisher) + '`, through `workflow_dispatch`' } else { 'the script starts\s+the project''s `\.github/workflows/publish\.yml`' }
