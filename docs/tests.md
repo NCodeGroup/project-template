@@ -1058,6 +1058,7 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `tests/Test-UpdateNotes.ps1`: the notes of `.template/Update-Project.ps1` and their copies:
   - `.template/Update-Project.ps1` passes `<answer>=false` for each opt-in answer the answers file lacks and `-Data` doesn't set
+  - `Invoke-TemplateRender`, with a stand-in Copier that refuses a `-Data` value, renders the version again with the answers recorded before the update, without that value and keeping the update's own answers, and says so in one warning; it renders again only when `-Data` gave a value, and returns false with the first failure's warning when the second render fails too
   - Adoption answers `node_lint`, `coverage_gate` and `file_headers` off
   - The update:
     - says to add `workflow_call` to `ci.yml` when `tag-release.yml` calls it without one

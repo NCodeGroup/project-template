@@ -7,6 +7,9 @@
     Needs no template snapshot, Copier or network. Prints PASS or FAIL per check and exits 1 on any failure (ADR-0024).
       opt-in    Invoke-TemplateRender, with a stand-in Copier that records its arguments, passes <answer>=false for
                 each opt-in answer the answers file lacks and -Data doesn't set, and nothing for one it has.
+      render-fallback Invoke-TemplateRender, with a stand-in Copier that refuses a -Data value, renders the version
+                again with the answers recorded before the update, without that value and keeping the update's own
+                answers, and says so in one warning; it renders again only when -Data gave a value.
       adopt     Get-AdoptionAnswers answers node_lint = $false for a Node.js repository, and coverage_gate = $false
                 and file_headers = $false for every repository.
       ci-call   Get-CiCallNote says to add workflow_call to ci.yml when tag-release.yml calls it and it lacks the
@@ -157,6 +160,59 @@ $optInRender = & {
     }
 }
 $optInRender
+
+# render-fallback: Invoke-TemplateRender with a stand-in Copier that refuses a -Data value an older version doesn't take.
+$renderFallback = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    foreach ($fnName in 'ConvertTo-CopierValue', 'Get-PreReleaseAnswer', 'Get-Answer', 'Get-OptInData', 'Get-LicenseData', 'Invoke-TemplateRender') {
+        $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
+        . ([scriptblock]::Create($fn.Extent.Text))
+    }
+    # Set-Variable: only the loaded functions read TemplateClone, Data, project, requestedData and answersBefore, which the script analyzer can't see.
+    Set-Variable -Name TemplateClone -Value (Join-Path $Work 'template-repo')
+    $calls = [Collections.Generic.List[string]]::new()
+    function Invoke-Copier { $calls.Add(@($args | ForEach-Object { "$_" }) -join '|'); if ($refuse -eq 'all' -or ($refuse -eq 'list' -and $args -contains 'helm_chart=charts/a, charts/b')) { throw 'copier copy exited with code 1.' } }
+    $cases = [ordered]@{
+        'refused'       = @{ Data = @{ helm_chart = 'charts/a, charts/b'; repository = 'o/r' }; Requested = @('helm_chart'); Refuse = 'list' }
+        'refused-again' = @{ Data = @{ helm_chart = 'charts/a, charts/b'; repository = 'o/r' }; Requested = @('helm_chart'); Refuse = 'all' }
+        'no-data'       = @{ Data = @{}; Requested = @(); Refuse = 'all' }
+        'accepted'      = @{ Data = @{ helm_chart = 'charts/a' }; Requested = @('helm_chart'); Refuse = 'list' }
+    }
+    foreach ($name in $cases.Keys) {
+        $folder = Join-Path $Work "render-fallback-$name"
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        $answersBefore = Join-Path $folder 'answers-before.yml'
+        [IO.File]::WriteAllText((Join-Path $folder '.copier-answers.yml'), "helm_chart: charts/a, charts/b`n")
+        [IO.File]::WriteAllText($answersBefore, "helm_chart: charts/a`n")
+        Set-Variable -Name project -Value $folder
+        Set-Variable -Name Data -Value $cases[$name].Data
+        Set-Variable -Name requestedData -Value $cases[$name].Requested
+        Set-Variable -Name answersBefore -Value $answersBefore
+        $refuse = $cases[$name].Refuse
+        $calls.Clear()
+        Push-Location $folder
+        try { $out = @(Invoke-TemplateRender v0.160.0 (Join-Path $folder 'out') 3>&1) }
+        finally { Pop-Location }
+        $ok = @($out | Where-Object { $_ -is [bool] })
+        $warn = @($out | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object Message) -join "`n"
+        $detail = "ok [$($ok -join ',')], calls [$($calls -join ' ;; ')], warning [$warn]"
+        switch ($name) {
+            'refused' {
+                Check "render-fallback: refused: an older version that refuses a -Data value renders again with the answers recorded before the update, without that value, keeping the update's own answers, and says so in one warning" ($ok.Count -eq 1 -and $ok[0] -eq $true -and $calls.Count -eq 2 -and $calls[1].Contains("--data-file|$answersBefore") -and -not $calls[1].Contains('helm_chart=') -and $calls[1].Contains('repository=o/r') -and $warn.Contains('helm_chart') -and $warn.Contains('recorded before the update') -and -not $warn.Contains('copier copy exited')) $detail
+            }
+            'refused-again' {
+                Check "render-fallback: refused-again: when the second render fails too, the render is false with the first failure's warning" ($ok[0] -eq $false -and $calls.Count -eq 2 -and $warn.StartsWith("Copier couldn't render template v0.160.0 with this project's answers")) $detail
+            }
+            'no-data' {
+                Check "render-fallback: no-data: a render that fails without -Data's answers isn't tried again" ($ok[0] -eq $false -and $calls.Count -eq 1) $detail
+            }
+            'accepted' {
+                Check "render-fallback: accepted: a render that succeeds runs once, with no warning" ($ok[0] -eq $true -and $calls.Count -eq 1 -and -not $warn) $detail
+            }
+        }
+    }
+}
+$renderFallback
 
 # adopt: a Node.js repository is adopted with node_lint off, and every repository with coverage_gate off.
 Import-Module (Join-Path $repoRoot 'tools/adopt/Adoption.psm1') -Force
