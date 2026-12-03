@@ -65,6 +65,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           $target = if ($env:EVENT -eq 'push') { $env:GITHUB_SHA } else { ./template/.template/Publish-Release.ps1 -Find -Commit $env:GITHUB_SHA }
+          if ($LASTEXITCODE) { throw "Publish-Release.ps1 -Find failed with exit code $LASTEXITCODE." }
           "target=$target" >> $env:GITHUB_OUTPUT
           if ($target) { "The commit to tag and publish: $target." } else { 'Nothing to tag or publish.' }
 

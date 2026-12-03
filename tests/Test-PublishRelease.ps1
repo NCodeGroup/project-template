@@ -91,6 +91,13 @@ Check 'tag-release.yml runs every hour where AGENTS.md tags releases (#731)' ($t
 Check 'tag-release.yml runs its one write job after the policy and test jobs, only for release: tag or tag+release and a commit to tag (#731)' ($templateWorkflow -match '(?m)^    needs: \[policy, test\]\r?\n    if: \(needs\.policy\.outputs\.release == ''tag'' \|\| needs\.policy\.outputs\.release == ''tag\+release''\) && needs\.policy\.outputs\.target != ''''\r?$' -and [regex]::Matches($templateWorkflow, '(?m)^\s+contents: write\r?$').Count -eq 1)
 Check 'tag-release.yml tests and tags only the run''s own commit, and calls ci.yml with no input (#731)' ($templateWorkflow -match '(?m)^    if: needs\.policy\.outputs\.target != ''''\r?\n    uses: \./\.github/workflows/ci\.yml\r?\n    permissions:' -and $templateWorkflow -notmatch '(?m)^\s+ref:' -and $templateWorkflow -notmatch '(?m)^    with:' -and $templateWorkflow.Contains('run: ./.template/Publish-Release.ps1 -Commit $env:GITHUB_SHA'))
 Check 'tag-release.yml signs only where the policy job read the repository as public (#731)' ($templateWorkflow.Contains('if: needs.policy.outputs.public == ''true''') -and $templateWorkflow.Contains('SIGN: ${{ needs.policy.outputs.public }}') -and -not $templateWorkflow.Contains('github.event.repository.private'))
+$findFailure = 'if ($LASTEXITCODE) { throw "Publish-Release.ps1 -Find failed with exit code $LASTEXITCODE." }'
+$unguarded = @(foreach ($pair in @{ 'release.yml' = $workflow; 'tag-release.yml' = $templateWorkflow }.GetEnumerator()) {
+    $call = [regex]::Match($pair.Value, 'Publish-Release\.ps1 -Find -')
+    $at = $pair.Value.IndexOf($findFailure)
+    if (-not $call.Success -or $at -lt $call.Index -or $at -gt $pair.Value.IndexOf('"target=$target" >> $env:GITHUB_OUTPUT')) { $pair.Key }
+})
+Check 'release.yml and tag-release.yml fail the target step when Publish-Release.ps1 -Find exits non-zero, before they write target= (#761)' (-not $unguarded.Count) ($unguarded -join ', ')
 $publishAst = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null)
 $updateAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template/.template/Update-Project.ps1'), [ref]$null, [ref]$null)
 $isEvents = { param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-WorkflowEvents' }
