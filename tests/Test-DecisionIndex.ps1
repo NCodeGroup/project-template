@@ -5,9 +5,10 @@
 .DESCRIPTION
     Builds one small fixture project per case, runs the check on it and compares the exit code and the output. Also
     checks that every decision record the template ships in docs/decisions/project-template/ is numbered 0001-0999 and
-    linked from the template's index, and that the index lists each table's records in number order, with only records
-    numbered 0001-0099 under Every Project. Fixture Git repositories check that a record numbered below 1000 that is new
-    since the merge base with origin/main, or with -Base, fails, that a renamed older one passes, and that the check is
+    has a row file of its own, decision-index/<table>/<number>.md, holding its row alone, under every-project only when
+    numbered 0001-0099, and that the template's index includes each table's row files and lists no row of its own out
+    of number order. Fixture Git repositories check that a record numbered below 1000 that is new since the merge base
+    with origin/main, or with -Base, fails, that a renamed older one passes, and that the check is
     skipped, saying so, without a merge base or in a folder that isn't a repository's root. Prints PASS or FAIL per
     check and exits 1 on any failure. The checks take seconds.
 
@@ -94,6 +95,25 @@ function Get-IndexOrderProblem([string]$Text) {
             $previous = $number
         }
     }
+}
+# One line per problem with the row files under $Root, decision-index/<table>/<number>.md: a file not named so, one that
+# doesn't hold exactly one row, a row for another number, a number outside its table (every-project holds 0001-0099,
+# the other tables 0100-0999), a row with no record of its number, two files for one number, and a record of
+# $Records with no row file.
+function Get-RowFileProblem([string]$Root, [object[]]$Records) {
+    $seen = @{}
+    foreach ($file in @(Get-ChildItem -LiteralPath $Root -Recurse -File | Sort-Object FullName)) {
+        $name = "$($file.Directory.Name)/$($file.Name)"
+        if ($file.Name -notmatch '^(\d{4})\.md$') { "${name}: not named <number>.md"; continue }
+        $number = [int]$Matches[1]
+        $rows = @([regex]::Matches([IO.File]::ReadAllText($file.FullName), '(?m)^(?:\{%[^%]*%\})?\| \[(\d{4})\]\((\d{4})-[^)]+\.md\) \|'))
+        if ($rows.Count -ne 1) { "${name}: holds $($rows.Count) rows, not one"; continue }
+        if ([int]$rows[0].Groups[1].Value -ne $number -or [int]$rows[0].Groups[2].Value -ne $number) { "${name}: its row is another number's" }
+        if (($file.Directory.Name -eq 'every-project') -ne ($number -le 99)) { "${name}: its number belongs in another table" }
+        if (-not @($Records | Where-Object Number -EQ $number).Count) { "${name}: no record has its number" }
+        if ($seen.ContainsKey($number)) { "${name}: $($seen[$number]) has its number too" } else { $seen[$number] = $name }
+    }
+    foreach ($record in $Records) { if (-not $seen.ContainsKey($record.Number)) { "$($record.Record): no row file" } }
 }
 
 $adrIndex = Join-Path $repoRoot 'template\.template\Test-AdrIndex.ps1'
@@ -290,6 +310,19 @@ $fixtureIndex = @(
 $fixtureOrder = (Get-IndexOrderProblem $fixtureIndex) -join '; '
 Check 'index order: a row below the one before it and an Every Project row above 0099 are named' ($fixtureOrder -eq 'Every Project: 0153 is outside 0001-0099; Every Project: 0002 after 0153') "problems: $fixtureOrder"
 
+# Get-RowFileProblem names each kind of problem in a fixture folder of row files.
+$rowFixture = New-Fixture 'row-files' @{
+    'every-project/0001.md' = "| [0001](0001-a.md) | A |`n"
+    'every-project/0002.md' = "No row`n"
+    'every-project/0150.md' = "| [0150](0150-e.md) | E |`n"
+    'dotnet/0100.md'        = "| [0101](0101-x.md) | X |`n"
+    'dotnet/0900.md'        = "{% if stack == 'dotnet' %}| [0900](0900-z.md) | Z |{% endif %}`n"
+}
+$rowRecords = @(@{ Number = 1; Record = '0001-a.md' }, @{ Number = 2; Record = '0002-b.md' }, @{ Number = 3; Record = '0003-c.md' }, @{ Number = 100; Record = '0100-d.md' }, @{ Number = 150; Record = '0150-e.md' }) | ForEach-Object { [pscustomobject]$_ }
+$rowFound = (@(Get-RowFileProblem $rowFixture $rowRecords) | Sort-Object) -join '; '
+$rowWanted = (@('0002-b.md: no row file', '0003-c.md: no row file', 'dotnet/0100.md: its row is another number''s', 'dotnet/0900.md: no record has its number', 'every-project/0002.md: holds 0 rows, not one', 'every-project/0150.md: its number belongs in another table') | Sort-Object) -join '; '
+Check 'row files: a row for another number, a row in another table, a file with no row, a row with no record and a record with no row file are named' ($rowFound -ceq $rowWanted) "found: $rowFound"
+
 # The template's own records, in the folder every template update replaces.
 $templateFolder = Join-Path $repoRoot 'template\docs\decisions\project-template'
 $templateRecords = Get-TemplateRecord $templateFolder
@@ -306,6 +339,13 @@ Check "repository: the template's decision index links every template record" ((
 
 $orderProblems = @(Get-IndexOrderProblem $templateIndex)
 Check "repository: the template's decision index lists each table in number order, and only 0001-0099 under Every Project" ($orderProblems.Count -eq 0) "problems: $($orderProblems -join '; ')"
+
+$rowProblems = @(Get-RowFileProblem $rowRoot $templateRecords)
+Check 'repository: each row file in decision-index holds its record''s row alone, in its number''s table, one per template record' (($rowFiles.Count -gt 0) -and $rowProblems.Count -eq 0) "problems: $($rowProblems -join '; ')"
+
+$tables = @(Get-ChildItem -LiteralPath $rowRoot -Directory | ForEach-Object Name)
+$notIncluded = @($tables | Where-Object { -not $templateIndex.Contains("{% include 'decision-index/$_/%04d.md' % n ignore missing %}") })
+Check 'repository: the template''s decision index includes the row files of each table in decision-index' (($tables.Count -gt 0) -and $notIncluded.Count -eq 0) "tables: $($tables.Count); not included: $($notIncluded -join ', ')"
 
 $shared = Get-SharedNumber $templateRecords
 Check 'repository: no two template decision records share a number' (($templateRecords.Count -gt 0) -and -not $shared) "records: $($templateRecords.Count); sharing a number: $($shared -join '; ')"
