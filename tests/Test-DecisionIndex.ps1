@@ -107,7 +107,7 @@ function Get-RowFileProblem([string]$Root, [object[]]$Records) {
     $seen = @{}
     foreach ($file in @(Get-ChildItem -LiteralPath $Root -Recurse -File | Sort-Object FullName)) {
         $name = "$($file.Directory.Name)/$($file.Name)"
-        if ($file.Name -notmatch '^(\d{4})\.md$') { "${name}: not named <number>.md"; continue }
+        if ($file.Name -cnotmatch '^([0-9]{4})\.md\z') { "${name}: not named <number>.md"; continue }
         $number = [int]$Matches[1]
         $rows = @([regex]::Matches([IO.File]::ReadAllText($file.FullName), '(?m)^(?:\{%[^%]*%\})?\| \[(\d{4})\]\((\d{4})-[^)]+\.md\) \|'))
         if ($rows.Count -ne 1) { "${name}: holds $($rows.Count) rows, not one"; continue }
@@ -367,6 +367,7 @@ try {
     Invoke-Git init -q -b main
     Invoke-Git add -A
     Invoke-Git commit -q -m Main
+    $mainCommit = (git rev-parse HEAD)
     foreach ($plan in @{ Branch = 'plan-a'; Number = $next }, @{ Branch = 'plan-b'; Number = $next + 1 }) {
         $n = '{0:D4}' -f $plan.Number
         Invoke-Git switch -q -c $plan.Branch main
@@ -383,7 +384,7 @@ try {
     $null = git merge-tree --write-tree main plan-b 2>&1
     Check 'two plans: a plan that adds a record and its row file merges with no conflict after another plan that added one and amended a third landed' ($LASTEXITCODE -eq 0) "git merge-tree exited $LASTEXITCODE"
     Invoke-Git merge -q --no-ff -m 'Merge plan-b' plan-b
-    $indexSame = -not (git diff --name-only 'main~2' main -- 'template/docs/decisions/project-template/README.md.jinja')
+    $indexSame = -not (git diff --name-only $mainCommit main -- 'template/docs/decisions/project-template/README.md.jinja')
     $both = (Test-Path -LiteralPath (Join-Path $plansRows ('{0:D4}.md' -f $next))) -and (Test-Path -LiteralPath (Join-Path $plansRows ('{0:D4}.md' -f ($next + 1))))
     Check 'two plans: neither plan changes the index, and both rows are files of their own' ($indexSame -and $both) "index unchanged: $indexSame; both row files: $both"
 }
