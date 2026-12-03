@@ -613,12 +613,13 @@ jobs:{% raw %}
           $dockerConfig = $env:DOCKER_CONFIG
           $env:DOCKER_CONFIG = $anonymous
           $unverified = @()
+          $said = @()
           foreach ($subject in @($env:DIGEST) + @($env:PLATFORM_DIGESTS.Split(' '))) {
-            cosign verify "$($env:IMAGE)@$subject" --certificate-identity $env:IDENTITY --certificate-oidc-issuer https://token.actions.githubusercontent.com *> $null
-            if ($LASTEXITCODE) { $unverified += "$($env:IMAGE)@$subject" }
+            $out = cosign verify "$($env:IMAGE)@$subject" --certificate-identity $env:IDENTITY --certificate-oidc-issuer https://token.actions.githubusercontent.com 2>&1
+            if ($LASTEXITCODE) { $unverified += "$($env:IMAGE)@$subject"; $said += "$($env:IMAGE)@${subject}: $($out -join ' ')" }
           }
           $env:DOCKER_CONFIG = $dockerConfig
-          if ($unverified.Count -and $env:PUBLIC_PACKAGES -eq 'true') { throw "A consumer without a registry login can't verify the signature of $($unverified -join ', '), and the public_packages answer says this project's packages are public from their first release: make each package public on its page, Package settings > Danger Zone > Change visibility > Public, then re-run the failed jobs (the template's ADR-0083)." }
+          if ($unverified.Count -and $env:PUBLIC_PACKAGES -eq 'true') { throw "A consumer without a registry login can't verify the signature of $($unverified -join ', '), and the public_packages answer says this project's packages are public from their first release: make each package public on its page, Package settings > Danger Zone > Change visibility > Public, then re-run the failed jobs (the template's ADR-0083). cosign verify said: $($said -join '; ')." }
           if ($unverified.Count) { "::warning::A consumer without a registry login can't verify the signature of $($unverified -join ', ') yet, most likely because the package is still private, as the publish job's visibility step says (ADR-0071 decision 11, the template's ADR-0073)." } else { "Every signature of $($env:IMAGE) verified anonymously too." }
 
   record:
