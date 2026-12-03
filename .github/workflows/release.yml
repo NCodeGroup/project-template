@@ -4,17 +4,17 @@ name: Release
 # version from the newest section of CHANGELOG.md, which a plan's last step writes, or from the merged pull request's
 # `Release:` line, and when origin has no tag for that version yet, tags the commit that landed it and publishes the
 # GitHub release with that section as its notes. The version can also come from the `Release:` line, raised past a
-# version another plan took first, with the notes from the entry files in changelog.d/ (ADR-0081). Nobody has to run /ship-plan after the merge for these, and it works
-# for a plan landed from a Claude Code cloud session, whose GitHub proxy refuses a tag push and the GraphQL API
-# `gh release create` uses. /ship-plan run after the merge finds the tag and the release done and skips them; it still
-# closes the plan's issue and files its follow-ups.
+# version another plan took first, with the notes from the entry files in changelog.d/ (ADR-0081). Nobody has to run
+# /ship-plan after the merge for these, and it works for a plan landed from a Claude Code cloud session, whose GitHub
+# proxy refuses a tag push and the GraphQL API `gh release create` uses. /ship-plan run after the merge finds the tag
+# and the release done and skips them; it still closes the plan's issue and files its follow-ups.
 #
-# A push to main that changes CHANGELOG.md or an entry file in changelog.d/ starts it, and main takes changes only through pull requests whose checks
-# passed. GitHub can delay or drop that push event, as it did for #730's merge, so it also runs every hour. A run that
-# no push started, hourly or by hand (Actions > Release > Run workflow), finds with Publish-Release.ps1 -Find the
-# commit that landed the changelog's newest release when its tag or GitHub release is missing, and tags and publishes
-# that commit, never the one main points to now. It does nothing once both exist. To retry a run that failed, run it
-# by hand.
+# A push to main that changes CHANGELOG.md or an entry file in changelog.d/ starts it, and main takes changes only
+# through pull requests whose checks passed. GitHub can delay or drop that push event, as it did for #730's merge, so it
+# also runs every hour. A run that no push started, hourly or by hand (Actions > Release > Run workflow), finds with
+# Publish-Release.ps1 -Find the commit that landed the changelog's newest release when its tag or GitHub release is
+# missing, and tags and publishes that commit, never the one main points to now. It does nothing once both exist. To
+# retry a run that failed, run it by hand.
 #
 # The tag and the release are made with the workflow's GITHUB_TOKEN, so they start no other workflow; nothing in this
 # repository runs on a tag or a release. Protect release tags lets the token create a v* tag but never move or delete one.
