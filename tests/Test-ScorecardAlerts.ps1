@@ -7,11 +7,18 @@
     Scorecard alerts) and records every call. Checks that, for a repository with one person with write access (and a
     bot, which isn't counted), -WhatIf makes no PATCH, lists every alert, and says would dismiss for the
     Branch-Protection, CII-Best-Practices and Contributors alerts only; that a run makes exactly three PATCH calls, for
-    those alerts in order, each with the state, the won't fix reason and its check's comment of at most 280
-    characters, after listing every alert; that a repository with two people with write access is left alone; that a
-    list of writers or of alerts that can't be read exits 1 without a PATCH, giving gh's reason; that a repository with
-    no open alert says so; that an alert gh refuses to dismiss is named and counted while the others are still
-    dismissed; and that a -Repo that isn't <owner>/<repository> fails without a call.
+    those alerts in order, each with the state, the won't fix reason and its check's comment of at most 280 characters,
+    after listing every alert; that a repository with two people with write access keeps those three checks' alerts
+    open, and the run says so; that a Token-Permissions alert for a job-level write ADR-0020 lists is dismissed with two
+    writers too, with a comment naming the workflow and the permission, while a top-level write, a workflow the template
+    lacks, an unlisted permission and Branch-Protection stay open; that, with one writer, the listed job-level write's
+    Token-Permissions alert and the Contributors alert are both dismissed, each with its own comment; that, over a
+    Token-Permissions alert for every permission in every template workflow, -WhatIf would dismiss exactly the job-level
+    writes the template's workflows grant, each comment at most 280 characters, and that ADR-0020's Token-Permissions
+    row lists each workflow's writes as `<permissions> in <workflow>`; that a list of writers or of alerts that can't be
+    read exits 1 without a PATCH, giving gh's reason; that a repository with no open alert says so; that an alert gh
+    refuses to dismiss is named and counted while the others are still dismissed; and that a -Repo that isn't
+    <owner>/<repository> fails without a call.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
@@ -63,7 +70,7 @@ if ($args -contains '--paginate' -and $path -match '^repos/[^/]+/(?<name>[^/]+)/
     $items = if ($Matches.what -eq 'collaborators') { $repo.writers } else { $repo.alerts }
     if ($items -is [string] -and $items.StartsWith('fail:')) { Write-Error -Message "gh: Stand-in refused (HTTP $($items.Substring(5)))" -ErrorAction Continue; exit 1 }
     if ($Matches.what -eq 'collaborators') { $items = @($items | ForEach-Object { if ($_.StartsWith('bot:')) { @{ login = $_.Substring(4); type = 'Bot' } } else { @{ login = $_; type = 'User' } } }) }
-    ConvertTo-Json -Compress -Depth 6 -InputObject @(, @($items))
+    ConvertTo-Json -Compress -Depth 10 -InputObject @(, @($items))
     exit 0
 }
 exit 1
@@ -77,10 +84,39 @@ $alerts = @(
     @{ number = 15; rule = @{ name = 'Contributors' } }
     @{ number = 16; rule = @{ name = 'Maintained' } }
 )
-Write-Text (Join-Path $bin 'data.json') (ConvertTo-Json -Depth 6 -InputObject @{
+function New-TokenAlert([int]$Number, [string]$Path, [string]$Permission, [string]$Level = 'jobLevel') { @{ number = $Number; rule = @{ name = 'Token-Permissions' }; most_recent_instance = @{ location = @{ path = $Path }; message = @{ text = "score is 0: $Level '$Permission' permission set to 'write'`nRemediation tip: see the remediation section." } } } }
+$tokenAlerts = @(
+    New-TokenAlert 21 '.github/workflows/publish-image.yml' 'packages'
+    New-TokenAlert 22 '.github/workflows/tag-release.yml' 'contents' 'topLevel'
+    New-TokenAlert 23 '.github/workflows/deploy.yml' 'contents'
+    New-TokenAlert 24 '.github/workflows/publish-chart.yml' 'actions'
+    @{ number = 25; rule = @{ name = 'Branch-Protection' } }
+)
+# Every job-level write the template's workflows grant (a permission at six spaces, under a job's permissions), and a
+# Token-Permissions alert for every permission in every workflow, to show that the helper dismisses exactly those writes.
+$workflowFiles = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template/.github/workflows') -File | Sort-Object Name)
+$granted = @(foreach ($file in $workflowFiles) {
+    $workflow = ".github/workflows/$($file.Name -replace '\.jinja$', '')"
+    foreach ($m in [regex]::Matches((Get-Content -Raw -LiteralPath $file.FullName), '(?m)^      ([a-z-]+): write\r?$')) { "$workflow $($m.Groups[1].Value)" }
+}) | Sort-Object -Unique -CaseSensitive
+$scopes = 'actions', 'artifact-metadata', 'attestations', 'checks', 'contents', 'deployments', 'discussions', 'id-token', 'issues', 'models', 'packages', 'pages', 'pull-requests', 'repository-projects', 'security-events', 'statuses'
+$gridPairs = @{}
+$gridNumber = 1000
+$gridAlerts = @(foreach ($file in $workflowFiles) {
+    $workflow = ".github/workflows/$($file.Name -replace '\.jinja$', '')"
+    foreach ($scope in $scopes) {
+        $gridPairs[$gridNumber] = "$workflow $scope"
+        New-TokenAlert $gridNumber $workflow $scope
+        $gridNumber++
+    }
+})
+Write-Text (Join-Path $bin 'data.json') (ConvertTo-Json -Depth 10 -InputObject @{
     repos = @{
+        grid = @{ writers = @('maintainer', 'colleague'); alerts = @($gridAlerts) }
         sole = @{ writers = @('maintainer', 'bot:release-app'); alerts = $alerts }
         two = @{ writers = @('maintainer', 'colleague'); alerts = $alerts }
+        tokens = @{ writers = @('maintainer', 'colleague'); alerts = $tokenAlerts }
+        tokensSole = @{ writers = @('maintainer'); alerts = @((New-TokenAlert 31 '.github/workflows/publish-chart.yml' 'packages'), @{ number = 32; rule = @{ name = 'Contributors' } }) }
         writersUnreadable = @{ writers = 'fail:403'; alerts = $alerts }
         alertsUnreadable = @{ writers = @('maintainer'); alerts = 'fail:404' }
         none = @{ writers = @('maintainer'); alerts = @() }
@@ -178,6 +214,48 @@ try {
     # 7. A -Repo that isn't <owner>/<repository>.
     $r = Invoke-Dismiss @('-Repo', 'PropertyBag')
     Check 'repo: a name without an owner fails without a call' ($r.ExitCode -ne 0 -and $r.Log.Count -eq 0 -and (Test-Line $r ([regex]::Escape('-Repo takes <owner>/<repository>')))) "exit=$($r.ExitCode) calls=$($r.Log -join '|') output=$($r.Output)"
+
+    # 8. Two writers, and Token-Permissions alerts.
+    $r = Invoke-Dismiss @('-Repo', 'NCodeGroup/tokens')
+    $tokenComment = 'The template''s .github/workflows/publish-image.yml grants packages: write only to the jobs that need it, ' +
+        'as ADR-0020''s Token-Permissions row lists with the reason, and its top-level token is read-only or empty ' +
+        '(project-template ADR-0020 and ADR-0086).'
+    Check 'tokens: two writers still get one PATCH, for the listed job-level write, with its comment' ($r.ExitCode -eq 0 -and $r.Patches.Count -eq 1 -and $r.Patches[0] -match 'alerts/21 ' -and $r.Patches[0].EndsWith(" -f dismissed_comment=$tokenComment") -and $tokenComment.Length -le 280) "exit=$($r.ExitCode) patches=$($r.Patches -join '|') output=$($r.Output)"
+    Check 'tokens: a top-level write, a workflow the template lacks, an unlisted permission and Branch-Protection stay open' ((Test-Line $r '#22 \(Token-Permissions\): left open') -and (Test-Line $r '#23 \(Token-Permissions\): left open') -and (Test-Line $r '#24 \(Token-Permissions\): left open') -and (Test-Line $r '#25 \(Branch-Protection\): left open')) $r.Output
+
+    # 9. Every permission in every template workflow: exactly the job-level writes the workflows grant are dismissed.
+    $r = Invoke-Dismiss @('-Repo', 'NCodeGroup/grid', '-WhatIf')
+    $wouldDismiss = @([regex]::Matches($r.Output, '#(\d+) \(Token-Permissions\): would dismiss') | ForEach-Object { $gridPairs[[int]$_.Groups[1].Value] } | Sort-Object -Unique -CaseSensitive)
+    $missing = @($granted | Where-Object { $wouldDismiss -cnotcontains $_ })
+    $extra = @($wouldDismiss | Where-Object { $granted -cnotcontains $_ })
+    Check 'grid: -WhatIf would dismiss exactly the job-level writes the template''s workflows grant' ($r.ExitCode -eq 0 -and $r.Patches.Count -eq 0 -and $granted.Count -gt 0 -and $missing.Count -eq 0 -and $extra.Count -eq 0) "exit=$($r.ExitCode) patches=$($r.Patches.Count) granted=$($granted.Count) missing=$($missing -join ', ') extra=$($extra -join ', ')"
+    $gridComments = @([regex]::Matches($r.Output, '(?m)\(Token-Permissions\): dismiss as won''t fix: (.*?)\r?$') | ForEach-Object { $_.Groups[1].Value })
+    Check 'grid: every Token-Permissions comment is at most 280 characters' ($gridComments.Count -gt 0 -and @($gridComments | Where-Object { $_.Length -gt 280 }).Count -eq 0) "comments=$($gridComments.Count) longest=$(($gridComments | Measure-Object -Property Length -Maximum).Maximum)"
+
+    # ADR-0020's Token-Permissions row lists each of those writes as `<permissions> in <workflow>`.
+    $adr = Join-Path $repoRoot 'template/docs/decisions/project-template/0020-github-projects-are-scored-by-openssf-scorecard.md.jinja'
+    $row = (@(Get-Content -LiteralPath $adr | Where-Object { $_.StartsWith('| Token-Permissions |') }) -join "`n")
+    $clauses = @(foreach ($group in ($granted | Group-Object { $_.Split(' ')[0] })) {
+        $permissions = @($group.Group | ForEach-Object { $_.Split(' ')[1] })
+        [Array]::Sort($permissions, [StringComparer]::Ordinal)
+        $items = @($permissions | ForEach-Object { "``$($_): write``" })
+        $list = if ($items.Count -eq 1) { $items[0] } else { ($items[0..($items.Count - 2)] -join ', ') + ' and ' + $items[-1] }
+        "$list in ``$(Split-Path -Leaf $group.Name)``"
+    })
+    $absent = @($clauses | Where-Object { -not $row.Contains($_) })
+    Check 'grid: ADR-0020''s Token-Permissions row lists each template workflow''s job-level writes' ($row -and $clauses.Count -gt 0 -and $absent.Count -eq 0) "missing from the row: $($absent -join '; ')"
+
+    # 10. One writer, and a Token-Permissions alert.
+    $r = Invoke-Dismiss @('-Repo', 'NCodeGroup/tokensSole')
+    $soleTokenComment = 'The template''s .github/workflows/publish-chart.yml grants packages: write only to the jobs that need it, ' +
+        'as ADR-0020''s Token-Permissions row lists with the reason, and its top-level token is read-only or empty ' +
+        '(project-template ADR-0020 and ADR-0086).'
+    $soleOk = $r.ExitCode -eq 0 -and $r.Patches.Count -eq 2
+    if ($soleOk) {
+        $soleOk = $r.Patches[0] -match 'alerts/31 ' -and $r.Patches[0].EndsWith(" -f dismissed_comment=$soleTokenComment") -and
+            $r.Patches[1] -match 'alerts/32 ' -and $r.Patches[1].EndsWith(" -f dismissed_comment=$($comments['Contributors'])")
+    }
+    Check 'tokens with one writer: the listed job-level write and Contributors are both dismissed, each with its comment' $soleOk "exit=$($r.ExitCode) patches=$($r.Patches -join '|') output=$($r.Output)"
 }
 finally { $env:PATH = $savedPath }
 

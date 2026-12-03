@@ -120,6 +120,7 @@ The `test` check needs it, as it needs the suites.
   - `.github/workflows/tag-release.yml` runs every hour exactly when `release` isn't `none`, and its comments name the hourly run only then, saying the template renders the trigger only where `AGENTS.md`'s Landing section tags releases
   - `.github/workflows/tag-release.yml` tags only the commit its run tests, and signs only where its policy job read the repository as public; its visibility step is the one `codeql.yml`, `scorecard.yml` and `dependency-review.yml` run
   - `.github/workflows/codeql.yml`'s detect step, run on fixture repositories, picks each language from the tracked files, and `javascript-typescript` only for a script outside folders whose names start with a dot, such as `src/.eslintrc.js` but not `.template/check-markdown.mjs`
+  - `.github/workflows/codeql.yml` runs on `merge_group` and skips its `CodeQL languages` job there, and so the `Analyze` jobs that need it, saying why ([ADR-0084](../template/docs/decisions/project-template/0084-a-merge-queues-codeql-run-analyzes-nothing.md))
   - CI's `Markdown checks` job runs `.template/check-markdown.mjs`, and every relative link and heading anchor in each render's Markdown resolves
     - On fixtures first, the script names a missing file and a missing heading, skips code, fenced code and links with a scheme, and with no file checks what `git ls-files` lists, leaving out ignored files, and leaves out a file under a `vendor/` folder unless it is named, but checks a folder whose name only ends in `vendor`
   - `.github/workflows/container-image.yml` and `.github/workflows/helm-chart.yml` only where `container_dockerfile` and `helm_chart` are set, as in `python-deployable`, which names one image with a `container_image` answer, and `python-images`, which names two images, two platforms and a release workflow
@@ -136,6 +137,7 @@ The `test` check needs it, as it needs the suites.
   - `.github/workflows/publish-image.yml` only where `container_dockerfile` is set and `AGENTS.md`'s release line isn't `none`
     - In `python-image-check-only`, which sets `container_dockerfile` and `release_policy: none`, the render has `container-image.yml` and the rules' Container image bullet but no `publish-image.yml` and no "Verify an Image" in `SECURITY.md`
     - It has seven jobs: `check` and `build` with `contents: read`, `publish` with `packages: write`, `attest` and `sign` with attestations, id-token and packages write and contents read, `record` with `contents: write` and `dispatch` with `actions: write`; `build` and `attest` run once for each image and platform `check` names, and `publish` and `sign` once for each image
+    - Its four attest steps push their attestations with `create-storage-record: false`, and no job holds `artifact-metadata: write`
     - Its `attest`, `sign`, `record` and `dispatch` jobs' `if:` conditions are checked as text, since the suite can't evaluate GitHub's expressions offline
     - Its `env:` holds the `container_dockerfile`, `container_image`, `container_platforms` and `container_release_workflows` answers as given, and `RELEASE_WORKFLOWS` adds `.github/workflows/publish-chart.yml` last where `helm_chart` is set
     - Its `env:` holds `PUBLIC_PACKAGES: 'true'` exactly where the `public_packages` answer is set, as in `python-images`, and `'false'` elsewhere; Copier refuses the answer without a Dockerfile or a chart, as in `python-public-packages-alone`
@@ -148,6 +150,7 @@ The `test` check needs it, as it needs the suites.
     - Copier refuses a `container_image` the registry doesn't take, as in `python-bad-image`
   - `.github/workflows/publish-chart.yml` only where `helm_chart` is set and `AGENTS.md`'s release line isn't `none`, as in `python-charts`, which sets only `helm_chart = 'charts/api, charts/worker'`, and `python-images`, which also names images
     - It is named Publish Helm charts, holds the `helm_chart` answer as given in `CHARTS:`, and has five jobs: `check` and `package` with `contents: read`, `publish` with `packages: write`, `sign` with `if: ${{ !github.event.repository.private }}` and `record` with `contents: write`, five `runs-on:` and five timeouts, no `latest` runner and `permissions: {}` at the top
+    - Its attest step pushes its attestation with `create-storage-record: false`, and no job holds `artifact-metadata: write`
     - It pins each action to a full commit SHA with its tag in a comment, and uploads `chart.json` with `gh release upload $env:TAG chart.json`
     - Its `env:` holds `PUBLIC_PACKAGES` the same way, and its `sign` job installs Helm and pulls the chart anonymously only where it is `true`
     - It runs by hand and through `workflow_dispatch` with the tag as input, and on `release: published` exactly where the project has no `container_dockerfile`, since `publish-image.yml` starts it once every image is recorded
@@ -965,12 +968,15 @@ The `test` check needs it, as it needs the suites.
   - Every command line the stand-ins got is a read
   - **For:** Always
 - `tests/Test-ScorecardAlerts.ps1`: `tools/Dismiss-ScorecardAlerts.ps1`, against a stand-in for `gh` that serves canned repositories, who has write access to them and their open Scorecard alerts, and records every call
-  - It dismisses the Scorecard alerts one person can't clear, and only those: Branch-Protection, CII-Best-Practices and Contributors
+  - It dismisses the Scorecard alerts one person can't clear, Branch-Protection, CII-Best-Practices and Contributors, and the Token-Permissions alerts of the job-level writes ADR-0020 lists, and only those
   - For a repository with one person with write access, and a bot that isn't counted:
     - `-WhatIf` makes no PATCH, lists every alert, and says would dismiss for those three only
     - A run lists every alert, then makes exactly three PATCH calls, for those alerts in order
     - Each PATCH has the state, the won't fix reason and its check's comment of at most 280 characters
-  - A repository with two people with write access is left alone, and the run says so
+  - A repository with two people with write access keeps those three checks' alerts open, and the run says so
+  - In a repository with two people with write access, a run makes one PATCH, for the Token-Permissions alert of `publish-image.yml`'s `packages: write`, with the comment that names the workflow and the permission, and leaves open a top-level write, a workflow the template doesn't have, a permission the row doesn't list for that workflow and Branch-Protection
+  - With one person with write access, a run dismisses a listed job-level write's Token-Permissions alert and the Contributors alert, each with its own comment
+  - A `-WhatIf` run over a Token-Permissions alert for every permission in every template workflow would dismiss exactly the job-level writes those workflows grant, each comment at most 280 characters, and ADR-0020's Token-Permissions row lists each workflow's writes as `<permissions> in <workflow>`
   - A list of writers or of alerts that can't be read exits 1 without a PATCH, giving gh's reason
   - A repository with no open alert says so and exits 0
   - An alert gh refuses to dismiss is named and counted, exits 1, and the others are still dismissed

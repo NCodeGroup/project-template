@@ -1,6 +1,6 @@
 # 0044. A fork's pull request merges without a bypass
 
-- **Status:** Accepted (amended by 0047 and 0056)
+- **Status:** Accepted (amended by 0047, 0056 and 0084)
 - **Date:** 2026-11-28
 - **Amends:** 0005, 0020, 0022 and 0030
 

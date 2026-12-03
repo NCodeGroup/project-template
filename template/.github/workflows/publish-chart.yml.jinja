@@ -31,6 +31,9 @@
 # unattested and unsigned, as its release tags stay unsigned. Releases stay mutable, as the record is uploaded after
 # they are published.
 #
+# The attest step passes create-storage-record: false, so it attests and pushes as before but writes no artifact
+# metadata storage record, which would need artifact-metadata: write in the sign job (the template's ADR-0085).
+#
 # The template owns this file and renders it only where the helm_chart answer names a chart and AGENTS.md's release line
 # isn't none, so a template update replaces it. Actions are pinned to a full commit SHA with the tag in a comment, and
 # Helm and cosign each to one release. To publish the charts by hand: Actions > Publish Helm charts > Run workflow, with
@@ -340,6 +343,7 @@ jobs:{% raw %}
           subject-name: ${{ matrix.chart }}
           subject-digest: ${{ env.DIGEST }}
           push-to-registry: true
+          create-storage-record: false
       - name: Verify the attestation
         shell: pwsh
         run: |

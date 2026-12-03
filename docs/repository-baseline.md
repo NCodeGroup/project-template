@@ -317,9 +317,11 @@ For a public repository with one writer, the run ends with a notice naming `tool
 - `.\tools\Dismiss-ScorecardAlerts.ps1 -Repo <owner>/<name> -WhatIf` lists every open Scorecard alert and the ones it would dismiss as won't fix, with a standard comment.
   - For CII-Best-Practices and Contributors, the comment is the one [ADR-0035](../template/docs/decisions/project-template/0035-a-sole-maintainer-dismisses-the-scorecard-alerts-one-person-cannot-clear.md) gives.
   - For Branch-Protection, the comment cites [ADR-0034](../template/docs/decisions/project-template/0034-with-one-writer-the-baseline-requires-no-approval.md) and [ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md), since the one ADR-0035 gives predates ADR-0036.
+- Whatever the number of writers, it also dismisses each open Token-Permissions alert for a job-level write that [ADR-0020](../template/docs/decisions/project-template/0020-github-projects-are-scored-by-openssf-scorecard.md.jinja)'s Token-Permissions row lists.
+  - Its comment names the workflow and the permission and cites ADR-0020 and [ADR-0086](../template/docs/decisions/project-template/0086-a-token-permissions-alert-for-a-write-the-scorecard-record-lists-is-dismissed.md).
 - It leaves every other alert open.
 - Without `-WhatIf` it dismisses them.
-- With two writers or more it dismisses nothing.
+- With two writers or more it dismisses none of the three checks' alerts.
 
 ## The pull_request_target Event Policy
 
