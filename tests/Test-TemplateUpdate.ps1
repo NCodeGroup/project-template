@@ -17,7 +17,8 @@
     project's version lacks, listed in the body except README.md, a newer version that adds a second entry file (the body
     leaves out the one the project's version already has), a project version whose tag the template lacks (no entry
     files, and no warning about the fetch), a project version whose tag the template has but can't send (a warning,
-    and no entry files), a project ahead of the newest tag, and the runs that fail: an
+    and no entry files), a project two versions behind whose versions each added an entry file (the body lists each
+    under its version, newest first), a project ahead of the newest tag, and the runs that fail: an
     unreadable template (with Git's message), no _src_path, no version tags, an unreadable or empty project version, and
     a failing gh call, and a repository that refuses the new issue's type Task, which only warns with gh's message.
     Also checks that Get-ChangelogSection takes no section from a heading whose version is in other Unicode digits.
@@ -391,6 +392,14 @@ try {
     $body = "$((@($r.Issues) | Select-Object -First 1).body)"
     Check 'entries: a project tag the template has but can''t send warns and lists no entry files' ($r.ExitCode -eq 0 -and $r.Output -match "Can't fetch v0\.10\.7" -and -not $body.Contains('Changes the changelog has no section for yet:')) "$($r.Output) $body"
     Invoke-Git -C $template tag -d v0.10.7
+
+    # 14f. A project two versions behind, each of which added an entry file: the body lists each under its version, newest first.
+    Set-ProjectVersion 'v0.9.0'
+    Set-GhState '{ "issues": [], "labels": ["bug"] }'
+    $r = Invoke-Notice
+    $body = "$((@($r.Issues) | Select-Object -First 1).body)"
+    $at = @('## v0.11.0', '- Entry from plan y.', '## v0.10.0', '- Entry from plan x.' | ForEach-Object { $body.IndexOf($_) })
+    Check 'entries: the body lists the entry files under the version that released them, newest first' ($r.ExitCode -eq 0 -and $at[0] -ge 0 -and $at[0] -lt $at[1] -and $at[1] -lt $at[2] -and $at[2] -lt $at[3]) "$($r.Output) $body"
 
     # 15. A project ahead of the newest tag, as after a tag is removed, counts as current: the open notice is closed.
     Set-ProjectVersion 'v1.0.0'

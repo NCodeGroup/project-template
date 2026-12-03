@@ -164,7 +164,7 @@ try {
     # A template that keeps changelog entries in files (its ADR-0081) holds a release's changes in changelog.d/ until a
     # fold moves them into the changelog. The entry files the project's version lacks are the changes the changelog
     # has no section for yet. A project version whose tag can't be fetched lists none, with a warning unless the tag is
-    # absent.
+    # absent. The notice lists them under the version that released them, newest first, read from each version's tree.
     $entryPattern = '^changelog\.d/[^/]+\.md\z'
     $entryFiles = @(Invoke-Git ('-C', $scratch, 'ls-tree', '--name-only', 'FETCH_HEAD', '--', 'changelog.d/') "Can't list changelog.d/ of $($newest.Tag) from the project template at $src." |
             Where-Object { $_ -match $entryPattern -and $_ -ne 'changelog.d/README.md' } | Sort-Object)
@@ -176,7 +176,32 @@ try {
         $fetchOutput = @(& git -C $scratch fetch --quiet --depth 1 -- $src "refs/tags/$currentTag" 2>&1)
         if ($LASTEXITCODE -eq 0) {
             $oldFiles = @(Invoke-Git ('-C', $scratch, 'ls-tree', '--name-only', 'FETCH_HEAD', '--', 'changelog.d/') "Can't list changelog.d/ of $currentTag from the project template at $src.")
-            $entryTexts = @($entryContents | Where-Object { $_.File -notin $oldFiles -and $_.Text } | ForEach-Object Text)
+            $newEntries = @($entryContents | Where-Object { $_.File -notin $oldFiles -and $_.Text })
+            $between = @($tags | Where-Object { $_.Version -gt $current -and $_.Version -lt $newest.Version } | Sort-Object Version)
+            $released = @{}
+            $grouped = $true
+            if ($between -and $newEntries) {
+                $fetchOutput = @(& git -C $scratch fetch --quiet --depth 1 -- $src @(foreach ($b in $between) { "refs/tags/$($b.Tag):refs/tags/$($b.Tag)" }) 2>&1)
+                if ($LASTEXITCODE -ne 0) {
+                    Write-Warning "Can't fetch the project template's versions between $currentTag and $($newest.Tag) from $src, so the issue lists their entry files without their versions: $(($fetchOutput | Out-String).Trim())"
+                    $grouped = $false
+                    $global:LASTEXITCODE = 0
+                }
+                else {
+                    foreach ($b in $between) {
+                        $listed = @(Invoke-Git ('-C', $scratch, 'ls-tree', '--name-only', "refs/tags/$($b.Tag)", '--', 'changelog.d/') "Can't list changelog.d/ of $($b.Tag) from the project template at $src.")
+                        foreach ($entry in $newEntries) { if ($entry.File -in $listed -and -not $released.ContainsKey($entry.File)) { $released[$entry.File] = $b.Tag } }
+                    }
+                }
+            }
+            foreach ($entry in $newEntries) { if (-not $released.ContainsKey($entry.File)) { $released[$entry.File] = $newest.Tag } }
+            $entryTexts = if ($grouped) {
+                @(foreach ($t in @(@($between) + @($newest) | Sort-Object Version -Descending)) {
+                        $files = @($newEntries | Where-Object { $released[$_.File] -eq $t.Tag })
+                        if ($files) { "## $($t.Tag)`n`n" + (($files | ForEach-Object Text) -join "`n`n") }
+                    })
+            }
+            else { @($newEntries | ForEach-Object Text) }
         }
         else { & git -C $scratch ls-remote --exit-code --tags -- $src "refs/tags/$currentTag" *> $null; if ($LASTEXITCODE -ne 2) { Write-Warning "Can't fetch $currentTag from the project template at $src, so the issue lists no entry files: $(($fetchOutput | Out-String).Trim())" } }
         $global:LASTEXITCODE = 0
