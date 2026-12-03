@@ -7,11 +7,21 @@
     Needs no template snapshot, Copier or network. Prints PASS or FAIL per check and exits 1 on any failure (ADR-0024).
       opt-in    Invoke-TemplateRender, with a stand-in Copier that records its arguments, passes <answer>=false for
                 each opt-in answer the answers file lacks and -Data doesn't set, and nothing for one it has.
+      render-fallback Invoke-TemplateRender, with a stand-in Copier that refuses a -Data value, renders the version
+                again with the answers recorded before the update, without that value and keeping the update's own
+                answers, and says so in one warning; it renders again only when -Data gave a value.
       adopt     Get-AdoptionAnswers answers node_lint = $false for a Node.js repository, and coverage_gate = $false
                 and file_headers = $false for every repository.
       ci-call   Get-CiCallNote says to add workflow_call to ci.yml when tag-release.yml calls it and it lacks the
                  trigger, and says nothing when it has the trigger or the project has no tag-release.yml;
                 tools\adopt\Adoption.psm1's copy prints the same.
+      release-follower Get-ReleaseFollowerNote names each workflow other than tag-release.yml that follows it through
+                workflow_run and never names its Tag and publish job, and says nothing for one that reads the job, one
+                that follows another workflow or a project without tag-release.yml.
+      release-line-docs Get-ReleaseLineDocNote names GOVERNANCE.md and docs/assurance-case.md, with the sentence to
+                change, when beside publish.yml they still say a package publishes only from a commit the default
+                branch holds, also across a line break, and says nothing for the protected-release-line sentences or a
+                project without publish.yml.
       ci-perms  Get-CiPermissionNote names each job of ci.yml, or its top-level permissions, that asks for more than
                 contents: read when tag-release.yml calls it, and says nothing for contents: read, none or no tag-release.yml;
                 tools\adopt\Adoption.psm1's copy prints the same.
@@ -160,6 +170,66 @@ $optInRender = & {
     }
 }
 $optInRender
+
+# render-fallback: Invoke-TemplateRender with a stand-in Copier that refuses a -Data value an older version doesn't
+# take.
+$renderFallback = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    foreach ($fnName in 'ConvertTo-CopierValue', 'Get-PreReleaseAnswer', 'Get-Answer', 'Get-OptInData', 'Get-LicenseData', 'Invoke-TemplateRender') {
+        $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
+        . ([scriptblock]::Create($fn.Extent.Text))
+    }
+    # Set-Variable: only the loaded functions read TemplateClone, Data, project, requestedData and answersBefore,
+    # which the script analyzer can't see.
+    Set-Variable -Name TemplateClone -Value (Join-Path $Work 'template-repo')
+    $calls = [Collections.Generic.List[string]]::new()
+    function Invoke-Copier { $calls.Add(@($args | ForEach-Object { "$_" }) -join '|'); if ($refuse -eq 'all' -or ($refuse -eq 'list' -and $args -contains 'helm_chart=charts/a, charts/b')) { throw 'copier copy exited with code 1.' } }
+    $cases = [ordered]@{
+        'refused'       = @{ Data = @{ helm_chart = 'charts/a, charts/b'; repository = 'o/r' }; Requested = @('helm_chart'); Refuse = 'list' }
+        'refused-again' = @{ Data = @{ helm_chart = 'charts/a, charts/b'; repository = 'o/r' }; Requested = @('helm_chart'); Refuse = 'all' }
+        'no-data'       = @{ Data = @{}; Requested = @(); Refuse = 'all' }
+        'accepted'      = @{ Data = @{ helm_chart = 'charts/a' }; Requested = @('helm_chart'); Refuse = 'list' }
+        'target'        = @{ Data = @{ helm_chart = 'charts/a, charts/b'; repository = 'o/r' }; Requested = @('helm_chart'); Refuse = 'list' }
+    }
+    foreach ($name in $cases.Keys) {
+        $folder = Join-Path $Work "render-fallback-$name"
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        $answersBefore = Join-Path $folder 'answers-before.yml'
+        [IO.File]::WriteAllText((Join-Path $folder '.copier-answers.yml'), "helm_chart: charts/a, charts/b`n")
+        [IO.File]::WriteAllText($answersBefore, "helm_chart: charts/a`n")
+        Set-Variable -Name project -Value $folder
+        Set-Variable -Name Data -Value $cases[$name].Data
+        Set-Variable -Name requestedData -Value $cases[$name].Requested
+        Set-Variable -Name answersBefore -Value $answersBefore
+        $refuse = $cases[$name].Refuse
+        $calls.Clear()
+        $fallbackArgs = if ($name -eq 'target') { @{} } else { @{ AllowAnswerFallback = $true } }
+        Push-Location $folder
+        try { $out = @(Invoke-TemplateRender v0.160.0 (Join-Path $folder 'out') @fallbackArgs 3>&1) }
+        finally { Pop-Location }
+        $ok = @($out | Where-Object { $_ -is [bool] })
+        $warn = @($out | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object Message) -join "`n"
+        $detail = "ok [$($ok -join ',')], calls [$($calls -join ' ;; ')], warning [$warn]"
+        switch ($name) {
+            'refused' {
+                Check "render-fallback: refused: an older version that refuses a -Data value renders again with the answers recorded before the update, without that value, keeping the update's own answers, and says so in one warning" ($ok.Count -eq 1 -and $ok[0] -eq $true -and $calls.Count -eq 2 -and $calls[1].Contains("--data-file|$answersBefore") -and -not $calls[1].Contains('helm_chart=') -and $calls[1].Contains('repository=o/r') -and $warn.Contains('helm_chart') -and $warn.Contains('recorded before the update') -and -not $warn.Contains('copier copy exited')) $detail
+            }
+            'refused-again' {
+                Check "render-fallback: refused-again: when the second render fails too, the render is false with the first failure's warning" ($ok[0] -eq $false -and $calls.Count -eq 2 -and $warn.StartsWith("Copier couldn't render template v0.160.0 with this project's answers")) $detail
+            }
+            'no-data' {
+                Check "render-fallback: no-data: a render that fails without -Data's answers isn't tried again" ($ok[0] -eq $false -and $calls.Count -eq 1) $detail
+            }
+            'accepted' {
+                Check "render-fallback: accepted: a render that succeeds runs once, with no warning" ($ok[0] -eq $true -and $calls.Count -eq 1 -and -not $warn) $detail
+            }
+            'target' {
+                Check "render-fallback: target: without -AllowAnswerFallback, as the target version's render calls it, a refused -Data value fails the render with no second try" ($ok[0] -eq $false -and $calls.Count -eq 1 -and $warn.StartsWith("Copier couldn't render template v0.160.0")) $detail
+            }
+        }
+    }
+}
+$renderFallback
 
 # adopt: a Node.js repository is adopted with node_lint off, and every repository with coverage_gate off.
 Import-Module (Join-Path $repoRoot 'tools/adopt/Adoption.psm1') -Force
@@ -333,6 +403,69 @@ $ciCallNote = & {
     }
 }
 $ciCallNote
+
+# release-follower: Get-ReleaseFollowerNote, run from inside each fixture folder.
+$releaseFollowerNote = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-ReleaseFollowerNote' }, $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+    $tagRelease = "name: Tag and publish release`n"
+    $follower = "on:`n  workflow_run:`n    workflows: [Tag and publish release]`n    types: [completed]`njobs:`n  publish:`n    if: github.event.workflow_run.event == 'push'`n    runs-on: ubuntu-latest`n"
+    $readsJob = "    steps:`n      - run: gh api repos/o/r/actions/runs/1/jobs --jq '.jobs[] | select(.name == ""Tag and publish"") | .conclusion'`n"
+    $followerCases = [ordered]@{
+        'push only'      = @{ Release = $tagRelease; Follower = $follower; Note = $true }
+        'reads job'      = @{ Release = $tagRelease; Follower = $follower + $readsJob; Note = $false }
+        'other workflow' = @{ Release = $tagRelease; Follower = $follower.Replace('Tag and publish release', 'CI'); Note = $false }
+        'no tag-release' = @{ Release = $null; Follower = $follower; Note = $false }
+    }
+    foreach ($name in $followerCases.Keys) {
+        $folder = Join-Path $Work "release-follower-$($name -replace ' ', '-')"
+        $workflows = Join-Path $folder '.github/workflows'
+        $null = New-Item -ItemType Directory -Path $workflows -Force
+        [IO.File]::WriteAllText((Join-Path $workflows 'publish-dispatch.yml'), $followerCases[$name].Follower)
+        if ($followerCases[$name].Release) { [IO.File]::WriteAllText((Join-Path $workflows 'tag-release.yml'), $followerCases[$name].Release) }
+        Push-Location $folder
+        try { $note = (Get-ReleaseFollowerNote) -join "`n" }
+        finally { Pop-Location }
+        $has = $note.Contains('never read its Tag and publish job: .github/workflows/publish-dispatch.yml.') -and $note.Contains('schedule and workflow_dispatch')
+        $nothing = -not $note.Trim()
+        Check "release-follower: $name" ($(if ($followerCases[$name].Note) { $has } else { $nothing })) "got [$note]"
+    }
+}
+$releaseFollowerNote
+
+# release-line-docs: Get-ReleaseLineDocNote, run from inside each fixture folder.
+$releaseLineDocNote = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-ReleaseLineDocNote' }, $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+    $publish = "name: Publish packages`n"
+    $staleGovernance = "Packages reach nuget.org from a release tag whose commit the default branch holds, through the ``nuget`` environment.`n"
+    $staleAssurance = "  ``publish.yml`` builds them from a tagged commit the default`n  branch holds and pushes them through`n"
+    $currentGovernance = $staleGovernance.Replace('the default branch holds', 'the default branch or a protected release line holds')
+    $currentAssurance = $staleAssurance.Replace("the default`n  branch holds", "the default`n  branch or a protected release line holds")
+    $lineCases = [ordered]@{
+        'stale'           = @{ Publish = $publish; Governance = $staleGovernance; Assurance = $staleAssurance; Note = $true }
+        'current'         = @{ Publish = $publish; Governance = $currentGovernance; Assurance = $currentAssurance; Note = $false }
+        'no publish.yml'  = @{ Publish = $null; Governance = $staleGovernance; Assurance = $staleAssurance; Note = $false }
+    }
+    foreach ($name in $lineCases.Keys) {
+        $folder = Join-Path $Work "release-line-docs-$($name -replace '[ .]', '-')"
+        $workflows = Join-Path $folder '.github/workflows'
+        $docs = Join-Path $folder 'docs'
+        $null = New-Item -ItemType Directory -Path $workflows, $docs -Force
+        [IO.File]::WriteAllText((Join-Path $folder 'GOVERNANCE.md'), $lineCases[$name].Governance)
+        [IO.File]::WriteAllText((Join-Path $docs 'assurance-case.md'), $lineCases[$name].Assurance)
+        if ($lineCases[$name].Publish) { [IO.File]::WriteAllText((Join-Path $workflows 'publish.yml'), $lineCases[$name].Publish) }
+        Push-Location $folder
+        try { $note = (Get-ReleaseLineDocNote) -join "`n" }
+        finally { Pop-Location }
+        $has = $note.Contains("  GOVERNANCE.md: 'from a release tag whose commit the default branch holds'") -and $note.Contains("  docs/assurance-case.md: 'from a tagged commit the default branch holds'")
+        $nothing = -not $note.Trim()
+        Check "release-line-docs: $name" ($(if ($lineCases[$name].Note) { $has } else { $nothing })) "got [$note]"
+    }
+}
+$releaseLineDocNote
 
 # ci-permissions: Get-CiPermissionNote, run from inside each fixture folder.
 $ciPermissionNote = & {

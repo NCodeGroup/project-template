@@ -35,7 +35,9 @@
     - The SBOM steps: the same for the SPDX predicate type https://spdx.dev/Document/v2.3, verifying the platform's and
       the index's digest.
     - The cosign steps: the sign step signs only the digests that don't verify yet, with --yes, and names a failed
-      cosign sign; the verify step checks the index and every platform and names the cosign verify that failed.
+      cosign sign; the verify step checks the index and every platform and names the cosign verify that failed. With
+      PUBLIC_PACKAGES true, an anonymous verify that fails fails the step, naming each digest and the answer, and one
+      that passes ends with "verified anonymously too".
     - The image check step, the same lines in both workflows: no <Dockerfile>.test.ps1 passes, one that exits 0 gets
       -Image and -Platform, and one that exits non-zero fails naming it and its exit code.
     - The release workflows step: a blank answer writes workflows=[], a workflow with a workflow_dispatch trigger and a
@@ -691,7 +693,7 @@ exit 2
     $foreachAt = @(0..($imageLines.Count - 1) | Where-Object { $imageLines[$_] -ceq 'foreach ($subject in @($env:DIGEST) + @($env:PLATFORM_DIGESTS.Split('' ''))) {' })
     $cosignSignStep = @(if ($foreachAt.Count -eq 3 -and $imageLines[$foreachAt[0] + 1].StartsWith('$verify = cosign verify ') -and $imageLines[$foreachAt[0] + 1].EndsWith('2>&1') -and $imageLines[$foreachAt[0] + 2].StartsWith('if (-not $LASTEXITCODE) {') -and $imageLines[$foreachAt[0] + 3].StartsWith('cosign sign --yes ') -and $imageLines[$foreachAt[0] + 5] -ceq '}') { $imageLines[$foreachAt[0]..($foreachAt[0] + 5)] })
     $verifyEnd = @(0..($imageLines.Count - 1) | Where-Object { $imageLines[$_].StartsWith('if ($unverified.Count) { "::warning::') })
-    $cosignVerifyStep = @(if ($foreachAt.Count -eq 3 -and $verifyEnd.Count -eq 1 -and $verifyEnd[0] -gt $foreachAt[2] -and $imageLines[$foreachAt[1] + 1].StartsWith('cosign verify ') -and -not $imageLines[$foreachAt[1] + 1].EndsWith('*> $null') -and $imageLines[$foreachAt[1] + 2].StartsWith('if ($LASTEXITCODE) { throw "cosign verify failed') -and $imageLines[$foreachAt[1] + 3] -ceq '}' -and $imageLines[$foreachAt[2] + 1].EndsWith('*> $null') -and $imageLines[$foreachAt[1]..$verifyEnd[0]] -contains '$env:DOCKER_CONFIG = $anonymous') { $imageLines[$foreachAt[1]..$verifyEnd[0]] })
+    $cosignVerifyStep = @(if ($foreachAt.Count -eq 3 -and $verifyEnd.Count -eq 1 -and $verifyEnd[0] -gt $foreachAt[2] -and $imageLines[$foreachAt[1] + 1].StartsWith('cosign verify ') -and -not $imageLines[$foreachAt[1] + 1].EndsWith('*> $null') -and $imageLines[$foreachAt[1] + 2].StartsWith('if ($LASTEXITCODE) { throw "cosign verify failed') -and $imageLines[$foreachAt[1] + 3] -ceq '}' -and $imageLines[$foreachAt[2] + 1].StartsWith('$out = cosign verify ') -and $imageLines[$foreachAt[2] + 1].EndsWith('2>&1') -and $imageLines[$foreachAt[2] + 2].Contains('$said += ') -and $imageLines[$foreachAt[1]..$verifyEnd[0]] -contains '$env:DOCKER_CONFIG = $anonymous') { $imageLines[$foreachAt[1]..$verifyEnd[0]] })
     Check 'cosign steps: publish-image.yml has the lines this test runs' ($cosignSignStep.Count -eq 6 -and $cosignVerifyStep.Count -gt 4) "lines: $($cosignSignStep.Count), $($cosignVerifyStep.Count)"
     $cosignStub = Join-Path $temp 'cosign-stub.ps1'
     $cosignLog = Join-Path $temp 'cosign-stub.log'
@@ -710,13 +712,14 @@ if ($args[0] -eq 'sign') {
 }
 exit 2
 '@
-    function Invoke-CosignStep([string[]]$Lines, [string[]]$Unsigned = @(), [string]$SignFail = '', [switch]$Private) {
+    function Invoke-CosignStep([string[]]$Lines, [string[]]$Unsigned = @(), [string]$SignFail = '', [switch]$Private, [switch]$Public) {
         if (Test-Path -LiteralPath $cosignLog) { Remove-Item -LiteralPath $cosignLog }
         $variables = @{
             IMAGE = 'ghcr.io/o/api'; DIGEST = "sha256:$('a' * 64)"; PLATFORM_DIGESTS = "sha256:$('b' * 64) sha256:$('c' * 64)"
             IDENTITY = 'https://github.com/o/r/.github/workflows/publish-image.yml@refs/tags/v1.2.3'
             PUBLISH_IMAGE_TEST_LOG = $cosignLog; PUBLISH_IMAGE_TEST_UNSIGNED = ($Unsigned -join ' '); PUBLISH_IMAGE_TEST_SIGN_FAIL = $SignFail
             PUBLISH_IMAGE_TEST_PRIVATE = $(if ($Private) { '1' } else { '' }); RUNNER_TEMP = $temp
+            PUBLIC_PACKAGES = $(if ($Public) { 'true' } else { 'false' })
         }
         $result = Invoke-StepLine (@($stop, "function cosign { & pwsh -NoProfile -File '$cosignStub' @args }") + $Lines) $variables
         $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $cosignLog) { Get-Content -LiteralPath $cosignLog })
@@ -736,6 +739,10 @@ exit 2
     $anonymousWarn = Invoke-CosignStep $cosignVerifyStep -Private
     $anonymousCalls = @($anonymousWarn.Calls)
     Check 'cosign steps: when the anonymous verify fails, the verify step still passes with one warning naming every subject, after the logged-in verify' ($anonymousWarn.Code -eq 0 -and @([regex]::Matches($anonymousWarn.Output, '::warning::')).Count -eq 1 -and $anonymousWarn.Output.Contains("ghcr.io/o/api@$subjectA") -and $anonymousWarn.Output.Contains("ghcr.io/o/api@$subjectB") -and $anonymousWarn.Output.Contains("ghcr.io/o/api@$subjectC") -and $anonymousCalls.Count -eq 6 -and @($anonymousCalls[0..2] | Where-Object { $_.EndsWith('(anonymous)') }).Count -eq 0 -and @($anonymousCalls[3..5] | Where-Object { $_.EndsWith('(anonymous)') }).Count -eq 3) "exit $($anonymousWarn.Code); calls $($anonymousWarn.Calls -join ' | '); output $($anonymousWarn.Output)"
+    $anonymousFail = Invoke-CosignStep $cosignVerifyStep -Private -Public
+    Check 'cosign steps: with public_packages, when the anonymous verify fails, the verify step fails naming every subject and the answer' ($anonymousFail.Code -ne 0 -and $anonymousFail.Output.Contains('the public_packages answer says') -and $anonymousFail.Output.Contains('cosign verify said: ') -and $anonymousFail.Output.Contains('denied: the package is private') -and $anonymousFail.Output.Contains("ghcr.io/o/api@$subjectA") -and $anonymousFail.Output.Contains("ghcr.io/o/api@$subjectB") -and $anonymousFail.Output.Contains("ghcr.io/o/api@$subjectC") -and $anonymousFail.Output -notmatch '::warning::') "exit $($anonymousFail.Code); calls $($anonymousFail.Calls -join ' | '); output $($anonymousFail.Output)"
+    $anonymousPublic = Invoke-CosignStep $cosignVerifyStep -Public
+    Check 'cosign steps: with public_packages, the verify step passes when every signature verifies anonymously' ($anonymousPublic.Code -eq 0 -and $anonymousPublic.Output.Contains('verified anonymously too')) "exit $($anonymousPublic.Code); calls $($anonymousPublic.Calls -join ' | '); output $($anonymousPublic.Output)"
     $loggedInFail = Invoke-CosignStep $cosignVerifyStep @($subjectB) -Private
     Check 'cosign steps: when the logged-in verify fails, the verify step fails before the anonymous one' ($loggedInFail.Code -ne 0 -and @($loggedInFail.Calls | Where-Object { $_.EndsWith('(anonymous)') }).Count -eq 0) "exit $($loggedInFail.Code); calls $($loggedInFail.Calls -join ' | '); output $($loggedInFail.Output)"
     Check 'cosign steps: the verify step fails naming cosign verify and the digest that doesn''t verify' ($cosignVerifyFail.Code -ne 0 -and $cosignVerifyFail.Output.Contains('cosign verify failed with exit code 1') -and $cosignVerifyFail.Output.Contains($subjectB)) "exit $($cosignVerifyFail.Code); calls $($cosignVerifyFail.Calls -join ' | '); output $($cosignVerifyFail.Output)"
