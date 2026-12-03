@@ -70,7 +70,8 @@
     .github/workflows/publish-chart.yml instead, the same way; with both, publish-image.yml starts publish-chart.yml
     itself once every image is recorded (the template's ADR-0076).
 
-    With -Fold it moves the entry files that releases published into the changelog instead (see -Fold).
+    With -Fold it moves the entry files that releases published into the changelog instead (see -Fold), and with -Notes
+    it writes a version's notes to a file (see -Notes).
 
 .PARAMETER Commit
     The commit to tag: in the workflow, the commit the push made main point to.
@@ -119,6 +120,20 @@
     took in are deleted. It writes the working tree and commits nothing, so a person runs it in a pull request of its
     own. -WhatIf prints the releases and files and changes nothing. It prints `Nothing to fold.` when there is none.
 
+.PARAMETER Notes
+    Write the notes of this version, v1.2.3 or 1.2.3, to -OutFile, and exit without tagging or publishing, under any
+    release policy (the template's ADR-0087). It reads at the commit of the version's tag when the clone has it, else at
+    -Commit. The notes are the version's changelog section with the entry files that the previous version tag's commit
+    lacks and the lines `## [Unreleased]` gained since that tag; without a section they are those alone; in a
+    pre-release: untracked project whose changelog has no release section they are all of `## [Unreleased]` and every
+    entry file. Without changelog.d/README.md they are the section, or such a pre-release project's `## [Unreleased]`.
+    It counts the clone's own tags, which a checkout with fetch-depth: 0 holds, and it fails when the notes are empty.
+    A project's own publishing workflow, or a person releasing by hand, reads a release's notes this way rather than
+    from the changelog alone, which lacks the entries still in changelog.d/.
+
+.PARAMETER OutFile
+    The file -Notes writes, UTF-8 without a byte order mark.
+
 .EXAMPLE
     ./.template/Publish-Release.ps1 -Commit $env:GITHUB_SHA
 
@@ -136,6 +151,9 @@
 
 .EXAMPLE
     ./.template/Publish-Release.ps1 -Fold
+
+.EXAMPLE
+    ./.template/Publish-Release.ps1 -Notes v1.2.3 -OutFile release-notes.md
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -146,7 +164,9 @@ param(
     [switch]$Sign,
     [switch]$Find,
     [switch]$RequireCommit,
-    [switch]$Fold
+    [switch]$Fold,
+    [string]$Notes,
+    [string]$OutFile
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -178,11 +198,11 @@ function Get-LandingPolicy([string[]]$Lines) {
     $landing
 }
 
-# The changelog's newest release section: its number, its heading's text and its notes, without the heading and the
-# blank lines around them.
-function Get-NewestRelease([string[]]$Lines) {
+# The changelog's newest release section, or, with -Number, the section of that version: its number, its heading's text
+# and its notes, without the heading and the blank lines around them.
+function Get-NewestRelease([string[]]$Lines, [string]$Number = '') {
     for ($i = 0; $i -lt $Lines.Count; $i++) {
-        if ($Lines[$i] -notmatch '^## \[(?<number>[^\]]+)\]' -or $Matches.number -eq 'Unreleased') { continue }
+        if ($Lines[$i] -notmatch '^## \[(?<number>[^\]]+)\]' -or $Matches.number -eq 'Unreleased' -or ($Number -and ($Matches.number -replace '^v') -ne $Number)) { continue }
         $number = $Matches.number
         $notes = [Collections.Generic.List[string]]::new()
         for ($j = $i + 1; $j -lt $Lines.Count -and $Lines[$j] -notmatch '^## ' -and $Lines[$j] -notmatch '^\[[^\]]+\]:\s'; $j++) {
@@ -405,6 +425,39 @@ function Get-EntryNotes([string]$Sha, [string]$Previous, [switch]$All) {
         Files      = $files
         Unreleased = @($unreleased | ForEach-Object { $_.Line })
     }
+}
+
+# Writes the notes of the release $Version to $Path, as -Notes describes (the template's ADR-0087).
+function Write-VersionNote([string]$Version, [string]$Path) {
+    if ($Version -notmatch '^v?(?<number>[0-9]+\.[0-9]+\.[0-9]+)\z') { throw "-Notes takes a release version such as v1.2.3 or 1.2.3, not '$Version'." }
+    $number = $Matches.number
+    $tags = @(& git tag --list)
+    if ($LASTEXITCODE) { throw "Can't list the tags of this clone (git tag exited $LASTEXITCODE)." }
+    $versionTags = @($tags | Where-Object { $_ -cmatch $versionTagPattern })
+    $tag = @(("v$number", $number) | Where-Object { $tags -ccontains $_ }) | Select-Object -First 1
+    $at = if ($tag) { "refs/tags/$tag" } else { $Commit }
+    $sha = (& git rev-parse --verify --quiet "$at^{commit}")
+    if ($LASTEXITCODE -or -not $sha) { throw "$at isn't a commit in this clone." }
+    $lines = Get-ChangelogAt $sha
+    $untracked = $landing.ContainsKey('pre-release') -and $landing['pre-release'] -eq 'untracked'
+    $previous = Get-PreviousVersionTag $number $versionTags
+    $section = if ($null -ne $lines) { Get-NewestRelease $lines $number }
+    if ($section) {
+        $notes = $section.Notes
+        if (Test-EntryLayout $sha) {
+            $entry = Get-EntryNotes $sha $previous
+            if ($entry.Files.Count -or $entry.Unreleased.Count) { $notes = Merge-ChangelogGroup (@($section.Notes) + $entry.Texts) }
+        }
+    } elseif (Test-EntryLayout $sha) {
+        $notes = (Get-EntryNotes $sha $previous -All:($untracked -and -not ($null -ne $lines -and (Get-NewestRelease $lines)))).Notes
+    } elseif ($untracked -and $null -ne $lines) {
+        $notes = Get-UnreleasedNotes $lines
+    } else {
+        throw "$changelogName at $sha has no section for $number, and the project keeps no entry files in changelog.d/: there are no notes to write."
+    }
+    if (-not "$notes".Trim()) { throw "The notes for $number at $sha are empty: nothing to write." }
+    Set-Content -LiteralPath $Path -Value $notes -Encoding utf8NoBOM
+    "Wrote the notes of $number, read at $(if ($tag) { "the tag $tag" } else { $sha }), to $Path."
 }
 
 # Whether GitHub has the release for $Version, or an error when it can't be told.
@@ -727,6 +780,11 @@ $release = if ($landing.ContainsKey('release')) { $landing['release'] } else { '
 if ($release -notin 'none', 'tag', 'tag+release') { throw "AGENTS.md's Landing section says release: $release; use none, tag or tag+release." }
 if ($Policy) { $release; exit 0 }
 $changelogName = if ($landing.ContainsKey('changelog') -and $landing['changelog']) { $landing['changelog'] } else { 'CHANGELOG.md' }
+if ($Notes) {
+    if (-not $OutFile) { throw '-Notes needs -OutFile, the file to write the notes to.' }
+    Write-VersionNote $Notes $OutFile
+    exit 0
+}
 if ($Fold) { Invoke-ChangelogFold; exit 0 }
 if ($release -eq 'none') { Write-Note "AGENTS.md's Landing section says release: none: nothing to publish."; exit 0 }
 
