@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.163.0] - 2026-12-02
+
+### Added
+
+- `tools/Dismiss-ScorecardAlerts.ps1` dismisses, as won't fix with a standard comment that names the workflow and the permission, each open Scorecard Token-Permissions alert for a job-level write a template workflow needs and ADR-0020's Token-Permissions row lists, whatever the number of people with write access; any other Token-Permissions alert stays open, and `/best-practices` names the helper for such an alert ([#767](https://github.com/NCodeGroup/project-template/issues/767), [ADR-0084](template/docs/decisions/project-template/0084-a-token-permissions-alert-for-a-write-the-scorecard-record-lists-is-dismissed.md))
+
+### Changed
+
+- ADR-0020's Token-Permissions row lists every job-level write the template's workflows grant, each with its reason: `publish-image.yml`'s and `publish-chart.yml`'s, the `issues: write` of `merge-gate.yml` and `claim-replies.yml`, `raise-baseline.yml`'s `contents: write` and `issues: write`, and what `publish.yml`'s jobs grant; the template's tests fail when a workflow grants one the row doesn't list ([#767](https://github.com/NCodeGroup/project-template/issues/767), [ADR-0020](template/docs/decisions/project-template/0020-github-projects-are-scored-by-openssf-scorecard.md.jinja), [ADR-0084](template/docs/decisions/project-template/0084-a-token-permissions-alert-for-a-write-the-scorecard-record-lists-is-dismissed.md))
+
+### Fixed
+
+- `codeql.yml` skips its jobs in a merge queue, where GitHub's code-scanning rule doesn't apply and the `push` run analyzes the same merge commit, so a queue that merges before CodeQL's upload no longer leaves a failed run on the merge commit that stops the line. `codeql.yml` is the project's: take the change by hand ([#764](https://github.com/NCodeGroup/project-template/issues/764), [ADR-0082](template/docs/decisions/project-template/0082-a-merge-queues-codeql-run-analyzes-nothing.md))
+- The attest steps of `publish-image.yml` and `publish-chart.yml` pass `create-storage-record: false`, so they no longer warn that `artifact-metadata: write` is missing and that the storage record failed; the attestations are unchanged, and no job gets another write ([#765](https://github.com/NCodeGroup/project-template/issues/765), [ADR-0083](template/docs/decisions/project-template/0083-an-attestation-writes-no-artifact-storage-record.md))
+
 ## [0.162.1] - 2026-12-02
 
 ### Changed
@@ -2788,7 +2803,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.162.1...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.163.0...HEAD
+[0.163.0]: https://github.com/NCodeGroup/project-template/compare/v0.162.1...v0.163.0
 [0.162.1]: https://github.com/NCodeGroup/project-template/compare/v0.162.0...v0.162.1
 [0.162.0]: https://github.com/NCodeGroup/project-template/compare/v0.161.5...v0.162.0
 [0.161.5]: https://github.com/NCodeGroup/project-template/compare/v0.161.4...v0.161.5
