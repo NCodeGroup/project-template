@@ -949,6 +949,7 @@ The `test` check needs it, as it needs the suites.
     - Each PATCH has the state, the won't fix reason and its check's comment of at most 280 characters
   - A repository with two people with write access keeps those three checks' alerts open, and the run says so
   - In a repository with two people with write access, a run makes one PATCH, for the Token-Permissions alert of `publish-image.yml`'s `packages: write`, with the comment that names the workflow and the permission, and leaves open a top-level write, a workflow the template doesn't have, a permission the row doesn't list for that workflow and Branch-Protection
+  - With one person with write access, a run dismisses a listed job-level write's Token-Permissions alert and the Contributors alert, each with its own comment
   - A `-WhatIf` run over a Token-Permissions alert for every permission in every template workflow would dismiss exactly the job-level writes those workflows grant, each comment at most 280 characters, and ADR-0020's Token-Permissions row lists each workflow's writes as `<permissions> in <workflow>`
   - A list of writers or of alerts that can't be read exits 1 without a PATCH, giving gh's reason
   - A repository with no open alert says so and exits 0

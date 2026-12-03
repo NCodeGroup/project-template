@@ -11,12 +11,14 @@
     after listing every alert; that a repository with two people with write access keeps those three checks' alerts
     open, and the run says so; that a Token-Permissions alert for a job-level write ADR-0020 lists is dismissed with two
     writers too, with a comment naming the workflow and the permission, while a top-level write, a workflow the template
-    lacks, an unlisted permission and Branch-Protection stay open; that, over a Token-Permissions alert for every
-    permission in every template workflow, -WhatIf would dismiss exactly the job-level writes the template's workflows
-    grant, each comment at most 280 characters, and that ADR-0020's Token-Permissions row lists each workflow's writes
-    as `<permissions> in <workflow>`; that a list of writers or of alerts that can't be read exits 1 without a PATCH,
-    giving gh's reason; that a repository with no open alert says so; that an alert gh refuses to dismiss is named and
-    counted while the others are still dismissed; and that a -Repo that isn't <owner>/<repository> fails without a call.
+    lacks, an unlisted permission and Branch-Protection stay open; that, with one writer, the listed job-level write's
+    Token-Permissions alert and the Contributors alert are both dismissed, each with its own comment; that, over a
+    Token-Permissions alert for every permission in every template workflow, -WhatIf would dismiss exactly the job-level
+    writes the template's workflows grant, each comment at most 280 characters, and that ADR-0020's Token-Permissions
+    row lists each workflow's writes as `<permissions> in <workflow>`; that a list of writers or of alerts that can't be
+    read exits 1 without a PATCH, giving gh's reason; that a repository with no open alert says so; that an alert gh
+    refuses to dismiss is named and counted while the others are still dismissed; and that a -Repo that isn't
+    <owner>/<repository> fails without a call.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
@@ -114,6 +116,7 @@ Write-Text (Join-Path $bin 'data.json') (ConvertTo-Json -Depth 10 -InputObject @
         sole = @{ writers = @('maintainer', 'bot:release-app'); alerts = $alerts }
         two = @{ writers = @('maintainer', 'colleague'); alerts = $alerts }
         tokens = @{ writers = @('maintainer', 'colleague'); alerts = $tokenAlerts }
+        tokensSole = @{ writers = @('maintainer'); alerts = @((New-TokenAlert 31 '.github/workflows/publish-chart.yml' 'packages'), @{ number = 32; rule = @{ name = 'Contributors' } }) }
         writersUnreadable = @{ writers = 'fail:403'; alerts = $alerts }
         alertsUnreadable = @{ writers = @('maintainer'); alerts = 'fail:404' }
         none = @{ writers = @('maintainer'); alerts = @() }
@@ -241,6 +244,18 @@ try {
     })
     $absent = @($clauses | Where-Object { -not $row.Contains($_) })
     Check 'grid: ADR-0020''s Token-Permissions row lists each template workflow''s job-level writes' ($row -and $clauses.Count -gt 0 -and $absent.Count -eq 0) "missing from the row: $($absent -join '; ')"
+
+    # 10. One writer, and a Token-Permissions alert.
+    $r = Invoke-Dismiss @('-Repo', 'NCodeGroup/tokensSole')
+    $soleTokenComment = 'The template''s .github/workflows/publish-chart.yml grants packages: write only to the jobs that need it, ' +
+        'as ADR-0020''s Token-Permissions row lists with the reason, and its top-level token is read-only or empty ' +
+        '(project-template ADR-0020 and ADR-0084).'
+    $soleOk = $r.ExitCode -eq 0 -and $r.Patches.Count -eq 2
+    if ($soleOk) {
+        $soleOk = $r.Patches[0] -match 'alerts/31 ' -and $r.Patches[0].EndsWith(" -f dismissed_comment=$soleTokenComment") -and
+            $r.Patches[1] -match 'alerts/32 ' -and $r.Patches[1].EndsWith(" -f dismissed_comment=$($comments['Contributors'])")
+    }
+    Check 'tokens with one writer: the listed job-level write and Contributors are both dismissed, each with its comment' $soleOk "exit=$($r.ExitCode) patches=$($r.Patches -join '|') output=$($r.Output)"
 }
 finally { $env:PATH = $savedPath }
 
