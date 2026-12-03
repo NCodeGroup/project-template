@@ -1252,11 +1252,16 @@ function Get-ChangelogEntriesNote([object[]]$Changes, [string[]]$TemplateFiles) 
 # codeql.yml is project-owned, so an update can only name the change that keeps CodeQL out of a private repository (the
 # template's ADR-0056). It looks for the condition that skips the Analyze jobs, an if: line that names
 # needs.languages.outputs.public, so a visibility read that appears only in a comment doesn't count.
-function Get-CodeQLVisibilityNote {
+# A public repository, as Get-RepositoryVisibility reads it, gets no note: CodeQL runs there, so a workflow without the
+# condition, such as a CodeQL workflow of the project's own (ADR-0047), needs nothing.
+function Get-CodeQLVisibilityNote([string]$Repository) {
     if (-not (Test-Path -LiteralPath .github/workflows/codeql.yml -PathType Leaf)) { return }
     if ((Get-Content -LiteralPath .github/workflows/codeql.yml -Raw) -match '(?m)^\s+if:.*\bneeds\.languages\.outputs\.public\b') { return }
+    $visibility = Get-RepositoryVisibility $Repository
+    if ($visibility.Private -eq $false) { return }
+    $where = if ($visibility.Private) { 'this repository is private' } else { "GitHub couldn't say whether this repository is private ($($visibility.Reason))" }
     ''
-    '.github/workflows/codeql.yml runs in a private repository too, where GitHub Free offers no code scanning, so its Analyze jobs fail on every push (the template''s ADR-0056, in docs/decisions/project-template/). The file is the project''s, so the update leaves it as it is: copy the template''s change to it, the languages job''s step "Read whether the repository is public" and its public output, and if: needs.languages.outputs.public == ''true'' on each Analyze job. A skipped job passes, so the check stays green in a private repository, and CodeQL runs as before in a public one.'
+    ".github/workflows/codeql.yml has no condition that skips its Analyze jobs in a private repository, and ${where}: in a private repository GitHub Free offers no code scanning, so those jobs fail on every push (the template's ADR-0056, in docs/decisions/project-template/). The file is the project's, so the update leaves it as it is: copy the template's change to it, the languages job's step `"Read whether the repository is public`" and its public output, and if: needs.languages.outputs.public == 'true' on each Analyze job. A CodeQL workflow of the project's own without a languages job (the template's ADR-0047) takes the same step into a job its analysis jobs need, and the same condition on each of them. A skipped job passes, so the check stays green in a private repository, and CodeQL runs as before in a public one."
 }
 
 # The *.cs files under the current folder that don't start with the header .editorconfig's file_header_template sets,
@@ -2005,7 +2010,7 @@ try {
 
     # A success ends with exit 0, not return, which would hand a caller that runs this with & the exit code of the last
     # git command, such as git apply --check's 1 for a hunk the project lacks.
-    if (-not (git status --porcelain)) { "Already up to date: template $to."; Get-ReleasePolicyNote; Get-LicenseWarning; Get-BadgeReminder; Get-ReadmeNote; Get-ImmutableReleaseNote $false; Get-CodeReviewNote $originRepository; Get-CodeQLVisibilityNote; exit 0 }
+    if (-not (git status --porcelain)) { "Already up to date: template $to."; Get-ReleasePolicyNote; Get-LicenseWarning; Get-BadgeReminder; Get-ReadmeNote; Get-ImmutableReleaseNote $false; Get-CodeReviewNote $originRepository; Get-CodeQLVisibilityNote $originRepository; exit 0 }
     "Template $from -> ${to}:"
     $changes | Sort-Object Kind, File | ForEach-Object { '  {0,-9} {1}' -f $_.Kind, $_.File }
     # A file the update leaves as the project had it lost nothing, such as a local edit the new version also makes or a
@@ -2133,7 +2138,7 @@ try {
     Get-CiCallNote
     Get-CiPermissionNote
     Get-ReleaseLineDocNote
-    Get-CodeQLVisibilityNote
+    Get-CodeQLVisibilityNote $originRepository
     $offered = [bool]@($shown | Where-Object { $_.File -eq 'SECURITY.md' } | ForEach-Object Lines | Where-Object { $_ -match '^\s*\+Releases are immutable' }).Count
     Get-ImmutableReleaseNote $offered
     Get-CodeReviewNote $originRepository

@@ -81,7 +81,8 @@
                 advanced setup allowed' when the update adds codeql.yml, and says nothing when it modifies it or adds
                 another file.
       codeql-visibility Get-CodeQLVisibilityNote names the template's change when the project's codeql.yml has
-                no condition that skips the Analyze jobs, and nothing for the template's codeql.yml or without codeql.yml.
+                no condition that skips the Analyze jobs, unless GitHub says the repository is public, and nothing
+                for the template's codeql.yml, a public repository or without codeql.yml.
       immutable Get-ImmutableReleaseNote says to delete or leave out SECURITY.md's "Releases are immutable" paragraph
                 when a workflow runs on a release event or uploads release assets, and nothing otherwise, such as
                 for an upload named only in a comment line or a workflow that attaches files to a draft release
@@ -1215,12 +1216,15 @@ $codeqlVisibilityNote = & {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
     $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-CodeQLVisibilityNote' }, $true)
     . ([scriptblock]::Create($fn.Extent.Text))
+    function Get-RepositoryVisibility([string]$Repository) { [pscustomobject]@{ Private = $case.Private; Reason = 'the stub says so' } }
     $templateCodeql = Get-Content -LiteralPath (Join-Path $repoRoot 'template/.github/workflows/codeql.yml.jinja') -Raw
     $visibilityCases = [ordered]@{
-        'no condition'            = @{ Text = "jobs:`n  analyze:`n    runs-on: ubuntu-latest`n"; Want = $true }
-        'the read only in a comment' = @{ Text = "jobs:`n  analyze:`n    # gh api repos/x --jq .private`n    runs-on: ubuntu-latest`n"; Want = $true }
-        'the template''s codeql.yml' = @{ Text = $templateCodeql; Want = $false }
-        'no codeql.yml'           = @{ Text = $null; Want = $false }
+        'no condition'            = @{ Text = "jobs:`n  analyze:`n    runs-on: ubuntu-latest`n"; Private = $null; Want = $true }
+        'the read only in a comment' = @{ Text = "jobs:`n  analyze:`n    # gh api repos/x --jq .private`n    runs-on: ubuntu-latest`n"; Private = $null; Want = $true }
+        'the template''s codeql.yml' = @{ Text = $templateCodeql; Private = $null; Want = $false }
+        'no codeql.yml'           = @{ Text = $null; Private = $null; Want = $false }
+        'a public repository'     = @{ Text = "jobs:`n  analyze:`n    runs-on: ubuntu-latest`n"; Private = $false; Want = $false }
+        'a private repository'    = @{ Text = "jobs:`n  analyze:`n    runs-on: ubuntu-latest`n"; Private = $true; Want = $true }
     }
     foreach ($name in $visibilityCases.Keys) {
         $case = $visibilityCases[$name]
@@ -1229,10 +1233,11 @@ $codeqlVisibilityNote = & {
         $null = New-Item -ItemType Directory -Path $workflows -Force
         if ($null -ne $case.Text) { Set-Content -LiteralPath (Join-Path $workflows 'codeql.yml') -Value $case.Text -NoNewline }
         Push-Location $folder
-        try { $note = (Get-CodeQLVisibilityNote) -join "`n" }
+        try { $note = (Get-CodeQLVisibilityNote 'owner/name') -join "`n" }
         finally { Pop-Location }
         if ($case.Want) {
-            $missing = @('if: needs.languages.outputs.public', 'ADR-0056' | Where-Object { -not $note.Contains($_) })
+            $who = if ($case.Private) { 'this repository is private' } else { 'couldn''t say whether this repository is private (the stub says so)' }
+            $missing = @('if: needs.languages.outputs.public', 'ADR-0056', 'ADR-0047', $who | Where-Object { -not $note.Contains($_) })
             Check "codeql-visibility: $name" (-not $missing.Count) "missing [$($missing -join '], [')] in [$note]"
         }
         else { Check "codeql-visibility: $name" (-not $note.Trim()) "got [$note]" }
