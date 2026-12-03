@@ -75,7 +75,7 @@ Fill in `<renumber>`, `<number>` (`<renumber>` without a leading `v`), `<major>`
 
 ## The Decision Number Step
 
-Fill in `<record>` (the path before `=`), `<number>` (the number after it), `<old>` (the four digits `<record>`'s file name starts with), `<new record>` (`<record>` with those four digits replaced by `<number>`), `<name>` (`<record>`'s file name), `<default>` and the step number `<N>`.
+Fill in `<record>` (the path before `=`), `<number>` (the number after it), `<old>` (the four digits `<record>`'s file name starts with), `<new record>` (`<record>` with those four digits replaced by `<number>`), `<name>` (`<record>`'s file name without a trailing `.jinja`, as links name it), `<default>` and the step number `<N>`.
 
     ### [ ] <N>. Renumber decision record <old> to <number>
     - Files: `<record>` (rename to `<new record>`), and each file this plan changed that names the record
