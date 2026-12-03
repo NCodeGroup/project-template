@@ -849,15 +849,16 @@ function Get-GitVersioningWorkflowNote {
 
 # Render the template at a version into a folder with the project's answers;
 # false, with a warning that says why, when Copier can't. An older version can refuse a value -Data gives that its
-# question didn't take yet, such as a list of charts (#752): it is then rendered once more with the answers the project
-# recorded before the update, without the values -Data gave, and the warning says so.
-function Invoke-TemplateRender([string]$Version, [string]$Folder) {
+# question didn't take yet, such as a list of charts (#752): with -AllowAnswerFallback, which only the renders of the
+# project's own version pass, it is then rendered once more with the answers the project recorded before the update,
+# without the values -Data gave, and the warning says so.
+function Invoke-TemplateRender([string]$Version, [string]$Folder, [switch]$AllowAnswerFallback) {
     $failure = $null
     foreach ($fallback in $false, $true) {
         $given = $Data; $answers = Join-Path $project '.copier-answers.yml'
         if ($fallback) {
             $dropped = @($requestedData | Where-Object { $_ -and $Data.ContainsKey($_) })
-            if (-not $dropped.Count -or -not $answersBefore -or -not (Test-Path -LiteralPath $answersBefore)) { break }
+            if (-not $AllowAnswerFallback -or -not $dropped.Count -or -not $answersBefore -or -not (Test-Path -LiteralPath $answersBefore)) { break }
             $given = @{} + $Data; foreach ($k in $dropped) { $given.Remove($k) }; $answers = $answersBefore
             if (Test-Path -LiteralPath $Folder) { Remove-Item -LiteralPath $Folder -Recurse -Force }
         }
@@ -1768,7 +1769,7 @@ try {
             # A renamed template source, such as one that gained .jinja, lists its file under both names: keep each file
             # once.
             $changedMerged = @($changedMerged | Select-Object -Unique)
-            if ($changedMerged) { $fromRendered = Invoke-TemplateRender $from $renderedFrom }
+            if ($changedMerged) { $fromRendered = Invoke-TemplateRender $from $renderedFrom -AllowAnswerFallback }
             if ($fromRendered) { $rewritten = @(Get-RewrittenFile $changedMerged $renderedFrom) }
             elseif ($changedMerged) { Write-Warning "Skipped the rewritten-file suggestion: without template $from rendered, the update can't tell which merged files this project rewrote." }
         }
@@ -1828,7 +1829,7 @@ try {
         $stale = @(Get-RenderedFile $TemplateClone $from | Select-Object -Unique | Where-Object { (Test-CopierPattern $_ $skipFrom) -and -not (Test-CopierPattern $_ $skipTo) -and $_ -notin $merged -and $_ -notin $ownedFiles -and (Test-Path -LiteralPath $_ -PathType Leaf) })
         $refreshed = @()
         if ($stale) {
-            if ($null -eq $fromRendered) { $fromRendered = Invoke-TemplateRender $from $renderedFrom }
+            if ($null -eq $fromRendered) { $fromRendered = Invoke-TemplateRender $from $renderedFrom -AllowAnswerFallback }
             if ($fromRendered) {
                 $refreshed = @(foreach ($file in $stale) {
                         $src = Join-Path $renderedFrom $file
@@ -1995,7 +1996,7 @@ try {
         # Render both versions with the project's answers, so the diffs show what the project would get, not Jinja.
         New-Item -ItemType Directory -Force $scratch | Out-Null
         $renderedTo = Join-Path $scratch 'rendered\to'
-        $rendered = $(if ($null -ne $fromRendered) { $fromRendered } else { Invoke-TemplateRender $from $renderedFrom }) -and (Invoke-TemplateRender $to $renderedTo)
+        $rendered = $(if ($null -ne $fromRendered) { $fromRendered } else { Invoke-TemplateRender $from $renderedFrom -AllowAnswerFallback }) -and (Invoke-TemplateRender $to $renderedTo)
         $empty = Join-Path $scratch 'empty'
         [IO.File]::WriteAllText($empty, '')
         $shown = foreach ($changed in $projectOwnedChanged) {

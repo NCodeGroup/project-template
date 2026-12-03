@@ -186,6 +186,7 @@ $renderFallback = & {
         'refused-again' = @{ Data = @{ helm_chart = 'charts/a, charts/b'; repository = 'o/r' }; Requested = @('helm_chart'); Refuse = 'all' }
         'no-data'       = @{ Data = @{}; Requested = @(); Refuse = 'all' }
         'accepted'      = @{ Data = @{ helm_chart = 'charts/a' }; Requested = @('helm_chart'); Refuse = 'list' }
+        'target'        = @{ Data = @{ helm_chart = 'charts/a, charts/b'; repository = 'o/r' }; Requested = @('helm_chart'); Refuse = 'list' }
     }
     foreach ($name in $cases.Keys) {
         $folder = Join-Path $Work "render-fallback-$name"
@@ -199,8 +200,9 @@ $renderFallback = & {
         Set-Variable -Name answersBefore -Value $answersBefore
         $refuse = $cases[$name].Refuse
         $calls.Clear()
+        $fallbackArgs = if ($name -eq 'target') { @{} } else { @{ AllowAnswerFallback = $true } }
         Push-Location $folder
-        try { $out = @(Invoke-TemplateRender v0.160.0 (Join-Path $folder 'out') 3>&1) }
+        try { $out = @(Invoke-TemplateRender v0.160.0 (Join-Path $folder 'out') @fallbackArgs 3>&1) }
         finally { Pop-Location }
         $ok = @($out | Where-Object { $_ -is [bool] })
         $warn = @($out | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object Message) -join "`n"
@@ -217,6 +219,9 @@ $renderFallback = & {
             }
             'accepted' {
                 Check "render-fallback: accepted: a render that succeeds runs once, with no warning" ($ok[0] -eq $true -and $calls.Count -eq 1 -and -not $warn) $detail
+            }
+            'target' {
+                Check "render-fallback: target: without -AllowAnswerFallback, as the target version's render calls it, a refused -Data value fails the render with no second try" ($ok[0] -eq $false -and $calls.Count -eq 1 -and $warn.StartsWith("Copier couldn't render template v0.160.0")) $detail
             }
         }
     }
