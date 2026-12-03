@@ -216,6 +216,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - A public repository's first chart package stays private until its owner makes the package public
 - `.github/workflows/helm-chart.yml` (`helm_chart`): Lints each chart the answer names and runs `helm install --dry-run=server` on a `kind` cluster, in a run of its own, on the same events
   - Its one `Helm chart` job, the check the merge gate requires, runs whatever the charts ended with and passes only once every chart did ([ADR-0076](../template/docs/decisions/project-template/0076-a-release-publishes-each-helm-chart-after-its-images.md))
+  - Each chart's lint and dry run take each of its `ci/*-values.yaml` files in turn, or its default values when it has none, and the dry run follows `kubectl apply --server-side` of the YAML files in its `ci/crds/` folder, such as cert-manager's CRDs ([ADR-0082](../template/docs/decisions/project-template/0082-a-charts-check-takes-its-ci-values-and-the-crds-it-needs.md))
 - `.github/workflows/code-review-auto-merge.yml`: Turns on auto-merge for a Dependabot pull request that only moves the NCode Review pin in `code-review.yml` to a newer minor or patch release
   - It merges by a merge commit where the repository allows one, else a rebase, else a squash
   - The bump merges once the required checks pass ([Keep a Project Current](stay-current.md))
