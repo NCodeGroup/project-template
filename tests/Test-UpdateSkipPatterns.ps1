@@ -58,6 +58,7 @@ $tpl = Join-Path $Work 'template-repo'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $indexSource = 'template/docs/decisions/project-template/README.md.jinja'
+$rowSource = 'decision-index/every-project/0014.md'
 
 $updateAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
 $fn = $updateAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Test-CopierPattern' }, $true)
@@ -90,11 +91,11 @@ $null = & (Join-Path $PSScriptRoot 'New-TemplateSnapshot.ps1') $tpl -BeforeCommi
     $ymlText = [IO.File]::ReadAllText($yml)
     if (-not $ymlText.Contains($validator)) { throw "'$validator' not found in $yml." }
     [IO.File]::WriteAllText($yml, ($ymlText -replace '(?m)^  - /', '  - ').Replace($validator, $strictValidator))
-    $idx = Join-Path (Get-Location) $indexSource
-    [IO.File]::WriteAllText($idx, ([IO.File]::ReadAllText($idx) -replace '(?m)^\| \[0014\]\(.*\r?\n', ''))
+    Remove-Item -LiteralPath (Join-Path (Get-Location) $rowSource)
 }
 Copy-Item -LiteralPath (Join-Path $repoRoot 'copier.yml') -Destination (Join-Path $tpl 'copier.yml') -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot $indexSource) -Destination (Join-Path $tpl $indexSource) -Force
+Copy-Item -LiteralPath (Join-Path $repoRoot $rowSource) -Destination (Join-Path $tpl $rowSource) -Force
 Push-Location (Join-Path $tpl 'template')
 try { Edit-File README.md.jinja "`n## Development`n" "`n## Development and Tests`n" }
 finally { Pop-Location }
