@@ -437,6 +437,15 @@ try {
     $unreleased = if ($text -match '(?s)## \[Unreleased\]\r?\n(?<body>.*?)\r?\n## ') { $Matches.body } else { 'no section' }
     Check 'fold under release: none: a hand release''s tag becomes its section and a later entry file goes to [Unreleased]' ($run.Code -eq 0 -and $section030 -match '- Hand A\.' -and $section030 -notmatch 'Hand B' -and $unreleased -match '- Hand B\.' -and $unreleased -notmatch 'Hand A' -and (-not (Test-Path -LiteralPath (Join-Path $hand 'changelog.d/plan-a.md'))) -and -not (Test-Path -LiteralPath (Join-Path $hand 'changelog.d/plan-b.md'))) "$($run.Output) | $text"
 
+    $preNone = New-Clone 'fold-none-pre' "- release: none`n- pre-release: untracked" -Changelog $catalog -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n" }
+    $shaPre = Add-Commit $preNone @{ 'changelog.d/plan-a.md' = "### Added`n`n- Pre A.`n" } 'Plan A'
+    & git -C $preNone tag -a v0.3.0 -m v0.3.0 $shaPre
+    $null = Add-Commit $preNone @{ 'changelog.d/plan-b.md' = "### Fixed`n`n- Pre B.`n" } 'Plan B'
+    $run = Invoke-Publish $preNone @('-Fold')
+    $text = Get-Content -Raw -LiteralPath (Join-Path $preNone 'CHANGELOG.md')
+    $unreleased = if ($text -match '(?s)## \[Unreleased\]\r?\n(?<body>.*?)(\r?\n## |\z)') { $Matches.body } else { 'no section' }
+    Check 'fold under release: none: a pre-release: untracked project''s v0.x tag doesn''t count, so every entry file goes to [Unreleased]' ($run.Code -eq 0 -and $unreleased -match '- Catalog entry\.' -and $unreleased -match '- Pre A\.' -and $unreleased -match '- Pre B\.' -and $text -notmatch '(?m)^## \[0\.3\.0\]' -and (-not (Test-Path -LiteralPath (Join-Path $preNone 'changelog.d/plan-a.md'))) -and -not (Test-Path -LiteralPath (Join-Path $preNone 'changelog.d/plan-b.md'))) "$($run.Output) | $text"
+
     # Without AGENTS.md, -Notes and -Fold run as under release: none (the template's ADR-0087).
     $bare = New-Clone 'no-agents' '- release: none' -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n" }
     $null = Add-Commit $bare @{ 'changelog.d/plan-a.md' = "### Added`n`n- Bare A.`n" } 'Plan A'
