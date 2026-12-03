@@ -415,7 +415,9 @@ function Get-DecisionRenumber([string]$Default) {
         if (-not @($onDefault | Where-Object { "$_" -ne $name -and "$_" -cmatch '^([0-9]{4})-[^/]+\.md(\.jinja)?\z' -and [int]$Matches[1] -eq $number }).Count) { continue }
         if (-not $used.ContainsKey($folder)) {
             $used[$folder] = [Collections.Generic.HashSet[int]]::new()
-            foreach ($file in @($onDefault) + @(& git -c core.quotePath=false ls-tree --name-only "HEAD:$folder" 2>$null)) { if ("$file" -cmatch '^([0-9]{4})-[^/]+\.md(\.jinja)?\z') { $null = $used[$folder].Add([int]$Matches[1]) } }
+            $onHead = @(& git -c core.quotePath=false ls-tree --name-only "HEAD:$folder" 2>$null)
+            if ($LASTEXITCODE) { $unreadable = $true; break }
+            foreach ($file in @($onDefault) + @($onHead)) { if ("$file" -cmatch '^([0-9]{4})-[^/]+\.md(\.jinja)?\z') { $null = $used[$folder].Add([int]$Matches[1]) } }
         }
         $next = $number + 1
         while ($used[$folder].Contains($next)) { $next++ }

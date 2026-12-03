@@ -82,7 +82,7 @@ function Get-Readme([string[]]$Rows) {
     (@('| ADR | Decision | Status |', '| --- | --- | --- |') + $Rows) -join "`n"
 }
 # The decision records in a template folder; most names start with Jinja, so the pattern is not anchored.
-function Get-TemplateRecord([string]$Folder) { @(Get-ChildItem -LiteralPath $Folder -File | ForEach-Object { if ($_.Name -match '(\d{4})-[^{}%]+?\.md') { [pscustomobject]@{ Number = [int]$Matches[1]; Record = $Matches[0] } } }) }
+function Get-TemplateRecord([string]$Folder) { @(Get-ChildItem -LiteralPath $Folder -File | ForEach-Object { if ($_.Name -cmatch '([0-9]{4})-[^{}%]+?\.md') { [pscustomobject]@{ Number = [int]$Matches[1]; Record = $Matches[0] } } }) }
 function Get-OutOfRange([object[]]$Records) { @($Records | Where-Object { $_.Number -lt 1 -or $_.Number -gt 999 } | ForEach-Object Record) }
 function Get-SharedNumber([object[]]$Records) { @($Records | Group-Object Number | Where-Object Count -GT 1 | ForEach-Object { '{0:D4}: {1}' -f [int]$_.Name, (($_.Group.Record | Sort-Object) -join ', ') }) }
 # Walks the index's lines; a heading starts a table, a row is a number, and anything else, Jinja tags included, is skipped.
@@ -109,7 +109,7 @@ function Get-RowFileProblem([string]$Root, [object[]]$Records) {
         $name = "$($file.Directory.Name)/$($file.Name)"
         if ($file.Name -cnotmatch '^([0-9]{4})\.md\z') { "${name}: not named <number>.md"; continue }
         $number = [int]$Matches[1]
-        $rows = @([regex]::Matches([IO.File]::ReadAllText($file.FullName), '(?m)^(?:\{%[^%]*%\})?\| \[(\d{4})\]\((\d{4})-[^)]+\.md\) \|'))
+        $rows = @([regex]::Matches([IO.File]::ReadAllText($file.FullName), '(?m)^(?:\{%[^%]*%\})?\| \[([0-9]{4})\]\(([0-9]{4})-[^)]+\.md\) \|'))
         if ($rows.Count -ne 1) { "${name}: holds $($rows.Count) rows, not one"; continue }
         if ([int]$rows[0].Groups[1].Value -ne $number -or [int]$rows[0].Groups[2].Value -ne $number) { "${name}: its row is another number's" }
         if (($file.Directory.Name -eq 'every-project') -ne ($number -le 99)) { "${name}: its number belongs in another table" }
