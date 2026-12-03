@@ -5,7 +5,7 @@
 .DESCRIPTION
     Builds a bare origin and a clone in a scratch folder, then walks a plan through its life: no plan, open steps, an
     escalated step, finished steps, a review, a stale review, the Landing section of AGENTS.md and its prelude, valid or not, a push to the default
-    branch, a release tag only the clone has, a tag, an upstream commit, an upstream commit read with and without -NoFetch, a second plan worktree, analysis worktrees, no plan, and uncommitted changes, then merged GitHub pull requests, one of them squash-merged with a head that merges the default branch into the plan's branch, as GitHub's Update branch does, which the clone never fetched and origin keeps only as refs/pull/<number>/head, with fixtures where origin lacks that ref, where one of two merged requests lacks it, and where -NoFetch leaves the head out, then the issues of a one-issue plan and a group plan, and an open issue on the Refs: line, then the follow-ups of a merged plan, filed or not, and with follow-ups: none, and whether the default branch takes changes only through pull requests, read through a stand-in for gh, with a gh that refuses GitHub's GraphQL API, as a Claude Code cloud session's does, and answers only the REST paths, then a published release and one gh api doesn't find, then a plan whose release another plan took, before and while its pull request is open, and whose version tag only the clone has or origin can't be asked about, then Keep a Changelog headings, the changelog lines and the headings a section has twice, then the version tags merged into HEAD that the changelog has no section for, then the files that conflict with the default branch, before and while a pull request is open, then the decision records a plan adds whose number another plan's record took, before and while a pull request is open, with Get-DecisionRenumber called directly on a record numbered 0000, which it never renumbers, on a record in a folder the default branch lacks, which has no collision, and on a branch Git can't find, which it answers unknown for, then the plan an /address-feedback run leaves, which names its pull request on a Pull request: line, then a plan pushed through a session's push branch: the clone's plan.pushBranch setting, valid or not, the pull request found through that branch and through the branch the plan was pushed to, other plans' pull requests from it left out, and whether that branch is new, the plan's, landed, busy with another pull request, other work or unknown, then a new plan's empty Plan: commit on an earlier plan's pull request from that branch, merged with a merge commit or by squashing, and the plan's own pull request from it, merged with a merge commit, by squashing or by rebasing. After each move it runs
+    branch, a release tag only the clone has, a tag, an upstream commit, an upstream commit read with and without -NoFetch, a second plan worktree, analysis worktrees, no plan, and uncommitted changes, then merged GitHub pull requests, one of them squash-merged with a head that merges the default branch into the plan's branch, as GitHub's Update branch does, which the clone never fetched and origin keeps only as refs/pull/<number>/head, with fixtures where origin lacks that ref, where one of two merged requests lacks it, and where -NoFetch leaves the head out, then the issues of a one-issue plan and a group plan, and an open issue on the Refs: line, then the follow-ups of a merged plan, filed or not, and with follow-ups: none, and whether the default branch takes changes only through pull requests, read through a stand-in for gh, with a gh that refuses GitHub's GraphQL API, as a Claude Code cloud session's does, and answers only the REST paths, then a published release and one gh api doesn't find, then a plan whose release another plan took, before and while its pull request is open, and whose version tag only the clone has or origin can't be asked about, then Keep a Changelog headings, the changelog lines and the headings a section has twice, then the version tags merged into HEAD that the changelog has no section for, then the files that conflict with the default branch, before and while a pull request is open, then the decision records a plan adds whose number another plan's record took, before and while a pull request is open, with Get-DecisionRenumber called directly on a record numbered 0000, which it never renumbers, on a record in a folder the default branch lacks, which has no collision, on a branch Git can't find, and on a default branch whose copy of a record's folder Git can't read, which it answers unknown for, then the plan an /address-feedback run leaves, which names its pull request on a Pull request: line, then a plan pushed through a session's push branch: the clone's plan.pushBranch setting, valid or not, the pull request found through that branch and through the branch the plan was pushed to, other plans' pull requests from it left out, and whether that branch is new, the plan's, landed, busy with another pull request, other work or unknown, then a new plan's empty Plan: commit on an earlier plan's pull request from that branch, merged with a merge commit or by squashing, and the plan's own pull request from it, merged with a merge commit, by squashing or by rebasing. After each move it runs
     Get-PlanState.ps1, in a runspace of its own in this process that a check compares once with a pwsh of its own, and compares the key: value lines it prints with what the state should be. Prints PASS or FAIL
     per check and exits 1 on any failure.
 
@@ -69,6 +69,19 @@ function Get-Head([string]$Dir) {
     Push-Location $Dir
     try { (git rev-parse HEAD).Trim() }
     finally { Pop-Location }
+}
+# Writes a tree of one entry, which may name an object the repository lacks, and returns its id. git mktree reads the
+# entry from standard input, which a PowerShell pipe ends with a carriage return on Windows, so it reads a file.
+function New-MissingTree([string]$Repo, [string]$Entry) {
+    $in = Join-Path ([IO.Path]::GetTempPath()) "mktree-in-$([guid]::NewGuid()).txt"
+    $out = Join-Path ([IO.Path]::GetTempPath()) "mktree-out-$([guid]::NewGuid()).txt"
+    try {
+        [IO.File]::WriteAllText($in, "$Entry`n")
+        $p = Start-Process git -ArgumentList '-C', $Repo, 'mktree', '--missing' -RedirectStandardInput $in -RedirectStandardOutput $out -NoNewWindow -Wait -PassThru
+        if ($p.ExitCode -ne 0) { throw "git mktree --missing failed with exit code $($p.ExitCode)." }
+        (Get-Content -Raw -LiteralPath $out).Trim()
+    }
+    finally { Remove-Item -LiteralPath $in, $out -Force -ErrorAction SilentlyContinue }
 }
 function New-PlanText([string]$Step2, [string]$Reviewed = '', [string]$Issue = '#7') {
     $reviewedLine = if ($Reviewed) { "Reviewed: $Reviewed`n" } else { '' }
@@ -1221,6 +1234,22 @@ try {
     try { $answer = Get-DecisionRenumber 'no-such-branch' }
     finally { Pop-Location }
     Check 'decision-renumber: unknown when Git can''t find where the branch left the default branch' ($answer -eq 'unknown') "answer='$answer'"
+
+    # A default branch whose docs/decisions tree is missing, so origin's copy of a record's folder can't be read.
+    Push-Location $dRepo
+    try {
+        $gone = '1' * 40
+        $docs = New-MissingTree $dRepo "040000 tree $gone`tdecisions"
+        $root = New-MissingTree $dRepo "040000 tree $docs`tdocs"
+        $broken = git commit-tree $root -p origin/main -m 'A tree with a missing folder'
+        git update-ref refs/remotes/origin/broken $broken
+        $answer = Get-DecisionRenumber 'broken'
+    }
+    finally {
+        git update-ref -d refs/remotes/origin/broken
+        Pop-Location
+    }
+    Check 'decision-renumber: unknown when origin''s copy of a record''s folder can''t be read' ($answer -eq 'unknown') "answer='$answer'"
     $global:LASTEXITCODE = 0
 }
 finally { $env:PATH = $savedPath }
