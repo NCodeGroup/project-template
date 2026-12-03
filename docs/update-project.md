@@ -142,9 +142,11 @@ No license: the license answer is blank and the repository has no LICENSE or COP
 - **Baseline:** Every update of a GitHub project ends with the command that brings its GitHub settings up to this template version: `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>`, run from the template's clone ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
   - It reads the default branch's `.copier-answers.yml` and workflows, so it needs no other argument.
   - It adds the required checks the update brought and drops one no workflow names.
-- **Changelog entry files:** When the update adds `changelog.d/README.md`, it prints a note that says what changes ([ADR-0081](../template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md)).
+- **Changelog entry files:** When the update adds `changelog.d/README.md`, it prints a note that says what changes ([ADR-0081](../template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md), [ADR-0087](../template/docs/decisions/project-template/0087-notes-come-from-publish-release-and-release-none-folds-every-entry-file.md)).
   - From then on each plan writes its changelog entries to a file of its own in `changelog.d/`, and a release takes its version and notes from the merge.
   - A plan written before the update still edits the changelog, and `.template/Publish-Release.ps1 -Fold`, run in a pull request of its own, writes the published entries into it.
+  - Under `release: none`, the note says instead that no merge makes a release, that `-Fold` writes the entry files no release published into `## [Unreleased]`, and that a release made by hand tags the default branch's commit first, writes its notes with `.template/Publish-Release.ps1 -Notes <version> -OutFile <file>` and publishes them, then runs `-Fold` in a pull request of its own.
+  - It names each script or workflow of the project's own, outside `.template/` and the files the template renders, whose text has `[Unreleased]`, and says to read a release's notes with `-Notes` instead.
 - **Changelog backfill:** When the project has version tags merged into the current branch that its changelog has no section for, such as releases from before it had a changelog, the update ends with a request to backfill them:
 
 ```text
