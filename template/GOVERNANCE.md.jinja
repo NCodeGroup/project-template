@@ -41,7 +41,7 @@ records.{% else %}Releases are tagged when `AGENTS.md`'s Landing section sets `r
 `tag+release`, as
 [ADR-0016](docs/decisions/project-template/0016-releases-are-tagged-and-published-when-their-pull-request-merges.md)
 records.{% endif %}
-{%- if ghlib %} Packages reach nuget.org from a release tag whose commit the default branch holds, through the `nuget` environment, which takes release tags only and waits for no approval.
+{%- if ghlib %} Packages reach nuget.org from a release tag whose commit the default branch or a protected release line holds, through the `nuget` environment, which takes release tags only and waits for no approval.
 [SECURITY.md](SECURITY.md) says how to verify a package.{% elif library and publisher %} The project's own workflow, `{{ publisher }}`, publishes the packages to nuget.org. [SECURITY.md](SECURITY.md) says how to verify a package.{% endif %}
 
 ## Continuity
