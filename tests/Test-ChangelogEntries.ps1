@@ -98,12 +98,13 @@ function New-Clone([string]$Name, [string]$Landing, [string]$Changelog = $change
     $work
 }
 
+# Output is plain text: the ANSI color codes a CI runner's pwsh writes are stripped.
 function Invoke-Publish([string]$Work, [string[]]$Extra = @()) {
     Remove-Item -LiteralPath (Join-Path $releases 'calls.log') -ErrorAction SilentlyContinue
     Push-Location -LiteralPath $Work
     try {
         $output = & pwsh -NoProfile -File $script -Gh $standIn @Extra 2>&1
-        [pscustomobject]@{ Code = $LASTEXITCODE; Output = (($output | ForEach-Object { "$_" }) -join "`n") }
+        [pscustomobject]@{ Code = $LASTEXITCODE; Output = ((($output | ForEach-Object { "$_" }) -join "`n") -replace '\x1b\[[0-9;?]*[A-Za-z]', '') }
     } finally { Pop-Location }
 }
 
