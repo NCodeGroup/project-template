@@ -20,6 +20,8 @@
     - The record step: with a stand-in for gh, two entries upload one compact chart.json in the matrix's order, with a
       summary line each; a release holding the same record uploads nothing; one holding another fails without
       uploading; a missing entry fails before the release is read; a failed upload fails naming gh release upload.
+    - The sign job's anonymous step: with stand-ins for helm and cosign, a chart pulled and verified with no registry
+      login passes; a failed helm pull fails naming helm pull and verifies nothing; a failed cosign verify fails naming it.
     - helm-chart.yml's Helm chart step, which passes only for a Check result of success and fails naming failure,
       cancelled or skipped.
     It doesn't run the workflows' if: conditions, which only GitHub evaluates; tests/Test-Template.ps1 checks them as
@@ -339,6 +341,49 @@ exit 2
     $failedUpload = Invoke-RecordStep '{"assets":[]}' -UploadFail '1'
     $detail = "exit $($failedUpload.Code); calls: $($failedUpload.Calls -join ' | '); output: $($failedUpload.Output)"
     Check 'record step: a failed upload fails the step and says gh release upload failed' ($failedUpload.Code -ne 0 -and $failedUpload.Output.Contains('gh release upload failed')) $detail
+
+    # The sign job's anonymous step, from the folder without a registry login to the success line, run with stand-ins
+    # for helm and cosign that log each call to PUBLISH_CHART_TEST_LOG, marked (anonymous) when DOCKER_CONFIG (and, for
+    # helm, HELM_REGISTRY_CONFIG) point under RUNNER_TEMP, and that exit 1 when PUBLISH_CHART_TEST_ANONYMOUS names them
+    # (pull for helm, verify for cosign).
+    $anonymousStep = Get-Block $chartLines '$anonymous = Join-Path $env:RUNNER_TEMP' '"$($env:CHART):$($env:VERSION) pulled'
+    Check 'anonymous step: publish-chart.yml has the lines this test runs' ($anonymousStep.Count -eq 9 -and @($anonymousStep | Where-Object { $_.StartsWith('helm pull ') }).Count -eq 1 -and @($anonymousStep | Where-Object { $_.StartsWith('cosign verify ') }).Count -eq 1) "lines: $($anonymousStep.Count)"
+    $anonymousStandIns = @'
+function helm {
+    $global:LASTEXITCODE = 0
+    $mark = if ("$env:DOCKER_CONFIG".StartsWith($env:RUNNER_TEMP) -and "$env:HELM_REGISTRY_CONFIG".StartsWith($env:RUNNER_TEMP)) { ' (anonymous)' } else { '' }
+    Add-Content -LiteralPath $env:PUBLISH_CHART_TEST_LOG -Value "helm $($args -join ' ')$mark"
+    if ($env:PUBLISH_CHART_TEST_ANONYMOUS -ceq 'pull') { $global:LASTEXITCODE = 1 }
+}
+function cosign {
+    $global:LASTEXITCODE = 0
+    $mark = if ("$env:DOCKER_CONFIG".StartsWith($env:RUNNER_TEMP)) { ' (anonymous)' } else { '' }
+    Add-Content -LiteralPath $env:PUBLISH_CHART_TEST_LOG -Value "cosign $($args -join ' ')$mark"
+    if ($env:PUBLISH_CHART_TEST_ANONYMOUS -ceq 'verify') { $global:LASTEXITCODE = 1 }
+}
+'@ -split "`n"
+    $anonymousLog = Join-Path $temp 'anonymous.log'
+    $anonymousDigest = "sha256:$('a' * 64)"
+    function Invoke-AnonymousStep([string]$Case = '') {
+        if (Test-Path -LiteralPath $anonymousLog) { Remove-Item -LiteralPath $anonymousLog }
+        $variables = @{
+            CHART = 'ghcr.io/o/charts/api'; VERSION = '1.2.3'; DIGEST = $anonymousDigest
+            IDENTITY = 'https://github.com/o/r/.github/workflows/publish-chart.yml@refs/tags/v1.2.3'; RUNNER_TEMP = $temp
+            PUBLISH_CHART_TEST_ANONYMOUS = $Case; PUBLISH_CHART_TEST_LOG = $anonymousLog
+        }
+        $result = Invoke-StepLine (@($stop) + $anonymousStandIns + $anonymousStep) $variables
+        $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $anonymousLog) { Get-Content -LiteralPath $anonymousLog })
+        $result
+    }
+    $anonymousPass = Invoke-AnonymousStep
+    $detail = "exit $($anonymousPass.Code); calls: $($anonymousPass.Calls -join ' | '); output: $($anonymousPass.Output)"
+    Check 'anonymous step: a chart that pulls and verifies with no registry login passes, pulling before verifying, both calls made anonymously' ($anonymousPass.Code -eq 0 -and $anonymousPass.Calls.Count -eq 2 -and $anonymousPass.Calls[0].StartsWith('helm pull oci://ghcr.io/o/charts/api --version 1.2.3') -and $anonymousPass.Calls[0].EndsWith(' (anonymous)') -and $anonymousPass.Calls[1].StartsWith("cosign verify ghcr.io/o/charts/api@sha256:") -and $anonymousPass.Calls[1].EndsWith(' (anonymous)') -and $anonymousPass.Output.Contains('verified anonymously')) $detail
+    $anonymousPullFail = Invoke-AnonymousStep 'pull'
+    $detail = "exit $($anonymousPullFail.Code); calls: $($anonymousPullFail.Calls -join ' | '); output: $($anonymousPullFail.Output)"
+    Check 'anonymous step: a failed helm pull fails naming the chart and helm pull, and verifies nothing' ($anonymousPullFail.Code -ne 0 -and $anonymousPullFail.Calls.Count -eq 1 -and $anonymousPullFail.Output.Contains('can''t pull ghcr.io/o/charts/api:1.2.3') -and $anonymousPullFail.Output.Contains('helm pull exited with code 1')) $detail
+    $anonymousVerifyFail = Invoke-AnonymousStep 'verify'
+    $detail = "exit $($anonymousVerifyFail.Code); calls: $($anonymousVerifyFail.Calls -join ' | '); output: $($anonymousVerifyFail.Output)"
+    Check 'anonymous step: a failed cosign verify fails naming the chart''s digest and cosign verify' ($anonymousVerifyFail.Code -ne 0 -and $anonymousVerifyFail.Output.Contains('can''t verify the signature of ghcr.io/o/charts/api@sha256:') -and $anonymousVerifyFail.Output.Contains('cosign verify exited with code 1')) $detail
 
     # The merge gate's Helm chart job runs its step from helm-chart.yml.jinja's lines, which hold no Jinja.
     $helmLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'helm-chart.yml.jinja') | ForEach-Object { $_.Trim() })
