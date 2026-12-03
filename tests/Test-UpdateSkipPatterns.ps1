@@ -11,10 +11,10 @@
     refreshed, saying its local edit is discarded, not as a discarded local edit, and leave the project's own
     README.md as it is while showing the template's change to it. A second project's update renames it to a name only
     v0.2.0 accepts, which v0.1.0 refuses: the update must render v0.1.0 with the answers recorded before the update,
-    warn that it did, refresh the index and still reach v0.2.0. A third
-    project's index already matches v0.2.0's: the update must list it neither as refreshed nor as a discarded local
-    edit (#432). Also checks that Test-CopierPattern reads file patterns as Copier does and that every _skip_if_exists
-    entry in copier.yml starts with /. Prints PASS or FAIL per check and exits 1 on any failure.
+    warn that it did, refresh the index and still reach v0.2.0. A third project's index already matches v0.2.0's: the
+    update must list it neither as refreshed nor as a discarded local edit (#432). Also checks that Test-CopierPattern
+    reads file patterns as Copier does and that every _skip_if_exists entry in copier.yml starts with /. Prints PASS or
+    FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-update-skip-test-<process ID> in the
@@ -155,7 +155,8 @@ try {
 }
 finally { Pop-Location }
 
-# A second project, renamed by its update to a name only v0.2.0 accepts: v0.1.0 refuses the -Data value, so the update renders v0.1.0 with the answers recorded before the update and still refreshes the index.
+# A second project, renamed by its update to a name only v0.2.0 accepts: v0.1.0 refuses the -Data value, so the update
+# renders v0.1.0 with the answers recorded before the update and still refreshes the index.
 $renderPath = Join-Path $Work 'skip-render'
 Invoke-Copier copy --defaults --quiet --vcs-ref v0.1.0 --data 'project_name=Skip' --data stack=python --data 'workflow_tools=[claude]' $tpl $renderPath | Out-Null
 $renderNested = Join-Path $renderPath 'docs/decisions/project-template/README.md'

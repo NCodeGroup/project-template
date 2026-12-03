@@ -113,7 +113,8 @@ try {
     # Finish that update with the project's own ci.yml, so the project is at v0.3.0.
     if (git status --porcelain) { [IO.File]::WriteAllText($ci, $ownCi); Invoke-Git add -A; Invoke-Git commit -q -m 'Update from project-template v0.3.0' }
 
-    # v0.3.0 rejects the project name that v0.4.0 accepts, so the update renders the project's version with the answers recorded before the update.
+    # v0.3.0 rejects the project name that v0.4.0 accepts, so the update renders the project's version with the answers
+    # recorded before the update.
     Push-Location $tpl
     try { Edit-File 'copier.yml' $strictValidator $validator; Invoke-Git commit -q -am 'Accept the name again' }
     finally { Pop-Location }
