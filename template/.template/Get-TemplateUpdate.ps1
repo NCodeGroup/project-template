@@ -163,7 +163,8 @@ try {
 
     # A template that keeps changelog entries in files (its ADR-0081) holds a release's changes in changelog.d/ until a
     # fold moves them into the changelog. The entry files the project's version lacks are the changes the changelog
-    # has no section for yet. A project version whose tag can't be fetched lists none, with a warning unless the tag is absent.
+    # has no section for yet. A project version whose tag can't be fetched lists none, with a warning unless the tag is
+    # absent.
     $entryPattern = '^changelog\.d/[^/]+\.md\z'
     $entryFiles = @(Invoke-Git ('-C', $scratch, 'ls-tree', '--name-only', 'FETCH_HEAD', '--', 'changelog.d/') "Can't list changelog.d/ of $($newest.Tag) from the project template at $src." |
             Where-Object { $_ -match $entryPattern -and $_ -ne 'changelog.d/README.md' } | Sort-Object)
