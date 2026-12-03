@@ -464,7 +464,7 @@ function Get-ReleaseFollowerNote {
     if (-not (Test-Path -LiteralPath .github/workflows/tag-release.yml -PathType Leaf)) { return }
     $followers = @(Get-ChildItem -LiteralPath .github/workflows -File | Where-Object { $_.Name -match '\.ya?ml$' -and $_.Name -ne 'tag-release.yml' } | Where-Object {
             $text = "$(Get-Content -LiteralPath $_.FullName -Raw)"
-            $text -match '(?m)^\s*workflow_run:' -and $text.Contains('Tag and publish release') -and -not $text.Replace('Tag and publish release', '').Contains('Tag and publish')
+            $text -match '(?m)^[ \t]*workflow_run:' -and $text.Contains('Tag and publish release') -and -not $text.Replace('Tag and publish release', '').Contains('Tag and publish')
         } | ForEach-Object { ".github/workflows/$($_.Name)" })
     if (-not $followers.Count) { return }
     ''
