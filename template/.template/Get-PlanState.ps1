@@ -9,8 +9,9 @@
     Reads the Git repository that contains the folder and prints one "key: value" line per fact, in a fixed order:
     folder, worktree, branch, push-branch, pr-branch, default, host, plan, issue, refs, feedback, release, steps,
     reviewed, landing, pre-release, protected, ahead, behind, landed, pr, pr-branch-state, merge, tag, renumber,
-    conflicts, changelog-format, changelog-version, changelog-backfill, changelog-duplicates, changelog-entries,
-    version-file, published, issue-state, issue-states, unfiled, dirty, plans, analyses and next. A fact that does not
+    conflicts, decision-renumber, changelog-format, changelog-version, changelog-backfill, changelog-duplicates,
+    changelog-entries, version-file, published, issue-state, issue-states, unfiled, dirty, plans, analyses and
+    next. A fact that does not
     apply prints "-". With an
     origin remote, the script fetches it, ignoring a failure, unless -NoFetch is given. The calls that wait on the
     network start together, each in a runspace of its own: the fetch, git ls-remote for origin's tags, and, through gh's
@@ -97,6 +98,12 @@
     when Git can't say, such as Git older than 2.38, and - on the default branch or once the plan has landed. next is
     ship-plan rather than wait while a pull request is open and conflicts names files, so /ship-plan adds a step that
     merges the default branch in.
+    decision-renumber names each decision record the branch adds since it left origin's default branch, a file whose
+    name starts with four digits and a - in a docs/decisions folder or one below it, whose number a record on origin's
+    default branch in the same folder already has, as <path>=<number> joined by ", ", where <number> is the lowest one
+    above the record's that neither origin's default branch nor HEAD uses in that folder; none when there is none,
+    unknown when Git can't say, and - where conflicts is -. next is ship-plan rather than wait while a pull request is
+    open and decision-renumber names records, so /ship-plan adds a step that renumbers each (the template's ADR-0081).
     changelog-format is keep-a-changelog when the changelog has a ## [Unreleased] or ## [<version>] heading, other when
     it has neither, and missing without the file; changelog-version is its newest release, with a leading v when the
     plan's Release: version has one, or -. changelog-backfill names the version tags merged into HEAD, shaped like
@@ -387,6 +394,32 @@ function Get-Conflicts([string]$Default) {
         if ($files.Count) { return ($files -join ', ') }
     }
     'unknown'
+}
+
+# The decision records the branch adds since it left origin/<Default> whose number a record there already has in the
+# same folder: <path>=<number> joined by ', ', <number> being the lowest one above the record's that neither side
+# uses in that folder; none when there is none, or unknown when Git can't say (the template's ADR-0081).
+function Get-DecisionRenumber([string]$Default) {
+    $base = (& git merge-base HEAD "origin/$Default" 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -or -not $base) { return 'unknown' }
+    $added = @(& git -c core.quotePath=false diff --name-only --no-renames --diff-filter=A $base HEAD 2>$null)
+    if ($LASTEXITCODE) { return 'unknown' }
+    $used = @{}
+    $moves = foreach ($path in @($added | Sort-Object)) {
+        if ("$path" -notmatch '^(?<folder>(?:.+/)?docs/decisions(?:/[^/]+)*)/(?<number>\d{4})-[^/]+\.md(?:\.jinja)?$' -or $Matches.number -eq '0000') { continue }
+        $folder = $Matches.folder; $number = [int]$Matches.number; $name = ($path -split '/')[-1]
+        $onDefault = @(& git -c core.quotePath=false ls-tree --name-only "origin/${Default}:$folder" 2>$null)
+        if (-not @($onDefault | Where-Object { "$_" -ne $name -and "$_" -match '^(\d{4})-[^/]+\.md(\.jinja)?$' -and [int]$Matches[1] -eq $number }).Count) { continue }
+        if (-not $used.ContainsKey($folder)) {
+            $used[$folder] = [Collections.Generic.HashSet[int]]::new()
+            foreach ($file in @($onDefault) + @(& git -c core.quotePath=false ls-tree --name-only "HEAD:$folder" 2>$null)) { if ("$file" -match '^(\d{4})-[^/]+\.md(\.jinja)?$') { $null = $used[$folder].Add([int]$Matches[1]) } }
+        }
+        $next = $number + 1
+        while ($used[$folder].Contains($next)) { $next++ }
+        $null = $used[$folder].Add($next)
+        '{0}={1:D4}' -f $path, $next
+    }
+    if ($moves) { @($moves) -join ', ' } else { 'none' }
 }
 
 # The calls Start-Concurrent started, so the script's finally can stop any that a step never received.
@@ -733,6 +766,8 @@ try {
     # Files that conflict with the default branch
     $conflicts = '-'
     if ($default -ne '-' -and $branch -ne $default -and $landed -eq 'no' -and $feedback -eq '-') { $conflicts = if ($behind -eq '0') { 'none' } else { Get-Conflicts $default } }
+    $decisionRenumber = '-'
+    if ($default -ne '-' -and $branch -ne $default -and $landed -eq 'no' -and $feedback -eq '-') { $decisionRenumber = if ($behind -eq '0') { 'none' } else { Get-DecisionRenumber $default } }
 
     # Release published on the host
     $published = '-'
@@ -808,7 +843,7 @@ try {
         elseif ($feedback -ne '-') { $next = "address-feedback $feedback" }
         elseif ($landed -ne 'yes') {
             if ($hostName -eq 'none') { $next = 'none no origin remote to land on' }
-            elseif ($prState -eq 'OPEN' -and ($renumber -ne '-' -or $conflicts -notin '-', 'none', 'unknown')) { $next = 'ship-plan' }
+            elseif ($prState -eq 'OPEN' -and ($renumber -ne '-' -or $conflicts -notin '-', 'none', 'unknown' -or $decisionRenumber -notin '-', 'none', 'unknown')) { $next = 'ship-plan' }
             elseif ($prState -eq 'OPEN') { $next = "wait pull request #$prNumber is open: run ship-plan again once it merges" }
             elseif ($prState -eq 'MERGED' -and $integrate -eq 'direct') { $next = 'ship-plan' }
             elseif ($prState -eq 'MERGED' -and $prBase -and $prBase -ne $default) { $next = "none pull request #$prNumber merged into $prBase, not ${default}: this branch lands once $prBase reaches $default; run ship-plan again then" }
@@ -855,6 +890,7 @@ try {
     Write-Output "tag: $tag"
     Write-Output "renumber: $renumber"
     Write-Output "conflicts: $conflicts"
+    Write-Output "decision-renumber: $decisionRenumber"
     Write-Output "changelog-format: $changelogFormat"
     Write-Output "changelog-version: $changelogVersion"
     Write-Output "changelog-backfill: $changelogBackfill"

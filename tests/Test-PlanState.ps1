@@ -5,7 +5,7 @@
 .DESCRIPTION
     Builds a bare origin and a clone in a scratch folder, then walks a plan through its life: no plan, open steps, an
     escalated step, finished steps, a review, a stale review, the Landing section of AGENTS.md and its prelude, valid or not, a push to the default
-    branch, a release tag only the clone has, a tag, an upstream commit, an upstream commit read with and without -NoFetch, a second plan worktree, analysis worktrees, no plan, and uncommitted changes, then merged GitHub pull requests, one of them squash-merged with a head that merges the default branch into the plan's branch, as GitHub's Update branch does, which the clone never fetched and origin keeps only as refs/pull/<number>/head, with fixtures where origin lacks that ref, where one of two merged requests lacks it, and where -NoFetch leaves the head out, then the issues of a one-issue plan and a group plan, and an open issue on the Refs: line, then the follow-ups of a merged plan, filed or not, and with follow-ups: none, and whether the default branch takes changes only through pull requests, read through a stand-in for gh, with a gh that refuses GitHub's GraphQL API, as a Claude Code cloud session's does, and answers only the REST paths, then a published release and one gh api doesn't find, then a plan whose release another plan took, before and while its pull request is open, and whose version tag only the clone has or origin can't be asked about, then Keep a Changelog headings, the changelog lines and the headings a section has twice, then the version tags merged into HEAD that the changelog has no section for, then the files that conflict with the default branch, before and while a pull request is open, then the plan an /address-feedback run leaves, which names its pull request on a Pull request: line, then a plan pushed through a session's push branch: the clone's plan.pushBranch setting, valid or not, the pull request found through that branch and through the branch the plan was pushed to, other plans' pull requests from it left out, and whether that branch is new, the plan's, landed, busy with another pull request, other work or unknown, then a new plan's empty Plan: commit on an earlier plan's pull request from that branch, merged with a merge commit or by squashing, and the plan's own pull request from it, merged with a merge commit, by squashing or by rebasing. After each move it runs
+    branch, a release tag only the clone has, a tag, an upstream commit, an upstream commit read with and without -NoFetch, a second plan worktree, analysis worktrees, no plan, and uncommitted changes, then merged GitHub pull requests, one of them squash-merged with a head that merges the default branch into the plan's branch, as GitHub's Update branch does, which the clone never fetched and origin keeps only as refs/pull/<number>/head, with fixtures where origin lacks that ref, where one of two merged requests lacks it, and where -NoFetch leaves the head out, then the issues of a one-issue plan and a group plan, and an open issue on the Refs: line, then the follow-ups of a merged plan, filed or not, and with follow-ups: none, and whether the default branch takes changes only through pull requests, read through a stand-in for gh, with a gh that refuses GitHub's GraphQL API, as a Claude Code cloud session's does, and answers only the REST paths, then a published release and one gh api doesn't find, then a plan whose release another plan took, before and while its pull request is open, and whose version tag only the clone has or origin can't be asked about, then Keep a Changelog headings, the changelog lines and the headings a section has twice, then the version tags merged into HEAD that the changelog has no section for, then the files that conflict with the default branch, before and while a pull request is open, then the decision records a plan adds whose number another plan's record took, before and while a pull request is open, then the plan an /address-feedback run leaves, which names its pull request on a Pull request: line, then a plan pushed through a session's push branch: the clone's plan.pushBranch setting, valid or not, the pull request found through that branch and through the branch the plan was pushed to, other plans' pull requests from it left out, and whether that branch is new, the plan's, landed, busy with another pull request, other work or unknown, then a new plan's empty Plan: commit on an earlier plan's pull request from that branch, merged with a merge commit or by squashing, and the plan's own pull request from it, merged with a merge commit, by squashing or by rebasing. After each move it runs
     Get-PlanState.ps1, in a runspace of its own in this process that a check compares once with a pwsh of its own, and compares the key: value lines it prints with what the state should be. Prints PASS or FAIL
     per check and exits 1 on any failure.
 
@@ -281,7 +281,7 @@ Remove-Item -LiteralPath (Join-Path $repo 'build') -Recurse -Force
 Push-Location $repo
 try { Invoke-Git push -q origin HEAD:refs/heads/main }
 finally { Pop-Location }
-$r = Test-State (Get-State $repo) @{ landed = 'yes'; ahead = '0'; conflicts = '-'; tag = 'absent' }
+$r = Test-State (Get-State $repo) @{ landed = 'yes'; ahead = '0'; conflicts = '-'; 'decision-renumber' = '-'; tag = 'absent' }
 Check 'local: work pushed to the default branch is landed' $r.Ok $r.Detail
 $r = Test-State (Get-State $repo) @{ next = 'ship-plan' }
 Check 'next: a landed plan without its tag is shipped again' $r.Ok $r.Detail
@@ -1129,6 +1129,68 @@ try {
     finally { Pop-Location }
     $r = Test-State (Get-State $cRepo) @{ conflicts = 'unknown'; next = 'wait pull request #4 is open: run ship-plan again once it merges' }
     Check 'conflicts: unknown when git merge-tree cannot merge the default branch' $r.Ok $r.Detail
+}
+finally { $env:PATH = $savedPath }
+
+# 21b. Decision records whose number another plan took.
+$dOrigin = Join-Path $Work 'decision/github.com/origin.git'
+$dSeed = Join-Path $Work 'decision/seed'
+$dRepo = Join-Path $Work 'decision/repo'
+Push-Location $Work
+try {
+    Invoke-Git init -q --bare -b main $dOrigin
+    Invoke-Git clone -q $dOrigin $dSeed
+}
+finally { Pop-Location }
+New-Item -ItemType Directory -Force (Join-Path $dSeed 'docs/decisions') | Out-Null
+Add-Commit $dSeed 'docs/decisions/1000-first.md' 'Add the first record'
+Push-Location $dSeed
+try { Invoke-Git push -q origin HEAD:refs/heads/main }
+finally { Pop-Location }
+Push-Location $Work
+try { Invoke-Git clone -q $dOrigin $dRepo }
+finally { Pop-Location }
+[IO.File]::AppendAllText((Join-Path $dRepo '.git/info/exclude'), "PLAN.md`n")
+Push-Location $dRepo
+try { Invoke-Git switch -q -c worktree-decision }
+finally { Pop-Location }
+Add-Commit $dRepo 'docs/decisions/1001-plan.md' 'Plan step 1: Add a record'
+Add-Commit $dRepo 'docs/decisions/1002-second.md' 'Plan step 2: Add a second record'
+$dPlan = Join-Path $dRepo 'PLAN.md'
+Write-Text $dPlan (New-PlanText 'x' (Get-Head $dRepo))
+Write-Text (Join-Path $bin 'pr.json') '[]'
+$savedPath = $env:PATH
+$env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
+try {
+    Add-Commit $dSeed 'other.txt' 'Add other'
+    Push-Location $dSeed
+    try { Invoke-Git push -q origin HEAD:refs/heads/main }
+    finally { Pop-Location }
+    $r = Test-State (Get-State $dRepo) @{ host = 'github'; behind = '1'; 'decision-renumber' = 'none' }
+    Check 'decision-renumber: none while no record on the default branch has the number of one the plan adds' $r.Ok $r.Detail
+
+    Add-Commit $dSeed 'docs/decisions/1001-other.md' 'Add another plan''s record'
+    Add-Commit $dSeed 'docs/decisions/1002-another.md' 'Add another plan''s second record'
+    Push-Location $dSeed
+    try { Invoke-Git push -q origin HEAD:refs/heads/main }
+    finally { Pop-Location }
+    $r = Test-State (Get-State $dRepo) @{ 'decision-renumber' = 'docs/decisions/1001-plan.md=1003, docs/decisions/1002-second.md=1004'; conflicts = 'none'; next = 'ship-plan' }
+    Check 'decision-renumber: names each record the plan adds whose number the default branch took, with the lowest number neither side uses' $r.Ok $r.Detail
+
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 5; state = 'OPEN'; mergeCommit = $null; headRefOid = (Get-Head $dRepo); baseRefName = 'main' }) -Depth 3)
+    $r = Test-State (Get-State $dRepo) @{ pr = '5 OPEN'; renumber = '-'; conflicts = 'none'; next = 'ship-plan' }
+    Check 'next: an open pull request whose decision record number another plan took goes back to ship-plan' $r.Ok $r.Detail
+
+    Push-Location $dRepo
+    try {
+        Invoke-Git mv docs/decisions/1001-plan.md docs/decisions/1003-plan.md
+        Invoke-Git mv docs/decisions/1002-second.md docs/decisions/1004-second.md
+        Invoke-Git commit -q -m 'Plan step 3: Renumber the records'
+    }
+    finally { Pop-Location }
+    Write-Text $dPlan (New-PlanText 'x' (Get-Head $dRepo))
+    $r = Test-State (Get-State $dRepo) @{ 'decision-renumber' = 'none'; next = 'wait pull request #5 is open: run ship-plan again once it merges' }
+    Check 'decision-renumber: none once the plan renumbers its records' $r.Ok $r.Detail
 }
 finally { $env:PATH = $savedPath }
 
