@@ -20,6 +20,12 @@
     - The record step: with a stand-in for gh, two entries upload one compact chart.json in the matrix's order, with a
       summary line each; a release holding the same record uploads nothing; one holding another fails without
       uploading; a missing entry fails before the release is read; a failed upload fails naming gh release upload.
+    - The sign job's anonymous step: with stand-ins for helm and cosign, a chart pulled and verified with no registry
+      login passes; a failed helm pull fails naming helm pull and verifies nothing; a failed cosign verify fails naming it.
+    - helm-chart.yml's lint, CRD and dry-run steps, with stand-ins for helm and kubectl: the lint and the dry run take
+      each ci/*-values.yaml file in name order, or the chart's default values when it has none, and fail naming the
+      values file; the CRD step applies the ci/crds/ folder and waits for its CRDs, or does nothing without the folder,
+      and fails naming kubectl apply.
     - helm-chart.yml's Helm chart step, which passes only for a Check result of success and fails naming failure,
       cancelled or skipped.
     It doesn't run the workflows' if: conditions, which only GitHub evaluates; tests/Test-Template.ps1 checks them as
@@ -340,8 +346,121 @@ exit 2
     $detail = "exit $($failedUpload.Code); calls: $($failedUpload.Calls -join ' | '); output: $($failedUpload.Output)"
     Check 'record step: a failed upload fails the step and says gh release upload failed' ($failedUpload.Code -ne 0 -and $failedUpload.Output.Contains('gh release upload failed')) $detail
 
+    # The sign job's anonymous step, from the folder without a registry login to the success line, run with stand-ins
+    # for helm and cosign that log each call to PUBLISH_CHART_TEST_LOG, marked (anonymous) when DOCKER_CONFIG (and, for
+    # helm, HELM_REGISTRY_CONFIG) point under RUNNER_TEMP, and that exit 1 when PUBLISH_CHART_TEST_ANONYMOUS names them
+    # (pull for helm, verify for cosign).
+    $anonymousStep = Get-Block $chartLines '$anonymous = Join-Path $env:RUNNER_TEMP' '"$($env:CHART):$($env:VERSION) pulled'
+    Check 'anonymous step: publish-chart.yml has the lines this test runs' ($anonymousStep.Count -eq 9 -and @($anonymousStep | Where-Object { $_.StartsWith('helm pull ') }).Count -eq 1 -and @($anonymousStep | Where-Object { $_.StartsWith('cosign verify ') }).Count -eq 1) "lines: $($anonymousStep.Count)"
+    $anonymousStandIns = @'
+function helm {
+    $global:LASTEXITCODE = 0
+    $mark = if ("$env:DOCKER_CONFIG".StartsWith($env:RUNNER_TEMP) -and "$env:HELM_REGISTRY_CONFIG".StartsWith($env:RUNNER_TEMP)) { ' (anonymous)' } else { '' }
+    Add-Content -LiteralPath $env:PUBLISH_CHART_TEST_LOG -Value "helm $($args -join ' ')$mark"
+    if ($env:PUBLISH_CHART_TEST_ANONYMOUS -ceq 'pull') { $global:LASTEXITCODE = 1 }
+}
+function cosign {
+    $global:LASTEXITCODE = 0
+    $mark = if ("$env:DOCKER_CONFIG".StartsWith($env:RUNNER_TEMP)) { ' (anonymous)' } else { '' }
+    Add-Content -LiteralPath $env:PUBLISH_CHART_TEST_LOG -Value "cosign $($args -join ' ')$mark"
+    if ($env:PUBLISH_CHART_TEST_ANONYMOUS -ceq 'verify') { $global:LASTEXITCODE = 1 }
+}
+'@ -split "`n"
+    $anonymousLog = Join-Path $temp 'anonymous.log'
+    $anonymousDigest = "sha256:$('a' * 64)"
+    function Invoke-AnonymousStep([string]$Case = '') {
+        if (Test-Path -LiteralPath $anonymousLog) { Remove-Item -LiteralPath $anonymousLog }
+        $variables = @{
+            CHART = 'ghcr.io/o/charts/api'; VERSION = '1.2.3'; DIGEST = $anonymousDigest
+            IDENTITY = 'https://github.com/o/r/.github/workflows/publish-chart.yml@refs/tags/v1.2.3'; RUNNER_TEMP = $temp
+            PUBLISH_CHART_TEST_ANONYMOUS = $Case; PUBLISH_CHART_TEST_LOG = $anonymousLog
+        }
+        $result = Invoke-StepLine (@($stop) + $anonymousStandIns + $anonymousStep) $variables
+        $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $anonymousLog) { Get-Content -LiteralPath $anonymousLog })
+        $result
+    }
+    $anonymousPass = Invoke-AnonymousStep
+    $detail = "exit $($anonymousPass.Code); calls: $($anonymousPass.Calls -join ' | '); output: $($anonymousPass.Output)"
+    Check 'anonymous step: a chart that pulls and verifies with no registry login passes, pulling before verifying, both calls made anonymously' ($anonymousPass.Code -eq 0 -and $anonymousPass.Calls.Count -eq 2 -and $anonymousPass.Calls[0].StartsWith('helm pull oci://ghcr.io/o/charts/api --version 1.2.3') -and $anonymousPass.Calls[0].EndsWith(' (anonymous)') -and $anonymousPass.Calls[1].StartsWith("cosign verify ghcr.io/o/charts/api@sha256:") -and $anonymousPass.Calls[1].EndsWith(' (anonymous)') -and $anonymousPass.Output.Contains('verified anonymously')) $detail
+    $anonymousPullFail = Invoke-AnonymousStep 'pull'
+    $detail = "exit $($anonymousPullFail.Code); calls: $($anonymousPullFail.Calls -join ' | '); output: $($anonymousPullFail.Output)"
+    Check 'anonymous step: a failed helm pull fails naming the chart and helm pull, and verifies nothing' ($anonymousPullFail.Code -ne 0 -and $anonymousPullFail.Calls.Count -eq 1 -and $anonymousPullFail.Output.Contains('can''t pull ghcr.io/o/charts/api:1.2.3') -and $anonymousPullFail.Output.Contains('helm pull exited with code 1')) $detail
+    $anonymousVerifyFail = Invoke-AnonymousStep 'verify'
+    $detail = "exit $($anonymousVerifyFail.Code); calls: $($anonymousVerifyFail.Calls -join ' | '); output: $($anonymousVerifyFail.Output)"
+    Check 'anonymous step: a failed cosign verify fails naming the chart''s digest and cosign verify' ($anonymousVerifyFail.Code -ne 0 -and $anonymousVerifyFail.Output.Contains('can''t verify the signature of ghcr.io/o/charts/api@sha256:') -and $anonymousVerifyFail.Output.Contains('cosign verify exited with code 1')) $detail
+
     # The merge gate's Helm chart job runs its step from helm-chart.yml.jinja's lines, which hold no Jinja.
     $helmLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'helm-chart.yml.jinja') | ForEach-Object { $_.Trim() })
+
+    # The lint, CRD and dry-run steps, from their lines, run in a new folder holding charts/api/Chart.yaml and the
+    # case's files, with stand-ins for helm and kubectl that log each call to HELM_CHART_TEST_LOG and exit 1 when
+    # HELM_CHART_TEST_FAIL is set and the call's arguments contain it.
+    $lintStep = Get-Block $helmLines '$values = @(Get-ChildItem' 'foreach ($file in $values) { helm lint'
+    $crdStep = Get-Block $helmLines '$crds = "$env:CHART/ci/crds"' 'if ($LASTEXITCODE) { throw "The CRDs in'
+    $dryRunStep = Get-Block $helmLines 'kubectl create namespace helm-chart' 'foreach ($file in $values) { helm install'
+    Check 'helm steps: helm-chart.yml has the lines this test runs' ($lintStep.Count -eq 3 -and $crdStep.Count -eq 6 -and $dryRunStep.Count -eq 5 -and $lintStep[0] -ceq $dryRunStep[2]) "lines: lint $($lintStep.Count), crds $($crdStep.Count), dry run $($dryRunStep.Count); values lines equal: $($lintStep.Count -gt 0 -and $dryRunStep.Count -gt 2 -and $lintStep[0] -ceq $dryRunStep[2])"
+    $helmStandIns = @'
+function helm {
+    $global:LASTEXITCODE = 0
+    $joined = $args -join ' '
+    Add-Content -LiteralPath $env:HELM_CHART_TEST_LOG -Value "helm $joined"
+    if ($env:HELM_CHART_TEST_FAIL -and $joined.Contains($env:HELM_CHART_TEST_FAIL)) { $global:LASTEXITCODE = 1 }
+}
+function kubectl {
+    $global:LASTEXITCODE = 0
+    $joined = $args -join ' '
+    Add-Content -LiteralPath $env:HELM_CHART_TEST_LOG -Value "kubectl $joined"
+    if ($env:HELM_CHART_TEST_FAIL -and $joined.Contains($env:HELM_CHART_TEST_FAIL)) { $global:LASTEXITCODE = 1 }
+}
+'@ -split "`n"
+    $helmLog = Join-Path $temp 'helm-steps.log'
+    function Invoke-HelmStep([string[]]$Step, [string[]]$Files = @(), [string]$Fail = '') {
+        $folder = Join-Path $temp "helm-$([guid]::NewGuid().ToString('N'))"
+        New-Item -ItemType Directory -Path (Join-Path $folder 'charts/api') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $folder 'charts/api/Chart.yaml') -Value 'name: api'
+        foreach ($file in $Files) {
+            $path = Join-Path $folder "charts/api/$file"
+            New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
+            Set-Content -LiteralPath $path -Value 'x: 1'
+        }
+        if (Test-Path -LiteralPath $helmLog) { Remove-Item -LiteralPath $helmLog }
+        Push-Location -LiteralPath $folder
+        try { $result = Invoke-StepLine (@($stop) + $helmStandIns + $Step) @{ CHART = 'charts/api'; HELM_CHART_TEST_LOG = $helmLog; HELM_CHART_TEST_FAIL = $Fail } } finally { Pop-Location }
+        $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $helmLog) { Get-Content -LiteralPath $helmLog })
+        $result
+    }
+    $valuesFiles = 'ci/b-values.yaml', 'ci/a-values.yaml', 'ci/other.yaml'
+
+    $lintDefault = Invoke-HelmStep $lintStep
+    $detail = "exit $($lintDefault.Code); calls: $($lintDefault.Calls -join ' | '); output: $($lintDefault.Output)"
+    Check 'helm steps: lint without ci values calls exactly helm lint charts/api' ($lintDefault.Code -eq 0 -and ($lintDefault.Calls -join ' | ') -ceq 'helm lint charts/api') $detail
+    $lintValues = Invoke-HelmStep $lintStep $valuesFiles
+    $detail = "exit $($lintValues.Code); calls: $($lintValues.Calls -join ' | '); output: $($lintValues.Output)"
+    Check 'helm steps: lint with ci values lints each *-values.yaml file in name order and no other file' ($lintValues.Code -eq 0 -and ($lintValues.Calls -join ' | ') -ceq 'helm lint charts/api --values charts/api/ci/a-values.yaml | helm lint charts/api --values charts/api/ci/b-values.yaml') $detail
+    $lintFail = Invoke-HelmStep $lintStep $valuesFiles 'b-values'
+    $detail = "exit $($lintFail.Code); calls: $($lintFail.Calls -join ' | '); output: $($lintFail.Output)"
+    Check 'helm steps: a failed lint fails naming the chart and the values file' ($lintFail.Code -ne 0 -and $lintFail.Output.Contains('helm lint failed with exit code 1 for charts/api with charts/api/ci/b-values.yaml')) $detail
+
+    $crdNone = Invoke-HelmStep $crdStep
+    $detail = "exit $($crdNone.Code); calls: $($crdNone.Calls -join ' | '); output: $($crdNone.Output)"
+    Check 'helm steps: CRDs without a ci/crds folder install nothing and say so' ($crdNone.Code -eq 0 -and $crdNone.Calls.Count -eq 0 -and $crdNone.Output.Contains('has no ci/crds folder')) $detail
+    $crdApplied = Invoke-HelmStep $crdStep @('ci/crds/cert-manager.yaml')
+    $detail = "exit $($crdApplied.Code); calls: $($crdApplied.Calls -join ' | '); output: $($crdApplied.Output)"
+    Check 'helm steps: CRDs in ci/crds are applied server-side, then waited for until established' ($crdApplied.Code -eq 0 -and ($crdApplied.Calls -join ' | ') -ceq 'kubectl apply --server-side -f charts/api/ci/crds | kubectl wait --for condition=established --timeout=120s crd --all') $detail
+    $crdFail = Invoke-HelmStep $crdStep @('ci/crds/cert-manager.yaml') 'apply'
+    $detail = "exit $($crdFail.Code); calls: $($crdFail.Calls -join ' | '); output: $($crdFail.Output)"
+    Check 'helm steps: a failed kubectl apply fails naming the folder, and waits for nothing' ($crdFail.Code -ne 0 -and $crdFail.Calls.Count -eq 1 -and $crdFail.Output.Contains('kubectl apply failed with exit code 1 for charts/api/ci/crds')) $detail
+
+    $dryDefault = Invoke-HelmStep $dryRunStep
+    $detail = "exit $($dryDefault.Code); calls: $($dryDefault.Calls -join ' | '); output: $($dryDefault.Output)"
+    Check 'helm steps: the dry run without ci values creates the namespace and installs the default values once' ($dryDefault.Code -eq 0 -and ($dryDefault.Calls -join ' | ') -ceq 'kubectl create namespace helm-chart | helm install helm-chart charts/api --namespace helm-chart --dry-run=server') $detail
+    $dryValues = Invoke-HelmStep $dryRunStep $valuesFiles
+    $detail = "exit $($dryValues.Code); calls: $($dryValues.Calls -join ' | '); output: $($dryValues.Output)"
+    Check 'helm steps: the dry run with ci values installs once for each *-values.yaml file in name order' ($dryValues.Code -eq 0 -and ($dryValues.Calls -join ' | ') -ceq 'kubectl create namespace helm-chart | helm install helm-chart charts/api --namespace helm-chart --dry-run=server --values charts/api/ci/a-values.yaml | helm install helm-chart charts/api --namespace helm-chart --dry-run=server --values charts/api/ci/b-values.yaml') $detail
+    $dryFail = Invoke-HelmStep $dryRunStep $valuesFiles 'a-values'
+    $detail = "exit $($dryFail.Code); calls: $($dryFail.Calls -join ' | '); output: $($dryFail.Output)"
+    Check 'helm steps: a failed dry run fails naming the chart and the values file, and installs no later values' ($dryFail.Code -ne 0 -and $dryFail.Output.Contains('helm install --dry-run=server failed with exit code 1 for charts/api with charts/api/ci/a-values.yaml') -and -not ($dryFail.Calls -join ' | ').Contains('b-values')) $detail
+
     $at = [Array]::FindIndex($helmLines, [Predicate[string]] { param($l) $l.StartsWith('if ($env:RESULT -ne ''success'')') })
     $gateStep = @(if ($at -ge 0 -and $helmLines[$at + 1] -ceq '''Every chart passed its lint and its dry run.''') { $helmLines[$at..($at + 1)] })
     Check 'helm gate: helm-chart.yml has the lines this test runs' ($gateStep.Count -eq 2) "lines: $($gateStep.Count)"

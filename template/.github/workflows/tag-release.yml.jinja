@@ -2,9 +2,11 @@ name: Tag and publish release
 
 # Tags and publishes each release as its pull request merges. .template/Publish-Release.ps1 takes the version from the
 # newest section of CHANGELOG.md or, in a pre-release project, from the `Release:` line /ship-plan writes in the pull
-# request's description. A push run tags the commit the push made the default branch point to, and
-# a run that no push started the commit Publish-Release.ps1 -Find names, signed with gitsign in a public repository,
-# and publishes the GitHub release with that section as its notes.
+# request's description. A push run tags the commit the push made the default branch point to, and a run that no push
+# started tags the commit Publish-Release.ps1 -Find names, signed with gitsign in a public repository, and publishes the
+# GitHub release with that section as its notes. Where the project has changelog.d/README.md, the version can also
+# come from the `Release:` line, raised past a taken version, with the notes from the entry files in changelog.d/
+# (ADR-0081).
 #
 {%- if release_policy != 'none' %}
 # GitHub can delay or drop the push event that starts a run, and then no run starts, so this workflow also runs every
@@ -14,11 +16,18 @@ name: Tag and publish release
 # after a dropped push with nothing merged since, the run tests, tags and publishes it as a push run would, within the
 # hour. When the default branch has moved on, the run fails naming the version, the commit and how to tag it, since it
 # tags only the commit its test job tested. Once the release is done, the run finds nothing.
+# That run succeeds too, with its Tag and publish job skipped, so a workflow that follows this one through workflow_run
+# reads that job, not the run's conclusion.
 {%- else %}
 # GitHub can delay or drop the push event that starts a run, and then no run starts. The template schedules this
 # workflow to find such a release only where AGENTS.md's Landing section tags releases (the template's ADR-0016), so
 # under release: none it has no schedule; an update adds one once the line tags releases.
 {%- endif %}
+#
+# A workflow of the project's own that follows this one through workflow_run follows its runs, and acts on a run that no
+# push started only when that run's Tag and publish job concluded success, as gh api
+# repos/<owner>/<repo>/actions/runs/<run id>/jobs lists it: such a run tagged the commit it ran on, its head_sha. The
+# update names each workflow that follows this one and never reads that job.
 #
 # Named for what it does, so it never shares its name with a release workflow of the project's own. The policy job, with
 # only read permissions and a checkout that keeps no token, reads release: from AGENTS.md's Landing section, whether

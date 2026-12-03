@@ -458,7 +458,8 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 - With `merge: auto` in the Landing section, `/run-issues`, `/run-issues-all-in` and `/run-feedback` land a clean pull request themselves.
   - They run the default branch's copy of `.template/Test-MergeGate.ps1 -Landing` first, never the pull request's, and land only when it exits 0; otherwise they comment once with the parts it found missing or couldn't read, and leave the pull request for you.
   - They mark it ready and turn on auto-merge with a merge commit, else a rebase, else a squash, as the repository and its rules allow, and never press merge.
-  - They resolve a review bot's thread once its next review confirms the fix, or, when they answered that nothing changed, once its approval of the last push is in, and anyone else's thread only once its author replies or reacts.
+  - They count the review bot's approval of the head, or its approver app's, such as the NCode Review Approver's ([ADR-0036](template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)).
+  - They resolve a review bot's thread once its next review confirms the fix, or, when they answered that nothing changed, once that approval of the last push is in, and anyone else's thread only once its author replies or reacts.
   - After the merge they run `/finish-plan` and wait for every Actions run on the merge commit; a run that fails again after one re-run stops every agent's landing in the repository, and they open a pull request that reverts the merge.
   - `merge: person`, the default, keeps the merge yours, and a template update never changes it ([ADR-0065](template/docs/decisions/project-template/0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md)).
 - Under either `merge` value, `/run-issues`, `/run-issues-all-in` and `/run-feedback` recommend no merge while an Actions run on the default branch's newest commit has failed ([ADR-0067](template/docs/decisions/project-template/0067-a-failed-run-on-a-merge-commit-stops-the-line.md)).
@@ -487,10 +488,11 @@ A plan has a `Release:` line only when it changes something a release ships, suc
 
 - Its version is major.minor.patch, with no prerelease label, also before 1.0.0: `version.json` takes it exactly, dropping a label it held between releases ([ADR-0075](template/docs/decisions/project-template/0075-a-releases-version-carries-no-prerelease-label.md)).
 - One that changes only site pages, CI, decision records, tests or repository docs has none.
-  - It lands with no tag and no release, its changelog entries waiting under `## [Unreleased]` for the next release.
+  - It lands with no tag and no release, its changelog entries waiting for the next release, under `## [Unreleased]` or, where the project keeps them in files, in its entry file in `changelog.d/`.
 - When another plan landed that version first, it moves the plan to the next free version.
   - It adds a step that merges in the default branch and retitles the changelog section.
   - It lands once that step is executed and reviewed.
+  - Where the project keeps its entries in files, `/ship-plan` moves only the plan's `Release:` line, and the merge's release takes the next free version itself ([ADR-0081](template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md)).
 - In a pre-release project, whose `AGENTS.md` Landing section says `pre-release: untracked` and which has no version tag of 1.0.0 or later, the changelog's `## [Unreleased]` describes the product as it is and has no release section.
   - `/ship-plan` moves only the plan's `Release:` line, and publishes the release from `## [Unreleased]`.
   - That works while the plan's pull request is open too: the next `/ship-plan` after the review pushes the step to the pull request, which then merges with a merge commit, not by rebasing.

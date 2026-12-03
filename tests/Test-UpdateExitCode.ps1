@@ -58,7 +58,16 @@ Invoke-Copier copy --defaults --quiet --vcs-ref v0.1.0 --data 'project_name=Test
 $null = New-Item -ItemType Directory -Path (Join-Path $project '.github/workflows') -Force
 [IO.File]::WriteAllText((Join-Path $project '.github/workflows/code-review.yml'), "name: review`non: pull_request`njobs:`n  review:`n    runs-on: ubuntu-latest`n    steps:`n      - uses: NCodeGroup/code-review@v1.3.0`n")
 Push-Location $project
-try { Invoke-Git init -q -b main; Invoke-Git add -A; Invoke-Git commit -q -m 'Create project'; Invoke-Git tag v1.0.0 }
+# v1.0.0 is tagged before the project keeps its changelog entries in files, so its release needs a section (the template's ADR-0081).
+try {
+    Invoke-Git init -q -b main
+    Invoke-Git add -A
+    Invoke-Git rm -q --cached changelog.d/README.md
+    Invoke-Git commit -q -m 'Create project'
+    Invoke-Git tag v1.0.0
+    Invoke-Git add changelog.d/README.md
+    Invoke-Git commit -q -m 'Keep changelog entries in files'
+}
 finally { Pop-Location }
 
 # v0.2.0 changes a heading in README.md, which the project owns and the update shows but doesn't apply, and ships a new

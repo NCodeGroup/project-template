@@ -180,10 +180,17 @@ Project-owned files take the answers once, when the project is created; template
     - Copier refuses a path other than a workflow in `.github/workflows/`, `publish-image.yml` and `container-image.yml`, a workflow named twice, and workflows with no `container_dockerfile` answer.
 - `helm_chart`
   - **Default:** Blank; not asked, set with `.\.template\Update-Project.ps1 -Data @{ helm_chart = 'charts/api' }`, or `-Data @{ helm_chart = 'charts/api, charts/worker' }` for several charts, or `New-Project.ps1 -Data`, and recorded only while it is set
-  - **Affects:** `.github/workflows/helm-chart.yml`, which lints each chart and runs `helm install --dry-run=server` on a `kind` cluster, with the chart's default values, in a run of its own, and whose one `Helm chart` job passes once every chart does; the merge gate requires that check ([The Merge Gate](repository-baseline.md#the-merge-gate))
+  - **Affects:** `.github/workflows/helm-chart.yml`, which lints each chart and runs `helm install --dry-run=server` on a `kind` cluster in a run of its own, and whose one `Helm chart` job passes once every chart does; the merge gate requires that check ([The Merge Gate](repository-baseline.md#the-merge-gate))
+    - It takes each of the chart's `ci/*-values.yaml` files, or its default values when it has none, and applies the YAML files in its `ci/crds/` folder before the dry run ([ADR-0082](../template/docs/decisions/project-template/0082-a-charts-check-takes-its-ci-values-and-the-crds-it-needs.md)).
     - Several chart folders are separated by commas, such as `charts/api, charts/worker`, each holding its `Chart.yaml`; an answer of one folder is a list of one.
     - Copier refuses a path with `..` or a character other than letters, digits, `.`, `_`, `-` and `/`, an empty entry and a folder named twice.
     - Also `.github/workflows/publish-chart.yml`, which publishes each chart from each release, where `AGENTS.md`'s release line isn't `none` ([ADR-0076](../template/docs/decisions/project-template/0076-a-release-publishes-each-helm-chart-after-its-images.md)).
+- `public_packages`
+  - **Default:** No; not asked, set with `.\.template\Update-Project.ps1 -Data @{ public_packages = $true }` or `New-Project.ps1 -Data`, and recorded only while it is set
+  - **Affects:** In a public repository, `publish-image.yml`'s `sign` job fails, instead of warning, when a consumer without a registry login can't verify an image's signature ([ADR-0083](../template/docs/decisions/project-template/0083-a-project-can-hold-a-release-to-anonymous-pulls-of-its-images-and-charts.md))
+    - `publish-chart.yml`'s `sign` job pulls each chart with `helm pull` and verifies its signature with no registry login, failing when either can't.
+    - A new package is private until its owner makes it public, so its first release's `sign` job fails until then, and Re-run failed jobs then records the release.
+    - Copier refuses it without a `container_dockerfile` or `helm_chart` answer.
 - `e2e_check`
   - **Default:** Blank; not asked, set with `.\.template\Update-Project.ps1 -Data @{ e2e_check = 'End-to-end tests' }` or `New-Project.ps1 -Data`, and recorded only while it is set
   - **Affects:** The check the merge gate requires for the project's end-to-end suite: the name of the job, in a workflow of the project's own, that runs the suite on `pull_request` and `merge_group`; the template renders no job for it ([The Merge Gate](repository-baseline.md#the-merge-gate)). Copier refuses characters other than letters, digits, spaces, `(`, `)`, `.`, `_`, `/` and `-`

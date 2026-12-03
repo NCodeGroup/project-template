@@ -1,12 +1,15 @@
-# Lints each Helm chart the helm_chart answer names and applies it, with its default values, to a real API server as a
-# server-side dry run, helm install --dry-run=server on a kind cluster that lives only for its job, in a run of its own
-# for each chart, on each push to the default branch, every pull request, the merge queue and by hand. One Helm chart
-# check passes only once every chart did, so the merge gate's required check holds back a chart the API server refuses
-# and stays the same whatever the number of charts (the template's ADR-0064 and ADR-0076). It holds only contents:
-# read. The template renders this file only where the helm_chart answer names a chart, and owns it, so a template
-# update replaces it: a chart that needs other values or dependencies from a chart repository makes it project-owned
-# with the project_owned_files answer and keeps the Helm chart job's name. Actions are pinned to a full commit SHA with
-# the tag in a comment, and Helm, kind and kubectl to one release each.
+# Lints each Helm chart the helm_chart answer names and applies it to a real API server as a server-side dry run, helm
+# install --dry-run=server on a kind cluster that lives only for its job, in a run of its own for each chart, on each
+# push to the default branch, every pull request, the merge queue and by hand. A chart's CI values are its
+# ci/*-values.yaml files, as chart-testing reads them: the lint and the dry run take each in turn, or the chart's
+# default values when it has none. The CRDs its templates need, such as cert-manager's, are the YAML files in its
+# ci/crds/ folder, applied to the cluster before the dry run (the template's ADR-0082). One Helm chart check passes
+# only once every chart did, so the merge gate's required check holds back a chart the API server refuses and stays
+# the same whatever the number of charts (the template's ADR-0064 and ADR-0076). It holds only contents: read. The
+# template renders this file only where the helm_chart answer names a chart, and owns it, so a template update replaces
+# it: a chart that needs dependencies from a chart repository makes it project-owned with the project_owned_files
+# answer and keeps the Helm chart job's name. Actions are pinned to a full commit SHA with the tag in a comment, and
+# Helm, kind and kubectl to one release each.
 name: Helm chart
 
 on:
@@ -57,16 +60,39 @@ jobs:
           version: v0.33.0
           kubectl_version: v1.37.1
           cluster_name: helm-chart
+      # The chart's CI values, its ci/*-values.yaml files in name order, or its default values when it has none (the
+      # template's ADR-0082).
       - name: Lint the chart
+        shell: pwsh
         env:
           CHART: {% raw %}${{ matrix.chart }}{% endraw %}
-        run: helm lint "$CHART"
+        run: |
+          $values = @(Get-ChildItem -LiteralPath (Join-Path $env:CHART 'ci') -Filter '*-values.yaml' -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { "$env:CHART/ci/$($_.Name)" })
+          if (-not $values.Count) { helm lint $env:CHART; if ($LASTEXITCODE) { throw "helm lint failed with exit code $LASTEXITCODE for $env:CHART with its default values." } }
+          foreach ($file in $values) { helm lint $env:CHART --values $file; if ($LASTEXITCODE) { throw "helm lint failed with exit code $LASTEXITCODE for $env:CHART with $file." } }
+      # The CRDs the chart's templates need, such as cert-manager's, from the YAML files in its ci/crds/ folder: the
+      # server-side dry run refuses a custom resource whose CRD the cluster lacks (the template's ADR-0082).
+      - name: Install the chart's CRDs
+        shell: pwsh
+        env:
+          CHART: {% raw %}${{ matrix.chart }}{% endraw %}
+        run: |
+          $crds = "$env:CHART/ci/crds"
+          if (-not (Test-Path -LiteralPath $crds -PathType Container)) { "$env:CHART has no ci/crds folder: no CRDs to install."; exit 0 }
+          kubectl apply --server-side -f $crds
+          if ($LASTEXITCODE) { throw "kubectl apply failed with exit code $LASTEXITCODE for $crds." }
+          kubectl wait --for condition=established --timeout=120s crd --all
+          if ($LASTEXITCODE) { throw "The CRDs in $crds weren't established within 120 seconds: kubectl wait exited with code $LASTEXITCODE." }
       - name: Apply the chart to the cluster as a server-side dry run
+        shell: pwsh
         env:
           CHART: {% raw %}${{ matrix.chart }}{% endraw %}
         run: |
           kubectl create namespace helm-chart
-          helm install helm-chart "$CHART" --namespace helm-chart --dry-run=server
+          if ($LASTEXITCODE) { throw "kubectl create namespace failed with exit code $LASTEXITCODE." }
+          $values = @(Get-ChildItem -LiteralPath (Join-Path $env:CHART 'ci') -Filter '*-values.yaml' -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { "$env:CHART/ci/$($_.Name)" })
+          if (-not $values.Count) { helm install helm-chart $env:CHART --namespace helm-chart --dry-run=server; if ($LASTEXITCODE) { throw "helm install --dry-run=server failed with exit code $LASTEXITCODE for $env:CHART with its default values." } }
+          foreach ($file in $values) { helm install helm-chart $env:CHART --namespace helm-chart --dry-run=server --values $file; if ($LASTEXITCODE) { throw "helm install --dry-run=server failed with exit code $LASTEXITCODE for $env:CHART with $file." } }
 
   # The check the merge gate requires: one name, which passes only once every chart passed its lint and its dry run, so
   # the ruleset requires the same check whatever the number of charts (the template's ADR-0064 and ADR-0076). It runs

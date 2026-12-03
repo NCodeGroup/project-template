@@ -5,11 +5,15 @@
 .DESCRIPTION
     Builds one small fixture project per case, runs the check on it and compares the exit code and the output. Also
     checks that every decision record the template ships in docs/decisions/project-template/ is numbered 0001-0999 and
-    linked from the template's index, and that the index lists each table's records in number order, with only records
-    numbered 0001-0099 under Every Project. Fixture Git repositories check that a record numbered below 1000 that is new
-    since the merge base with origin/main, or with -Base, fails, that a renamed older one passes, and that the check is
-    skipped, saying so, without a merge base or in a folder that isn't a repository's root. Prints PASS or FAIL per
-    check and exits 1 on any failure. The checks take seconds.
+    has a row file of its own, decision-index/<table>/<number>.md, holding its row alone, under every-project only when
+    numbered 0001-0099, and that the template's index includes each table's row files and lists no row of its own out
+    of number order. A fixture repository with the template's index and rows checks that two plans that each add a
+    record and its row file, one of them noting an amendment in another record's row file, merge one after the other
+    with no conflict, as git merge-tree, the merge GitHub runs, shows, and that neither changes the index. Fixture Git
+    repositories check that a record numbered below 1000 that is new since the merge base with origin/main, or with
+    -Base, fails, that a renamed older one passes, and that the check is skipped, saying so, without a merge base or in
+    a folder that isn't a repository's root. Prints PASS or FAIL per check and exits 1 on any failure. The checks take
+    seconds.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-decision-index-test-<process ID> in the
@@ -78,7 +82,7 @@ function Get-Readme([string[]]$Rows) {
     (@('| ADR | Decision | Status |', '| --- | --- | --- |') + $Rows) -join "`n"
 }
 # The decision records in a template folder; most names start with Jinja, so the pattern is not anchored.
-function Get-TemplateRecord([string]$Folder) { @(Get-ChildItem -LiteralPath $Folder -File | ForEach-Object { if ($_.Name -match '(\d{4})-[^{}%]+?\.md') { [pscustomobject]@{ Number = [int]$Matches[1]; Record = $Matches[0] } } }) }
+function Get-TemplateRecord([string]$Folder) { @(Get-ChildItem -LiteralPath $Folder -File | ForEach-Object { if ($_.Name -cmatch '([0-9]{4})-[^{}%]+?\.md') { [pscustomobject]@{ Number = [int]$Matches[1]; Record = $Matches[0] } } }) }
 function Get-OutOfRange([object[]]$Records) { @($Records | Where-Object { $_.Number -lt 1 -or $_.Number -gt 999 } | ForEach-Object Record) }
 function Get-SharedNumber([object[]]$Records) { @($Records | Group-Object Number | Where-Object Count -GT 1 | ForEach-Object { '{0:D4}: {1}' -f [int]$_.Name, (($_.Group.Record | Sort-Object) -join ', ') }) }
 # Walks the index's lines; a heading starts a table, a row is a number, and anything else, Jinja tags included, is skipped.
@@ -94,6 +98,25 @@ function Get-IndexOrderProblem([string]$Text) {
             $previous = $number
         }
     }
+}
+# One line per problem with the row files under $Root, decision-index/<table>/<number>.md: a file not named so, one that
+# doesn't hold exactly one row, a row for another number, a number outside its table (every-project holds 0001-0099,
+# the other tables 0100-0999), a row with no record of its number, two files for one number, and a record of
+# $Records with no row file.
+function Get-RowFileProblem([string]$Root, [object[]]$Records) {
+    $seen = @{}
+    foreach ($file in @(Get-ChildItem -LiteralPath $Root -Recurse -File | Sort-Object FullName)) {
+        $name = "$($file.Directory.Name)/$($file.Name)"
+        if ($file.Name -cnotmatch '^([0-9]{4})\.md\z') { "${name}: not named <number>.md"; continue }
+        $number = [int]$Matches[1]
+        $rows = @([regex]::Matches([IO.File]::ReadAllText($file.FullName), '(?m)^(?:\{%[^%]*%\})?\| \[([0-9]{4})\]\(([0-9]{4})-[^)]+\.md\) \|'))
+        if ($rows.Count -ne 1) { "${name}: holds $($rows.Count) rows, not one"; continue }
+        if ([int]$rows[0].Groups[1].Value -ne $number -or [int]$rows[0].Groups[2].Value -ne $number) { "${name}: its row is another number's" }
+        if (($file.Directory.Name -eq 'every-project') -ne ($number -le 99)) { "${name}: its number belongs in another table" }
+        if (-not @($Records | Where-Object Number -EQ $number).Count) { "${name}: no record has its number" }
+        if ($seen.ContainsKey($number)) { "${name}: $($seen[$number]) has its number too" } else { $seen[$number] = $name }
+    }
+    foreach ($record in $Records) { if (-not $seen.ContainsKey($record.Number)) { "$($record.Record): no row file" } }
 }
 
 $adrIndex = Join-Path $repoRoot 'template\.template\Test-AdrIndex.ps1'
@@ -290,6 +313,19 @@ $fixtureIndex = @(
 $fixtureOrder = (Get-IndexOrderProblem $fixtureIndex) -join '; '
 Check 'index order: a row below the one before it and an Every Project row above 0099 are named' ($fixtureOrder -eq 'Every Project: 0153 is outside 0001-0099; Every Project: 0002 after 0153') "problems: $fixtureOrder"
 
+# Get-RowFileProblem names each kind of problem in a fixture folder of row files.
+$rowFixture = New-Fixture 'row-files' @{
+    'every-project/0001.md' = "| [0001](0001-a.md) | A |`n"
+    'every-project/0002.md' = "No row`n"
+    'every-project/0150.md' = "| [0150](0150-e.md) | E |`n"
+    'dotnet/0100.md'        = "| [0101](0101-x.md) | X |`n"
+    'dotnet/0900.md'        = "{% if stack == 'dotnet' %}| [0900](0900-z.md) | Z |{% endif %}`n"
+}
+$rowRecords = @(@{ Number = 1; Record = '0001-a.md' }, @{ Number = 2; Record = '0002-b.md' }, @{ Number = 3; Record = '0003-c.md' }, @{ Number = 100; Record = '0100-d.md' }, @{ Number = 150; Record = '0150-e.md' }) | ForEach-Object { [pscustomobject]$_ }
+$rowFound = (@(Get-RowFileProblem $rowFixture $rowRecords) | Sort-Object) -join '; '
+$rowWanted = (@('0002-b.md: no row file', '0003-c.md: no row file', 'dotnet/0100.md: its row is another number''s', 'dotnet/0900.md: no record has its number', 'every-project/0002.md: holds 0 rows, not one', 'every-project/0150.md: its number belongs in another table') | Sort-Object) -join '; '
+Check 'row files: a row for another number, a row in another table, a file with no row, a row with no record and a record with no row file are named' ($rowFound -ceq $rowWanted) "found: $rowFound"
+
 # The template's own records, in the folder every template update replaces.
 $templateFolder = Join-Path $repoRoot 'template\docs\decisions\project-template'
 $templateRecords = Get-TemplateRecord $templateFolder
@@ -297,14 +333,62 @@ $outside = Get-OutOfRange $templateRecords
 Check 'repository: every template decision record is numbered 0001-0999' (($templateRecords.Count -gt 0) -and -not $outside) "records: $($templateRecords.Count); outside 0001-0999: $($outside -join ', ')"
 
 $templateIndex = [IO.File]::ReadAllText((Join-Path $templateFolder 'README.md.jinja'))
-$unlinked = @($templateRecords | Where-Object { -not $templateIndex.Contains("($($_.Record))") } | ForEach-Object Record)
+# The index's tables include their rows from decision-index/<table>/<number>.md, one file per record.
+$rowRoot = Join-Path $repoRoot 'decision-index'
+$rowFiles = @(Get-ChildItem -LiteralPath $rowRoot -Recurse -File -Filter '*.md')
+$rowText = ($rowFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
+$unlinked = @($templateRecords | Where-Object { -not $rowText.Contains("($($_.Record))") } | ForEach-Object Record)
 Check "repository: the template's decision index links every template record" (($templateRecords.Count -gt 0) -and -not $unlinked) "records: $($templateRecords.Count); not linked: $($unlinked -join ', ')"
 
 $orderProblems = @(Get-IndexOrderProblem $templateIndex)
 Check "repository: the template's decision index lists each table in number order, and only 0001-0099 under Every Project" ($orderProblems.Count -eq 0) "problems: $($orderProblems -join '; ')"
 
+$rowProblems = @(Get-RowFileProblem $rowRoot $templateRecords)
+Check 'repository: each row file in decision-index holds its record''s row alone, in its number''s table, one per template record' (($rowFiles.Count -gt 0) -and $rowProblems.Count -eq 0) "problems: $($rowProblems -join '; ')"
+
+$tables = @(Get-ChildItem -LiteralPath $rowRoot -Directory | ForEach-Object Name)
+$notIncluded = @($tables | Where-Object { -not $templateIndex.Contains("{% include 'decision-index/$_/%04d.md' % n ignore missing %}") })
+Check 'repository: the template''s decision index includes the row files of each table in decision-index' (($tables.Count -gt 0) -and $notIncluded.Count -eq 0) "tables: $($tables.Count); not included: $($notIncluded -join ', ')"
+
 $shared = Get-SharedNumber $templateRecords
 Check 'repository: no two template decision records share a number' (($templateRecords.Count -gt 0) -and -not $shared) "records: $($templateRecords.Count); sharing a number: $($shared -join '; ')"
+
+# Two plans that each add a decision record and its row file, from a copy of the template's index and rows, merge one
+# after the other with no conflict, also when one of them notes an amendment in another record's row file.
+$plans = Join-Path $Work 'two-plans'
+$plansIndex = Join-Path $plans 'template/docs/decisions/project-template'
+$plansRows = Join-Path $plans 'decision-index/every-project'
+New-Item -ItemType Directory -Force $plansIndex, $plansRows | Out-Null
+Copy-Item -LiteralPath (Join-Path $templateFolder 'README.md.jinja') -Destination $plansIndex
+Copy-Item -Path (Join-Path $repoRoot 'decision-index/every-project/*.md') -Destination $plansRows
+$next = 1 + [int](@(Get-ChildItem -LiteralPath $plansRows -File | ForEach-Object { [int]$_.Name.Substring(0, 4) }) | Measure-Object -Maximum).Maximum
+Push-Location -LiteralPath $plans
+try {
+    Invoke-Git init -q -b main
+    Invoke-Git add -A
+    Invoke-Git commit -q -m Main
+    $mainCommit = (git rev-parse HEAD)
+    foreach ($plan in @{ Branch = 'plan-a'; Number = $next }, @{ Branch = 'plan-b'; Number = $next + 1 }) {
+        $n = '{0:D4}' -f $plan.Number
+        Invoke-Git switch -q -c $plan.Branch main
+        [IO.File]::WriteAllText((Join-Path $plansIndex "$n-$($plan.Branch).md"), "# $n. $($plan.Branch)`n")
+        $note = if ($plan.Branch -eq 'plan-a') { ' (amends 0001)' } else { '' }
+        [IO.File]::WriteAllText((Join-Path $plansRows "$n.md"), "| [$n]($n-$($plan.Branch).md) | $($plan.Branch)$note |`n")
+        $first = Join-Path $plansRows '0001.md'
+        if ($note) { [IO.File]::WriteAllText($first, ([IO.File]::ReadAllText($first) -replace ' \|\r?\n$', " (amended by $n) |`n")) }
+        Invoke-Git add -A
+        Invoke-Git commit -q -m $plan.Branch
+    }
+    Invoke-Git switch -q main
+    Invoke-Git merge -q --no-ff -m 'Merge plan-a' plan-a
+    $null = git merge-tree --write-tree main plan-b 2>&1
+    Check 'two plans: a plan that adds a record and its row file merges with no conflict after another plan that added one and amended a third landed' ($LASTEXITCODE -eq 0) "git merge-tree exited $LASTEXITCODE"
+    Invoke-Git merge -q --no-ff -m 'Merge plan-b' plan-b
+    $indexSame = -not (git diff --name-only $mainCommit main -- 'template/docs/decisions/project-template/README.md.jinja')
+    $both = (Test-Path -LiteralPath (Join-Path $plansRows ('{0:D4}.md' -f $next))) -and (Test-Path -LiteralPath (Join-Path $plansRows ('{0:D4}.md' -f ($next + 1))))
+    Check 'two plans: neither plan changes the index, and both rows are files of their own' ($indexSame -and $both) "index unchanged: $indexSame; both row files: $both"
+}
+finally { Pop-Location }
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Decision index tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }

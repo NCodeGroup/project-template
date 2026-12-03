@@ -1,6 +1,6 @@
 # 0073. Each image is built for every platform, checked, signed and attested before release workflows start
 
-- **Status:** Accepted (amended by 0074, 0076 and 0085)
+- **Status:** Accepted (amended by 0074, 0076, 0083 and 0085)
 - **Date:** 2026-12-02
 - **Amends:** 0064, 0071
 

@@ -127,6 +127,7 @@ The `test` check needs it, as it needs the suites.
     - The image workflow builds each Dockerfile the answer names for each platform on that platform's runner (`ubuntu-latest` for `linux/amd64`, `ubuntu-24.04-arm` for `linux/arm64`, `linux/amd64` for a blank answer), runs the image's own check and scans it with a pinned Grype in a run of its own
     - It builds with `docker/setup-buildx-action` and `docker/build-push-action`, reads the GitHub Actions cache scope `<Dockerfile>@<platform>` with `cache-from` and writes it with `cache-to` only on a `push`, so a pull request or merge group never changes the cache
     - Its one `Container image` job runs whatever their result and passes only when they all did; the chart workflow lints each chart the answer names and runs `helm install --dry-run=server` on a pinned `kind` cluster in a run of its own, and its one `Helm chart` job, run whatever they ended with, passes only when every chart did, as `python-images` checks with two charts
+    - The chart workflow's lint and dry run run in PowerShell, with each of a chart's `ci/*-values.yaml` files or its default values, the dry run after applying its `ci/crds/` folder
     - Both run on pushes, pull requests, the merge queue and by hand, read only contents, and pin each action to a full commit SHA
     - `.copier-answers.yml` records `container_dockerfile`, `container_image`, `helm_chart` and `e2e_check` only where they are set, and Copier refuses a path with `..` and a check name with a comma
     - Copier refuses several Dockerfiles without a name for each, as in `python-images-unnamed`, a number of names other than the number of Dockerfiles, a name twice, a Dockerfile twice and an empty entry in either answer, as in `python-dockerfile-empty-entry` and `python-image-empty-entry`
@@ -139,6 +140,7 @@ The `test` check needs it, as it needs the suites.
     - Its four attest steps push their attestations with `create-storage-record: false`, and no job holds `artifact-metadata: write`
     - Its `attest`, `sign`, `record` and `dispatch` jobs' `if:` conditions are checked as text, since the suite can't evaluate GitHub's expressions offline
     - Its `env:` holds the `container_dockerfile`, `container_image`, `container_platforms` and `container_release_workflows` answers as given, and `RELEASE_WORKFLOWS` adds `.github/workflows/publish-chart.yml` last where `helm_chart` is set
+    - Its `env:` holds `PUBLIC_PACKAGES: 'true'` exactly where the `public_packages` answer is set, as in `python-images`, and `'false'` elsewhere; Copier refuses the answer without a Dockerfile or a chart, as in `python-public-packages-alone`
     - It runs on `release: published`, by hand and through `workflow_dispatch` with the tag as input, and pins each action to a full commit SHA with its tag in a comment
     - Its scan action, Grype version and thresholds equal `container-image.yml`'s, it pushes only the version's tag, as one index per image, and it records every image in `image.json` on the release before it starts the release workflows
     - Its `publish` job's last step, only in a public repository, warns while the package is private, with no `throw`, no failing `exit` and no `${{ }}` in its script
@@ -150,6 +152,7 @@ The `test` check needs it, as it needs the suites.
     - It is named Publish Helm charts, holds the `helm_chart` answer as given in `CHARTS:`, and has five jobs: `check` and `package` with `contents: read`, `publish` with `packages: write`, `sign` with `if: ${{ !github.event.repository.private }}` and `record` with `contents: write`, five `runs-on:` and five timeouts, no `latest` runner and `permissions: {}` at the top
     - Its attest step pushes its attestation with `create-storage-record: false`, and no job holds `artifact-metadata: write`
     - It pins each action to a full commit SHA with its tag in a comment, and uploads `chart.json` with `gh release upload $env:TAG chart.json`
+    - Its `env:` holds `PUBLIC_PACKAGES` the same way, and its `sign` job installs Helm and pulls the chart anonymously only where it is `true`
     - It runs by hand and through `workflow_dispatch` with the tag as input, and on `release: published` exactly where the project has no `container_dockerfile`, since `publish-image.yml` starts it once every image is recorded
     - From its `jobs:` line on, it is the `.jinja` source's text between `jobs:{% raw %}` and the last `{% endraw %}`, so the step lines `tests/Test-PublishChart.ps1` runs from the source are the rendered ones
     - There `SECURITY.md` says how to verify a chart, with the `gh attestation verify` and cosign commands and its `chart.json` record, and leaves out the immutable-releases paragraph; without `publish-chart.yml` it has none of them
@@ -188,6 +191,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every rendered Markdown file
 - Every `ADR-0NNN` a rendered Markdown file cites names a decision record the project has, in `docs/decisions/` or `docs/decisions/project-template/`; ADR-0016 cites ADR-0137 only in a .NET library on GitHub
   - **For:** Every render
+- The rendered decision index has one row for each decision record the project has, and none for a record it doesn't
+  - **For:** Every render
 - No template-owned Markdown page links a heading of a file `copier.yml`'s `_skip_if_exists` makes the project's, which the project may write without that heading
   - **For:** Every render
 - Workflow files, editor settings, `.gitignore`, `AGENTS.md`, the template rules and `README.md` only for the chosen `workflow_tools`
@@ -220,6 +225,32 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - Generated workflow files, under `template/` and at the repository root, match a fresh run of `workflow\Install-HybridWorkflow.ps1`
   - **For:** Always, including CI
+- Every rendered `.gitignore` ignores `.claude/worktrees/`
+  - **For:** Always
+- `New-Project.ps1` passes a list answer in `-Data` to Copier
+  - **For:** Always
+- `New-Project.ps1` and `Update-Project.ps1` enable `.githooks`, with `pre-push` executable, keep a hooks path Git already has and warn with the command to run
+  - **For:** Always; the update check in `tests/Test-ProjectUpdateHooks.ps1`
+- `dotnet new classlib` and `xunit`, added to a root solution, pass the default `dotnet build` and `dotnet test` under `Directory.Build.props` and `global.json`
+  - **For:** .NET, in `tests/Test-TemplateDotnet.ps1` (skip with `-SkipDotnetBuild`)
+- A project's own `.template\Update-Project.ps1` hands the update over to the new version's script
+  - It replaces template-owned files:
+    - it discards and reports an edit to one, and restores a deleted one
+    - it lists neither an edit the new version also makes, alone or beside changes of its own to the file, nor a deleted file it also deletes
+    - it keeps an action pin the project moved past the new version's and lists it as kept
+  - It merges a merged file, keeping the project's edit, and keeps a deleted one deleted
+  - It leaves project-owned files untouched and shows the template's changes to them, leaving out those the project already has
+  - It deletes and adds files as the template did
+  - It makes one commit, and changes nothing on a second run
+  - On a same-line change to a merged file it stops with exit code 1, commits nothing, still replaces the template-owned files, and finishes once the conflict is resolved
+  - The root wrapper updates another project by `-Path`
+  - The root wrapper's update keeps Copier's mirror out of the `COPIER_CACHE_DIR` it was given, in a folder of its own, and puts the variable back
+  - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`; the root wrapper on a Node.js project, in `tests/Test-ProjectUpdateHooks.ps1`
+
+## Checks on the Workflow
+
+`tests/Test-Workflow.ps1` makes these checks, on the workflow's text and its scripts, with no render.
+
 - The installer writes both variants for every tool; `New-PlanPrompt.ps1` composes a prompt; `Invoke-PlanSteps.ps1 -DryRun` parses the example plan
   - **For:** Always
 - The installer writes the template version to `.template-version` at the repository root; `template/` and this repository's root have no installer-written copy
@@ -233,8 +264,6 @@ The `test` check needs it, as it needs the suites.
 - The planning commands' worktree setup, in each tool, runs a Node.js project's install in the main checkout too when it has none, through `workflow/templates/_main-checkout-install.md`; Copilot's `/run-issues` allows that install there, the Node.js rules say why, and USAGE.md's troubleshooting names the fix
   - **For:** Always
 - No generated command, prompt, skill or agent switches or creates a branch in the main checkout
-  - **For:** Always
-- Every rendered `.gitignore` ignores `.claude/worktrees/`
   - **For:** Always
 - `ship-plan` and `run-issues` delete agent attribution lines from a pull request's title and description before `gh pr create` or `gh pr edit` sends them, through `workflow/templates/_pr-attribution.md`
   - **For:** Always
@@ -280,25 +309,6 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - Every command that posts comments and replies from files includes `workflow/templates/_reply-check.md`, which reads each post back by its id and writes the file's text over it once when it differs
   - **For:** Always
-- `New-Project.ps1` passes a list answer in `-Data` to Copier
-  - **For:** Always
-- `New-Project.ps1` and `Update-Project.ps1` enable `.githooks`, with `pre-push` executable, keep a hooks path Git already has and warn with the command to run
-  - **For:** Always; the update check in `tests/Test-ProjectUpdateHooks.ps1`
-- `dotnet new classlib` and `xunit`, added to a root solution, pass the default `dotnet build` and `dotnet test` under `Directory.Build.props` and `global.json`
-  - **For:** .NET, in `tests/Test-TemplateDotnet.ps1` (skip with `-SkipDotnetBuild`)
-- A project's own `.template\Update-Project.ps1` hands the update over to the new version's script
-  - It replaces template-owned files:
-    - it discards and reports an edit to one, and restores a deleted one
-    - it lists neither an edit the new version also makes, alone or beside changes of its own to the file, nor a deleted file it also deletes
-    - it keeps an action pin the project moved past the new version's and lists it as kept
-  - It merges a merged file, keeping the project's edit, and keeps a deleted one deleted
-  - It leaves project-owned files untouched and shows the template's changes to them, leaving out those the project already has
-  - It deletes and adds files as the template did
-  - It makes one commit, and changes nothing on a second run
-  - On a same-line change to a merged file it stops with exit code 1, commits nothing, still replaces the template-owned files, and finishes once the conflict is resolved
-  - The root wrapper updates another project by `-Path`
-  - The root wrapper's update keeps Copier's mirror out of the `COPIER_CACHE_DIR` it was given, in a folder of its own, and puts the variable back
-  - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`; the root wrapper on a Node.js project, in `tests/Test-ProjectUpdateHooks.ps1`
 
 ## The Other Suites
 
@@ -422,11 +432,7 @@ The `test` check needs it, as it needs the suites.
   - The root `README.md` stays untouched and the template's change to it is shown
   - An index that already matches the target version is listed neither as refreshed nor as a discarded local edit
   - Every `_skip_if_exists` entry in `copier.yml` starts with `/`
-  - When Copier can't render the project's version with its answers, the update:
-    - warns that it skipped refreshing the index
-    - lists nothing as refreshed
-    - keeps the index's local line
-    - still reaches the target version
+  - When the project's version refuses a `-Data` value, the update renders it with the answers recorded before the update, warns that it did, refreshes the index and still reaches the target version
   - **For:** Always
 - `tests/Test-UpdatePackageIcon.ps1`: an update from a version whose `_skip_if_exists` lists `/NCodeGroup.png` to one where it is template-owned
   - It commits without a conflict
@@ -439,7 +445,7 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `tests/Test-UpdateTemplateOwnedConflicts.ps1`: an update that stops on a conflict in a `scripts/check.ps1` of the project's own that the target version adds names that file, and not the conflicting merged file, in a note of its own, and prints one `-Data @{ project_owned_files = ... }` that names it with the merged file the project replaced, or with the files the answer already names
   - **For:** Always
-- `tests/Test-UpdateRewrittenFiles.ps1`: an update of a project that replaced its `ci.yml` prints the `-Data @{ project_owned_files = '.github/workflows/ci.yml' }` to run, one with a lightly edited `ci.yml` doesn't, and one whose version Copier can't render warns with Copier's error and says it skipped the suggestion
+- `tests/Test-UpdateRewrittenFiles.ps1`: an update of a project that replaced its `ci.yml` prints the `-Data @{ project_owned_files = '.github/workflows/ci.yml' }` to run, one with a lightly edited `ci.yml` doesn't, and one whose version refuses its `-Data` value renders that version with the answers recorded before the update, warns that it did and skips no suggestion
   - **For:** Always
 - `tests/Test-PlanState.ps1`: `workflow/Get-PlanState.ps1`, on fixture repositories with a local `origin`
   - Header and steps:
@@ -456,6 +462,7 @@ The `test` check needs it, as it needs the suites.
     - It counts commits ahead of and behind the default branch, and with `-NoFetch` leaves out commits pushed after the last fetch
     - It lists the other plan worktrees
     - It names the files that conflict when the default branch merges into the plan's branch, `none` when it merges cleanly and `unknown` when `git merge-tree` can't merge them
+    - It names each decision record the plan adds whose number a record merged into the default branch took, with the lowest number neither side uses, `none` once the plan renumbers them, and `ship-plan` as the next command while its pull request is open
   - Changelog and release:
     - It names the version a plan moves to when a newer tag on `origin` or the default branch's changelog, with `## v1.4.0` or Keep a Changelog `## [1.4.0] - <date>` headings, took its release, by a minor or a patch raise
     - It reads the plan's tag as `local` when only the clone has it, which leaves its version free and ships a landed plan again, and as `unknown` when `origin` can't be read
@@ -499,7 +506,7 @@ The `test` check needs it, as it needs the suites.
   - They skip the tags below 1.0.0 when the Landing section's last `pre-release` line says `untracked`, as `Get-PreReleaseAnswer` reads it, in backticks or double quotes or followed by more words
   - They read the changelog the Landing section names
   - **For:** Always
-- `tests/Test-ChangelogHeadings.ps1`: `Get-ChangelogDuplicate` in `workflow/Get-PlanState.ps1`, the check behind its changelog-duplicates line, and this repository's `CHANGELOG.md`
+- `tests/Test-ChangelogHeadings.ps1`: `Get-ChangelogDuplicate` in `workflow/Get-PlanState.ps1`, the check behind its changelog-duplicates line, and this repository's `CHANGELOG.md` and entry files in `changelog.d/`
   - `workflow/Get-PlanState.ps1` defines `Get-ChangelogDuplicate`
   - On changelogs of different shapes, it names each section and Keep a Changelog heading that a section has twice, and nothing for:
     - an empty changelog or one heading of each kind per section
@@ -507,6 +514,19 @@ The `test` check needs it, as it needs the suites.
     - a heading before the first section, in a fenced block (backtick or tilde, closed as Markdown closes it), at a fourth level or of another word
   - It reads CRLF line endings and matches headings case-sensitively
   - Every section of `CHANGELOG.md` has at most one of each heading, so two pull requests that add the same heading to `## [Unreleased]` fail the check
+  - Entry files: `Get-EntryFileProblem` names a `## ` line, a `### ` heading that isn't a Keep a Changelog group, a heading twice, a link definition and a file with no `- ` entry, and nothing for a good file
+  - Entry file names: `Get-EntryNameProblem` passes `20261202-issue-42.md` and names `issue-42.md`, which lacks the `<yyyyMMdd>-` date
+  - Every entry file in `changelog.d/` except `README.md` passes both, and the check passes with no entry file
+  - **For:** Always
+- `tests/Test-ChangelogEntries.ps1`: `template/.template/Publish-Release.ps1`, which releases and folds the changelog entry files of ADR-0081, in a clone of a temporary bare repository with a stand-in for `gh` that keeps each release it publishes as a file
+  - Harness: a clone with `changelog.d/README.md` and a `v0.2.0` tag on origin
+  - Push: a push that adds entry files
+  - Two plans: two plans that merge one after the other
+  - Order: a release, also from a shallow clone, lists the entry files of several merges in the order they reached the branch, not by name
+  - Section: a release's section
+  - Pre-release: a pre-release project
+  - Find: `-Find`
+  - Fold: `-Fold`
   - **For:** Always
 - `tests/Test-LibraryRelease.ps1`: both copies of `Get-AssemblyVersionFloor`, `Get-NuGetPublisher`, `Update-VersionFile`, `Test-PackageValidationBaseline`, `Test-PreReleaseProject` and `Get-CSharpFileWithoutHeader`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`
   - They name the assembly version a release of the current major shipped above the pin, and nothing for a project that sets its own, a new major or no tag
@@ -596,7 +616,8 @@ The `test` check needs it, as it needs the suites.
     - The attest job's digest step hands the index's digest on as `INDEX_DIGEST` and the platform's as `DIGEST`, and refuses an entry for another image, without an index digest or without the platform's `sha256` digest
     - The attest job's pre-check writes `attested=true` when `gh attestation verify` passes and `attested=false` when it fails, exiting 0 either way, and its verify step fails naming `gh attestation verify` when the attestation doesn't verify, and the `sign` job holds the same lines
     - The SBOM pre-check writes `sbom-attested=true` or `sbom-attested=false` the same way for the predicate type `https://spdx.dev/Document/v2.3`, and its verify step checks the platform's and the index's digest and fails naming `gh attestation verify --predicate-type`
-    - The cosign sign step signs, with `--yes`, only the digests of the index and the platforms that don't verify yet, signs none when all verify, and fails naming `cosign sign`; its verify step passes when the index and every platform verify and fails naming `cosign verify` and the digest that doesn't
+    - The cosign sign step signs, with `--yes`, only the digests of the index and the platforms that don't verify yet, signs none when all verify, and fails naming `cosign sign`.
+    - Its verify step passes when the index and every platform verify and fails naming `cosign verify` and the digest that doesn't; where `PUBLIC_PACKAGES` is `true`, an anonymous verify that fails fails the step, naming each digest and the answer
     - The image check step, run from the same lines in both workflows, passes when no `<Dockerfile>.test.ps1` exists, saying there is nothing to check, runs one that exits 0 with `-Image` and `-Platform`, and fails naming one that exits non-zero and its exit code
     - The release workflows check writes `workflows=[]` for a blank answer and the file names in the answer's order for workflows with a `workflow_dispatch` trigger and a `tag` input, and refuses, writing nothing, a missing file, no trigger, no `tag` input, `publish-image.yml`, a path outside `.github/workflows/` and a name twice
     - The dispatch step starts each workflow once on the tag with the tag as its `tag` input and names it in the summary; when one fails to start, the next still starts, and the step then fails naming the one that failed
@@ -611,14 +632,16 @@ The `test` check needs it, as it needs the suites.
     - It fails and writes no digest on a 401 or a 500, pushing nothing, on a tag the registry doesn't list after the push, on a 200 whose digest is missing or isn't `sha256:` and 64 lowercase hex digits, pushing nothing over the tag, and on a failed `docker load`, `docker login`, `docker tag`, `crane push` or index creation, and on a platform digest that isn't `sha256`
     - Its push step also fails, writing no platforms, on an index that misses a platform, has an extra image or is a plain manifest
   - **For:** Always
-- `tests/Test-PublishChart.ps1`: the steps of `publish-chart.yml` and the gate of `helm-chart.yml`, run from their lines in a `pwsh` process of their own with stand-ins for `helm` and `gh`
+- `tests/Test-PublishChart.ps1`: the steps of `publish-chart.yml` and the gate of `helm-chart.yml`, run from their lines in a `pwsh` process of their own with stand-ins for `helm`, `kubectl`, `cosign` and `gh`
   - `publish-chart.yml`'s version, commit and release checks are `publish-image.yml`'s lines, equal
   - Its images step passes without calling `gh` where the project has no `publish-image.yml`, passes a release whose assets include `image.json`, and fails naming `has no image.json yet` for one without it and naming `gh api` for a failed call
   - Its charts step names each chart from its `Chart.yaml`, sorted by name in ordinal order, and writes the matrix with each chart's key, name, folder and reference under the lowercased owner, a quoted name with a comment being read; it refuses an empty entry, a folder without a `Chart.yaml`, a name an OCI repository doesn't take and a name twice, writing no matrix
   - Its package step, with a stand-in for `helm`, passes for the right `<name>-<version>.tgz`, fails naming what `helm` wrote for another file and fails naming `helm package` on a failed call
   - Its push step, with stand-ins for the registry and `helm`, pushes once to `oci://ghcr.io/<owner>/charts` after a 404 and writes the digest it reads, pushes nothing for a version the registry holds and writes the held digest, and fails writing no digest on a 401 or a 500, a failed login, a failed push, a version missing after the push and a digest that isn't `sha256`
   - Its record step, with a stand-in for `gh`, uploads one compact `chart.json` of every entry in the matrix's order with a summary line each, uploads nothing for a release holding the same record, fails without uploading on one holding another, fails before reading the release on a missing entry and fails naming `gh release upload` on a failed upload
+  - Its `sign` job's anonymous step pulls the chart with `helm pull` and verifies its signature with `cosign verify`, both with no registry login, and fails naming `helm pull` or `cosign verify` when either fails, never verifying after a failed pull
   - `helm-chart.yml`'s `Helm chart` step passes only for a `Check` result of `success` and fails naming `failure`, `cancelled` and `skipped`
+  - `helm-chart.yml`'s lint, CRD and dry-run steps lint and dry-run a chart with each of its `ci/*-values.yaml` files in name order, or once with its default values without one, fail naming the values file when `helm` fails, and apply its `ci/crds/` folder and wait for the CRDs before the dry run, applying nothing without the folder
   - **For:** Always
 - `tests/Test-NuGetLogistics.ps1`: both copies of Get-NuGetLogistics, in .template/Update-Project.ps1 and tools/adopt/Adoption.psm1, name an unimported .props file, GeneratePackageOnBuild, repeated template settings, a .sln, a byte order mark and a project at the root, and nothing for a clean library
   - **For:** Always
@@ -678,7 +701,9 @@ The `test` check needs it, as it needs the suites.
   - Every template decision record, Jinja-named or not:
     - is numbered 0001–0999
     - has a number no other template record has
-    - is linked from the template's index, which lists each table's records in number order, with only records numbered 0001–0099 under Every Project
+    - is linked from a row file of its own, `decision-index/<table>/<number>.md`, which holds its row alone, under `every-project` only when numbered 0001–0099
+  - The template's index includes each table's row files, and lists no row of its own out of number order
+  - Two plans that each add a record and its row file, one of them noting an amendment in a third record's row file, merge one after the other with no conflict, and neither changes the index
   - A fixture shows each of those checks failing
   - **For:** Always
 - `tests/Test-DotnetVersionProse.ps1`: the files Git tracks
@@ -718,6 +743,7 @@ The `test` check needs it, as it needs the suites.
     - when GitHub refuses the type, still opens it, warns and exits 0
   - It changes nothing on a second run
   - Three versions behind, it edits and retitles that same issue, with the three sections newest first
+  - For versions whose changes are still in entry files, it lists each version's entry files under that version, newest first, leaves out the files the project's version has, and warns when it can't fetch the project's tag for a reason other than its absence
   - It closes it with a comment once the project is current
   - It ignores tags that aren't versions
   - It keeps a section that, with its two closing line breaks, brings the body to exactly 60,000 characters, and leaves out one a character longer
@@ -1066,6 +1092,9 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `tests/Test-UpdateNotes.ps1`: the notes of `.template/Update-Project.ps1` and their copies:
   - `.template/Update-Project.ps1` passes `<answer>=false` for each opt-in answer the answers file lacks and `-Data` doesn't set
+  - `Invoke-TemplateRender`, with a stand-in Copier that refuses a `-Data` value, renders the version again with the answers recorded before the update, without that value and keeping the update's own answers, and says so in one warning; it renders again only when `-Data` gave a value, and returns false with the first failure's warning when the second render fails too
+  - The update names each workflow that follows `tag-release.yml` through `workflow_run` and never names its `Tag and publish` job, and nothing for one that does, one that follows another workflow, or a project without `tag-release.yml`
+  - Beside `publish.yml`, the update names `GOVERNANCE.md` and `docs/assurance-case.md` when they still say a package publishes only from a commit the default branch holds, also across a line break, and nothing for the protected-release-line sentences or without `publish.yml`
   - Adoption answers `node_lint`, `coverage_gate` and `file_headers` off
   - The update:
     - says to add `workflow_call` to `ci.yml` when `tag-release.yml` calls it without one

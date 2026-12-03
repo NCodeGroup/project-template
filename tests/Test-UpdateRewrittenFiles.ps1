@@ -7,10 +7,10 @@
     changes the template's ci.yml: the lightly edited file must update without the suggestion. The project then
     replaces ci.yml with its own workflow and the template changes ci.yml again in v0.3.0: the update must name the
     file and print the exact -Data @{ project_owned_files = ... } to run. Last, v0.3.0 rejects a project name that
-    v0.4.0 accepts, so Copier can't render the project's version with it: the update to v0.4.0 must warn with Copier's
-    error and say it skipped the suggestion, and still finish the update. Then v0.5.0's Update-Project.ps1, which the
-    update hands over to, throws while it looks for rewritten files: the update to v0.5.0 must warn with the error, say
-    it skipped the suggestion, and still finish. Prints PASS or FAIL per check and exits 1 on any failure.
+    v0.4.0 accepts and -Data gives: the update to v0.4.0 must render the project's version with the answers recorded
+    before the update, warn that it did, skip no suggestion and still finish. Then v0.5.0's Update-Project.ps1, which
+    the update hands over to, throws while it looks for rewritten files: the update to v0.5.0 must warn with the error,
+    say it skipped the suggestion, and still finish. Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-update-rewritten-test-<process ID> in the
@@ -113,7 +113,8 @@ try {
     # Finish that update with the project's own ci.yml, so the project is at v0.3.0.
     if (git status --porcelain) { [IO.File]::WriteAllText($ci, $ownCi); Invoke-Git add -A; Invoke-Git commit -q -m 'Update from project-template v0.3.0' }
 
-    # v0.3.0 rejects the project name that v0.4.0 accepts, so Copier can't render the project's version with it.
+    # v0.3.0 rejects the project name that v0.4.0 accepts, so the update renders the project's version with the answers
+    # recorded before the update.
     Push-Location $tpl
     try { Edit-File 'copier.yml' $strictValidator $validator; Invoke-Git commit -q -am 'Accept the name again' }
     finally { Pop-Location }
@@ -125,8 +126,8 @@ try {
     finally { Pop-Location }
 
     $r = Invoke-Update @{ project_name = 'Renamed' }
-    Check 'render failure: warns with Copier''s error and says the rewritten-file suggestion was skipped' ($r.Output.Contains("Copier couldn't render template v0.3.0 with this project's answers:") -and $r.Output.Contains('Not yet') -and $r.Output.Contains('Skipped the rewritten-file suggestion') -and -not $r.Output.Contains('project_owned_files =')) "exit $($r.ExitCode)`n$($r.Output.Trim())"
-    Check 'render failure: the update still reaches v0.4.0' (Test-UpdateFinished $r 'v0.3.0' 'v0.4.0') "exit $($r.ExitCode)`n$($r.Output.Trim())"
+    Check 'render fallback: warns that template v0.3.0 refused the -Data value, renders it with the answers recorded before the update and skips no suggestion' ($r.Output.Contains("Template v0.3.0 refused a value this run's -Data gives (project_name)") -and -not $r.Output.Contains("Copier couldn't render template v0.3.0") -and -not $r.Output.Contains('Skipped the rewritten-file suggestion')) "exit $($r.ExitCode)`n$($r.Output.Trim())"
+    Check 'render fallback: the update still reaches v0.4.0' (Test-UpdateFinished $r 'v0.3.0' 'v0.4.0') "exit $($r.ExitCode)`n$($r.Output.Trim())"
 
     if (git status --porcelain) { [IO.File]::WriteAllText($ci, $ownCi); Invoke-Git add -A; Invoke-Git commit -q -m 'Update from project-template v0.4.0' }
 

@@ -176,6 +176,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - `/ship-plan`, `/continue-plan`, `/finish-plan` and `/run-issues` run it
   - `Install-HybridWorkflow.ps1` installs it with the commands — generated
 - `.template/Publish-Release.ps1`: The script `tag-release.yml` runs; this repository's own Release workflow runs the same file
+- `changelog.d/README.md`: Marks the project's changelog as kept in entry files, one per plan, and says how to write one ([ADR-0081](../template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md))
 - `.githooks/pre-push`: Refuses a push to the default branch when `AGENTS.md`'s Landing section says `protect: hook`
   - It is for a host that can't require pull requests, such as a private repository on GitHub Free
   - It does nothing otherwise
@@ -199,6 +200,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - Its `publish` job, with only `packages: write`, starts once every image passed its checks and scans, pushes each platform's image by digest, then one index under the version's tag, and never over a tag the registry holds; in a public repository it then warns while the package is still private, which never fails the run
   - Its `attest` job, for each image and platform in a public repository only, with `attestations`, `id-token` and `packages` write and `contents: read`, attests the platform image's provenance, makes its SBOM with Syft and attests the SBOM on the platform's digest and the index's, and verifies them
   - Its `sign` job, for each image in a public repository only, with the same permissions, attests the index's provenance and signs the index and each platform's image with cosign, keyless, as the identity `https://github.com/<owner>/<repo>/.github/workflows/publish-image.yml@refs/tags/<tag>` of issuer `https://token.actions.githubusercontent.com`, then verifies them
+    - Where the `public_packages` answer is set, it fails when a consumer without a registry login can't verify a signature, instead of warning ([ADR-0083](../template/docs/decisions/project-template/0083-a-project-can-hold-a-release-to-anonymous-pulls-of-its-images-and-charts.md))
   - Each of its attest steps passes `create-storage-record: false`, so it writes no artifact metadata storage record and no job needs `artifact-metadata: write` ([ADR-0085](../template/docs/decisions/project-template/0085-an-attestation-writes-no-artifact-storage-record.md))
   - Its `record` job, with only `contents: write`, adds `image.json` to the release once every image is pushed, attested and signed, which lists each image as `{"image","tag","digest","platforms":[{"platform","digest"}]}` in `{"images":[...]}`, the digest being the index's, and never rewrites it
   - Its `dispatch` job, with only `actions: write`, starts each workflow the `container_release_workflows` answer names on the tag, with the tag as its `tag` input, once `record` succeeded, and fails naming those that didn't start
@@ -211,11 +213,13 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - Its `package` job, with only `contents: read`, runs `helm package` for each chart with the release's version as its version and its `appVersion`, and uploads the package
   - Its `publish` job, with only `packages: write`, pushes each package to `oci://ghcr.io/<owner>/charts` only after the registry answers 404 for the version, and never over a version the registry holds
   - Its `sign` job, for each chart in a public repository only, with `attestations`, `id-token` and `packages` write and `contents: read`, attests the chart's provenance and signs it with cosign, keyless, as the identity `https://github.com/<owner>/<repo>/.github/workflows/publish-chart.yml@refs/tags/<tag>` of issuer `https://token.actions.githubusercontent.com`, then verifies both
+    - Where the `public_packages` answer is set, it also pulls each chart with `helm pull` and verifies its signature with no registry login, and fails when either can't ([ADR-0083](../template/docs/decisions/project-template/0083-a-project-can-hold-a-release-to-anonymous-pulls-of-its-images-and-charts.md))
   - Its attest step passes `create-storage-record: false`, as `publish-image.yml`'s do ([ADR-0085](../template/docs/decisions/project-template/0085-an-attestation-writes-no-artifact-storage-record.md))
   - Its `record` job, with only `contents: write`, adds `chart.json` to the release once every chart is pushed and signed, which lists each chart as `{"chart","version","digest"}` in `{"charts":[...]}`, and never rewrites it
   - A public repository's first chart package stays private until its owner makes the package public
 - `.github/workflows/helm-chart.yml` (`helm_chart`): Lints each chart the answer names and runs `helm install --dry-run=server` on a `kind` cluster, in a run of its own, on the same events
   - Its one `Helm chart` job, the check the merge gate requires, runs whatever the charts ended with and passes only once every chart did ([ADR-0076](../template/docs/decisions/project-template/0076-a-release-publishes-each-helm-chart-after-its-images.md))
+  - Each chart's lint and dry run take each of its `ci/*-values.yaml` files in turn, or its default values when it has none, and the dry run follows `kubectl apply --server-side` of the YAML files in its `ci/crds/` folder, such as cert-manager's CRDs ([ADR-0082](../template/docs/decisions/project-template/0082-a-charts-check-takes-its-ci-values-and-the-crds-it-needs.md))
 - `.github/workflows/code-review-auto-merge.yml`: Turns on auto-merge for a Dependabot pull request that only moves the NCode Review pin in `code-review.yml` to a newer minor or patch release
   - It merges by a merge commit where the repository allows one, else a rebase, else a squash
   - The bump merges once the required checks pass ([Keep a Project Current](stay-current.md))
@@ -232,13 +236,13 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - Only with `release: tag` or `tag+release`:
     - A test job runs `ci.yml` again on the commit, as a reusable workflow
     - Once it passes, a third job runs `.template/Publish-Release.ps1` with `contents: write`, `actions: write`, `pull-requests: read` and `id-token: write`
-    - That job tags the commit a pull request merged as with the plan's version, signed with gitsign in a public repository, from the changelog's newest section or, in a pre-release project, the pull request's `Release:` line
+    - That job tags the commit a pull request merged as with the plan's version, signed with gitsign in a public repository, from the changelog's newest section, or from the pull request's `Release:` line, raised past a version another plan took, with the entries in `changelog.d/` as its notes where the project keeps them in files (ADR-0081), or, in a pre-release project, from that line
     - It publishes the GitHub release through the REST API
     - For a .NET library, it starts `publish.yml`, or the library's own publishing workflows its `nuget_publisher` answer names, through `workflow_dispatch`
     - For a .NET library, it also fails after the release for a publishing workflow without that trigger or one the answer names that doesn't exist
     - It never moves a tag or changes a release, so `/ship-plan` run after the merge finds both done
   - A merge whose pull request has no `Release:` line, such as a plan's that changes nothing a release ships:
-    - It finds the changelog's newest section already tagged and published, so it tags nothing, publishes nothing and starts nothing
+    - It finds the changelog's newest section already tagged and published, and leaves its entry files for the next release, so it tags nothing, publishes nothing and starts nothing
     - When that earlier release's tag or GitHub release is still missing, it finishes that release (ADR-0032)
   - It refuses to tag a commit whose `version.json`, when it has one, holds another version
 - `.github/workflows/scorecard.yml`: Runs OpenSSF Scorecard on each push to the default branch and weekly, publishes the score and uploads the findings to code scanning (ADR-0020); it runs only in a public repository (ADR-0056)

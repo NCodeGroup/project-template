@@ -27,8 +27,9 @@
 #     Syft and attests the SBOM on its digest and on the index's, then verifies them, in a public repository only. It
 #     holds attestations, id-token and packages write with contents read;
 #   - sign, for each image, attests the index's provenance, signs the index and each platform's image with cosign,
-#     keyless, then verifies the attestation and the signatures, in a public repository only. It holds attestations,
-#     id-token and packages write with contents read;
+#     keyless, then verifies the attestation and the signatures, in a public repository only, and fails where the
+#     public_packages answer is set and a signature doesn't verify without a registry login (the template's ADR-0083).
+#     It holds attestations, id-token and packages write with contents read;
 #   - record uploads image.json to the release once every image is pushed, attested and signed, and holds contents:
 #     write only. Each entry is {"image", "tag", "digest", "platforms": [{"platform", "digest"}]}, the digest being the
 #     index's, and the platforms in the answer's order;
@@ -77,13 +78,15 @@ concurrency:
 # the same order; the names are blank for one image named after the repository. The container_platforms answer's
 # platforms, separated by commas, are blank for linux/amd64. The container_release_workflows answer's workflows,
 # separated by commas, then .github/workflows/publish-chart.yml where the helm_chart answer names charts (the template's
-# ADR-0076), are blank for none.
+# ADR-0076), are blank for none. PUBLIC_PACKAGES is true where the public_packages answer holds each release to
+# anonymous pulls, and false elsewhere (the template's ADR-0083).
 {%- set release_workflows = (container_release_workflows | default('')).split(',') | map('trim') | select | list %}{%- if helm_chart | default('') %}{%- set release_workflows = release_workflows + ['.github/workflows/publish-chart.yml'] %}{%- endif %}
 env:
   DOCKERFILES: '{{ container_dockerfile }}'
   IMAGE_NAMES: '{{ container_image | default('') }}'
   PLATFORMS: '{{ container_platforms | default('') }}'
   RELEASE_WORKFLOWS: '{{ release_workflows | join(', ') }}'
+  PUBLIC_PACKAGES: '{{ 'true' if public_packages | default(false) else 'false' }}'
 
 jobs:{% raw %}
   check:
@@ -602,8 +605,10 @@ jobs:{% raw %}
             if ($LASTEXITCODE) { throw "cosign sign failed with exit code $LASTEXITCODE for $($env:IMAGE)@$subject; cosign verify said: $($verify -join ' ')" }
           }
       # The verify with the job's registry login fails the job: a signature that doesn't verify even there is wrong. The
-      # anonymous verify only warns: a first package is private (ADR-0071 decision 11) until its owner makes it public,
-      # and no consumer without a login can verify it before then (the template's ADR-0073).
+      # anonymous verify fails the job too where the public_packages answer says the packages are public from their
+      # first release (the template's ADR-0083); elsewhere it only warns: a first package is private (ADR-0071 decision
+      # 11) until its owner makes it public, and no consumer without a login can verify it before then (the template's
+      # ADR-0073).
       - name: Verify the signatures
         shell: pwsh
         run: |
@@ -616,11 +621,13 @@ jobs:{% raw %}
           $dockerConfig = $env:DOCKER_CONFIG
           $env:DOCKER_CONFIG = $anonymous
           $unverified = @()
+          $said = @()
           foreach ($subject in @($env:DIGEST) + @($env:PLATFORM_DIGESTS.Split(' '))) {
-            cosign verify "$($env:IMAGE)@$subject" --certificate-identity $env:IDENTITY --certificate-oidc-issuer https://token.actions.githubusercontent.com *> $null
-            if ($LASTEXITCODE) { $unverified += "$($env:IMAGE)@$subject" }
+            $out = cosign verify "$($env:IMAGE)@$subject" --certificate-identity $env:IDENTITY --certificate-oidc-issuer https://token.actions.githubusercontent.com 2>&1
+            if ($LASTEXITCODE) { $unverified += "$($env:IMAGE)@$subject"; $said += "$($env:IMAGE)@${subject}: $($out -join ' ')" }
           }
           $env:DOCKER_CONFIG = $dockerConfig
+          if ($unverified.Count -and $env:PUBLIC_PACKAGES -eq 'true') { throw "A consumer without a registry login can't verify the signature of $($unverified -join ', '), and the public_packages answer says this project's packages are public from their first release: make each package public on its page, Package settings > Danger Zone > Change visibility > Public, then re-run the failed jobs (the template's ADR-0083). cosign verify said: $($said -join '; ')." }
           if ($unverified.Count) { "::warning::A consumer without a registry login can't verify the signature of $($unverified -join ', ') yet, most likely because the package is still private, as the publish job's visibility step says (ADR-0071 decision 11, the template's ADR-0073)." } else { "Every signature of $($env:IMAGE) verified anonymously too." }
 
   record:
