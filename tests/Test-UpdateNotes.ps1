@@ -738,6 +738,7 @@ $changelogEntriesNote = & {
             Want   = @('lacks the entries in changelog.d/: tools/release-notes.mjs. Where one', '-Notes <version> -OutFile <file>')
             Not    = @()
         }
+        'files can''t be listed' = @{ Change = $addedReadme; Agents = "## Landing`n`n- release: tag`n"; Files = @{}; NoGit = $true; Want = @('couldn''t be listed (git ls-files exited', '-Notes <version> -OutFile <file>'); Not = @('These files of the project''s own') }
         'release: none'      = @{ Change = $addedReadme; Agents = "## Landing`n`n- release: none`n"; Files = @{}; Want = @('release: none', '-Fold', '[Unreleased]', '-Notes <version> -OutFile <file>', 'tag the default branch''s commit first', 'ADR-0087'); Not = @('Release: line names') }
         'no AGENTS.md'       = @{ Change = $addedReadme; Agents = $null; Files = @{}; Want = @('release: none', '-Notes <version> -OutFile <file>'); Not = @('Release: line names') }
         'modified'           = @{ Change = [pscustomobject]@{ Kind = 'modified'; File = 'changelog.d/README.md' }; Agents = $null; Files = @{}; Want = @(); Not = @() }
@@ -747,14 +748,15 @@ $changelogEntriesNote = & {
         $case = $noteCases[$name]
         $folder = Join-Path $Work "changelog-entries-$($name -replace '\W+', '-')"
         $null = New-Item -ItemType Directory -Path $folder -Force
-        & git -C $folder init -q
+        if ($case.NoGit) { [IO.File]::WriteAllText((Join-Path $folder '.git'), "gitdir: nowhere`n") }
+        else { & git -C $folder init -q }
         if ($null -ne $case.Agents) { [IO.File]::WriteAllText((Join-Path $folder 'AGENTS.md'), $case.Agents) }
         foreach ($path in $case.Files.Keys) {
             $file = Join-Path $folder $path
             $null = New-Item -ItemType Directory -Path (Split-Path -Parent $file) -Force
             [IO.File]::WriteAllText($file, $case.Files[$path])
         }
-        & git -C $folder add .
+        if (-not $case.NoGit) { & git -C $folder add . }
         Push-Location $folder
         try { $note = (Get-ChangelogEntriesNote @($case.Change) @('build/Update-Baseline.ps1')) -join "`n" }
         finally { Pop-Location }

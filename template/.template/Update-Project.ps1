@@ -1224,10 +1224,15 @@ function Get-DevContainerNote([object[]]$Changes) {
 # The project's own scripts and workflows that read the changelog's [Unreleased] section, which misses the entries in
 # changelog.d/ once plans write entry files (the template's ADR-0087): the tracked files of the kinds that hold code
 # and have that text, leaving out .template/ and the template's files in $TemplateFiles. It runs in the project folder.
+# It returns Files, the sorted paths, and Failure, which is empty, or says git ls-files failed, so no file was listed.
 function Get-ChangelogNotesReader([string[]]$TemplateFiles) {
     $tracked = @(& git -c core.quotePath=false ls-files -- '*.yml' '*.yaml' '*.ps1' '*.psm1' '*.sh' '*.js' '*.mjs' '*.cjs' '*.ts' '*.mts' '*.py' 2>$null)
-    if ($LASTEXITCODE) { $global:LASTEXITCODE = 0; return }
-    @($tracked | Where-Object { $_ -notlike '.template/*' -and $_ -notin $TemplateFiles -and (Test-Path -LiteralPath $_ -PathType Leaf) -and "$(Get-Content -LiteralPath $_ -Raw)" -cmatch '\[Unreleased\]' } | Sort-Object)
+    $code = $LASTEXITCODE
+    if ($code) { $global:LASTEXITCODE = 0; return [pscustomobject]@{ Files = @(); Failure = "git ls-files exited $code" } }
+    [pscustomobject]@{
+        Files   = @($tracked | Where-Object { $_ -notlike '.template/*' -and $_ -notin $TemplateFiles -and (Test-Path -LiteralPath $_ -PathType Leaf) -and "$(Get-Content -LiteralPath $_ -Raw)" -cmatch '\[Unreleased\]' } | Sort-Object)
+        Failure = ''
+    }
 }
 
 # An update that adds changelog.d/README.md switches the project's plans to an entry file each (the template's
@@ -1242,10 +1247,14 @@ function Get-ChangelogEntriesNote([object[]]$Changes, [string[]]$TemplateFiles) 
     else {
         'This adds changelog.d/README.md: from now on each plan writes its changelog entries to a file of its own in changelog.d/ instead of editing the changelog, so plans that run at the same time don''t conflict on it (the template''s ADR-0081 and ADR-0087, in docs/decisions/project-template/). AGENTS.md''s Landing section says release: none, so no merge makes a release and no plan has a Release: line: ./.template/Publish-Release.ps1 -Fold, run in a pull request of its own, writes the entry files no release published into the changelog''s [Unreleased] section and deletes them; a template update''s plan runs it. To release by hand, tag the default branch''s commit first, write the release''s notes with ./.template/Publish-Release.ps1 -Notes <version> -OutFile <file> and publish them, such as with gh release create <version> --verify-tag --notes-file <file>, then run ./.template/Publish-Release.ps1 -Fold in a pull request of its own, which writes the release''s section into the changelog. A plan written before this update still edits the changelog.'
     }
-    $readers = @(Get-ChangelogNotesReader $TemplateFiles)
-    if ($readers.Count) {
+    $readers = Get-ChangelogNotesReader $TemplateFiles
+    if ($readers.Failure) {
         ''
-        "These files of the project's own read the changelog's [Unreleased] section, which from now on lacks the entries in changelog.d/: $($readers -join ', '). Where one writes a release's notes, have it read them with ./.template/Publish-Release.ps1 -Notes <version> -OutFile <file>, which takes the entry files and the changelog by the template's rule (ADR-0087), instead of reading the changelog itself."
+        "The project's own files couldn't be listed ($($readers.Failure)), so the update didn't look for scripts or workflows of its own that read the changelog's [Unreleased] section. Where one writes a release's notes, have it read them with ./.template/Publish-Release.ps1 -Notes <version> -OutFile <file> (the template's ADR-0087)."
+    }
+    elseif ($readers.Files.Count) {
+        ''
+        "These files of the project's own read the changelog's [Unreleased] section, which from now on lacks the entries in changelog.d/: $($readers.Files -join ', '). Where one writes a release's notes, have it read them with ./.template/Publish-Release.ps1 -Notes <version> -OutFile <file>, which takes the entry files and the changelog by the template's rule (ADR-0087), instead of reading the changelog itself."
     }
 }
 
