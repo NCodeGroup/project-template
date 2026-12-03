@@ -18,7 +18,8 @@
     leaves out the one the project's version already has), a project version whose tag the template lacks (no entry
     files, and no warning about the fetch), a project version whose tag the template has but can't send (a warning,
     and no entry files), a project two versions behind whose versions each added an entry file (the body lists each
-    under its version, newest first), a project ahead of the newest tag, and the runs that fail: an
+    under its version, newest first), a version between the project's and the newest that the template can't send (a
+    warning, and the entry files without their versions), a project ahead of the newest tag, and the runs that fail: an
     unreadable template (with Git's message), no _src_path, no version tags, an unreadable or empty project version, and
     a failing gh call, and a repository that refuses the new issue's type Task, which only warns with gh's message.
     Also checks that Get-ChangelogSection takes no section from a heading whose version is in other Unicode digits.
@@ -401,6 +402,17 @@ try {
     $body = "$((@($r.Issues) | Select-Object -First 1).body)"
     $at = @('## v0.11.0', '- Entry from plan y.', '## v0.10.0', '- Entry from plan x.' | ForEach-Object { $body.IndexOf($_) })
     Check 'entries: the body lists the entry files under the version that released them, newest first' ($r.ExitCode -eq 0 -and $at[0] -ge 0 -and $at[0] -lt $at[1] -and $at[1] -lt $at[2] -and $at[2] -lt $at[3]) "$($r.Output) $body"
+
+    # 14g. A version between the project's and the newest that the template can't send: the notice warns and lists the entry files without their versions.
+    $brokenBlob = New-MissingTree $template "100644 blob $('3' * 40)`tgone.txt"
+    $brokenBetween = git -C $template commit-tree $brokenBlob -m 'A version whose file is missing'
+    Invoke-Git -C $template tag v0.10.8 $brokenBetween
+    Set-ProjectVersion 'v0.9.0'
+    Set-GhState '{ "issues": [], "labels": ["bug"] }'
+    $r = Invoke-Notice
+    $body = "$((@($r.Issues) | Select-Object -First 1).body)"
+    Check 'entries: a version between the project''s and the newest that can''t be fetched leaves the entry files without their versions, with a warning' ($r.ExitCode -eq 0 -and $r.Output -match "Can't fetch the project template's versions between v0\.9\.0 and v0\.11\.0" -and $body.Contains('- Entry from plan x.') -and $body.Contains('- Entry from plan y.') -and -not $body.Contains('## v0.1')) "$($r.Output) $body"
+    Invoke-Git -C $template tag -d v0.10.8
 
     # 15. A project ahead of the newest tag, as after a tag is removed, counts as current: the open notice is closed.
     Set-ProjectVersion 'v1.0.0'
