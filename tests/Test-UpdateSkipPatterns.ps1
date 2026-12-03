@@ -166,7 +166,9 @@ $renderNested = Join-Path $renderPath 'docs/decisions/project-template/README.md
 Push-Location $renderPath
 try {
     Invoke-Git init -q -b main; Invoke-Git add -A; Invoke-Git commit -q -m 'Render project-template v0.1.0'
-    # Without the refresh, the update merges the index's local edits and may stop on a conflict there; the warning and the kept local line are what's checked.
+    # The update, which may still stop on a conflict, renders v0.1.0 with the answers recorded before the update. What
+    # is checked is the warning, the refreshed index without its local line, and the target version in
+    # .copier-answers.yml.
     $r = Invoke-Update @{ project_name = 'Renamed' } $renderPath
     $index = [IO.File]::ReadAllText($renderNested)
     $detail = "exit $($r.ExitCode)`n$($r.Output.Trim())"
