@@ -184,6 +184,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every rendered Markdown file
 - Every `ADR-0NNN` a rendered Markdown file cites names a decision record the project has, in `docs/decisions/` or `docs/decisions/project-template/`; ADR-0016 cites ADR-0137 only in a .NET library on GitHub
   - **For:** Every render
+- The rendered decision index has one row for each decision record the project has, and none for a record it doesn't
+  - **For:** Every render
 - No template-owned Markdown page links a heading of a file `copier.yml`'s `_skip_if_exists` makes the project's, which the project may write without that heading
   - **For:** Every render
 - Workflow files, editor settings, `.gitignore`, `AGENTS.md`, the template rules and `README.md` only for the chosen `workflow_tools`
@@ -457,6 +459,7 @@ The `test` check needs it, as it needs the suites.
     - It counts commits ahead of and behind the default branch, and with `-NoFetch` leaves out commits pushed after the last fetch
     - It lists the other plan worktrees
     - It names the files that conflict when the default branch merges into the plan's branch, `none` when it merges cleanly and `unknown` when `git merge-tree` can't merge them
+    - It names each decision record the plan adds whose number a record merged into the default branch took, with the lowest number neither side uses, `none` once the plan renumbers them, and `ship-plan` as the next command while its pull request is open
   - Changelog and release:
     - It names the version a plan moves to when a newer tag on `origin` or the default branch's changelog, with `## v1.4.0` or Keep a Changelog `## [1.4.0] - <date>` headings, took its release, by a minor or a patch raise
     - It reads the plan's tag as `local` when only the clone has it, which leaves its version free and ships a landed plan again, and as `unknown` when `origin` can't be read
@@ -689,7 +692,9 @@ The `test` check needs it, as it needs the suites.
   - Every template decision record, Jinja-named or not:
     - is numbered 0001–0999
     - has a number no other template record has
-    - is linked from the template's index, which lists each table's records in number order, with only records numbered 0001–0099 under Every Project
+    - is linked from a row file of its own, `decision-index/<table>/<number>.md`, which holds its row alone, under `every-project` only when numbered 0001–0099
+  - The template's index includes each table's row files, and lists no row of its own out of number order
+  - Two plans that each add a record and its row file, one of them noting an amendment in a third record's row file, merge one after the other with no conflict, and neither changes the index
   - A fixture shows each of those checks failing
   - **For:** Always
 - `tests/Test-DotnetVersionProse.ps1`: the files Git tracks
