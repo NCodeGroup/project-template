@@ -256,16 +256,16 @@ function Get-ReleasePolicyAnswer {
 
 # The checks a new project starts with and an existing one keeps off until it opts in (the template's ADR-0148,
 # ADR-0201, ADR-0026 and ADR-0027): --data <answer>=false for each the answers file lacks and -Data doesn't set.
-function Get-OptInData {
+function Get-OptInData([hashtable]$Given = $Data) {
     foreach ($key in 'csharp_format', 'node_lint', 'coverage_gate', 'file_headers') {
-        if (-not (Get-Answer $key) -and -not $Data.ContainsKey($key)) { '--data', "$key=false" }
+        if (-not (Get-Answer $key) -and -not $Given.ContainsKey($key)) { '--data', "$key=false" }
     }
 }
 
 # A project from before the license question has no license answer: an update keeps it without a license rather than
 # giving it copier.yml's Apache-2.0 default (ADR-0024); -Data sets one.
-function Get-LicenseData {
-    if (-not $Data.ContainsKey('license') -and -not (Select-String -LiteralPath .copier-answers.yml -Pattern '^license:' -Quiet)) { '--data', 'license=' }
+function Get-LicenseData([hashtable]$Given = $Data) {
+    if (-not $Given.ContainsKey('license') -and -not (Select-String -LiteralPath .copier-answers.yml -Pattern '^license:' -Quiet)) { '--data', 'license=' }
 }
 
 # A library from before template v0.63.0 recorded its packages' license as package_license, which v0.63.0 replaced with
@@ -816,16 +816,34 @@ function Get-GitVersioningWorkflowNote {
 }
 
 # Render the template at a version into a folder with the project's answers;
-# false, with a warning that says why, when Copier can't.
+# false, with a warning that says why, when Copier can't. An older version can refuse a value -Data gives that its
+# question didn't take yet, such as a list of charts (#752): it is then rendered once more with the answers the project
+# recorded before the update, without the values -Data gave, and the warning says so.
 function Invoke-TemplateRender([string]$Version, [string]$Folder) {
-    $renderArgs = @('copy', '--defaults', '--quiet', '--vcs-ref', $Version, '--data-file', (Join-Path $project '.copier-answers.yml'))
-    foreach ($k in $Data.Keys) { $renderArgs += '--data', "$k=$(ConvertTo-CopierValue $Data[$k])" }
-    if (-not $Data.ContainsKey('pre_release')) { $renderArgs += '--data', "pre_release=$(Get-PreReleaseAnswer)" }
-    $renderArgs += @(Get-OptInData)
-    $renderArgs += @(Get-LicenseData)
-    $copierOutput = [Collections.Generic.List[string]]::new()
-    try { Invoke-Copier @renderArgs $TemplateClone $Folder | ForEach-Object { $copierOutput.Add("$_") }; $true }
-    catch { Write-Warning ((@("Copier couldn't render template $Version with this project's answers: $_") + $copierOutput) -join "`n"); $false }
+    $failure = $null
+    foreach ($fallback in $false, $true) {
+        $given = $Data; $answers = Join-Path $project '.copier-answers.yml'
+        if ($fallback) {
+            $dropped = @($requestedData | Where-Object { $_ -and $Data.ContainsKey($_) })
+            if (-not $dropped.Count -or -not $answersBefore -or -not (Test-Path -LiteralPath $answersBefore)) { break }
+            $given = @{} + $Data; foreach ($k in $dropped) { $given.Remove($k) }; $answers = $answersBefore
+            if (Test-Path -LiteralPath $Folder) { Remove-Item -LiteralPath $Folder -Recurse -Force }
+        }
+        $renderArgs = @('copy', '--defaults', '--quiet', '--vcs-ref', $Version, '--data-file', $answers)
+        foreach ($k in $given.Keys) { $renderArgs += '--data', "$k=$(ConvertTo-CopierValue $given[$k])" }
+        if (-not $given.ContainsKey('pre_release')) { $renderArgs += '--data', "pre_release=$(Get-PreReleaseAnswer)" }
+        $renderArgs += @(Get-OptInData $given)
+        $renderArgs += @(Get-LicenseData $given)
+        $copierOutput = [Collections.Generic.List[string]]::new()
+        try {
+            Invoke-Copier @renderArgs $TemplateClone $Folder | ForEach-Object { $copierOutput.Add("$_") }
+            if ($fallback) { Write-Warning "Template $Version refused a value this run's -Data gives ($($dropped -join ', ')), which that version doesn't take, so the update rendered it with the answers this project recorded before the update in their place: the template's changes it shows can also show what those answers change." }
+            return $true
+        }
+        catch { if (-not $failure) { $failure = (@("Copier couldn't render template $Version with this project's answers: $_") + $copierOutput) -join "`n" } }
+    }
+    Write-Warning $failure
+    $false
 }
 
 function Get-Answer([string]$Key) {
@@ -1564,6 +1582,9 @@ try {
     try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { Write-Verbose "Couldn't set the console's output encoding: $_" }
     if (-not (Test-Path -LiteralPath .copier-answers.yml)) { throw "$project has no .copier-answers.yml, so it wasn't created from the template." }
     if (git status --porcelain) { throw "$project has uncommitted changes. Commit or stash them first." }
+    # The keys this run's -Data was given, before the update adds its own: Invoke-TemplateRender drops them when an
+    # older version refuses their values.
+    $requestedData = @($Data.Keys)
     # copier.yml's license validator refuses a NuGet library without a license: stop before anything changes, naming
     # the -Data that gives one.
     $nugetAnswer = if ($Data.ContainsKey('nuget_package')) { "$($Data['nuget_package'])" } else { Get-Answer 'nuget_package' }
@@ -1698,7 +1719,11 @@ try {
     }
     # A merged file the project rewrote shares few lines with the template's render of it, so the template's changes to
     # it conflict in unrelated places (copier-org/copier#2759): suggest the project_owned_files answer. Only a file the
-    # template changed can conflict.
+    # template changed can conflict. The answers file as it is now, before the update changes it, is what an older
+    # version that refuses a -Data value renders with in its place (Invoke-TemplateRender).
+    New-Item -ItemType Directory -Force $scratch | Out-Null
+    $answersBefore = Join-Path $scratch 'answers-before.yml'
+    Copy-Item -LiteralPath (Join-Path $project '.copier-answers.yml') -Destination $answersBefore
     $rewritten = @()
     $fromRendered = $null
     $renderedFrom = Join-Path $scratch 'rendered\from'
