@@ -463,7 +463,7 @@ function Find-ReleaseCommit([switch]$RequireCommit) {
         $tagRefs = @(& git ls-remote --tags .)
         if ($LASTEXITCODE) { throw "Can't read the tags of . (git ls-remote exited $LASTEXITCODE)." }
         $tagCommits = if ($entries) { Get-RemoteTagCommit '.' $tagRefs }
-        $tagged = @($tagRefs | ForEach-Object { if ($_ -match '^(?<sha>[^\t]+)\trefs/tags/v?[0-9]+\.[0-9]+\.[0-9]+(\^\{\})?$') { $Matches.sha } })
+        $tagged = @($tagRefs | ForEach-Object { if ($_ -cmatch '^(?<sha>[^\t]+)\trefs/tags/v?[0-9]+\.[0-9]+\.[0-9]+(\^\{\})?$') { $Matches.sha } })
         $recent = @(& git rev-list --first-parent --max-count=100 $tip)
         if ($LASTEXITCODE) { throw "git rev-list couldn't list the history of $tip (exit $LASTEXITCODE)." }
         foreach ($sha in $recent) {
