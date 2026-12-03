@@ -562,7 +562,7 @@ The `test` check needs it, as it needs the suites.
     - `tag-release.yml` is named Tag and publish release, reads the release policy, the visibility and the commit to tag in a job that only reads and keeps no token, and runs its write job only for `release: tag` or `tag+release` and a commit to tag
     - `tag-release.yml` runs every hour where `AGENTS.md` tags releases
     - `tag-release.yml` tests and tags only the run's own commit, calls `ci.yml` with no input, and signs only where the policy job read the repository as public
-    - `release.yml` and `tag-release.yml` fail the target step, before it writes `target=`, when `Publish-Release.ps1 -Find` exits non-zero
+    - `release.yml`'s and `tag-release.yml`'s target step, run with a stand-in for `Publish-Release.ps1`, fails naming the exit code, before it writes `target=`, when `-Find` exits non-zero, and writes the commit `-Find` prints, or a push's own commit
     - A merged pull request without a `Release:` line, once the newest section is tagged and published, tags, publishes and starts nothing
   - The tag and run-id checks of `publish.yml`, `publish-image.yml`, `release-provenance.yml` and `raise-baseline.yml`, run in a `pwsh` process of their own:
     - Each accepts `v1.2.3` and `v1.2.3-rc.1`, and refuses a tag with other Unicode digits, a final line break, a capital V or the Kelvin sign
