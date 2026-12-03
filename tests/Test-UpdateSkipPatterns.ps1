@@ -10,8 +10,8 @@
     README.md. The update must commit without a conflict, bring the index up to the target version and list it as
     refreshed, saying its local edit is discarded, not as a discarded local edit, and leave the project's own
     README.md as it is while showing the template's change to it. A second project's update renames it to a name only
-    v0.2.0 accepts, so Copier can't render v0.1.0: the update must warn with Copier's error that it skipped
-    refreshing the index, list nothing as refreshed, keep the index's local line and still reach v0.2.0. A third
+    v0.2.0 accepts, which v0.1.0 refuses: the update must render v0.1.0 with the answers recorded before the update,
+    warn that it did, refresh the index and still reach v0.2.0. A third
     project's index already matches v0.2.0's: the update must list it neither as refreshed nor as a discarded local
     edit (#432). Also checks that Test-CopierPattern reads file patterns as Copier does and that every _skip_if_exists
     entry in copier.yml starts with /. Prints PASS or FAIL per check and exits 1 on any failure.
@@ -155,7 +155,7 @@ try {
 }
 finally { Pop-Location }
 
-# A second project, renamed by its update to a name only v0.2.0 accepts: Copier can't render v0.1.0 for it, so the update can't refresh the index.
+# A second project, renamed by its update to a name only v0.2.0 accepts: v0.1.0 refuses the -Data value, so the update renders v0.1.0 with the answers recorded before the update and still refreshes the index.
 $renderPath = Join-Path $Work 'skip-render'
 Invoke-Copier copy --defaults --quiet --vcs-ref v0.1.0 --data 'project_name=Skip' --data stack=python --data 'workflow_tools=[claude]' $tpl $renderPath | Out-Null
 $renderNested = Join-Path $renderPath 'docs/decisions/project-template/README.md'
@@ -169,8 +169,8 @@ try {
     $index = [IO.File]::ReadAllText($renderNested)
     $detail = "exit $($r.ExitCode)`n$($r.Output.Trim())"
     $finished = (($r.ExitCode -eq 0 -and $r.Output.Contains('Committed "Update from project-template v0.2.0"')) -or ($r.ExitCode -eq 1 -and $r.Output.Contains('file(s) conflict'))) -and [bool](Select-String -LiteralPath (Join-Path $renderPath '.copier-answers.yml') -Pattern '^_commit: v0\.2\.0\s*$')
-    Check 'render failure: warns with Copier''s error and says it skipped refreshing the decision index' ($r.Output.Contains("Copier couldn't render template v0.1.0 with this project's answers:") -and $r.Output.Contains('Not yet') -and $r.Output.Contains("Skipped refreshing docs/decisions/project-template/README.md: without template v0.1.0 rendered, the update can't reset them.") -and $r.Output -notmatch '(?m)^Refreshed ') $detail
-    Check 'render failure: leaves the stale index''s local line and still reaches v0.2.0' ($index.Contains('Local note the refresh discards.') -and $finished) $detail
+    Check 'render fallback: warns that template v0.1.0 refused the -Data value and renders it with the answers recorded before the update' ($r.Output.Contains("Template v0.1.0 refused a value this run's -Data gives (project_name)") -and -not $r.Output.Contains("Copier couldn't render template v0.1.0") -and -not $r.Output.Contains('Skipped refreshing docs/decisions/project-template/README.md')) $detail
+    Check 'render fallback: refreshes the stale index, dropping its local line, and still reaches v0.2.0' ((-not $index.Contains('Local note the refresh discards.')) -and $finished) $detail
 }
 finally { Pop-Location }
 ''

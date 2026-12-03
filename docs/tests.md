@@ -422,11 +422,7 @@ The `test` check needs it, as it needs the suites.
   - The root `README.md` stays untouched and the template's change to it is shown
   - An index that already matches the target version is listed neither as refreshed nor as a discarded local edit
   - Every `_skip_if_exists` entry in `copier.yml` starts with `/`
-  - When Copier can't render the project's version with its answers, the update:
-    - warns that it skipped refreshing the index
-    - lists nothing as refreshed
-    - keeps the index's local line
-    - still reaches the target version
+  - When the project's version refuses a `-Data` value, the update renders it with the answers recorded before the update, warns that it did, refreshes the index and still reaches the target version
   - **For:** Always
 - `tests/Test-UpdatePackageIcon.ps1`: an update from a version whose `_skip_if_exists` lists `/NCodeGroup.png` to one where it is template-owned
   - It commits without a conflict
@@ -439,7 +435,7 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `tests/Test-UpdateTemplateOwnedConflicts.ps1`: an update that stops on a conflict in a `scripts/check.ps1` of the project's own that the target version adds names that file, and not the conflicting merged file, in a note of its own, and prints one `-Data @{ project_owned_files = ... }` that names it with the merged file the project replaced, or with the files the answer already names
   - **For:** Always
-- `tests/Test-UpdateRewrittenFiles.ps1`: an update of a project that replaced its `ci.yml` prints the `-Data @{ project_owned_files = '.github/workflows/ci.yml' }` to run, one with a lightly edited `ci.yml` doesn't, and one whose version Copier can't render warns with Copier's error and says it skipped the suggestion
+- `tests/Test-UpdateRewrittenFiles.ps1`: an update of a project that replaced its `ci.yml` prints the `-Data @{ project_owned_files = '.github/workflows/ci.yml' }` to run, one with a lightly edited `ci.yml` doesn't, and one whose version refuses its `-Data` value renders that version with the answers recorded before the update, warns that it did and skips no suggestion
   - **For:** Always
 - `tests/Test-PlanState.ps1`: `workflow/Get-PlanState.ps1`, on fixture repositories with a local `origin`
   - Header and steps:
