@@ -163,7 +163,7 @@ try {
 
     # A template that keeps changelog entries in files (its ADR-0081) holds a release's changes in changelog.d/ until a
     # fold moves them into the changelog. The entry files the project's version lacks are the changes the changelog
-    # has no section for yet. A project version whose tag can't be fetched lists none.
+    # has no section for yet. A project version whose tag can't be fetched lists none, with a warning unless the tag is absent.
     $entryPattern = '^changelog\.d/[^/]+\.md\z'
     $entryFiles = @(Invoke-Git ('-C', $scratch, 'ls-tree', '--name-only', 'FETCH_HEAD', '--', 'changelog.d/') "Can't list changelog.d/ of $($newest.Tag) from the project template at $src." |
             Where-Object { $_ -match $entryPattern -and $_ -ne 'changelog.d/README.md' } | Sort-Object)
@@ -172,11 +172,12 @@ try {
         $entryContents = @(foreach ($file in $entryFiles) {
                 [pscustomobject]@{ File = $file; Text = ((Invoke-Git ('-C', $scratch, 'show', "FETCH_HEAD:$file") "Can't read $file at $($newest.Tag) from the project template at $src.") -join "`n").Trim() }
             })
-        & git -C $scratch fetch --quiet --depth 1 -- $src "refs/tags/$currentTag" 2>$null
+        $fetchOutput = @(& git -C $scratch fetch --quiet --depth 1 -- $src "refs/tags/$currentTag" 2>&1)
         if ($LASTEXITCODE -eq 0) {
             $oldFiles = @(Invoke-Git ('-C', $scratch, 'ls-tree', '--name-only', 'FETCH_HEAD', '--', 'changelog.d/') "Can't list changelog.d/ of $currentTag from the project template at $src.")
             $entryTexts = @($entryContents | Where-Object { $_.File -notin $oldFiles -and $_.Text } | ForEach-Object Text)
         }
+        else { & git -C $scratch ls-remote --exit-code --tags -- $src "refs/tags/$currentTag" *> $null; if ($LASTEXITCODE -ne 2) { Write-Warning "Can't fetch $currentTag from the project template at $src, so the issue lists no entry files: $(($fetchOutput | Out-String).Trim())" } }
         $global:LASTEXITCODE = 0
     }
 
