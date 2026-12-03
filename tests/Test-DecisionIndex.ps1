@@ -297,7 +297,11 @@ $outside = Get-OutOfRange $templateRecords
 Check 'repository: every template decision record is numbered 0001-0999' (($templateRecords.Count -gt 0) -and -not $outside) "records: $($templateRecords.Count); outside 0001-0999: $($outside -join ', ')"
 
 $templateIndex = [IO.File]::ReadAllText((Join-Path $templateFolder 'README.md.jinja'))
-$unlinked = @($templateRecords | Where-Object { -not $templateIndex.Contains("($($_.Record))") } | ForEach-Object Record)
+# The index's tables include their rows from decision-index/<table>/<number>.md, one file per record.
+$rowRoot = Join-Path $repoRoot 'decision-index'
+$rowFiles = @(Get-ChildItem -LiteralPath $rowRoot -Recurse -File -Filter '*.md')
+$rowText = ($rowFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
+$unlinked = @($templateRecords | Where-Object { -not $rowText.Contains("($($_.Record))") } | ForEach-Object Record)
 Check "repository: the template's decision index links every template record" (($templateRecords.Count -gt 0) -and -not $unlinked) "records: $($templateRecords.Count); not linked: $($unlinked -join ', ')"
 
 $orderProblems = @(Get-IndexOrderProblem $templateIndex)
