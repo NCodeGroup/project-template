@@ -79,7 +79,7 @@ baseline ruleset.
 
 ## Consequences
 
-- Each pull request costs Actions minutes for CodeQL.
+- Each pull request runs CodeQL's Analyze jobs.
 - A new project's baseline run turns default setup off and adds the rule right after the first push, so ADR-0030's
   no-language case doesn't arise with the workflow.
 - An existing project's update pull request fails its Analyze jobs while default setup is on, because GitHub refuses
