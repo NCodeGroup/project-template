@@ -12,10 +12,12 @@
 [ADR-0076](0076-a-release-publishes-each-helm-chart-after-its-images.md)). With `push-to-registry` on, both actions also
 write an artifact metadata storage record, which lists the artifact on the organization's Linked Artifacts page: their
 `create-storage-record` input is `true` by default, and the record needs `artifact-metadata: write`, which no job holds.
-Each attest step passes and its attestation verifies, but it annotates its run with two warnings, `Please check that
-the "artifact-metadata:write" permission has been included` and `Failed to create storage record: Error: Failed to
-persist storage record: no artifacts found` (NCodeGroup/identity's v0.2.0 publication, runs 47019754117 and
-47020731404, read 2026-12-02; [#765](https://github.com/NCodeGroup/project-template/issues/765)).
+Each attest step passes and its attestation verifies, but it annotates its run with two warnings (NCodeGroup/identity's
+v0.2.0 publication, runs 47019754117 and 47020731404, read 2026-12-02;
+[#765](https://github.com/NCodeGroup/project-template/issues/765)):
+
+- `Please check that the "artifact-metadata:write" permission has been included`
+- `Failed to create storage record: Error: Failed to persist storage record: no artifacts found`
 
 ## Decision
 

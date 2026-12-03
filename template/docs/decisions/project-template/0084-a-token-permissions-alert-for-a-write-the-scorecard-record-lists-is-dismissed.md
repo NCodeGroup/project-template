@@ -31,10 +31,13 @@ standard way to close an alert for a write the template needs
    template workflow grants a job-level write the row doesn't list.
 2. `tools/Dismiss-ScorecardAlerts.ps1` dismisses as won't fix each open Token-Permissions alert whose workflow, the
    alert's location, and permission, the `jobLevel '<permission>'` of its message, the row lists, whatever the number
-   of people with write access. Its comment is `The template's <workflow> grants <permission>: write only to the jobs
-   that need it, as ADR-0020's Token-Permissions row lists with the reason, and its top-level token is read-only or
-   empty (project-template ADR-0020 and ADR-0084).` It holds the row's writes as a table, which the same test keeps
-   equal to the workflows.
+   of people with write access. Its comment is:
+
+   ```text
+   The template's <workflow> grants <permission>: write only to the jobs that need it, as ADR-0020's Token-Permissions row lists with the reason, and its top-level token is read-only or empty (project-template ADR-0020 and ADR-0084).
+   ```
+
+   It holds the row's writes as a table, which the same test keeps equal to the workflows.
 3. Every other Token-Permissions alert stays open: a top-level write, a write in a workflow of the project's own, or a
    permission the row doesn't list for that workflow is the project's to narrow.
 4. `/best-practices` names the helper for such an alert, as it does for ADR-0035's checks.
