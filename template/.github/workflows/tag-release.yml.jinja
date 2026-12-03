@@ -14,6 +14,12 @@ name: Tag and publish release
 # version, the commit and how to tag it, since it tags only the commit its test job tested. Once the release is done,
 # the run finds nothing.
 #
+# A workflow of the project's own that follows this one through workflow_run follows its push, schedule and
+# workflow_dispatch runs, and acts on a run that no push started only when that run's Tag and publish job concluded
+# success, as gh api repos/<owner>/<repo>/actions/runs/<run id>/jobs lists it: such a run tagged the commit it ran on,
+# its head_sha. An hourly run that finds nothing to tag succeeds too, with that job skipped. The update names each
+# workflow that follows this one and never reads that job.
+#
 # Named for what it does, so it never shares its name with a release workflow of the project's own. The policy job, with
 # only read permissions and a checkout that keeps no token, reads release: from AGENTS.md's Landing section, whether
 # the repository is public and the commit to tag; the release job, the only one that can write, runs only for
