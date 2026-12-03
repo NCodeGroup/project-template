@@ -15,6 +15,7 @@
       ci-call   Get-CiCallNote says to add workflow_call to ci.yml when tag-release.yml calls it and it lacks the
                  trigger, and says nothing when it has the trigger or the project has no tag-release.yml;
                 tools\adopt\Adoption.psm1's copy prints the same.
+      release-follower Get-ReleaseFollowerNote names each workflow other than tag-release.yml that follows it through workflow_run and never names its Tag and publish job, and says nothing for one that reads the job, one that follows another workflow or a project without tag-release.yml.
       ci-perms  Get-CiPermissionNote names each job of ci.yml, or its top-level permissions, that asks for more than
                 contents: read when tag-release.yml calls it, and says nothing for contents: read, none or no tag-release.yml;
                 tools\adopt\Adoption.psm1's copy prints the same.
@@ -386,6 +387,36 @@ $ciCallNote = & {
     }
 }
 $ciCallNote
+
+# release-follower: Get-ReleaseFollowerNote, run from inside each fixture folder.
+$releaseFollowerNote = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-ReleaseFollowerNote' }, $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+    $tagRelease = "name: Tag and publish release`n"
+    $follower = "on:`n  workflow_run:`n    workflows: [Tag and publish release]`n    types: [completed]`njobs:`n  publish:`n    if: github.event.workflow_run.event == 'push'`n    runs-on: ubuntu-latest`n"
+    $readsJob = "    steps:`n      - run: gh api repos/o/r/actions/runs/1/jobs --jq '.jobs[] | select(.name == ""Tag and publish"") | .conclusion'`n"
+    $followerCases = [ordered]@{
+        'push only'      = @{ Release = $tagRelease; Follower = $follower; Note = $true }
+        'reads job'      = @{ Release = $tagRelease; Follower = $follower + $readsJob; Note = $false }
+        'other workflow' = @{ Release = $tagRelease; Follower = $follower.Replace('Tag and publish release', 'CI'); Note = $false }
+        'no tag-release' = @{ Release = $null; Follower = $follower; Note = $false }
+    }
+    foreach ($name in $followerCases.Keys) {
+        $folder = Join-Path $Work "release-follower-$($name -replace ' ', '-')"
+        $workflows = Join-Path $folder '.github/workflows'
+        $null = New-Item -ItemType Directory -Path $workflows -Force
+        [IO.File]::WriteAllText((Join-Path $workflows 'publish-dispatch.yml'), $followerCases[$name].Follower)
+        if ($followerCases[$name].Release) { [IO.File]::WriteAllText((Join-Path $workflows 'tag-release.yml'), $followerCases[$name].Release) }
+        Push-Location $folder
+        try { $note = (Get-ReleaseFollowerNote) -join "`n" }
+        finally { Pop-Location }
+        $has = $note.Contains('never read its Tag and publish job: .github/workflows/publish-dispatch.yml.') -and $note.Contains('schedule and workflow_dispatch')
+        $nothing = -not $note.Trim()
+        Check "release-follower: $name" ($(if ($followerCases[$name].Note) { $has } else { $nothing })) "got [$note]"
+    }
+}
+$releaseFollowerNote
 
 # ci-permissions: Get-CiPermissionNote, run from inside each fixture folder.
 $ciPermissionNote = & {
