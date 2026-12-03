@@ -15,8 +15,13 @@
       ci-call   Get-CiCallNote says to add workflow_call to ci.yml when tag-release.yml calls it and it lacks the
                  trigger, and says nothing when it has the trigger or the project has no tag-release.yml;
                 tools\adopt\Adoption.psm1's copy prints the same.
-      release-follower Get-ReleaseFollowerNote names each workflow other than tag-release.yml that follows it through workflow_run and never names its Tag and publish job, and says nothing for one that reads the job, one that follows another workflow or a project without tag-release.yml.
-      release-line-docs Get-ReleaseLineDocNote names GOVERNANCE.md and docs/assurance-case.md, with the sentence to change, when beside publish.yml they still say a package publishes only from a commit the default branch holds, also across a line break, and says nothing for the protected-release-line sentences or a project without publish.yml.
+      release-follower Get-ReleaseFollowerNote names each workflow other than tag-release.yml that follows it through
+                workflow_run and never names its Tag and publish job, and says nothing for one that reads the job, one
+                that follows another workflow or a project without tag-release.yml.
+      release-line-docs Get-ReleaseLineDocNote names GOVERNANCE.md and docs/assurance-case.md, with the sentence to
+                change, when beside publish.yml they still say a package publishes only from a commit the default
+                branch holds, also across a line break, and says nothing for the protected-release-line sentences or a
+                project without publish.yml.
       ci-perms  Get-CiPermissionNote names each job of ci.yml, or its top-level permissions, that asks for more than
                 contents: read when tag-release.yml calls it, and says nothing for contents: read, none or no tag-release.yml;
                 tools\adopt\Adoption.psm1's copy prints the same.
@@ -163,14 +168,16 @@ $optInRender = & {
 }
 $optInRender
 
-# render-fallback: Invoke-TemplateRender with a stand-in Copier that refuses a -Data value an older version doesn't take.
+# render-fallback: Invoke-TemplateRender with a stand-in Copier that refuses a -Data value an older version doesn't
+# take.
 $renderFallback = & {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
     foreach ($fnName in 'ConvertTo-CopierValue', 'Get-PreReleaseAnswer', 'Get-Answer', 'Get-OptInData', 'Get-LicenseData', 'Invoke-TemplateRender') {
         $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
         . ([scriptblock]::Create($fn.Extent.Text))
     }
-    # Set-Variable: only the loaded functions read TemplateClone, Data, project, requestedData and answersBefore, which the script analyzer can't see.
+    # Set-Variable: only the loaded functions read TemplateClone, Data, project, requestedData and answersBefore,
+    # which the script analyzer can't see.
     Set-Variable -Name TemplateClone -Value (Join-Path $Work 'template-repo')
     $calls = [Collections.Generic.List[string]]::new()
     function Invoke-Copier { $calls.Add(@($args | ForEach-Object { "$_" }) -join '|'); if ($refuse -eq 'all' -or ($refuse -eq 'list' -and $args -contains 'helm_chart=charts/a, charts/b')) { throw 'copier copy exited with code 1.' } }

@@ -392,8 +392,8 @@ function cosign {
     # The merge gate's Helm chart job runs its step from helm-chart.yml.jinja's lines, which hold no Jinja.
     $helmLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'helm-chart.yml.jinja') | ForEach-Object { $_.Trim() })
 
-    # The lint, CRD and dry-run steps, from their lines, run in a new folder holding charts/api/Chart.yaml and the case's
-    # files, with stand-ins for helm and kubectl that log each call to HELM_CHART_TEST_LOG and exit 1 when
+    # The lint, CRD and dry-run steps, from their lines, run in a new folder holding charts/api/Chart.yaml and the
+    # case's files, with stand-ins for helm and kubectl that log each call to HELM_CHART_TEST_LOG and exit 1 when
     # HELM_CHART_TEST_FAIL is set and the call's arguments contain it.
     $lintStep = Get-Block $helmLines '$values = @(Get-ChildItem' 'foreach ($file in $values) { helm lint'
     $crdStep = Get-Block $helmLines '$crds = "$env:CHART/ci/crds"' 'if ($LASTEXITCODE) { throw "The CRDs in'
