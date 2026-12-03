@@ -75,8 +75,8 @@ release workflows.
    signs the index and each platform's digest explicitly, with no `--recursive`, skips a digest that verifies, then
    verifies every one with the job's registry login, since a public repository's first package is private. The job
    verifies with its registry login, which fails the job, then anonymously, which only warns while the package is
-   private (ADR-0071 decision 11). The
-   identity is `https://github.com/<owner>/<repo>/.github/workflows/publish-image.yml@refs/tags/<tag>` and the issuer
+   private (ADR-0071 decision 11). The identity is
+   `https://github.com/<owner>/<repo>/.github/workflows/publish-image.yml@refs/tags/<tag>` and the issuer
    `https://token.actions.githubusercontent.com`. A consumer pins
    `--certificate-identity-regexp '^https://github\.com/<owner>/<repo>/\.github/workflows/publish-image\.yml@refs/tags/v'`.
 10. Tag: `check` refuses a run whose `github.ref` isn't `refs/tags/<tag>`, so signatures and attestations name the
