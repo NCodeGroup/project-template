@@ -54,7 +54,8 @@ version tag whose entries are still in files. Three projects updating from v0.16
 - Record that such a project's changelog is `changelog.d/` plus `CHANGELOG.md`. Rejected: the changelog never catches
   up, and every reader of it misses each plan since the update.
 - Fold untagged files into `[Unreleased]` under every release policy. Rejected: under `tag` and `tag+release` they are
-  already the next release's notes, and #771 leaves those policies as they are.
+  already the next release's notes, and [#771](https://github.com/NCodeGroup/project-template/issues/771) leaves those
+  policies as they are.
 - Each project copies decision 3 into its own tool. Rejected: copies drift, as brand's orders by name.
 - `-Notes` reads the remote's tags. Rejected: a private repository's workflow would need credentials for
   `git ls-remote`, and `-Find` and `-Fold` already count the clone's.
