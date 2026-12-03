@@ -18,7 +18,7 @@ on:
   # A merge queue's run skips every job: GitHub's code-scanning rule doesn't apply to a merge group, the push run
   # analyzes the same merge commit once the queue merges it, and an upload after the queue deletes its ref fails on
   # that commit and stops the line. A skipped job passes, so a ruleset that requires a CodeQL check still gets it
-  # (the template's ADR-0082).
+  # (the template's ADR-0084).
   merge_group:
     types: [checks_requested]
   schedule:
@@ -95,7 +95,7 @@ jobs:
 {% raw %}    name: Analyze (${{ matrix.language }}){% endraw %}
     needs: languages
     # In a private repository the job is skipped, and a skipped job passes, so the check stays green (the template's
-    # ADR-0056). In a merge queue it is skipped with the languages job it needs (the template's ADR-0082).
+    # ADR-0056). In a merge queue it is skipped with the languages job it needs (the template's ADR-0084).
     if: needs.languages.outputs.public == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60

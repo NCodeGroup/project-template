@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- `codeql.yml` skips its jobs in a merge queue, where GitHub's code-scanning rule doesn't apply and the `push` run analyzes the same merge commit, so a queue that merges before CodeQL's upload no longer leaves a failed run on the merge commit that stops the line. `codeql.yml` is the project's: take the change by hand ([#764](https://github.com/NCodeGroup/project-template/issues/764), [ADR-0082](template/docs/decisions/project-template/0082-a-merge-queues-codeql-run-analyzes-nothing.md))
+- `codeql.yml` skips its jobs in a merge queue, where GitHub's code-scanning rule doesn't apply and the `push` run analyzes the same merge commit, so a queue that merges before CodeQL's upload no longer leaves a failed run on the merge commit that stops the line. `codeql.yml` is the project's: take the change by hand ([#764](https://github.com/NCodeGroup/project-template/issues/764), [ADR-0084](template/docs/decisions/project-template/0084-a-merge-queues-codeql-run-analyzes-nothing.md))
 - The attest steps of `publish-image.yml` and `publish-chart.yml` pass `create-storage-record: false`, so they no longer warn that `artifact-metadata: write` is missing and that the storage record failed; the attestations are unchanged, and no job gets another write ([#765](https://github.com/NCodeGroup/project-template/issues/765), [ADR-0085](template/docs/decisions/project-template/0085-an-attestation-writes-no-artifact-storage-record.md))
 
 ## [0.162.1] - 2026-12-02

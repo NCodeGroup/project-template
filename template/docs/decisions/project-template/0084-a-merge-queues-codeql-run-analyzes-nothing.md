@@ -1,4 +1,4 @@
-# 0082. A merge queue's CodeQL run analyzes nothing
+# 0084. A merge queue's CodeQL run analyzes nothing
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
