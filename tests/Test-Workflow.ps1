@@ -966,6 +966,9 @@ $m += @(Get-MissingText $decomposeFiles ('when the read of the issue itself fail
 $m += @(Get-MissingText $shipFiles ('file the follow-ups without a type or an epic link, and item 12 says so', 'When item 9 filed follow-ups without a type or an epic link because the read of that first issue failed, say so'))
 $m += @(($triageFiles + $shipFiles + $decomposeFiles) | Where-Object { [IO.File]::ReadAllText((Join-Path $repoRoot $_)).Contains('go on as if the issue had no type or parent') } | ForEach-Object { "${_}: reads a failed read as no type or parent" })
 Check 'workflow: a failed read of an issue is never "no type, no parent": triage doesn''t judge it, plan-issue and decompose-issue stop, ship-plan files its follow-ups unlinked and says so (ADR-0042)' (-not $m) ($m -join '; ')
+# Two plans can take one decision record number: ship-plan adds a step that renumbers this plan's record, as decision-renumber names it (#744).
+$m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\prompts\ship-plan.prompt.md', 'template\.github\skills\ship-plan\SKILL.md') ('When `decision-renumber` isn''t `-`, `none` or `unknown`', '## The Decision Number Step', '### [ ] <N>. Renumber decision record <old> to <number>', '`decision-index/<table>/<old>.md`'))
+Check 'workflow: ship-plan renumbers a decision record whose number another plan''s merge took, with a step (#744)' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
