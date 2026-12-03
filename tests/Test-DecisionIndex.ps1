@@ -7,10 +7,13 @@
     checks that every decision record the template ships in docs/decisions/project-template/ is numbered 0001-0999 and
     has a row file of its own, decision-index/<table>/<number>.md, holding its row alone, under every-project only when
     numbered 0001-0099, and that the template's index includes each table's row files and lists no row of its own out
-    of number order. Fixture Git repositories check that a record numbered below 1000 that is new since the merge base
-    with origin/main, or with -Base, fails, that a renamed older one passes, and that the check is
-    skipped, saying so, without a merge base or in a folder that isn't a repository's root. Prints PASS or FAIL per
-    check and exits 1 on any failure. The checks take seconds.
+    of number order. A fixture repository with the template's index and rows checks that two plans that each add a
+    record and its row file, one of them noting an amendment in another record's row file, merge one after the other
+    with no conflict, as git merge-tree, the merge GitHub runs, shows, and that neither changes the index. Fixture Git
+    repositories check that a record numbered below 1000 that is new since the merge base with origin/main, or with
+    -Base, fails, that a renamed older one passes, and that the check is skipped, saying so, without a merge base or in
+    a folder that isn't a repository's root. Prints PASS or FAIL per check and exits 1 on any failure. The checks take
+    seconds.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-decision-index-test-<process ID> in the
@@ -349,6 +352,42 @@ Check 'repository: the template''s decision index includes the row files of each
 
 $shared = Get-SharedNumber $templateRecords
 Check 'repository: no two template decision records share a number' (($templateRecords.Count -gt 0) -and -not $shared) "records: $($templateRecords.Count); sharing a number: $($shared -join '; ')"
+
+# Two plans that each add a decision record and its row file, from a copy of the template's index and rows, merge one
+# after the other with no conflict, also when one of them notes an amendment in another record's row file.
+$plans = Join-Path $Work 'two-plans'
+$plansIndex = Join-Path $plans 'template/docs/decisions/project-template'
+$plansRows = Join-Path $plans 'decision-index/every-project'
+New-Item -ItemType Directory -Force $plansIndex, $plansRows | Out-Null
+Copy-Item -LiteralPath (Join-Path $templateFolder 'README.md.jinja') -Destination $plansIndex
+Copy-Item -Path (Join-Path $repoRoot 'decision-index/every-project/*.md') -Destination $plansRows
+$next = 1 + [int](@(Get-ChildItem -LiteralPath $plansRows -File | ForEach-Object { [int]$_.Name.Substring(0, 4) }) | Measure-Object -Maximum).Maximum
+Push-Location -LiteralPath $plans
+try {
+    Invoke-Git init -q -b main
+    Invoke-Git add -A
+    Invoke-Git commit -q -m Main
+    foreach ($plan in @{ Branch = 'plan-a'; Number = $next }, @{ Branch = 'plan-b'; Number = $next + 1 }) {
+        $n = '{0:D4}' -f $plan.Number
+        Invoke-Git switch -q -c $plan.Branch main
+        [IO.File]::WriteAllText((Join-Path $plansIndex "$n-$($plan.Branch).md"), "# $n. $($plan.Branch)`n")
+        $note = if ($plan.Branch -eq 'plan-a') { ' (amends 0001)' } else { '' }
+        [IO.File]::WriteAllText((Join-Path $plansRows "$n.md"), "| [$n]($n-$($plan.Branch).md) | $($plan.Branch)$note |`n")
+        $first = Join-Path $plansRows '0001.md'
+        if ($note) { [IO.File]::WriteAllText($first, ([IO.File]::ReadAllText($first) -replace ' \|\r?\n$', " (amended by $n) |`n")) }
+        Invoke-Git add -A
+        Invoke-Git commit -q -m $plan.Branch
+    }
+    Invoke-Git switch -q main
+    Invoke-Git merge -q --no-ff -m 'Merge plan-a' plan-a
+    $null = git merge-tree --write-tree main plan-b 2>&1
+    Check 'two plans: a plan that adds a record and its row file merges with no conflict after another plan that added one and amended a third landed' ($LASTEXITCODE -eq 0) "git merge-tree exited $LASTEXITCODE"
+    Invoke-Git merge -q --no-ff -m 'Merge plan-b' plan-b
+    $indexSame = -not (git diff --name-only 'main~2' main -- 'template/docs/decisions/project-template/README.md.jinja')
+    $both = (Test-Path -LiteralPath (Join-Path $plansRows ('{0:D4}.md' -f $next))) -and (Test-Path -LiteralPath (Join-Path $plansRows ('{0:D4}.md' -f ($next + 1))))
+    Check 'two plans: neither plan changes the index, and both rows are files of their own' ($indexSame -and $both) "index unchanged: $indexSame; both row files: $both"
+}
+finally { Pop-Location }
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Decision index tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
