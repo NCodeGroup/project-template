@@ -7,17 +7,16 @@
     Scorecard alerts) and records every call. Checks that, for a repository with one person with write access (and a
     bot, which isn't counted), -WhatIf makes no PATCH, lists every alert, and says would dismiss for the
     Branch-Protection, CII-Best-Practices and Contributors alerts only; that a run makes exactly three PATCH calls, for
-    those alerts in order, each with the state, the won't fix reason and its check's comment of at most 280
-    characters, after listing every alert; that a repository with two people with write access keeps those three
-    checks' alerts open, and the run says so; that a Token-Permissions alert for a job-level write ADR-0020 lists is
-    dismissed with two writers too, with a comment naming the workflow and the permission, while a top-level write, a
-    workflow the template lacks, an unlisted permission and Branch-Protection stay open; that, over a Token-Permissions
-    alert for every permission in every template workflow, -WhatIf would dismiss exactly the job-level writes the
-    template's workflows grant, each comment at most 280 characters, and that ADR-0020's Token-Permissions row lists
-    each workflow's writes as `<permissions> in <workflow>`; that a
-    list of writers or of alerts that can't be read exits 1 without a PATCH, giving gh's reason; that a repository with
-    no open alert says so; that an alert gh refuses to dismiss is named and counted while the others are still
-    dismissed; and that a -Repo that isn't <owner>/<repository> fails without a call.
+    those alerts in order, each with the state, the won't fix reason and its check's comment of at most 280 characters,
+    after listing every alert; that a repository with two people with write access keeps those three checks' alerts
+    open, and the run says so; that a Token-Permissions alert for a job-level write ADR-0020 lists is dismissed with two
+    writers too, with a comment naming the workflow and the permission, while a top-level write, a workflow the template
+    lacks, an unlisted permission and Branch-Protection stay open; that, over a Token-Permissions alert for every
+    permission in every template workflow, -WhatIf would dismiss exactly the job-level writes the template's workflows
+    grant, each comment at most 280 characters, and that ADR-0020's Token-Permissions row lists each workflow's writes
+    as `<permissions> in <workflow>`; that a list of writers or of alerts that can't be read exits 1 without a PATCH,
+    giving gh's reason; that a repository with no open alert says so; that an alert gh refuses to dismiss is named and
+    counted while the others are still dismissed; and that a -Repo that isn't <owner>/<repository> fails without a call.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work

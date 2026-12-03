@@ -8,11 +8,11 @@
 
 [ADR-0044](0044-a-fork-pull-request-merges-without-a-bypass.md) runs `codeql.yml` in a merge queue too, and its
 `Analyze` jobs upload their results to code scanning. A merge queue waits only for the checks the ruleset requires, and
-`tools/Set-RepositoryBaseline.ps1` requires none of CodeQL's, since the code-scanning rule covers them. That rule doesn't
-apply to a merge group (GitHub Docs, "Code scanning merge protection", read 2026-12-02), so the queue can merge before
-its CodeQL run ends. The queue then deletes its `gh-readonly-queue/<default>/pr-<n>-<base>` ref, and the run's upload
-fails with `ref 'refs/heads/gh-readonly-queue/main/pr-156-117f667…' not found in this repository`, though the analysis
-passed (NCodeGroup/Buffers#156, run 47013601332, attempts 1 and 2, read 2026-12-02).
+`tools/Set-RepositoryBaseline.ps1` requires none of CodeQL's, since the code-scanning rule covers them. That rule
+doesn't apply to a merge group (GitHub Docs, "Code scanning merge protection", read 2026-12-02), so the queue can merge
+before its CodeQL run ends. The queue then deletes its `gh-readonly-queue/<default>/pr-<n>-<base>` ref, and the run's
+upload fails with `ref 'refs/heads/gh-readonly-queue/main/pr-156-117f667…' not found in this repository`, though the
+analysis passed (NCodeGroup/Buffers#156, run 47013601332, attempts 1 and 2, read 2026-12-02).
 
 The queue's merge commit is the commit the default branch gets, so the failed run is listed on that commit.
 [ADR-0067](0067-a-failed-run-on-a-merge-commit-stops-the-line.md) counts it as a failed run on the default branch's

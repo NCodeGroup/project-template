@@ -21,11 +21,10 @@
 
     It counts who has write access first, as the users the collaborators list
     (repos/<owner>/<name>/collaborators?affiliation=all&permission=push) gives. With two or more it keeps the alerts of
-    the three checks above open, since a second person can clear them, and says so. A list it can't read, or open
-    alerts it can't read, make
-    it say so, with gh's reason, and exit 1 with nothing dismissed. It lists every alert and what it would do before it
-    dismisses any, and -WhatIf stops there. A dismissal that gh refuses is named and counted, the others still go
-    ahead, and the exit code is 1.
+    the three checks above open, since a second person can clear them, and says so. A list it can't read, or open alerts
+    it can't read, make it say so, with gh's reason, and exit 1 with nothing dismissed. It lists every alert and what it
+    would do before it dismisses any, and -WhatIf stops there. A dismissal that gh refuses is named and counted, the
+    others still go ahead, and the exit code is 1.
 
     A dismissed alert is an accepted one, not a fixed one: /best-practices reports it as accepted. The script needs an
     account with the security_events scope and write access to the repository. Run it from a project-template clone,
