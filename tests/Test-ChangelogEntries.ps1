@@ -126,7 +126,6 @@ function Set-Pulls([string]$Sha, [string]$Body) {
 }
 
 function Get-OriginTag([string]$Work) { @(& git -C $Work ls-remote --tags --refs origin | ForEach-Object { ($_ -split "`t")[1] -replace '^refs/tags/' }) }
-function Get-Calls { $log = Join-Path $releases 'calls.log'; if (Test-Path -LiteralPath $log) { @(Get-Content -LiteralPath $log) } else { @() } }
 
 # A clone with changelog.d/README.md whose v0.2.0 is tagged on origin and published.
 function New-EntryClone([string]$Name) {
@@ -328,6 +327,7 @@ try {
     Check 'fold: a second fold has nothing to do' ($run.Code -eq 0 -and $run.Output -match 'Nothing to fold\.' -and (Get-Content -Raw -LiteralPath $changelogPath) -ceq $text) $run.Output
 } finally {
     Remove-Item Env:CHANGELOG_ENTRIES_TEST_RELEASES -ErrorAction SilentlyContinue
+    Remove-Item Env:GIT_AUTHOR_DATE -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
 }
 
