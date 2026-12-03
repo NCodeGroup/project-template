@@ -79,7 +79,8 @@ jobs:
       # A public repository's tag is signed, so the release job needs the visibility. It is read from the REST API
       # because a scheduled run's event payload may carry no repository (the template's ADR-0056).
       # The same step is in codeql.yml's languages job, scorecard.yml's visibility job and dependency-review.yml; keep
-      # the four the same (the template's tests/Test-Template.ps1 checks it).
+      # the four the same (the template's tests/Test-Template.ps1 checks it). The template owns this file, so the
+      # copies a project adds in workflows of its own are listed in codeql.yml's comment, which the project owns.
       - name: Read whether the repository is public
         id: visibility
         if: steps.policy.outputs.release == 'tag' || steps.policy.outputs.release == 'tag+release'
