@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.162.1] - 2026-12-02
+
+### Changed
+
+- `tag-release.yml`'s `Find the commit to tag` step, and this repository's Release workflow, fail naming the exit code when `Publish-Release.ps1 -Find` exits non-zero without throwing, before they write the commit to tag, so a failed lookup never reads as nothing to tag ([#761](https://github.com/NCodeGroup/project-template/issues/761))
+- `.template/Test-MergeGate.ps1` reads `-Merge`, or else the Landing section's merge line, into a variable of its own name instead of relying on PowerShell's case-insensitive variable names; `-Merge auto` checks the gate as before ([#762](https://github.com/NCodeGroup/project-template/issues/762))
+- The comments above the visibility step in `scorecard.yml`, `dependency-review.yml` and `tag-release.yml` point to `codeql.yml`'s comment for the copies a project adds in workflows of its own, and `codeql.yml`'s comment lists them, starting with none. `codeql.yml` is the project's: take its comment by hand ([#757](https://github.com/NCodeGroup/project-template/issues/757))
+
+### Fixed
+
+- With `release: none`, no comment in `tag-release.yml` describes an hourly run its workflow doesn't have; where the workflow has the hourly `schedule:` trigger, its comments say the template renders it only where `AGENTS.md`'s Landing section tags releases. ADR-0016 says Run workflow does what the hourly run does only where `release` isn't `none` ([#756](https://github.com/NCodeGroup/project-template/issues/756), [ADR-0016](template/docs/decisions/project-template/0016-releases-are-tagged-and-published-when-their-pull-request-merges.md.jinja))
+- `publish.yml`'s comment above the `pack` job's branch check, and the matching comments in `publish-image.yml` and `publish-chart.yml`, name the other workflows and the tests as the template's, so a project's copy names no file it lacks. `publish.yml` is the project's: take the comment by hand ([#755](https://github.com/NCodeGroup/project-template/issues/755), [ADR-0074](template/docs/decisions/project-template/0074-images-publish-from-protected-release-lines-and-only-where-releases-publish-and-their-check-caches-layers.md))
+- ADR-0016's hourly-run consequence states no Actions billing terms, and the option it rejects for `release: none` cites GitHub's Actions billing page with the date it was read, and ADR-0044's consequence for each pull request names CodeQL's jobs, not Actions minutes ([#759](https://github.com/NCodeGroup/project-template/issues/759), [ADR-0016](template/docs/decisions/project-template/0016-releases-are-tagged-and-published-when-their-pull-request-merges.md.jinja), [ADR-0044](template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md))
+- ADR-0076's `Amends:` header names ADR-0028 and ADR-0071, whose mutable-release exception and `tag+release` default it extends to Helm charts, and ADR-0028, ADR-0071 and the decision index name ADR-0076 among the records that amend them ([#760](https://github.com/NCodeGroup/project-template/issues/760), [ADR-0076](template/docs/decisions/project-template/0076-a-release-publishes-each-helm-chart-after-its-images.md))
+- ADR-0073 decision 9 no longer breaks a sentence after its first word ([#758](https://github.com/NCodeGroup/project-template/issues/758), [ADR-0073](template/docs/decisions/project-template/0073-each-image-is-built-for-every-platform-checked-signed-and-attested-before-release-workflows-start.md))
+- The comment above `Get-ReleasePolicyNote` in `.template/Update-Project.ps1` and `Adopt-Project.ps1` names `publish-chart.yml`, says a missing `workflow_dispatch` trigger stops the note only for a publishing workflow that exists, and says that under `release: none` the note prints without `publish-image.yml` and `publish-chart.yml` ([#763](https://github.com/NCodeGroup/project-template/issues/763))
+
 ## [0.162.0] - 2026-12-02
 
 ### Changed
@@ -2771,7 +2788,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.162.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.162.1...HEAD
+[0.162.1]: https://github.com/NCodeGroup/project-template/compare/v0.162.0...v0.162.1
 [0.162.0]: https://github.com/NCodeGroup/project-template/compare/v0.161.5...v0.162.0
 [0.161.5]: https://github.com/NCodeGroup/project-template/compare/v0.161.4...v0.161.5
 [0.161.4]: https://github.com/NCodeGroup/project-template/compare/v0.161.3...v0.161.4

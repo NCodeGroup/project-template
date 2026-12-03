@@ -357,6 +357,24 @@ try {
     }
     Check 'tag check: raise-baseline.yml reads v1.2.3 as 1.2.3, calls v1.2.3-rc.1 a prerelease and refuses the rest' (-not $wrong) (@($wrong) -join ', ')
 
+    # The target step of release.yml and tag-release.yml, run where a stand-in Publish-Release.ps1 sits at the path each
+    # calls: it exits with FIND_TEST_EXIT, or prints a commit when that is 0 (#761).
+    $findStub = Join-Path $temp 'find-stub'
+    $stubScript = 'if ($env:FIND_TEST_EXIT -ne ''0'') { exit [int]$env:FIND_TEST_EXIT }; ''0123456789abcdef0123456789abcdef01234567'''
+    foreach ($folder in 'template/.template', '.template') {
+        New-Item -ItemType Directory -Path (Join-Path $findStub $folder) -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $findStub "$folder/Publish-Release.ps1") -Encoding utf8NoBOM -Value $stubScript
+    }
+    foreach ($pair in ([ordered]@{ 'release.yml' = $workflow; 'tag-release.yml' = $templateWorkflow }).GetEnumerator()) {
+        $lines = @($pair.Value -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_.StartsWith('$target = if ($env:EVENT') -or $_.StartsWith('if ($LASTEXITCODE) { throw "Publish-Release.ps1 -Find') -or $_.StartsWith('"target=$target"') })
+        $run = @("Set-Location -LiteralPath '$findStub'") + $lines
+        $failed = Invoke-StepLine $run @{ EVENT = 'schedule'; GITHUB_SHA = 'feedc0de'; FIND_TEST_EXIT = '3' }
+        $found = Invoke-StepLine $run @{ EVENT = 'schedule'; GITHUB_SHA = 'feedc0de'; FIND_TEST_EXIT = '0' }
+        $pushed = Invoke-StepLine $run @{ EVENT = 'push'; GITHUB_SHA = 'feedc0de'; FIND_TEST_EXIT = '3' }
+        $detail = "lines: $($lines.Count); failed: $($failed.Code) $($failed.Output) $($failed.GitHubOutput); found: $($found.Code) $($found.GitHubOutput); push: $($pushed.Code) $($pushed.GitHubOutput)"
+        Check "$($pair.Key)'s target step fails naming the exit code, before it writes target=, when Publish-Release.ps1 -Find exits non-zero, and writes the commit it finds or a push's own (#761)" ($lines.Count -eq 3 -and $failed.Code -ne 0 -and $failed.Output.Contains('Publish-Release.ps1 -Find failed with exit code 3.') -and -not $failed.GitHubOutput.Trim() -and $found.Code -eq 0 -and $found.GitHubOutput.Trim() -eq 'target=0123456789abcdef0123456789abcdef01234567' -and $pushed.Code -eq 0 -and $pushed.GitHubOutput.Trim() -eq 'target=feedc0de') $detail
+    }
+
     # raise-baseline.yml's issue step, from finding the open issue to the summary line, run in a pwsh process of its own.
     $baselineLines = @(Get-Content -LiteralPath (Join-Path $workflowDir 'raise-baseline.yml') | ForEach-Object { $_.Trim() })
     $first = [Array]::FindIndex($baselineLines, [Predicate[string]] { param($l) $l.StartsWith('if ($open.Count)') })
