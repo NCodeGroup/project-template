@@ -117,7 +117,8 @@ The `test` check needs it, as it needs the suites.
     - It runs on pull requests and in the merge queue in one `Dependency review` job that reads only contents
     - It reviews a public repository's pull request, failing on a moderate vulnerability, and passes a merge group and a private repository at once
     - Its visibility step is the one `codeql.yml` and `scorecard.yml` run, and its one action is pinned to a full commit SHA with its tag in a comment
-  - `.github/workflows/tag-release.yml` runs every hour exactly when `release` isn't `none`, tags only the commit its run tests, and signs only where its policy job read the repository as public; its visibility step is the one `codeql.yml`, `scorecard.yml` and `dependency-review.yml` run
+  - `.github/workflows/tag-release.yml` runs every hour exactly when `release` isn't `none`, and its comments name the hourly run only then, saying the template renders the trigger only where `AGENTS.md`'s Landing section tags releases
+  - `.github/workflows/tag-release.yml` tags only the commit its run tests, and signs only where its policy job read the repository as public; its visibility step is the one `codeql.yml`, `scorecard.yml` and `dependency-review.yml` run
   - `.github/workflows/codeql.yml`'s detect step, run on fixture repositories, picks each language from the tracked files, and `javascript-typescript` only for a script outside folders whose names start with a dot, such as `src/.eslintrc.js` but not `.template/check-markdown.mjs`
   - CI's `Markdown checks` job runs `.template/check-markdown.mjs`, and every relative link and heading anchor in each render's Markdown resolves
     - On fixtures first, the script names a missing file and a missing heading, skips code, fenced code and links with a scheme, and with no file checks what `git ls-files` lists, leaving out ignored files, and leaves out a file under a `vendor/` folder unless it is named, but checks a folder whose name only ends in `vendor`
@@ -580,6 +581,7 @@ The `test` check needs it, as it needs the suites.
     - `tag-release.yml` is named Tag and publish release, reads the release policy, the visibility and the commit to tag in a job that only reads and keeps no token, and runs its write job only for `release: tag` or `tag+release` and a commit to tag
     - `tag-release.yml` runs every hour where `AGENTS.md` tags releases
     - `tag-release.yml` tests and tags only the run's own commit, calls `ci.yml` with no input, and signs only where the policy job read the repository as public
+    - `release.yml`'s and `tag-release.yml`'s target step, run with a stand-in for `Publish-Release.ps1`, fails naming the exit code, before it writes `target=`, when `-Find` exits non-zero, and writes the commit `-Find` prints, or a push's own commit
     - A merged pull request without a `Release:` line, once the newest section is tagged and published, tags, publishes and starts nothing
   - The tag and run-id checks of `publish.yml`, `publish-image.yml`, `release-provenance.yml` and `raise-baseline.yml`, run in a `pwsh` process of their own:
     - Each accepts `v1.2.3` and `v1.2.3-rc.1`, and refuses a tag with other Unicode digits, a final line break, a capital V or the Kelvin sign

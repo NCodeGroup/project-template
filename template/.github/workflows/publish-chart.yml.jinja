@@ -91,9 +91,8 @@ jobs:{% raw %}
       # Only reviewed code publishes: the run's own commit, which the checkout holds, must be the tag's, so the tag
       # hasn't moved since the run started, and the default branch or a protected release line must already hold it
       # (ADR-0074). The build jobs build it.
-      # The same lines check the commit in publish.yml and publish-image.yml: change all three together.
-      # tests/Test-PublishChart.ps1 and tests/Test-Template.ps1 keep them equal, and
-      # tests/Test-PublishImage.ps1 runs them.
+      # The template's publish.yml and publish-image.yml check the commit with the same lines, and the template's own
+      # tests keep the three equal and run them, so a change here starts in the template.
       - name: Check the tagged commit is on the default branch or a protected release line
         id: commit
         shell: pwsh
