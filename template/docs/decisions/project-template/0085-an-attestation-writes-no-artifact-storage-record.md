@@ -1,4 +1,4 @@
-# 0083. An attestation writes no artifact storage record
+# 0085. An attestation writes no artifact storage record
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
