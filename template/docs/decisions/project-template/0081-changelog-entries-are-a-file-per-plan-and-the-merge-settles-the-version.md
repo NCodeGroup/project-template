@@ -24,9 +24,11 @@ release heading the plan writes, so it is fixed when the plan is written, before
 ## Decision
 
 1. Entry files. Where `changelog.d/README.md` exists, each plan writes its entries to a new file,
-   `changelog.d/<name>.md`, and never edits `CHANGELOG.md`. `<name>` is the plan's branch name without a leading
-   `worktree-`, with each `/` written as `-`, such as `changelog.d/issue-744.md`; when that file exists, the plan adds
-   `-2`, `-3` and so on. A branch name is unique among plans that run at once.
+   `changelog.d/<date>-<name>.md`, and never edits `CHANGELOG.md`. `<date>` is the day the plan writes the file, in UTC,
+   as `yyyyMMdd`, and `<name>` is the plan's branch name without a leading `worktree-`, with each `/` written as `-`,
+   such as `changelog.d/20261202-issue-744.md`; when that file exists, the plan adds `-2`, `-3` and so on. A branch name
+   is unique among plans that run at once, and the date sorts the folder by when each plan wrote its file; it orders no
+   release, as decision 3 says.
    - The file holds `### <group>` headings, each heading once and in Keep a Changelog order, with `- ` entries written
      as in the changelog and links relative to the repository root. It has no `## ` heading, no version and no link
      definition.

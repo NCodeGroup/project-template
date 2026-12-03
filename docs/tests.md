@@ -513,7 +513,8 @@ The `test` check needs it, as it needs the suites.
   - It reads CRLF line endings and matches headings case-sensitively
   - Every section of `CHANGELOG.md` has at most one of each heading, so two pull requests that add the same heading to `## [Unreleased]` fail the check
   - Entry files: `Get-EntryFileProblem` names a `## ` line, a `### ` heading that isn't a Keep a Changelog group, a heading twice, a link definition and a file with no `- ` entry, and nothing for a good file
-  - Every entry file in `changelog.d/` except `README.md` passes it, and the check passes with no entry file
+  - Entry file names: `Get-EntryNameProblem` passes `20261202-issue-42.md` and names `issue-42.md`, which lacks the `<yyyyMMdd>-` date
+  - Every entry file in `changelog.d/` except `README.md` passes both, and the check passes with no entry file
   - **For:** Always
 - `tests/Test-ChangelogEntries.ps1`: `template/.template/Publish-Release.ps1`, which releases and folds the changelog entry files of ADR-0081, in a clone of a temporary bare repository with a stand-in for `gh` that keeps each release it publishes as a file
   - Harness: a clone with `changelog.d/README.md` and a `v0.2.0` tag on origin

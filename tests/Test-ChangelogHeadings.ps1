@@ -10,7 +10,7 @@
     heading: two pull requests that each add the same heading to ## [Unreleased] merge cleanly and leave it twice, and CI runs
     this suite on every pull request and push to main. Then checks that every entry file in this repository's changelog.d (ADR-0081),
     except README.md, is a list of entries under Keep a Changelog headings: no ## line, no other ### heading, no heading twice,
-    no link definition and at least one - entry. Prints PASS or FAIL per check, a failure naming the section and heading,
+    no link definition and at least one - entry, and is named <yyyyMMdd>-<name>.md. Prints PASS or FAIL per check, a failure naming the section and heading,
     and exits 1 on any failure. The copies projects run, .template\Get-PlanState.ps1 and template\.template\Get-PlanState.ps1,
     are generated from workflow\Get-PlanState.ps1 by tools\Update-Template.ps1, and Test-Template.ps1 fails when either differs.
 
@@ -82,6 +82,11 @@ if ($function) {
         $problems -join '; '
     }
 
+    function Get-EntryNameProblem([string]$Name) {
+        if ($Name -cmatch '^[0-9]{8}-[A-Za-z0-9._-]+\.md\z') { return '' }
+        "${Name}: not named <yyyyMMdd>-<name>.md"
+    }
+
     $entryCases = [ordered]@{
         'a good file has none'                  = @{ Text = "### Added`n`n- A ([x](docs/x.md)).`n`n### Fixed`n`n- B.`n"; Expected = '' }
         'a ## line is named'                    = @{ Text = "## [0.1.0] - 2026-01-01`n`n### Added`n`n- A.`n"; Expected = "has a '## ' line" }
@@ -97,11 +102,23 @@ if ($function) {
         Check "entry files: $name" $ok "got '$result', expected '$expected'"
     }
 
+    $nameCases = [ordered]@{
+        'a name with its date passes'         = @{ Name = '20261202-issue-42.md'; Named = $false }
+        'a name without its date is named'    = @{ Name = 'issue-42.md'; Named = $true }
+    }
+    foreach ($name in $nameCases.Keys) {
+        $result = Get-EntryNameProblem $nameCases[$name].Name
+        $ok = if ($nameCases[$name].Named) { [bool]$result } else { -not $result }
+        Check "entry files: $name" $ok "got '$result' for $($nameCases[$name].Name)"
+    }
+
     $entryDir = Join-Path $repoRoot 'changelog.d'
     $entryFiles = @(if (Test-Path -LiteralPath $entryDir -PathType Container) { Get-ChildItem -LiteralPath $entryDir -Filter '*.md' -File | Where-Object Name -ne 'README.md' })
     $entryDetail = @(foreach ($file in $entryFiles) {
         $problem = Get-EntryFileProblem (Get-Content -LiteralPath $file.FullName -Raw)
         if ($problem) { "changelog.d/$($file.Name) $problem" }
+        $nameProblem = Get-EntryNameProblem $file.Name
+        if ($nameProblem) { "changelog.d/$nameProblem" }
     }) -join '; '
     Check 'repository: every entry file in changelog.d is a list of entries under Keep a Changelog headings' (-not $entryDetail) $entryDetail
 }
