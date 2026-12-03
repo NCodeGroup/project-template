@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.163.0] - 2026-12-02
+
+### Added
+
+- `helm-chart.yml` lints and dry-runs each chart with each of its CI values files, `ci/*-values.yaml` as chart-testing reads them, or with its default values when it has none, and applies the YAML files in the chart's `ci/crds/` folder to the `kind` cluster before the dry run, so a chart whose `values.schema.json` requires values or whose templates render custom resources, such as cert-manager's `Certificate` and `Issuer`, keeps the template-owned check, and a project that made `helm-chart.yml` project-owned for that can take it out of `project_owned_files` ([#750](https://github.com/NCodeGroup/project-template/issues/750), [ADR-0082](template/docs/decisions/project-template/0082-a-charts-check-takes-its-ci-values-and-the-crds-it-needs.md))
+- The `public_packages` answer, set with `.\.template\Update-Project.ps1 -Data @{ public_packages = $true }`, holds each release of a public repository to anonymous pulls: `publish-image.yml`'s `sign` job fails, instead of warning, when a signature doesn't verify without a registry login, and `publish-chart.yml`'s `sign` job pulls each chart and verifies its signature without one, failing on either ([#751](https://github.com/NCodeGroup/project-template/issues/751), [ADR-0083](template/docs/decisions/project-template/0083-a-project-can-hold-a-release-to-anonymous-pulls-of-its-images-and-charts.md))
+- The update names each workflow of the project's own that follows `tag-release.yml` through `workflow_run` and never reads its `Tag and publish` job, and says to follow its `schedule` and `workflow_dispatch` runs too, acting on a run that no push started only when that job concluded `success`, since the hourly run that tags a release whose push event GitHub dropped and the one that finds nothing to tag both succeed; `tag-release.yml`'s header says the same ([#749](https://github.com/NCodeGroup/project-template/issues/749), [ADR-0016](template/docs/decisions/project-template/0016-releases-are-tagged-and-published-when-their-pull-request-merges.md.jinja))
+- The update names a library's own `GOVERNANCE.md` and `docs/assurance-case.md` when they still say a package publishes only from a commit the default branch holds, with the sentence to change ([#748](https://github.com/NCodeGroup/project-template/issues/748), [ADR-0074](template/docs/decisions/project-template/0074-images-publish-from-protected-release-lines-and-only-where-releases-publish-and-their-check-caches-layers.md))
+
+### Changed
+
+- A library's `GOVERNANCE.md`, `docs/assurance-case.md` and ADR-0135 say a package publishes from a release tag whose commit the default branch or a protected release line holds, as `publish.yml` does since v0.161.0, the assurance case and ADR-0135 citing ADR-0074; a project's own `GOVERNANCE.md` and `docs/assurance-case.md` keep their text, so change the sentences the update names ([#747](https://github.com/NCodeGroup/project-template/issues/747), [#748](https://github.com/NCodeGroup/project-template/issues/748), [ADR-0074](template/docs/decisions/project-template/0074-images-publish-from-protected-release-lines-and-only-where-releases-publish-and-their-check-caches-layers.md))
+- `AGENTS.md`'s Landing section and the template's instructions say that a workflow whose `push` trigger takes the merge commit and that has no run on it two hours after the commit landed stops the line, as a failed run does, citing ADR-0080 next to ADR-0067; a project's own `AGENTS.md` keeps its text, so change the two Stop the Line sentences of its `merge` key the same way ([#746](https://github.com/NCodeGroup/project-template/issues/746), [ADR-0080](template/docs/decisions/project-template/0080-a-push-workflow-that-doesnt-run-on-a-merge-commit-stops-the-line.md))
+
+### Fixed
+
+- Under `merge: auto`, `/run-issues`, `/run-issues-all-in`, `/run-feedback` and `/run-epic` count the NCode Review Approver's approval of the head, from `ncode-review-approver[bot]`, as they count NCode Review's own, both to land a clean pull request and to resolve a thread they answered with `Autopilot: not changed`; another bot's approval still doesn't count ([#754](https://github.com/NCodeGroup/project-template/issues/754), [ADR-0036](template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md))
+- `.\.template\Update-Project.ps1 -Data` with a value the project's template version refuses, such as a list of charts for a version whose `helm_chart` took one folder, renders that version again with the answers the project recorded before the update and says so in one warning, so the template's changes to the project-owned files show as rendered diffs, not raw Jinja ([#752](https://github.com/NCodeGroup/project-template/issues/752))
+- `tag-release.yml`'s header comment wraps its first paragraph at 120 columns and says that a run that no push started tags the commit `Publish-Release.ps1 -Find` names ([#753](https://github.com/NCodeGroup/project-template/issues/753))
+
 ## [0.162.0] - 2026-12-02
 
 ### Changed
@@ -2771,7 +2791,8 @@ To run the v0.9.0 logic on the first update instead, run the wrapper from a clon
 - The .NET layer: `build/ProjectTemplate.props` (latest C#, nullable reference types, implicit usings, warnings as errors, `ContinuousIntegrationBuild` when `CI=true`, author metadata), central package management in `Directory.Packages.props`, the SDK in `global.json`, and C# conventions for Copilot and Claude Code.
 - CI on GitHub or GitLab that runs the build and test commands, with GitHub Actions pinned to commit SHAs, and on GitHub, Dependabot for the CI actions and, by stack, packages and the .NET SDK.
 
-[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.162.0...HEAD
+[unreleased]: https://github.com/NCodeGroup/project-template/compare/v0.163.0...HEAD
+[0.163.0]: https://github.com/NCodeGroup/project-template/compare/v0.162.0...v0.163.0
 [0.162.0]: https://github.com/NCodeGroup/project-template/compare/v0.161.5...v0.162.0
 [0.161.5]: https://github.com/NCodeGroup/project-template/compare/v0.161.4...v0.161.5
 [0.161.4]: https://github.com/NCodeGroup/project-template/compare/v0.161.3...v0.161.4
