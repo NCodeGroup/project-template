@@ -119,9 +119,9 @@ function Get-RepositoryFile([string]$File) {
     @{ Missing = $false; Text = $text; Why = $null }
 }
 
-# Whether the newest review by NCode Review's approver app on a pull request approves its head commit: Approved and Head
-# (the head's short SHA), or Why it doesn't count. The login ends in [bot], which only the GitHub App of that name holds,
-# and the review must be a Bot's. A read that fails counts as no approval.
+# Whether the newest review by NCode Review's approver app on a pull request approves its head commit: Approved and
+# Head (the head's short SHA), or Why it doesn't count. The login ends in [bot], which only the GitHub App of that name
+# holds, and the review must be a Bot's. A read that fails counts as no approval.
 function Get-ApproverApproval([int]$Number) {
     $pull = Invoke-HostApi "repos/$Repository/pulls/$Number"
     if ($pull.Status -ne 200) { return @{ Approved = $false; Why = "couldn't read #${Number}: $(Get-FailureReason $pull)" } }
@@ -419,8 +419,8 @@ else {
     }
     elseif ($secret.Status -eq 404) { Add-Part "the review bot's approver" 'missing' 'its code-review environment has no NCODE_REVIEW_APPROVER_PRIVATE_KEY: run tools/Enable-CodeReview.ps1 -ApproverPrivateKeyPath from NCodeGroup/code-review' }
     elseif ($PullRequest) {
-        # The secret can't be read, as from a session whose proxy refuses environment secrets: the approver's approval of
-        # the head being landed shows it is set up (the template's ADR-0091).
+        # The secret can't be read, as from a session whose proxy refuses environment secrets: the approver's approval
+        # of the head being landed shows it is set up (the template's ADR-0091).
         $evidence = Get-ApproverApproval $PullRequest
         if ($evidence.Approved) { Add-Part "the review bot's approver" 'present' "ncode-review-approver[bot] approved #$PullRequest's head $($evidence.Head); the secret couldn't be read: $(Get-FailureReason $secret)" }
         else { Add-Part "the review bot's approver" 'not readable' "couldn't read the approver's secret: $(Get-FailureReason $secret); $($evidence.Why)" $true }
