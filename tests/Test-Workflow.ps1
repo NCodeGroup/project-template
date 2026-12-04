@@ -598,6 +598,22 @@ $m += @(foreach ($file in $epicSections.Keys) {
         }
     })
 Check 'workflow: run-epic reaches Claude Code from run-epic.md, and Copilot Chat and Copilot CLI from run-epic-copilot.md; each runs one pass over an epic from GitHub alone, with its bounds and one status comment, through sections the commands it follows still have' (-not $m) ($m -join '; ')
+# run-epic's status block check, run as its text gives it, accepts a block whose stories and workers have times and writes it back byte for byte when nothing changed.
+$blockGaps = @(
+    $parse = if ($epicBody -match 'it parses with `([^`]+)`') { $Matches[1] } else { 'no parse command' }
+    $timePattern = if ($epicBody -match '`started` is `null`, or matches `([^`]+)`') { $Matches[1] } else { 'no started pattern' }
+    $write = if ($epicBody -match 'block, written with `([^`]+)`') { $Matches[1] } else { 'no write command' }
+    $block = '{"epic":12,"stories":{"13":{"started":"2026-12-01T09:30:00Z","attempts":1,"green":null,"stopped":null},"NCodeGroup/Buffers#4":{"started":"2026-12-01T09:31:00Z","attempts":0,"green":null,"stopped":null}},"workers":{"NCodeGroup/Buffers":{"session":"session_01abc","story":"NCodeGroup/Buffers#4","sent":"2026-12-01T10:00:00Z"}}}'
+    try {
+        $parsed = $block | & ([scriptblock]::Create("`$input | $parse"))
+        foreach ($t in @{ n = 'stories.13.started'; v = $parsed.stories.'13'.started }, @{ n = 'stories.NCodeGroup/Buffers#4.started'; v = $parsed.stories.'NCodeGroup/Buffers#4'.started }, @{ n = 'workers.NCodeGroup/Buffers.sent'; v = $parsed.workers.'NCodeGroup/Buffers'.sent }) {
+            if (-not ($t.v -cmatch $timePattern)) { "$($t.n) read as '$($t.v)' doesn't match $timePattern after $parse" }
+        }
+        $written = $parsed | & ([scriptblock]::Create("`$input | $write"))
+        if ($written -cne $block) { "$write wrote $written" }
+    } catch { "the block check failed: $_" }
+)
+Check 'workflow: run-epic''s status block check, run as its text gives it, accepts a block whose stories and workers have times and writes it back byte for byte' (-not $blockGaps) ($blockGaps -join '; ')
 # run-epic runs an epic across the repositories its Repositories callout names, holds a story until its blocker's release is published, and only its Claude Code copies hand each repository's actions to a child session (#658).
 $epicAcrossText = 'and in each repository the epic''s Repositories callout names, and in no other', 'When the links hold a cycle, so no such order exists', 'https://api.nuget.org/v3-flatcontainer/<id>/index.json', 'titled `Take <repository> <version>`', 'Line in <repository>: runs.', 'by a push notification, when this session has a tool that sends me one', '**In its registry.**', 'Its `images` must be an array, by `-is [array]`, of at least one entry, with no `image` twice', 'The release is published once, for every entry, with `<path>` its `image` without `ghcr.io/`', 'https://ghcr.io/v2/<path>/manifests/<number>', 'packages/container/<package>/versions', 'the report names each such entry''s `image` and `digest`', 'No credential is ever sent to the registry.', 'One that answers 200 with another digest leaves the release unpublished', 'any other answer, a timeout or a refused connection goes on to the next read', 'is `orgs` when `gh api repos/<repository> --jq .owner.type` prints `Organization` and `users` otherwise', 'with each `/` written `%2F`', 'which `gh auth refresh -s read:packages` adds'
 $epicCloudText = 'This section applies when this session is a Claude Code cloud session', 'Autopilot: run-epic result for <story repo>#<story> at <sent>: <words>.', '`cron_expression` `0 * * * *`', 'makes this session a worker: it takes that one action and ends.', 'is used as it is, with no new', 'at most once for each in a pass', 'auto mode''s safety check blocked it', 'attach <repository> with push access', 'Never reach the repository another way.'
@@ -725,6 +741,27 @@ $replyGaps = @(foreach ($t in Get-HybridTemplateList) { $text = Get-HybridPrompt
 $replyGaps += @(foreach ($n in 'address-feedback', 'run-feedback', 'run-issues') { if (-not (Get-HybridPromptText -Name $n -Placeholder '$ARGUMENTS').Contains($replyCheckText)) { "workflow\templates\$n.md: no reply check" } })
 $replyGaps += @(foreach ($t in 'pulls/comments/<id>', 'issues/comments/<id>', '-X PATCH', '-F body=@<file>', 'hashtable', '`/review` comment is the one exception') { if (-not $replyCheckText.Contains($t)) { "workflow\templates\_reply-check.md: missing $t" } })
 Check 'workflow: every command that posts comments and replies from files reads each one back and corrects it once' (-not $replyGaps) ($replyGaps -join '; ')
+# The reply check's read-back, run as its text gives it, gives each comment's body as one string, whatever its lines, and passes gh the path as one argument.
+$readBackGaps = @(
+    $spans = @([regex]::Matches($replyCheckText, '`([^`]*comments/<id>[^`]*)`') | ForEach-Object { $_.Groups[1].Value } | Where-Object { -not $_.Contains('-X PATCH') })
+    if ($spans.Count -ne 2) { "found $($spans.Count) read-back commands, not 2" }
+    $calls = [Collections.Generic.List[string]]::new()
+    foreach ($span in $spans) {
+        foreach ($body in "first line`nsecond line", '2026-12-04T14:57:51Z') {
+            $result = & {
+                function gh {
+                    $calls.Add($args -join '|')
+                    if ($args -contains '--jq') { $body -split "`n" } else { [ordered]@{ id = 42; body = $body; created_at = '2026-12-04T14:57:51Z' } | ConvertTo-Json | ForEach-Object { $_ -split "`r?`n" } }
+                }
+                try { & ([scriptblock]::Create($span.Replace('<id>', '42'))) } catch { "error: $_" }
+            }
+            $path = 'repos/{owner}/{repo}/' + $(if ($span.Contains('pulls/')) { 'pulls' } else { 'issues' }) + '/comments/42'
+            if (-not ($result -is [string] -and $result -ceq $body)) { "$span gave $(if ($null -eq $result) { 'nothing' } else { $result.GetType().Name }) for a body of $(@($body -split "`n").Count) line(s)" }
+            if (-not $calls[-1].StartsWith("api|$path")) { "$span called gh with $($calls[-1])" }
+        }
+    }
+)
+Check 'workflow: the reply check''s read-back, run as its text gives it with a stand-in gh, gives each comment''s body as one string' (-not $readBackGaps) ($readBackGaps -join '; ')
 # A push that only merges the default branch in always gets /review, whatever the rounds, and counts as no round.
 $mergeOnlyText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_merge-only-push.md')).Body.Trim()
 $mergeOnlyGaps = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ($mergeOnlyText, 'and the push isn''t merge-only, post no `/review`', 'unless its push was merge-only', 'note `<before>`, the pull request''s head commit, which `gh pr view <number> --json headRefOid --jq .headRefOid` prints'))
@@ -947,9 +984,9 @@ Check 'workflow: triage, plan-issue, run-issues and ship-plan read and keep the 
 $epicFilterFiles = @(foreach ($root in 'template\', '') { foreach ($c in 'triage-issues', 'run-issues', 'run-issues-all-in') { "$root.claude\commands\$c.md"; "$root.github\prompts\$c.prompt.md"; "$root.github\skills\$c\SKILL.md" } })
 $m = @(Get-MissingText $epicFilterFiles 'epic:<owner/repo>#<number>')
 $m += @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md', '.github\prompts\triage-issues.prompt.md', '.github\skills\triage-issues\SKILL.md', 'workflow\templates\triage-issues.md') ('its own `repos/<owner>/<repo>/issues/<number>` paths', 'when the epic''s `type.name` isn''t `Epic`', 'names no repository or epic number this command can use', 'only when they pass this check', 'whose `<owner/repo>` is the planning repository', 'so give the edit that deletes the line, never one that corrects it', '`/run-issues epic:<owner/repo>#<number>` with the epic''s repository'))
-$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('is a filter, never an issue the request names', 'or `gh api repos/<owner>/<repo>/issues/<number> --jq .body` for an epic in another repository', 'whether or not the request also names issues', 'with either the issues or the `epic:` filter, never both', 'a digits-only `<number>`'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('is a filter, never an issue the request names', 'or `(gh api ''repos/<owner>/<repo>/issues/<number>'' | ConvertFrom-Json -DateKind String).body` for an epic in another repository', 'whether or not the request also names issues', 'with either the issues or the `epic:` filter, never both', 'a digits-only `<number>`'))
 $m += @(Get-MissingText 'workflow\templates\_queue-epic.md' ('is a filter, never an issue the request names', 'whether or not the request also names issues', 'with either the issues or the `epic:` filter, never both'))
-$m += @(Get-MissingText 'workflow\templates\_queue-repositories.md' ('or `gh api repos/<owner>/<repo>/issues/<number> --jq .body` for an epic in another repository', 'a digits-only `<number>`'))
+$m += @(Get-MissingText 'workflow\templates\_queue-repositories.md' ('or `(gh api ''repos/<owner>/<repo>/issues/<number>'' | ConvertFrom-Json -DateKind String).body` for an epic in another repository', 'a digits-only `<number>`'))
 $m += @(Get-MissingText $rulesJinja '`epic:<owner/repo>#12`')
 $epicCheck = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_epic-word-check.md')).Body.Trim()
 $m += @(Get-MissingText ($epicFilterFiles | Where-Object { $_ -notlike '*run-issues-all-in*' }) $epicCheck)

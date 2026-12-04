@@ -45,12 +45,12 @@ Do these once per organization, and once per maintainer's PC for 0.1.
 - **Where:** each maintainer's PC; GitHub's Settings > Password and authentication.
 - **Do:**
   - Turn on two-factor authentication on every owner's account.
-  - Install PowerShell 7 (7.4 or later), Git with `user.name` and `user.email`, the GitHub CLI, uv and Copier, and nvs for Node.js projects, as [USAGE.md](../USAGE.md#install-the-tools) and [Set Up Git and GitHub](../USAGE.md#set-up-git-and-github) say.
+  - Install PowerShell 7 (7.6 or later), Git with `user.name` and `user.email`, the GitHub CLI, uv and Copier, and nvs for Node.js projects, as [USAGE.md](../USAGE.md#install-the-tools) and [Set Up Git and GitHub](../USAGE.md#set-up-git-and-github) say.
   - `gh auth login` gives the token `repo`, `read:org` and `gist`, plus `workflow` with HTTPS Git, which lets Git push workflow files.
   - `repo` covers the baseline (with the admin role on the repository) and `Dismiss-ScorecardAlerts.ps1` (its `security_events` scope is part of `repo`).
   - `admin:org`, added with `gh auth refresh -h github.com -s admin:org`, is needed only for 0.2's `-OrganizationPolicy` and NCode Review's organization secrets (0.3, 5.1).
   - Clone NCodeGroup/project-template and run `git pull` in it before each use.
-- **Check:** `gh auth status` shows the account and its token scopes; `copier --version`, `pwsh --version` (7.4 or later), `git config user.email`; USAGE.md's [Check the Setup](../USAGE.md#check-the-setup).
+- **Check:** `gh auth status` shows the account and its token scopes; `copier --version`, `pwsh --version` (7.6 or later), `git config user.email`; USAGE.md's [Check the Setup](../USAGE.md#check-the-setup).
 - **Goes wrong:** a stale project-template clone runs an older script, so run `git pull` first; a `GH_TOKEN` or `GITHUB_TOKEN` in the profile replaces the signed-in account's token and its scopes.
 
 ### 0.2 The Organization's Actions Policy
