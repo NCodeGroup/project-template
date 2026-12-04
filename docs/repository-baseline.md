@@ -248,7 +248,8 @@ Under `merge: person`, the default, the baseline changes nothing for the gate. A
 - `.github/workflows/merge-gate.yml` runs the same check with the workflow's token every week, after a change to the workflows, `AGENTS.md` or `.copier-answers.yml`, and by hand.
   - It keeps one open issue labeled `merge-gate` while a part is missing, and closes it once nothing is missing and every part it can't read is one the workflow's token never sees.
   - The workflow's token can't read the approver's secret, secret scanning's settings, "Allow auto-merge" or a ruleset's bypass list, so those parts show as `not readable` there, and the baseline checks them with an admin's token. Any other part it can't read, such as a ruleset or a file whose read failed, fails the run and leaves the issue as it is.
-- The landing stage runs `.template/Test-MergeGate.ps1 -Landing`, which exits 1 for a missing part, an open `merge-gate` issue, a part it can't read, and a repository that doesn't say `merge: auto`.
+- The landing stage runs `.template/Test-MergeGate.ps1 -Landing -PullRequest <pr>`, which exits 1 for a missing part, an open `merge-gate` issue, a part it can't read, and a repository that doesn't say `merge: auto`.
+  - Where the approver's secret can't be read, as from a Claude Code cloud session, it counts the approver as set up when its newest review approves the pull request's head ([ADR-0091](../template/docs/decisions/project-template/0091-the-landing-check-counts-the-approvers-approval-of-the-head-where-its-secret-cant-be-read.md)).
 
 ### Adopting `merge: auto`
 
