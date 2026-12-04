@@ -197,6 +197,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every render
 - Workflow files, editor settings, `.gitignore`, `AGENTS.md`, the template rules and `README.md` only for the chosen `workflow_tools`
   - **For:** Every render
+- `.claude/settings.json` turns Claude Code's auto memory off, with `autoMemoryEnabled` set to the Boolean `false`
+  - **For:** Every render with `claude` in `workflow_tools`, and this repository
 - `.copier-answers.yml` and `.template-version` record the version
   - **For:** Every render
 - Every `_exclude` pattern excludes nothing when `workflow_tools` is missing

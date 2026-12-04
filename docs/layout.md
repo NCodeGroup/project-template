@@ -41,7 +41,7 @@
   - `node vendor-brand.mjs --check` checks both files against the lock offline.
   - `node vendor-brand.mjs --update <version>` takes a newer release once `gh attestation verify` proves its archive was built by that repository.
   - The logo kit itself, and every other NCode mark, is in NCodeGroup/brand.
-- `AGENTS.md`, `.claude/settings.json`, `.vscode/settings.json`, `.gitignore`: This repository's own agent instructions and settings: AI attribution avoided in commits ([Commit Attribution](../README.md#commit-attribution)), and Claude Code's worktrees ignored
+- `AGENTS.md`, `.claude/settings.json`, `.vscode/settings.json`, `.gitignore`: This repository's own agent instructions and settings: AI attribution avoided in commits ([Commit Attribution](../README.md#commit-attribution)), Claude Code's auto memory off, and Claude Code's worktrees ignored
 - `.claude/`, `.github/agents/`, `.github/prompts/`, `.github/skills/`, `.template/Get-PlanState.ps1`: This repository's own workflow: the same generated files as `template/` gets, committed so that working on the template with Claude Code or Copilot has `/plan-feature`, `/orchestrate-plan` and the rest on any PC that clones it. Never edit them; `tools/Update-Template.ps1` regenerates them
 - `tests/`: This repository's tests, one script per area: they find the repository root themselves, run from any folder, and CI runs them all, except the end-to-end tests in `tests/e2e/`, which it only sets up
 - `tests/Test-Template.ps1`: Render every stack and check the result
