@@ -1565,7 +1565,7 @@ foreach ($case in $cases) {
     Check "${name}: .gitignore ignores the analysis" ($ignore -match '(?m)^ANALYSIS\.md\r?$')
     Check "${name}: .gitignore ignores the plan worktrees" ($ignore -match '(?m)^\.claude/worktrees/\r?$')
     $rules = Get-Content -LiteralPath (Join-Path $dest '.github\instructions\project-template.instructions.md') -Raw
-    Check "${name}: template rules for the chosen tools" (($rules.Contains('.claude/commands/') -eq $claude) -and ($rules.Contains('as `.claude/settings.json` lets it in Claude Code') -eq $claude) -and ($rules.Contains('.github/skills/') -eq ('copilot' -in $tools)))
+    Check "${name}: template rules for the chosen tools" (($rules.Contains('.claude/commands/') -eq $claude) -and ($rules.Contains('as `.claude/settings.json` lets it in Claude Code') -eq $claude) -and ($rules.Contains('.github/skills/') -eq ('copilot' -in $tools)) -and $rules.Contains('goes into an issue, of type Task, Story or Epic, in the repository whose files it would change') -and $rules.Contains('An agent never keeps a lesson in a tool''s local memory') -and ($rules.Contains('and `.claude/settings.json` turns Claude Code''s auto memory off') -eq $claude))
     if ($claude) {
         $claudeSettings = Get-Content -LiteralPath (Join-Path $dest '.claude\settings.json') -Raw | ConvertFrom-Json
         Check "${name}: .claude/settings.json turns Claude Code's auto memory off, so lessons land in the repository" (($claudeSettings.autoMemoryEnabled -is [bool]) -and -not $claudeSettings.autoMemoryEnabled) "autoMemoryEnabled: $($claudeSettings.autoMemoryEnabled)"
