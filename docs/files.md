@@ -57,7 +57,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - A request gives up after 30 seconds without an answer, or 60 seconds without more of a download
   - A failed one is tried twice more, after 5 and then 10 seconds, or after the `Retry-After` a 429 or 503 gives, up to 60 seconds, each plus up to a second at random so that clients don't retry in step
   - A client error other than 408 or 429 fails at once
-  - Needs PowerShell 7.4 or later
+  - Needs PowerShell 7.6 or later
   - CI doesn't run it: the `.github/actions/install-dotnet` action installs the same SDK and runtimes with `actions/setup-dotnet`
 - `build/Test-DotnetSupport.ps1` (.NET): Checks, from Microsoft's release metadata, that the SDK `global.json` pins and every target framework of the projects in the root solutions are LTS releases Microsoft supports
   - Fails a Standard Term Support release, one past its end of support and one the metadata doesn't list, and warns for one in its last months of support
