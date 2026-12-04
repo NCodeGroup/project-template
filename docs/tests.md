@@ -786,7 +786,7 @@ The `test` check needs it, as it needs the suites.
   - Under `protect: hook`, the wrapper as `pre-push.legacy` refuses a push to `main` under pre-commit
   - `Get-PlanState.ps1`'s `protected` line is:
     - `hook` under `protect: hook` with `core.hooksPath` on `.githooks` or the wrapper in `pre-push` or `pre-push.legacy`
-    - not `hook` with only pre-commit's pre-push hook or under `protect: none`
+    - not `hook` with only pre-commit's pre-push hook, with `core.hooksPath` on a `.githooks` folder that doesn't exist or holds no `pre-push`, or under `protect: none`
   - `Update-Project.ps1`'s note on the removed Commit attribution check names the required check and any file that still calls `.githooks/commit-msg`
   - **For:** Always
 - `tests/Test-EnsurePwsh.ps1`: the SessionStart hook `template/.claude/hooks/ensure-pwsh.sh`, which makes `pwsh` available in a Claude Code cloud session, and this repository's own copy in `.claude/hooks/`

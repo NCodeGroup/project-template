@@ -272,6 +272,8 @@ $runCases = [ordered]@{
     'pre-commit''s pre-push hook and an own pre-push.legacy'         = @{ PushHook = $preCommitHook; LegacyHook = "#!/bin/sh`n"; Protect = 'hook'; Expected = $false }
     'core.hooksPath .githooks'                                       = @{ HooksPath = '.githooks'; Protect = 'hook'; Expected = $true }
     'core.hooksPath template/.githooks'                              = @{ HooksPath = 'template/.githooks'; Protect = 'hook'; Expected = $true }
+    'core.hooksPath naming a missing .githooks folder'               = @{ HooksPath = '.githooks'; HooksFolder = 'missing'; Protect = 'hook'; Expected = $false }
+    'core.hooksPath naming a .githooks folder without pre-push'      = @{ HooksPath = '.githooks'; HooksFolder = 'empty'; Protect = 'hook'; Expected = $false }
     'no pre-push hook'                                               = @{ Protect = 'hook'; Expected = $false }
     'the wrapper as pre-push under protect: none'                    = @{ PushHook = $wrapper; Protect = 'none'; Expected = $false }
 }
@@ -290,8 +292,8 @@ foreach ($name in $runCases.Keys) {
         if ($case.LegacyHook) { [IO.File]::WriteAllText((Join-Path $folder '.git\hooks\pre-push.legacy'), $case.LegacyHook, [Text.UTF8Encoding]::new($false)) }
         if ($case.HooksPath) {
             $hooksFolder = Join-Path $folder $case.HooksPath
-            New-Item -ItemType Directory -Force $hooksFolder | Out-Null
-            Copy-Item -LiteralPath (Join-Path $repoRoot 'template\.githooks\pre-push') -Destination $hooksFolder
+            if ($case.HooksFolder -ne 'missing') { New-Item -ItemType Directory -Force $hooksFolder | Out-Null }
+            if (-not $case.HooksFolder) { Copy-Item -LiteralPath (Join-Path $repoRoot 'template\.githooks\pre-push') -Destination $hooksFolder }
             Invoke-Git config core.hooksPath $case.HooksPath
         }
         $line = & pwsh -NoProfile -File (Join-Path $repoRoot 'workflow\Get-PlanState.ps1') -Path $folder -NoFetch 2>$null | Where-Object { "$_" -like 'protected: *' } | Select-Object -First 1
