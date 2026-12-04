@@ -10,6 +10,12 @@ Instructions for coding agents working on this repository: the project template 
 
 This repository's own tooling follows the rule it gives every project, [ADR-0021](template/docs/decisions/project-template/0021-tooling-is-written-in-nodejs-then-go-then-powershell.md): write a script, a check or a generator in Node.js, or else in Go, or else in PowerShell 7, the first that fits the job. Node.js is the release `.node-version` names. The tests' Node.js checks live in `tests/node/`, whose `package.json` pins their packages exactly. NCode's marks are drawn in NCodeGroup/brand: `template/NCodeGroup.png` is vendored from one of its releases, which `brand.lock.json` pins, with `vendor-brand.mjs`, and never drawn or edited here. Python stays out of the tooling: the only Python here is Copier and pre-commit, Python programs the tests run, pinned in `tests/requirements.txt`.
 
+## Workflow commands
+
+- A command that acts on what it reads from GitHub, such as a pull request, a comment, an issue or a release, first keeps only what the project's own people wrote: the run's own login, or an `OWNER`, `MEMBER` or `COLLABORATOR` association, and for a pull request, only one from the same repository, not a fork.
+- Each read a command makes says what happens when it fails, and a failed read answers nothing: never an empty list, a missing file, a default or a decision.
+- A comment, test name or test description states the rule it holds to, never the issue or pull request that added it, which a reader of the code can't see.
+
 ## Tests
 
 A plan's Test command is `pwsh -NoProfile -File tests/Test-Template.ps1 -Only python-claude`, which needs Node.js on PATH, and its Review checklist runs it. Whatever `-Only` names, the suite runs its repository checks too, `tests/Test-Markdown.ps1` among them, so a line over 400 characters, a table row over 300 or a broken relative link in `README.md`, `USAGE.md`, `CONTRIBUTING.md` or a page in `docs/` fails it before CI does. A plan that changes what another suite covers, as [docs/tests.md](docs/tests.md) says, runs that suite as well; `.\tests\Invoke-AllTests.ps1` runs every suite CI runs.
