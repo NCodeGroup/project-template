@@ -820,7 +820,7 @@ The `test` check needs it, as it needs the suites.
     - When Git can't write the config, such as while `.git/config.lock` exists, it prints one line and exits 0
   - Cloning nvs needs the network, so it isn't run
   - **For:** Claude Code, where `workflow_tools` names `claude` (`ensure-nvs.sh` also needs `uses_node`), and this repository
-- `tests/Test-NodeSetup.ps1`: the template's Node.js setup scripts `.template/Initialize-Nvs.ps1`, `Use-Node.ps1`, `use-node.sh` and `install-nvs.sh`, copied into fixture project folders
+- `tests/Test-NodeSetup.ps1`: the template's Node.js setup scripts `.template/Initialize-Nvs.ps1`, `Use-Node.ps1`, `use-node.sh` and `install-nvs.sh`, and this repository's `tests/Use-Node.ps1`, copied into fixture project folders
   - Every check passes `-HomeDirectory` and `-ProfilePath` or sets `NVS_HOME` itself, so nothing touches the real home folder or profile
   - `Initialize-Nvs.ps1`:
     - It writes the bash and PowerShell profile blocks once, not twice, and leaves a profile that already names `nvs.ps1` alone
@@ -841,6 +841,9 @@ The `test` check needs it, as it needs the suites.
     - It parses as bash and does nothing when the nvs home has `nvs.sh`
     - It refuses an nvs home that exists without it, and leaves it alone
     - It, `Initialize-Nvs.ps1` and `USAGE.md` pin the same nvs release
+  - This repository's own prelude, `tests/Use-Node.ps1`, dot-sourced with `$ErrorActionPreference` set to `Stop`:
+    - It selects the `.node-version` node with `nvs use`, or with `nvs add` and `nvs use` again when that alone doesn't, and leaves a matching `node` on the `PATH` alone without calling nvs
+    - Without nvs, for an empty `.node-version`, or for 26.1 and a `node` 26.10.0, it warns and leaves the `PATH` as it is, never throws, leaves `$LASTEXITCODE` at 0 and leaves no variable behind
   - The `Use-Node.ps1` and `use-node.sh` checks run with a `PATH` of the system folders alone, so an nvs or `node` the PC has can't stand in for the stubs
   - The `use-node.sh` and `install-nvs.sh` checks run only on Linux and macOS, as in CI
   - **For:** Node.js, when `uses_node`
