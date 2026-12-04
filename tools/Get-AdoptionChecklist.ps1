@@ -55,7 +55,7 @@ $labelLimit = 500
 # GitHub's largest REST page: the collaborators 2.2 counts and the reviews 5.3 reads come in one read.
 $pageSize = 100
 # The oldest PowerShell docs/adopt.md 0.1 accepts.
-$minimumPowerShell = [version]'7.4'
+$minimumPowerShell = [version]'7.6'
 
 $Path = (Resolve-Path -LiteralPath $Path).ProviderPath
 $answersFile = Join-Path $Path '.copier-answers.yml'
