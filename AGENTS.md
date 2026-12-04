@@ -18,7 +18,7 @@ This repository's own tooling follows the rule it gives every project, [ADR-0021
 
 ## Tests
 
-A plan's Test command is `pwsh -NoProfile -File tests/Test-Template.ps1 -Only python-claude`, which needs Node.js on PATH, and its Review checklist runs it. Whatever `-Only` names, the suite runs its repository checks too, `tests/Test-Markdown.ps1` among them, so a line over 400 characters, a table row over 300 or a broken relative link in `README.md`, `USAGE.md`, `CONTRIBUTING.md` or a page in `docs/` fails it before CI does. A plan that changes what another suite covers, as [docs/tests.md](docs/tests.md) says, runs that suite as well; `.\tests\Invoke-AllTests.ps1` runs every suite CI runs.
+A plan's Test command is `pwsh -NoProfile -File tests/Test-Template.ps1 -Only python-claude`, which needs Node.js on PATH, and its Review checklist runs it. Whatever `-Only` names, the suite runs its repository checks too, `tests/Test-Markdown.ps1` among them, so a line over 400 characters, a table row over 300 or a broken relative link in `README.md`, `USAGE.md`, `CONTRIBUTING.md` or a page in `docs/` fails it before CI does. A plan that changes what another suite covers, as [docs/tests.md](docs/tests.md) says, runs that suite as well; `.\tests\Invoke-AllTests.ps1` runs every suite CI runs. A test of a workflow's gate runs the step or script it checks, with stand-ins for what it calls, instead of matching the workflow's text, which passes while the gate itself is broken.
 
 ## Plans
 
