@@ -293,6 +293,8 @@ The `test` check needs it, as it needs the suites.
   - Under every `merge` value, no generated copy of `run-issues`, `run-issues-all-in` or `run-feedback` recommends a merge while an Actions run on the default branch's newest commit has failed
   - Stop the Line leaves out every run whose `path` starts with `dynamic/dependabot/`, a Dependabot update job, which never breaks the line (ADR-0069)
   - Stop the Line stops on a workflow whose `push` trigger takes the newest commit and that has no run on it two hours after the commit reached the default branch, never counting it as passed, and reverts nothing for it (ADR-0080)
+  - Stop the Line's notice says the merge recommendation waits for the runs on the newest commit that haven't completed, naming each, and never calls the branch broken while only such runs hold the line
+  - Under `merge: auto`, a pull request in the merge queue counts as landing, as one whose `auto_merge` isn't `null` does: Land the Pull Request reads `isInMergeQueue`, or the queue's events where GraphQL is refused, never reads the `removed_from_merge_queue` that follows a merge as auto-merge turned off, and Stop the Line takes such a pull request out of the queue
   - `_land-auto.md` opens with its `merge=auto` guard, `_stop-the-line.md` with the guard that limits all but its hold on the recommendation to `merge: auto`, and the rules that keep `merge: person` from merging are still there word for word
   - After a renumber or merge step merged the default branch in, the landing rules out a rebase alone and takes a merge commit, else a squash; each generated copy of `ship-plan` and `run-issues` says such a pull request merges with a merge commit or a squash, never by rebasing, none says only a merge commit will do, and ADR-0089 is in the decision index
   - **For:** Always
@@ -304,10 +306,16 @@ The `test` check needs it, as it needs the suites.
   - The Claude Code copies start each worker with a request in words, which `create_session` accepts, and a worker acts once a message of its user's own in its session confirms the run
   - A blocked worker waits on that confirmation, which the pass asks for at once with the worker's session and the sentence to send; a `create_session` that starts no worker leaves the action to the pass; and ADR-0079 is in the decision index
   - Each copy asks once, before its first action, whether to run one pass or run on autopilot, unless `mode:pass` or `mode:autopilot` answers it; autopilot repeats the pass until the epic closes or every story left waits on a person; the Claude Code copies' check-in runs with `mode:pass`; and ADR-0088 is in the decision index
+  - Each copy's status comment says `Line in <repository>: waits for runs.`, naming each run on the newest commit that hasn't completed, apart from a stopped line
+  - Each copy files no lesson issue in a repository whose Landing section says `follow-ups: none`, names that lesson in the retrospective, and files each issue with its own repository's `follow-ups` and `follow-up-label`
+  - Each copy names a story's pull request on the epic as `<pr ref>`, which is `<story repo>#<pr>` for a story outside the epic's repository
+  - Each copy gives a pull request in the merge queue the stage Queued and takes no Clean action on it, and takes it out of the queue when the line or the `autopilot: stop` label stops it
   - **For:** Always
 - `_dependent-issues.md` has each generated copy of `decompose-issue`, `plan-issue`, `ship-plan` and `plan-template-update` say that a dependent issue which links a file its blocker's release adds takes that release first, in a `Take <repository> <version>` step, and links the file relatively, never at the other repository's default branch (ADR-0070)
   - **For:** Always
 - Every generated copy of each workflow command or agent whose text runs `gh pr`, `gh issue`, `gh release` or `gh api graphql` includes `workflow/templates/_github-rest.md`, the REST forms of those commands for a session that refuses GitHub's GraphQL API, with the review-thread route and the reply route
+  - **For:** Always
+- The template's instructions hand work over as one thing to do, and the report of every generated copy of `run-issues`, `run-issues-all-in`, `run-feedback` and `run-epic` ends with one command that takes the work to its end, or one decision, never a list of commands to run in turn
   - **For:** Always
 - `review-plan-diff` checks each changed file against the instruction files whose `applyTo` or `paths:` match it and reports each departure as should-fix
   - **For:** Always
@@ -771,14 +779,14 @@ The `test` check needs it, as it needs the suites.
   - `.githooks/pre-push` refuses a push to `main` only while the Landing section says `protect: hook`, and lets a branch and a tag through
   - `Update-Project.ps1` and `Adopt-Project.ps1`:
     - enable `.githooks` only in a clone without hooks of its own, where a `.sample` hook doesn't count
-    - print nothing when `core.hooksPath` already names `.githooks`
+    - print nothing when `core.hooksPath` already names a `.githooks` folder that holds `pre-push`, and, when it names one that doesn't exist, relative or absolute, or holds no `pre-push`, print that Git runs no `pre-push` hook from it, with the command that fixes it
     - print the command to run for another hooks path
     - print how to run both for other hooks in `.git/hooks` and nothing for pre-commit's hooks
     - under `protect: hook`, print the pre-push wrapper to add (or the call to add to a clone's own pre-push hook) until something runs it
   - Under `protect: hook`, the wrapper as `pre-push.legacy` refuses a push to `main` under pre-commit
   - `Get-PlanState.ps1`'s `protected` line is:
     - `hook` under `protect: hook` with `core.hooksPath` on `.githooks` or the wrapper in `pre-push` or `pre-push.legacy`
-    - not `hook` with only pre-commit's pre-push hook or under `protect: none`
+    - not `hook` with only pre-commit's pre-push hook, with `core.hooksPath` on a `.githooks` folder that doesn't exist or holds no `pre-push`, or under `protect: none`
   - `Update-Project.ps1`'s note on the removed Commit attribution check names the required check and any file that still calls `.githooks/commit-msg`
   - **For:** Always
 - `tests/Test-EnsurePwsh.ps1`: the SessionStart hook `template/.claude/hooks/ensure-pwsh.sh`, which makes `pwsh` available in a Claude Code cloud session, and this repository's own copy in `.claude/hooks/`
@@ -812,7 +820,7 @@ The `test` check needs it, as it needs the suites.
     - When Git can't write the config, such as while `.git/config.lock` exists, it prints one line and exits 0
   - Cloning nvs needs the network, so it isn't run
   - **For:** Claude Code, where `workflow_tools` names `claude` (`ensure-nvs.sh` also needs `uses_node`), and this repository
-- `tests/Test-NodeSetup.ps1`: the template's Node.js setup scripts `.template/Initialize-Nvs.ps1`, `Use-Node.ps1`, `use-node.sh` and `install-nvs.sh`, copied into fixture project folders
+- `tests/Test-NodeSetup.ps1`: the template's Node.js setup scripts `.template/Initialize-Nvs.ps1`, `Use-Node.ps1`, `use-node.sh` and `install-nvs.sh`, and this repository's `tests/Use-Node.ps1`, copied into fixture project folders
   - Every check passes `-HomeDirectory` and `-ProfilePath` or sets `NVS_HOME` itself, so nothing touches the real home folder or profile
   - `Initialize-Nvs.ps1`:
     - It writes the bash and PowerShell profile blocks once, not twice, and leaves a profile that already names `nvs.ps1` alone
@@ -833,6 +841,9 @@ The `test` check needs it, as it needs the suites.
     - It parses as bash and does nothing when the nvs home has `nvs.sh`
     - It refuses an nvs home that exists without it, and leaves it alone
     - It, `Initialize-Nvs.ps1` and `USAGE.md` pin the same nvs release
+  - This repository's own prelude, `tests/Use-Node.ps1`, dot-sourced with `$ErrorActionPreference` set to `Stop`:
+    - It selects the `.node-version` node with `nvs use`, or with `nvs add` and `nvs use` again when that alone doesn't, and leaves a matching `node` on the `PATH` alone without calling nvs
+    - Without nvs, for an empty `.node-version`, or for 26.1 and a `node` 26.10.0, it warns and leaves the `PATH` as it is, never throws, leaves `$LASTEXITCODE` at 0 and leaves no variable behind
   - The `Use-Node.ps1` and `use-node.sh` checks run with a `PATH` of the system folders alone, so an nvs or `node` the PC has can't stand in for the stubs
   - The `use-node.sh` and `install-nvs.sh` checks run only on Linux and macOS, as in CI
   - **For:** Node.js, when `uses_node`

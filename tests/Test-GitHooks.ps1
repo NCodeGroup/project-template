@@ -94,13 +94,16 @@ $cases = [ordered]@{
     'other hooks with protect: hook get the pre-push wrapper to add'             = @{ Hook = "#!/bin/sh`n"; Agents = $protectAgents; HooksPath = $false; Note = @('has hooks of its own in .git/hooks (pre-commit)', 'exec .githooks/pre-push "$@"') }
     'an own pre-push hook with protect: hook gets the call to add'               = @{ PushHook = "#!/bin/sh`n"; Agents = $protectAgents; HooksPath = $false; Note = @('Call .githooks/pre-push from .git/hooks/pre-push') }
     'protect: hook with pre-commit and an own pre-push.legacy gets the call to add' = @{ Hook = $preCommitHook; Config = $emptyConfig; Agents = $protectAgents; PushHook = $preCommitHook; LegacyHook = "#!/bin/sh`n"; HooksPath = $false; Note = @('Call .githooks/pre-push from .git/hooks/pre-push.legacy') }
-    'core.hooksPath on .githooks already gets no note'                           = @{ SetHooksPath = '.githooks'; HooksPath = $false; Note = @() }
+    'core.hooksPath on .githooks already gets no note'                           = @{ SetHooksPath = '.githooks'; PrePush = $true; HooksPath = $false; Note = @() }
     'another core.hooksPath is kept and gets the command to run'                 = @{ SetHooksPath = '.husky'; HooksPath = $false; Note = @('core.hooksPath is already .husky', 'call .githooks/pre-push from .husky/pre-push', 'run: git config core.hooksPath .githooks') }
     'another core.hooksPath with a pre-commit config is kept and gets the command to run' = @{ Hook = $preCommitHook; Config = $emptyConfig; SetHooksPath = '.husky'; HooksPath = $false; Note = @('core.hooksPath is already .husky', 'run: git config core.hooksPath .githooks') }
     'another core.hooksPath with protect: hook gets the pre-push call too'       = @{ SetHooksPath = '.husky'; Agents = $protectAgents; HooksPath = $false; Note = @('core.hooksPath is already .husky', '.githooks/pre-push from .husky/pre-push', 'run: git config core.hooksPath .githooks') }
-    'core.hooksPath on template/.githooks gets no note'                          = @{ SetHooksPath = 'template/.githooks'; HooksPath = $false; Note = @() }
-    'core.hooksPath on template/.githooks/ with a trailing slash gets no note'   = @{ SetHooksPath = 'template/.githooks/'; HooksPath = $false; Note = @() }
-    'core.hooksPath on an absolute .githooks folder gets no note'                = @{ SetHooksPath = (Join-Path $Work 'shared\.githooks\'); HooksPath = $false; Note = @() }
+    'core.hooksPath on template/.githooks gets no note'                          = @{ SetHooksPath = 'template/.githooks'; PrePush = $true; HooksPath = $false; Note = @() }
+    'core.hooksPath on template/.githooks/ with a trailing slash gets no note'   = @{ SetHooksPath = 'template/.githooks/'; PrePush = $true; HooksPath = $false; Note = @() }
+    'core.hooksPath on an absolute .githooks folder gets no note'                = @{ SetHooksPath = (Join-Path $Work 'shared\.githooks\'); PrePush = $true; HooksPath = $false; Note = @() }
+    'core.hooksPath on a .githooks folder that doesn''t exist gets the note that no pre-push runs'          = @{ SetHooksPath = '.githooks'; HooksPath = $false; Note = @('core.hooksPath is .githooks', "a folder that doesn't exist", 'so Git runs no pre-push hook from it', 'run: git config core.hooksPath .githooks') }
+    'core.hooksPath on an absolute .githooks folder that doesn''t exist gets the note that no pre-push runs' = @{ SetHooksPath = (Join-Path $Work 'gone\.githooks'); HooksPath = $false; Note = @("a folder that doesn't exist", 'so Git runs no pre-push hook from it', 'run: git config core.hooksPath .githooks') }
+    'core.hooksPath on a .githooks folder without pre-push gets the note that no pre-push runs'             = @{ SetHooksPath = '.githooks'; HooksFolder = $true; HooksPath = $false; Note = @('a folder that holds no pre-push', 'so Git runs no pre-push hook from it', 'run: git config core.hooksPath .githooks') }
     'core.hooksPath on .githooks-old is kept and gets the command to run'        = @{ SetHooksPath = '.githooks-old'; HooksPath = $false; Note = @('core.hooksPath is already .githooks-old', 'run: git config core.hooksPath .githooks') }
     'a global core.hooksPath is kept and gets the command to run'                = @{ GlobalHooksPath = (Join-Path $Work 'global-hooks'); HooksPath = $false; Note = @('global-hooks (git config --show-origin', 'run: git config core.hooksPath .githooks') }
 }
@@ -120,6 +123,12 @@ foreach ($name in $cases.Keys) {
         if ($case.PushHook) { [IO.File]::WriteAllText((Join-Path $folder '.git\hooks\pre-push'), $case.PushHook, [Text.UTF8Encoding]::new($false)) }
         if ($case.LegacyHook) { [IO.File]::WriteAllText((Join-Path $folder '.git\hooks\pre-push.legacy'), $case.LegacyHook, [Text.UTF8Encoding]::new($false)) }
         if ($case.SetHooksPath) { Invoke-Git config core.hooksPath $case.SetHooksPath }
+        # A hooks path runs the template's hooks only when its folder holds pre-push.
+        if ($case.PrePush -or $case.HooksFolder) {
+            $hooksFolder = if ([IO.Path]::IsPathRooted($case.SetHooksPath)) { $case.SetHooksPath } else { Join-Path $folder $case.SetHooksPath }
+            New-Item -ItemType Directory -Force $hooksFolder | Out-Null
+            if ($case.PrePush) { [IO.File]::WriteAllText((Join-Path $hooksFolder 'pre-push'), "#!/bin/sh`n", [Text.UTF8Encoding]::new($false)) }
+        }
         # A global hooks path, set through the environment as Git reads it from any config file.
         if ($case.GlobalHooksPath) { $env:GIT_CONFIG_COUNT = '1'; $env:GIT_CONFIG_KEY_0 = 'core.hooksPath'; $env:GIT_CONFIG_VALUE_0 = $case.GlobalHooksPath }
         foreach ($source in $sources.Keys) {
@@ -263,6 +272,8 @@ $runCases = [ordered]@{
     'pre-commit''s pre-push hook and an own pre-push.legacy'         = @{ PushHook = $preCommitHook; LegacyHook = "#!/bin/sh`n"; Protect = 'hook'; Expected = $false }
     'core.hooksPath .githooks'                                       = @{ HooksPath = '.githooks'; Protect = 'hook'; Expected = $true }
     'core.hooksPath template/.githooks'                              = @{ HooksPath = 'template/.githooks'; Protect = 'hook'; Expected = $true }
+    'core.hooksPath naming a missing .githooks folder'               = @{ HooksPath = '.githooks'; HooksFolder = 'missing'; Protect = 'hook'; Expected = $false }
+    'core.hooksPath naming a .githooks folder without pre-push'      = @{ HooksPath = '.githooks'; HooksFolder = 'empty'; Protect = 'hook'; Expected = $false }
     'no pre-push hook'                                               = @{ Protect = 'hook'; Expected = $false }
     'the wrapper as pre-push under protect: none'                    = @{ PushHook = $wrapper; Protect = 'none'; Expected = $false }
 }
@@ -281,8 +292,8 @@ foreach ($name in $runCases.Keys) {
         if ($case.LegacyHook) { [IO.File]::WriteAllText((Join-Path $folder '.git\hooks\pre-push.legacy'), $case.LegacyHook, [Text.UTF8Encoding]::new($false)) }
         if ($case.HooksPath) {
             $hooksFolder = Join-Path $folder $case.HooksPath
-            New-Item -ItemType Directory -Force $hooksFolder | Out-Null
-            Copy-Item -LiteralPath (Join-Path $repoRoot 'template\.githooks\pre-push') -Destination $hooksFolder
+            if ($case.HooksFolder -ne 'missing') { New-Item -ItemType Directory -Force $hooksFolder | Out-Null }
+            if (-not $case.HooksFolder) { Copy-Item -LiteralPath (Join-Path $repoRoot 'template\.githooks\pre-push') -Destination $hooksFolder }
             Invoke-Git config core.hooksPath $case.HooksPath
         }
         $line = & pwsh -NoProfile -File (Join-Path $repoRoot 'workflow\Get-PlanState.ps1') -Path $folder -NoFetch 2>$null | Where-Object { "$_" -like 'protected: *' } | Select-Object -First 1

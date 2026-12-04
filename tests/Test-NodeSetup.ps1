@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Test the template's Node.js setup scripts: .template\Initialize-Nvs.ps1, .template\Use-Node.ps1 and .template\use-node.sh.
+    Test the template's Node.js setup scripts: .template\Initialize-Nvs.ps1, .template\Use-Node.ps1 and .template\use-node.sh, and this repository's tests\Use-Node.ps1.
 
 .DESCRIPTION
     The suite copies the template's four Node.js scripts into fixture project folders under -Work, and tests
@@ -22,8 +22,11 @@
     Every check passes -HomeDirectory and -ProfilePath or sets NVS_HOME itself, so nothing touches the real home folder or
     profile. The Use-Node.ps1 and use-node.sh checks run with a PATH of the system folders alone (System32 on Windows,
     /usr/bin:/bin elsewhere), so an nvs or node the PC has can't stand in for the stubs; the use-node.sh and
-    install-nvs.sh checks run only on Linux and macOS, as in CI. Prints PASS or FAIL per check and exits 1 on any
-    failure.
+    install-nvs.sh checks run only on Linux and macOS, as in CI. Also checks this repository's own prelude,
+    tests\Use-Node.ps1, dot-sourced with $ErrorActionPreference Stop: it selects the .node-version node with nvs use,
+    or with nvs add and nvs use again, leaves a matching node alone without calling nvs, and, without nvs, for an
+    empty .node-version or for a node 26.1 refuses, warns and leaves PATH as it is, never throws, leaves
+    $LASTEXITCODE at 0 and leaves no variable behind. Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-node-test-<process ID> in the
@@ -311,6 +314,63 @@ if ($bash) {
     Check 'use-node.sh reports an empty .node-version' ($LASTEXITCODE -ne 0 -and $out -like '*No Node.js version in*') $out
 }
 else { Skip 'use-node.sh reports an empty .node-version' $noBash }
+
+# --- This repository's own prelude, tests/Use-Node.ps1, warns where the template's Use-Node.ps1 throws ---
+# A fixture holds <root>/tests/Use-Node.ps1, which reads <root>/.node-version. The child dot-sources it with
+# $ErrorActionPreference Stop, then prints its output, whether it threw, its $LASTEXITCODE, whether a variable of its
+# own was left behind and the node on PATH.
+function New-RepoFixture([string]$Name, [string]$NvsPs1) {
+    $fixture = New-Fixture $Name $NvsPs1 ''
+    New-Item -ItemType Directory -Force (Join-Path $fixture 'tests') | Out-Null
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'tests/Use-Node.ps1') (Join-Path $fixture 'tests/Use-Node.ps1')
+    $fixture
+}
+function Invoke-RepoUseNode([string]$Root, [hashtable]$ChildEnv) {
+    $script = Join-Path $Root 'tests/Use-Node.ps1'
+    Invoke-WithEnv $ChildEnv { Invoke-Child $pwshPath -NoProfile -NonInteractive -Command "`$ErrorActionPreference = 'Stop'; try { `$w = . '$script' 3>&1; foreach (`$o in @(`$w)) { 'out: ' + `$o } } catch { 'threw: ' + `$_.Exception.Message }; 'exit=' + `$LASTEXITCODE; 'vars=' + [bool](Get-Variable version, nvs, isWanted, nvsHome, nvsScript, actual -ErrorAction Ignore); 'node=' + (Get-Command node -CommandType Application -ErrorAction Ignore).Source" }
+}
+$repoNodeName = if ($IsWindows) { 'node.cmd' } else { 'node' }
+$useNvs = 'Add-Content (Join-Path $env:NVS_HOME ''calls'') "[$args]"; if ($args[0] -eq ''use'') { $env:PATH = "$env:NVS_STUB$([IO.Path]::PathSeparator)$env:PATH" }'
+$retryNvs = 'Add-Content (Join-Path $env:NVS_HOME ''calls'') "[$args]"; if ($args[0] -eq ''add'') { Set-Content (Join-Path $env:NVS_HOME ''added'') '''' }; if ($args[0] -eq ''use'' -and (Test-Path (Join-Path $env:NVS_HOME ''added''))) { $env:PATH = "$env:NVS_STUB$([IO.Path]::PathSeparator)$env:PATH" }'
+$recordNvs = 'Add-Content (Join-Path $env:NVS_HOME ''calls'') "[$args]"'
+
+$root = New-RepoFixture 'repo-use' $useNvs
+$stubNode = Join-Path (Join-Path $root 'stub') $repoNodeName
+$out = Invoke-RepoUseNode $root @{ NVS_HOME = (Join-Path $root 'nvs'); NVS_STUB = (Join-Path $root 'stub'); PATH = $basePath }
+$calls = @(Get-Content -LiteralPath (Join-Path $root 'nvs/calls') -ErrorAction Ignore) -join '|'
+Check 'tests/Use-Node.ps1 selects the .node-version node with nvs use, leaves $LASTEXITCODE at 0 and leaves no variable behind' (-not $out.Contains('threw:') -and $out.Contains('exit=0') -and $out.Contains('vars=False') -and $out.Contains("node=$stubNode") -and $calls -eq '[use 26]') "$out calls: $calls"
+
+$root = New-RepoFixture 'repo-retry' $retryNvs
+$stubNode = Join-Path (Join-Path $root 'stub') $repoNodeName
+$out = Invoke-RepoUseNode $root @{ NVS_HOME = (Join-Path $root 'nvs'); NVS_STUB = (Join-Path $root 'stub'); PATH = $basePath }
+$calls = @(Get-Content -LiteralPath (Join-Path $root 'nvs/calls') -ErrorAction Ignore) -join '|'
+Check 'tests/Use-Node.ps1 runs nvs add, then nvs use again, when nvs use alone doesn''t select the release' (-not $out.Contains('threw:') -and $out.Contains('exit=0') -and $out.Contains("node=$stubNode") -and $calls -eq '[use 26]|[add 26]|[use 26]') "$out calls: $calls"
+
+$root = New-RepoFixture 'repo-match' $recordNvs
+$stubDir = Join-Path $root 'stub'
+$out = Invoke-RepoUseNode $root @{ NVS_HOME = (Join-Path $root 'nvs'); PATH = "$stubDir$([IO.Path]::PathSeparator)$basePath" }
+Check 'tests/Use-Node.ps1 leaves a node on PATH that is the .node-version release alone, without calling nvs' (-not $out.Contains('threw:') -and $out.Contains('exit=0') -and $out.Contains("node=$(Join-Path $stubDir $repoNodeName)") -and -not (Test-Path (Join-Path $root 'nvs/calls'))) $out
+
+$root = New-RepoFixture 'repo-prefix' ''
+Set-Content (Join-Path $root '.node-version') '26.1'
+$stubDir = Join-Path $root 'stub'
+$stubNode = Join-Path $stubDir $repoNodeName
+Set-Content $stubNode $(if ($IsWindows) { '@echo v26.10.0' } else { '#!/bin/sh', 'echo v26.10.0' })
+if (-not $IsWindows) { chmod +x $stubNode }
+$out = Invoke-RepoUseNode $root @{ NVS_HOME = (Join-Path $root 'nvs'); PATH = "$stubDir$([IO.Path]::PathSeparator)$basePath" }
+Check 'tests/Use-Node.ps1 refuses 26.10.0 for 26.1 without nvs: it warns, leaves PATH as it is and doesn''t throw' (-not $out.Contains('threw:') -and $out.Contains('exit=0') -and $out.Contains("is not on PATH, and nvs didn't select it") -and $out.Contains("node=$stubNode")) $out
+
+if (-not $baseHasNode) {
+    $root = New-RepoFixture 'repo-no-nvs' ''
+    $out = Invoke-RepoUseNode $root @{ NVS_HOME = (Join-Path $root 'nvs'); PATH = $basePath }
+    Check 'tests/Use-Node.ps1 without nvs or a node warns, leaves PATH as it is and doesn''t throw' (-not $out.Contains('threw:') -and $out.Contains('exit=0') -and $out.Contains('vars=False') -and $out.Contains("is not on PATH, and nvs didn't select it") -and $out -match '(?m)^node=\s*$') $out
+}
+else { Skip 'tests/Use-Node.ps1 without nvs or a node warns, leaves PATH as it is and doesn''t throw' "$basePath holds a node" }
+
+$root = New-RepoFixture 'repo-empty-version' ''
+[IO.File]::WriteAllText((Join-Path $root '.node-version'), '')
+$out = Invoke-RepoUseNode $root @{ NVS_HOME = (Join-Path $root 'nvs'); PATH = $basePath }
+Check 'tests/Use-Node.ps1 warns about an empty .node-version and doesn''t throw' (-not $out.Contains('threw:') -and $out.Contains('exit=0') -and $out.Contains('.node-version names no version')) $out
 
 # --- install-nvs.sh, without the network ---
 $installNvs = Get-TemplateFile 'install-nvs.sh'
