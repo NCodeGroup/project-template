@@ -741,6 +741,27 @@ $replyGaps = @(foreach ($t in Get-HybridTemplateList) { $text = Get-HybridPrompt
 $replyGaps += @(foreach ($n in 'address-feedback', 'run-feedback', 'run-issues') { if (-not (Get-HybridPromptText -Name $n -Placeholder '$ARGUMENTS').Contains($replyCheckText)) { "workflow\templates\$n.md: no reply check" } })
 $replyGaps += @(foreach ($t in 'pulls/comments/<id>', 'issues/comments/<id>', '-X PATCH', '-F body=@<file>', 'hashtable', '`/review` comment is the one exception') { if (-not $replyCheckText.Contains($t)) { "workflow\templates\_reply-check.md: missing $t" } })
 Check 'workflow: every command that posts comments and replies from files reads each one back and corrects it once' (-not $replyGaps) ($replyGaps -join '; ')
+# The reply check's read-back, run as its text gives it, gives each comment's body as one string, whatever its lines, and passes gh the path as one argument.
+$readBackGaps = @(
+    $spans = @([regex]::Matches($replyCheckText, '`([^`]*comments/<id>[^`]*)`') | ForEach-Object { $_.Groups[1].Value } | Where-Object { -not $_.Contains('-X PATCH') })
+    if ($spans.Count -ne 2) { "found $($spans.Count) read-back commands, not 2" }
+    $calls = [Collections.Generic.List[string]]::new()
+    foreach ($span in $spans) {
+        foreach ($body in "first line`nsecond line", '2026-12-04T14:57:51Z') {
+            $result = & {
+                function gh {
+                    $calls.Add($args -join '|')
+                    if ($args -contains '--jq') { $body -split "`n" } else { [ordered]@{ id = 42; body = $body; created_at = '2026-12-04T14:57:51Z' } | ConvertTo-Json | ForEach-Object { $_ -split "`r?`n" } }
+                }
+                try { & ([scriptblock]::Create($span.Replace('<id>', '42'))) } catch { "error: $_" }
+            }
+            $path = 'repos/{owner}/{repo}/' + $(if ($span.Contains('pulls/')) { 'pulls' } else { 'issues' }) + '/comments/42'
+            if (-not ($result -is [string] -and $result -ceq $body)) { "$span gave $(if ($null -eq $result) { 'nothing' } else { $result.GetType().Name }) for a body of $(@($body -split "`n").Count) line(s)" }
+            if (-not $calls[-1].StartsWith("api|$path")) { "$span called gh with $($calls[-1])" }
+        }
+    }
+)
+Check 'workflow: the reply check''s read-back, run as its text gives it with a stand-in gh, gives each comment''s body as one string' (-not $readBackGaps) ($readBackGaps -join '; ')
 # A push that only merges the default branch in always gets /review, whatever the rounds, and counts as no round.
 $mergeOnlyText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_merge-only-push.md')).Body.Trim()
 $mergeOnlyGaps = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ($mergeOnlyText, 'and the push isn''t merge-only, post no `/review`', 'unless its push was merge-only', 'note `<before>`, the pull request''s head commit, which `gh pr view <number> --json headRefOid --jq .headRefOid` prints'))
