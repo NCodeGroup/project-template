@@ -622,6 +622,9 @@ $epicLessonText = 'file the issues that put the lessons in those files through p
 $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) $epicLessonText)
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { $full = Join-Path $repoRoot $p; if ((Test-Path -LiteralPath $full) -and [IO.File]::ReadAllText($full).Contains('file one issue in `<epic repo>` that puts the lessons')) { "${p}: still files every lesson in one issue in the epic's repository" } })
 Check 'workflow: run-epic files an epic''s lessons where their files are, under one lessons Epic when they span repositories, and a second pass files nothing again' (-not $m) ($m -join '; ')
+# Every project's rules hand work over as one thing to do: one command that takes it to the end, or one decision.
+$m = @(Get-MissingText $rulesJinja ('Hand work over as one thing to do', 'It never names a list of prompts to run one after another, stage by stage', 'offer that step as the decision'))
+Check 'workflow: every project''s rules hand work over as one command that takes it to the end, or one decision, never a list of prompts to run in turn' (-not $m) ($m -join '; ')
 # A pull request closes the open follow-up issues its work completes, which ship-plan, run-issues and run-feedback look for before each push, and an issue it only partly completes gets a comment once it lands (#428).
 $followUpCheckText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_follow-up-check.md')).Body.Trim()
 $followUpShipFiles = foreach ($root in '', 'template\') { "$root.claude\commands\ship-plan.md"; "$root.github\prompts\ship-plan.prompt.md"; "$root.github\skills\ship-plan\SKILL.md" }
