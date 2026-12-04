@@ -292,6 +292,7 @@ The `test` check needs it, as it needs the suites.
   - Stop the Line leaves out every run whose `path` starts with `dynamic/dependabot/`, a Dependabot update job, which never breaks the line (ADR-0069)
   - Stop the Line stops on a workflow whose `push` trigger takes the newest commit and that has no run on it two hours after the commit reached the default branch, never counting it as passed, and reverts nothing for it (ADR-0080)
   - `_land-auto.md` opens with its `merge=auto` guard, `_stop-the-line.md` with the guard that limits all but its hold on the recommendation to `merge: auto`, and the rules that keep `merge: person` from merging are still there word for word
+  - After a renumber or merge step merged the default branch in, the landing rules out a rebase alone and takes a merge commit, else a squash; each generated copy of `ship-plan` and `run-issues` says such a pull request merges with a merge commit or a squash, never by rebasing, none says only a merge commit will do, and ADR-0089 is in the decision index
   - **For:** Always
 - `run-epic.md` and `run-epic-copilot.md` reach Claude Code and Copilot through `_run-epic-body.md`, whose text each generated copy holds
   - Each copy runs one pass over an epic, in this repository or another, from GitHub alone, with its bounds (the project's own authors, two stories in progress, five fix attempts, 24 hours without a pull request, the `autopilot: stop` label) and one status comment whose counts it checks before it trusts them
