@@ -1566,6 +1566,10 @@ foreach ($case in $cases) {
     Check "${name}: .gitignore ignores the plan worktrees" ($ignore -match '(?m)^\.claude/worktrees/\r?$')
     $rules = Get-Content -LiteralPath (Join-Path $dest '.github\instructions\project-template.instructions.md') -Raw
     Check "${name}: template rules for the chosen tools" (($rules.Contains('.claude/commands/') -eq $claude) -and ($rules.Contains('as `.claude/settings.json` lets it in Claude Code') -eq $claude) -and ($rules.Contains('.github/skills/') -eq ('copilot' -in $tools)))
+    if ($claude) {
+        $claudeSettings = Get-Content -LiteralPath (Join-Path $dest '.claude\settings.json') -Raw | ConvertFrom-Json
+        Check "${name}: .claude/settings.json turns Claude Code's auto memory off, so lessons land in the repository" (($claudeSettings.autoMemoryEnabled -is [bool]) -and -not $claudeSettings.autoMemoryEnabled) "autoMemoryEnabled: $($claudeSettings.autoMemoryEnabled)"
+    }
     $readme = Get-Content -LiteralPath (Join-Path $dest 'README.md') -Raw
     Check "${name}: README for the chosen tools" (($readme.Contains('| Claude Code |') -eq $claude) -and ($readme.Contains('| Copilot CLI |') -eq ('copilot' -in $tools)) -and ($readme.Contains('Hybrid Planner') -eq $local))
     Check "${name}: answers record v0.1.0" ((Get-Content -LiteralPath (Join-Path $dest '.copier-answers.yml') -Raw) -match '(?m)^_commit: v0\.1\.0$')
@@ -1673,6 +1677,8 @@ $ciWorkflow = [IO.File]::ReadAllText((Join-Path $repoRoot '.github\workflows\tes
 $ownDependabot = [IO.File]::ReadAllText((Join-Path $repoRoot '.github\dependabot.yml'))
 Check 'repository: CI installs the Copier version tests/requirements.txt pins, and Dependabot keeps the pin current' ($copierPin -match '(?m)^copier==\d+\.\d+\.\d+\r?$' -and $ciWorkflow -match '(?m)^ +uv tool install --constraints tests/requirements\.txt copier\r?$' -and $ownDependabot -match '(?m)^  - package-ecosystem: pip\r?\n    directory: /tests\r?$') "pin: $($copierPin.Trim()) | install: $(@($ciWorkflow -split '\r?\n' -match 'uv tool install') -join ' / ')"
 Check 'repository: CI runs no commit attribution check, and not on an edit' (-not $ciWorkflow.Contains('commit-attribution:') -and -not $ciWorkflow.Contains('Test-CommitAttribution') -and $ciWorkflow.Contains('    types: [opened, synchronize, reopened]')) ''
+$ownClaudeSettings = Get-Content -LiteralPath (Join-Path $repoRoot '.claude\settings.json') -Raw | ConvertFrom-Json
+Check 'repository: .claude/settings.json turns Claude Code''s auto memory off, as every project''s does' (($ownClaudeSettings.autoMemoryEnabled -is [bool]) -and -not $ownClaudeSettings.autoMemoryEnabled) "autoMemoryEnabled: $($ownClaudeSettings.autoMemoryEnabled)"
 # This repository's own Dependabot entries wait out the three-day cooldown and give security updates a group of their own, as every project's do.
 $ownEcosystems = [regex]::Matches($ownDependabot, '(?m)^  - package-ecosystem: ').Count
 $ownCooldowns = [regex]::Matches($ownDependabot, '(?m)^    cooldown:\r?\n      default-days: 3\r?$').Count
