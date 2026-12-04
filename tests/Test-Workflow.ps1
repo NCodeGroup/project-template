@@ -648,6 +648,10 @@ Check 'workflow: under merge=auto, Land the Pull Request counts a pull request i
 $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('its pull request is open, it is landing, as `run-feedback`''s Land the Pull Request defines it', 'so the pass takes no Clean action on it', 'and takes such a pull request out of the merge queue when it is there', 'and take it out of the merge queue when it is there'))
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('its `auto_merge` isn''t `null`, and nothing on it awaits an answer')) { "${p}: reads only auto_merge for Queued" } })
 Check 'workflow: run-epic gives a pull request in the merge queue the stage Queued and takes it out of the queue when it stops the line or the epic' (-not $m) ($m -join '; ')
+# run-epic names a story's pull request on the epic as <pr ref>, with the story's repository when it isn't the epic's, since GitHub links #<pr> to the epic's repository.
+$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('`<pr ref>` is `#<pr>` when `<story repo>` is `<epic repo>`, else `<story repo>#<pr>`', 'its stage, `<pr ref>` or `-`', 'in every text it posts on the epic'))
+$m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('its stage, `#<pr>` or `-`')) { "${p}: still writes #<pr> in the status table" } })
+Check 'workflow: run-epic names a story''s pull request on the epic with its repository when the story is in another one' (-not $m) ($m -join '; ')
 # A pull request closes the open follow-up issues its work completes, which ship-plan, run-issues and run-feedback look for before each push, and an issue it only partly completes gets a comment once it lands (#428).
 $followUpCheckText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_follow-up-check.md')).Body.Trim()
 $followUpShipFiles = foreach ($root in '', 'template\') { "$root.claude\commands\ship-plan.md"; "$root.github\prompts\ship-plan.prompt.md"; "$root.github\skills\ship-plan\SKILL.md" }
