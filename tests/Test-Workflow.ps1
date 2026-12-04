@@ -629,6 +629,11 @@ Check 'workflow: every project''s rules hand work over as one command that takes
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('End the report with what is left for me as one thing to do, never a list of commands to run in turn', 'with the one command that takes them all in a new run, from plan to landing'))
 $m += @(foreach ($p in $runFiles + $copilotRunFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('`/plan-issue #<number>` for each, one per line')) { "${p}: still lists one command per follow-up" } })
 Check 'workflow: run-issues ends its report with one command or one decision, and names the follow-ups it left out with one run-issues command' (-not $m) ($m -join '; ')
+# run-issues-all-in and run-feedback end their reports with one thing to do.
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('In place of the ending `run-issues`'' Report gives, end with what is left for me as one thing to do, never a list of commands to run in turn', 'which stops and names `/ship-plan issue-<number>` while a follow-up is still to be filed'))
+$m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('End the report with what is left for me as one thing to do, never a list of commands to run in turn', 'otherwise `/run-feedback <number>`, which goes on where this run ended'))
+$m += @(foreach ($p in $allInFiles + $copilotAllInFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('`/continue-plan issue-<number>` says first when')) { "${p}: still names a second command to run first" } })
+Check 'workflow: run-issues-all-in and run-feedback end their reports with one command or one decision' (-not $m) ($m -join '; ')
 # A pull request closes the open follow-up issues its work completes, which ship-plan, run-issues and run-feedback look for before each push, and an issue it only partly completes gets a comment once it lands (#428).
 $followUpCheckText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_follow-up-check.md')).Body.Trim()
 $followUpShipFiles = foreach ($root in '', 'template\') { "$root.claude\commands\ship-plan.md"; "$root.github\prompts\ship-plan.prompt.md"; "$root.github\skills\ship-plan\SKILL.md" }
