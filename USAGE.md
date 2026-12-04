@@ -39,7 +39,7 @@ Once per PC, in PowerShell 7, not elevated:
 
 | Tool | Install | For |
 |---|---|---|
-| PowerShell 7 | `winget install --id Microsoft.PowerShell -e` | The scripts, and every plan's Done-when commands |
+| PowerShell 7.6 or later | `winget install --id Microsoft.PowerShell -e` | The scripts, and every plan's Done-when commands |
 | Git | `winget install --id Git.Git -e` | Everything; it also gives Claude Code its Bash tool |
 | GitHub CLI | `winget install --id GitHub.cli -e` | `New-Project.ps1 -CreateRemote`, and the plan commands' issues and pull requests |
 | uv and Copier | `winget install --id astral-sh.uv -e`, then, in a new terminal, `uv tool install copier` | `New-Project.ps1` and `.template\Update-Project.ps1` |
@@ -137,6 +137,7 @@ An organization's Copilot policy can turn off Copilot CLI, or individual models.
 | `copilot`, then `/user` | The account with the Copilot plan |
 | `gh auth status` | The account that owns your projects |
 | `copier --version`, `git config user.email` | A version number; your email |
+| `pwsh --version` | 7.6 or later |
 | Node.js projects: `./.template/Use-Node.ps1` in PowerShell and `. ./.template/use-node.sh` in Git Bash, then `node --version` | The `.node-version` major, the same in both |
 | A template project in VS Code, Claude Code panel, type `/` | `/plan-feature`, `/orchestrate-plan`, `/replan-step`, `/review-plan-diff`, … |
 | The same project, Copilot Chat's agent picker | Copilot Planner, Copilot Orchestrator, Hybrid Planner, … |
