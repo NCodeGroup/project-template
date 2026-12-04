@@ -779,7 +779,7 @@ The `test` check needs it, as it needs the suites.
   - `.githooks/pre-push` refuses a push to `main` only while the Landing section says `protect: hook`, and lets a branch and a tag through
   - `Update-Project.ps1` and `Adopt-Project.ps1`:
     - enable `.githooks` only in a clone without hooks of its own, where a `.sample` hook doesn't count
-    - print nothing when `core.hooksPath` already names `.githooks`
+    - print nothing when `core.hooksPath` already names a `.githooks` folder that holds `pre-push`, and, when it names one that doesn't exist, relative or absolute, or holds no `pre-push`, print that Git runs no `pre-push` hook from it, with the command that fixes it
     - print the command to run for another hooks path
     - print how to run both for other hooks in `.git/hooks` and nothing for pre-commit's hooks
     - under `protect: hook`, print the pre-push wrapper to add (or the call to add to a clone's own pre-push hook) until something runs it

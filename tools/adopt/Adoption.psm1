@@ -407,8 +407,10 @@ function Get-BuildFileList([string]$Path) {
 
 # How to run the template's .githooks in this clone: HooksPath when core.hooksPath can point at it, otherwise the
 # Note to warn with. A hooks path turns off the hooks in .git/hooks.
-# A hooks path the clone already has, from any Git config, is never changed: one that names a .githooks folder runs the
-# template's hooks, and any other, such as husky's or a global hooks folder, gets a note naming the command to run.
+# A hooks path the clone already has, from any Git config, is never changed: one that names a .githooks folder holding
+# pre-push runs the template's hooks; one that names a .githooks folder that doesn't exist, or holds no pre-push, runs
+# no pre-push hook and gets a note saying so; and any other, such as husky's or a global hooks folder, gets a note
+# naming the command to run.
 # With "- protect: hook" in AGENTS.md's Landing section, it also says how to run .githooks/pre-push until something does.
 # template/.template/Update-Project.ps1 has a deliberate copy of this function, since it runs on its own. Change both
 # together, or Update and Adopt can decide differently for the same clone; tests/Test-GitHooks.ps1 runs both copies
@@ -433,8 +435,15 @@ function Get-GitHooksSetup {
 
     $current = git config --get core.hooksPath
     if ($current) {
-        if ((Split-Path -Leaf $current.TrimEnd('\', '/')) -eq '.githooks') { return [pscustomobject]@{ HooksPath = $false; Note = $null } }
         $push = if ($protect -eq 'hook') { ' as AGENTS.md''s Landing section says (protect: hook)' } else { ' when AGENTS.md''s Landing section says protect: hook' }
+        if ((Split-Path -Leaf $current.TrimEnd('\', '/')) -eq '.githooks') {
+            # Git reads a relative hooks path from the root of the working tree.
+            $namedFolder = "$(git config --type=path --get core.hooksPath)".TrimEnd('\', '/')
+            if (-not [IO.Path]::IsPathRooted($namedFolder)) { $namedFolder = Join-Path (git rev-parse --show-toplevel) $namedFolder }
+            if (Test-Path -LiteralPath (Join-Path $namedFolder 'pre-push') -PathType Leaf) { return [pscustomobject]@{ HooksPath = $false; Note = $null } }
+            $gap = if (Test-Path -LiteralPath $namedFolder -PathType Container) { 'holds no pre-push' } else { "doesn't exist" }
+            return [pscustomobject]@{ HooksPath = $false; Note = "Git hooks: .githooks not enabled. core.hooksPath is $current (git config --show-origin core.hooksPath says where it's set), a folder that $gap, so Git runs no pre-push hook from it: .githooks/pre-push, which refuses a push to the default branch$push, never runs. To run the repository's hooks, run: git config core.hooksPath .githooks" }
+        }
         return [pscustomobject]@{ HooksPath = $false; Note = "Git hooks: .githooks not enabled. core.hooksPath is already $current (git config --show-origin core.hooksPath says where it's set), so Git never runs .githooks/pre-push, which refuses a push to the default branch$push. To run both, call .githooks/pre-push from $current/pre-push. To run the template's hooks instead, run: git config core.hooksPath .githooks" }
     }
 
