@@ -22,9 +22,9 @@ whose merge queue squashes, so a clean, approved pull request stays a draft for 
 
 1. A pull request whose branch holds a merge of the default branch, as a renumber step or a merge step makes, never
    lands by rebasing. It lands with a merge commit, else a squash.
-2. This amends ADR-0065 decision 3: once the landing command has posted that such a pull request must not merge by
-   rebasing, it rules out `rebase` alone and takes `merge`, else `squash`, among the methods the settings and rules
-   allow. When neither is allowed, it lands nothing and posts its notice.
+2. This amends ADR-0065 decision 3: when a commit of the pull request is a merge, whichever command or session made it,
+   the landing command rules out `rebase` alone and takes `merge`, else `squash`, among the methods the settings and
+   rules allow. When neither is allowed, it lands nothing and posts its notice.
 3. `/ship-plan` and `/run-issues` say such a pull request merges with a merge commit or a squash, never by rebasing.
 
 [ADR-0013](0013-pull-requests-merge-with-a-merge-commit-or-by-rebasing.md) holds: a project that keeps it allows no
