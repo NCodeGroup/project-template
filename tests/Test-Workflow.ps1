@@ -624,7 +624,7 @@ $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) $epicLessonText)
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { $full = Join-Path $repoRoot $p; if ((Test-Path -LiteralPath $full) -and [IO.File]::ReadAllText($full).Contains('file one issue in `<epic repo>` that puts the lessons')) { "${p}: still files every lesson in one issue in the epic's repository" } })
 Check 'workflow: run-epic files an epic''s lessons where their files are, under one lessons Epic when they span repositories, and a second pass files nothing again' (-not $m) ($m -join '; ')
 # Every project's rules hand work over as one thing to do: one command that takes it to the end, or one decision.
-$m = @(Get-MissingText $rulesJinja ('Hand work over as one thing to do', 'It never names a list of prompts to run one after another, stage by stage', 'offer that step as the decision'))
+$m = @(Get-MissingText $rulesJinja ('Hand work over as one thing to do', 'It never names a list of prompts to run one after another, stage by stage', 'offer that step as the decision', 'Where no command takes the work to its end'))
 Check 'workflow: every project''s rules hand work over as one command that takes it to the end, or one decision, never a list of prompts to run in turn' (-not $m) ($m -join '; ')
 # run-issues ends its report with one thing to do, and names the follow-ups it left out with one command.
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('End the report with what is left for me as one thing to do, never a list of commands to run in turn', 'with the one command that takes them all in a new run, from plan to landing'))
