@@ -372,7 +372,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - It stops a story after five fix attempts, after 24 hours without a pull request, or when the story or the epic has the `autopilot: stop` label.
   - Each story's run stops at the merge recommendation; under `merge: auto` a later pass lands each clean story through its landing check, and under `merge: person` you merge it.
   - Run it again at any time, from any session: a pass that finds nothing changed changes nothing and posts nothing.
-  - Once every story is Done, it posts the epic's retrospective, files an issue that records its lessons, and closes the epic.
+  - Once every story is Done, it posts the epic's retrospective, files the issues that record its lessons, each in the repository whose files it changes, and closes the epic: one Task in the epic's repository when every lesson belongs there, or else an Epic there with one Task per repository as its sub-issues.
   - It works only in the repositories the epic's Repositories callout names, and holds a story until its blocker's release is published, such as a library's version on nuget.org or an image's recorded digest in its registry ([ADR-0072](template/docs/decisions/project-template/0072-a-story-blocked-by-an-image-release-starts-once-the-registry-lists-its-digest.md)).
   - In a Claude Code cloud session, each repository's actions run in a child session, the session checks in every hour, and a stopped story is reported once.
     - Claude Code's auto mode may refuse to attach a repository even though `.claude/settings.json` allows it. The pass then stops before any action and names each repository it couldn't attach.
