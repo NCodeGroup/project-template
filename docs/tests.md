@@ -306,6 +306,7 @@ The `test` check needs it, as it needs the suites.
   - The Claude Code copies start each worker with a request in words, which `create_session` accepts, and a worker acts once a message of its user's own in its session confirms the run
   - A blocked worker waits on that confirmation, which the pass asks for at once with the worker's session and the sentence to send; a `create_session` that starts no worker leaves the action to the pass; and ADR-0079 is in the decision index
   - Each copy asks once, before its first action, whether to run one pass or run on autopilot, unless `mode:pass` or `mode:autopilot` answers it; autopilot repeats the pass until the epic closes or every story left waits on a person; the Claude Code copies' check-in runs with `mode:pass`; and ADR-0088 is in the decision index
+  - Each copy's status comment says `Line in <repository>: waits for runs.`, naming each run on the newest commit that hasn't completed, apart from a stopped line
   - Each copy files no lesson issue in a repository whose Landing section says `follow-ups: none`, names that lesson in the retrospective, and files each issue with its own repository's `follow-ups` and `follow-up-label`
   - Each copy names a story's pull request on the epic as `<pr ref>`, which is `<story repo>#<pr>` for a story outside the epic's repository
   - Each copy gives a pull request in the merge queue the stage Queued and takes no Clean action on it, and takes it out of the queue when the line or the `autopilot: stop` label stops it
