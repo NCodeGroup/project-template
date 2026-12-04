@@ -656,6 +656,12 @@ Check 'workflow: run-epic names a story''s pull request on the epic with its rep
 $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('take that repository''s `follow-ups` and `follow-up-label`', 'So does a lesson whose repository''s `landing` line says `follow-ups=none`', 'When no lesson gets an issue, file nothing.', 'or that repository''s `landing` line says `follow-ups=none`, for me to file'))
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('The pass reads `follow-ups` and `follow-up-label` from the `landing` line of `<epic repo>`''s state script.')) { "${p}: still reads follow-ups from the epic's repository alone" } })
 Check 'workflow: run-epic files no lesson issue in a repository whose Landing says follow-ups: none and names that lesson in the retrospective' (-not $m) ($m -join '; ')
+# Stop the Line's notice tells a hold on runs that haven't completed apart from a broken branch, naming each such run.
+$m = @(Get-MissingText (@('workflow\templates\_stop-the-line.md') + $stopFiles) ('the notice never says the branch is broken', 'waits for the runs on the default branch''s newest commit to complete', 'each run on it that is queued or in progress by URL', 'already names `<newest>` and says the same'))
+Check 'workflow: Stop the Line''s notice says the recommendation waits for runs that haven''t completed, naming each, and never calls the branch broken for them' (-not $m) ($m -join '; ')
+# run-epic's status comment says a line waits for runs, apart from a stopped one, naming each run that hasn't completed.
+$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('`Line in <repository>: waits for runs.`', 'though the branch isn''t broken', 'each failed run''s URL and each missing workflow''s file'))
+Check 'workflow: run-epic''s status comment says a line waits for runs, naming each run that hasn''t completed, apart from a stopped line' (-not $m) ($m -join '; ')
 # A pull request closes the open follow-up issues its work completes, which ship-plan, run-issues and run-feedback look for before each push, and an issue it only partly completes gets a comment once it lands (#428).
 $followUpCheckText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_follow-up-check.md')).Body.Trim()
 $followUpShipFiles = foreach ($root in '', 'template\') { "$root.claude\commands\ship-plan.md"; "$root.github\prompts\ship-plan.prompt.md"; "$root.github\skills\ship-plan\SKILL.md" }
