@@ -598,6 +598,22 @@ $m += @(foreach ($file in $epicSections.Keys) {
         }
     })
 Check 'workflow: run-epic reaches Claude Code from run-epic.md, and Copilot Chat and Copilot CLI from run-epic-copilot.md; each runs one pass over an epic from GitHub alone, with its bounds and one status comment, through sections the commands it follows still have' (-not $m) ($m -join '; ')
+# run-epic's status block check, run as its text gives it, accepts a block whose stories and workers have times and writes it back byte for byte when nothing changed.
+$blockGaps = @(
+    $parse = if ($epicBody -match 'it parses with `([^`]+)`') { $Matches[1] } else { 'no parse command' }
+    $timePattern = if ($epicBody -match '`started` is `null`, or matches `([^`]+)`') { $Matches[1] } else { 'no started pattern' }
+    $write = if ($epicBody -match 'block, written with `([^`]+)`') { $Matches[1] } else { 'no write command' }
+    $block = '{"epic":12,"stories":{"13":{"started":"2026-12-01T09:30:00Z","attempts":1,"green":null,"stopped":null},"NCodeGroup/Buffers#4":{"started":"2026-12-01T09:31:00Z","attempts":0,"green":null,"stopped":null}},"workers":{"NCodeGroup/Buffers":{"session":"session_01abc","story":"NCodeGroup/Buffers#4","sent":"2026-12-01T10:00:00Z"}}}'
+    try {
+        $parsed = $block | & ([scriptblock]::Create("`$input | $parse"))
+        foreach ($t in @{ n = 'stories.13.started'; v = $parsed.stories.'13'.started }, @{ n = 'stories.NCodeGroup/Buffers#4.started'; v = $parsed.stories.'NCodeGroup/Buffers#4'.started }, @{ n = 'workers.NCodeGroup/Buffers.sent'; v = $parsed.workers.'NCodeGroup/Buffers'.sent }) {
+            if (-not ($t.v -cmatch $timePattern)) { "$($t.n) read as '$($t.v)' doesn't match $timePattern after $parse" }
+        }
+        $written = $parsed | & ([scriptblock]::Create("`$input | $write"))
+        if ($written -cne $block) { "$write wrote $written" }
+    } catch { "the block check failed: $_" }
+)
+Check 'workflow: run-epic''s status block check, run as its text gives it, accepts a block whose stories and workers have times and writes it back byte for byte' (-not $blockGaps) ($blockGaps -join '; ')
 # run-epic runs an epic across the repositories its Repositories callout names, holds a story until its blocker's release is published, and only its Claude Code copies hand each repository's actions to a child session (#658).
 $epicAcrossText = 'and in each repository the epic''s Repositories callout names, and in no other', 'When the links hold a cycle, so no such order exists', 'https://api.nuget.org/v3-flatcontainer/<id>/index.json', 'titled `Take <repository> <version>`', 'Line in <repository>: runs.', 'by a push notification, when this session has a tool that sends me one', '**In its registry.**', 'Its `images` must be an array, by `-is [array]`, of at least one entry, with no `image` twice', 'The release is published once, for every entry, with `<path>` its `image` without `ghcr.io/`', 'https://ghcr.io/v2/<path>/manifests/<number>', 'packages/container/<package>/versions', 'the report names each such entry''s `image` and `digest`', 'No credential is ever sent to the registry.', 'One that answers 200 with another digest leaves the release unpublished', 'any other answer, a timeout or a refused connection goes on to the next read', 'is `orgs` when `gh api repos/<repository> --jq .owner.type` prints `Organization` and `users` otherwise', 'with each `/` written `%2F`', 'which `gh auth refresh -s read:packages` adds'
 $epicCloudText = 'This section applies when this session is a Claude Code cloud session', 'Autopilot: run-epic result for <story repo>#<story> at <sent>: <words>.', '`cron_expression` `0 * * * *`', 'makes this session a worker: it takes that one action and ends.', 'is used as it is, with no new', 'at most once for each in a pass', 'auto mode''s safety check blocked it', 'attach <repository> with push access', 'Never reach the repository another way.'
