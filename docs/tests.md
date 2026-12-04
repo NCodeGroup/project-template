@@ -309,6 +309,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - Every generated copy of each workflow command or agent whose text runs `gh pr`, `gh issue`, `gh release` or `gh api graphql` includes `workflow/templates/_github-rest.md`, the REST forms of those commands for a session that refuses GitHub's GraphQL API, with the review-thread route and the reply route
   - **For:** Always
+- The template's instructions hand work over as one thing to do, and the report of every generated copy of `run-issues`, `run-issues-all-in`, `run-feedback` and `run-epic` ends with one command that takes the work to its end, or one decision, never a list of commands to run in turn
+  - **For:** Always
 - `review-plan-diff` checks each changed file against the instruction files whose `applyTo` or `paths:` match it and reports each departure as should-fix
   - **For:** Always
 - Every command that posts comments and replies from files includes `workflow/templates/_reply-check.md`, which reads each post back by its id and writes the file's text over it once when it differs

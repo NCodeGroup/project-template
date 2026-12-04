@@ -634,6 +634,10 @@ $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('In place of the endi
 $m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('End the report with what is left for me as one thing to do, never a list of commands to run in turn', 'otherwise `/run-feedback <number>`, which goes on where this run ended'))
 $m += @(foreach ($p in $allInFiles + $copilotAllInFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('`/continue-plan issue-<number>` says first when')) { "${p}: still names a second command to run first" } })
 Check 'workflow: run-issues-all-in and run-feedback end their reports with one command or one decision' (-not $m) ($m -join '; ')
+# run-epic ends its report, and an autopilot run, with one thing to do.
+$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('end with what is left for me as one thing to do, never a list of commands to run in turn', 'offer that step as the decision, never steps for me to take by hand', 'and then finish with Report for its last pass'))
+$m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('mode:pass` again once something a row waits on has changed')) { "${p}: still offers two commands" } })
+Check 'workflow: run-epic ends its report with one command or one decision, also when an autopilot run ends' (-not $m) ($m -join '; ')
 # A pull request closes the open follow-up issues its work completes, which ship-plan, run-issues and run-feedback look for before each push, and an issue it only partly completes gets a comment once it lands (#428).
 $followUpCheckText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_follow-up-check.md')).Body.Trim()
 $followUpShipFiles = foreach ($root in '', 'template\') { "$root.claude\commands\ship-plan.md"; "$root.github\prompts\ship-plan.prompt.md"; "$root.github\skills\ship-plan\SKILL.md" }
