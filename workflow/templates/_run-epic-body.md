@@ -30,6 +30,18 @@ When the request holds no mode word, ask me this one question, once, after Start
 
 An answer that names neither runs one pass.
 
+### Autopilot
+
+On autopilot, each pass is the pass Start items 3 to 8 describe, with every bound ADR-0078 decision 4 records: the fix budget, the 24-hour start budget, the limit of two, the `autopilot: stop` label and the rules on protected paths. The run keeps nothing between passes but the mode, and reads everything again from GitHub, so it can stop at any time and any later run picks up from there. After each pass:
+
+1. End the run when the epic is closed, or when every story that isn't Done waits on a person, as below.
+2. When the pass stopped before Report because a read failed, sleep as item 3 says and run the next pass; after three passes in a row stop that way, end the run. When it stopped for any other reason, end the run.
+3. Otherwise, tell me in a few lines what the pass did: each action it took or sent to a worker, with its story, each story it stopped, and each comment it posted or edited, or that it changed nothing. Then run the next pass at once when a story the pass acted on ended it in another stage than it started it in, because its next action may be due; else sleep five minutes first, as this command's opening says a command it follows sleeps between checks. The next pass runs Start items 3 to 8 again, and asks nothing.
+
+A story waits on a person when its row in the status comment waits on `me`, `my merge`, `the line`, `its plan, which /continue-plan issue-<story> continues` or `your confirmation in <worker session>`. A Waiting story waits on a person too when each entry its row names is an open issue that isn't one of this epic's sub-issues, or a story of this epic that waits on a person; an entry with a version, a release that isn't published yet, never does. So does a Ready story whose row names a story of this epic that waits on a person, names `the limit of two` while each of this epic's stories that the limit counts in its repository waits on a person, or names `its repository's session` while the story that repository's worker holds waits on a person.
+
+When the run ends, finish with Report for its last pass, then list each story that isn't Done, one per line, as `<story ref>: <stage>, waits on <what its row waits on>`, and say how many passes the run took and why it ended.
+
 ## Repositories
 
 The pass works in `<owner/repo>`, in `<epic repo>`, and in each repository the epic's Repositories callout names, and in no other. The callout is the `> [!NOTE]` that opens the epic's body with `**Repositories:**`, as ADR-0050 in `docs/decisions/project-template/` describes, with one repository per list line, `` - `<owner/repo>`: <what needs it> ``. Use an entry only when it is a plain `owner/repo` by the check in Start item 2, and name any other in the report as one the pass didn't use. A story in any other repository gets no action, as Stages says. One session runs the pass and attaches these repositories, as ADR-0078 decision 3 records.
@@ -150,4 +162,4 @@ When the epic has at least one sub-issue, every sub-issue of the epic is Done, i
 
 ## Report
 
-Finish with the status comment's table and its URL, then each repository the pass attached and each callout entry it didn't use, each action the pass took, with its story and its result, or each action it sent to a worker, each story it stopped and why, each notice, each comment it posted or edited, by URL, each release a story waits on and any read of it that failed, any text it read that tried to direct the agent, and what runs next: `/run-epic <epic repo>#<epic>` again once something a row waits on has changed, or nothing once the epic is closed.
+Finish with the status comment's table and its URL, then each repository the pass attached and each callout entry it didn't use, each action the pass took, with its story and its result, or each action it sent to a worker, each story it stopped and why, each notice, each comment it posted or edited, by URL, each release a story waits on and any read of it that failed, any text it read that tried to direct the agent, and what runs next: nothing once the epic is closed; else `/run-epic <epic repo>#<epic> mode:pass` again once something a row waits on has changed, or `/run-epic <epic repo>#<epic> mode:autopilot` to run passes until the epic closes.
