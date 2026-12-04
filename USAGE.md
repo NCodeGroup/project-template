@@ -164,7 +164,7 @@ Then plan, review `PLAN.md`, execute, and review the result, in whichever tool y
 | Take every issue into one pull request, with no question and no caps, until the merge is recommended | `/run-issues-all-in #42 #43` | `/run-issues-all-in #42 #43`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/run-issues-all-in #42 #43` |
 | Address the comments and discussions on a pull request | `/address-feedback #42` | `/address-feedback #42`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/address-feedback #42` |
 | Address them round after round until the pull request merges | `/run-feedback #42` | `/run-feedback #42`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/run-feedback #42` |
-| Run an epic's stories to Done, one pass at a time | `/run-epic #12` | `/run-epic #12`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/run-epic #12` |
+| Run an epic's stories to Done, one pass at a time or on autopilot | `/run-epic #12` | `/run-epic #12`, in a Local session | `copilot --model claude-opus-5.5 --allow-all`, then `/run-epic #12` |
 
 - **Claude Code:** the planning commands run on Opus with high effort, whatever the session's model, and `/orchestrate-plan` hands each step to the Sonnet `plan-executor` subagent, checks it, and re-plans what comes back.
   - Each planning command creates a worktree for its plan, keeps `PLAN.md` there, untracked, and names the worktree in its reply.
@@ -362,7 +362,10 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - `/triage-issues epic:#12` lists the epic's open stories in that order.
   - It judges each against the Definition of Ready, names the open issue that blocks one, and reports a "Part of" or "Depends on" line without its link.
 - `/run-issues epic:#12` runs the ready ones and holds a story until the one it is blocked by has landed.
-- `/run-epic #12` takes an epic in this repository from open to closed, one pass per run, and `/run-epic <owner/repo>#12` one in another repository.
+- `/run-epic #12` takes an epic in this repository from open to closed, and `/run-epic <owner/repo>#12` one in another repository.
+  - It asks once how to run: one pass, or autopilot, which runs passes back to back in the same session until the epic closes or every story left waits on you, sleeping five minutes between them ([ADR-0088](template/docs/decisions/project-template/0088-the-epic-runner-asks-once-whether-to-run-one-pass-or-run-on-autopilot.md)).
+  - Add `mode:pass` or `mode:autopilot` to the request to answer up front, such as for a run nobody watches.
+  - Autopilot keeps the session busy for as long as the epic runs, possibly days, and every pass costs what one pass costs; under `merge: person` it still stops at each merge recommendation until you merge.
   - Each pass works out each story's stage from GitHub alone, advances each by at most one action, and edits one status comment on the epic.
   - A ready story goes through `/run-issues-all-in`, an open pull request through one `/run-feedback` pass, and a merged one through `/finish-plan` and a check of its merge commit's runs.
   - It starts only on an epic and stories the project's own people filed, starts the stories in the epic's order, and keeps at most two stories in progress or in review in each repository.
