@@ -461,7 +461,8 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
   - The default stays `draft: no`, so a template update never changes how an existing project lands.
   - `/run-issues` opens its pull requests as drafts either way.
 - With `merge: auto` in the Landing section, `/run-issues`, `/run-issues-all-in` and `/run-feedback` land a clean pull request themselves.
-  - They run the default branch's copy of `.template/Test-MergeGate.ps1 -Landing` first, never the pull request's, and land only when it exits 0; otherwise they comment once with the parts it found missing or couldn't read, and leave the pull request for you.
+  - They run the default branch's copy of `.template/Test-MergeGate.ps1 -Landing -PullRequest <pr>` first, never the pull request's, and land only when it exits 0; otherwise they comment once with the parts it found missing or couldn't read, and leave the pull request for you.
+  - Where they can't read NCode Review's approver secret, as in a Claude Code cloud session, the approver's approval of the pull request's head counts for it ([ADR-0091](template/docs/decisions/project-template/0091-the-landing-check-counts-the-approvers-approval-of-the-head-where-its-secret-cant-be-read.md)).
   - They mark it ready and turn on auto-merge with a merge commit, else a rebase, else a squash, as the repository and its rules allow, and never press merge.
   - When a renumber or merge step has merged the default branch into the pull request, they take a merge commit, else a squash, never a rebase, which would drop that merge ([ADR-0089](template/docs/decisions/project-template/0089-a-pull-request-holding-a-merge-of-the-default-branch-never-lands-by-rebasing.md)).
   - They count the review bot's approval of the head, or its approver app's, such as the NCode Review Approver's ([ADR-0036](template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)).

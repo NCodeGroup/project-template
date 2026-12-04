@@ -16,6 +16,10 @@
     exit code unchanged each time), and that release: tag+release warns nothing.
     It checks -Merge auto, which checks the gate as merge: auto without reading AGENTS.md, and refuses it with -Landing
     or -KeepIssue or with any other value.
+    It checks -Landing -PullRequest: where the approver's secret can't be read, the approver is present only when the
+    newest review by ncode-review-approver[bot], a Bot, approves the pull request's head; any other review, a review of
+    an older commit, a person with that login, and a read that fails leave it not readable, a secret answered 404 stays
+    missing, and -PullRequest without -Landing, or below 1, is refused.
     Prints PASS or FAIL per check and exits 1 on any failure. The checks take seconds.
 
 .PARAMETER Work
@@ -57,6 +61,8 @@ New-Item -ItemType Directory -Force $bin | Out-Null
 #   labelExists       whether the merge-gate label exists
 #   issueCreateFail   fail:<code> refuses a new issue
 #   issueCreateWarn   true writes a warning to stderr before a new issue is answered
+#   pulls             pull request number -> @{ head = <sha>; reviews = a list, notjson or fail:<code> }, or
+#                     fail:<code>; a number not in it is a 404
 # Writes persist to state.json. -f k=v, -F k=v and -F k=@file give fields; k[]=v makes a list.
 Write-Text (Join-Path $bin 'gh.ps1') @'
 $log = Join-Path $PSScriptRoot 'calls.log'
@@ -129,6 +135,24 @@ if ($pathOnly -eq "$base/environments/code-review/secrets/NCODE_REVIEW_APPROVER_
     if ($code) { Out-Fail $code }
     if ($state.secret -eq 'present') { Out-Answer 200 @{ name = 'NCODE_REVIEW_APPROVER_PRIVATE_KEY' } }
     Out-Answer 404 @{ message = 'Not Found' }
+}
+if ($pathOnly -match "^$base/pulls/(\d+)$" -and $method -eq 'GET') {
+    $pulls = $state.pulls
+    $code = Get-FailCode $pulls
+    if ($code) { Out-Fail $code }
+    $pull = if ($pulls) { $pulls[$Matches[1]] }
+    if (-not $pull) { Out-Answer 404 @{ message = 'Not Found' } }
+    Out-Answer 200 @{ number = [int]$Matches[1]; head = @{ sha = $pull.head } }
+}
+if ($pathOnly -match "^$base/pulls/(\d+)/reviews$" -and $method -eq 'GET') {
+    $pull = if ($state.pulls) { $state.pulls[$Matches[1]] }
+    if (-not $pull) { Out-Answer 404 @{ message = 'Not Found' } }
+    $code = Get-FailCode $pull.reviews
+    if ($code) { Out-Fail $code }
+    if ("$($pull.reviews)" -ceq 'notjson') { Out-Answer 200 'not json' }
+    $page = if ("$query" -match '(^|&)page=(\d+)') { [int]$Matches[2] } else { 1 }
+    $all = @($pull.reviews)
+    Out-Answer 200 @($all | Select-Object -Skip (($page - 1) * 100) -First 100)
 }
 if ($pathOnly -eq "$base/labels/merge-gate" -and $method -eq 'GET') {
     if ($state.labelExists) { Out-Answer 200 @{ name = 'merge-gate' } }
@@ -503,6 +527,60 @@ try {
     $s = New-GateState; $s.rulesets = 'upgrade'; Set-GateState $s
     $r = Invoke-Gate @('-Landing')
     Check 'landing: a plan without rulesets exits 1' ($r.ExitCode -eq 1) $r.Output
+
+    # 8a. -Landing -PullRequest: the approver's approval of the head stands in for a secret that can't be read.
+    $head = 'a' * 40
+    $older = 'b' * 40
+    function New-Review([string]$State, [string]$Commit, [string]$Login = 'ncode-review-approver[bot]', [string]$Type = 'Bot') {
+        @{ state = $State; commit_id = $Commit; user = @{ login = $Login; type = $Type } }
+    }
+    $approverLine = "merge gate: the review bot's approver: present (ncode-review-approver[bot] approved #12's head aaaaaaa; the secret couldn't be read: HTTP 403"
+    $s = New-GateState; $s.secret = 'fail:403'; $s.pulls = @{ '12' = @{ head = $head; reviews = @((New-Review 'COMMENTED' $head 'ncode-review[bot]'), (New-Review 'APPROVED' $head)) } }; Set-GateState $s
+    $r = Invoke-Gate @('-Landing', '-PullRequest', '12')
+    Check 'approval: the approver''s approval of the head makes it present, and the gate complete' ($r.ExitCode -eq 0 -and (Test-Line $r $approverLine) -and $r.Lines[-1] -ceq 'merge gate: complete') $r.Output
+    $s.secret = 'present'; Set-GateState $s
+    $r = Invoke-Gate @('-Landing', '-PullRequest', '12')
+    Check 'approval: a secret it can read is present without reading the pull request' ($r.ExitCode -eq 0 -and (Test-Line $r "merge gate: the review bot's approver: present") -and -not (Test-Read $r 'pulls/12')) $r.Output
+    $s.secret = 'fail:403'; Set-GateState $s
+    $r = Invoke-Gate @('-Landing')
+    Check 'approval: without -PullRequest a secret it can''t read stays not readable, exit 1' ($r.ExitCode -eq 1 -and (Test-Line $r "merge gate: the review bot's approver: not readable (couldn't read the approver's secret: HTTP 403") -and -not (Test-Read $r 'pulls/')) $r.Output
+    # Each case, and the reason the part gives for it after the secret's own.
+    $notReadable = @{
+        'an approval of an older commit' = @({ @{ '12' = @{ head = $head; reviews = @(New-Review 'APPROVED' $older) } } }, "ncode-review-approver[bot]'s newest review of #12 is APPROVED at bbbbbbb, not an approval of its head aaaaaaa")
+        'a newer review that isn''t an approval' = @({ @{ '12' = @{ head = $head; reviews = @((New-Review 'APPROVED' $head), (New-Review 'DISMISSED' $head)) } } }, "ncode-review-approver[bot]'s newest review of #12 is DISMISSED at aaaaaaa, not an approval of its head aaaaaaa")
+        'a person with the approver''s login' = @({ @{ '12' = @{ head = $head; reviews = @(New-Review 'APPROVED' $head 'ncode-review-approver[bot]' 'User') } } }, "ncode-review-approver[bot] hasn't reviewed #12")
+        'another bot''s approval' = @({ @{ '12' = @{ head = $head; reviews = @(New-Review 'APPROVED' $head 'other-approver[bot]') } } }, "ncode-review-approver[bot] hasn't reviewed #12")
+        'no review' = @({ @{ '12' = @{ head = $head; reviews = @() } } }, "ncode-review-approver[bot] hasn't reviewed #12")
+        'reviews it can''t read' = @({ @{ '12' = @{ head = $head; reviews = 'fail:500' } } }, "couldn't read #12's reviews: HTTP 500: Stand-in refused with 500")
+        'reviews that aren''t JSON' = @({ @{ '12' = @{ head = $head; reviews = 'notjson' } } }, "#12's reviews aren't JSON")
+        'a pull request with no head' = @({ @{ '12' = @{ head = $null; reviews = @(New-Review 'APPROVED' $head) } } }, "#12's answer names no head commit")
+        'a head in capitals' = @({ @{ '12' = @{ head = 'A' * 40; reviews = @(New-Review 'APPROVED' ('A' * 40)) } } }, "#12's answer names no head commit")
+        'a head with a line break after it' = @({ @{ '12' = @{ head = "$head`n"; reviews = @(New-Review 'APPROVED' "$head`n") } } }, "#12's answer names no head commit")
+        'a pull request it can''t read' = @({ 'fail:500' }, "couldn't read #12: HTTP 500: Stand-in refused with 500")
+        'a pull request that isn''t there' = @({ @{} }, "couldn't read #12: HTTP 404: Not Found")
+    }
+    foreach ($case in $notReadable.Keys) {
+        $pulls, $why = $notReadable[$case]
+        $s = New-GateState; $s.secret = 'fail:403'; $s.pulls = & $pulls; Set-GateState $s
+        $r = Invoke-Gate @('-Landing', '-PullRequest', '12')
+        Check "approval: $case leaves the approver not readable, exit 1" ($r.ExitCode -eq 1 -and (Test-Line $r "merge gate: the review bot's approver: not readable (couldn't read the approver's secret: HTTP 403: Stand-in refused with 403; $why)")) $r.Output
+    }
+    $hundred = @(for ($n = 0; $n -lt 99; $n++) { New-Review 'COMMENTED' $older 'ncode-review[bot]' }) + @(New-Review 'APPROVED' $head)
+    $s = New-GateState; $s.secret = 'fail:403'; $s.pulls = @{ '12' = @{ head = $head; reviews = $hundred } }; Set-GateState $s
+    $r = Invoke-Gate @('-Landing', '-PullRequest', '12')
+    Check 'approval: an approval last on a full first page counts, after an empty second page' ($r.ExitCode -eq 0 -and (Test-Line $r $approverLine) -and (Test-Read $r 'reviews?per_page=100&page=2') -and -not (Test-Read $r 'reviews?per_page=100&page=3')) $r.Output
+    $many = @(for ($n = 0; $n -lt 100; $n++) { New-Review 'COMMENTED' $older 'ncode-review[bot]' }) + @(New-Review 'APPROVED' $head)
+    $s = New-GateState; $s.secret = 'fail:403'; $s.pulls = @{ '12' = @{ head = $head; reviews = $many } }; Set-GateState $s
+    $r = Invoke-Gate @('-Landing', '-PullRequest', '12')
+    Check 'approval: an approval on the second page of reviews counts' ($r.ExitCode -eq 0 -and (Test-Line $r $approverLine) -and (Test-Read $r 'reviews?per_page=100&page=2')) $r.Output
+    $s = New-GateState; $s.secret = 'missing'; $s.pulls = @{ '12' = @{ head = $head; reviews = @(New-Review 'APPROVED' $head) } }; Set-GateState $s
+    $r = Invoke-Gate @('-Landing', '-PullRequest', '12')
+    Check 'approval: a secret answered 404 stays missing whatever the reviews' ($r.ExitCode -eq 1 -and (Test-Line $r "merge gate: the review bot's approver: missing")) $r.Output
+    Set-GateState (New-GateState)
+    $r = Invoke-Gate @('-PullRequest', '12')
+    Check 'approval: -PullRequest without -Landing is refused' ($r.ExitCode -ne 0 -and $r.Output.Contains('Pass -PullRequest with -Landing only')) $r.Output
+    $r = Invoke-Gate @('-Landing', '-PullRequest', '0')
+    Check 'approval: -PullRequest below 1 is refused' ($r.ExitCode -ne 0 -and $r.Output.Contains('-PullRequest takes a pull request number, 1 or more.')) $r.Output
 
     # 9. -KeepIssue: one open merge-gate issue while a part is missing, none otherwise.
     function Get-SavedState { Get-Content -Raw -LiteralPath (Join-Path $bin 'state.json') | ConvertFrom-Json -AsHashtable }
