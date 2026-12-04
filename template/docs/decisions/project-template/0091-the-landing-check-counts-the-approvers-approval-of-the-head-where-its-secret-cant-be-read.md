@@ -14,10 +14,15 @@ part is the review bot's approver
 environment.
 
 A Claude Code cloud session's proxy refuses GitHub's environment secrets endpoint, so from such a session that part is
-never readable and the landing stage never lands, though every other part is present and the approver works. Landing
-NCodeGroup/LiveCollections#79, #81, #86 and #88 met this: each time `ncode-review-approver[bot]` had approved the pull
-request's last push. A stored secret shows only that a key is there; an approval of the head shows the approver is set
-up and signed in, and is what the ruleset's required approval counts.
+never readable and the landing stage, which lands a clean pull request through auto-merge under `merge: auto`
+([ADR-0065](0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md)), never lands, though
+every other part is present and the approver works. Landing
+[NCodeGroup/LiveCollections#79](https://github.com/NCodeGroup/LiveCollections/pull/79),
+[NCodeGroup/LiveCollections#81](https://github.com/NCodeGroup/LiveCollections/pull/81),
+[NCodeGroup/LiveCollections#86](https://github.com/NCodeGroup/LiveCollections/pull/86) and
+[NCodeGroup/LiveCollections#88](https://github.com/NCodeGroup/LiveCollections/pull/88) met this: each time
+`ncode-review-approver[bot]` had approved the pull request's last push. A stored secret shows only that a key is there;
+an approval of the head shows the approver is set up and signed in, and is what the ruleset's required approval counts.
 
 ## Decision
 

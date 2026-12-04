@@ -126,7 +126,7 @@ function Get-ApproverApproval([int]$Number) {
     $pull = Invoke-HostApi "repos/$Repository/pulls/$Number"
     if ($pull.Status -ne 200) { return @{ Approved = $false; Why = "couldn't read #${Number}: $(Get-FailureReason $pull)" } }
     $head = try { "$(($pull.Body | ConvertFrom-Json -ErrorAction Stop).head.sha)" } catch { '' }
-    if ($head -notmatch '^[0-9a-f]{40}$') { return @{ Approved = $false; Why = "#${Number}'s answer names no head commit" } }
+    if ($head -cnotmatch '^[0-9a-f]{40}\z') { return @{ Approved = $false; Why = "#${Number}'s answer names no head commit" } }
     $reviews = [Collections.Generic.List[object]]::new()
     for ($page = 1; ; $page++) {
         $read = Invoke-HostApi "repos/$Repository/pulls/$Number/reviews?per_page=100&page=$page"
