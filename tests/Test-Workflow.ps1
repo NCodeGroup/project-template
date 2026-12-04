@@ -662,6 +662,10 @@ Check 'workflow: Stop the Line''s notice says the recommendation waits for runs 
 # run-epic's status comment says a line waits for runs, apart from a stopped one, naming each run that hasn't completed.
 $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('`Line in <repository>: waits for runs.`', 'though the branch isn''t broken', 'each failed run''s URL and each missing workflow''s file'))
 Check 'workflow: run-epic''s status comment says a line waits for runs, naming each run that hasn''t completed, apart from a stopped line' (-not $m) ($m -join '; ')
+# A hooks path that names a .githooks folder runs the hooks only when that folder holds pre-push; one naming a missing folder runs none, and the agent says so with the fix.
+$m = @(Get-MissingText ('workflow\templates\_git-hooks.md', $rulesJinja) ('`.githooks/pre-push` doesn''t run because `core.hooksPath` names a folder that doesn''t exist, or that holds no `pre-push`, and that `git config core.hooksPath .githooks` fixes it', 'Git runs no `pre-push` hook from it'))
+$m += @(if ([IO.File]::ReadAllText((Join-Path $repoRoot 'workflow\templates\_git-hooks.md')).Contains('When it names a folder called `.githooks`, they run.')) { 'workflow\templates\_git-hooks.md: still trusts a hooks path by its name alone' })
+Check 'workflow: a hooks path that names a missing .githooks folder, or one without pre-push, counts as running no hooks, and the agent says so with the command that fixes it' (-not $m) ($m -join '; ')
 # A pull request closes the open follow-up issues its work completes, which ship-plan, run-issues and run-feedback look for before each push, and an issue it only partly completes gets a comment once it lands (#428).
 $followUpCheckText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_follow-up-check.md')).Body.Trim()
 $followUpShipFiles = foreach ($root in '', 'template\') { "$root.claude\commands\ship-plan.md"; "$root.github\prompts\ship-plan.prompt.md"; "$root.github\skills\ship-plan\SKILL.md" }
