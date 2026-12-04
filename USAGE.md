@@ -254,7 +254,7 @@ It runs the state script at each check of a waiting draft pull request too, so w
 - Adds the same step to its plan.
 - Executes and reviews it.
 - Pushes it to the pull request.
-- Comments that the pull request must now merge with a merge commit, not by rebasing.
+- Comments that the pull request must now merge with a merge commit or a squash, never by rebasing.
 
 It does the same when another pull request leaves a waiting pull request, or the entry that ran ahead, conflicting with the default branch: the step merges the default branch in and resolves the files that conflict.
 
@@ -461,6 +461,7 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 - With `merge: auto` in the Landing section, `/run-issues`, `/run-issues-all-in` and `/run-feedback` land a clean pull request themselves.
   - They run the default branch's copy of `.template/Test-MergeGate.ps1 -Landing` first, never the pull request's, and land only when it exits 0; otherwise they comment once with the parts it found missing or couldn't read, and leave the pull request for you.
   - They mark it ready and turn on auto-merge with a merge commit, else a rebase, else a squash, as the repository and its rules allow, and never press merge.
+  - When a renumber or merge step has merged the default branch into the pull request, they take a merge commit, else a squash, never a rebase, which would drop that merge ([ADR-0089](template/docs/decisions/project-template/0089-a-pull-request-holding-a-merge-of-the-default-branch-never-lands-by-rebasing.md)).
   - They count the review bot's approval of the head, or its approver app's, such as the NCode Review Approver's ([ADR-0036](template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)).
   - They resolve a review bot's thread once its next review confirms the fix, or, when they answered that nothing changed, once that approval of the last push is in, and anyone else's thread only once its author replies or reacts.
   - After the merge they run `/finish-plan` and wait for every Actions run on the merge commit; a run that fails again after one re-run stops every agent's landing in the repository, and they open a pull request that reverts the merge.
@@ -498,7 +499,7 @@ A plan has a `Release:` line only when it changes something a release ships, suc
   - Where the project keeps its entries in files, `/ship-plan` moves only the plan's `Release:` line, and the merge's release takes the next free version itself ([ADR-0081](template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md)).
 - In a pre-release project, whose `AGENTS.md` Landing section says `pre-release: untracked` and which has no version tag of 1.0.0 or later, the changelog's `## [Unreleased]` describes the product as it is and has no release section.
   - `/ship-plan` moves only the plan's `Release:` line, and publishes the release from `## [Unreleased]`.
-  - That works while the plan's pull request is open too: the next `/ship-plan` after the review pushes the step to the pull request, which then merges with a merge commit, not by rebasing.
+  - That works while the plan's pull request is open too: the next `/ship-plan` after the review pushes the step to the pull request, which then merges with a merge commit or a squash, never by rebasing.
 
 When the default branch has changed files the plan also changed, so the pull request couldn't merge, it doesn't push.
 
