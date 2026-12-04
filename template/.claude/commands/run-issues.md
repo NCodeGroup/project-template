@@ -69,7 +69,7 @@ When I answered at the start to fix the follow-ups in the same pull request befo
 
 ## Run Follow-ups as Entries
 
-When I answered at the start to file the follow-ups and run each as a new entry of this run, each landed entry's follow-ups join this run. `finish-plan` notes each line of the plan's `## Follow-ups` that `ship-plan` marked ` — next` and filed, or found already tracked, and ends by naming each such issue, in order, with a `/plan-issue #<number>` command. Once it has run for an entry:
+When I answered at the start to file the follow-ups and run each as a new entry of this run, each landed entry's follow-ups join this run. `finish-plan` notes each line of the plan's `## Follow-ups` that `ship-plan` marked ` — next` and filed, or found already tracked, and ends by naming every such issue, in order, in one `/run-issues #<number> #<number> …` command. Once it has run for an entry:
 
 1. Take each issue it named, in that order, as an entry of its own, whose `<issues>` is `#<number>`, and add it to the end of the queue. Leave out an issue already in an entry of the queue, and one Start item 4 would leave out, because a plan for it is in progress.
 2. Add an entry only while the queue holds fewer than five entries, counting every entry taken so far, landed, stopped or still to run, so the run never takes more than five.

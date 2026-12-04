@@ -524,7 +524,7 @@ For a template update, whose branch changes `.copier-answers.yml`'s `_commit:` l
 When it asks, you can also name follow-ups to act on next, or all of them.
 
 - They are filed too.
-- `/finish-plan` then ends with `/plan-issue #<number>` for each, and `/run-issues` with all of them when the project lands through pull requests, so the next plan starts while this one's context is fresh.
+- `/finish-plan` then ends with one command that takes them all to their end: `/run-issues` with every one of them when the project lands through pull requests, or else `/plan-issue` with the first, so the next plan starts while this one's context is fresh.
 
 Before the plan lands, you can instead name follow-ups to fix in its pull request.
 
