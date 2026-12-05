@@ -282,6 +282,8 @@ The `test` check needs it, as it needs the suites.
   - It takes a deferred follow-up's hunk by comparing the project-owned file with the target's version of it, once the reason the follow-up waited has passed
   - `plan-template-update` records each template version an update takes as a `- Template <tag>:` decision, and `ship-plan`, and `run-issues` when it refreshes the description, list them in the pull request description
   - **For:** Always
+- A follow-up whose files are in another repository starts with `` `<owner/repo>`: `` in the plan format, `review-plan-diff` and `run-issues`, and `ship-plan` files it in that repository with that repository's label, lists one it can't file there, and never files it here; `finish-plan` names it apart
+  - **For:** Always
 - `_review-request.md` posts a `/review` comment after each push of fix steps and leaves it as posted, footer and all, which each generated copy of `run-issues` and `run-feedback` keeps, and no generated copy reads back, edits or deletes a `/review` comment, or asks for one in an `Autopilot:` comment
   - **For:** Always
 - `_merge-only-push.md` has each generated copy of `run-issues` and `run-feedback` comment `/review` after a push that only merges the default branch in, whatever the rounds, and count it as no round of review feedback, and `ship-plan` comments `/review` after each push to an open pull request

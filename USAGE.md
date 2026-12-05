@@ -537,6 +537,7 @@ Before the plan lands, you can instead name follow-ups to fix in its pull reques
 Where the follow-ups go, and how the command runs:
 
 - `follow-ups: <owner/repo>` in the Landing section files them in another repository instead.
+- A follow-up whose line starts with `` `<owner/repo>`: `` is filed in that repository, the one whose files it changes, with that repository's own label; one it can't file there is listed for you, never filed in this repository.
 - `follow-ups: none` files none and lists them for you to record.
 - It shows what it will do and asks once, and it is safe to run again after a pull request merges.
 - Asking the agent to push by hand still works: once every step is `[x]`, it deletes `PLAN.md` first.
