@@ -284,6 +284,9 @@ The `test` check needs it, as it needs the suites.
   - The project rules say the same for a push made without `/ship-plan`
   - `plan-template-update` names under Decisions each open follow-up issue the update completes or partly completes
   - It takes a deferred follow-up's hunk by comparing the project-owned file with the target's version of it, once the reason the follow-up waited has passed
+  - `plan-template-update` records each template version an update takes as a `- Template <tag>:` decision, and `ship-plan`, and `run-issues` when it refreshes the description, list them in the pull request description
+  - **For:** Always
+- A follow-up whose files are in another repository starts with `` `<owner/repo>`: `` in the plan format, `review-plan-diff` and `run-issues`, and `ship-plan` files it in that repository with that repository's label, lists one it can't file there, and never files it here; `finish-plan` names it apart
   - **For:** Always
 - `_review-request.md` posts a `/review` comment after each push of fix steps and leaves it as posted, footer and all, which each generated copy of `run-issues` and `run-feedback` keeps, and no generated copy reads back, edits or deletes a `/review` comment, or asks for one in an `Autopilot:` comment
   - **For:** Always
@@ -319,6 +322,7 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - Every generated copy of each planning command and planner agent that holds the plan format holds `_epic-run-check.md` once, and `plan-issue.md` keeps no copy of its own: it reads the epic's `Autopilot: epic status` comment before it plans a sub-issue or sets up a worktree, and stops on an issue whose entry has a `started` that isn't `null`, unless its request or task says `/run-epic` started it
   - A failed read of the issue's parent or of the epic's comments, or a status comment whose block doesn't parse, stops it too
+  - Each copy names that check before the item that creates its worktree, so a story a run holds gets no worktree
   - **For:** Always
 - `_dependent-issues.md` has each generated copy of `decompose-issue`, `plan-issue`, `ship-plan` and `plan-template-update` say that a dependent issue which links a file its blocker's release adds takes that release first, in a `Take <repository> <version>` step, and links the file relatively, never at the other repository's default branch (ADR-0070)
   - **For:** Always
@@ -471,7 +475,7 @@ The `test` check needs it, as it needs the suites.
 - `tests/Test-PlanState.ps1`: `workflow/Get-PlanState.ps1`, on fixture repositories with a local `origin`
   - Header and steps:
     - It reads a plan's header, steps and `Reviewed:` line
-    - It counts the follow-ups a plan hasn't filed, tracked or dropped, a follow-up marked to act on next among them until it is filed or tracked, which send a merged plan back to `ship-plan` unless the Landing section says `follow-ups: none`
+    - It counts the follow-ups a plan hasn't filed, tracked or dropped, a follow-up marked to act on next among them until it is filed or tracked, which send a merged plan back to `ship-plan` unless the Landing section says `follow-ups: none`, and counts a line that names another repository as filed once it is marked `filed as <owner/repo>#<number>`
   - Landing policy:
     - It reads the Landing section of `AGENTS.md`, with each key's default, a value in backticks, a label with a space, a gate command with spaces and a pull-request format section
     - It reads a prelude that names a script in the repository, a command with arguments, or something that isn't one command, which it prints as `invalid`
@@ -563,8 +567,8 @@ The `test` check needs it, as it needs the suites.
   - The baseline warning's gate in `.template/Update-Project.ps1` and `Adopt-Project.ps1`, run with stand-ins for nuget.org, names the published version for a tracked project and nothing for a pre-release one
   - They name the C# files without the .editorconfig header, skipping generated code
   - In both copies of `Get-PackageMetadataDrift`, they:
-    - name a package `Description` or `PackageTags` that differs from the newest published package, ignoring whitespace and tag order
-    - name nothing for equal metadata, a package never published or a project that can't be evaluated
+    - name a package `Description` or `PackageTags` that the newest published package has and the build leaves empty, or a `Description` that is the SDK's default
+    - name nothing for equal metadata, metadata changed on purpose, a package never published or a project that can't be evaluated
   - **For:** Always
 - `tests/Test-PublishRelease.ps1`: `template/.template/Publish-Release.ps1`, which this repository's `release.yml` and a project's `tag-release.yml` run, in a clone of a temporary bare repository with a stand-in for `gh` that keeps each release it publishes as a file
   - It tags the commit with the changelog's newest version and publishes that version's section as the release notes, without its heading or link references, once
@@ -1154,6 +1158,7 @@ The `test` check needs it, as it needs the suites.
   - `Get-RepositoryVisibility` and `Get-VisibilityNote` in the update and their copies in `tools/adopt/Adoption.psm1` are the same and read a stand-in `gh`'s true, false, other answer and failure, a blank repository and a missing `gh` the same way
   - `Get-DevContainerLeftOut` and its copy in `tools/adopt/Adoption.psm1` leave out the template's dev container files a repository lacks beside a configuration of its own, `.devcontainer.json` or a `devcontainer.json` in `.devcontainer/` or a folder of it, and nothing beside the template's or a deleted one
   - `Get-DevContainerNote` prints the paragraph that points `README.md` to an added dev container unless it names `.devcontainer`
+  - `Get-PowerShellFloorNote` names `CONTRIBUTING.md`, `AGENTS.md` and `README.md` when they still say PowerShell 7 alone, with the line that names 7.6 or later, and nothing once they name it or without them
   - `Get-ChangelogEntriesNote`, when the update adds `changelog.d/README.md`, prints the paragraph for the release policy, the hand release under `release: none` or without `AGENTS.md`, and the project's own scripts and workflows that read `[Unreleased]`, leaving out `.template/`, the template's files and Markdown; nothing when the file is modified or another file is added
   - When `git ls-files` fails, `Get-ChangelogEntriesNote` says the project's files couldn't be listed and names `-Notes` all the same
   - The update ends a GitHub project's notes with the command `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>`, naming the origin's owner and repository, and prints nothing for a project with no GitHub origin ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md))

@@ -755,6 +755,14 @@ try {
     $r = Test-State (Get-State $gh.Repo) @{ unfiled = '0'; next = 'finish-plan' }
     Check 'follow-ups: follow-ups marked to act on next and then filed or tracked let a merged plan finish' $r.Ok $r.Detail
 
+    Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + "`n## Follow-ups`n`n- ``owner/other``: Other gap: f. $dash filed as owner/other#5`n- ``owner/other``: Tracked other gap: g. $dash next $dash already tracked as owner/other#6`n")
+    $r = Test-State (Get-State $gh.Repo) @{ unfiled = '0'; next = 'finish-plan' }
+    Check 'follow-ups: follow-ups that name another repository and are filed or tracked there let a merged plan finish' $r.Ok $r.Detail
+
+    Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + "`n## Follow-ups`n`n- ``owner/other``: Other gap: h.`n")
+    $r = Test-State (Get-State $gh.Repo) @{ unfiled = '1'; next = 'ship-plan' }
+    Check 'follow-ups: a follow-up that names another repository and is not filed yet goes back to ship-plan' $r.Ok $r.Detail
+
     Write-Text (Join-Path $gh.Repo 'AGENTS.md') "# Demo`n`n## Landing`n`n- follow-ups: none`n"
     [IO.File]::AppendAllText((Join-Path $gh.Repo '.git/info/exclude'), "AGENTS.md`n")
     Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + $open)

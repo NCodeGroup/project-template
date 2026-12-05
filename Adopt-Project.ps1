@@ -64,7 +64,7 @@
 
     For a maintainers repository, when the adoption writes README.md, CONTRIBUTING.md or docs/replies.md, which the repository lacks, it reads whether the repository is private from GitHub, gh api repos/<owner>/<repo> --jq .private for the repository its origin remote names, so a private one says it is private, not public for transparency; -Data @{ private_repository = $true } answers it instead. When GitHub can't say, the files keep the public wording, and the adoption names them and says why (ADR-0052).
 
-    For a library it lists the stale NuGet logistics it finds as follow-ups (Get-NuGetLogistics): a .props file no project imports, GeneratePackageOnBuild, settings the template already makes, a .sln, a UTF-8 BOM and projects at the repository root, and the package Description and PackageTags that differ from the newest published package (Get-PackageMetadataDrift).
+    For a library it lists the stale NuGet logistics it finds as follow-ups (Get-NuGetLogistics): a .props file no project imports, GeneratePackageOnBuild, settings the template already makes, a .sln, a UTF-8 BOM and projects at the repository root, and the package Description and PackageTags the build has lost since the newest published package, empty or the SDK's default (Get-PackageMetadataDrift).
 
     For a library whose origin remote is on GitHub it answers repository with that Owner/Name, which the README header's badges link to, and when .template/Test-Readme.ps1 finds a gap in the README.md it keeps, such as no header block, or in a package's readme, such as no package header block, it lists bringing README.md to the .NET library layout as a follow-up (ADR-0055, ADR-0061).
 

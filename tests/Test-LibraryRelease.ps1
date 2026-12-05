@@ -268,9 +268,10 @@ $driftFetch = {
 $driftCases = [ordered]@{
     'equal metadata gives nothing'                          = @{ Local = @{ Description = 'A fast buffer library'; PackageTags = 'buffers;span' }; Expect = @() }
     'tags in another order and separator give nothing'      = @{ Local = @{ Description = 'A fast buffer library'; PackageTags = 'span, buffers' }; Expect = @() }
-    'a different Description is named'                      = @{ Local = @{ Description = 'Something else'; PackageTags = 'buffers span' }; Expect = @('Description') }
+    'a changed Description gives nothing'                   = @{ Local = @{ Description = 'Something else'; PackageTags = 'buffers span' }; Expect = @() }
     'a lost Description and PackageTags are both named'     = @{ Local = @{ Description = ''; PackageTags = $null }; Expect = @('Description', 'PackageTags') }
-    'different PackageTags are named'                       = @{ Local = @{ Description = 'A fast buffer library'; PackageTags = 'buffers' }; Expect = @('PackageTags') }
+    'changed PackageTags give nothing'                      = @{ Local = @{ Description = 'A fast buffer library'; PackageTags = 'buffers' }; Expect = @() }
+    'the SDK default Description is named'                  = @{ Local = @{ Description = 'Package Description'; PackageTags = 'buffers span' }; Expect = @('Description') }
     'a project that cannot be evaluated gives nothing'      = @{ Local = $null; Expect = @() }
 }
 $driftCalls = [ordered]@{

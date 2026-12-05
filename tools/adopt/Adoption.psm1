@@ -645,10 +645,10 @@ function Get-PublishedPackageVersion {
     }
 }
 
-# The Description and PackageTags each packable project would publish, where they differ from the newest stable package
-# on nuget.org, as Id, Version, Field and Message: metadata that stopped reaching a package, such as when a .props file was
-# dropped. A project that cannot be evaluated, a package never published, or a lookup that fails gives nothing. Fetch stands
-# in for nuget.org and Evaluate for MSBuild in tests. Nothing is edited.
+# The Description and PackageTags each packable project would publish, where the newest stable package on nuget.org had
+# one and the build has lost it, as Id, Version, Field and Message: metadata that stopped reaching a package, such as
+# when a .props file was dropped. A project that cannot be evaluated, a package never published, or a lookup that fails
+# gives nothing. Fetch stands in for nuget.org and Evaluate for MSBuild in tests. Nothing is edited.
 # template/.template/Update-Project.ps1 has a deliberate copy of this function, since it runs on its own. Change both
 # together; tests keep the two equal.
 function Get-PackageMetadataDrift {
@@ -690,13 +690,13 @@ function Get-PackageMetadataDrift {
             $publishedText = ($publishedValues[$field] -replace '\s+', ' ').Trim()
             $localText = ([string]$local[$field] -replace '\s+', ' ').Trim()
             if (-not $publishedText) { continue }
-            if ($field -eq 'PackageTags') {
-                $publishedKey = (@($publishedText -split '[;,\s]+' | Where-Object { $_ } | Sort-Object -Unique) -join ' ')
-                $localKey = (@($localText -split '[;,\s]+' | Where-Object { $_ } | Sort-Object -Unique) -join ' ')
-            }
-            else { $publishedKey = $publishedText; $localKey = $localText }
-            if ($publishedKey -ne $localKey) {
-                [pscustomobject]@{ Id = $id; Version = $version; Field = $field; Message = "$relative would publish $field '$localText' where $id $version published '$publishedText': restore it in the project or Directory.Build.props (NCodeGroup/Buffers#33 lost both when a .props file stopped being imported)." }
+            # A PackageTags of separators alone publishes no tags.
+            $localKey = if ($field -eq 'PackageTags') { (@($localText -split '[;,\s]+' | Where-Object { $_ }) -join ' ') } else { $localText }
+            # Only a value that is gone, or the SDK's default Description, is lost: any other difference may be
+            # deliberate.
+            if (-not $localKey -or ($field -eq 'Description' -and $localText -eq 'Package Description' -and $publishedText -ne 'Package Description')) {
+                $would = if ($localText) { "$field '$localText'" } else { "no $field" }
+                [pscustomobject]@{ Id = $id; Version = $version; Field = $field; Message = "$relative would publish $would where $id $version published '$publishedText': restore it in the project or Directory.Build.props (NCodeGroup/Buffers#33 lost both when a .props file stopped being imported)." }
             }
         }
     }

@@ -14,7 +14,7 @@
 
 A GitHub Codespace or a dev container has {% if stack != 'other' %}all of these{% else %}Git and PowerShell 7{% if uses_node %} and Node.js{% endif %}{% endif %}: [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) installs them when it is created. Without one, install:
 
-- Git, and PowerShell 7 (`pwsh`): every command here runs from the repository root in PowerShell 7.
+- Git, and PowerShell 7.6 or later (`pwsh`): every command here runs from the repository root in PowerShell 7.
 {%- if stack == 'dotnet' %}
 - The .NET SDK that [global.json](global.json) selects, and the runtime of each older .NET a test project targets, which `./build/Get-TestRuntimes.ps1` names. `./build/Install-Dotnet.ps1` installs both beside the .NET that runs `dotnet`, or into the folder `-InstallDir` names; run it as an administrator, or with `sudo`, when .NET is installed system-wide.
 {%- elif stack == 'python' %}
