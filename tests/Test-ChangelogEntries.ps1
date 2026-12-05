@@ -7,8 +7,8 @@
     Runs the script in a clone of a temporary bare repository that has changelog.d/README.md and a v0.2.0 tag, with a
     stand-in for gh that keeps each release it publishes as a file. Checks that the harness gives a clone with entry
     files and a v0.2.0 tag on origin. Later checks cover a push that adds entry files, two plans that merge one after the
-    other, a release's section, a pre-release project, -Find and -Fold, -Fold under release: none, -Notes, which
-    writes a version's notes, the order a release lists several entry files in, in a shallow and a full clone, and a
+    other, a release's section, a pre-release project, -Find and -Fold, a project with entry files and no changelog,
+    -Fold under release: none, -Notes, which writes a version's notes, the order a release lists several entry files in, in a shallow and a full clone, and a
     merge with nothing to publish, which exits 0 before it reads the remote's tags.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
@@ -314,6 +314,24 @@ try {
     $run = Invoke-Publish $find @('-Commit', $shaFindB)
     $findTag = (& git -C $find ls-remote origin 'refs/tags/v0.4.0^{}') -replace "`t.*$"
     Check 'find: a later entry release whose version another plan took is named and tagged with the next version' ($found.Code -eq 0 -and $found.Found -ceq $shaFindB -and $run.Code -eq 0 -and $findTag -eq $shaFindB) "$($found.Output) | found=$($found.Found) | $($run.Output) | tag=$findTag"
+
+    # A project with entry files and no changelog releases from its entry files, and -Find names the release.
+    $noLog = New-EntryClone 'no-changelog'
+    & git -C $noLog rm -q CHANGELOG.md
+    $shaNoLog = Add-Commit $noLog @{ 'changelog.d/plan-a.md' = "### Added`n`n- No-log A.`n" } 'Plan A'
+    Set-Pulls $shaNoLog 'Release: v0.3.0'
+    $found = Invoke-Find $noLog
+    Check 'no changelog: -Find names an untagged entry release' ($found.Code -eq 0 -and $found.Found -ceq $shaNoLog) "$($found.Output) | found=$($found.Found)"
+    $run = Invoke-Publish $noLog @('-Commit', $shaNoLog)
+    $noLogTag = (& git -C $noLog ls-remote origin 'refs/tags/v0.3.0^{}') -replace "`t.*$"
+    $noLogNotes = if (Test-Path -LiteralPath (Join-Path $releases 'v0.3.0')) { Get-Content -Raw -LiteralPath (Join-Path $releases 'v0.3.0') } else { '' }
+    Check 'no changelog: the entry release is tagged on its commit and published with its entry files' ($run.Code -eq 0 -and $noLogTag -eq $shaNoLog -and $noLogNotes -match '- No-log A\.') "$($run.Output) | tag=$noLogTag | $noLogNotes"
+    $plainNoLog = New-Clone 'no-changelog-plain' '- release: tag+release'
+    & git -C $plainNoLog rm -q CHANGELOG.md
+    $shaPlain = Add-Commit $plainNoLog @{ 'a.txt' = 'a' } 'A plan without entry files'
+    Set-Pulls $shaPlain 'Release: v0.3.0'
+    $run = Invoke-Publish $plainNoLog @('-Commit', $shaPlain)
+    Check 'no changelog and no entry files: nothing to publish' ($run.Code -eq 0 -and $run.Output -match 'CHANGELOG\.md is missing: nothing to publish') $run.Output
 
     # -Fold moves the entries of published releases into the changelog: one section per tag that has none, the link
     # lines, and the files and [Unreleased] lines it took in removed.
