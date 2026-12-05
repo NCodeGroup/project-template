@@ -315,6 +315,7 @@ The `test` check needs it, as it needs the suites.
   - Each copy names a story's pull request on the epic as `<pr ref>`, which is `<story repo>#<pr>` for a story outside the epic's repository
   - Each copy gives a pull request in the merge queue the stage Queued and takes no Clean action on it, and takes it out of the queue when the line or the `autopilot: stop` label stops it
   - Each copy has `run-issues-all-in` tell `plan-issue` that `/run-epic` started the story, so `plan-issue` skips its check of the epic's status comment
+  - Each copy reads the comments of a Ready story again right before it sets its `started`, and takes no action on a story whose `Plan snapshot.` comment shows another session planned it since the pass read it
   - **For:** Always
 - Every generated copy of each planning command and planner agent that holds the plan format holds `_epic-run-check.md` once, and `plan-issue.md` keeps no copy of its own: it reads the epic's `Autopilot: epic status` comment before it plans a sub-issue or sets up a worktree, and stops on an issue whose entry has a `started` that isn't `null`, unless its request or task says `/run-epic` started it
   - A failed read of the issue's parent or of the epic's comments, or a status comment whose block doesn't parse, stops it too
