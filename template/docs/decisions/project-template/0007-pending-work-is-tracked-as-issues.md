@@ -1,6 +1,6 @@
 # 0007. Pending work is tracked as issues
 
-- **Status:** Accepted (amended by 0040 and 0042)
+- **Status:** Accepted (amended by 0040, 0042 and 0093)
 - **Date:** 2026-10-31
 
 ## Context
@@ -24,9 +24,7 @@ The repository host's issues are the single source of truth for pending work, on
 2. Follow-ups are filed by the workflow. A plan lists what it found and left in its `## Follow-ups` section, and
    `/ship-plan` files each one as an issue labeled `follow-up` (the Landing section's `follow-up-label`), unless the
    person drops it. `follow-ups: <owner/repo>` files them in another repository; `follow-ups: none` files nothing and
-   lists them for the person to record. A line that names another repository before its title, as `` `<owner/repo>`: ``,
-   is filed in that repository with its own label, since every story lives in the repository whose files it changes
-   ([ADR-0057](0057-planning-is-private-and-execution-is-public.md) decision 4).
+   lists them for the person to record.
 3. A plan names the issues it implements on its `Issue:` line, up to three related ones. The planning command posts
    the plan to each issue once, and `/ship-plan` ends the pull request description with one `Closes <reference>` line
    per issue, so the merge closes them. An issue the plan only refers to goes on a `Refs:` line and is never closed by
