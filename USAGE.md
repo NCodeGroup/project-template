@@ -326,6 +326,7 @@ Only the planning session posts; the executor never calls `gh`.
 - It fixes every follow-up and every NCode Review finding that holds in that pull request:
   - Out of scope included.
   - Protected paths too, when you name the issues by number rather than give a filter.
+  - With a filter, protected paths too once you authorize them in the session: the run then fixes each finding it left for you, and names your word in the description, the recommendation and the report.
   - It lists each protected path it changes in the pull request description.
 - It asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own, and sets no limit on reviews or replies.
   - It stops a loop only when two reviews in a row add fix steps while the commits between them changed nothing.
