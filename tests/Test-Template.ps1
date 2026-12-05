@@ -852,6 +852,9 @@ foreach ($case in $cases) {
     $agentsPrelude = @(Select-String -LiteralPath (Join-Path $dest 'AGENTS.md') -Pattern '^- prelude: (.*)$' | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() })
     $wantPrelude = if ($usesNode) { './.template/Use-Node.ps1' } else { 'none' }
     Check "${name}: AGENTS.md sets the prelude to Use-Node.ps1 exactly when the project uses Node.js" ($agentsPrelude.Count -eq 1 -and $agentsPrelude[0] -eq $wantPrelude) "prelude=$($agentsPrelude -join '|') want=$wantPrelude"
+    $agentsTemplateFeedback = @(Select-String -LiteralPath (Join-Path $dest 'AGENTS.md') -Pattern '^- template-feedback: (.*)$' | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() })
+    $rulesTemplateFeedback = (Get-Content -LiteralPath (Join-Path $dest '.github\instructions\project-template.instructions.md') -Raw).Contains('ends by filing the problems its run met with a shipped command, script or file as issues labelled `feedback`')
+    Check "${name}: AGENTS.md's Landing section names NCodeGroup/project-template as template-feedback, and the template rules say every command files its run's problems there (ADR-0092)" ($agentsTemplateFeedback.Count -eq 1 -and $agentsTemplateFeedback[0] -eq 'NCodeGroup/project-template' -and $rulesTemplateFeedback) "template-feedback=$($agentsTemplateFeedback -join '|')"
     if ($case.Stack -eq 'dotnet') {
         $buildProps = Get-Content -LiteralPath (Join-Path $dest 'build\ProjectTemplate.props') -Raw
         $library = [bool]$case.Data.nuget_package
