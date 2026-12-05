@@ -46,6 +46,7 @@ function New-Fixture([string]$Root, [string[]]$Projects) {
 }
 function Invoke-Stubbed {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-ins for the build tools, seen only by the script this function runs.')]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Build', Justification = 'dotnet, a nested stand-in, runs it.')]
     param([string]$Script, [scriptblock]$Build)
     $calls = [Collections.Generic.List[string]]::new()
     function dotnet { $calls.Add("dotnet $args"); if ($args[0] -eq 'msbuild') { 'true' } elseif ($args[0] -eq 'test') { 'Total: 1' } elseif ($args[0] -eq 'build' -and $Build) { & $Build $args[1] }; $global:LASTEXITCODE = 0 }
