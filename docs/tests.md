@@ -358,6 +358,18 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - Every command that posts comments and replies from files includes `workflow/templates/_reply-check.md`, which reads each post back by its id and writes the file's text over it once when it differs
   - **For:** Always
+- `triage-issues` reads the open pull requests once, a page at a time, judges no issue ready when that read fails, and, with `plan-issue`, counts a pull request as naming an issue only by a `Closes`, `Fixes`, `Resolves` or `Refs` line or its `worktree-issue-<number>` branch
+  - **For:** Always
+- `triage-issues` judges an issue whose change already landed `done`, checked against the code, and routes it to the maintainer to close as completed, with no decline label
+  - **For:** Always
+- `plan-issue` stops on an issue that doesn't fit one plan, the plan format keeps `PLAN.md` at most 65,000 characters long, and `run-issues-all-in` lifts that limit, its snapshot posted in parts
+  - **For:** Always
+- The plan format and the changelog rules give a breaking change the project holds for a later bundled major no `Release:` line unless it releases that major, and still set `version.json` to that major
+  - **For:** Always
+- `run-issues`, `run-issues-all-in` and `run-feedback` recommend no merge until every check run on the pull request's head has completed and none failed, and `run-issues` gives a failed one a fix step from its job's log
+  - **For:** Always
+- A filter run of `run-issues-all-in` takes the maintainer's word in the session as authorizing protected paths from then on (ADR-0094)
+  - **For:** Always
 
 ## The Other Suites
 
