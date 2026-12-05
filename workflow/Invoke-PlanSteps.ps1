@@ -16,6 +16,7 @@
          backticks, or when its command breaks the rule Get-PlanState.ps1 checks the Landing section's prelude by.
          Pass: marks [x] and commits "Plan step N: Title". Fail: retries with the error (-MaxAttempts),
          then marks [!].
+         A step whose "- Files:" line names no file, such as "- Files: none" on a check step, may change no file: its Done-when runs all the same, and a pass commits nothing; a step that names a file and changes none still fails.
       4. Re-plan: with -Replan claude|copilot|local, the planner model runs the replan-step prompt on the
          [?] or [!] step, the result is recorded as an empty "Re-plan step N" commit, and the loop continues — up to
          -MaxReplans per step. With -Replan none (default), the runner stops so you can re-plan by hand.
@@ -85,12 +86,13 @@ function Get-PlanStep([string]$Text) {
     $steps = @()
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i] -match '^### \[([ xX!?])\] (\d+)\. (.+?)\s*$') {
-            $s = [pscustomobject]@{ Marker = $Matches[1].ToLower(); Number = [int]$Matches[2]; Title = $Matches[3]; Text = ''; DoneWhen = $null; Escalation = @() }
+            $s = [pscustomobject]@{ Marker = $Matches[1].ToLower(); Number = [int]$Matches[2]; Title = $Matches[3]; Text = ''; DoneWhen = $null; NamesNoFile = $false; Escalation = @() }
             $body = @($lines[$i])
             for ($j = $i + 1; $j -lt $lines.Count -and $lines[$j] -notmatch '^#{1,3} '; $j++) { $body += $lines[$j] }
             $s.Text = ($body -join "`n").Trim()
             $dw = $body | Where-Object { $_ -match '^\s*-\s*Done when:\s*`(.+)`\s*$' } | Select-Object -First 1
             if ($dw -and $dw -match '`(.+)`') { $s.DoneWhen = $Matches[1] }
+            $files = $body | Where-Object { $_ -match '^\s*-\s*Files:' } | Select-Object -First 1; $s.NamesNoFile = -not $files -or $files -notmatch '`[^`]+`'
             $s.Escalation = @($body | Where-Object { $_ -match '^\s*-\s*Escalation:' } | ForEach-Object { $_.Trim() })
             $steps += $s
         }
@@ -201,7 +203,7 @@ function Invoke-Step($s) {
             Write-Host "Step $($s.Number) escalated: $($note -join ' ')" -ForegroundColor Yellow
             return [pscustomobject]@{ Result = 'escalated'; Attempts = $attempt; Detail = ($note -join "`n") }
         }
-        if (-not $changed) {
+        if (-not $changed -and -not $s.NamesNoFile) {
             Write-Host 'The executor changed no files; not counting this attempt as done.' -ForegroundColor Yellow
             $prompt = $basePrompt + "`nA previous attempt changed no files. Make the step's changes, or — if the step cannot be done as written — escalate it with [?] and an Escalation line.`n"
             $lastFailure = 'The executor changed no files.'
