@@ -221,7 +221,7 @@ To work through a set, run `/triage-issues label:bug`, or give a milestone, an a
 It also judges each issue's value, need and fit, and routes it:
 
 - `agent`, which it groups and plans.
-- `maintainer`, for what needs a person.
+- `maintainer`, for what needs a person, such as closing an issue whose change already landed, which it judges `done`.
 - `community`, only where the `contributions` answer is `open`.
 - `decline`, as `wontfix`, `duplicate` or `invalid` with the reason, which you close.
 

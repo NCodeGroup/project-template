@@ -1202,6 +1202,8 @@ $prNames = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_pr-names-is
 $m = @(Get-MissingText ($triageFiles + $issuePlanFiles) $prNames)
 $m += @(Get-MissingText $triageFiles ('## Open Pull Requests', 'pulls?state=open&per_page=100&page=<n>', 'not judged: the open pull requests'))
 Check 'workflow: triage-issues reads the open pull requests once and judges nothing ready when that read fails, and it and plan-issue count a pull request as naming an issue only by a Closes, Fixes, Resolves or Refs line or its worktree-issue branch' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $triageFiles ('or done, naming the release or merged pull request that landed it', 'never from its title alone', 'A `done` issue is routed `maintainer` instead', 'it gets no decline label'))
+Check 'workflow: triage-issues judges an issue whose change already landed done, checked against the code, and routes it to the maintainer to close as completed with no decline label' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
