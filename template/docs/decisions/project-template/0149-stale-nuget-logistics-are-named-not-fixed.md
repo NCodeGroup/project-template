@@ -25,10 +25,10 @@ says for `PackageValidationBaselineVersion`.
   project whose package is published, it reads the newest stable version's nuspec from nuget.org, evaluates the project
   with `dotnet msbuild -getProperty`, and names each of `Description` and `PackageTags` the build has lost: one the
   published package has that the project now leaves empty, or a `Description` that fell back to the SDK's default,
-  `Package Description`. Any other difference, such as a description a release changes on purpose,
-  may be deliberate, so it names none. A published package without that field, a package never published, a project
-  that doesn't evaluate and a failed lookup give nothing. Adoption lists each as a follow-up and the update prints them
-  as a block of their own; neither edits a project file.
+  `Package Description`. Any other difference, such as a description a release changes on purpose, may be deliberate, so
+  it names none. A published package without that field, a package never published, a project that doesn't evaluate and
+  a failed lookup give nothing. Adoption lists each as a follow-up and the update prints them as a block of their own;
+  neither edits a project file.
 - It runs only when `nuget_package` is `true`.
 - It does not detect a transitive dependency that an older target framework doesn't support (issue #360's
   `System.IO.Hashing` 11 through Nerdbank.Streams): that needs a restore, which an offline scan can't do.

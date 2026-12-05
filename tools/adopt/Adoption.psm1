@@ -645,10 +645,10 @@ function Get-PublishedPackageVersion {
     }
 }
 
-# The Description and PackageTags each packable project would publish, where the newest stable package had one and the build has lost it
-# on nuget.org, as Id, Version, Field and Message: metadata that stopped reaching a package, such as when a .props file was
-# dropped. A project that cannot be evaluated, a package never published, or a lookup that fails gives nothing. Fetch stands
-# in for nuget.org and Evaluate for MSBuild in tests. Nothing is edited.
+# The Description and PackageTags each packable project would publish, where the newest stable package had one and the
+# build has lost it on nuget.org, as Id, Version, Field and Message: metadata that stopped reaching a package, such as
+# when a .props file was dropped. A project that cannot be evaluated, a package never published, or a lookup that fails
+# gives nothing. Fetch stands in for nuget.org and Evaluate for MSBuild in tests. Nothing is edited.
 # template/.template/Update-Project.ps1 has a deliberate copy of this function, since it runs on its own. Change both
 # together; tests keep the two equal.
 function Get-PackageMetadataDrift {
@@ -695,7 +695,8 @@ function Get-PackageMetadataDrift {
                 $localKey = (@($localText -split '[;,\s]+' | Where-Object { $_ } | Sort-Object -Unique) -join ' ')
             }
             else { $publishedKey = $publishedText; $localKey = $localText }
-            # Only a value that is gone, or the SDK's default Description, is lost: any other difference may be deliberate.
+            # Only a value that is gone, or the SDK's default Description, is lost: any other difference may be
+            # deliberate.
             if (-not $localKey -or ($field -eq 'Description' -and $localText -eq 'Package Description' -and $publishedText -ne 'Package Description')) {
                 $would = if ($localText) { "$field '$localText'" } else { "no $field" }
                 [pscustomobject]@{ Id = $id; Version = $version; Field = $field; Message = "$relative would publish $would where $id $version published '$publishedText': restore it in the project or Directory.Build.props (NCodeGroup/Buffers#33 lost both when a .props file stopped being imported)." }

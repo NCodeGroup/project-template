@@ -1493,7 +1493,8 @@ function Get-PackageMetadataDrift {
                 $localKey = (@($localText -split '[;,\s]+' | Where-Object { $_ } | Sort-Object -Unique) -join ' ')
             }
             else { $publishedKey = $publishedText; $localKey = $localText }
-            # Only a value that is gone, or the SDK's default Description, is lost: any other difference may be deliberate.
+            # Only a value that is gone, or the SDK's default Description, is lost: any other difference may be
+            # deliberate.
             if (-not $localKey -or ($field -eq 'Description' -and $localText -eq 'Package Description' -and $publishedText -ne 'Package Description')) {
                 $would = if ($localText) { "$field '$localText'" } else { "no $field" }
                 [pscustomobject]@{ Id = $id; Version = $version; Field = $field; Message = "$relative would publish $would where $id $version published '$publishedText': restore it in the project or Directory.Build.props (NCodeGroup/Buffers#33 lost both when a .props file stopped being imported)." }
