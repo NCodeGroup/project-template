@@ -7,8 +7,9 @@
     that nothing builds. Run from a plan's worktree, under .claude/worktrees/, dod.ps1 finds the test project and runs
     the Coverage stage, and Update-PublicApi.ps1 records the packable project's API. Run in a repository whose own
     .claude, bin, obj and artifacts folders hold projects, dod.ps1 skips the test projects in all four and
-    Update-PublicApi.ps1 the projects in .claude, bin and obj. Prints PASS or FAIL per check and exits 1 on any
-    failure.
+    Update-PublicApi.ps1 the projects in .claude, bin and obj. With two packable projects, one referencing the other,
+    Update-PublicApi.ps1 lists each RS0017 symbol under the project that reported it. Prints PASS or FAIL per check and
+    exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-worktree-build-test-<process ID> in the
@@ -45,9 +46,10 @@ function New-Fixture([string]$Root, [string[]]$Projects) {
 }
 function Invoke-Stubbed {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-ins for the build tools, seen only by the script this function runs.')]
-    param([string]$Script)
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Build', Justification = 'dotnet, a nested stand-in, runs it.')]
+    param([string]$Script, [scriptblock]$Build)
     $calls = [Collections.Generic.List[string]]::new()
-    function dotnet { $calls.Add("dotnet $args"); if ($args[0] -eq 'msbuild') { 'true' } elseif ($args[0] -eq 'test') { 'Total: 1' }; $global:LASTEXITCODE = 0 }
+    function dotnet { $calls.Add("dotnet $args"); if ($args[0] -eq 'msbuild') { 'true' } elseif ($args[0] -eq 'test') { 'Total: 1' } elseif ($args[0] -eq 'build' -and $Build) { & $Build $args[1] }; $global:LASTEXITCODE = 0 }
     function pwsh { $calls.Add("pwsh $args"); $global:LASTEXITCODE = 0 }
     $output = & $Script 2>&1 | Out-String
     [pscustomobject]@{ Output = $output; Calls = @($calls) }
@@ -84,6 +86,20 @@ $run = Invoke-Stubbed (Join-Path $plain 'build/Update-PublicApi.ps1')
 $msbuildCalls = @($run.Calls | Where-Object { $_.StartsWith('dotnet msbuild ') })
 Check "Update-PublicApi.ps1 outside a worktree: skips projects under the repository's own .claude, bin and obj folders" `
 ($msbuildCalls.Count -eq 1 -and $run.Output.Contains('src/Demo/Demo.csproj: added 0 entries') -and $run.Output -notmatch 'Other|Copy\.csproj|Gen\.csproj') ($run.Output + ($run.Calls -join "`n"))
+
+# Building B builds A, which B references: MSBuild ends each error line with the project that reported it.
+$two = Join-Path $Work 'two'
+New-Fixture $two @('src/A/A.csproj', 'src/B/B.csproj')
+$twoBuild = {
+    param($Project)
+    $src = Split-Path -Parent (Split-Path -Parent $Project)
+    "$(Join-Path $src 'A' 'PublicAPI.Unshipped.txt')(2,1): error RS0017: Symbol 'A.Gone() -> void' is part of the declared API, but is either not public or could not be found [$(Join-Path $src 'A' 'A.csproj')::TargetFramework=net10.0]"
+    if ((Split-Path -Leaf $Project) -eq 'B.csproj') { "$(Join-Path $src 'B' 'PublicAPI.Unshipped.txt')(2,1): error RS0017: Symbol 'B.Gone() -> void' is part of the declared API, but is either not public or could not be found [$Project]" }
+}
+$run = Invoke-Stubbed (Join-Path $two 'build/Update-PublicApi.ps1') $twoBuild
+$listed = 'listed but no longer public, remove it or mark it *REMOVED*:'
+Check 'Update-PublicApi.ps1 with two projects, one referencing the other: lists each RS0017 symbol only under the project whose build reported it, and names the project whose errors stopped the other''s build' `
+($run.Output.Contains("src/A/A.csproj: $listed A.Gone() -> void") -and $run.Output.Contains("src/B/B.csproj: $listed B.Gone() -> void") -and -not $run.Output.Contains("src/B/B.csproj: $listed A.Gone() -> void") -and $run.Output.Contains('src/B/B.csproj: the build stopped on errors in src/A/A.csproj') -and -not $run.Output.Contains('src/A/A.csproj: the build stopped on errors')) $run.Output
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Worktree build script tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }

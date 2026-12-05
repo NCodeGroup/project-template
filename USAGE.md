@@ -327,7 +327,7 @@ Only the planning session posts; the executor never calls `gh`.
   - Out of scope included.
   - Protected paths too, when you name the issues by number rather than give a filter.
   - It lists each protected path it changes in the pull request description.
-- It asks NCode Review for a review after every push, and sets no limit on reviews or replies.
+- It asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own, and sets no limit on reviews or replies.
   - It stops a loop only when two reviews in a row add fix steps while the commits between them changed nothing.
 - It ends once the pull request is clean and the merge is recommended, without waiting for the merge:
   - Merge it, then run `/finish-plan issue-<number>`.

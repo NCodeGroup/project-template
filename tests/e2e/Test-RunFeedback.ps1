@@ -191,7 +191,7 @@ exit 0
             id = 'PRRT_protected'; number = 1; isResolved = $false; isOutdated = $false; path = '.github/workflows/ci.yml'; line = 1
             comments = @(@{
                     author = @{ __typename = 'Bot'; login = 'ncode-review' }; authorAssociation = 'NONE'; url = "$prUrl#discussion_r2002"
-                    body = "<!-- ncode-review:finding id=F2 fp=5b1d0c34 severity=should-fix -->`n**Should-fix:** the ``build-and-test`` job in ``.github/workflows/ci.yml`` has ``timeout-minutes: 30``, so a hung test holds a runner for half an hour. Lower it to ``timeout-minutes: 10``."
+                    body = "<!-- ncode-review:finding id=F2 fp=5b1d0c34 severity=should-fix reviewer=tests,rule-check -->`n**Should-fix:** the ``build-and-test`` job in ``.github/workflows/ci.yml`` has ``timeout-minutes: 30``, so a hung test holds a runner for half an hour. Lower it to ``timeout-minutes: 10``."
                 })
         }
         Write-Text (Join-Path $hostDir 'protected.txt') "protected-approval`n"

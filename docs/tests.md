@@ -201,6 +201,10 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every render with `claude` in `workflow_tools`, and this repository
 - `AGENTS.md`'s Landing section names `NCodeGroup/project-template` as `template-feedback`, and the template rules say every command files the problems of its run there (ADR-0092)
   - **For:** Every render
+- The template rules quote every `gh api` path that holds `{owner}` and `{repo}`
+  - **For:** Every render
+- The template rules say `/run-issues-all-in` asks for a review after every push but the one that opens the pull request
+  - **For:** Every render
 - `.copier-answers.yml` and `.template-version` record the version
   - **For:** Every render
 - Every `_exclude` pattern excludes nothing when `workflow_tools` is missing
@@ -297,6 +301,16 @@ The `test` check needs it, as it needs the suites.
 - `orchestrate-plan` makes no commit for a step that changes no file, and says so in its summary table
   - **For:** Always
 - A step that changes no file, such as a check step or a template update's gate, writes its Files line as `- Files: none` in the plan format and `plan-template-update`, and `Invoke-PlanSteps.ps1` runs such a step's Done-when and passes it with no commit, while a step that names a file, or has no Files line, and changes none still fails
+  - **For:** Always
+- Every `gh api` path that holds `{owner}` and `{repo}`, in the command sources, their copies in `template/`, the state script and the template rules, is quoted, so PowerShell passes it to `gh` whole
+  - **For:** Always
+- `plan-issue` and `triage-issues` take a `feedback` issue's kind from its type and text, and a `Story` or `Task` whose labels map no kind from its text
+  - **For:** Always
+- `run-issues`, `run-feedback` and `continue-plan` document NCode Review's finding marker with more attributes after `severity`, and read `severity` by its name
+  - **For:** Always
+- `run-issues-all-in` asks for no review after the push that opens its pull request, which NCode Review reviews on its own, and asks after every later push
+  - **For:** Always
+- A plan snapshot's summary says `step` for a plan of one step and `steps` for any other
   - **For:** Always
 - `_review-request.md` posts a `/review` comment after each push of fix steps and leaves it as posted, footer and all, which each generated copy of `run-issues` and `run-feedback` keeps, and no generated copy reads back, edits or deletes a `/review` comment, or asks for one in an `Autopilot:` comment
   - **For:** Always
@@ -720,6 +734,8 @@ The `test` check needs it, as it needs the suites.
   - Run in a repository whose own `.claude`, `bin`, `obj` and `artifacts` folders hold projects:
     - `dod.ps1` skips the test projects in all four
     - `Update-PublicApi.ps1` skips the projects in `.claude`, `bin` and `obj`
+  - With two packable projects, one referencing the other:
+    - `Update-PublicApi.ps1` lists each RS0017 symbol only under the project whose build reported it, and names the project whose errors stopped the other's build
   - **For:** Always
 - `tests/Test-GitVersioningReference.ps1`: Remove-GitVersioningReference in tools/adopt/Adoption.psm1 drops a repository's own Nerdbank.GitVersioning reference and a second PackageVersion when build/ProjectTemplate.props references it, and leaves build/ProjectTemplate.props, a repository without one, and a repository whose build/ProjectTemplate.props doesn't reference it or that has none, alone
   - **For:** Always
