@@ -254,6 +254,14 @@ The `test` check needs it, as it needs the suites.
   - The root wrapper updates another project by `-Path`
   - The root wrapper's update keeps Copier's mirror out of the `COPIER_CACHE_DIR` it was given, in a folder of its own, and puts the variable back
   - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`; the root wrapper on a Node.js project, in `tests/Test-ProjectUpdateHooks.ps1`
+- The template rules say a breaking change held for a later bundled major takes no `Release:` line and sets `version.json` to that major's first version
+  - **For:** A .NET library; every other .NET render, which doesn't say it
+- The template rules, and `CLAUDE.md` where the project has it, say a filter run of `/run-issues-all-in` changes protected paths once you authorize them in the session
+  - **For:** Always
+- The template rules and the C# conventions say `build/dod.ps1` checks the Markdown links as CI does when Node.js is on `PATH`
+  - **For:** .NET
+- `docs/api-compatibility.md` says each extension-block member takes its member line and its static form
+  - **For:** A .NET library
 
 ## Checks on the Workflow
 
@@ -592,6 +600,7 @@ The `test` check needs it, as it needs the suites.
   - Notes: `-Notes` writes a version's notes at its tag, or at `-Commit` for a version with no tag, from its section, its entry files or a pre-release catalog, and tags and publishes nothing; a version that isn't major.minor.patch, one with a capital V, a missing `-OutFile`, and a version with no notes or blank notes fail
   - Fold under `release: none`: `-Fold` also writes the entry files no release published into `## [Unreleased]`, in the order they reached the branch, beside a hand release's section
   - Without `AGENTS.md`: `-Notes` and `-Fold` run as under `release: none`, and a plain run still publishes nothing
+  - No changelog: a project with entry files and no changelog still tags and publishes its entry release, and `-Find` names it; without entry files it publishes nothing
   - **For:** Always
 - `tests/Test-LibraryRelease.ps1`: both copies of `Get-AssemblyVersionFloor`, `Get-NuGetPublisher`, `Update-VersionFile`, `Test-PackageValidationBaseline`, `Test-PreReleaseProject` and `Get-CSharpFileWithoutHeader`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`
   - They name the assembly version a release of the current major shipped above the pin, and nothing for a project that sets its own, a new major or no tag
@@ -739,12 +748,14 @@ The `test` check needs it, as it needs the suites.
   - They do so only when `.config/dotnet-tools.json` names CSharpier
   - They never name a template script or one that only names the check in a comment, comment-based help or a string
   - **For:** Always
-- `tests/Test-WorktreeBuildScripts.ps1`: `build/dod.ps1` and `build/Update-PublicApi.ps1`, offline, with stand-ins for `dotnet` and `pwsh`
+- `tests/Test-WorktreeBuildScripts.ps1`: `build/dod.ps1` and `build/Update-PublicApi.ps1`, offline, with stand-ins for `dotnet`, `pwsh` and `node`
   - Run from a plan's worktree under `.claude/worktrees/`:
     - `dod.ps1` finds the test project and runs the Coverage stage
+    - `dod.ps1` runs `.template/check-markdown.mjs` in its Markdown stage before the build, fails there on a broken link, and skips the stage, saying so, without Node.js on `PATH`
     - `Update-PublicApi.ps1` records the packable project
   - Run in a repository whose own `.claude`, `bin`, `obj` and `artifacts` folders hold projects:
     - `dod.ps1` skips the test projects in all four
+    - `dod.ps1` skips the Markdown stage, saying so, outside a Git working tree
     - `Update-PublicApi.ps1` skips the projects in `.claude`, `bin` and `obj`
   - With two packable projects, one referencing the other:
     - `Update-PublicApi.ps1` lists each RS0017 symbol only under the project whose build reported it, and names the project whose errors stopped the other's build
