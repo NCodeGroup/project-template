@@ -1186,6 +1186,9 @@ $m = @(Get-MissingText ($issuePlanFiles + $triageFiles) ('| `feedback` | by its 
 Check 'workflow: plan-issue and triage-issues take a feedback issue''s kind from its type and text, and a Story or Task whose labels map no kind from its text' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles + $continueFiles) ('<!-- ncode-review:finding id=<id> fp=<fingerprint> severity=<severity> ... -->', 'More attributes can follow `severity`, such as `reviewer=<names>`', 'read each attribute by its name, such as `severity=`, never by its place before `-->`'))
 Check 'workflow: run-issues, run-feedback and continue-plan read an NCode Review finding''s severity by its name in the marker, which can hold more attributes after it' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('It asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own', 'so post no `/review` request after it', 'joins the opening review''s concurrency group in `.github/workflows/code-review.yml` and cancels it', 'Every later push to the pull request, item 3''s renumber or merge push included, is followed by'))
+$m += @(foreach ($p in $allInFiles + $copilotAllInFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('That includes the push that opens it')) { "${p}: still asks for a review after the push that opens the pull request" } })
+Check 'workflow: run-issues-all-in asks for no review after the push that opens its pull request, which NCode Review reviews on its own, and asks after every later push' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

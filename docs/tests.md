@@ -203,6 +203,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every render
 - The template rules quote every `gh api` path that holds `{owner}` and `{repo}`
   - **For:** Every render
+- The template rules say `/run-issues-all-in` asks for a review after every push but the one that opens the pull request
+  - **For:** Every render
 - `.copier-answers.yml` and `.template-version` record the version
   - **For:** Every render
 - Every `_exclude` pattern excludes nothing when `workflow_tools` is missing
@@ -303,6 +305,8 @@ The `test` check needs it, as it needs the suites.
 - `plan-issue` and `triage-issues` take a `feedback` issue's kind from its type and text, and a `Story` or `Task` whose labels map no kind from its text
   - **For:** Always
 - `run-issues`, `run-feedback` and `continue-plan` document NCode Review's finding marker with more attributes after `severity`, and read `severity` by its name
+  - **For:** Always
+- `run-issues-all-in` asks for no review after the push that opens its pull request, which NCode Review reviews on its own, and asks after every later push
   - **For:** Always
 - `_review-request.md` posts a `/review` comment after each push of fix steps and leaves it as posted, footer and all, which each generated copy of `run-issues` and `run-feedback` keeps, and no generated copy reads back, edits or deletes a `/review` comment, or asks for one in an `Autopilot:` comment
   - **For:** Always

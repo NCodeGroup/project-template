@@ -791,6 +791,7 @@ foreach ($case in $cases) {
     Check "${name}: the template rules' Dependabot bullet says NCode Review reviews and approves Dependabot's pull requests and auto-merges its pin bump exactly when the project runs it, and always that a Dependabot pull request adds no changelog entry" $dependabotOk $dependabotBullet
     $unquotedRulesPaths = @([regex]::Matches($rulesText, 'gh api (-X [A-Z]+ )?repos/\{owner\}[^`]*') | ForEach-Object Value)
     Check "${name}: the template rules quote every gh api path that holds {owner} and {repo}, so PowerShell passes it to gh whole" (-not $unquotedRulesPaths) ($unquotedRulesPaths -join '; ')
+    Check "${name}: the template rules say run-issues-all-in asks for a review after every push but the one that opens the pull request" ($rulesText.Contains('asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own, sets no caps')) ''
     if ($case.Data.nuget_publisher) {
         $ownPublisher = $case.Data.nuget_publisher
         $stalePhrases = 'publish.yml', 'trusted publishing', '`nuget` environment', 'provenance', 'raise-baseline.yml', 'intoto'
