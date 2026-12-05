@@ -1138,6 +1138,9 @@ $m = @(Get-MissingText $shipFiles 'Use that label only when it matches `^[A-Za-z
 Check 'workflow: ship-plan checks a label read from another repository before it reaches a command' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles 'Before the first line whose target is another repository, whether its prefix names that repository or `follow-ups` does, read once whether that repository is private')
 Check 'workflow: ship-plan reads both repositories visibility for every line whose target is another repository' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $updatePlanFiles ('6. The plan''s changelog entries, written as The Changelog below says, after the fold step, when there is one, and right before the gate', '7. The gate, last:'))
+$m += @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', 'template\.github\agents\copilot-planner.agent.md', '.claude\commands\plan-issue.md') ('In a template update''s plan, the changelog step comes right before the gate instead, and the gate stays last', 'A plan with no entry to write, as in a pre-release project whose plan adds no capability or protection, has no changelog step'))
+Check 'workflow: a template update plan writes its changelog entries right before its gate, and a plan with no entry to write has no changelog step' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
