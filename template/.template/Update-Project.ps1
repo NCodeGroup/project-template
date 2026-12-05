@@ -170,6 +170,8 @@
     or .devcontainer/<folder>/devcontainer.json, and says so, naming it; either file the project deleted stays deleted,
     as every project-owned file does. When the update adds .devcontainer/devcontainer.json and README.md doesn't
     name .devcontainer, it prints the paragraph that points to the dev container (the template's ADR-0062).
+    When CONTRIBUTING.md, AGENTS.md or README.md still says PowerShell 7 alone, it names each, with the line that
+    names PowerShell 7.6 or later, the floor the template's scripts declare.
 
     On Windows it stops before it changes anything when the project's template version has a path Git for Windows
     refuses to check out, such as the uses_node file names of v0.69.0 to v0.75.0, because the update starts with
@@ -1230,6 +1232,25 @@ function Get-DevContainerNote([object[]]$Changes) {
     '  The quickest way to start is the dev container: open the repository in a GitHub Codespace, or in VS Code with the Dev Containers extension, and [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) installs PowerShell 7 and the project''s tools and packages, so the commands below run as they are.'
 }
 
+# CONTRIBUTING.md, AGENTS.md and README.md are the project's, so an update names each line that still says PowerShell 7
+# alone, with the line the template now writes: the template's scripts declare #Requires -Version 7.6.
+function Get-PowerShellFloorNote {
+    $lines = @(
+        if ((Test-Path -LiteralPath CONTRIBUTING.md -PathType Leaf) -and (Get-Content -LiteralPath CONTRIBUTING.md -Raw) -match '(?m)^- Git, and PowerShell 7 \(`pwsh`\)') {
+            '  - CONTRIBUTING.md: - Git, and PowerShell 7.6 or later (`pwsh`): every command here runs from the repository root in PowerShell 7.'
+        }
+        foreach ($file in 'AGENTS.md', 'README.md') {
+            if ((Test-Path -LiteralPath $file -PathType Leaf) -and (Get-Content -LiteralPath $file -Raw) -match '(?m)^Run from the repository root in PowerShell 7(?!\.\d)') {
+                "  - ${file}: Run from the repository root in PowerShell 7.6 or later$(if ($file -eq 'README.md') { ':' } else { '.' })"
+            }
+        }
+    )
+    if (-not $lines) { return }
+    ''
+    'The template''s scripts need PowerShell 7.6 or later, and CONTRIBUTING.md, AGENTS.md and README.md are the project''s, so the update leaves them as they are. Name the floor where they still say PowerShell 7 alone, as the template now writes it:'
+    $lines
+}
+
 # The project's own scripts and workflows that read the changelog's [Unreleased] section, which misses the entries in
 # changelog.d/ once plans write entry files (the template's ADR-0087): the tracked files of the kinds that hold code
 # and have that text, leaving out .template/ and the template's files in $TemplateFiles. It runs in the project folder.
@@ -2222,6 +2243,7 @@ try {
     Get-CodeQLWorkflowNote $changes $originRepository
     Get-BaselineNote $originRepository
     Get-DevContainerNote $changes
+    Get-PowerShellFloorNote
     Get-ChangelogEntriesNote $changes $ownable
     Get-ContributionsNote $contributionsBefore
     if ($visibility -and $null -eq $visibility.Private) { $written = @($visibilityFiles | Where-Object { Test-Path -LiteralPath $_ }); if ($written) { Get-VisibilityNote $visibility.Reason $written } }

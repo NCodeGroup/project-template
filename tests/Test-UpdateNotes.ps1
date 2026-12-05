@@ -48,6 +48,8 @@
       devcontainer-note Get-DevContainerNote prints the paragraph that points README.md to the dev container when the
                 update adds .devcontainer/devcontainer.json and README.md is missing or doesn't name .devcontainer, and
                 nothing when README.md names it, the file is modified or another file is added.
+      powershell-floor-note Get-PowerShellFloorNote names CONTRIBUTING.md, AGENTS.md and README.md when they still say
+                PowerShell 7 alone, and nothing once they name 7.6 or later or without them.
       changelog-entries-note Get-ChangelogEntriesNote prints the paragraph that says plans now write changelog.d/ entry
                 files, citing ADR-0081, when the update adds changelog.d/README.md, and nothing when the file is
                 modified or another file is added, and, under release: none or without AGENTS.md, how to fold and
@@ -713,6 +715,49 @@ $devContainerNote = & {
     }
 }
 $devContainerNote
+
+# powershell-floor-note: Get-PowerShellFloorNote reads CONTRIBUTING.md, AGENTS.md and README.md in the current folder.
+$powerShellFloorNote = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-PowerShellFloorNote' }, $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+    $noteCases = [ordered]@{
+        'all three say PowerShell 7 alone'    = @{
+            Files = @{
+                'CONTRIBUTING.md' = "- Git, and PowerShell 7 (``pwsh``): every command here runs from the repository root in PowerShell 7.`n"
+                'AGENTS.md'       = "Run from the repository root in PowerShell 7.`n"
+                'README.md'       = "Run from the repository root in PowerShell 7:`n"
+            }
+            Want  = @('CONTRIBUTING.md', 'AGENTS.md', 'README.md')
+        }
+        'AGENTS.md says more after PowerShell 7' = @{
+            Files = @{ 'AGENTS.md' = "Run from the repository root in PowerShell 7, after . ./.template/Use-Node.ps1`n" }
+            Want  = @('AGENTS.md')
+        }
+        'all three name 7.6 or later'         = @{
+            Files = @{
+                'CONTRIBUTING.md' = "- Git, and PowerShell 7.6 or later (``pwsh``): every command here runs from the repository root in PowerShell 7.`n"
+                'AGENTS.md'       = "Run from the repository root in PowerShell 7.6 or later.`n"
+                'README.md'       = "Run from the repository root in PowerShell 7.6 or later:`n"
+            }
+            Want  = @()
+        }
+        'none of the files'                   = @{ Files = @{}; Want = @() }
+    }
+    foreach ($name in $noteCases.Keys) {
+        $case = $noteCases[$name]
+        $folder = Join-Path $Work "powershell-floor-note-$($name -replace '\W+', '-')"
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        foreach ($file in $case.Files.Keys) { [IO.File]::WriteAllText((Join-Path $folder $file), $case.Files[$file]) }
+        Push-Location $folder
+        try { $note = (Get-PowerShellFloorNote) -join "`n" }
+        finally { Pop-Location }
+        $named = @('CONTRIBUTING.md', 'AGENTS.md', 'README.md' | Where-Object { $note.Contains("  - ${_}: ") })
+        $ok = (($named -join ',') -eq ($case.Want -join ',')) -and ([bool]$note -eq [bool]$case.Want.Count) -and (-not $note -or $note.Contains('PowerShell 7.6 or later'))
+        Check "powershell-floor-note: $name" $ok "[$note]"
+    }
+}
+$powerShellFloorNote
 
 # changelog-entries-note: Get-ChangelogEntriesNote takes the update's changes and the template's files, and reads the
 # tracked files in the current folder, which is also the project.
