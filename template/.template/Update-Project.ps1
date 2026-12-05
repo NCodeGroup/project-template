@@ -1493,8 +1493,10 @@ function Get-PackageMetadataDrift {
                 $localKey = (@($localText -split '[;,\s]+' | Where-Object { $_ } | Sort-Object -Unique) -join ' ')
             }
             else { $publishedKey = $publishedText; $localKey = $localText }
-            if ($publishedKey -ne $localKey) {
-                [pscustomobject]@{ Id = $id; Version = $version; Field = $field; Message = "$relative would publish $field '$localText' where $id $version published '$publishedText': restore it in the project or Directory.Build.props (NCodeGroup/Buffers#33 lost both when a .props file stopped being imported)." }
+            # Only a value that is gone, or the SDK's default Description, is lost: any other difference may be deliberate.
+            if (-not $localKey -or ($field -eq 'Description' -and $localText -eq 'Package Description' -and $publishedText -ne 'Package Description')) {
+                $would = if ($localText) { "$field '$localText'" } else { "no $field" }
+                [pscustomobject]@{ Id = $id; Version = $version; Field = $field; Message = "$relative would publish $would where $id $version published '$publishedText': restore it in the project or Directory.Build.props (NCodeGroup/Buffers#33 lost both when a .props file stopped being imported)." }
             }
         }
     }
@@ -2209,7 +2211,7 @@ try {
     $drifts = @(if ((Get-Answer 'nuget_package') -eq 'true') { Get-PackageMetadataDrift })
     if ($drifts.Count) {
         ''
-        'Package metadata that differs from the published package:'
+        'Package metadata lost since the published package:'
         foreach ($drift in $drifts) { "  - $($drift.Message)" }
     }
     # A project that has just turned the C# formatter on: the files IDE0073 now fails (Get-CSharpFileWithoutHeader).
