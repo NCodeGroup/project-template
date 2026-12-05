@@ -45,7 +45,7 @@ Write the result to `PLAN.md` in the repository root. Change no other file.
 A smaller, cheaper model — a local model or a lower-cost Copilot model — will execute this plan one step at a time. It sees only `PLAN.md` and the files it opens — not this conversation, not your research. It follows instructions literally, loses track in long or vague steps, and cannot make design decisions. Write for that reader:
 
 - Resolve every design decision here, in the plan. A step must never say "decide", "choose", "consider" or "as appropriate".
-- Give each step 1–3 files. Name exact paths, functions, classes, signatures and data shapes.
+- Give each step 1–3 files. Name exact paths, functions, classes, signatures and data shapes. A step that changes no file, such as a check step that only runs the build or the tests, or a template update's gate, writes its Files line as `- Files: none`: the scripted step runner, the project template's `workflow/Invoke-PlanSteps.ps1`, runs the Done-when of a step that changed no file only when its Files line is `none`, and fails any other such step as one whose executor did nothing.
 - Point at existing code to imitate ("follow the pattern of `parseLog()` in `src/log.ts`") instead of describing a style.
 - Show a short code sketch only where the shape is not obvious (a signature, a type, a tricky expression), never a full implementation.
 - Order steps so each one builds and passes its check on its own. Put tests before or with the code they cover.
@@ -59,7 +59,7 @@ A smaller, cheaper model — a local model or a lower-cost Copilot model — wil
 - Make the last step write the plan's changelog entries as The Changelog below says, for every plan, with or without a `Release:` line. In a template update's plan, the changelog step comes right before the gate instead, and the gate stays last, as `plan-template-update`'s step order says. A plan with no entry to write, as in a pre-release project whose plan adds no capability or protection, has no changelog step, and a line under Decisions says why, unless it has a `Release:` line and the repository has `version.json`: then it keeps that step, in the same place, to set `version.json` alone, as The Changelog below says.
 - Under `## Follow-ups`, list only work someone would plan as its own task: a real defect, gap or cleanup you found that this plan doesn't do. Write each as one line, `<short title>: <what to change, where (file or symbol), and why it matters>`, that a reader who never saw this plan understands; `/ship-plan` files each one as an issue once the plan has landed, where and with the label `AGENTS.md`'s Landing section says (`follow-ups`, `follow-up-label`). When the files a follow-up changes are in another repository, such as the template's own sources for a plan in a project made from it, start the line with that repository in backticks and a colon, `` `<owner/repo>`: <short title>: … ``, written as a plain `owner/repo`: `/ship-plan` files it in that repository, with that repository's label, since every story is filed in the repository whose files it changes (ADR-0057 in `docs/decisions/project-template/`). Leave out nits, style preferences, ideas for someday, and anything this plan should do itself (add a step for that): mention them in your reply instead.
 
-Use exactly this structure; the step runner parses the `### [ ] N.` headings and the `- Done when:` lines:
+Use exactly this structure; the step runner parses the `### [ ] N.` headings, the `- Files:` lines and the `- Done when:` lines:
 
 ```markdown
 # Plan: <title, 2-10 words>

@@ -300,6 +300,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `orchestrate-plan` makes no commit for a step that changes no file, and says so in its summary table
   - **For:** Always
+- A step that changes no file, such as a check step or a template update's gate, writes its Files line as `- Files: none` in the plan format and `plan-template-update`, and `Invoke-PlanSteps.ps1` runs such a step's Done-when and passes it with no commit, while a step that names a file, or has no Files line, and changes none still fails
+  - **For:** Always
 - Every `gh api` path that holds `{owner}` and `{repo}`, in the command sources, their copies in `template/`, the state script and the template rules, is quoted, so PowerShell passes it to `gh` whole
   - **For:** Always
 - `plan-issue` and `triage-issues` take a `feedback` issue's kind from its type and text, and a `Story` or `Task` whose labels map no kind from its text
