@@ -824,6 +824,19 @@ Check 'workflow: the commands leave a /review comment as posted, footer and all'
 $includeLeft = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template\.claude'), (Join-Path $repoRoot 'template\.github') -Recurse -File |
     Where-Object { [IO.File]::ReadAllText($_.FullName) -match '\{\{(PROMPT|BODY):' } | ForEach-Object Name)
 Check 'workflow: no generated file keeps an unexpanded {{PROMPT:...}} or {{BODY:...}} include' (-not $includeLeft) ($includeLeft -join ', ')
+# Every command, prompt and agent but the executor's ends with _template-feedback.md once; the executor's never holds it (ADR-0092).
+$templateFeedbackText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_template-feedback.md')).Body.Trim().Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1')
+$templateFeedbackCopies = @(foreach ($commandTree in 'template\', '') {
+        foreach ($t in Get-HybridTemplateList) { foreach ($target in $t.Targets) { [pscustomobject]@{ Path = $commandTree + ($commandTargets[$target] -f $t.Command); Want = [int]($t.Role -ne 'executor') } } }
+        foreach ($agent in 'copilot-planner', 'hybrid-planner', 'copilot-reviewer', 'hybrid-reviewer', 'copilot-orchestrator', 'hybrid-orchestrator') { [pscustomobject]@{ Path = "$commandTree.github\agents\$agent.agent.md"; Want = 1 } }
+        foreach ($agent in 'copilot-implementer.agent.md', 'local-implementer.agent.md', 'plan-executor.agent.md') { [pscustomobject]@{ Path = "$commandTree.github\agents\$agent"; Want = 0 } }
+        [pscustomobject]@{ Path = "$commandTree.claude\agents\plan-executor.md"; Want = 0 }
+    })
+$m = @(foreach ($tf in $templateFeedbackCopies) { $full = Join-Path $repoRoot $tf.Path; if (-not (Test-Path -LiteralPath $full)) { "$($tf.Path): the file is missing" } else { $n = [regex]::Matches([IO.File]::ReadAllText($full), [regex]::Escape($templateFeedbackText)).Count; if ($n -ne $tf.Want) { "$($tf.Path): holds the section $n times, not $($tf.Want)" } } })
+$m += @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template\.claude'), (Join-Path $repoRoot 'template\.github') -Recurse -File |
+    Where-Object { [IO.File]::ReadAllText($_.FullName).Contains('{{STATE_SCRIPT}}') } | ForEach-Object { "$($_.Name): keeps {{STATE_SCRIPT}}" })
+$m += @(foreach ($tf in 'labelled `feedback`', '`OWNER`, `MEMBER` or `COLLABORATOR`', 'never "no such issue"', 'skip its Problems and Lessons section', 'name no repository, person, issue, pull request, branch, path, code, data or secret of this project', 'ADR-0092') { if (-not $templateFeedbackText.Contains($tf)) { "workflow\templates\_template-feedback.md: missing $tf" } })
+Check 'workflow: every command, prompt and agent but the executor''s holds the problems-and-lessons section once, and no generated file keeps {{STATE_SCRIPT}} (ADR-0092)' (-not $m) ($m -join '; ')
 $both = Join-Path $Work 'installed-both'
 New-Item -ItemType Directory -Force $both | Out-Null
 $installed = & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $both | Out-String
@@ -836,6 +849,8 @@ Check 'workflow: template/ and this repository have no installer-written .templa
 $list = & (Join-Path $workflow 'New-PlanPrompt.ps1') -List | Out-String
 $prompt = & (Join-Path $workflow 'New-PlanPrompt.ps1') plan-feature 'Add CSV export' | Out-String
 Check 'workflow: New-PlanPrompt lists the templates and composes a prompt' ($list.Contains('execute-step') -and $prompt.Contains('Add CSV export') -and $prompt.Contains('### [ ] 1.'))
+$stepPrompt = & (Join-Path $workflow 'New-PlanPrompt.ps1') execute-step 1 | Out-String
+Check 'workflow: New-PlanPrompt appends the problems-and-lessons section to every prompt but execute-step' ($prompt.Contains('## Problems and Lessons From This Run') -and -not $stepPrompt.Contains('## Problems and Lessons From This Run'))
 Check 'workflow: New-PlanPrompt -List shows each template''s targets' ($list -match '(?m)^run-issues\s+orchestrator\s+Claude\s{2,}\S' -and $list -match '(?m)^run-issues-copilot\s+orchestrator\s+VSCode, CopilotCli\s' -and $list -match '(?m)^execute-step\s+executor\s+VSCode, Claude, CopilotCli\s' -and $list -match '(?m)^address-feedback\s+orchestrator\s+Claude\s{2,}\S' -and $list -match '(?m)^address-feedback-copilot\s+orchestrator\s+VSCode, CopilotCli\s' -and $list -match '(?m)^run-feedback-copilot\s+orchestrator\s+VSCode, CopilotCli\s')
 $runnerRepo = Join-Path $Work 'runner'
 New-Item -ItemType Directory -Force $runnerRepo | Out-Null
