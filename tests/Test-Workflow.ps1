@@ -1089,6 +1089,9 @@ Check 'workflow: every planning command and planner agent holds the epic run che
 # Two plans can take one decision record number: ship-plan adds a step that renumbers this plan's record, as decision-renumber names it (#744).
 $m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\prompts\ship-plan.prompt.md', 'template\.github\skills\ship-plan\SKILL.md') ('When `decision-renumber` isn''t `-`, `none` or `unknown`', '## The Decision Number Step', '### [ ] <N>. Renumber decision record <old> to <number>', '`decision-index/<table>/<old>.md`', 'file name without a trailing `.jinja`, as links name it'))
 Check 'workflow: ship-plan renumbers a decision record whose number another plan''s merge took, with a step (#744)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ('template\.claude\commands\plan-template-update.md', 'template\.github\prompts\plan-template-update.prompt.md', 'template\.github\skills\plan-template-update\SKILL.md') '`- Template <tag>: <each change that version brings to this project, a few words each, or no change that reaches this project>; release notes: <address>/releases/tag/<tag>`')
+$m += @(Get-MissingText $shipFiles 'under the line `Template versions this update takes:`')
+Check 'workflow: plan-template-update records each template version it takes as a decision, and ship-plan lists them in the pull request description' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
