@@ -763,6 +763,7 @@ The `test` check needs it, as it needs the suites.
     - `dod.ps1` skips the test projects in all four
     - `dod.ps1` skips the Markdown stage, saying so, outside a Git working tree
     - `dod.ps1 -Fast` runs the Markdown stage too
+    - `dod.ps1` takes Node.js from `.template/Use-Node.ps1` when it isn't on `PATH`, and fails at the Markdown stage when that script throws
     - `Update-PublicApi.ps1` skips the projects in `.claude`, `bin` and `obj`
   - With two packable projects, one referencing the other:
     - `Update-PublicApi.ps1` lists each RS0017 symbol only under the project whose build reported it, and names the project whose errors stopped the other's build

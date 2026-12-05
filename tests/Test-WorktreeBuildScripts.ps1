@@ -6,7 +6,8 @@
     Copies both scripts into fixture repositories and runs each in this process with stand-ins for dotnet, pwsh and
     node, so that nothing builds. Run from a plan's worktree, under .claude/worktrees/, dod.ps1 finds the test project
     and runs the Coverage stage, and Update-PublicApi.ps1 records the packable project's API. dod.ps1 runs the Markdown
-    stage, fails there on a broken link, and skips it without Node.js or outside a Git working tree.
+    stage, fails there on a broken link or when .template/Use-Node.ps1 throws, takes Node.js from that script when it
+    isn't on PATH, and skips it without Node.js or outside a Git working tree.
     Run in a repository whose own .claude, bin, obj and artifacts folders hold projects, dod.ps1 skips the test
     projects in all four and Update-PublicApi.ps1 the projects in .claude, bin and obj. With two packable projects,
     one referencing the other, Update-PublicApi.ps1 lists each RS0017 symbol under the project that reported it.
@@ -93,6 +94,15 @@ $run = Invoke-Stubbed (Join-Path $plain 'build/dod.ps1')
 Check 'dod.ps1 skips the Markdown stage, saying so, outside a Git working tree' ($run.Output.Contains('not a Git working tree') -and -not @($run.Calls -match '^node ').Count -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
 $run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -ScriptArgs @{ Fast = $true }
 Check 'dod.ps1 -Fast runs the Markdown stage too' ($run.Calls -contains 'node .template/check-markdown.mjs' -and $run.Output.Contains('== Markdown') -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
+$withSetup = Join-Path $Work 'with-use-node'
+New-Fixture $withSetup @('src/Demo/Demo.csproj')
+New-Item -ItemType Directory -Force (Join-Path $withSetup '.git') | Out-Null
+Write-Text (Join-Path $withSetup '.template/Use-Node.ps1') "function node { `$calls.Add(`"node `$args`"); `$global:LASTEXITCODE = 0 }`n"
+$run = Invoke-Stubbed (Join-Path $withSetup 'build/dod.ps1') -NoNode
+Check 'dod.ps1 takes Node.js from .template/Use-Node.ps1 when it is not on PATH' ($run.Calls -contains 'node .template/check-markdown.mjs' -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
+Write-Text (Join-Path $withSetup '.template/Use-Node.ps1') "throw 'nvs is not installed'`n"
+$run = Invoke-Stubbed (Join-Path $withSetup 'build/dod.ps1') -NoNode
+Check 'dod.ps1 fails at the Markdown stage when .template/Use-Node.ps1 throws' ($run.Output.Contains('Definition of Done: FAILED at Markdown') -and $run.Output.Contains('nvs is not installed') -and -not $run.Output.Contains('== Build')) $run.Output
 
 $run = Invoke-Stubbed (Join-Path $worktree 'build/Update-PublicApi.ps1')
 Check "Update-PublicApi.ps1 from a worktree: records the packable project's API" `
