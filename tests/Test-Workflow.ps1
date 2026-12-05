@@ -1157,6 +1157,8 @@ Check 'workflow: the changelog rules name the plan format exceptions to the last
 $m = @(Get-MissingText ($shipFiles + 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', '.claude\commands\ship-plan.md') 'then it keeps that step, in the same place, to set `version.json` alone, as the paragraph on it below says')
 $m += @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', 'template\.github\agents\copilot-planner.agent.md', '.claude\commands\plan-issue.md') 'then it keeps that step, in the same place, to set `version.json` alone, as The Changelog below says')
 Check 'workflow: a plan with no changelog entry to write keeps its changelog step to set version.json when it has a Release line' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($updatePlanFiles + '.claude\commands\plan-template-update.md', '.claude\commands\plan-issue.md') 'whose update adds no capability or protection, it has no changelog step, and a line under Decisions says why, unless it has a `Release:` line and the repository has `version.json`')
+Check 'workflow: a template update with no changelog entry to write keeps its changelog step to set version.json when it has a Release line' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
