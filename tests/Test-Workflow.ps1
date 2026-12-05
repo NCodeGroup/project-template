@@ -1099,6 +1099,8 @@ $m += @(Get-MissingText ('template\.claude\commands\review-plan-diff.md', 'templ
 Check 'workflow: a follow-up whose files are in another repository starts with that repository, in the plan format and in review-plan-diff' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ('template\.claude\commands\run-issues.md', 'template\.github\prompts\run-issues.prompt.md', 'template\.github\skills\run-issues\SKILL.md') ('starting with `` `<owner/repo>`: `` when its fix lies in another repository', 'joins no entry of this run'))
 Check 'workflow: run-issues starts a follow-up for another repository with that repository, and runs none as an entry of its run' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $shipFiles ('Each line has a target repository.', 'A line that names its repository: leave its', 'contents/AGENTS.md -H', 'a read that fails never gives the default label', 'Never file such a line in this repository or the one `follow-ups` names instead.'))
+Check 'workflow: ship-plan files a follow-up line that names another repository there, with that repository label, and never in this repository' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
