@@ -72,8 +72,11 @@ Map the issue's labels to a kind of plan. Compare each label in lowercase, ignor
 | `refactor`, `refactoring`, `tech-debt`, `technical debt`, `cleanup` | refactor |
 | `dependencies`, `upgrade`, `migration` | migration |
 | `template-update` | template-update |
+| `feedback` | by its type and text, as below |
 
-When no label maps, judge the kind from the issue's title and body. When the labels map to more than one kind, or the text points to a different kind than the labels do, pick the kind of the main change the issue asks for.
+When no label maps, judge the kind from the issue's title and body, also for a `Story` or a `Task`: their type names no kind of plan. When the labels map to more than one kind, or the text points to a different kind than the labels do, pick the kind of the main change the issue asks for.
+
+The `feedback` label is the one a command's Problems and Lessons section gives each problem it files with a shipped command, script or file, as ADR-0092 in `docs/decisions/project-template/` says: typed `Bug` when the shipped text or script was wrong or failed, and `Task` otherwise. A `Bug` is a bugfix, as above. A `feedback` issue typed `Task`, or without a type, takes the kind its text asks for: docs when it changes only the wording of a command or a document, feature when it adds a rule, a check, a step or an option, and refactor when it restructures a command or a script without changing what it does. Another label of the issue that maps to a kind decides instead.
 
 When the kind is still unclear, ask me. Say in your reply which kind you chose and why.
 

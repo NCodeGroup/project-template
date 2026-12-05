@@ -85,7 +85,7 @@ The four VS Code agent templates are variant-neutral; the installer renders each
 | File | Purpose |
 |---|---|
 | [_plan-format.md](_plan-format.md) | The PLAN.md handoff contract: writing rules for a weaker executor plus the exact Markdown structure the step runner parses |
-| [_issue-kinds.md](_issue-kinds.md) | The table that maps an issue's labels to a kind of plan, included in `plan-issue` and `triage-issues` |
+| [_issue-kinds.md](_issue-kinds.md) | The table that maps an issue's labels to a kind of plan, and a `feedback` issue's type and text to one, included in `plan-issue` and `triage-issues` |
 | [_community-labels.md](_community-labels.md) | What `good first issue` and `help wanted` mean, where the contribution policy is read, and that agents leave a labelled issue alone unless it is named, included in `triage-issues` and `offer-issues` |
 | [_definition-of-ready.md](_definition-of-ready.md) | The Definition of Ready of ADR-0042, which a story meets before it is planned, included in `triage-issues` and `decompose-issue` |
 | [_story-body.md](_story-body.md) | The sections of a story's and an epic's body, the ones NCodeGroup's issue forms ask for, which `decompose-issue` writes |
