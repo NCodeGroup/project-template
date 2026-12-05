@@ -1113,6 +1113,8 @@ $m = @(Get-MissingText $shipFiles 'where `<its repository>` is the repository th
 Check 'workflow: ship-plan types a follow-up that could not be typed in the repository it was filed in' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles 'When the `full_name` read fails, file nothing for a line that names a repository and list it in item 12, naming the call')
 Check 'workflow: ship-plan files nothing for a line that names a repository when the read of this repository name fails' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $shipFiles 'naming another repository is never fixed in this pull request, whoever names it or asks for all of them')
+Check 'workflow: ship-plan never offers to fix a follow-up that names another repository in this pull request' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
