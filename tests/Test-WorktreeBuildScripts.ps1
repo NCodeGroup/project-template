@@ -49,14 +49,14 @@ function Invoke-Stubbed {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-ins for the build tools, seen only by the script this function runs.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Build', Justification = 'dotnet, a nested stand-in, runs it.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'NodeExit', Justification = 'node, a nested stand-in, reads it.')]
-    param([string]$Script, [scriptblock]$Build, [int]$NodeExit = 0, [switch]$NoNode)
+    param([string]$Script, [scriptblock]$Build, [int]$NodeExit = 0, [switch]$NoNode, [hashtable]$ScriptArgs = @{})
     $calls = [Collections.Generic.List[string]]::new()
     function dotnet { $calls.Add("dotnet $args"); if ($args[0] -eq 'msbuild') { 'true' } elseif ($args[0] -eq 'test') { 'Total: 1' } elseif ($args[0] -eq 'build' -and $Build) { & $Build $args[1] }; $global:LASTEXITCODE = 0 }
     function pwsh { $calls.Add("pwsh $args"); $global:LASTEXITCODE = 0 }
     if (-not $NoNode) { function node { $calls.Add("node $args"); $global:LASTEXITCODE = $NodeExit } }
     $path = $env:PATH
     if ($NoNode) { $env:PATH = '' }
-    try { $output = & $Script 2>&1 | Out-String } finally { $env:PATH = $path }
+    try { $output = & $Script @ScriptArgs 2>&1 | Out-String } finally { $env:PATH = $path }
     [pscustomobject]@{ Output = $output; Calls = @($calls) }
 }
 
@@ -91,6 +91,8 @@ $run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -NoNode
 Check 'dod.ps1 skips the Markdown stage, saying so, without Node.js on PATH' ($run.Output.Contains('Node.js is not on PATH') -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
 $run = Invoke-Stubbed (Join-Path $plain 'build/dod.ps1')
 Check 'dod.ps1 skips the Markdown stage, saying so, outside a Git working tree' ($run.Output.Contains('not a Git working tree') -and -not @($run.Calls -match '^node ').Count -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
+$run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -ScriptArgs @{ Fast = $true }
+Check 'dod.ps1 -Fast runs the Markdown stage too' ($run.Calls -contains 'node .template/check-markdown.mjs' -and $run.Output.Contains('== Markdown') -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
 
 $run = Invoke-Stubbed (Join-Path $worktree 'build/Update-PublicApi.ps1')
 Check "Update-PublicApi.ps1 from a worktree: records the packable project's API" `
