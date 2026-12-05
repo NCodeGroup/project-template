@@ -3,12 +3,14 @@
     Test that template/build/dod.ps1 and template/build/Update-PublicApi.ps1 work from a plan's worktree, offline.
 
 .DESCRIPTION
-    Copies both scripts into fixture repositories and runs each in this process with stand-ins for dotnet and pwsh, so
-    that nothing builds. Run from a plan's worktree, under .claude/worktrees/, dod.ps1 finds the test project and runs
-    the Coverage stage, and Update-PublicApi.ps1 records the packable project's API. Run in a repository whose own
-    .claude, bin, obj and artifacts folders hold projects, dod.ps1 skips the test projects in all four and
-    Update-PublicApi.ps1 the projects in .claude, bin and obj. With two packable projects, one referencing the other,
-    Update-PublicApi.ps1 lists each RS0017 symbol under the project that reported it. Prints PASS or FAIL per check and
+    Copies both scripts into fixture repositories and runs each in this process with stand-ins for dotnet, pwsh and
+    node, so that nothing builds. Run from a plan's worktree, under .claude/worktrees/, dod.ps1 finds the test project
+    and runs the Coverage stage, and Update-PublicApi.ps1 records the packable project's API. dod.ps1 runs the Markdown
+    stage, fails there on a broken link, and skips it without Node.js or outside a Git working tree.
+    Run in a repository whose own .claude, bin, obj and artifacts folders hold projects, dod.ps1 skips the test
+    projects in all four and Update-PublicApi.ps1 the projects in .claude, bin and obj. With two packable projects,
+    one referencing the other, Update-PublicApi.ps1 lists each RS0017 symbol under the project that reported it.
+    Prints PASS or FAIL per check and
     exits 1 on any failure.
 
 .PARAMETER Work
@@ -47,11 +49,15 @@ function New-Fixture([string]$Root, [string[]]$Projects) {
 function Invoke-Stubbed {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-ins for the build tools, seen only by the script this function runs.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Build', Justification = 'dotnet, a nested stand-in, runs it.')]
-    param([string]$Script, [scriptblock]$Build)
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'NodeExit', Justification = 'node, a nested stand-in, reads it.')]
+    param([string]$Script, [scriptblock]$Build, [int]$NodeExit = 0, [switch]$NoNode)
     $calls = [Collections.Generic.List[string]]::new()
     function dotnet { $calls.Add("dotnet $args"); if ($args[0] -eq 'msbuild') { 'true' } elseif ($args[0] -eq 'test') { 'Total: 1' } elseif ($args[0] -eq 'build' -and $Build) { & $Build $args[1] }; $global:LASTEXITCODE = 0 }
     function pwsh { $calls.Add("pwsh $args"); $global:LASTEXITCODE = 0 }
-    $output = & $Script 2>&1 | Out-String
+    if (-not $NoNode) { function node { $calls.Add("node $args"); $global:LASTEXITCODE = $NodeExit } }
+    $path = $env:PATH
+    if ($NoNode) { $env:PATH = '' }
+    try { $output = & $Script 2>&1 | Out-String } finally { $env:PATH = $path }
     [pscustomobject]@{ Output = $output; Calls = @($calls) }
 }
 
@@ -60,6 +66,7 @@ New-Item -ItemType Directory -Force $Work | Out-Null
 
 $worktree = Join-Path $Work 'repo/.claude/worktrees/wt'
 New-Fixture $worktree @('src/Demo/Demo.csproj', 'tests/Demo.Tests/Demo.Tests.csproj')
+New-Item -ItemType Directory -Force (Join-Path $worktree '.git') | Out-Null
 $plain = Join-Path $Work 'plain'
 New-Fixture $plain @(
     'src/Demo/Demo.csproj',
@@ -77,6 +84,14 @@ Check 'dod.ps1 from a worktree: finds the test project and runs the Coverage sta
 $run = Invoke-Stubbed (Join-Path $plain 'build/dod.ps1')
 Check "dod.ps1 outside a worktree: skips test projects under the repository's own .claude, bin, obj and artifacts folders" `
 ($run.Output.Contains('Definition of Done: PASSED') -and -not $run.Output.Contains('== Coverage') -and -not ($run.Calls -join "`n").Contains('--collect')) $run.Output
+$run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1')
+Check 'dod.ps1 checks the Markdown links with .template/check-markdown.mjs before the build' ($run.Calls -contains 'node .template/check-markdown.mjs' -and $run.Output.IndexOf('== Markdown') -ge 0 -and $run.Output.IndexOf('== Markdown') -lt $run.Output.IndexOf('== Build')) $run.Output
+$run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -NodeExit 1
+Check 'dod.ps1 fails at the Markdown stage when check-markdown.mjs finds a broken link' ($run.Output.Contains('Definition of Done: FAILED at Markdown') -and -not $run.Output.Contains('== Build')) $run.Output
+$run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -NoNode
+Check 'dod.ps1 skips the Markdown stage, saying so, without Node.js on PATH' ($run.Output.Contains('Node.js is not on PATH') -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
+$run = Invoke-Stubbed (Join-Path $plain 'build/dod.ps1')
+Check 'dod.ps1 skips the Markdown stage, saying so, outside a Git working tree' ($run.Output.Contains('not a Git working tree') -and -not @($run.Calls -match '^node ').Count -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
 
 $run = Invoke-Stubbed (Join-Path $worktree 'build/Update-PublicApi.ps1')
 Check "Update-PublicApi.ps1 from a worktree: records the packable project's API" `
