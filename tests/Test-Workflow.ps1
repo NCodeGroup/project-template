@@ -1209,6 +1209,9 @@ $m = @(Get-MissingText $issuePlanFiles 'fit one plan, as the Definition of Ready
 $m += @(Get-MissingText $planFormatFiles ('at most 65,000 characters long', 'Plan snapshot, part <n> of <total>.'))
 $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'limit on the length of `PLAN.md`: its snapshot is then posted in parts')
 Check 'workflow: plan-issue stops on an issue too large for one plan, the plan format keeps PLAN.md within one snapshot comment, and run-issues-all-in lifts that limit with the snapshot posted in parts' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles 'hold breaking changes for a later major release that bundles several of them')
+$m += @(Get-MissingText ($planFormatFiles + $shipFiles) 'yet its last step still sets `version` to that major')
+Check 'workflow: a plan for a breaking change held for a bundled later major takes no Release line unless it releases that major, asks nothing, and still sets version.json to that major' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
