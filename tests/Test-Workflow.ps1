@@ -1017,23 +1017,26 @@ $loopResults = foreach ($prelude in "- Prelude: ``./env.ps1```n", '') {
     "$LASTEXITCODE"
 }
 Check 'workflow: Invoke-PlanSteps re-checks a step the planner completed after the plan''s prelude, and fails it without one' (($loopResults -join ',') -eq '0,3') "exit codes with and without the prelude: $($loopResults -join ',')"
-# The runner runs the Done-when of a step whose Files line names no file, such as a check step, though it changed no file, and passes it; a step that names a file and changes none still fails.
+# The runner runs the Done-when of a step whose Files line is none, such as a check step, though it changed no file, and passes it with no commit; a step that names a file, or has no Files line, and changes none still fails.
 $noFileRepo = Join-Path $Work 'runner-nofile'
 $noFileBin = Join-Path $Work 'runner-nofile-bin'
 New-Item -ItemType Directory -Force $noFileRepo, $noFileBin | Out-Null
-Invoke-Git -C $noFileRepo init -q
+Invoke-Git -C $noFileRepo init -q -b main
+Invoke-Git -C $noFileRepo config user.name template-test
+Invoke-Git -C $noFileRepo config user.email template-test@example.invalid
+Invoke-Git -C $noFileRepo commit -q --allow-empty -m Start
 Set-Content (Join-Path $noFileBin 'copilot.ps1') '# A stand-in executor that changes no file.'
 if (-not $IsWindows) {
     Set-Content (Join-Path $noFileBin 'copilot') "#!/usr/bin/env sh`nexec pwsh -NoProfile -File `"`$(dirname `"`$0`")/copilot.ps1`" `"`$@`"`n"
     chmod +x (Join-Path $noFileBin 'copilot')
 }
-$noFileResults = foreach ($files in 'none, it runs the check', '`a.txt` (edit)') {
-    [IO.File]::WriteAllText((Join-Path $noFileRepo 'PLAN.md'), "# Plan: check`n`n## Context for the executor`n- Build: ``none```n`n## Steps`n`n### [ ] 1. Run the check`n- Files: $files`n- Done when: ``exit 0```n")
-    $command = "`$env:PATH = '$noFileBin' + [IO.Path]::PathSeparator + `$env:PATH; & '$(Join-Path $workflow 'Invoke-PlanSteps.ps1')' -Plan '$(Join-Path $noFileRepo 'PLAN.md')' -MaxAttempts 1 -NoCommit -AllowDirty; exit `$LASTEXITCODE"
-    $null = & pwsh -NoProfile -NonInteractive -Command $command 2>&1
-    "$LASTEXITCODE"
+$noFileResults = foreach ($files in "- Files: none, it runs the check`n", "- Files: ``a.txt`` (edit)`n", '') {
+    [IO.File]::WriteAllText((Join-Path $noFileRepo 'PLAN.md'), "# Plan: check`n`n## Context for the executor`n- Build: ``none```n`n## Steps`n`n### [ ] 1. Run the check`n$files- Done when: ``exit 0```n")
+    $command = "`$env:PATH = '$noFileBin' + [IO.Path]::PathSeparator + `$env:PATH; if ((Get-Command copilot | Select-Object -First 1).Source -notlike '$noFileBin*') { 'the stand-in copilot did not resolve'; exit 9 }; & '$(Join-Path $workflow 'Invoke-PlanSteps.ps1')' -Plan '$(Join-Path $noFileRepo 'PLAN.md')' -MaxAttempts 1 -AllowDirty; exit `$LASTEXITCODE"
+    $out = & pwsh -NoProfile -NonInteractive -Command $command 2>&1 | Out-String
+    '{0}:{1}:{2}' -f $LASTEXITCODE, $out.Contains('changed no files'), (git -C $noFileRepo rev-list --count HEAD)
 }
-Check 'workflow: Invoke-PlanSteps passes a step whose Files line names no file once its Done-when passes, and fails a step that names a file and changes none' (($noFileResults -join ',') -eq '0,1') "exit codes for a step that names no file and one that names a file: $($noFileResults -join ',')"
+Check 'workflow: Invoke-PlanSteps passes a step whose Files line is none once its Done-when passes, with no commit, and fails a step that names a file or has no Files line and changes none' (($noFileResults -join ',') -eq '0:False:1,1:True:1,1:True:1') "exit code, changed-no-files refusal and commit count for Files none, Files a.txt and no Files line: $($noFileResults -join ',')"
 
 ''
 $m = @(Get-MissingText $rulesJinja ('## Backlog', 'as ADR-0042 and ADR-0051 in `docs/decisions/project-template/` say', 'Epic › Story, Task or Bug › Sub-task', 'an issue of type Story, Task or Bug', 'takes `sub_issue_id`', 'takes `issue_id`', 'never pipe it into a shell variable'))
