@@ -382,6 +382,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `plan-issue` reads every open pull request a page at a time and counts only a same-repository one by the project's people that names the issue, by its description or its `worktree-issue-<number>` branch
   - **For:** Always
+- `run-issues` and `run-feedback` stop on a check run on the pull request's head that waits for approval, `action_required`, naming it for the maintainer
+  - **For:** Always
 
 ## The Other Suites
 

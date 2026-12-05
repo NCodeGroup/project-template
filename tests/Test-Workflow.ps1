@@ -1222,6 +1222,8 @@ $m = @(Get-MissingText $issuePlanFiles 'A read that fails is never read as no op
 Check 'workflow: plan-issue stops when its read of the open pull requests fails, never reading it as none' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $issuePlanFiles ('count one only when its `head.repo.full_name` is this repository', 'it names this issue, by this rule, which reads its description and its `head.ref`', 'any page of `gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100&page=<n>"`'))
 Check 'workflow: plan-issue reads every open pull request a page at a time and counts only a same-repository one by the project''s people that names the issue' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('concluded `action_required` waits for a person to approve it', 'for the maintainer to approve, stopping the entry in `run-issues`'))
+Check 'workflow: run-issues and run-feedback stop on a head check run that waits for approval, naming it for the maintainer, instead of waiting for it' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
