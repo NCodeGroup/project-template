@@ -1,6 +1,6 @@
 ---
 name: run-issues-all-in
-description: "Take every issue named into one plan and one draft pull request in one Copilot session — no questions, every follow-up and finding fixed in that pull request, protected paths included for named issues, a review after every push, no caps — and stop once it is clean and the merge is recommended"
+description: "Take every issue named into one plan and one draft pull request in one Copilot session — no questions, every follow-up and finding fixed in that pull request, protected paths included for named issues, a review after every push but the one that opens the pull request, no caps — and stop once it is clean and the merge is recommended"
 ---
 Take these issues from plan to a clean draft pull request, all of them in one plan and one pull request, in this session, until the merge is recommended:
 
