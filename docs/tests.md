@@ -201,6 +201,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every render with `claude` in `workflow_tools`, and this repository
 - `AGENTS.md`'s Landing section names `NCodeGroup/project-template` as `template-feedback`, and the template rules say every command files the problems of its run there (ADR-0092)
   - **For:** Every render
+- The template rules quote every `gh api` path that holds `{owner}` and `{repo}`
+  - **For:** Every render
 - `.copier-answers.yml` and `.template-version` record the version
   - **For:** Every render
 - Every `_exclude` pattern excludes nothing when `workflow_tools` is missing
@@ -295,6 +297,8 @@ The `test` check needs it, as it needs the suites.
 - A step whose Done-when runs the project's own build, test or gate command may take as long as that command does, and the plan names it under Gotchas
   - **For:** Always
 - `orchestrate-plan` makes no commit for a step that changes no file, and says so in its summary table
+  - **For:** Always
+- Every `gh api` path that holds `{owner}` and `{repo}`, in the command sources, their copies in `template/`, the state script and the template rules, is quoted, so PowerShell passes it to `gh` whole
   - **For:** Always
 - `_review-request.md` posts a `/review` comment after each push of fix steps and leaves it as posted, footer and all, which each generated copy of `run-issues` and `run-feedback` keeps, and no generated copy reads back, edits or deletes a `/review` comment, or asks for one in an `Autopilot:` comment
   - **For:** Always

@@ -789,6 +789,8 @@ foreach ($case in $cases) {
     $reviewsDependabot = $case.Data.code_review -eq 'true'
     $dependabotOk = $dependabotBullet.Contains('A Dependabot pull request adds no changelog entry: Dependabot can''t write one') -and ($dependabotBullet.Contains('NCode Review reviews it when it opens and after each push Dependabot makes, and approves a clean one (ADR-0041 in `docs/decisions/project-template/`)') -eq $reviewsDependabot) -and ($dependabotBullet.Contains('which `.github/workflows/code-review-auto-merge.yml` merges by itself') -eq $reviewsDependabot) -and ($dependabotBullet.Contains('CI tests it and a person merges it.') -ne $reviewsDependabot)
     Check "${name}: the template rules' Dependabot bullet says NCode Review reviews and approves Dependabot's pull requests and auto-merges its pin bump exactly when the project runs it, and always that a Dependabot pull request adds no changelog entry" $dependabotOk $dependabotBullet
+    $unquotedRulesPaths = @([regex]::Matches($rulesText, 'gh api (-X [A-Z]+ )?repos/\{owner\}[^`]*') | ForEach-Object Value)
+    Check "${name}: the template rules quote every gh api path that holds {owner} and {repo}, so PowerShell passes it to gh whole" (-not $unquotedRulesPaths) ($unquotedRulesPaths -join '; ')
     if ($case.Data.nuget_publisher) {
         $ownPublisher = $case.Data.nuget_publisher
         $stalePhrases = 'publish.yml', 'trusted publishing', '`nuget` environment', 'provenance', 'raise-baseline.yml', 'intoto'
