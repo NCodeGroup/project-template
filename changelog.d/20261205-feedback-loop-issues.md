@@ -1,0 +1,3 @@
+### Added
+
+- Every command and prompt the template ships, except `execute-step`, and the planner, reviewer and orchestrator agents end by filing what their run taught as issues, without asking: each problem met with a shipped command, script or file goes to the repository the Landing section's new `template-feedback` line names, `NCodeGroup/project-template` by default or none with `none`, labelled `feedback` and written about the shipped text alone; each lesson about the project goes where `follow-ups` sends follow-ups; and an open issue that already covers one gets a comment instead ([ADR-0092](template/docs/decisions/project-template/0092-every-command-files-the-problems-and-lessons-of-its-run-as-issues.md))

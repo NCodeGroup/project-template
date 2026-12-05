@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Reads a template from templates\, appends the PLAN.md format for planning templates, fills in
-    the task, and prints the prompt (or copies it with -Copy). -List shows each template's role, the installer targets it goes to, and its description. Use it for manual handoffs: paste into
+    the task, and prints the prompt (or copies it with -Copy). It also ends every prompt but `execute-step` with the problems-and-lessons section, which files the problems and lessons of a run as issues (the template's ADR-0092). -List shows each template's role, the installer targets it goes to, and its description. Use it for manual handoffs: paste into
     Claude Code, claude.ai, Copilot Chat or Copilot CLI (`copilot -i (.\New-PlanPrompt.ps1 ...)`).
 
 .EXAMPLE
@@ -26,7 +26,7 @@ if ($List -or -not $Template) {
     return
 }
 
-$prompt = Get-HybridPromptText -Name $Template -Placeholder $Task
+$prompt = Get-HybridPromptText -Name $Template -Placeholder $Task -TemplateFeedback
 if ($Copy) {
     Set-Clipboard -Value $prompt
     "Copied '$Template' prompt ($($prompt.Length) characters) to the clipboard."
