@@ -1111,6 +1111,8 @@ $m += @(Get-MissingText $finishFiles ('written `<owner/repo>#<number>` when the 
 Check 'workflow: ship-plan and finish-plan name the repository of a follow-up filed in another repository, and list one it could not file' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles 'where `<its repository>` is the repository the follow-up was filed in')
 Check 'workflow: ship-plan types a follow-up that could not be typed in the repository it was filed in' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $shipFiles 'When the `full_name` read fails, file nothing for a line that names a repository and list it in item 12, naming the call')
+Check 'workflow: ship-plan files nothing for a line that names a repository when the read of this repository name fails' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
