@@ -1132,6 +1132,8 @@ $m = @(Get-MissingText $shipFiles 'naming another repository is never fixed in t
 Check 'workflow: ship-plan never offers to fix a follow-up that names another repository in this pull request' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles ('targets this repository, whatever `follow-ups` names, because its files are here', 'Never file a line whose prefix names another repository in this repository'))
 Check 'workflow: ship-plan files a follow-up line whose prefix names this repository here, and refuses only a line for another repository' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ('template\.claude\commands\review-plan-diff.md', 'template\.github\prompts\review-plan-diff.prompt.md', 'template\.github\skills\review-plan-diff\SKILL.md') 'for a template update, its `- Template <tag>:` decisions under the line `Template versions this update takes:`, which `/ship-plan` writes')
+Check 'workflow: review-plan-diff names the template version list among what the pull request description gets' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
