@@ -8,8 +8,9 @@
     stand-in for gh that keeps each release it publishes as a file. Checks that the harness gives a clone with entry
     files and a v0.2.0 tag on origin. Later checks cover a push that adds entry files, two plans that merge one after the
     other, a release's section, a pre-release project, -Find and -Fold, a project with entry files and no changelog,
-    -Fold under release: none, -Notes, which writes a version's notes, the order a release lists several entry files in, in a shallow and a full clone, and a
-    merge with nothing to publish, which exits 0 before it reads the remote's tags.
+    -Fold under release: none, -Notes, which writes a version's notes, the order a release lists several entry files
+    in, in a shallow and a full clone, and a merge with nothing to publish, which exits 0 before it reads the remote's
+    tags.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .EXAMPLE
