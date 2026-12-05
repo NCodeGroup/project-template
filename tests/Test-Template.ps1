@@ -1575,7 +1575,7 @@ foreach ($case in $cases) {
     Check "${name}: the template rules say a follow-up that names another repository is filed there, never here" ($rules.Contains('is filed in that repository with that repository') -and $rules.Contains('never filed here.'))
     $readmeFloor = Get-Content -LiteralPath (Join-Path $dest 'README.md') -Raw
     $contributingFloor = Get-Content -LiteralPath (Join-Path $dest 'CONTRIBUTING.md') -Raw
-    Check "${name}: CONTRIBUTING.md, AGENTS.md and README.md name PowerShell 7.6 or later, the floor the template scripts declare" ($contributingFloor.Contains('- Git, and PowerShell 7.6 or later (`pwsh`): every command here runs from the repository root in PowerShell 7.') -and $agents.Contains('Run from the repository root in PowerShell 7.6 or later.') -and $readmeFloor.Contains('Run from the repository root in PowerShell 7.6 or later:'))
+    Check "${name}: CONTRIBUTING.md, AGENTS.md and README.md name one PowerShell floor, 7.6 or later, the floor the template scripts declare" ($contributingFloor.Contains('- Git, and PowerShell 7.6 or later (`pwsh`): every command here runs from the repository root in PowerShell 7.6 or later.') -and $agents.Contains('Run from the repository root in PowerShell 7.6 or later.') -and $readmeFloor.Contains('Run from the repository root in PowerShell 7.6 or later:'))
     if ($claude) {
         $claudeSettings = Get-Content -LiteralPath (Join-Path $dest '.claude\settings.json') -Raw | ConvertFrom-Json
         Check "${name}: .claude/settings.json turns Claude Code's auto memory off, so lessons land in the repository" (($claudeSettings.autoMemoryEnabled -is [bool]) -and -not $claudeSettings.autoMemoryEnabled) "autoMemoryEnabled: $($claudeSettings.autoMemoryEnabled)"
