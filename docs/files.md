@@ -33,6 +33,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
     - Nerdbank.GitVersioning stamping each assembly and package with the version in `version.json`, with `AssemblyVersion` on the major version, or, without `version.json`, `AssemblyVersion` pinned to the major version while `FileVersion` keeps the exact one
 - `build/dod.ps1` (.NET): The Definition of Done:
   - Checks the decision index
+  - Checks the Markdown links with `node .template/check-markdown.mjs`, as CI's `Markdown checks` job does, in `-Fast` too, with Node.js from `PATH` or `.template/Use-Node.ps1`; without Node.js, or outside a Git working tree, it skips the stage and says why
   - Checks the formatting with `dotnet csharpier check .` (the `Format` stage, in `-Fast` too) when `.config/dotnet-tools.json` names CSharpier
   - Builds in Release with every analyzer
   - Runs the tests
