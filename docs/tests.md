@@ -380,6 +380,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `plan-issue` stops when its read of the open pull requests fails, and never reads it as none
   - **For:** Always
+- `plan-issue` reads every open pull request a page at a time and counts only a same-repository one by the project's people that names the issue, by its description or its `worktree-issue-<number>` branch
+  - **For:** Always
 
 ## The Other Suites
 

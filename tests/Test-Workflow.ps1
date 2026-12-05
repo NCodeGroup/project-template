@@ -1220,6 +1220,8 @@ $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('that authorizes edit
 Check 'workflow: a filter run of run-issues-all-in takes the maintainer''s word in the session as authorizing protected paths from then on (ADR-0094)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $issuePlanFiles 'A read that fails is never read as no open pull request')
 Check 'workflow: plan-issue stops when its read of the open pull requests fails, never reading it as none' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $issuePlanFiles ('count one only when its `head.repo.full_name` is this repository', 'it names this issue, by this rule, which reads its description and its `head.ref`', 'any page of `gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100&page=<n>"`'))
+Check 'workflow: plan-issue reads every open pull request a page at a time and counts only a same-repository one by the project''s people that names the issue' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
