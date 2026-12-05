@@ -369,7 +369,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - Autopilot keeps the session busy for as long as the epic runs, possibly days, and every pass costs what one pass costs; under `merge: person` it still stops at each merge recommendation until you merge.
   - Each pass works out each story's stage from GitHub alone, advances each by at most one action, and edits one status comment on the epic.
   - A ready story goes through `/run-issues-all-in`, an open pull request through one `/run-feedback` pass, and a merged one through `/finish-plan` and a check of its merge commit's runs.
-  - It tells the `/plan-issue` that plans a story it starts that it started the story; `/plan-issue` in any other session, also through `/run-issues`, stops on that story until you delete the story's entry from the status comment.
+  - It tells the `/plan-issue` that plans a story it starts that it started the story; every planning command in any other session, `/plan-issue`, also through `/run-issues`, and `/plan-feature`, `/plan-bugfix` and the others, stops on that story until you delete the story's entry from the status comment.
   - It starts only on an epic and stories the project's own people filed, starts the stories in the epic's order, and keeps at most two stories in progress or in review in each repository.
   - It stops a story after five fix attempts, after 24 hours without a pull request, or when the story or the epic has the `autopilot: stop` label.
   - Each story's run stops at the merge recommendation; under `merge: auto` a later pass lands each clean story through its landing check, and under `merge: person` you merge it.
