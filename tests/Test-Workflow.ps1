@@ -1218,6 +1218,8 @@ $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'Checks on the Head s
 Check 'workflow: run-issues, run-issues-all-in and run-feedback recommend no merge until every check run on the head has completed and none failed, and run-issues gives a failed one a fix step from its log' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('that authorizes edits to protected paths lifts the same rules from then on', 'counts as the comment of mine item 7', 'ADR-0094'))
 Check 'workflow: a filter run of run-issues-all-in takes the maintainer''s word in the session as authorizing protected paths from then on (ADR-0094)' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $issuePlanFiles 'A read that fails is never read as no open pull request')
+Check 'workflow: plan-issue stops when its read of the open pull requests fails, never reading it as none' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

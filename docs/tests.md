@@ -378,6 +378,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - A filter run of `run-issues-all-in` takes the maintainer's word in the session as authorizing protected paths from then on (ADR-0094)
   - **For:** Always
+- `plan-issue` stops when its read of the open pull requests fails, and never reads it as none
+  - **For:** Always
 
 ## The Other Suites
 
