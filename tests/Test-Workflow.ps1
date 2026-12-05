@@ -1094,6 +1094,9 @@ $m += @(Get-MissingText $shipFiles 'under the line `Template versions this updat
 Check 'workflow: plan-template-update records each template version it takes as a decision, and ship-plan lists them in the pull request description' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ('template\.claude\commands\run-issues.md', 'template\.github\prompts\run-issues.prompt.md', 'template\.github\skills\run-issues\SKILL.md') 'its `- Template <tag>:` decisions, as `ship-plan` item 6 lists them')
 Check 'workflow: run-issues keeps the template versions when it refreshes a template update pull request description' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.github\prompts\plan-feature.prompt.md', 'template\.github\skills\plan-feature\SKILL.md', 'template\.github\agents\copilot-planner.agent.md') 'start the line with that repository in backticks and a colon')
+$m += @(Get-MissingText ('template\.claude\commands\review-plan-diff.md', 'template\.github\prompts\review-plan-diff.prompt.md', 'template\.github\skills\review-plan-diff\SKILL.md') 'starting with `` `<owner/repo>`: `` when its files are in another repository')
+Check 'workflow: a follow-up whose files are in another repository starts with that repository, in the plan format and in review-plan-diff' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
