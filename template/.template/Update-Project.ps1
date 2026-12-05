@@ -1233,11 +1233,11 @@ function Get-DevContainerNote([object[]]$Changes) {
 }
 
 # CONTRIBUTING.md, AGENTS.md and README.md are the project's, so an update names each line that still says PowerShell 7
-# alone, with the line the template writes: the template's scripts declare #Requires -Version 7.6.
+# alone, with the line the template writes: the template's scripts declare #Requires -Version 7.6. It names CONTRIBUTING.md's prerequisite line that names 7.6 or later and then PowerShell 7, as the template once wrote it, too.
 function Get-PowerShellFloorNote {
     $lines = @(
-        if ((Test-Path -LiteralPath CONTRIBUTING.md -PathType Leaf) -and (Get-Content -LiteralPath CONTRIBUTING.md -Raw) -match '(?m)^- Git, and PowerShell 7 \(`pwsh`\)') {
-            '  - CONTRIBUTING.md: - Git, and PowerShell 7.6 or later (`pwsh`): every command here runs from the repository root in PowerShell 7.'
+        if ((Test-Path -LiteralPath CONTRIBUTING.md -PathType Leaf) -and (Get-Content -LiteralPath CONTRIBUTING.md -Raw) -match '(?m)^- Git, and PowerShell 7(?: \(`pwsh`\)|\.6 or later \(`pwsh`\):.* in PowerShell 7\.\r?$)') {
+            '  - CONTRIBUTING.md: - Git, and PowerShell 7.6 or later (`pwsh`): every command here runs from the repository root in PowerShell 7.6 or later.'
         }
         foreach ($file in 'AGENTS.md', 'README.md') {
             if ((Test-Path -LiteralPath $file -PathType Leaf) -and (Get-Content -LiteralPath $file -Raw) -match '(?m)^Run from the repository root in PowerShell 7(?!\.\d)') {

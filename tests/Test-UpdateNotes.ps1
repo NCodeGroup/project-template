@@ -736,12 +736,13 @@ $powerShellFloorNote = & {
         }
         'all three name 7.6 or later'         = @{
             Files = @{
-                'CONTRIBUTING.md' = "- Git, and PowerShell 7.6 or later (``pwsh``): every command here runs from the repository root in PowerShell 7.`n"
+                'CONTRIBUTING.md' = "- Git, and PowerShell 7.6 or later (``pwsh``): every command here runs from the repository root in PowerShell 7.6 or later.`n"
                 'AGENTS.md'       = "Run from the repository root in PowerShell 7.6 or later.`n"
                 'README.md'       = "Run from the repository root in PowerShell 7.6 or later:`n"
             }
             Want  = @()
         }
+        'CONTRIBUTING.md names 7.6 or later, then PowerShell 7' = @{ Files = @{ 'CONTRIBUTING.md' = "- Git, and PowerShell 7.6 or later (``pwsh``): every command here runs from the repository root in PowerShell 7.`r`n" }; Want = @('CONTRIBUTING.md'); Line = 'every command here runs from the repository root in PowerShell 7.6 or later.' }
         'none of the files'                   = @{ Files = @{}; Want = @() }
     }
     foreach ($name in $noteCases.Keys) {
@@ -753,7 +754,7 @@ $powerShellFloorNote = & {
         try { $note = (Get-PowerShellFloorNote) -join "`n" }
         finally { Pop-Location }
         $named = @('CONTRIBUTING.md', 'AGENTS.md', 'README.md' | Where-Object { $note.Contains("  - ${_}: ") })
-        $ok = (($named -join ',') -eq ($case.Want -join ',')) -and ([bool]$note -eq [bool]$case.Want.Count) -and (-not $note -or $note.Contains('PowerShell 7.6 or later'))
+        $ok = (($named -join ',') -eq ($case.Want -join ',')) -and ([bool]$note -eq [bool]$case.Want.Count) -and (-not $note -or $note.Contains('PowerShell 7.6 or later')) -and (-not $case.Line -or $note.Contains($case.Line))
         Check "powershell-floor-note: $name" $ok "[$note]"
     }
 }
