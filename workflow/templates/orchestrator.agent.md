@@ -21,3 +21,5 @@ handoffs:
 In this session, the subagent to delegate to is "{{IMPLEMENTER_AGENT}}"; it runs on {{EXECUTOR_LABEL}}. When re-planning a step, follow these rules:
 
 {{PROMPT:replan-step|the step that escalated or failed}}
+
+{{PROMPT:_template-feedback}}

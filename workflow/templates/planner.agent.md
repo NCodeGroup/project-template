@@ -51,3 +51,5 @@ When a step comes back marked `[?]` or `[!]`, follow these re-planning rules, th
 {{PROMPT:replan-step|the step named in my message}}
 
 {{PROMPT:_plan-format}}
+
+{{PROMPT:_template-feedback}}
