@@ -645,8 +645,8 @@ function Get-PublishedPackageVersion {
     }
 }
 
-# The Description and PackageTags each packable project would publish, where the newest stable package had one and the
-# build has lost it on nuget.org, as Id, Version, Field and Message: metadata that stopped reaching a package, such as
+# The Description and PackageTags each packable project would publish, where the newest stable package on nuget.org had
+# one and the build has lost it, as Id, Version, Field and Message: metadata that stopped reaching a package, such as
 # when a .props file was dropped. A project that cannot be evaluated, a package never published, or a lookup that fails
 # gives nothing. Fetch stands in for nuget.org and Evaluate for MSBuild in tests. Nothing is edited.
 # template/.template/Update-Project.ps1 has a deliberate copy of this function, since it runs on its own. Change both
