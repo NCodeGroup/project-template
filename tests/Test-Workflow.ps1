@@ -1204,6 +1204,11 @@ $m += @(Get-MissingText $triageFiles ('## Open Pull Requests', 'pulls?state=open
 Check 'workflow: triage-issues reads the open pull requests once and judges nothing ready when that read fails, and it and plan-issue count a pull request as naming an issue only by a Closes, Fixes, Resolves or Refs line or its worktree-issue branch' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $triageFiles ('or done, naming the release or merged pull request that landed it', 'never from its title alone', 'A `done` issue is routed `maintainer` instead', 'it gets no decline label'))
 Check 'workflow: triage-issues judges an issue whose change already landed done, checked against the code, and routes it to the maintainer to close as completed with no decline label' (-not $m) ($m -join '; ')
+$planFormatFiles = $issuePlanFiles + @('template\.claude\commands\plan-feature.md', 'template\.github\agents\copilot-planner.agent.md')
+$m = @(Get-MissingText $issuePlanFiles 'fit one plan, as the Definition of Ready')
+$m += @(Get-MissingText $planFormatFiles ('at most 65,000 characters long', 'Plan snapshot, part <n> of <total>.'))
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'limit on the length of `PLAN.md`: its snapshot is then posted in parts')
+Check 'workflow: plan-issue stops on an issue too large for one plan, the plan format keeps PLAN.md within one snapshot comment, and run-issues-all-in lifts that limit with the snapshot posted in parts' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

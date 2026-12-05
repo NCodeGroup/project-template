@@ -187,7 +187,7 @@ Then plan, review `PLAN.md`, execute, and review the result, in whichever tool y
 To plan an issue, run `/plan-issue #42`, or give `owner/repo#42` or the issue's URL. It:
 
 - Reads the issue and its comments.
-- Stops with questions when the issue is closed, already planned, has an open pull request, is too vague to plan, or is a story a `/run-epic` run started, as the epic's status comment records.
+- Stops with questions when the issue is closed, already planned, has an open pull request, is too vague to plan, doesn't fit one plan, or is a story a `/run-epic` run started, as the epic's status comment records.
 - Picks the kind of plan from the labels:
   - `bug` makes a bugfix plan.
   - `enhancement` makes a feature plan.
