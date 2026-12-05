@@ -48,8 +48,9 @@
       devcontainer-note Get-DevContainerNote prints the paragraph that points README.md to the dev container when the
                 update adds .devcontainer/devcontainer.json and README.md is missing or doesn't name .devcontainer, and
                 nothing when README.md names it, the file is modified or another file is added.
-      powershell-floor-note Get-PowerShellFloorNote names CONTRIBUTING.md, AGENTS.md and README.md when they still say
-                PowerShell 7 alone, and nothing once they name 7.6 or later or without them.
+      powershell-floor-note Get-PowerShellFloorNote names CONTRIBUTING.md, AGENTS.md and README.md, with each line that
+                says PowerShell 7 alone, in the template's words or their own, also across a line break or with CRLF, and
+                nothing once they name 7.6 or later, for the dev container sentences the template writes, or without them.
       changelog-entries-note Get-ChangelogEntriesNote prints the paragraph that says plans now write changelog.d/ entry
                 files, citing ADR-0081, when the update adds changelog.d/README.md, and nothing when the file is
                 modified or another file is added, and, under release: none or without AGENTS.md, how to fold and
@@ -736,12 +737,16 @@ $powerShellFloorNote = & {
         }
         'all three name 7.6 or later'         = @{
             Files = @{
-                'CONTRIBUTING.md' = "- Git, and PowerShell 7.6 or later (``pwsh``): every command here runs from the repository root in PowerShell 7.`n"
+                'CONTRIBUTING.md' = "- Git, and PowerShell 7.6 or later (``pwsh``): every command here runs from the repository root in PowerShell 7.6 or later.`n"
                 'AGENTS.md'       = "Run from the repository root in PowerShell 7.6 or later.`n"
                 'README.md'       = "Run from the repository root in PowerShell 7.6 or later:`n"
             }
             Want  = @()
         }
+        'CONTRIBUTING.md names 7.6 or later, then PowerShell 7' = @{ Files = @{ 'CONTRIBUTING.md' = "- Git, and PowerShell 7.6 or later (``pwsh``): every command here runs from the repository root in PowerShell 7.`r`n" }; Want = @('CONTRIBUTING.md'); Line = 'every command here runs from the repository root in PowerShell 7.6 or later.' }
+        'README.md says it in its own words, across a line break' = @{ Files = @{ 'README.md' = "Without it, install Git and PowerShell`n7. Run every command from the repository root in PowerShell 7; see below.`n" }; Want = @('README.md'); Line = '    line 1: Without it, install Git and PowerShell' }
+        'README.md says it in its own words, with CRLF' = @{ Files = @{ 'README.md' = "# Demo`r`n`r`nFrom the repository root, in PowerShell 7:`r`n" }; Want = @('README.md'); Line = '    line 3: From the repository root, in PowerShell 7:' }
+        'only the dev container sentences and a floor in parentheses' = @{ Files = @{ 'README.md' = "The dev container installs PowerShell 7 and the project's tools.`nRun from the repository root in PowerShell 7.6 or later:`n"; 'CONTRIBUTING.md' = "A dev container has Git and PowerShell 7 and Node.js.`n- Install PowerShell 7 (7.6 or later).`n" }; Want = @() }
         'none of the files'                   = @{ Files = @{}; Want = @() }
     }
     foreach ($name in $noteCases.Keys) {
@@ -753,7 +758,7 @@ $powerShellFloorNote = & {
         try { $note = (Get-PowerShellFloorNote) -join "`n" }
         finally { Pop-Location }
         $named = @('CONTRIBUTING.md', 'AGENTS.md', 'README.md' | Where-Object { $note.Contains("  - ${_}: ") })
-        $ok = (($named -join ',') -eq ($case.Want -join ',')) -and ([bool]$note -eq [bool]$case.Want.Count) -and (-not $note -or $note.Contains('PowerShell 7.6 or later'))
+        $ok = (($named -join ',') -eq ($case.Want -join ',')) -and ([bool]$note -eq [bool]$case.Want.Count) -and (-not $note -or $note.Contains('PowerShell 7.6 or later')) -and (-not $case.Line -or $note.Contains($case.Line))
         Check "powershell-floor-note: $name" $ok "[$note]"
     }
 }

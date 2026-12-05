@@ -285,8 +285,16 @@ The `test` check needs it, as it needs the suites.
   - `plan-template-update` names under Decisions each open follow-up issue the update completes or partly completes
   - It takes a deferred follow-up's hunk by comparing the project-owned file with the target's version of it, once the reason the follow-up waited has passed
   - `plan-template-update` records each template version an update takes as a `- Template <tag>:` decision, and `ship-plan`, and `run-issues` when it refreshes the description, list them in the pull request description
+  - A `- Template <tag>:` line names each template issue as `<owner/repo>#<number>`, with the template's repository, and `ship-plan` writes a bare `#<number>` on one that way
+  - In a pre-release project, `plan-template-update` writes each `- Template <tag>:` line as what that version brings, and `ship-plan` holds the pull request's title and description to the pre-release wording
   - **For:** Always
 - A follow-up whose files are in another repository starts with `` `<owner/repo>`: `` in the plan format, `review-plan-diff` and `run-issues`, and `ship-plan` files it in that repository with that repository's label, lists one it can't file there, and never files it here; `finish-plan` names it apart
+  - **For:** Always
+- A template update's plan writes its changelog entries right before its gate, which stays last, and a plan with no entry to write has no changelog step
+  - **For:** Always
+- A step whose Done-when runs the project's own build, test or gate command may take as long as that command does, and the plan names it under Gotchas
+  - **For:** Always
+- `orchestrate-plan` makes no commit for a step that changes no file, and says so in its summary table
   - **For:** Always
 - `_review-request.md` posts a `/review` comment after each push of fix steps and leaves it as posted, footer and all, which each generated copy of `run-issues` and `run-feedback` keeps, and no generated copy reads back, edits or deletes a `/review` comment, or asks for one in an `Autopilot:` comment
   - **For:** Always
@@ -1158,7 +1166,7 @@ The `test` check needs it, as it needs the suites.
   - `Get-RepositoryVisibility` and `Get-VisibilityNote` in the update and their copies in `tools/adopt/Adoption.psm1` are the same and read a stand-in `gh`'s true, false, other answer and failure, a blank repository and a missing `gh` the same way
   - `Get-DevContainerLeftOut` and its copy in `tools/adopt/Adoption.psm1` leave out the template's dev container files a repository lacks beside a configuration of its own, `.devcontainer.json` or a `devcontainer.json` in `.devcontainer/` or a folder of it, and nothing beside the template's or a deleted one
   - `Get-DevContainerNote` prints the paragraph that points `README.md` to an added dev container unless it names `.devcontainer`
-  - `Get-PowerShellFloorNote` names `CONTRIBUTING.md`, `AGENTS.md` and `README.md` when they still say PowerShell 7 alone, with the line that names 7.6 or later, and nothing once they name it or without them
+  - `Get-PowerShellFloorNote` names `CONTRIBUTING.md`, `AGENTS.md` and `README.md` when they still say PowerShell 7 alone, in the template's words or their own, also across a line break or with CRLF, with the template's line and each line that says it, and nothing once they name 7.6 or later, for the template's dev container sentences, or without them
   - `Get-ChangelogEntriesNote`, when the update adds `changelog.d/README.md`, prints the paragraph for the release policy, the hand release under `release: none` or without `AGENTS.md`, and the project's own scripts and workflows that read `[Unreleased]`, leaving out `.template/`, the template's files and Markdown; nothing when the file is modified or another file is added
   - When `git ls-files` fails, `Get-ChangelogEntriesNote` says the project's files couldn't be listed and names `-Notes` all the same
   - The update ends a GitHub project's notes with the command `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>`, naming the origin's owner and repository, and prints nothing for a project with no GitHub origin ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md))
