@@ -43,6 +43,7 @@ Calling this command is my answer to every question `run-issues` asks at the sta
    - No NCode Review review is awaited.
    - The check added no fix step.
    - Nothing awaits an answer.
+   - The head's checks pass, as `run-issues`' Checks on the Head says.
    - The line runs, as `run-issues`' Stop the Line item 4 says, under every `merge` value: while it is stopped, the run holds the recommendation back and keeps checking every five minutes, without a time limit.
 
    Post the recommendation as item 9 says. Its list of what was left also names each protected path the pull request changes. Then end the run:

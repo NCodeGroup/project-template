@@ -1212,6 +1212,10 @@ Check 'workflow: plan-issue stops on an issue too large for one plan, the plan f
 $m = @(Get-MissingText $planFormatFiles 'hold breaking changes for a later major release that bundles several of them')
 $m += @(Get-MissingText ($planFormatFiles + $shipFiles) 'yet its last step still sets `version` to that major')
 Check 'workflow: a plan for a breaking change held for a bundled later major takes no Release line unless it releases that major, asks nothing, and still sets version.json to that major' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('## Checks on the Head', 'needs no answer and holds nothing back', 'as Checks on the Head below says', 'as Checks on the Head says'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('awaits an answer too once no check run on the head is queued or in progress', '/actions/jobs/<id>/logs'))
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'Checks on the Head says')
+Check 'workflow: run-issues, run-issues-all-in and run-feedback recommend no merge until every check run on the head has completed and none failed, and run-issues gives a failed one a fix step from its log' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
