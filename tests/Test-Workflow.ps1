@@ -1144,6 +1144,9 @@ Check 'workflow: a template update plan writes its changelog entries right befor
 $m = @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', 'template\.github\agents\copilot-planner.agent.md', '.claude\commands\plan-issue.md') 'The only exception is a step whose Done-when runs the project''s own build, test or gate command')
 $m += @(Get-MissingText $updatePlanFiles 'Its Done-when and the gate''s run the project''s own commands, which may take longer than two minutes, as the plan format allows')
 Check 'workflow: a Done-when that runs the project build, test or gate command may take as long as that command does, and the plan names the step under Gotchas' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('lists each of them as it stands, apart from the rewording below', 'When the state script''s `pre-release` is `yes`, the title and the description, the `- Template <tag>:` lines included, follow the pre-release wording rule'))
+$m += @(Get-MissingText ($updatePlanFiles + '.claude\commands\plan-template-update.md') 'each line says what that version brings, in the present tense, never how it differs from an earlier state')
+Check 'workflow: in a pre-release project ship-plan holds the pull request title and description to the pre-release wording, and plan-template-update writes each Template line as what that version brings' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
