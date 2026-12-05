@@ -23,8 +23,10 @@ says for `PackageValidationBaselineVersion`.
 - The logistics check is offline and deterministic: it scans files with regular expressions and never loads a project as XML.
 - The package metadata comparison, `Get-PackageMetadataDrift`, is the one part that isn't offline: for each packable
   project whose package is published, it reads the newest stable version's nuspec from nuget.org, evaluates the project
-  with `dotnet msbuild -getProperty`, and names each of `Description` and `PackageTags` that differs, ignoring whitespace
-  and the order and separators of tags. A published package without that field, a package never published, a project
+  with `dotnet msbuild -getProperty`, and names each of `Description` and `PackageTags` the build has lost: one the
+  published package has that the project now leaves empty, or a `Description` that fell back to the SDK's default,
+  `Package Description`. Any other difference, such as a description a release changes on purpose,
+  may be deliberate, so it names none. A published package without that field, a package never published, a project
   that doesn't evaluate and a failed lookup give nothing. Adoption lists each as a follow-up and the update prints them
   as a block of their own; neither edits a project file.
 - It runs only when `nuget_package` is `true`.
