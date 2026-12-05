@@ -285,8 +285,16 @@ The `test` check needs it, as it needs the suites.
   - `plan-template-update` names under Decisions each open follow-up issue the update completes or partly completes
   - It takes a deferred follow-up's hunk by comparing the project-owned file with the target's version of it, once the reason the follow-up waited has passed
   - `plan-template-update` records each template version an update takes as a `- Template <tag>:` decision, and `ship-plan`, and `run-issues` when it refreshes the description, list them in the pull request description
+  - A `- Template <tag>:` line names each template issue as `<owner/repo>#<number>`, with the template's repository, and `ship-plan` writes a bare `#<number>` on one that way
+  - In a pre-release project, `plan-template-update` writes each `- Template <tag>:` line as what that version brings, and `ship-plan` holds the pull request's title and description to the pre-release wording
   - **For:** Always
 - A follow-up whose files are in another repository starts with `` `<owner/repo>`: `` in the plan format, `review-plan-diff` and `run-issues`, and `ship-plan` files it in that repository with that repository's label, lists one it can't file there, and never files it here; `finish-plan` names it apart
+  - **For:** Always
+- A template update's plan writes its changelog entries right before its gate, which stays last, and a plan with no entry to write has no changelog step
+  - **For:** Always
+- A step whose Done-when runs the project's own build, test or gate command may take as long as that command does, and the plan names it under Gotchas
+  - **For:** Always
+- `orchestrate-plan` makes no commit for a step that changes no file, and says so in its summary table
   - **For:** Always
 - `_review-request.md` posts a `/review` comment after each push of fix steps and leaves it as posted, footer and all, which each generated copy of `run-issues` and `run-feedback` keeps, and no generated copy reads back, edits or deletes a `/review` comment, or asks for one in an `Autopilot:` comment
   - **For:** Always
