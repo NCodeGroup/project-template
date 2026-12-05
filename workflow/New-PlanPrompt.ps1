@@ -26,7 +26,7 @@ if ($List -or -not $Template) {
     return
 }
 
-$prompt = Get-HybridPromptText -Name $Template -Placeholder $Task
+$prompt = Get-HybridPromptText -Name $Template -Placeholder $Task -TemplateFeedback
 if ($Copy) {
     Set-Clipboard -Value $prompt
     "Copied '$Template' prompt ($($prompt.Length) characters) to the clipboard."
