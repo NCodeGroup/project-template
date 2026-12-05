@@ -1152,6 +1152,8 @@ $m += @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') 'with eac
 Check 'workflow: a Template line names each template issue with the template repository, and ship-plan writes a bare issue number on one that way' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ('template\.claude\commands\orchestrate-plan.md', 'template\.github\skills\orchestrate-plan\SKILL.md', 'template\.github\agents\copilot-orchestrator.agent.md', 'template\.github\agents\hybrid-orchestrator.agent.md', '.claude\commands\orchestrate-plan.md') 'make no commit, and say `no commit: the step changed no file` in its row of the summary table')
 Check 'workflow: orchestrate-plan makes no commit for a step that changes no file and says so in its summary table' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($shipFiles + 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', '.claude\commands\ship-plan.md') 'apart from the two exceptions the plan format names: in a template update''s plan, the changelog step comes right before the gate, which stays last')
+Check 'workflow: the changelog rules name the plan format exceptions to the last step that writes the changelog entries' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
