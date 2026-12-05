@@ -1182,6 +1182,8 @@ Check 'workflow: a template update with no changelog entry to write keeps its ch
 # PowerShell reads an unquoted {owner} or {repo} as a script block and passes gh the path in pieces, so every gh api path that holds them is quoted.
 $m = @(foreach ($dir in 'workflow', 'template\.claude', 'template\.github', 'template\.template') { foreach ($f in Get-ChildItem -LiteralPath (Join-Path $repoRoot $dir) -Recurse -File) { $lines = [IO.File]::ReadAllLines($f.FullName); for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match 'gh api (-X [A-Z]+ )?repos/\{owner\}') { $f.FullName.Substring($repoRoot.Length + 1) + ':' + ($i + 1) } } } })
 Check 'workflow: every gh api path that holds {owner} and {repo} is quoted, in the command sources, their copies in template/, the state script and the template rules, so PowerShell passes it to gh whole' (-not $m) ($m -join ', ')
+$m = @(Get-MissingText ($issuePlanFiles + $triageFiles) ('| `feedback` | by its type and text, as below |', 'also for a `Story` or a `Task`: their type names no kind of plan', 'A `feedback` issue typed `Task`, or without a type, takes the kind its text asks for', 'docs when it changes only the wording of a command or a document, feature when it adds a rule, a check, a step or an option'))
+Check 'workflow: plan-issue and triage-issues take a feedback issue''s kind from its type and text, and a Story or Task whose labels map no kind from its text' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
