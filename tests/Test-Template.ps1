@@ -895,6 +895,10 @@ foreach ($case in $cases) {
         $efMissing = @(foreach ($doc in @(@{ N = 'rule'; T = $efRule }, @{ N = 'ADR-0143'; T = $migrationsAdr })) { foreach ($t in $efCommand, 'without its `DbContext` or `Context` suffix', '`Migrations/OpenId` for', 'CS0118') { if (-not $doc.T.Contains($t)) { "$($doc.N): $t" } }; if ($doc.T.Contains('Migrations/<Context>')) { "$($doc.N): still Migrations/<Context>" } })
         Check "${name}: the EF Core rule and ADR-0143 keep each context's initial migration in Migrations/<Name>, its class name without the DbContext or Context suffix, so the folder's namespace never hides the class (CS0118)" (-not $efMissing) ($efMissing -join '; ')
         Check "${name}: the template rules and the C# conventions say build/dod.ps1 checks the Markdown links" ($rulesText.Contains('checks the Markdown links as CI') -and $efRule.Contains('checks the Markdown links as CI')) ''
+        if ($library) {
+            $apiDoc = Get-Content -Raw -LiteralPath (Join-Path $dest 'docs\api-compatibility.md')
+            Check "${name}: docs/api-compatibility.md says each extension-block member takes its member line and its static form" ($apiDoc.Contains('then two lines for each member') -and $apiDoc.Contains('static Ns.Class.Member<T>(this Receiver! receiver) -> ReturnType!')) ''
+        }
         $ciFile = '.github\workflows\ci.yml'
         $ciText = Get-Content -LiteralPath (Join-Path $dest $ciFile) -Raw
         Check "${name}: CI runs the Definition of Done for the default commands" ($ciText.Contains('build/dod.ps1') -and -not ($ciText -match '(?m)^\s+(- )?dotnet (build|test)\s*$')) $ciText
