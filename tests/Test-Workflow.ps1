@@ -1150,6 +1150,8 @@ Check 'workflow: in a pre-release project ship-plan holds the pull request title
 $m = @(Get-MissingText ($updatePlanFiles + '.claude\commands\plan-template-update.md') 'Name each template issue or pull request on a line as `<owner/repo>#<number>`')
 $m += @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') 'with each bare `#<number>` on it written `<owner/repo>#<number>`')
 Check 'workflow: a Template line names each template issue with the template repository, and ship-plan writes a bare issue number on one that way' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ('template\.claude\commands\orchestrate-plan.md', 'template\.github\skills\orchestrate-plan\SKILL.md', 'template\.github\agents\copilot-orchestrator.agent.md', 'template\.github\agents\hybrid-orchestrator.agent.md', '.claude\commands\orchestrate-plan.md') 'make no commit, and say `no commit: the step changed no file` in its row of the summary table')
+Check 'workflow: orchestrate-plan makes no commit for a step that changes no file and says so in its summary table' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

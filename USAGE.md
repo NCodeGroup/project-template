@@ -450,7 +450,7 @@ A pass that stops, such as on a question for you or a step that needs re-plannin
 
 ### Land a Plan
 
-Each finished step is a commit, `Plan step N: <title>`, and each re-plan an empty one, `Re-plan step N: <title>`.
+Each finished step that changes a file is a commit, `Plan step N: <title>`, and each re-plan an empty one, `Re-plan step N: <title>`. A step that changes no file, such as a check step that runs the build, makes no commit, and the run's summary says so.
 
 - `PLAN.md` is never committed, because it is gitignored.
 - When the review is clean, it records the commit it reviewed in `PLAN.md` and names `/ship-plan`.
