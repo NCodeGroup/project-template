@@ -296,6 +296,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `orchestrate-plan` makes no commit for a step that changes no file, and says so in its summary table
   - **For:** Always
+- A step that changes no file, such as a check step or a template update's gate, writes its Files line as `- Files: none` in the plan format and `plan-template-update`, and `Invoke-PlanSteps.ps1` runs such a step's Done-when and passes it with no commit, while a step that names a file, or has no Files line, and changes none still fails
+  - **For:** Always
 - `_review-request.md` posts a `/review` comment after each push of fix steps and leaves it as posted, footer and all, which each generated copy of `run-issues` and `run-feedback` keeps, and no generated copy reads back, edits or deletes a `/review` comment, or asks for one in an `Autopilot:` comment
   - **For:** Always
 - `_merge-only-push.md` has each generated copy of `run-issues` and `run-feedback` comment `/review` after a push that only merges the default branch in, whatever the rounds, and count it as no round of review feedback, and `ship-plan` comments `/review` after each push to an open pull request

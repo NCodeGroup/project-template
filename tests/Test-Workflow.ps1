@@ -1179,6 +1179,9 @@ $m += @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\
 Check 'workflow: a plan with no changelog entry to write keeps its changelog step to set version.json when it has a Release line' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($updatePlanFiles + '.claude\commands\plan-template-update.md', '.claude\commands\plan-issue.md') 'whose update adds no capability or protection, it has no changelog step, and a line under Decisions says why, unless it has a `Release:` line and the repository has `version.json`')
 Check 'workflow: a template update with no changelog entry to write keeps its changelog step to set version.json when it has a Release line' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ('workflow\templates\_plan-format.md', 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', 'template\.github\agents\copilot-planner.agent.md', '.claude\commands\plan-issue.md') ('writes its Files line as `- Files: none`: the scripted step runner', 'the step runner parses the `### [ ] N.` headings, the `- Files:` lines and the `- Done when:` lines'))
+$m += @(Get-MissingText ($updatePlanFiles + 'workflow\templates\plan-template-update.md', '.claude\commands\plan-template-update.md', '.claude\commands\plan-issue.md') ('It changes no file, so its Files line is `- Files: none`, as the plan format says.', 'It changes no file either, so its Files line is `- Files: none`.'))
+Check 'workflow: a step that changes no file, such as a check step or a gate, writes its Files line as none, so the scripted step runner can pass it' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
