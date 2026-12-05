@@ -312,7 +312,8 @@ The `test` check needs it, as it needs the suites.
   - Each copy gives a pull request in the merge queue the stage Queued and takes no Clean action on it, and takes it out of the queue when the line or the `autopilot: stop` label stops it
   - Each copy has `run-issues-all-in` tell `plan-issue` that `/run-epic` started the story, so `plan-issue` skips its check of the epic's status comment
   - **For:** Always
-- Each generated copy of `plan-issue` reads the epic's `Autopilot: epic status` comment before it plans a sub-issue, and stops on an issue whose entry has a `started` that isn't `null`, unless its request or task says `/run-epic` started it; a failed read, or a status comment whose block doesn't parse, stops it too
+- Every generated copy of each planning command and planner agent that holds the plan format holds `_epic-run-check.md` once, and `plan-issue.md` keeps no copy of its own: it reads the epic's `Autopilot: epic status` comment before it plans a sub-issue or sets up a worktree, and stops on an issue whose entry has a `started` that isn't `null`, unless its request or task says `/run-epic` started it
+  - A failed read of the issue's parent or of the epic's comments, or a status comment whose block doesn't parse, stops it too
   - **For:** Always
 - `_dependent-issues.md` has each generated copy of `decompose-issue`, `plan-issue`, `ship-plan` and `plan-template-update` say that a dependent issue which links a file its blocker's release adds takes that release first, in a `Take <repository> <version>` step, and links the file relatively, never at the other repository's default branch (ADR-0070)
   - **For:** Always
