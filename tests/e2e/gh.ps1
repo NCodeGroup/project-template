@@ -29,6 +29,7 @@ An optional graphql-refused.txt makes it refuse gh api graphql and the pr, issue
 api repos/<owner>/<repo>/pulls/<number>, its /ccr/review_threads, /comments and /reviews (the last two paged by per_page and page) answer the pull request and its review threads, comments and reviews from prs.json, threads.json and reviews.json.
 api repos/<owner>/<repo>/issues/<number>/comments (GET paged, POST a body), pulls/<number>/comments/<id>/replies (POST, to a thread's first comment) save and answer comments and thread replies as the pr comment command and the GraphQL reply do; /ccr resolve, auto-merge and draft routes, and a PATCH of pulls/<number> under forbidden.txt's pr edit, are refused (FORBIDDEN).
 api repos/<owner>/<repo>/issues/<number> also gives an issue's REST id (900000 plus its number, unless its entry in issues.json has an id), its html_url, its type as type.name from the entry's type key (Epic, Story, Task or Bug, else null), its parent_issue_url from its parent key, its sub_issues_summary, counted over the issues whose parent key is its number, and its issue_dependencies_summary, counted over its blocked_by key, a list of issue numbers; api repos/<owner>/<repo>/issues/<number>/sub_issues and its /dependencies/blocked_by (paged by per_page and page) list those issues, each with its id, number, title, state and html_url; an entry whose blocked_by_fails key is true has its /dependencies/blocked_by read fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), so a test reaches a command's rule for a read that fails. api repos/<owner>/<repo> answers the repository fixture/app, as a command reads its full_name.
+api -X GET search/issues answers the open issues of issues.json that carry the query's label:"<name>", for repo:fixture/app only, as the problems-and-lessons section searches for one that covers an item; a POST to api repos/<owner>/<repo>/issues files an issue there, with its title, body, type and labels[] fields, as that section files one.
 An optional board.json holds the organization's one GitHub Project, {"owner", "number", "fields", "items", "moves"}, which the REST Projects API routes serve: api orgs/<owner>/projectsV2/<number>/fields answers its fields (a page after the first is empty); a POST of orgs/<owner>/projectsV2/<number>/items with -f type=Issue -f owner=fixture -f repo=app -F number=<an issue in issues.json> adds the issue's item and answers it, or, when the board has it already, fails with exit 1 and `gh: Content already exists in this project (HTTP 422)` on stderr (logged as EXISTS), as GitHub's REST API does; a GET of orgs/<owner>/projectsV2/<number>/items with -f q=<filter> or ?q=<filter> lists the board's items, each with its content's number and repository_url, keeping those whose number the filter names, where the filter holds only repo:fixture/app and issue numbers (another term is unsupported); when board.json's items_fails key is true, that read fails with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), as an entry's blocked_by_fails does, so a test reaches a command's rule for a failed items read; and -X PATCH of .../items/<item id> --input <file>, whose first fields entry names the Status field's id and one of its options' id as its value, sets the item's status to that option's name.raw (each option's name is {raw, html}, as GitHub's REST API answers it), appends {number, status} to moves and logs MOVE #<number> <status>. A call for another project, or without board.json, fails as not found (NOTFOUND); any other projectsV2 call, or an edit that names another field or option, is unsupported (UNSUPPORTED).
 #>
 $ErrorActionPreference = 'Stop'
@@ -557,6 +558,55 @@ if ("$($args[0])" -eq 'api' -and $boardPath) {
 }
 if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/releases/tags/[^/]+$') {
     Stop-Call NOTFOUND 'gh stand-in: no release'
+}
+
+# The search of open issues for repo:fixture/app, as the problems-and-lessons section looks for an issue that covers an item.
+$searchPath = @($args | Select-Object -Skip 1 | Where-Object { "$_" -match '^/?search/issues$' }) | Select-Object -First 1
+if ("$($args[0])" -eq 'api' -and $searchPath -and (Get-ApiMethod) -eq 'GET') {
+    $q = "$(Get-Field 'q')"
+    if ($q -notmatch '(^| )repo:fixture/app( |$)') { Stop-Call UNSUPPORTED "gh stand-in: unsupported search: $q" }
+    $label = $null
+    if ($q -match 'label:"([^"]+)"') { $label = $Matches[1] }
+    elseif ($q -match 'label:(\S+)') { $label = $Matches[1] }
+    $issues = Read-Json 'issues.json' @{}
+    $found = @()
+    foreach ($key in $issues.Keys) {
+        $issue = $issues[$key]
+        $names = @(@($issue.labels) | Where-Object { $_ } | ForEach-Object { "$($_.name)" })
+        if ("$($issue.state)" -ne 'OPEN' -or ($label -and $names -notcontains $label)) { continue }
+        $author = $(if ($issue.author -and $issue.author.login) { "$($issue.author.login)" } else { 'fixture-owner' })
+        $association = $(if ($issue.authorAssociation) { "$($issue.authorAssociation)" } else { 'OWNER' })
+        $found += @{
+            number = [int]$key; title = $issue.title; body = $issue.body; state = 'open'; html_url = "https://github.com/fixture/app/issues/$key"
+            labels = @(@($issue.labels) | Where-Object { $_ }); user = @{ login = $author }; author_association = $association
+        }
+    }
+    Write-Result @{ total_count = $found.Count; incomplete_results = $false; items = @($found) }
+    exit 0
+}
+# The filing of an issue by a POST to a repository's issues, as the problems-and-lessons section files a problem or a lesson.
+if ("$($args[0])" -eq 'api' -and $apiPath -match '^repos/([^/]+/[^/]+)/issues$' -and (Get-ApiMethod) -eq 'POST') {
+    if ($Matches[1] -notin 'fixture/app', '{owner}/{repo}') { Stop-Call UNSUPPORTED "gh stand-in: unsupported repository for a new issue: $($Matches[1])" }
+    $title = Get-Field 'title'
+    if (-not $title) { Stop-Call UNSUPPORTED 'gh stand-in: an issue needs a title field' }
+    $labels = @()
+    $list = @($script:CallArgs)
+    for ($i = 0; $i -lt $list.Count - 1; $i++) {
+        if ("$($list[$i])" -in '-F', '-f', '--field', '--raw-field' -and "$($list[$i + 1])".StartsWith('labels[]=')) {
+            $labels += @{ name = "$($list[$i + 1])".Substring('labels[]='.Length) }
+        }
+    }
+    $number = Get-NextNumber
+    $url = "https://github.com/fixture/app/issues/$number"
+    $issues = Read-Json 'issues.json' @{}
+    $issues["$number"] = @{
+        number = $number; title = $title; body = "$(Get-Field 'body')"; state = 'OPEN'; url = $url
+        labels = $labels; assignees = @(); author = @{ login = 'fixture-owner' }
+    }
+    if ("$(Get-Field 'type')") { $issues["$number"].type = "$(Get-Field 'type')" }
+    Write-Json 'issues.json' $issues
+    Write-Result @{ id = 900000 + $number; number = $number; html_url = $url; title = $title }
+    exit 0
 }
 
 # The REST routes for top-level comments, thread replies and refusals.

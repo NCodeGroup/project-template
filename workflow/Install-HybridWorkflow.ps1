@@ -142,7 +142,7 @@ foreach ($d in $dest) {
         foreach ($v in $variants.Values) {
             foreach ($a in $agentTemplates) {
                 $role = $a.Name -replace '\.agent\.md$'
-                Write-Generated (Join-Path $d.Agents "$($v.Files[$role]).agent.md") (Get-RenderedFile $a.FullName $v.Tokens)
+                Write-Generated (Join-Path $d.Agents "$($v.Files[$role]).agent.md") (Get-RenderedFile $a.FullName ($v.Tokens + @{ STATE_SCRIPT = $d.CopilotStateScript }))
             }
         }
         if ($d.Prompts) {
@@ -157,7 +157,7 @@ foreach ($d in $dest) {
                 $hint = $t.ArgumentHint
                 if ($t.Worktree -in 'join', 'finish') { $hint += "; the plan's worktree name when several are open" }
                 foreach ($m in $promptModels) {
-                    $body = Get-HybridPromptText -Name $t.Name -Placeholder "`${input:details:$hint}" -StateScript $d.CopilotStateScript
+                    $body = Get-HybridPromptText -Name $t.Name -Placeholder "`${input:details:$hint}" -StateScript $d.CopilotStateScript -TemplateFeedback
                     if ($t.Worktree) { $body = (Get-WorktreeSection copilot $t.Worktree) + "`n`n## Task`n`n" + $body }
                     $fm = "---`ndescription: $(Q $t.Description)`nargument-hint: $(Q $hint)`nagent: agent`nmodel: $(Q $m.Model)`n---`n"
                     Write-Generated (Join-Path $d.Prompts "$($t.Command)$($m.Suffix).prompt.md") ($fm + $body)
@@ -168,7 +168,7 @@ foreach ($d in $dest) {
     if ('Claude' -in $Target) {
         foreach ($t in $templates) {
             if ('Claude' -notin $t.Targets) { continue }
-            $body = Get-HybridPromptText -Name $t.Name -Placeholder '$ARGUMENTS' -StateScript $d.ClaudeStateScript
+            $body = Get-HybridPromptText -Name $t.Name -Placeholder '$ARGUMENTS' -StateScript $d.ClaudeStateScript -TemplateFeedback
             $hint = $t.ArgumentHint
             if ($t.Worktree) { $body = (Get-WorktreeSection claude $t.Worktree) + "`n`n## Task`n`n" + $body }
             if ($t.Worktree -in 'join', 'finish') { $hint += "; the plan's worktree name when several are open" }
@@ -180,7 +180,7 @@ foreach ($d in $dest) {
     if ('CopilotCli' -in $Target) {
         foreach ($t in $templates) {
             if ('CopilotCli' -notin $t.Targets) { continue }
-            $body = Get-HybridPromptText -Name $t.Name -Placeholder $skillInput -StateScript $d.CopilotStateScript
+            $body = Get-HybridPromptText -Name $t.Name -Placeholder $skillInput -StateScript $d.CopilotStateScript -TemplateFeedback
             if ($t.Worktree) { $body = (Get-WorktreeSection copilot $t.Worktree) + "`n`n## Task`n`n" + $body }
             $fm = "---`nname: $($t.Command)`ndescription: $(Q $t.Description)`n---`n"
             Write-Generated (Join-Path $d.Skills "$($t.Command)\SKILL.md") ($fm + $body)

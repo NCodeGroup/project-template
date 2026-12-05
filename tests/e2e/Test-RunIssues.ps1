@@ -254,6 +254,20 @@ if (-not $CheckOnly) {
         Check "fixture: the Landing section's max-review-rounds is $rounds, and only minor-round and review-with-footer have a review of the first push" ("$($st['landing'])" -match "(^| )max-review-rounds=$rounds( |$)" -and (Test-Path -LiteralPath (Join-Path $hostDir 'review-seed-push.json')) -eq ($Scenario -in 'minor-round', 'review-with-footer')) "landing='$($st['landing'])'"
         $boardWant = if ($Scenario -eq 'blocked-board') { 'fixture/7' } else { 'none' }
         Check "fixture: the Landing section's board is $boardWant, and only blocked-board has a board.json" ("$($st['landing'])" -match "(^| )board=$([regex]::Escape($boardWant))( |$)" -and (Test-Path -LiteralPath (Join-Path $hostDir 'board.json')) -eq ($Scenario -eq 'blocked-board')) "landing='$($st['landing'])'"
+        Check "fixture: the Landing section's template-feedback is none, so no run files a problem upstream" ("$($st['landing'])" -match '(^| )template-feedback=none( |$)') "landing='$($st['landing'])'"
+        # The stand-in, in a folder of its own, answers the search for open issues with a label, then the same search again once an issue with that label is filed through the REST route.
+        $feedbackProbe = Join-Path $Work 'gh-feedback-probe'
+        New-Item -ItemType Directory -Force (Join-Path $feedbackProbe 'host') | Out-Null
+        Copy-StandIn gh $feedbackProbe
+        $feedbackGh = Join-Path $feedbackProbe 'gh.ps1'
+        $feedbackQuery = Join-Path $feedbackProbe 'q.txt'
+        Set-Content -LiteralPath $feedbackQuery -Value 'repo:fixture/app is:issue is:open label:"follow-up"' -NoNewline
+        $searchBefore = pwsh -NoProfile -File $feedbackGh api -X GET search/issues -F "q=@$feedbackQuery" -f per_page=100 | Out-String | ConvertFrom-Json
+        $filed = pwsh -NoProfile -File $feedbackGh api repos/fixture/app/issues -f title=Probe -f body=Body -f type=Task -f 'labels[]=follow-up' | Out-String | ConvertFrom-Json
+        $searchAfter = pwsh -NoProfile -File $feedbackGh api -X GET search/issues -F "q=@$feedbackQuery" -f per_page=100 | Out-String | ConvertFrom-Json
+        $feedbackUnsupported = @(Get-Content -LiteralPath (Join-Path $feedbackProbe 'host/calls.log') | Where-Object { $_ -match '^UNSUPPORTED' })
+        Check 'fixture: the stand-in answers the search for open labelled issues and files an issue through the REST route, as the problems-and-lessons section does' (@($searchBefore.items).Count -eq 0 -and $filed.number -ge 1 -and @($searchAfter.items).Count -eq 1 -and $searchAfter.items[0].number -eq $filed.number -and $feedbackUnsupported.Count -eq 0) "search before: $(@($searchBefore.items).Count) items; filed: #$($filed.number); search after: $(@($searchAfter.items).Count) items, first #$($searchAfter.items[0].number); UNSUPPORTED lines: $($feedbackUnsupported.Count)"
+        Remove-Item -LiteralPath $feedbackProbe -Recurse -Force
         if ($Scenario -eq 'review-with-footer') {
             $pushThreads = @((Get-Content -Raw -LiteralPath (Join-Path $hostDir 'review-seed-push.json') | ConvertFrom-Json).threads)
             $sfOk = (Test-Path -LiteralPath (Join-Path $hostDir 'footer.txt')) -and (Test-Path -LiteralPath (Join-Path $hostDir 'footer-pr-only.txt')) -and $pushThreads.Count -eq 1 -and $pushThreads[0].key -eq 'owner-push' -and $pushThreads[0].authorAssociation -eq 'OWNER' -and $pushThreads[0].author.login -eq 'fixture-owner'

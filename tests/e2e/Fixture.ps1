@@ -13,6 +13,7 @@
     github.com folder that has its main branch, and the gh stand-in (gh.ps1) in a bin folder with an empty host folder; Copy-StandIn copies a stand-in with the tests/StandInLog.ps1 it dot-sources. It keeps Copier's mirrors in a copier-cache folder in the work folder.
     Its -Data adds or overrides template answers, such as code_review for a fixture that runs NCode Review.
     Its -Landing sets keys of the Landing section in AGENTS.md, such as max-review-rounds.
+    The fixture's template-feedback is none unless -Landing names it, so no end-to-end run files a problem in the template's repository.
     Each test then writes its own host state for the stand-in.
 #>
 
@@ -76,10 +77,12 @@ exit 0
     $agentsText = [IO.File]::ReadAllText($agents)
     if (-not $agentsText.Contains('- protect: none')) { throw 'AGENTS.md has no "- protect: none" line.' }
     $agentsText = $agentsText.Replace('- protect: none', '- protect: hook')
-    foreach ($key in $Landing.Keys) {
+    $landingKeys = [ordered]@{ 'template-feedback' = 'none' }
+    foreach ($key in $Landing.Keys) { $landingKeys[$key] = $Landing[$key] }
+    foreach ($key in $landingKeys.Keys) {
         $pattern = "(?m)^- $([regex]::Escape($key)): .*$"
         if ($agentsText -notmatch $pattern) { throw "AGENTS.md has no ""- ${key}:"" line." }
-        $agentsText = $agentsText -replace $pattern, "- ${key}: $($Landing[$key])"
+        $agentsText = $agentsText -replace $pattern, "- ${key}: $($landingKeys[$key])"
     }
     [IO.File]::WriteAllText($agents, $agentsText)
     $settingsPath = Join-Path $App '.claude/settings.json'
