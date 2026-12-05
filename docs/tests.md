@@ -318,6 +318,7 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - Every generated copy of each planning command and planner agent that holds the plan format holds `_epic-run-check.md` once, and `plan-issue.md` keeps no copy of its own: it reads the epic's `Autopilot: epic status` comment before it plans a sub-issue or sets up a worktree, and stops on an issue whose entry has a `started` that isn't `null`, unless its request or task says `/run-epic` started it
   - A failed read of the issue's parent or of the epic's comments, or a status comment whose block doesn't parse, stops it too
+  - Each copy names that check before the item that creates its worktree, so a story a run holds gets no worktree
   - **For:** Always
 - `_dependent-issues.md` has each generated copy of `decompose-issue`, `plan-issue`, `ship-plan` and `plan-template-update` say that a dependent issue which links a file its blocker's release adds takes that release first, in a `Take <repository> <version>` step, and links the file relatively, never at the other repository's default branch (ADR-0070)
   - **For:** Always
