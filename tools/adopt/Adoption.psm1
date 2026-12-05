@@ -690,11 +690,8 @@ function Get-PackageMetadataDrift {
             $publishedText = ($publishedValues[$field] -replace '\s+', ' ').Trim()
             $localText = ([string]$local[$field] -replace '\s+', ' ').Trim()
             if (-not $publishedText) { continue }
-            if ($field -eq 'PackageTags') {
-                $publishedKey = (@($publishedText -split '[;,\s]+' | Where-Object { $_ } | Sort-Object -Unique) -join ' ')
-                $localKey = (@($localText -split '[;,\s]+' | Where-Object { $_ } | Sort-Object -Unique) -join ' ')
-            }
-            else { $publishedKey = $publishedText; $localKey = $localText }
+            # A PackageTags of separators alone publishes no tags.
+            $localKey = if ($field -eq 'PackageTags') { (@($localText -split '[;,\s]+' | Where-Object { $_ }) -join ' ') } else { $localText }
             # Only a value that is gone, or the SDK's default Description, is lost: any other difference may be
             # deliberate.
             if (-not $localKey -or ($field -eq 'Description' -and $localText -eq 'Package Description' -and $publishedText -ne 'Package Description')) {
