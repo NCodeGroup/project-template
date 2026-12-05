@@ -1188,6 +1188,8 @@ The `test` check needs it, as it needs the suites.
   - `origin` has NCode Review's `code-review.yml`
   - The stand-in gives a new pull request its seeded review threads and records thread replies
   - The stand-in gives NCode Review's review of a push on the first read after a `/review` comment that follows the push, footer or not
+  - The Landing section has `template-feedback: none`, so no run files a problem in the template's repository
+  - The stand-in answers the search for open labelled issues and files an issue through the REST route, as the problems-and-lessons section does
   - With `-Scenario max-rounds` the Landing section has `max-review-rounds: 1`
   - With `-Scenario review-with-footer`:
     - the host folder has `footer.txt` and `footer-pr-only.txt`, which keeps the footer off issue comments
