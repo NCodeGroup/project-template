@@ -10,8 +10,7 @@
     Run in a repository whose own .claude, bin, obj and artifacts folders hold projects, dod.ps1 skips the test
     projects in all four and Update-PublicApi.ps1 the projects in .claude, bin and obj. With two packable projects,
     one referencing the other, Update-PublicApi.ps1 lists each RS0017 symbol under the project that reported it.
-    Prints PASS or FAIL per check and
-    exits 1 on any failure.
+    Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-worktree-build-test-<process ID> in the
