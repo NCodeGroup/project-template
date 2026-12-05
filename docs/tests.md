@@ -199,6 +199,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every render
 - `.claude/settings.json` turns Claude Code's auto memory off, with `autoMemoryEnabled` set to the Boolean `false`
   - **For:** Every render with `claude` in `workflow_tools`, and this repository
+- `AGENTS.md`'s Landing section names `NCodeGroup/project-template` as `template-feedback`, and the template rules say every command files the problems of its run there (ADR-0092)
+  - **For:** Every render
 - `.copier-answers.yml` and `.template-version` record the version
   - **For:** Every render
 - Every `_exclude` pattern excludes nothing when `workflow_tools` is missing
@@ -254,6 +256,8 @@ The `test` check needs it, as it needs the suites.
 `tests/Test-Workflow.ps1` makes these checks, on the workflow's text and its scripts, with no render.
 
 - The installer writes both variants for every tool; `New-PlanPrompt.ps1` composes a prompt; `Invoke-PlanSteps.ps1 -DryRun` parses the example plan
+  - **For:** Always
+- Every generated command, prompt and skill but `execute-step`, and the planner, reviewer and orchestrator agents, hold `workflow/templates/_template-feedback.md` once, and the executor's never; no generated file keeps `{{STATE_SCRIPT}}`; `New-PlanPrompt.ps1` appends the section to every prompt but `execute-step` (ADR-0092)
   - **For:** Always
 - The installer writes the template version to `.template-version` at the repository root; `template/` and this repository's root have no installer-written copy
   - **For:** Always
@@ -470,6 +474,7 @@ The `test` check needs it, as it needs the suites.
   - Landing policy:
     - It reads the Landing section of `AGENTS.md`, with each key's default, a value in backticks, a label with a space, a gate command with spaces and a pull-request format section
     - It reads a prelude that names a script in the repository, a command with arguments, or something that isn't one command, which it prints as `invalid`
+    - It reads the `template-feedback` key, `NCodeGroup/project-template` by default, `none` or a plain `<owner/repo>`, and prints any other value as `invalid`
     - It reads the `pre-release` key, `tracked` by default and `invalid` for another value
     - It prints `pre-release: yes` only while the key is `untracked` and neither a tag merged into `HEAD` nor the plan's `Release:` version is 1.0.0 or later, with the changelog backfill skipping its tags below 1.0.0
     - It reads whether the default branch takes changes only through pull requests from a GitHub ruleset or branch protection, through the stand-in

@@ -557,6 +557,17 @@ To pull in template improvements, run `.\.template\Update-Project.ps1` ([Update-
 - It tries the update on a clone of the project first.
 - It then plans the pinned update, the project's checks, fixes to the project files that still describe the old template, and the tests.
 
+### Problems and Lessons Each Run Files
+
+Every command and prompt the template ships, except `execute-step`, ends by looking back over its run, so the template's commands improve from every run ([ADR-0092](template/docs/decisions/project-template/0092-every-command-files-the-problems-and-lessons-of-its-run-as-issues.md)):
+
+- A problem with a shipped command, script or file, such as an instruction that couldn't be followed or a state value that misled, becomes an issue labelled `feedback` in the repository the Landing section's `template-feedback` line names, `NCodeGroup/project-template` by default.
+- That repository is public, so the issue describes the shipped text alone and names nothing of your project.
+- A lesson about your project that no change in the run held becomes a follow-up, where the `follow-ups` line sends them.
+- An open issue that already covers one gets a comment instead of a new issue.
+- The run files without asking and lists what it filed near the end of its reply; a run that went as its instructions say files nothing.
+- `template-feedback: none` in the Landing section turns the upstream issues off.
+
 ### Claude Code Cloud Sessions
 
 A Claude Code cloud session starts on a branch made for it, such as `claude/dreamy-cray-hq5694`, and its instructions say to push only there. The workflow keeps its own branch names, so a plan is still made on `worktree-<name>`, and pushes through that branch instead:
