@@ -1017,6 +1017,26 @@ $loopResults = foreach ($prelude in "- Prelude: ``./env.ps1```n", '') {
     "$LASTEXITCODE"
 }
 Check 'workflow: Invoke-PlanSteps re-checks a step the planner completed after the plan''s prelude, and fails it without one' (($loopResults -join ',') -eq '0,3') "exit codes with and without the prelude: $($loopResults -join ',')"
+# The runner runs the Done-when of a step whose Files line is none, such as a check step, though it changed no file, and passes it with no commit; a step that names a file, or has no Files line, and changes none still fails.
+$noFileRepo = Join-Path $Work 'runner-nofile'
+$noFileBin = Join-Path $Work 'runner-nofile-bin'
+New-Item -ItemType Directory -Force $noFileRepo, $noFileBin | Out-Null
+Invoke-Git -C $noFileRepo init -q -b main
+Invoke-Git -C $noFileRepo config user.name template-test
+Invoke-Git -C $noFileRepo config user.email template-test@example.invalid
+Invoke-Git -C $noFileRepo commit -q --allow-empty -m Start
+Set-Content (Join-Path $noFileBin 'copilot.ps1') '# A stand-in executor that changes no file.'
+if (-not $IsWindows) {
+    Set-Content (Join-Path $noFileBin 'copilot') "#!/usr/bin/env sh`nexec pwsh -NoProfile -File `"`$(dirname `"`$0`")/copilot.ps1`" `"`$@`"`n"
+    chmod +x (Join-Path $noFileBin 'copilot')
+}
+$noFileResults = foreach ($files in "- Files: none, it runs the check`n", "- Files: ``a.txt`` (edit)`n", '') {
+    [IO.File]::WriteAllText((Join-Path $noFileRepo 'PLAN.md'), "# Plan: check`n`n## Context for the executor`n- Build: ``none```n`n## Steps`n`n### [ ] 1. Run the check`n$files- Done when: ``exit 0```n")
+    $command = "`$env:PATH = '$noFileBin' + [IO.Path]::PathSeparator + `$env:PATH; if ((Get-Command copilot | Select-Object -First 1).Source -notlike '$noFileBin*') { 'the stand-in copilot did not resolve'; exit 9 }; & '$(Join-Path $workflow 'Invoke-PlanSteps.ps1')' -Plan '$(Join-Path $noFileRepo 'PLAN.md')' -MaxAttempts 1 -AllowDirty; exit `$LASTEXITCODE"
+    $out = & pwsh -NoProfile -NonInteractive -Command $command 2>&1 | Out-String
+    '{0}:{1}:{2}' -f $LASTEXITCODE, $out.Contains('changed no files'), (git -C $noFileRepo rev-list --count HEAD)
+}
+Check 'workflow: Invoke-PlanSteps passes a step whose Files line is none once its Done-when passes, with no commit, and fails a step that names a file or has no Files line and changes none' (($noFileResults -join ',') -eq '0:False:1,1:True:1,1:True:1') "exit code, changed-no-files refusal and commit count for Files none, Files a.txt and no Files line: $($noFileResults -join ',')"
 
 ''
 $m = @(Get-MissingText $rulesJinja ('## Backlog', 'as ADR-0042 and ADR-0051 in `docs/decisions/project-template/` say', 'Epic › Story, Task or Bug › Sub-task', 'an issue of type Story, Task or Bug', 'takes `sub_issue_id`', 'takes `issue_id`', 'never pipe it into a shell variable'))
@@ -1138,6 +1158,27 @@ $m = @(Get-MissingText $shipFiles 'Use that label only when it matches `^[A-Za-z
 Check 'workflow: ship-plan checks a label read from another repository before it reaches a command' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles 'Before the first line whose target is another repository, whether its prefix names that repository or `follow-ups` does, read once whether that repository is private')
 Check 'workflow: ship-plan reads both repositories visibility for every line whose target is another repository' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $updatePlanFiles ('6. The plan''s changelog entries, written as The Changelog below says, after the fold step, when there is one, and right before the gate', '7. The gate, last:'))
+$m += @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', 'template\.github\agents\copilot-planner.agent.md', '.claude\commands\plan-issue.md') ('In a template update''s plan, the changelog step comes right before the gate instead, and the gate stays last', 'A plan with no entry to write, as in a pre-release project whose plan adds no capability or protection, has no changelog step'))
+Check 'workflow: a template update plan writes its changelog entries right before its gate, and a plan with no entry to write has no changelog step' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', 'template\.github\agents\copilot-planner.agent.md', '.claude\commands\plan-issue.md') 'The only exception is a step whose Done-when runs the project''s own build, test or gate command')
+$m += @(Get-MissingText $updatePlanFiles 'Its Done-when and the gate''s run the project''s own commands, which may take longer than two minutes, as the plan format allows')
+Check 'workflow: a Done-when that runs the project build, test or gate command may take as long as that command does, and the plan names the step under Gotchas' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('lists each of them as it stands, apart from the rewording below', 'When the state script''s `pre-release` is `yes`, the title and the description, the `- Template <tag>:` lines included, follow the pre-release wording rule'))
+$m += @(Get-MissingText ($updatePlanFiles + '.claude\commands\plan-template-update.md') 'each line says what that version brings, in the present tense, never how it differs from an earlier state')
+Check 'workflow: in a pre-release project ship-plan holds the pull request title and description to the pre-release wording, and plan-template-update writes each Template line as what that version brings' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($updatePlanFiles + '.claude\commands\plan-template-update.md') 'Name each template issue or pull request on a line as `<owner/repo>#<number>`')
+$m += @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') 'with each bare `#<number>` on it written `<owner/repo>#<number>`')
+Check 'workflow: a Template line names each template issue with the template repository, and ship-plan writes a bare issue number on one that way' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ('template\.claude\commands\orchestrate-plan.md', 'template\.github\skills\orchestrate-plan\SKILL.md', 'template\.github\agents\copilot-orchestrator.agent.md', 'template\.github\agents\hybrid-orchestrator.agent.md', '.claude\commands\orchestrate-plan.md') 'make no commit, and say `no commit: the step changed no file` in its row of the summary table')
+Check 'workflow: orchestrate-plan makes no commit for a step that changes no file and says so in its summary table' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($shipFiles + 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', '.claude\commands\ship-plan.md') 'apart from the two exceptions the plan format names: in a template update''s plan, the changelog step comes right before the gate, which stays last')
+Check 'workflow: the changelog rules name the plan format exceptions to the last step that writes the changelog entries' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($shipFiles + 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', '.claude\commands\ship-plan.md') 'then it keeps that step, in the same place, to set `version.json` alone, as the paragraph on it below says')
+$m += @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', 'template\.github\agents\copilot-planner.agent.md', '.claude\commands\plan-issue.md') 'then it keeps that step, in the same place, to set `version.json` alone, as The Changelog below says')
+Check 'workflow: a plan with no changelog entry to write keeps its changelog step to set version.json when it has a Release line' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($updatePlanFiles + '.claude\commands\plan-template-update.md', '.claude\commands\plan-issue.md') 'whose update adds no capability or protection, it has no changelog step, and a line under Decisions says why, unless it has a `Release:` line and the repository has `version.json`')
+Check 'workflow: a template update with no changelog entry to write keeps its changelog step to set version.json when it has a Release line' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
