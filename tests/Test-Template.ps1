@@ -792,6 +792,8 @@ foreach ($case in $cases) {
     $unquotedRulesPaths = @([regex]::Matches($rulesText, 'gh api (-X ?[A-Z]+ |--method[= ][A-Z]+ )?repos/\{owner\}[^`]*') | ForEach-Object Value)
     Check "${name}: the template rules quote every gh api path that holds {owner} and {repo}, so PowerShell passes it to gh whole" (-not $unquotedRulesPaths) ($unquotedRulesPaths -join '; ')
     Check "${name}: the template rules say run-issues-all-in asks for a review after every push but the one that opens the pull request" ($rulesText.Contains('asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own, sets no caps')) ''
+    $claudeFile = Join-Path $dest 'CLAUDE.md'
+    Check "${name}: the template rules, and CLAUDE.md where the project has it, say a filter run of run-issues-all-in changes protected paths once the maintainer authorizes them in the session" ($rulesText.Contains('or, with a filter, once you authorize them in the session') -and (-not (Test-Path -LiteralPath $claudeFile) -or (Get-Content -Raw -LiteralPath $claudeFile).Contains('or once you authorize them in the session'))) ''
     if ($case.Data.nuget_publisher) {
         $ownPublisher = $case.Data.nuget_publisher
         $stalePhrases = 'publish.yml', 'trusted publishing', '`nuget` environment', 'provenance', 'raise-baseline.yml', 'intoto'
