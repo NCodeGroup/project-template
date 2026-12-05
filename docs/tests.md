@@ -732,6 +732,8 @@ The `test` check needs it, as it needs the suites.
   - Run in a repository whose own `.claude`, `bin`, `obj` and `artifacts` folders hold projects:
     - `dod.ps1` skips the test projects in all four
     - `Update-PublicApi.ps1` skips the projects in `.claude`, `bin` and `obj`
+  - With two packable projects, one referencing the other:
+    - `Update-PublicApi.ps1` lists each RS0017 symbol only under the project whose build reported it, and names the project whose errors stopped the other's build
   - **For:** Always
 - `tests/Test-GitVersioningReference.ps1`: Remove-GitVersioningReference in tools/adopt/Adoption.psm1 drops a repository's own Nerdbank.GitVersioning reference and a second PackageVersion when build/ProjectTemplate.props references it, and leaves build/ProjectTemplate.props, a repository without one, and a repository whose build/ProjectTemplate.props doesn't reference it or that has none, alone
   - **For:** Always
