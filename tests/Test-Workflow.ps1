@@ -1103,6 +1103,9 @@ $m = @(Get-MissingText $shipFiles ('Each line has a target repository.', 'A line
 Check 'workflow: ship-plan files a follow-up line that names another repository there, with that repository label, and never in this repository' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles ('Make the label once per run in each target repository', 'since every issue, pull request and commit it names is private', 'or a repository the line itself names', 'For such a line, when the read of that first issue'))
 Check 'workflow: ship-plan labels, words and links a follow-up by the repository it is filed in, and names no private issue in a public one' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $shipFiles ('in that repository with its own label, once the plan has landed', 'lets `finish-plan` go on.'))
+$m += @(Get-MissingText $finishFiles ('written `<owner/repo>#<number>` when the mark names another repository', 'as one to take up from a session in that repository'))
+Check 'workflow: ship-plan and finish-plan name the repository of a follow-up filed in another repository, and list one it could not file' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
