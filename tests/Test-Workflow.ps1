@@ -1092,6 +1092,8 @@ Check 'workflow: ship-plan renumbers a decision record whose number another plan
 $m = @(Get-MissingText ('template\.claude\commands\plan-template-update.md', 'template\.github\prompts\plan-template-update.prompt.md', 'template\.github\skills\plan-template-update\SKILL.md') '`- Template <tag>: <each change that version brings to this project, a few words each, or no change that reaches this project>; release notes: <address>/releases/tag/<tag>`')
 $m += @(Get-MissingText $shipFiles 'under the line `Template versions this update takes:`')
 Check 'workflow: plan-template-update records each template version it takes as a decision, and ship-plan lists them in the pull request description' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ('template\.claude\commands\run-issues.md', 'template\.github\prompts\run-issues.prompt.md', 'template\.github\skills\run-issues\SKILL.md') 'its `- Template <tag>:` decisions, as `ship-plan` item 6 lists them')
+Check 'workflow: run-issues keeps the template versions when it refreshes a template update pull request description' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
