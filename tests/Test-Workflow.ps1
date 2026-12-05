@@ -1198,6 +1198,10 @@ Check 'workflow: run-issues-all-in asks for no review after the push that opens 
 $m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md', 'template\.github\agents\copilot-planner.agent.md') ('<summary>Plan: <title> (<number of steps> <step or steps>)</summary>', 'where `<step or steps>` is `step` for a plan of one step and `steps` for any other'))
 $m += @(foreach ($p in $issuePlanFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('(<number of steps> steps)')) { "${p}: still writes steps after any number" } })
 Check 'workflow: a plan snapshot''s summary says step for a plan of one step and steps for any other' (-not $m) ($m -join '; ')
+$prNames = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_pr-names-issue.md')).Body.Trim()
+$m = @(Get-MissingText ($triageFiles + $issuePlanFiles) $prNames)
+$m += @(Get-MissingText $triageFiles ('## Open Pull Requests', 'pulls?state=open&per_page=100&page=<n>', 'not judged: the open pull requests'))
+Check 'workflow: triage-issues reads the open pull requests once and judges nothing ready when that read fails, and it and plan-issue count a pull request as naming an issue only by a Closes, Fixes, Resolves or Refs line or its worktree-issue branch' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
