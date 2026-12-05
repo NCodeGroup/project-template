@@ -1189,6 +1189,9 @@ Check 'workflow: run-issues, run-feedback and continue-plan read an NCode Review
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('It asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own', 'so post no `/review` request after it', 'joins the opening review''s concurrency group in `.github/workflows/code-review.yml` and cancels it', 'Every later push to the pull request, item 3''s renumber or merge push included, is followed by'))
 $m += @(foreach ($p in $allInFiles + $copilotAllInFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('That includes the push that opens it')) { "${p}: still asks for a review after the push that opens the pull request" } })
 Check 'workflow: run-issues-all-in asks for no review after the push that opens its pull request, which NCode Review reviews on its own, and asks after every later push' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-feature.md', 'template\.github\agents\copilot-planner.agent.md') ('<summary>Plan: <title> (<number of steps> <step or steps>)</summary>', 'where `<step or steps>` is `step` for a plan of one step and `steps` for any other'))
+$m += @(foreach ($p in $issuePlanFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('(<number of steps> steps)')) { "${p}: still writes steps after any number" } })
+Check 'workflow: a plan snapshot''s summary says step for a plan of one step and steps for any other' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
