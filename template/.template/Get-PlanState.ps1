@@ -574,8 +574,10 @@ try {
     $policy['review-bots'] = if ($bots.Count) { $bots -join ',' } else { 'none' }
     if ($policy['max-review-rounds'] -notmatch '^[1-9]\d{0,2}\z') { $policy['max-review-rounds'] = '3' }
     if ($policy['board'] -ne 'none' -and $policy['board'] -cnotmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[1-9][0-9]{0,9}\z') { $policy['board'] = 'invalid' }
-    if ($policy['planning'] -ne 'none' -and $policy['planning'] -cnotmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.\.?\z)[A-Za-z0-9._][A-Za-z0-9._-]{0,99}\z') { $policy['planning'] = 'invalid' }
-    if ($policy['template-feedback'] -ne 'none' -and $policy['template-feedback'] -cnotmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.\.?\z)[A-Za-z0-9._][A-Za-z0-9._-]{0,99}\z') { $policy['template-feedback'] = 'invalid' }
+    # A plain owner/repo, as GitHub allows its names; planning and template-feedback each take one.
+    $ownerRepoPattern = '^[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.\.?\z)[A-Za-z0-9._][A-Za-z0-9._-]{0,99}\z'
+    if ($policy['planning'] -ne 'none' -and $policy['planning'] -cnotmatch $ownerRepoPattern) { $policy['planning'] = 'invalid' }
+    if ($policy['template-feedback'] -ne 'none' -and $policy['template-feedback'] -cnotmatch $ownerRepoPattern) { $policy['template-feedback'] = 'invalid' }
     if ($policy['merge'] -cnotin 'person', 'auto') { $policy['merge'] = 'invalid' }
     if ($policy['merge'] -eq 'auto' -and $hostName -eq 'github' -and [bool](Get-Command gh -ErrorAction SilentlyContinue)) {
         # A private repository on GitHub Free can't have the ruleset the merge gate needs (ADR-0064, ADR-0056): GitHub
