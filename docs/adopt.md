@@ -416,6 +416,7 @@ This section is for a .NET library on GitHub with the template's `publish.yml`, 
 - **Do:**
   - After a stable release, the publish run's `baseline` job (`raise-baseline.yml`):
     - waits for nuget.org to list the version
+    - writes again the suppressions a new major version needs for the default branch's changes since that release, which the pull request lists to review like the API diff
     - pushes `baseline-<version>`
     - opens an issue whose link opens the pull request with its title, description and `Closes #<issue>` filled in
   - Follow the link, create the pull request, let CI and NCode Review run, and merge it.
