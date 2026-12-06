@@ -14,7 +14,9 @@
     CompatibilitySuppressions.xml beside the project, which match nothing once the baseline is that major's first
     release, keeps the others, and deletes the file when none is left. It adds a ### Changed entry under
     ## [Unreleased] of a Keep a Changelog file with a release section, in place of any baseline entry an earlier run
-    left there, and never touches a release section. It prints the version it set, or nothing.
+    left there, and never touches a release section; in a project that keeps its entries in changelog.d/, as
+    changelog.d/README.md there says, it writes the entry to changelog.d/<date>-baseline-<version>.md instead and leaves
+    the changelog as it is. It prints the version it set, or nothing.
 
     A prerelease is never a baseline, so the version must be a stable one such as 1.4.0 or v1.4.0.
 
@@ -191,6 +193,17 @@ foreach ($path in $suppressions.Keys) {
     }
 }
 
+# A project that keeps each change's entries in a file of its own, as changelog.d/README.md says (the template's
+# ADR-0081), gets the entry in changelog.d/<date>-baseline-<version>.md, named after the branch the raise pushes, and
+# its changelog is left as it is.
+$entryFolder = Join-Path $Root 'changelog.d'
+$entryWritten = $false
+if (Test-Path -LiteralPath (Join-Path $entryFolder 'README.md') -PathType Leaf) {
+    $entryName = "$(Get-Date -AsUTC -Format yyyyMMdd)-baseline-$target.md"
+    [IO.File]::WriteAllText((Join-Path $entryFolder $entryName), "### Changed`n`n- Package validation compares each package with the published $target package.`n", [Text.UTF8Encoding]::new($false))
+    Write-Host "Wrote the changelog entry to changelog.d/$entryName."
+    $entryWritten = $true
+}
 $changelog = 'CHANGELOG.md'
 $agentsPath = Join-Path $Root 'AGENTS.md'
 if (Test-Path -LiteralPath $agentsPath -PathType Leaf) {
@@ -202,7 +215,7 @@ if (Test-Path -LiteralPath $agentsPath -PathType Leaf) {
     }
 }
 $changelogPath = Join-Path $Root $changelog
-if (Test-Path -LiteralPath $changelogPath -PathType Leaf) {
+if (-not $entryWritten -and (Test-Path -LiteralPath $changelogPath -PathType Leaf)) {
     $original = [IO.File]::ReadAllText($changelogPath)
     $crlf = $original.Contains("`r`n")
     $text = $original.Replace("`r`n", "`n")

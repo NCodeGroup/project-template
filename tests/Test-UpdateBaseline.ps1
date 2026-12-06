@@ -294,6 +294,12 @@ $out = Invoke-Baseline $folder
 $ok = $out.Count -eq 0 -and (Read-Text $folder $csproj) -ceq $plain -and (Read-Text $folder 'CHANGELOG.md') -ceq $changelog
 Check 'Update-Baseline: no file sets the baseline' $ok "Output: $($out -join ', ')"
 
+$folder = New-Case 'entry-file' @{ $csproj = Get-Project '5.0.0'; 'CHANGELOG.md' = "$changelogHead`n$changelogTail"; 'changelog.d/README.md' = "# Changelog entries`n" }
+$out = Invoke-Baseline $folder
+$entryFiles = @(Get-ChildItem -LiteralPath (Join-Path $folder 'changelog.d') -File | Where-Object Name -ne 'README.md')
+$ok = $out.Count -eq 1 -and $out[0] -eq '5.0.2' -and $entryFiles.Count -eq 1 -and $entryFiles[0].Name -cmatch '^[0-9]{8}-baseline-5\.0\.2\.md\z' -and [IO.File]::ReadAllText($entryFiles[0].FullName) -ceq "### Changed`n`n$entry`n" -and (Read-Text $folder 'CHANGELOG.md') -ceq "$changelogHead`n$changelogTail"
+Check 'Update-Baseline: with changelog.d/README.md, the entry goes to a file of its own in changelog.d and the changelog is left alone' $ok "Output: $($out -join ', '); files: $($entryFiles.Name -join ', ')"
+
 $noRelease = "# Changelog`n`n## [Unreleased]`n`n### Added`n`n- A thing.`n"
 $folder = New-Case 'no-release-section' @{ $csproj = Get-Project '5.0.0'; 'CHANGELOG.md' = $noRelease }
 $out = Invoke-Baseline $folder
