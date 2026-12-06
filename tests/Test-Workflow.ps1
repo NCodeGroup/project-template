@@ -1342,6 +1342,10 @@ $m += @(foreach ($p in $watchFiles) { if ([IO.File]::ReadAllText((Join-Path $rep
 $m += @(foreach ($t in 'subscribe_pr_activity', 'up to 300', 'code-scanning/alerts?ref=refs/pull/<number>/merge', 'secret-scanning/alerts?state=open', 'Dependabot alerts describe the default branch') { if (-not $watchText.Contains($t)) { "workflow\templates\_pr-watch.md: missing $t" } })
 Check 'workflow: the runs watch each pull request on the one wait Watch the Pull Request gives, with pull request events where the session has them, and fix what holds it back in order' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'with the `<wait>` that Watch the Pull Request gives between checks, sleeping as this command''s other checks do')
+$m += @(if ((Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body.Contains('every five minutes')) { 'workflow\templates\_stop-the-line.md: still checks every five minutes' })
+Check 'workflow: Stop the Line checks a merge commit''s runs on the wait Watch the Pull Request gives' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
