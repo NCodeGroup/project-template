@@ -454,7 +454,7 @@ function Get-AnswersRerender([string]$Default) {
     $to = Get-AnswersVersion "origin/$Default"
     if ($null -eq $from -or $null -eq $to) { return 'unknown' }
     if ($to -eq '' -or $to -eq $from) { return 'none' }
-    if ($to -notmatch '^[0-9A-Za-z][0-9A-Za-z._+-]*\z') { return 'unknown' }
+    if ($to -cnotmatch '^[0-9A-Za-z][0-9A-Za-z._+-]*\z') { return 'unknown' }
     $to
 }
 
