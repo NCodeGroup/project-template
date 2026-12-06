@@ -31,10 +31,10 @@ pins.
    `hashFiles()` condition, and stands in for each action: `./.github/actions/install-dotnet` is
    `./build/Install-Dotnet.ps1` into `~/.dotnet`, `actions/setup-node` is `./.template/Initialize-Nvs.ps1`, which
    installs the `.node-version` release with nvs, `oven-sh/setup-bun` is `npm install --global` of the Bun version
-   `package.json`'s `packageManager` names, `pnpm/action-setup` is the same for the pnpm version it names,
-   `actions/setup-python` is the Python image, and `actions/checkout` and `actions/cache` need nothing. It is written in
-   PowerShell: it runs before Node.js is installed, and it copies PowerShell run blocks
-   ([ADR-0021](0021-tooling-is-written-in-nodejs-then-go-then-powershell.md) takes the first language that fits).
+   `package.json`'s `packageManager` names, `actions/setup-python` is the Python image, and `actions/checkout` and
+   `actions/cache` need nothing. It is written in PowerShell: it runs before Node.js is installed, and it copies
+   PowerShell run blocks ([ADR-0021](0021-tooling-is-written-in-nodejs-then-go-then-powershell.md) takes the first
+   language that fits).
 3. The template's `tests/node/check-devcontainer.mjs`, which `tests/Test-Template.ps1` runs on every render that has
    `copilot-setup-steps.yml`, fails when a step has no counterpart in the script: an action it doesn't map, a run line the
    script lacks, or a condition the script doesn't test.
