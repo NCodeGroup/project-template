@@ -1362,6 +1362,10 @@ Check 'workflow: run-issues merges the default branch in when its rules require 
 $m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('GitHub raises three more kinds of item, as Watch the Pull Request orders them', '--jq .mergeable_state` prints `dirty` or `behind`', 'git merge-tree --write-tree --name-only', 'since it came in with the `merge <default>` item''s step and isn''t the run''s change', 'Nor recommend it while a secret scanning alert that Watch the Pull Request keeps is open'))
 Check 'workflow: run-feedback makes a conflict or an out-of-date branch, a failed check run and a code scanning alert items of its pass, and holds the recommendation for a secret scanning alert' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('Then keep watching the pull request, as Watch the Pull Request says', 'Under `run-epic`, whose later passes watch the pull request in their own actions, end the run at the recommendation instead', 'It takes no other words but a `wait:<hours>` word'))
+$m += @(foreach ($p in $allInFiles + $copilotAllInFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('every five minutes')) { "${p}: still checks every five minutes" } })
+Check 'workflow: run-issues-all-in watches its pull request after the merge recommendation until it merges or closes, or its wait limit passes, and ends at the recommendation under run-epic' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
