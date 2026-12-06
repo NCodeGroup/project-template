@@ -608,10 +608,10 @@ $blockGaps = @(
     $parse = if ($epicBody -match 'it parses with `([^`]+)`') { $Matches[1] } else { 'no parse command' }
     $timePattern = if ($epicBody -match '`started` is `null`, or matches `([^`]+)`') { $Matches[1] } else { 'no started pattern' }
     $write = if ($epicBody -match 'block, written with `([^`]+)`') { $Matches[1] } else { 'no write command' }
-    $block = '{"epic":12,"stories":{"13":{"started":"2026-12-01T09:30:00Z","attempts":1,"green":null,"stopped":null},"NCodeGroup/Buffers#4":{"started":"2026-12-01T09:31:00Z","attempts":0,"green":null,"stopped":null}},"workers":{"NCodeGroup/Buffers":{"session":"session_01abc","story":"NCodeGroup/Buffers#4","sent":"2026-12-01T10:00:00Z"}}}'
+    $block = '{"epic":12,"stories":{"13":{"started":"2026-12-01T09:30:00Z","attempts":1,"green":null,"stopped":null},"NCodeGroup/Buffers#4":{"started":"2026-12-01T09:31:00Z","attempts":0,"green":null,"stopped":null}},"workers":{"NCodeGroup/Buffers#4":{"session":"session_01abc","story":"NCodeGroup/Buffers#4","sent":"2026-12-01T10:00:00Z"}}}'
     try {
         $parsed = $block | & ([scriptblock]::Create("`$input | $parse"))
-        foreach ($t in @{ n = 'stories.13.started'; v = $parsed.stories.'13'.started }, @{ n = 'stories.NCodeGroup/Buffers#4.started'; v = $parsed.stories.'NCodeGroup/Buffers#4'.started }, @{ n = 'workers.NCodeGroup/Buffers.sent'; v = $parsed.workers.'NCodeGroup/Buffers'.sent }) {
+        foreach ($t in @{ n = 'stories.13.started'; v = $parsed.stories.'13'.started }, @{ n = 'stories.NCodeGroup/Buffers#4.started'; v = $parsed.stories.'NCodeGroup/Buffers#4'.started }, @{ n = 'workers.NCodeGroup/Buffers#4.sent'; v = $parsed.workers.'NCodeGroup/Buffers#4'.sent }) {
             if (-not ($t.v -cmatch $timePattern)) { "$($t.n) read as '$($t.v)' doesn't match $timePattern after $parse" }
         }
         $written = $parsed | & ([scriptblock]::Create("`$input | $write"))
@@ -619,7 +619,7 @@ $blockGaps = @(
     } catch { "the block check failed: $_" }
 )
 Check 'workflow: run-epic''s status block check, run as its text gives it, accepts a block whose stories and workers have times and writes it back byte for byte' (-not $blockGaps) ($blockGaps -join '; ')
-# run-epic runs an epic across the repositories its Repositories callout names, holds a story until its blocker's release is published, and only its Claude Code copies hand each repository's actions to a child session (#658).
+# run-epic runs an epic across the repositories its Repositories callout names, holds a story until its blocker's release is published, and only its Claude Code copies hand each story's actions to a child session of its own (#658).
 $epicAcrossText = 'and in each repository the epic''s Repositories callout names, and in no other', 'When the links hold a cycle, so no such order exists', 'https://api.nuget.org/v3-flatcontainer/<id>/index.json', 'titled `Take <repository> <version>`', 'Line in <repository>: runs.', 'by a push notification, when this session has a tool that sends me one', '**In its registry.**', 'Its `images` must be an array, by `-is [array]`, of at least one entry, with no `image` twice', 'The release is published once, for every entry, with `<path>` its `image` without `ghcr.io/`', 'https://ghcr.io/v2/<path>/manifests/<number>', 'packages/container/<package>/versions', 'the report names each such entry''s `image` and `digest`', 'No credential is ever sent to the registry.', 'One that answers 200 with another digest leaves the release unpublished', 'any other answer, a timeout or a refused connection goes on to the next read', 'is `orgs` when `gh api repos/<repository> --jq .owner.type` prints `Organization` and `users` otherwise', 'with each `/` written `%2F`', 'which `gh auth refresh -s read:packages` adds'
 $epicCloudText = 'This section applies when this session is a Claude Code cloud session', 'Autopilot: run-epic result for <story repo>#<story> at <sent>: <words>.', '`cron_expression` `0 * * * *`', 'makes this session a worker: it takes that one action and ends.', 'is used as it is, with no new', 'at most once for each in a pass', 'auto mode''s safety check blocked it', 'attach <repository> with push access', 'Never reach the repository another way.'
 $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) $epicAcrossText) + @(Get-MissingText $epicRunFiles $epicCloudText)
@@ -1299,7 +1299,7 @@ Check 'workflow: run-issues awaits and answers an NCode Review summary finding' 
 $m = @(Get-MissingText $epicCloudFiles ('and adds nothing to its `attempts` until its result is in, as Results says', 'For a `start` action, the status comment write that records the', 'a `restart` keeps the `started` the story has'))
 Check 'workflow: a run-epic pass that sends a story to a worker sets its started in the same write' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText $epicCloudFiles ('When the repository has no worker yet, take `sent` as now, start one first', 'in that one write, with nothing written for the story before it'))
+$m = @(Get-MissingText $epicCloudFiles ('When the story has no worker yet, take `sent` as now, start one first', 'in that one write, with nothing written for the story before it'))
 Check 'workflow: a run-epic pass writes a new worker entry once create_session answers' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicCloudFiles ('so the sentence to send is never cut short', 'the line to send is on <epic ref>.'))
 Check 'workflow: run-epic posts the confirmation line on the epic and sends only a short notice' (-not $m) ($m -join '; ')
@@ -1373,6 +1373,12 @@ Check 'workflow: run-epic sleeps between autopilot passes on the wait run-feedba
 $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('and a `parallel:<n>` word, which sets `<limit>`', 'no story ahead of it in its repository is Ready', 'take the Ready and In progress actions of different stories side by side'))
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { $t = [IO.File]::ReadAllText((Join-Path $repoRoot $p)); foreach ($x in 'limit of two', 'Waiting or Ready') { if ($t.Contains($x)) { "${p}: still has $x" } } })
 Check 'workflow: run-epic keeps up to parallel stories in progress in each repository, two by default, lets no waiting story hold back a story it does not block, and takes a pass''s actions side by side without child sessions' (-not $m) ($m -join '; ')
+
+# run-epic's Claude Code copies give each story a cloud worker of its own, key the status block's workers by story, and still read a block an earlier version keyed by repository.
+$m = @(Get-MissingText $epicCloudFiles ('Each story gets a worker of its own, a child session that takes every action of that story', 'goes to the story''s own worker', 'When the story has no worker yet, take `sent` as now, start one first', '`title` `run-epic <epic repo>#<epic>: <story repo>#<story>`', 'has no action left: leave it out of the block the pass writes'))
+$m += @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('for each story whose worker it started, under the story''s key', 'A block an earlier version of this command wrote keys `workers` by repository', 'Each key of `workers` is a key of the shape `stories` takes, or a plain `owner/repo`', 'its stories in the order `stories` takes them'))
+$m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { $t = [IO.File]::ReadAllText((Join-Path $repoRoot $p)); foreach ($x in 'its repository''s session', 'its repository''s worker', 'story''s repository''s worker', 'no worker holds another story', 'One worker per repository', 'by repository name in ordinal order') { if ($t.Contains($x)) { "${p}: still has $x" } } })
+Check 'workflow: run-epic''s Claude Code copies give each story a cloud worker of its own, key the status block''s workers by story, and still read a block an earlier version keyed by repository' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
