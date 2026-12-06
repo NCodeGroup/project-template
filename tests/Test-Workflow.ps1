@@ -1369,6 +1369,9 @@ Check 'workflow: a template gap issue from a private project names only the temp
 $m = @(Get-MissingText ($finishFiles + '.claude\commands\finish-plan.md') ('is ignored output of a setup step, such as `node_modules`', 'check-ignore -q --no-index -- ''<name>'''))
 Check 'workflow: finish-plan deletes a worktree folder left holding only ignored setup output' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $triageFiles ('--limit 21 --search "sort:updated-desc" --json number,title,labels,assignees,milestone,updatedAt', 'and the filter''s search words before `sort:updated-desc` in that `--search` value'))
+Check 'workflow: triage-issues reads the most recently updated open issues' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
