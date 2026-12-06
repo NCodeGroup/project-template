@@ -1405,6 +1405,9 @@ Check 'workflow: finish-plan deletes a worktree folder left holding only ignored
 $m = @(Get-MissingText $triageFiles ('--limit 21 --search "sort:updated-desc" --json number,title,labels,assignees,milestone,updatedAt', 'and the filter''s search words before `sort:updated-desc` in that `--search` value'))
 Check 'workflow: triage-issues reads the most recently updated open issues' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $stopFiles ('Name each Dependabot update job that failed in the report, once, by URL'))
+Check 'workflow: Stop the Line names each failed Dependabot update job, never a run it leaves out for its event' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
