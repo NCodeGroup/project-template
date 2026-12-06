@@ -1335,6 +1335,9 @@ Check 'workflow: the plan format leaves a text a step copies whole out of its li
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('that ask to check something only a session or environment this run doesn''t have can check', 'and for one that needs a session or environment this run doesn''t have, the one it needs'))
 Check 'workflow: run-issues-all-in leaves a follow-up only a session or environment the run lacks can check, naming the one it needs' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('it asks to check something only a session or environment this run doesn''t have can check', 'it needs a session or environment this run doesn''t have, which the reply names', 'and that this run''s session can check.'))
+Check 'workflow: run-issues leaves a follow-up only a session or environment the run lacks can check, naming the one it needs' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
