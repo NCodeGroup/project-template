@@ -1380,6 +1380,10 @@ $m += @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('for each story 
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { $t = [IO.File]::ReadAllText((Join-Path $repoRoot $p)); foreach ($x in 'its repository''s session', 'its repository''s worker', 'story''s repository''s worker', 'no worker holds another story', 'One worker per repository', 'by repository name in ordinal order') { if ($t.Contains($x)) { "${p}: still has $x" } } })
 Check 'workflow: run-epic''s Claude Code copies give each story a cloud worker of its own, key the status block''s workers by story, and still read a block an earlier version keyed by repository' (-not $m) ($m -join '; ')
 
+# Under merge=auto, Land the Pull Request lands nothing while a secret scanning alert is open or a read of the security alerts failed.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('The security alerts were read for the head as Watch the Pull Request''s item 4 says, and no read of them failed', 'No secret scanning alert that Watch the Pull Request keeps is open, since only a person can revoke the secret it found.'))
+Check 'workflow: under merge=auto, Land the Pull Request lands nothing while a secret scanning alert is open or a read of the security alerts failed' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
