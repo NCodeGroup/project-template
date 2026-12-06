@@ -552,6 +552,7 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `tests/Test-PlanState.ps1`: `workflow/Get-PlanState.ps1`, on fixture repositories with a local `origin`
   - A plan worktree made from the default branch, before its plan is written, and an analysis worktree with no commit of its own name no `finish-plan`
+  - With no reflog for the branch, a worktree names `finish-plan` only when its pull request merged
   - Header and steps:
     - It reads a plan's header, steps and `Reviewed:` line
     - It counts the follow-ups a plan hasn't filed, tracked or dropped, a follow-up marked to act on next among them until it is filed or tracked, which send a merged plan back to `ship-plan` unless the Landing section says `follow-ups: none`, and counts a line that names another repository as filed once it is marked `filed as <owner/repo>#<number>`
