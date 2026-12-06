@@ -118,6 +118,9 @@
     coverage_gate and file_headers are false when its answers lack them.
     A Node.js project whose answers lack package_manager, from before template v0.5.0, keeps npm rather than the pnpm
     default (the template's ADR-0202).
+    When -Data moves a Node.js project to another package_manager, build_command and test_command that still hold the
+    old manager's defaults move with it, and the update names each that still runs the old manager and, for pnpm, the
+    pnpm-lock.yaml to commit (the template's ADR-0203).
     A blank license answer beside a package_license answer, which template v0.63.0 replaced with license, takes that
     value, and the update says so. A NuGet package needs a license: when the answers and -Data give a library none, it
     stops before it changes anything and prints the -Data @{ license = '<SPDX expression, such as MIT or Apache-2.0>' }
@@ -267,6 +270,22 @@ function Get-OptInData([hashtable]$Given = $Data) {
         if (-not (Get-Answer $key) -and -not $Given.ContainsKey($key)) { '--data', "$key=false" }
     }
     if ((Get-Answer 'stack') -eq 'node' -and -not (Get-Answer 'package_manager') -and -not $Given.ContainsKey('package_manager')) { '--data', 'package_manager=npm' }
+}
+
+# When -Data moves a Node.js project to another package manager, build_command and test_command that still hold the
+# old manager's defaults, "<old> run build" and "<old> run test", move with it unless -Data sets them (the template's
+# ADR-0203): the answers to add to -Data, in that order. A project whose answers lack package_manager had npm.
+function Get-ManagerCommandAnswer([hashtable]$Given = $Data) {
+    $moved = [ordered]@{}
+    if ((Get-Answer 'stack') -ne 'node' -or -not $Given.ContainsKey('package_manager')) { return $moved }
+    $old = "$(Get-Answer 'package_manager')".Trim()
+    if (-not $old) { $old = 'npm' }
+    $new = "$($Given['package_manager'])".Trim()
+    if (-not $new -or $new -eq $old) { return $moved }
+    foreach ($pair in @(@('build_command', 'build'), @('test_command', 'test'))) {
+        if (-not $Given.ContainsKey($pair[0]) -and "$(Get-Answer $pair[0])".Trim() -eq "$old run $($pair[1])") { $moved[$pair[0]] = "$new run $($pair[1])" }
+    }
+    $moved
 }
 
 # A project from before the license question has no license answer: an update keeps it without a license rather than
@@ -1720,6 +1739,13 @@ try {
         $Data['license'] = $carriedLicense
         $licenseAnswer = $carriedLicense
         "The license answer is blank: the update takes $carriedLicense from package_license, which template v0.63.0 replaced with license, and records it as the license answer."
+    }
+    # A package manager -Data moves takes along the build and test commands that hold the old one's defaults.
+    $managerBefore = Get-Answer 'package_manager'
+    $movedCommands = Get-ManagerCommandAnswer
+    foreach ($key in $movedCommands.Keys) {
+        $Data[$key] = $movedCommands[$key]
+        "$key held the default of the package manager the project leaves, so the update moves it to '$($movedCommands[$key])' with package_manager (the template's ADR-0203)."
     }
     if ($nugetAnswer -eq 'true' -and -not "$licenseAnswer".Trim()) { throw "A NuGet package needs a license, and $project publishes NuGet packages without a license answer. Run the update with the SPDX license expression its packages carry: .\.template\Update-Project.ps1 -Data @{ license = '<SPDX expression, such as MIT or Apache-2.0>' }" }
     $head = git rev-parse HEAD
