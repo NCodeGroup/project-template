@@ -1338,6 +1338,9 @@ Check 'workflow: run-issues-all-in leaves a follow-up only a session or environm
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('it asks to check something only a session or environment this run doesn''t have can check', 'it needs a session or environment this run doesn''t have, which the reply names', 'and that this run''s session can check.'))
 Check 'workflow: run-issues leaves a follow-up only a session or environment the run lacks can check, naming the one it needs' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When `git merge-base --is-ancestor <head.sha> HEAD`', 'a push this run didn''t make changed the branch, such as my merge of `<default>` into it from GitHub', 'When its `next` is `review-plan-diff` while the pull request is open, because a push this run didn''t make changed the branch'))
+Check 'workflow: run-issues fast-forwards to a push it did not make and reviews the branch again' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
