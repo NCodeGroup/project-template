@@ -37,7 +37,7 @@ A story's body has these parts, in this order, the sections the organization's i
 
 - The Repositories callout, when its work needs another repository, as Repositories Needed says, then any `Blocked by` callout.
 - `Part of #<epic>.` as its first line after the callouts, when it belongs to an epic; `Part of <owner/repo>#<epic>.` when the epic is in another repository, unless that repository is private, such as the planning repository: then it has no `Part of` line, as the visibility rule below says.
-- `## What`: the outcome, the rules and decision records it builds on, and how its acceptance is checked. A bug's What says what happens, what should happen instead and how to reproduce it.
+- `## What`: the outcome, the rules and decision records it builds on, and how its acceptance is checked. An acceptance check that searches for something the story removes excludes each use the story keeps, such as the command that installs the replacement, so it fails only when the outcome is missing. A bug's What says what happens, what should happen instead and how to reproduce it.
 - `## Not in this issue`: what it leaves out, naming the story that takes each part, when one does.
 - `## Depends on`: the issues it is blocked by, such as `#41, #42.`, or `Nothing.`
 
