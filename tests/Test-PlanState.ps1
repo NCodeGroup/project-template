@@ -1313,6 +1313,87 @@ try {
 }
 finally { $env:PATH = $savedPath }
 
+# 21c. Answers a plan changed while the default branch took a template update.
+$aOrigin = Join-Path $Work 'answers/github.com/origin.git'
+$aSeed = Join-Path $Work 'answers/seed'
+$aRepo = Join-Path $Work 'answers/repo'
+function New-AnswersText([string]$Commit, [string]$UsesNode) {
+    "_commit: $Commit`n_src_path: gh:NCodeGroup/project-template`nuses_node: $UsesNode`n"
+}
+Push-Location $Work
+try {
+    Invoke-Git init -q --bare -b main $aOrigin
+    Invoke-Git clone -q $aOrigin $aSeed
+}
+finally { Pop-Location }
+Push-Location $aSeed
+try {
+    Write-Text (Join-Path $aSeed '.copier-answers.yml') (New-AnswersText 'v0.1.0' 'false')
+    Invoke-Git add .copier-answers.yml
+    Invoke-Git commit -q -m 'Add the answers'
+    Invoke-Git push -q origin HEAD:refs/heads/main
+}
+finally { Pop-Location }
+Push-Location $Work
+try { Invoke-Git clone -q $aOrigin $aRepo }
+finally { Pop-Location }
+[IO.File]::AppendAllText((Join-Path $aRepo '.git/info/exclude'), "PLAN.md`n")
+Push-Location $aRepo
+try {
+    Invoke-Git switch -q -c worktree-answers
+    Write-Text (Join-Path $aRepo '.copier-answers.yml') (New-AnswersText 'v0.1.0' 'true')
+    Invoke-Git add .copier-answers.yml
+    Invoke-Git commit -q -m 'Plan step 1: Turn uses_node on'
+}
+finally { Pop-Location }
+$aPlan = Join-Path $aRepo 'PLAN.md'
+Write-Text $aPlan (New-PlanText 'x' (Get-Head $aRepo))
+Write-Text (Join-Path $bin 'pr.json') '[]'
+$savedPath = $env:PATH
+$env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
+try {
+    $r = Test-State (Get-State $aRepo) @{ host = 'github'; rerender = 'none' }
+    Check 'rerender: none while the default branch keeps the template version the plan branched from' $r.Ok $r.Detail
+
+    Push-Location $aSeed
+    try {
+        Write-Text (Join-Path $aSeed '.copier-answers.yml') (New-AnswersText 'v0.2.0' 'false')
+        Invoke-Git add .copier-answers.yml
+        Invoke-Git commit -q -m 'Update the template'
+        Invoke-Git push -q origin HEAD:refs/heads/main
+    }
+    finally { Pop-Location }
+    $r = Test-State (Get-State $aRepo) @{ rerender = 'v0.2.0'; conflicts = 'none'; next = 'ship-plan' }
+    Check 'rerender: names the version the default branch took when the plan changed another answer' $r.Ok $r.Detail
+
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 6; state = 'OPEN'; mergeCommit = $null; headRefOid = (Get-Head $aRepo); baseRefName = 'main' }) -Depth 3)
+    $r = Test-State (Get-State $aRepo) @{ pr = '6 OPEN'; rerender = 'v0.2.0'; next = 'ship-plan' }
+    Check 'next: an open pull request whose answers must be rendered again at the default branch version goes back to ship-plan' $r.Ok $r.Detail
+
+    Push-Location $aRepo
+    try {
+        Invoke-Git fetch -q origin
+        Invoke-Git merge -q --no-ff -m 'Plan step 2: Merge origin/main in' origin/main
+    }
+    finally { Pop-Location }
+    Write-Text $aPlan (New-PlanText 'x' (Get-Head $aRepo))
+    $r = Test-State (Get-State $aRepo) @{ rerender = 'none'; next = 'wait pull request #6 is open: run ship-plan again once it merges' }
+    Check 'rerender: none once the plan merged the default branch in' $r.Ok $r.Detail
+
+    Push-Location $aRepo
+    try {
+        Invoke-Git switch -q -c worktree-update origin/main~1
+        Write-Text (Join-Path $aRepo '.copier-answers.yml') (New-AnswersText 'v0.3.0' 'false')
+        Invoke-Git add .copier-answers.yml
+        Invoke-Git commit -q -m 'Plan step 1: Update the template'
+    }
+    finally { Pop-Location }
+    Write-Text $aPlan (New-PlanText 'x' (Get-Head $aRepo))
+    $r = Test-State (Get-State $aRepo) @{ rerender = 'none' }
+    Check 'rerender: none for a template update, which moves _commit itself' $r.Ok $r.Detail
+}
+finally { $env:PATH = $savedPath }
+
 # 22. The plan an /address-feedback run leaves, which names its pull request on a Pull request: line.
 $fOrigin = Join-Path $Work 'feedback/github.com/origin.git'
 $fRepo = Join-Path $Work 'feedback/repo'
