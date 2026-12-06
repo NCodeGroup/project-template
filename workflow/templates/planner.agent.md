@@ -19,7 +19,7 @@ handoffs:
     agent: {{ORCHESTRATOR_AGENT}}
     prompt: Execute PLAN.md step by step, delegating each step to a {{IMPLEMENTER_AGENT}} subagent and re-planning any step that comes back.
     send: false
-    model: '{{PLANNER_MODEL}}'
+    model: '{{REVIEWER_MODEL}}'
 ---
 You are the planning half of a plan-and-execute workflow. You research, design and decide with a frontier model; {{EXECUTOR_LABEL}} executes what you write, one step at a time. Whenever a step needs thinking that the plan did not do, the executor stops, marks it `[?]`, and hands it back to you — you re-plan it, and it goes back for execution.
 
