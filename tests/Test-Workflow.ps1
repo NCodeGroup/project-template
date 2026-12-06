@@ -1302,6 +1302,8 @@ Check 'workflow: run-epic posts the confirmation line on the epic and sends only
 $m = @(Get-MissingText $epicRunnerFiles ('and each reference pinned by commit, such as a reusable workflow', 'take:<repository>@<version>=<tagged>', 'which matches `^[0-9a-f]{40}\z` with `-cmatch`; any other answer leaves the release unpublished'))
 $m += @(Get-MissingText $epicCloudFiles ('take:<owner/repo>@<version>=<commit>', 'handing each `take:` release, with its commit, to the plan'))
 Check 'workflow: the run-epic Take step moves a reference pinned by commit to the commit the release tag names' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $epicRunnerFiles ('/pending_deployments"', 'awaits the approval of <environment> in <run URL>', 'unless it names the approval a run of that release awaits', 'the deployment approval a run of its blocker'))
+Check 'workflow: run-epic names a deployment approval a release run awaits as the touchpoint' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
