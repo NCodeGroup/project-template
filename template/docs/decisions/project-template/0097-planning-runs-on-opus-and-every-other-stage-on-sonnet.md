@@ -58,6 +58,8 @@ the other stages follow written instructions and checks, and Sonnet does them we
 - A session whose subagent tool is off stops at the first stage that needs another model.
 - The installer writes the Copilot Runner and Hybrid Runner agents and the `planning-stage` and `workflow-stage`
   agents; `-CliPlanningModel` and `-CliStageModel` choose the latter two's models.
+- A run that meets a stage on a model this record doesn't give it files that as a problem with the shipped text, as
+  [ADR-0092](0092-every-command-files-the-problems-and-lessons-of-its-run-as-issues.md) says.
 
 ## References
 
