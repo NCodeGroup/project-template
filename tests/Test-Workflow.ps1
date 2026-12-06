@@ -1320,6 +1320,13 @@ $m = @(Get-MissingText $epicRunnerFiles ('lifts them, as its change 4 says for a
 $m += @(Get-MissingText $epicCloudFiles 'Never send it my authorization of edits to protected paths either')
 Check 'workflow: under run-epic a protected-path authorization counts only in the session that takes the story action' (-not $m) ($m -join '; ')
 
+$stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
+$o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
+$code = $LASTEXITCODE
+$made = Test-Path -LiteralPath $stray
+if ($made) { Remove-Item -LiteralPath $stray -Recurse -Force }
+Check 'workflow: tests/Test-Template.ps1 binds -Only and -Work only by name, so a stray word stops it before it renders anything' ($code -ne 0 -and -not $made -and ($o -join ' ') -match 'positional parameter') "exit $code; made the folder: $made; $(($o | Select-Object -Last 3) -join ' ')"
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

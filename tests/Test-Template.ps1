@@ -23,7 +23,7 @@
     The scratch folder, deleted and recreated. Defaults to project-template-test-<process ID> in the temp folder, the
     run's own: deleted when every check passes, kept when one fails.
 #>
-[CmdletBinding()]
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [string[]]$Only,
     [string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-test-$PID")
