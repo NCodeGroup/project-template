@@ -1357,6 +1357,9 @@ Check 'workflow: a run-epic worker blocked after a result of its own needs the p
 $m = @(Get-MissingText $stopFiles ('Leave out too every run whose `event` is `issue_comment`, `issues`, `pull_request_target`', 'a list that kept it would never hold still'))
 Check 'workflow: Stop the Line leaves out the runs GitHub files under the newest commit for an issue, a pull request or a discussion' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($updatePlanFiles + $issuePlanFiles) ('When the request changes `package_manager`, the update moves `build_command` and `test_command`', 'whose Files line is `pnpm-lock.yaml` when the output names the lock file'))
+Check 'workflow: plan-template-update gives the trial of a package manager change the answers and the lock file the update names' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
