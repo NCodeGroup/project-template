@@ -458,7 +458,7 @@ function Get-AnswersRerender([string]$Default) {
     $to
 }
 
-# The _commit value of .copier-answers.yml at Rev: '' when the file or the line is missing, $null when Git can't read it.
+# The _commit value of .copier-answers.yml at Rev: '' when the file or the line is missing, $null on a failed read.
 function Get-AnswersVersion([string]$Rev) {
     $listed = @(& git ls-tree --name-only $Rev -- .copier-answers.yml 2>$null)
     if ($LASTEXITCODE) { return $null }
