@@ -1363,6 +1363,9 @@ Check 'workflow: plan-template-update gives the trial of a package manager chang
 $m = @(Get-MissingText ($updatePlanFiles + $issuePlanFiles) ('then it is that step, titled `Take <repository> <tag>`', 'so one step carries both rules'))
 Check 'workflow: a template update that takes a blocker release is titled Take <repository> <tag>, as run-epic and Dependent Issues title it' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($updatePlanFiles + $issuePlanFiles) ('unless this project''s repository is private, as', 'then the callout names only the template''s repository', 'When that read fails, treat this project''s repository as private.'))
+Check 'workflow: a template gap issue from a private project names only the template repository' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
