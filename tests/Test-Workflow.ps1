@@ -1224,6 +1224,13 @@ $m = @(Get-MissingText $issuePlanFiles ('count one only when its `head.repo.full
 Check 'workflow: plan-issue reads every open pull request a page at a time and counts only a same-repository one by the project''s people that names the issue' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('concluded `action_required` waits for a person to approve it', 'for the maintainer to approve, stopping the entry in `run-issues`'))
 Check 'workflow: run-issues and run-feedback stop on a head check run that waits for approval, naming it for the maintainer, instead of waiting for it' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('## The Required Approval', 'required_approving_review_count', 'as The Required Approval below says', 'authorizes edits to protected paths'))
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'The Required Approval says')
+Check 'workflow: run-issues, run-issues-all-in and run-feedback recommend no merge until the approval the ruleset requires is in for the head' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('followed by a later comment of NCode Review', 'with no later comment from NCode Review after its last `Autopilot:` comment'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'even on a resolved thread, when NCode Review commented there after its last `Autopilot:` reply')
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'or it is an NCode Review finding whose resolved thread NCode Review commented on after its last `Autopilot:` reply')
+Check 'workflow: a resolved NCode Review finding the bot comments on after the last Autopilot reply awaits an answer again' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
