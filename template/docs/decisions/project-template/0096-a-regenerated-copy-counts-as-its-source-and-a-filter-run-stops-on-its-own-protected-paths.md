@@ -29,6 +29,10 @@ filter run's rules, and the `Take <repository> <version>` step it adds nearly al
 3. The `Take <repository> <version>` step `/run-epic` adds is exempt from decision 2, because the pass computed what it
    changes from a published release. The plan lists each protected path it edits under Decisions, and the
    description's `Protected paths changed:` list names it.
+4. Under `/run-epic`, the maintainer's message that authorizes protected paths lifts these rules only in the session
+   that takes a story's action: the pass's own session, or the worker of the story's repository, in its own session.
+   The coordinator never relays it, as ADR-0079 keeps every other word of the maintainer's from a worker, and its mode
+   question and report say where to give it.
 
 This amends ADR-0033, whose decision 4 leaves the plan's own steps outside the protected-path rules, and ADR-0094,
 whose authorization in the session also lifts decision 2's stop.
@@ -49,6 +53,8 @@ whose authorization in the session also lifts decision 2's stop.
 - A filter run whose plan edits CI, agent configuration, the build or the dependencies stops before it opens a pull
   request, unless the maintainer authorized protected paths in the session.
 - A `/run-epic` story that takes a release changes its pins without a stop, and its pull request names each one.
+- On an epic whose stories need protected paths, the maintainer authorizes them in each session that takes a story's
+  action.
 
 ## References
 
@@ -56,3 +62,5 @@ whose authorization in the session also lifts decision 2's stop.
   autopilot's limits on the maintainer's word.
 - [ADR-0094](0094-a-maintainers-word-in-the-session-authorizes-protected-paths-in-a-filter-run.md): a maintainer's
   word in the session authorizes protected paths in a filter run.
+- [ADR-0079](0079-a-run-epic-worker-acts-once-a-person-confirms-the-run-in-its-session.md): a run-epic worker acts
+  once a person confirms the run in its session.
