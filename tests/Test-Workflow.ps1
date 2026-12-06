@@ -1329,6 +1329,9 @@ Check 'workflow: the plan format has each Done-when pass on the uncommitted work
 $m = @(Get-MissingText $planFormatFiles ('takes the first line that starts with `- Done when:` as the step''s check', 'Indent each fenced block under its bullet, so a comment line in it', 'with the Change saying to drop the markers'))
 Check 'workflow: the plan format keeps from a step any other line the step runner reads as a heading or a Done-when' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles ('not counting a text it copies whole, such as a new file, a decision record or a test block', 'Give each exact text a step finds and replaces in two fenced blocks', 'a backtick inside the text would end the span'))
+Check 'workflow: the plan format leaves a text a step copies whole out of its line budget and gives a text to find and its replacement in fenced blocks' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
