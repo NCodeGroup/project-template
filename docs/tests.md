@@ -770,7 +770,11 @@ The `test` check needs it, as it needs the suites.
     - deleting a file left with none
     - keeping a target-framework suppression with CRLF and a byte order mark
   - It leaves the suppressions for a raise within one major version, a project whose own baseline isn't raised, or a timeout
-  - With `-RegenerateSuppressions` and a stand-in for `dotnet`, it packs each project a raise takes to a new major version whose `IsPackable` MSBuild doesn't read as false, skipping a test project, removes the byte order mark the stand-in writes as the SDK does from a file that had none and keeps it in one that had one, stops on a failed pack, naming the project, with its pack folder removed, and packs nothing for a raise within one major version
+  - With `-RegenerateSuppressions` and a stand-in for `dotnet`, it:
+    - packs each project a raise takes to a new major version whose `IsPackable` MSBuild doesn't read as false, skipping a test project
+    - removes the byte order mark the stand-in writes as the SDK does from a file that had none, and keeps it in one that had one
+    - stops on a failed pack, naming the project, with its pack folder removed
+    - packs nothing for a raise within one major version
   - It runs the lines of `raise-baseline.yml` that list the suppression files in a Git fixture and checks that the pull request description names the deleted, the edited and the added file
   - It runs the lines of `raise-baseline.yml` that make the raise again on the default branch in a clone whose origin took a workflow change during the wait: the branch starts from the newest commit, with the raise, and a default branch that already has the version leaves nothing to push
   - It refuses a prerelease
