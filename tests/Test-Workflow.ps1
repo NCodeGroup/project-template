@@ -1271,6 +1271,9 @@ Check 'workflow: finish-plan checks that the link-only delete removed the folder
 $m = @(Get-MissingText ($triageFiles + $issuePlanFiles) 'since this rule wins over every label rule above')
 Check 'workflow: the decision-records kind rule says it wins over the label rules' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $triageFiles 'gets no `/plan-issue` line here, since `run-issues` leaves such an issue out of its queue')
+Check 'workflow: triage routes an issue whose files all lie in another repository to that repository' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
