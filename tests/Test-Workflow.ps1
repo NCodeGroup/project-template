@@ -1290,6 +1290,8 @@ $m += @(Get-MissingText $epicRunnerFiles 'and when its pull request merges befor
 Check 'workflow: a pull request merged before the all-in recommendation goes on through ship-plan and finish-plan, and under run-epic ends for the Merged action' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('apart from each summary finding: a finding that a review summary whose author is the bot', 'answer it with one top-level comment that starts with `Autopilot:` and names both'))
 Check 'workflow: a finding NCode Review lists only in its review summary is judged like a finding on a thread and answered in one top-level Autopilot comment' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('An NCode Review summary finding, as NCode Review Findings below defines it, awaits an answer', 'Answer each NCode Review summary finding that awaited an answer'))
+Check 'workflow: run-issues awaits and answers an NCode Review summary finding' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
