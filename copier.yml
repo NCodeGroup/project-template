@@ -40,6 +40,7 @@ _skip_if_exists:
   - /.config/dotnet-tools.json
   - /.csharpierignore
   - /biome.json
+  - /pnpm-workspace.yaml
   - /docs/designs/_template.md
   - /docs/replies.md
   - /.devcontainer/devcontainer.json
@@ -189,6 +190,10 @@ _exclude:
   - |-
     {% if stack is defined and not (stack == 'node' and (node_lint | default(false))) %}
     /biome.json
+    {% endif %}
+  - |-
+    {% if stack is defined and not (stack == 'node' and (package_manager | default('pnpm')) == 'pnpm') %}
+    /pnpm-workspace.yaml
     {% endif %}
   - "{% if stack is defined and stack != 'node' %}docs/decisions/project-template/0201-biome-lints-and-formats-javascript-and-typescript.md{% endif %}"
   - "{% if stack is defined and stack == 'dotnet' %}docs/decisions/project-template/0027-source-files-carry-a-copyright-and-spdx-license-header.md{% endif %}"

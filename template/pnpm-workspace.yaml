@@ -1,0 +1,4 @@
+# pnpm's settings for this project (ADR-0202). The project owns this file: add an allowBuilds entry, with a comment
+# saying why, for each dependency whose build script has to run, and a packages list for a repository of several.
+# A version installs only once it is three days old, the cooldown Dependabot waits (ADR-0009), in minutes.
+minimumReleaseAge: 4320

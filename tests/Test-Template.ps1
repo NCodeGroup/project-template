@@ -229,7 +229,7 @@ $toolFiles = @{
 $dotnetOnly = 'Directory.Build.props', 'build\ProjectTemplate.props', 'build\ProjectTemplate.globalconfig', 'build\ProjectTemplate.Tests.globalconfig', 'build\BannedSymbols.txt', 'build\dod.ps1', 'build\Get-TestRuntimes.ps1', 'build\Install-Dotnet.ps1', 'build\Test-DotnetSupport.ps1', 'Directory.Packages.props', 'global.json', 'nuget.config', 'docs\metrics.md',
     '.claude\rules\csharp.md', '.claude\rules\csharp-tests.md', '.github\instructions\csharp.instructions.md', '.github\instructions\csharp-tests.instructions.md', 'docs\decisions\project-template\0156-*.md', 'docs\decisions\project-template\0155-*.md'
 # Files only a project that needs Node.js gets (stack node, or uses_node answered yes).
-$nodeOnly = '.node-version', '.template\Initialize-Nvs.ps1', '.template\Use-Node.ps1', '.template\use-node.sh', '.template\install-nvs.sh', 'docs\decisions\project-template\0200-*.md'
+$nodeOnly = '.node-version', '.template\Initialize-Nvs.ps1', '.template\Use-Node.ps1', '.template\use-node.sh', '.template\install-nvs.sh', 'docs\decisions\project-template\0200-*.md', 'docs\decisions\project-template\0202-*.md'
 # Files only a .NET library gets (nuget_package), and the ones it gets with the license or icon it answered.
 $libraryOnly = 'docs\decisions\project-template\013*.md', 'docs\decisions\project-template\0147-*.md', 'docs\decisions\project-template\0149-*.md', 'docs\decisions\project-template\0152-*.md', 'docs\decisions\project-template\0157-*.md', 'docs\decisions\project-template\0158-*.md', 'build\Update-PublicApi.ps1', 'docs\api-compatibility.md', '.template\Test-Readme.ps1'
 $githubOnly = '.github\workflows\ci.yml', '.github\dependabot.yml', '.github\workflows\template-update.yml', '.github\workflows\merge-gate.yml', '.github\workflows\tag-release.yml', '.github\workflows\code-review-auto-merge.yml', '.github\workflows\scorecard.yml', '.github\workflows\codeql.yml', '.github\workflows\dependency-review.yml'
@@ -1531,7 +1531,10 @@ foreach ($case in $cases) {
         $managerOk = $managerOk -and (Get-Content -LiteralPath (Join-Path $dest '.github\dependabot.yml') -Raw).Contains("package-ecosystem: $ecosystem")
         Check "${name}: CI installs and runs with $pm" $managerOk $ci
         Check "${name}: CI reads the Node.js version from .node-version" ($ci.Contains('node-version-file: .node-version') -and -not $ci.Contains('lts/*')) $ci
+        $workspace = Join-Path $dest 'pnpm-workspace.yaml'
+        Check "${name}: pnpm-workspace.yaml, holding back each version until it is three days old, exactly when the package manager is pnpm" ((Test-Path -LiteralPath $workspace) -eq ($pm -eq 'pnpm') -and ($pm -ne 'pnpm' -or (Get-Content -LiteralPath $workspace -Raw) -match '(?m)^minimumReleaseAge: 4320\r?$')) $pm
     }
+    else { Check "${name}: no pnpm-workspace.yaml outside a Node.js project" (-not (Test-Path -LiteralPath (Join-Path $dest 'pnpm-workspace.yaml'))) }
     if ($case.Stack -in 'python', 'node', 'powershell') {
         $gate = $case.Data.coverage_gate -ne 'false'
         Check "${name}: CI checks the coverage exactly when coverage_gate is not false" ($ci.Contains('Test-Coverage.ps1') -eq $gate) $ci
