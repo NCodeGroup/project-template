@@ -1371,7 +1371,7 @@ Check 'workflow: run-issues-all-in leaves a follow-up only a session or environm
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('it asks to check something only a session or environment this run doesn''t have can check', 'it needs a session or environment this run doesn''t have, which the reply names', 'and that this run''s session can check.'))
 Check 'workflow: run-issues leaves a follow-up only a session or environment the run lacks can check, naming the one it needs' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When `git merge-base --is-ancestor <head.sha> HEAD`', 'a push this run didn''t make changed the branch, such as my merge of `<default>` into it from GitHub', 'When its `next` is `review-plan-diff` while the pull request is open, because a push this run didn''t make changed the branch'))
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('run `git fetch origin "refs/heads/<pr branch>"`', 'When it exits 1, a push this run didn''t make changed the branch, such as my merge of `<default>` into it from GitHub', 'or a `git merge-base` that exits with any other code, such as 128 for a commit the clone still lacks, answers nothing', 'When its `next` is `review-plan-diff` while the pull request is open, because a push this run didn''t make changed the branch'))
 Check 'workflow: run-issues fast-forwards to a push it did not make and reviews the branch again' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'and neither does a summary job on that commit, such as a required `test` check')
