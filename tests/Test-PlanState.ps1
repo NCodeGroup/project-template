@@ -610,6 +610,19 @@ try {
     $r = Test-State (Get-State $ubMixed.Repo) @{ pr = '6 MERGED'; merge = $ubMixed.Squash; landed = 'yes'; next = 'finish-plan' }
     Check 'local: one merged request whose refs/pull/<number>/head origin lacks keeps no other merged head out of the clone' $r.Ok $r.Detail
 
+    # A landed plan whose branch took GitHub's Update branch merge after its review: the review is stale, yet a review
+    # can't change work already on the default branch.
+    $ubReviewed = New-UpdateBranchClone (Join-Path $Work 'update-branch-reviewed/github.com')
+    Set-MergedRequest $ubReviewed.Squash $ubReviewed.Update
+    $reviewedAt = Get-Head $ubReviewed.Repo
+    $null = Get-State $ubReviewed.Repo
+    Push-Location $ubReviewed.Repo
+    try { Invoke-Git merge -q --ff-only $ubReviewed.Update }
+    finally { Pop-Location }
+    Write-Text (Join-Path $ubReviewed.Repo 'PLAN.md') (New-PlanText 'x' $reviewedAt)
+    $r = Test-State (Get-State $ubReviewed.Repo) @{ landed = 'yes'; reviewed = 'stale'; next = 'finish-plan' }
+    Check 'next: a landed plan whose review went stale after a merge-only push goes on to finish-plan, never review-plan-diff' $r.Ok $r.Detail
+
     # 15. A merged pull request on a GitHub origin.
     $gh = New-MergedClone (Join-Path $Work 'github.com')
 
