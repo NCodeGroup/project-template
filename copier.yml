@@ -40,6 +40,7 @@ _skip_if_exists:
   - /.config/dotnet-tools.json
   - /.csharpierignore
   - /biome.json
+  - /pnpm-workspace.yaml
   - /docs/designs/_template.md
   - /docs/replies.md
   - /.devcontainer/devcontainer.json
@@ -93,6 +94,7 @@ _exclude:
     .template/install-nvs.sh
     .claude/hooks/ensure-nvs.sh
     docs/decisions/project-template/0200-nodejs-comes-from-nvs-and-a-node-version-file.md
+    docs/decisions/project-template/0202-nodejs-packages-are-installed-with-pnpm.md
     {% endif %}
   - |-
     {% if stack is defined and stack != 'dotnet' %}
@@ -188,6 +190,10 @@ _exclude:
   - |-
     {% if stack is defined and not (stack == 'node' and (node_lint | default(false))) %}
     /biome.json
+    {% endif %}
+  - |-
+    {% if stack is defined and not (stack == 'node' and (package_manager | default('pnpm')) == 'pnpm') %}
+    /pnpm-workspace.yaml
     {% endif %}
   - "{% if stack is defined and stack != 'node' %}docs/decisions/project-template/0201-biome-lints-and-formats-javascript-and-typescript.md{% endif %}"
   - "{% if stack is defined and stack == 'dotnet' %}docs/decisions/project-template/0027-source-files-carry-a-copyright-and-spdx-license-header.md{% endif %}"
@@ -395,13 +401,13 @@ uses_node:
 
 package_manager:
   type: str
-  help: The Node.js package manager, which CI installs dependencies with and the default commands run
+  help: "The Node.js package manager, which CI installs dependencies with and the default commands run: pnpm, the template's standard (its ADR-0202), unless the project already uses another"
   choices:
     npm: npm
     pnpm: pnpm
     Yarn: yarn
     Bun: bun
-  default: npm
+  default: pnpm
   when: "{{ stack == 'node' }}"
 
 node_lint:
@@ -421,7 +427,7 @@ build_command:
   help: Build command, run from the repository root in PowerShell (blank if there is no build step)
   default: >-
     {%- if stack == 'dotnet' -%}dotnet build
-    {%- elif stack == 'node' -%}{{ package_manager | default('npm') }} run build
+    {%- elif stack == 'node' -%}{{ package_manager | default('pnpm') }} run build
     {%- elif stack == 'powershell' -%}Invoke-ScriptAnalyzer -Path . -Recurse -EnableExit
     {%- endif -%}
 
@@ -431,7 +437,7 @@ test_command:
   default: >-
     {%- if stack == 'dotnet' -%}dotnet test
     {%- elif stack == 'python' -%}python -m pytest -q{% if coverage_gate %} --cov --cov-branch --cov-report=xml{% endif %}
-    {%- elif stack == 'node' -%}{{ package_manager | default('npm') }} run test
+    {%- elif stack == 'node' -%}{{ package_manager | default('pnpm') }} run test
     {%- elif stack == 'powershell' -%}{% if coverage_gate %}Invoke-Pester -Configuration (New-PesterConfiguration -Hashtable @{ Run = @{ Exit = $true }; CodeCoverage = @{ Enabled = $true; OutputFormat = "Cobertura" } }){% else %}Invoke-Pester -CI{% endif %}
     {%- endif -%}
 

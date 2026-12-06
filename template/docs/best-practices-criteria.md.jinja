@@ -5,7 +5,7 @@
 {%- set codeql = stack in ['dotnet', 'node', 'python'] %}
 {%- set csharp = stack == 'dotnet' and (csharp_format | default(false)) %}
 {%- set biome = stack == 'node' and (node_lint | default(false)) %}
-{%- set pm = package_manager | default('npm') %}
+{%- set pm = package_manager | default('pnpm') %}
 {%- set coverage = (coverage_gate | default(false)) and stack in ['dotnet', 'python', 'node', 'powershell'] %}
 {%- set spdx = license | default('') %}
 {%- set headers = stack != 'dotnet' and (file_headers | default(false)) %}

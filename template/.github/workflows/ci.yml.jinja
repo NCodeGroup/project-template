@@ -67,12 +67,16 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-{%- if package_manager in ['pnpm', 'yarn'] %}
+{%- if package_manager == 'pnpm' %}
+      # Installs the pnpm version package.json's packageManager field names (ADR-0202).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: hashFiles('package.json') != ''
+{%- elif package_manager == 'yarn' %}
       # Corepack runs the version package.json's packageManager field names; Node.js 25 and later don't bundle it.
-      - name: Enable {{ package_manager }}
+      - name: Enable yarn
         run: |
           npm install --global corepack@latest
-          corepack enable {{ package_manager }}
+          corepack enable yarn
 {%- elif package_manager == 'bun' %}
       # Installs the version package.json's packageManager field names, else the latest.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0

@@ -106,14 +106,15 @@ Project-owned files take the answers once, when the project is created; template
     - `AGENTS.md`'s Landing section names them.
 - `uses_node`
   - **Default:** Yes for Node.js, else no
-  - **Affects:** Adds `.node-version` (the Node.js major version, project-owned), the nvs scripts, the `prelude` line in `AGENTS.md`, the Node.js rules and ADR-0200; CI and the Copilot setup workflow set up the `.node-version` Node.js for every stack
+  - **Affects:** Adds `.node-version` (the Node.js major version, project-owned), the nvs scripts, the `prelude` line in `AGENTS.md`, the Node.js rules, ADR-0200 and ADR-0202; CI and the Copilot setup workflow set up the `.node-version` Node.js for every stack
 - `package_manager` (Node.js only)
-  - **Default:** npm
+  - **Default:** pnpm, the standard [ADR-0202](../template/docs/decisions/project-template/0202-nodejs-packages-are-installed-with-pnpm.md) records; an updated project keeps its answer, and one from before the question keeps npm
   - **Affects:** What CI, Dependabot and the default commands use.
     - How CI installs dependencies:
       - `npm ci`.
-      - pnpm and Yarn through Corepack, which runs the version `package.json`'s `packageManager` field names.
+      - pnpm through `pnpm/action-setup`, and Yarn through Corepack, each running the version `package.json`'s `packageManager` field names.
       - Bun through `oven-sh/setup-bun`.
+    - For pnpm, a project-owned `pnpm-workspace.yaml` whose `minimumReleaseAge` holds back each version until it is three days old.
     - Dependabot's ecosystem (`bun` for Bun, else `npm`).
     - The default build and test commands.
 - `node_lint` (Node.js only)

@@ -229,7 +229,7 @@ $toolFiles = @{
 $dotnetOnly = 'Directory.Build.props', 'build\ProjectTemplate.props', 'build\ProjectTemplate.globalconfig', 'build\ProjectTemplate.Tests.globalconfig', 'build\BannedSymbols.txt', 'build\dod.ps1', 'build\Get-TestRuntimes.ps1', 'build\Install-Dotnet.ps1', 'build\Test-DotnetSupport.ps1', 'Directory.Packages.props', 'global.json', 'nuget.config', 'docs\metrics.md',
     '.claude\rules\csharp.md', '.claude\rules\csharp-tests.md', '.github\instructions\csharp.instructions.md', '.github\instructions\csharp-tests.instructions.md', 'docs\decisions\project-template\0156-*.md', 'docs\decisions\project-template\0155-*.md'
 # Files only a project that needs Node.js gets (stack node, or uses_node answered yes).
-$nodeOnly = '.node-version', '.template\Initialize-Nvs.ps1', '.template\Use-Node.ps1', '.template\use-node.sh', '.template\install-nvs.sh', 'docs\decisions\project-template\0200-*.md'
+$nodeOnly = '.node-version', '.template\Initialize-Nvs.ps1', '.template\Use-Node.ps1', '.template\use-node.sh', '.template\install-nvs.sh', 'docs\decisions\project-template\0200-*.md', 'docs\decisions\project-template\0202-*.md'
 # Files only a .NET library gets (nuget_package), and the ones it gets with the license or icon it answered.
 $libraryOnly = 'docs\decisions\project-template\013*.md', 'docs\decisions\project-template\0147-*.md', 'docs\decisions\project-template\0149-*.md', 'docs\decisions\project-template\0152-*.md', 'docs\decisions\project-template\0157-*.md', 'docs\decisions\project-template\0158-*.md', 'build\Update-PublicApi.ps1', 'docs\api-compatibility.md', '.template\Test-Readme.ps1'
 $githubOnly = '.github\workflows\ci.yml', '.github\dependabot.yml', '.github\workflows\template-update.yml', '.github\workflows\merge-gate.yml', '.github\workflows\tag-release.yml', '.github\workflows\code-review-auto-merge.yml', '.github\workflows\scorecard.yml', '.github\workflows\codeql.yml', '.github\workflows\dependency-review.yml'
@@ -243,7 +243,7 @@ $cases = @(
     @{ Name = 'other-code-review'; Stack = 'other'; Data = @{ code_review = 'true' } }
     @{ Name = 'dotnet-no-format'; Stack = 'dotnet'; Data = @{ csharp_format = 'false' } }
     @{ Name = 'python-no-gate'; Stack = 'python'; Data = @{ coverage_gate = 'false'; file_headers = 'false' } }
-    @{ Name = 'node-pnpm'; Stack = 'node'; Data = @{ package_manager = 'pnpm' } }
+    @{ Name = 'node-npm'; Stack = 'node'; Data = @{ package_manager = 'npm' } }
     @{ Name = 'node-bun'; Stack = 'node'; Data = @{ package_manager = 'bun' } }
     @{ Name = 'node-no-lint'; Stack = 'node'; Data = @{ node_lint = 'false' } }
     @{ Name = 'node-yarn'; Stack = 'node'; Data = @{ package_manager = 'yarn' } }
@@ -850,7 +850,19 @@ foreach ($case in $cases) {
     $nodePresent = @($nodeOnly | Where-Object { [bool](Get-ChildItem -Path (Join-Path $dest $_) -Force -ErrorAction SilentlyContinue) })
     if ($usesNode) { Check "${name}: Node.js files present" ($nodePresent.Count -eq $nodeOnly.Count) ((@($nodeOnly | Where-Object { $_ -notin $nodePresent })) -join ', ') }
     else { Check "${name}: no Node.js files" ($nodePresent.Count -eq 0) ($nodePresent -join ', ') }
+    $rulesText = Get-Content -LiteralPath (Join-Path $dest '.github\instructions\project-template.instructions.md') -Raw
+    $rulesPm = if ($case.Stack -ne 'node') { 'pnpm' } elseif ($case.Data.package_manager) { $case.Data.package_manager } else { 'pnpm' }
+    $wantPnpmRule = $usesNode -and $rulesPm -eq 'pnpm'
+    Check "${name}: the project rules tell a project that uses Node.js to install with pnpm as ADR-0202 says, and a Node.js project on another manager that it keeps its answer" ($rulesText.Contains('Install and add Node.js packages with pnpm, as ADR-0202') -eq $wantPnpmRule -and $rulesText.Contains("installs its Node.js packages with $rulesPm, its ``package_manager`` answer") -eq ($usesNode -and -not $wantPnpmRule)) $rulesPm
     $hasClaude = -not $case.Tools -or 'claude' -in $case.Tools
+    $frontendRecord = @(Get-ChildItem -Path (Join-Path $dest 'docs\decisions\project-template\0095-*.md') -File -ErrorAction SilentlyContinue)
+    $frontendText = if ($frontendRecord.Count -eq 1) { Get-Content -LiteralPath $frontendRecord[0].FullName -Raw } else { '' }
+    Check "${name}: every project has ADR-0095, the frontend stack record, naming React and MUI for a page and Starlight for a documentation site" ($frontendText.Contains('TypeScript with React and MUI') -and $frontendText.Contains('Astro Starlight')) ($frontendRecord.FullName -join ', ')
+    if ($hasClaude) {
+        $planFeatureText = Get-Content -LiteralPath (Join-Path $dest '.claude\commands\plan-feature.md') -Raw
+        $decomposeText = Get-Content -LiteralPath (Join-Path $dest '.claude\commands\decompose-issue.md') -Raw
+        Check "${name}: /plan-feature and /decompose-issue name ADR-0095 for a web frontend's stack" ($planFeatureText.Contains('the stack ADR-0095 in `docs/decisions/project-template/` names for its kind') -and $decomposeText.Contains('ADR-0095 in `docs/decisions/project-template/` names it for each kind'))
+    }
     Check "${name}: .claude/hooks/session-start.sh present exactly when the project uses Claude Code" ((Test-Path (Join-Path $dest '.claude\hooks\session-start.sh')) -eq $hasClaude)
     Check "${name}: .claude/hooks/ensure-githooks.sh present exactly when the project uses Claude Code" ((Test-Path (Join-Path $dest '.claude\hooks\ensure-githooks.sh')) -eq $hasClaude)
     Check "${name}: .claude/hooks/ensure-nvs.sh present exactly when the project uses Node.js and Claude Code" ((Test-Path (Join-Path $dest '.claude\hooks\ensure-nvs.sh')) -eq ($usesNode -and $hasClaude))
@@ -1071,7 +1083,7 @@ foreach ($case in $cases) {
         $setupOk = switch ($case.Stack) {
             'dotnet' { $setup.Contains('      - uses: ./.github/actions/install-dotnet') -and $setup.IndexOf('./.github/actions/install-dotnet') -lt $setup.IndexOf('run: dotnet tool restore') -and -not $setup.Contains('actions/setup-dotnet') -and -not $setup.Contains('./build/Get-TestRuntimes.ps1') -and $setup.Contains('key: ${{ runner.os }}-nuget-${{ hashFiles(''Directory.Packages.props'', ''global.json'', ''.config/dotnet-tools.json'', ''**/*.csproj'') }}') -and $setup.Contains('run: dotnet tool restore') -and $setup.Contains("if: hashFiles('*.sln', '*.slnx') != ''") -and $setup.Contains('run: dotnet restore') }
             'python' { $setup.Contains('uses: actions/setup-python@') -and $setup.Contains('$PSNativeCommandUseErrorActionPreference = $true') -and $setup.Contains('python -m pip install -r requirements.txt') }
-            'node' { $pm = if ($case.Data.package_manager) { $case.Data.package_manager } else { 'npm' }; $setup.Contains('uses: actions/setup-node@') -and $setup.Contains(@{ npm = 'run: npm ci'; pnpm = 'run: pnpm install --frozen-lockfile'; yarn = 'run: yarn install'; bun = 'run: bun install --frozen-lockfile' }[$pm]) }
+            'node' { $pm = if ($case.Data.package_manager) { $case.Data.package_manager } else { 'pnpm' }; $setup.Contains('uses: actions/setup-node@') -and $setup.Contains(@{ npm = 'run: npm ci'; pnpm = 'run: pnpm install --frozen-lockfile'; yarn = 'run: yarn install'; bun = 'run: bun install --frozen-lockfile' }[$pm]) }
             'powershell' { $setup.Contains('Install-Module Pester, PSScriptAnalyzer') }
             default { $setupUses.Count -eq 1 + [int]$usesNode }
         }
@@ -1518,20 +1530,25 @@ foreach ($case in $cases) {
         Check "${name}: the auto-merge method check fails, turning on nothing, where the rules read asks to upgrade without HTTP 403" ($mergeScript -and $r.Error -like "Couldn't read the rules of the main branch:*" -and $r.Printed -notlike 'Left for a person*' -and -not ($r.Calls -like 'pr merge*')) "calls=$($r.Calls -join '|') printed=$($r.Printed) error=$($r.Error)"
     }
     if ($case.Stack -eq 'node') {
-        $pm = if ($case.Data.package_manager) { $case.Data.package_manager } else { 'npm' }
+        $pm = if ($case.Data.package_manager) { $case.Data.package_manager } else { 'pnpm' }
         $lint = $case.Data.node_lint -ne 'false'
         $agentsForLint = Get-Content -LiteralPath (Join-Path $dest 'AGENTS.md') -Raw
         Check "${name}: biome.json, the CI lint step and the Landing gate exactly when node_lint is not false" ((Test-Path -LiteralPath (Join-Path $dest 'biome.json')) -eq $lint -and $ci.Contains("$pm run lint") -eq $lint -and ($agentsForLint -match "(?m)^- gate: $([regex]::Escape("if (Test-Path package.json) { $pm run lint }"))\r?$") -eq $lint) $ci
         $install = @{ npm = 'npm ci'; pnpm = 'pnpm install --frozen-lockfile'; yarn = 'yarn install'; bun = 'bun install --frozen-lockfile' }[$pm]
-        $setup = @{ npm = ''; pnpm = 'corepack enable pnpm'; yarn = 'corepack enable yarn'; bun = 'oven-sh/setup-bun@' }[$pm]
+        $setup = @{ npm = ''; pnpm = 'pnpm/action-setup@'; yarn = 'corepack enable yarn'; bun = 'oven-sh/setup-bun@' }[$pm]
         $otherManagers = @('npm', 'pnpm', 'yarn', 'bun') | Where-Object { $_ -ne $pm }
-        $managerOk = $ci.Contains($install) -and $ci.Contains($setup) -and ($ci.Contains('corepack') -eq ($pm -in 'pnpm', 'yarn')) -and
+        $managerOk = $ci.Contains($install) -and $ci.Contains($setup) -and ($ci.Contains('corepack') -eq ($pm -eq 'yarn')) -and
             $ci -match "(?<![\w-])$pm run build" -and $ci -match "(?<![\w-])$pm run test" -and -not ($otherManagers | Where-Object { $ci -match "(?<![\w-])$_ (run|ci|install(?! --global))" })
         $ecosystem = if ($pm -eq 'bun') { 'bun' } else { 'npm' }
         $managerOk = $managerOk -and (Get-Content -LiteralPath (Join-Path $dest '.github\dependabot.yml') -Raw).Contains("package-ecosystem: $ecosystem")
         Check "${name}: CI installs and runs with $pm" $managerOk $ci
         Check "${name}: CI reads the Node.js version from .node-version" ($ci.Contains('node-version-file: .node-version') -and -not $ci.Contains('lts/*')) $ci
+        $workspace = Join-Path $dest 'pnpm-workspace.yaml'
+        Check "${name}: pnpm-workspace.yaml, holding back each version until it is three days old and failing on an unreviewed build script, exactly when the package manager is pnpm" ((Test-Path -LiteralPath $workspace) -eq ($pm -eq 'pnpm') -and ($pm -ne 'pnpm' -or ((Get-Content -LiteralPath $workspace -Raw) -match '(?m)^minimumReleaseAge: 4320\r?$' -and (Get-Content -LiteralPath $workspace -Raw) -match '(?m)^strictDepBuilds: true\r?$'))) $pm
+        $contributingText = Get-Content -LiteralPath (Join-Path $dest 'CONTRIBUTING.md') -Raw
+        Check "${name}: CONTRIBUTING.md installs pnpm with npm and links ADR-0202 exactly when the package manager is pnpm, and names Corepack only for Yarn" ($contributingText.Contains('`npm install --global pnpm`') -eq ($pm -eq 'pnpm') -and $contributingText.Contains('0202-nodejs-packages-are-installed-with-pnpm.md') -eq ($pm -eq 'pnpm') -and $contributingText.Contains('corepack enable') -eq ($pm -eq 'yarn')) $pm
     }
+    else { Check "${name}: no pnpm-workspace.yaml outside a Node.js project" (-not (Test-Path -LiteralPath (Join-Path $dest 'pnpm-workspace.yaml'))) }
     if ($case.Stack -in 'python', 'node', 'powershell') {
         $gate = $case.Data.coverage_gate -ne 'false'
         Check "${name}: CI checks the coverage exactly when coverage_gate is not false" ($ci.Contains('Test-Coverage.ps1') -eq $gate) $ci
