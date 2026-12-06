@@ -303,6 +303,8 @@ Once a check leaves every finding fixed, declined, answered, left as a follow-up
 
 Until that approval is in, each check names the findings that hold it back. What comes after the comment still gets its fixes, and your own comments always do.
 
+A finding NCode Review lists only in its review summary, such as one not on a changed line, gets the same judgment and fix, and its answer is a top-level `Autopilot:` comment naming the summary and the finding, such as `F2`.
+
 `/continue-plan` lists a waiting pull request's NCode Review findings the same way.
 
 Once a pull request has merged it files the follow-ups its plan listed as issues labelled `follow-up`, or the label `follow-up-label` names in the Landing section, unless you answered that you want none filed, so `/run-issues label:follow-up` can take them next.
@@ -341,11 +343,14 @@ Only the planning session posts; the executor never calls `gh`.
   - Out of scope included.
   - Protected paths too, when you name the issues by number rather than give a filter.
   - With a filter, protected paths too once you authorize them in the session: the run then fixes each finding it left for you, and names your word in the description, the recommendation and the report.
+  - With a filter, it stops before opening the pull request when its own plan changes a protected path, until you authorize protected paths in the session; a `/run-epic` story's `Take` step is exempt and listed.
+  - A command, prompt or skill copy a generator writes from a source that isn't protected counts as that source ([ADR-0096](template/docs/decisions/project-template/0096-a-regenerated-copy-counts-as-its-source-and-a-filter-run-stops-on-its-own-protected-paths.md)).
   - It lists each protected path it changes in the pull request description.
 - It asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own, and sets no limit on reviews or replies.
   - It stops a loop only when two reviews in a row add fix steps while the commits between them changed nothing.
 - It ends once the pull request is clean and the merge is recommended, without waiting for the merge:
   - Merge it, then run `/finish-plan issue-<number>`.
+  - When the pull request merges before the recommendation, it runs `/ship-plan` and `/finish-plan` itself; under `/run-epic`, a later pass finishes it.
   - A comment after the recommendation is `/run-feedback`'s to take.
 - Under `merge: auto`, it doesn't stop at the recommendation: it lands the pull request, as [Land a Plan](#land-a-plan) says, and runs `/finish-plan` itself.
 
@@ -388,6 +393,8 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - It starts only on an epic and stories the project's own people filed, starts the stories in the epic's order, and keeps at most two stories in progress or in review in each repository.
   - It stops a story after five fix attempts, after 24 hours without a pull request, or when the story or the epic has the `autopilot: stop` label.
   - Each story's run stops at the merge recommendation; under `merge: auto` a later pass lands each clean story through its landing check, and under `merge: person` you merge it.
+  - Every protected-path rule holds for each story; a message of yours that authorizes protected paths counts only in the session that takes the story's action, the pass's own or the repository's child session.
+  - A story a release unblocks starts with a step that takes it, moving a reference pinned by commit to the commit the release's tag names; a release run waiting for an environment's reviewer is named as the approval it awaits.
   - Run it again at any time, from any session: a pass that finds nothing changed changes nothing and posts nothing.
   - Once every story is Done, it posts the epic's retrospective, files the issues that record its lessons, each in the repository whose files it changes, and closes the epic: one Task in the epic's repository when every lesson belongs there, or else an Epic there with one Task per repository as its sub-issues.
     - A lesson for a repository the pass doesn't work in gets no issue: the retrospective names it for you to file.
@@ -397,7 +404,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
       - Send `attach <owner/repo> with push access` for each as a message of your own and run the pass again, or start the session with those repositories selected.
       - An attach that fails for another reason, such as a repository the Claude GitHub app can't reach, is named with its error.
     - Each repository's child session waits for you before its first action, because Claude Code has a session treat another session's message as data ([ADR-0079](template/docs/decisions/project-template/0079-a-run-epic-worker-acts-once-a-person-confirms-the-run-in-its-session.md)).
-      - The pass tells you at once, in the story's row (`your confirmation in <session>`) and a notice, which session to open and the sentence to send there: `I started run-epic in session <session>: take its requests for <owner/repo>.`
+      - The pass tells you at once, in the story's row (`your confirmation in <session>`) and a comment on the epic, with a short push notification where the session can send one, which session to open and the sentence to send there: `I started run-epic in session <session>: take its requests for <owner/repo>.`
       - One such message covers every later request from that session.
       - When Claude Code starts no child session, the pass takes that story's action itself and tries again in the next pass.
 - For an epic in another repository, such as a private planning repository ([ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)):
@@ -705,6 +712,9 @@ The Hybrid agents, and the `execute-step-local` prompt file, execute on `qwen3.6
 - A Node.js build or test fails in a plan's worktree, such as with `Tsconfig not found astro/tsconfigs/strict`, but passes in a clone of its own
   - **Cause:** The worktree is inside the main checkout, and a tool such as Vite found the main checkout's `tsconfig.json`, whose `extends` names a package the main checkout has no `node_modules` for
   - **Fix:** Install the packages in the main checkout too, such as with `npm ci`; the planning commands do this when the main checkout has no `node_modules`
+- A Node.js build or test passes in a plan's worktree but fails in CI, such as with `Cannot find module`
+  - **Cause:** Node.js found a package the worktree's install lacks in the main checkout's `node_modules`, installed another way, such as with npm before a move to pnpm
+  - **Fix:** Run the install, build and tests in a clone outside the main checkout; a plan that changes the package manager, a lock file or the dependencies ends with a step that does
 
 ---
 
