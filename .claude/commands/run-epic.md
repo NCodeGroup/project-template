@@ -5,6 +5,8 @@ model: sonnet
 effort: high
 disable-model-invocation: true
 ---
+This command coordinates: it hands the work to other commands and checks their results. Run it on Sonnet, the model ADR-0097 in `docs/decisions/project-template/` gives every stage but planning, because a session can't switch its own model. A Claude Code command and a VS Code prompt file start on the model their front matter names; in Copilot CLI, which runs a skill on the session's model, select Sonnet with `/model` before you run this command.
+
 Run this epic's stories, one pass or, on autopilot, passes until it closes, or one worker's action, in this session:
 
 $ARGUMENTS

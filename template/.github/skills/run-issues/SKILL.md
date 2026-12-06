@@ -2,6 +2,8 @@
 name: run-issues
 description: "Take open issues from plan to landing in one Copilot session — plan, execute, review and open a draft pull request for each in turn, answer my review threads and comments, and land it once I merge"
 ---
+This command coordinates: it hands the work to other commands and checks their results. Run it on Sonnet, the model ADR-0097 in `docs/decisions/project-template/` gives every stage but planning, because a session can't switch its own model. A Claude Code command and a VS Code prompt file start on the model their front matter names; in Copilot CLI, which runs a skill on the session's model, select Sonnet with `/model` before you run this command.
+
 Take these issues from plan to landing, one queue entry at a time, in this session:
 
 the request given after the command name

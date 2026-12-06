@@ -2,6 +2,8 @@
 name: address-feedback
 description: "Take every open comment and discussion on one pull request, from anyone or any bot, judge each against the code, plan and execute the fixes, push them to the pull request's branch and reply to each one"
 ---
+This command coordinates: it hands the work to other commands and checks their results. Run it on Sonnet, the model ADR-0097 in `docs/decisions/project-template/` gives every stage but planning, because a session can't switch its own model. A Claude Code command and a VS Code prompt file start on the model their front matter names; in Copilot CLI, which runs a skill on the session's model, select Sonnet with `/model` before you run this command.
+
 Address the open comments and discussions on this pull request, in this session:
 
 the request given after the command name

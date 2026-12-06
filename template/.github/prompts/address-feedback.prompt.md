@@ -4,6 +4,8 @@ argument-hint: "The pull request, such as #42, owner/repo#42 or its URL, and opt
 agent: agent
 model: "Claude Sonnet 5.5 (copilot)"
 ---
+This command coordinates: it hands the work to other commands and checks their results. Run it on Sonnet, the model ADR-0097 in `docs/decisions/project-template/` gives every stage but planning, because a session can't switch its own model. A Claude Code command and a VS Code prompt file start on the model their front matter names; in Copilot CLI, which runs a skill on the session's model, select Sonnet with `/model` before you run this command.
+
 Address the open comments and discussions on this pull request, in this session:
 
 ${input:details:The pull request, such as #42, owner/repo#42 or its URL, and optionally only:<login> or exclude:<login> to take or leave one author's comments, and push-branch:<name> for a session's designated branch}

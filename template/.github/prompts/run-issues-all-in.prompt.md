@@ -4,6 +4,8 @@ argument-hint: "Issues to run in one pull request, such as #42 #43, or a filter 
 agent: agent
 model: "Claude Sonnet 5.5 (copilot)"
 ---
+This command coordinates: it hands the work to other commands and checks their results. Run it on Sonnet, the model ADR-0097 in `docs/decisions/project-template/` gives every stage but planning, because a session can't switch its own model. A Claude Code command and a VS Code prompt file start on the model their front matter names; in Copilot CLI, which runs a skill on the session's model, select Sonnet with `/model` before you run this command.
+
 Take these issues from plan to a clean draft pull request, all of them in one plan and one pull request, in this session, until the merge is recommended:
 
 ${input:details:Issues to run in one pull request, such as #42 #43, or a filter such as label:bug, epic:#12 or epic:<owner/repo>#12, and push-branch:<name> to push through a session's designated branch}

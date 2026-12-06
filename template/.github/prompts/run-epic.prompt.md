@@ -4,6 +4,8 @@ argument-hint: "The epic, such as #12 in this repository or NCodeGroup/planning#
 agent: agent
 model: "Claude Sonnet 5.5 (copilot)"
 ---
+This command coordinates: it hands the work to other commands and checks their results. Run it on Sonnet, the model ADR-0097 in `docs/decisions/project-template/` gives every stage but planning, because a session can't switch its own model. A Claude Code command and a VS Code prompt file start on the model their front matter names; in Copilot CLI, which runs a skill on the session's model, select Sonnet with `/model` before you run this command.
+
 Run this epic's stories, one pass or, on autopilot, passes until it closes, in this session:
 
 ${input:details:The epic, such as #12 in this repository or NCodeGroup/planning#7 in another; mode:pass or mode:autopilot to choose one pass or passes until the epic closes without being asked; and push-branch:<name> to push through a session's designated branch}

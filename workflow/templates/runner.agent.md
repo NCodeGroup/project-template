@@ -5,6 +5,4 @@ argument-hint: The stage's command file, its arguments and the folder to work in
 model: '{{REVIEWER_MODEL}}'
 tools: ['read', 'search', 'edit', 'execute', 'todo']
 ---
-{{PROMPT:_copilot-worktree-join}}
-
 {{PROMPT:_stage-agent}}
