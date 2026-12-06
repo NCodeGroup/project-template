@@ -106,7 +106,7 @@ When GitHub Copilot's cloud agent works on an issue in this repository, its envi
 
 - Node.js is the release `.node-version` names. To move to another version, change only `.node-version`; never install another Node.js, and never edit `PATH` by hand to find one.
 {%- if stack != 'node' or package_manager == 'pnpm' %}
-- Install and add Node.js packages with pnpm, as ADR-0202 in `docs/decisions/project-template/` says: `package.json` pins pnpm's version in its `packageManager` field, `pnpm-lock.yaml` is committed and no other package manager's lock file is, and `pnpm-workspace.yaml`, beside `package.json`, sets `minimumReleaseAge` to 4320 minutes or more, the cooldown of ADR-0009. A dependency's build script runs only when `allowBuilds` in `pnpm-workspace.yaml` allows it, with a comment saying why.
+- Install and add Node.js packages with pnpm, as ADR-0202 in `docs/decisions/project-template/` says: `package.json` pins pnpm's version in its `packageManager` field, `pnpm-lock.yaml` is committed, also while `package.json` lists no dependency, since pnpm writes it on its first install or run (ADR-0203), and no other package manager's lock file is, and `pnpm-workspace.yaml`, beside `package.json`, sets `minimumReleaseAge` to 4320 minutes or more, the cooldown of ADR-0009. A dependency's build script runs only when `allowBuilds` in `pnpm-workspace.yaml` allows it, with a comment saying why.
 {%- else %}
 - This project installs its Node.js packages with {{ package_manager }}, its `package_manager` answer. ADR-0202 in `docs/decisions/project-template/` names pnpm as the template's standard; moving to it is a plan of its own, never part of another change.
 {%- endif %}
