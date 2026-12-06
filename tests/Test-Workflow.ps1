@@ -1353,6 +1353,9 @@ $m += @(foreach ($p in $runFiles + $copilotRunFiles) { $t = [IO.File]::ReadAllTe
 $m += @(foreach ($p in $copilotRunFiles) { $t = [IO.File]::ReadAllText((Join-Path $repoRoot $p)); foreach ($x in 'ExitWorktree', 'EnterWorktree') { if ($t.Contains($x)) { "${p}: has $x" } } })
 Check 'workflow: run-issues runs its entries in flight side by side, each in its own worktree, and Copilot copies name no Claude Code worktree tool' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $shipFiles ('watch the pull request, unless the extra instructions say `watched`', 'My yes to the landing summary answers its Start item 6 as `yes`, which approves no change to a protected path', 'this run watches it as `run-feedback` does, as item 13 says'))
+Check 'workflow: ship-plan watches the pull request it opened or pushed to as run-feedback does, unless a run that watches it itself follows ship-plan' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
