@@ -1306,6 +1306,8 @@ $m = @(Get-MissingText $epicRunnerFiles ('/pending_deployments"', 'awaits the ap
 Check 'workflow: run-epic names a deployment approval a release run awaits as the touchpoint' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicCloudFiles ('call it for each pull request this action opened or pushed to', 'once the result is posted they belong to the coordinator'))
 Check 'workflow: a run-epic worker gives its pull request subscriptions back to the coordinator' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('Before you hand the plan off, read its steps against the repository', 'occurs, character for character, in the text the fix step inserts', 'have the same step change each check that still looks for it'))
+Check 'workflow: the plan format checks test-first pairs, replaced texts and lengthened Markdown lines before handoff' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
