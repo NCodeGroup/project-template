@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
     Test that a project's update exits 0 when it succeeds: staged with -NoCommit while it shows a project-owned
-    change, and with nothing to update. It also checks that a run whose -Data changes no answer says so.
-    It also checks that the update asks to backfill the changelog from a tag it
-    has no section for. It also checks that both runs say what a code-review.yml pinned to NCodeGroup/code-review v1.3.0 by tag lacks.
+    change, and with nothing to update. It also checks that a run whose -Data changes no answer says so. It also
+    checks that the update asks to backfill the changelog from a tag it has no section for. It also checks that both
+    runs say what a code-review.yml pinned to NCodeGroup/code-review v1.3.0 by tag lacks.
 
 .DESCRIPTION
     Run with &, the script used to leave $LASTEXITCODE at 1 from the git commands that show a project-owned change.
