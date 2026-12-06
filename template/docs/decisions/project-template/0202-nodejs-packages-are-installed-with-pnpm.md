@@ -5,11 +5,12 @@
 
 ## Context
 
-The template offered npm (the default), pnpm, Yarn and Bun, so each project chose and argued the choice again. A package
-manager decides what a dependency can reach and run: [ADR-0008](0008-external-inputs-are-pinned-and-kept-current.md)
-pins external inputs and [ADR-0009](0009-new-dependency-versions-wait-a-cooldown.md) holds a new version back three
-days, and Dependabot enforces that only for the updates it proposes, not for a version a person adds. Current Node.js
-releases (25 and later) no longer bundle Corepack.
+A Node.js project can install its packages with npm, pnpm, Yarn or Bun, and without a standard each project chooses and
+argues the choice again. A package manager decides what a dependency can reach and run:
+[ADR-0008](0008-external-inputs-are-pinned-and-kept-current.md) pins external inputs and
+[ADR-0009](0009-new-dependency-versions-wait-a-cooldown.md) holds a new version back three days, and Dependabot enforces
+that only for the updates it proposes, not for a version a person adds. Current Node.js releases (25 and later) no
+longer bundle Corepack.
 
 ## Decision
 
@@ -18,17 +19,17 @@ releases (25 and later) no longer bundle Corepack.
    page built with Vite beside a .NET project.
 2. `package.json` pins pnpm's version in its `packageManager` field, which `pnpm init` writes. `pnpm-lock.yaml` is
    committed, and no other package manager's lock file is.
-3. `pnpm-workspace.yaml`, beside `package.json`, sets `minimumReleaseAge: 4320`, ADR-0009's three days in minutes, and
-   never less: pnpm's own default, 1440, is shorter than Dependabot's cooldown. The template writes this file,
-   project-owned, for a `stack: node` project; a project of another stack writes the same file beside its
-   `package.json`.
+3. [`pnpm-workspace.yaml`](https://pnpm.io/settings), beside `package.json`, sets `minimumReleaseAge: 4320`, ADR-0009's
+   three days in minutes, and never less: pnpm's own default, 1440, is shorter than Dependabot's cooldown. The template
+   writes this file, project-owned, for a `stack: node` project; a project of another stack writes the same file beside
+   its `package.json`.
 4. pnpm runs no dependency's build (install) script unless `allowBuilds` in `pnpm-workspace.yaml` allows that package,
    and `strictDepBuilds: true`, which the file sets rather than leaving it to the default of the pnpm version a project
    pins, fails the install on one not reviewed. Each `allowBuilds` entry has a comment saying why the package needs its
    script.
-5. CI and the Copilot setup install pnpm with `pnpm/action-setup`, pinned to a full commit SHA (ADR-0008), which installs
-   the version `packageManager` names, once `package.json` exists. The dev container stands in for it with
-   `npm install --global` of that version, as
+5. CI and the Copilot setup install pnpm with [`pnpm/action-setup`](https://github.com/pnpm/action-setup), pinned to a
+   full commit SHA (ADR-0008), which installs the version `packageManager` names, once `package.json` exists. The dev
+   container stands in for it with `npm install --global` of that version, as
    [ADR-0062](0062-a-projects-dev-container-is-set-up-as-copilots-runner-is.md) has it stand in for each action. Each
    machine installs pnpm once, with `npm install --global pnpm`, which then runs the version a project's
    `packageManager` names.
@@ -38,7 +39,7 @@ releases (25 and later) no longer bundle Corepack.
 
 ## Options considered
 
-- npm, the former default. Rejected: a flat `node_modules` lets code import a dependency it didn't declare, and it runs
+- npm. Rejected: a flat `node_modules` lets code import a dependency it didn't declare, and it runs
   every dependency's install scripts unless told not to.
 - Yarn. Rejected: its strict Plug'n'Play mode breaks tools that expect `node_modules`, and it needs Corepack, which
   Node.js no longer bundles.
