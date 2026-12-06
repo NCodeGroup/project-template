@@ -70,6 +70,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - Never lowers one or adds one
   - Adds a `### Changed` entry to a Keep a Changelog file's `## [Unreleased]`, in place of any baseline entry an earlier run left there
   - When it raises a project's baseline to a new major version, it removes the baseline suppressions (`IsBaselineSuppression` true, `PKV006`, `PKV007`) from the `CompatibilitySuppressions.xml` beside it, deleting the file when none is left
+  - With `-RegenerateSuppressions`, it then packs each packable project it raised to a new major version once with `ApiCompatGenerateSuppressionFile=true`, so the file also holds the suppressions the default branch's changes since that release need, and removes the byte order mark the SDK writes
   - `raise-baseline.yml` runs it, and it runs by hand anywhere (ADR-0150)
 - `.template/Test-AdrIndex.ps1`: Fails when `docs/decisions/README.md`'s index misses a decision record, links one that doesn't exist or shows another number than its record's
   - Fails when two records share a number
@@ -456,7 +457,7 @@ Any other name, such as a file that version no longer renders, stops the update 
   - It attaches an SPDX SBOM from GitHub's dependency graph (`<tag>.spdx.json`)
   - Left out where the `nuget_publisher` answer names the library's own publishing workflow (ADR-0139, [ADR-0151](../template/docs/decisions/project-template/0151-release-follow-ups-are-jobs-publish-calls.md))
 - `.github/workflows/raise-baseline.yml` (.NET, `nuget_package`): Called by `publish.yml` after it publishes a stable release, or by hand with a tag
-  - It runs `build/Update-Baseline.ps1`
+  - It runs `build/Update-Baseline.ps1`, and again with `-RegenerateSuppressions` on the default branch as it is then, after installing the SDK `global.json` selects
   - Once nuget.org lists the version, it makes the raise again on the default branch as it is then, so the branch keeps every pull request merged during the wait
     - A workflow change merged in the moment before the push makes GitHub refuse it, since the job's token can't change a workflow; re-running the failed job finishes the work
   - It pushes `baseline-<version>` and opens an issue whose link opens its pull request

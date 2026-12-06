@@ -3,6 +3,7 @@
 > Part of the [Project Template README](../README.md).
 
 `tests/Test-Template.ps1` works on a tagged snapshot of the working tree, without Claude Code's worktrees, in the temp folder. `-Only` takes the cases' names as an array or as one comma-joined string, and stops with exit code 2, rendering nothing, when a name matches no case.
+`-Only` and `-Work` bind only by name, so a stray word stops the run before it renders anything. `pwsh -File` passes `-Only node, python` on as the words `node,` and `python`, so through it the list goes in one argument, `-Only 'node,python'`.
 
 Each suite works in a folder of its own there, named for the suite and its process ID, such as `project-template-test-<PID>`, so two runs at once, from two worktrees or two sessions, don't collide.
 
@@ -554,6 +555,8 @@ The `test` check needs it, as it needs the suites.
 - `tests/Test-UpdateRewrittenFiles.ps1`: an update of a project that replaced its `ci.yml` prints the `-Data @{ project_owned_files = '.github/workflows/ci.yml' }` to run, one with a lightly edited `ci.yml` doesn't, and one whose version refuses its `-Data` value renders that version with the answers recorded before the update, warns that it did and skips no suggestion
   - **For:** Always
 - `tests/Test-PlanState.ps1`: `workflow/Get-PlanState.ps1`, on fixture repositories with a local `origin`
+  - A plan worktree made from the default branch, before its plan is written, and an analysis worktree with no commit of its own name no `finish-plan`
+  - With no reflog for the branch, a worktree names `finish-plan` only when its pull request merged
   - Header and steps:
     - It reads a plan's header, steps and `Reviewed:` line
     - It counts the follow-ups a plan hasn't filed, tracked or dropped, a follow-up marked to act on next among them until it is filed or tracked, which send a merged plan back to `ship-plan` unless the Landing section says `follow-ups: none`, and counts a line that names another repository as filed once it is marked `filed as <owner/repo>#<number>`
@@ -708,6 +711,7 @@ The `test` check needs it, as it needs the suites.
     - A new issue gets the type Task and its pull request link
     - When gh refuses the type, the step warns with gh's message, still writes the link and exits 0
     - An open issue from an earlier run is reused, with no new issue and no type call
+    - Once the link is written, with a stand-in for `git` too, it closes the open issue of each earlier raise whose branch has no open pull request, naming the new issue, deletes that branch and each earlier `baseline-*` branch without one, and leaves a later raise and one with an open pull request alone
     - A failed `gh issue` call stops the step with its exit code and writes no summary line
   - **For:** Always
 - `tests/Test-PublishImage.ps1`: the steps of `container-image.yml` and `publish-image.yml`, run from their lines in a `pwsh` process of their own with stand-ins
@@ -763,14 +767,21 @@ The `test` check needs it, as it needs the suites.
   - It skips the project files under the repository's own `.claude` folder and, run from a plan's worktree in a clone below a folder named `bin`, raises the worktree's own
   - It adds its `### Changed` entry to an empty `[Unreleased]`, an existing `### Changed`, after `### Added` and before `### Fixed`, in the changelog the Landing section names, keeping CRLF and a byte order mark
   - It leaves a changelog without a release section alone
+  - In a project with `changelog.d/README.md`, it writes its entry to `changelog.d/<date>-baseline-<version>.md` and leaves the changelog alone
   - It replaces the baseline entries an earlier run left in `[Unreleased]` with one, and leaves one in a release section
   - It changes nothing on a second run
   - It removes the baseline suppressions from the `CompatibilitySuppressions.xml` beside a project whose baseline reaches a new major version:
     - deleting a file left with none
     - keeping a target-framework suppression with CRLF and a byte order mark
   - It leaves the suppressions for a raise within one major version, a project whose own baseline isn't raised, or a timeout
-  - It runs the lines of `raise-baseline.yml` that list the suppression files in a Git fixture and checks that the pull request description names the deleted and the edited file
+  - With `-RegenerateSuppressions` and a stand-in for `dotnet`, it:
+    - packs each project a raise takes to a new major version whose `IsPackable` MSBuild doesn't read as false, skipping a test project
+    - removes the byte order mark the stand-in writes as the SDK does from a file that had none, and keeps it in one that had one
+    - stops on a failed pack, naming the project, with its pack folder removed
+    - packs nothing for a raise within one major version
+  - It runs the lines of `raise-baseline.yml` that list the suppression files in a Git fixture and checks that the pull request description names the deleted, the edited and the added file
   - It runs the lines of `raise-baseline.yml` that make the raise again on the default branch in a clone whose origin took a workflow change during the wait: the branch starts from the newest commit, with the raise, and a default branch that already has the version leaves nothing to push
+  - It drops the entry file the first raise left in `changelog.d/`, so a raise that crosses midnight UTC commits one entry
   - It refuses a prerelease
   - Against stand-ins for nuget.org and `Start-Sleep`, it:
     - waits through a failed and an unlisted answer with a 30-second request timeout and back-off with jitter
@@ -800,6 +811,8 @@ The `test` check needs it, as it needs the suites.
     - `Update-PublicApi.ps1` skips the projects in `.claude`, `bin` and `obj`
   - With two packable projects, one referencing the other:
     - `Update-PublicApi.ps1` lists each RS0017 symbol only under the project whose build reported it, and names the project whose errors stopped the other's build
+  - When a stand-in `dotnet format` rewrites `PublicAPI.Unshipped.txt` without the lines it held, as for an extension block's earlier members:
+    - `Update-PublicApi.ps1` keeps every line the file held and counts only the new one
   - **For:** Always
 - `tests/Test-GitVersioningReference.ps1`: Remove-GitVersioningReference in tools/adopt/Adoption.psm1 drops a repository's own Nerdbank.GitVersioning reference and a second PackageVersion when build/ProjectTemplate.props references it, and leaves build/ProjectTemplate.props, a repository without one, and a repository whose build/ProjectTemplate.props doesn't reference it or that has none, alone
   - **For:** Always
@@ -1248,7 +1261,7 @@ The `test` check needs it, as it needs the suites.
   - `Get-RepositoryVisibility` and `Get-VisibilityNote` in the update and their copies in `tools/adopt/Adoption.psm1` are the same and read a stand-in `gh`'s true, false, other answer and failure, a blank repository and a missing `gh` the same way
   - `Get-DevContainerLeftOut` and its copy in `tools/adopt/Adoption.psm1` leave out the template's dev container files a repository lacks beside a configuration of its own, `.devcontainer.json` or a `devcontainer.json` in `.devcontainer/` or a folder of it, and nothing beside the template's or a deleted one
   - `Get-DevContainerNote` prints the paragraph that points `README.md` to an added dev container unless it names `.devcontainer`
-  - `Get-PowerShellFloorNote` names `CONTRIBUTING.md`, `AGENTS.md` and `README.md` when they still say PowerShell 7 alone, in the template's words or their own, also across a line break or with CRLF, with the template's line and each line that says it, and nothing once they name 7.6 or later, for the template's dev container sentences, or without them
+  - `Get-PowerShellFloorNote` names `CONTRIBUTING.md`, `AGENTS.md` and `README.md` when they still say PowerShell 7 alone, in the template's words or their own, also across a line break or with CRLF, with the template's line and each line that says it, and nothing once they name 7.6 or later, for a line that names the dev container, or without them
   - `Get-ChangelogEntriesNote`, when the update adds `changelog.d/README.md`, prints the paragraph for the release policy, the hand release under `release: none` or without `AGENTS.md`, and the project's own scripts and workflows that read `[Unreleased]`, leaving out `.template/`, the template's files and Markdown; nothing when the file is modified or another file is added
   - When `git ls-files` fails, `Get-ChangelogEntriesNote` says the project's files couldn't be listed and names `-Notes` all the same
   - The update ends a GitHub project's notes with the command `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>`, naming the origin's owner and repository, and prints nothing for a project with no GitHub origin ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md))

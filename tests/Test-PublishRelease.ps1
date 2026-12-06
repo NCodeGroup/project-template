@@ -430,6 +430,40 @@ exit 2
     $detail = "exit $($reused.Code); calls: $($reused.Calls -join ' | ')"
     Check 'issue step: an open issue from an earlier run is reused, with no new issue and no type call' ($reused.Code -eq 0 -and -not @($reused.Calls | Where-Object { $_.StartsWith('issue create') -or $_.StartsWith('api ') }).Count -and @($reused.Calls | Where-Object { $_.StartsWith('issue edit 7 --body') }).Count -eq 1) $detail
 
+    # raise-baseline.yml's retirement of earlier raises, from its prefix line to the end of the file, run in a pwsh
+    # process of its own with stand-ins for gh and git: a raise to 1.2.3 finds issues for 1.2.1, 1.2.2, 1.3.0 and
+    # 1.2.x, and branches for 1.0.9, 1.2.1, 1.2.2 and 1.3.0, where 1.2.2's branch has an open pull request.
+    $retireFirst = [Array]::FindIndex($baselineLines, [Predicate[string]] { param($l) $l.StartsWith('$prefix = ''Open the pull request that raises') })
+    $retireStep = if ($retireFirst -ge 0) { @($baselineLines[$retireFirst..($baselineLines.Count - 1)]) } else { @() }
+    $retireGh = Join-Path $temp 'retire-gh.ps1'
+    $retireGit = Join-Path $temp 'retire-git.ps1'
+    $retireLog = Join-Path $temp 'retire.log'
+    Set-Content -LiteralPath $retireGh -Encoding utf8NoBOM -Value @'
+Add-Content -LiteralPath $env:RAISE_BASELINE_TEST_LOG -Value ('gh ' + ($args -join ' '))
+$p = 'Open the pull request that raises the package validation baseline to '
+if ($args[0] -eq 'issue' -and $args[1] -eq 'list') { ConvertTo-Json -Compress -InputObject @(@{ number = 3; title = "${p}1.2.1" }, @{ number = 4; title = "${p}1.2.2" }, @{ number = 5; title = "${p}1.3.0" }, @{ number = 6; title = "${p}1.2.x" }); exit 0 }
+if ($args[0] -eq 'pr' -and $args[1] -eq 'list') { if ($args -contains 'baseline-1.2.2') { '[{"number":9}]' } else { '[]' }; exit 0 }
+if ($args[0] -eq 'issue' -and $args[1] -eq 'close') { exit 0 }
+exit 2
+'@
+    Set-Content -LiteralPath $retireGit -Encoding utf8NoBOM -Value @'
+Add-Content -LiteralPath $env:RAISE_BASELINE_TEST_LOG -Value ('git ' + ($args -join ' '))
+if ($args -contains 'ls-remote') { foreach ($v in '1.0.9', '1.2.1', '1.2.2', '1.3.0') { "0123456`trefs/heads/baseline-$v" } }
+exit 0
+'@
+    if (Test-Path -LiteralPath $retireLog) { Remove-Item -LiteralPath $retireLog }
+    $retirePrelude = @(
+        "function gh { & pwsh -NoProfile -File '$retireGh' @args }"
+        "function git { & pwsh -NoProfile -File '$retireGit' @args }"
+        "`$number = 42; `$auth = 'eA=='"
+    )
+    $retired = Invoke-StepLine ($retirePrelude + $retireStep) @{ VERSION = '1.2.3'; RAISE_BASELINE_TEST_LOG = $retireLog }
+    $retireCalls = @(if (Test-Path -LiteralPath $retireLog) { Get-Content -LiteralPath $retireLog })
+    $closed = @($retireCalls | Where-Object { $_.StartsWith('gh issue close ') })
+    $deleted = @($retireCalls | Where-Object { $_ -match ' push origin --delete (\S+)$' } | ForEach-Object { ($_ -split ' ')[-1] } | Sort-Object)
+    $detail = "exit $($retired.Code); calls: $($retireCalls -join ' | '); output: $($retired.Output); summary: $($retired.Summary)"
+    Check 'retire step: a new raise closes the open issue of each earlier raise whose branch has no open pull request, naming the new issue, and deletes its branch, leaving a later raise and one with an open pull request alone' ($retireStep.Count -gt 0 -and $retired.Code -eq 0 -and $closed.Count -eq 1 -and $closed[0].StartsWith('gh issue close 3 --comment Replaced by #42,') -and ($deleted -join ',') -eq 'baseline-1.0.9,baseline-1.2.1' -and $retired.Summary.Contains('baseline-1.2.2 keeps its issue and branch')) $detail
+
     $work = New-Clone 'full' '- release: tag+release'
     $head = (& git -C $work rev-parse HEAD)
     $run = Invoke-Publish $work

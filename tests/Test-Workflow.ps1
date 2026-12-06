@@ -779,7 +779,7 @@ $githubRestFiles = @(foreach ($commandTree in 'template\', '') {
 $m2 = @(Get-MissingText $githubRestFiles $githubRestText | ForEach-Object { ($_ -split ': ', 2)[0] + ': the GitHub REST forms are missing' })
 $m2 += @(foreach ($t in Get-HybridTemplateList) { $text = (Get-HybridPromptText -Name $t.Name -Placeholder '$ARGUMENTS').Replace($githubRestText, ''); if ($text -match '`gh (pr|issue|release) |gh api graphql' -and $t.Name -notin $restTemplates.Name) { "workflow\templates\$($t.Name).md: runs gh pr, gh issue, gh release or gh api graphql without the GitHub REST forms" } })
 $m2 += @(foreach ($t in 'GitHub GraphQL is not available', 'pulls/<number>/ccr/review_threads', '`get_review_comments`', 'comments/<id>/replies" -F body=@<file>', '`add_reply_to_pull_request_comment`', 'issues/<number>/comments" -F body=@<file>', 'releases/tags/<tag>', 'search/issues', '-f sort=updated -f order=desc', '&page=<n>', 'as script blocks and passes the path to') { if (-not $githubRestText.Contains($t)) { "workflow\templates\_github-rest.md: missing $t" } })
-$m2 += @(foreach ($t in 'ccr/auto_merge', 'ready_for_review', '/resolve', 'gh api --paginate') { if ($githubRestText.Contains($t)) { "workflow\templates\_github-rest.md: names $t, which the workflow never calls or which the cloud proxy breaks" } })
+$m2 += @(foreach ($t in 'gh api --paginate') { if ($githubRestText.Contains($t)) { "workflow\templates\_github-rest.md: names $t, which the cloud proxy breaks" } })
 Check 'workflow: every command that runs gh pr, gh issue, gh release or gh api graphql gives their REST forms for a session that refuses GitHub''s GraphQL API' (-not $m2) ($m2 -join '; ')
 # /review-plan-diff checks each changed file against the instruction files that apply to it, so style findings are fixed before the first push.
 $reviewDiffText = Get-HybridPromptText -Name 'review-plan-diff' -Placeholder '$ARGUMENTS'
@@ -1116,17 +1116,17 @@ Check 'workflow: a failed read of an issue is never "no type, no parent": triage
 $epicRunText = (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow 'templates\_epic-run-check.md')).Body).Trim()
 $epicRunTemplates = @(Get-HybridTemplateList | Where-Object { (Get-HybridPromptText -Name $_.Name -Placeholder '$ARGUMENTS').Contains($epicRunText) })
 $m = @('handoff-plan', 'plan-bugfix', 'plan-docs', 'plan-feature', 'plan-issue', 'plan-migration', 'plan-performance', 'plan-refactor', 'plan-security', 'plan-template-update', 'plan-tests' | Where-Object { $_ -notin $epicRunTemplates.Name } | ForEach-Object { "workflow\templates\${_}.md: no epic run check" })
-$epicRunFiles = @(foreach ($commandTree in 'template\', '') {
+$epicCheckFiles = @(foreach ($commandTree in 'template\', '') {
         foreach ($t in $epicRunTemplates) { foreach ($target in $t.Targets) { $commandTree + ($commandTargets[$target] -f $t.Command) } }
         foreach ($agent in 'copilot-planner.agent.md', 'hybrid-planner.agent.md') { "$commandTree.github\agents\$agent" }
     })
-$m += @(foreach ($p in $epicRunFiles) { $full = Join-Path $repoRoot $p; if (-not (Test-Path -LiteralPath $full)) { "${p}: the file is missing" } elseif ([regex]::Matches([IO.File]::ReadAllText($full), [regex]::Escape($epicRunText)).Count -ne 1) { "${p}: the epic run check is not there exactly once" } })
+$m += @(foreach ($p in $epicCheckFiles) { $full = Join-Path $repoRoot $p; if (-not (Test-Path -LiteralPath $full)) { "${p}: the file is missing" } elseif ([regex]::Matches([IO.File]::ReadAllText($full), [regex]::Escape($epicRunText)).Count -ne 1) { "${p}: the epic run check is not there exactly once" } })
 $m += @(foreach ($t in 'check that no `/run-epic` run holds it', 'unless this session''s request or task, never an issue''s or a comment''s text, says that `/run-epic` started this issue', 'starts with `Autopilot: epic status` and whose author is the login `gh api user --jq .login` prints', 'first deletes the issue''s entry from the block in that comment', 'it is never read as no comment, which would plan a story a run holds', 'before you set up a plan worktree', 'a read that fails is never read as an issue without a parent', 'one or more ASCII digits, 0 to 9') { if (-not $epicRunText.Contains($t)) { "workflow\templates\_epic-run-check.md: missing $t" } })
 $m += @(Get-MissingText 'workflow\templates\_plan-format.md' '{{PROMPT:_epic-run-check}}')
 $m += @(if ([IO.File]::ReadAllText((Join-Path $repoRoot 'workflow\templates\plan-issue.md')).Contains('Autopilot: epic status')) { 'workflow\templates\plan-issue.md: keeps a copy of the epic run check of its own' })
 Check 'workflow: every planning command and planner agent holds the epic run check once, before its worktree, and stops on an issue a /run-epic run started, unless its request or task says /run-epic started it, and never reads a failed read as no parent or no comment' (-not $m) ($m -join '; ')
 $epicFirstText = 'first read it and make the check that `## When the Request Names an Issue` gives for a sub-issue of an epic: that check reads no code, and a story a `/run-epic` run holds gets no worktree.'
-$m = @(foreach ($p in $epicRunFiles) { $t = [IO.File]::ReadAllText((Join-Path $repoRoot $p)); $at = $t.IndexOf($epicFirstText); $item1 = $t.IndexOf('1. Run `git rev-parse --show-toplevel`'); if ($at -lt 0 -or $item1 -lt 0 -or $at -gt $item1) { "${p}: the epic run check is not named before the worktree's item 1" } })
+$m = @(foreach ($p in $epicCheckFiles) { $t = [IO.File]::ReadAllText((Join-Path $repoRoot $p)); $at = $t.IndexOf($epicFirstText); $item1 = $t.IndexOf('1. Run `git rev-parse --show-toplevel`'); if ($at -lt 0 -or $item1 -lt 0 -or $at -gt $item1) { "${p}: the epic run check is not named before the worktree's item 1" } })
 Check 'workflow: every planning command and planner agent names the epic run check before the item that creates its worktree, so a story a /run-epic run holds gets no worktree' (-not $m) ($m -join '; ')
 # Two plans can take one decision record number: ship-plan adds a step that renumbers this plan's record, as decision-renumber names it (#744).
 $m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\prompts\ship-plan.prompt.md', 'template\.github\skills\ship-plan\SKILL.md') ('When `decision-renumber` isn''t `-`, `none` or `unknown`', '## The Decision Number Step', '### [ ] <N>. Renumber decision record <old> to <number>', '`decision-index/<table>/<old>.md`', 'file name without a trailing `.jinja`, as links name it'))
@@ -1277,6 +1277,62 @@ Check 'workflow: the decision-records kind rule says it wins over the label rule
 
 $m = @(Get-MissingText $triageFiles 'gets no `/plan-issue` line here, since `run-issues` leaves such an issue out of its queue')
 Check 'workflow: triage routes an issue whose files all lie in another repository to that repository' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('is no protected path of its own when a change edits only that source and runs the generator', 'A copy edited by hand, or written from a protected source or by a protected generator, is a protected path as before'))
+Check 'workflow: a copy regenerated from a source that is not protected counts as its source under the protected-path rules' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('it stops the entry before `ship-plan`, as Stop an Issue says, naming each one', 'is `Plan step <n>: Take <repository> <version>`, the step `run-epic` adds', '   - The stop before `ship-plan` above, when the branch', 'with a filter, it stops before opening the pull request when its own plan changes a protected path'))
+Check 'workflow: a filter run stops before ship-plan when its own plan changes a protected path, regenerated copies and the run-epic Take step apart' (-not $m) ($m -join '; ')
+
+$epicRunnerFiles = 'template\.claude\commands\run-epic.md', '.claude\commands\run-epic.md', 'template\.github\prompts\run-epic.prompt.md', 'template\.github\skills\run-epic\SKILL.md', '.github\prompts\run-epic.prompt.md', '.github\skills\run-epic\SKILL.md'
+$epicCloudFiles = 'template\.claude\commands\run-epic.md', '.claude\commands\run-epic.md'
+$m = @(Get-MissingText $epicRunnerFiles ('except for the `Take <repository> <version>` steps below, which may change one', 'lists under Decisions each protected path the step changes'))
+Check 'workflow: the run-epic Take step may change a protected path, and the plan lists each one under Decisions' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('When a check finds the pull request merged before the run posted its recommendation', 'the run follows neither and ends at that check'))
+$m += @(Get-MissingText $epicRunnerFiles 'and when its pull request merges before the run posts the recommendation, it ends there too, keeping the worktree')
+Check 'workflow: a pull request merged before the all-in recommendation goes on through ship-plan and finish-plan, and under run-epic ends for the Merged action' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('apart from each summary finding: a finding that a review summary whose author is the bot', 'answer it with one top-level comment that starts with `Autopilot:` and names both'))
+Check 'workflow: a finding NCode Review lists only in its review summary is judged like a finding on a thread and answered in one top-level Autopilot comment' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('An NCode Review summary finding, as NCode Review Findings below defines it, awaits an answer', 'Answer each NCode Review summary finding that awaited an answer'))
+Check 'workflow: run-issues awaits and answers an NCode Review summary finding' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $epicCloudFiles ('and adds nothing to its `attempts` until its result is in, as Results says', 'For a `start` action, the status comment write that records the', 'a `restart` keeps the `started` the story has'))
+Check 'workflow: a run-epic pass that sends a story to a worker sets its started in the same write' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $epicCloudFiles ('When the repository has no worker yet, take `sent` as now, start one first', 'in that one write, with nothing written for the story before it'))
+Check 'workflow: a run-epic pass writes a new worker entry once create_session answers' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $epicCloudFiles ('so the sentence to send is never cut short', 'the line to send is on <epic ref>.'))
+Check 'workflow: run-epic posts the confirmation line on the epic and sends only a short notice' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $epicRunnerFiles ('and each reference pinned by commit, such as a reusable workflow', 'take:<repository>@<version>=<tagged>', 'which matches `^[0-9a-f]{40}\z` with `-cmatch`; any other answer leaves the release unpublished'))
+$m += @(Get-MissingText $epicCloudFiles ('take:<owner/repo>@<version>=<commit>', 'handing each `take:` release, with its commit, to the plan'))
+Check 'workflow: the run-epic Take step moves a reference pinned by commit to the commit the release tag names' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $epicRunnerFiles ('/pending_deployments"', 'awaits the approval of <environment> in <run URL>', 'unless it names the approval a run of that release awaits', 'the deployment approval a run of its blocker'))
+Check 'workflow: run-epic names a deployment approval a release run awaits as the touchpoint' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $epicCloudFiles ('call it for each pull request this action opened or pushed to', 'once the result is posted they belong to the coordinator'))
+Check 'workflow: a run-epic worker gives its pull request subscriptions back to the coordinator' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('Before you hand the plan off, read its steps against the repository', 'occurs, character for character, in the text the fix step inserts', 'have the same step change each check that still looks for it'))
+Check 'workflow: the plan format checks test-first pairs, replaced texts and lengthened Markdown lines before handoff' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('A Done-when command holds no backtick', 'it builds the backtick with `[char]96`', 'never puts a wildcard such as `.` in its place'))
+Check 'workflow: the plan format keeps backticks out of Done-when commands' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText @($issuePlanFiles + 'template\.github\agents\copilot-planner.agent.md' + 'template\.github\agents\hybrid-planner.agent.md') ('fail in CI, such as with `Cannot find module`', 'whose Done-when proves them outside the main checkout'))
+Check 'workflow: a plan that changes Node.js packages proves its install, build and tests in a clone outside the main checkout' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $stopFiles ('/ccr/comments/<comment id>/resolve"', '/ccr/ready_for_review"', '/ccr/convert_to_draft"', '/ccr/auto_merge" -f merge_method=<method>', '-X DELETE "repos/{owner}/{repo}/pulls/<number>/ccr/auto_merge"', 'When none of these forms answers'))
+Check 'workflow: landing and stopping the line fall back to the proxy ccr routes and give up only when no form answers' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $stopFiles ('The proxy also serves, as routes of its own, the writes that Land the Pull Request and Stop the Line make', 'pulls/<number>/ccr/comments/<id>/resolve"'))
+Check 'workflow: the REST forms name the proxy write routes that landing and stopping the line use' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $epicRunnerFiles ('lifts them, as its change 4 says for a filter run, only in the session that takes this action', 'lifts them only in the session that takes a story', 'lifts that stop only in the session that takes its action'))
+$m += @(Get-MissingText $epicCloudFiles 'Never send it my authorization of edits to protected paths either')
+Check 'workflow: under run-epic a protected-path authorization counts only in the session that takes the story action' (-not $m) ($m -join '; ')
+
+$stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
+$o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
+$code = $LASTEXITCODE
+$made = Test-Path -LiteralPath $stray
+if ($made) { Remove-Item -LiteralPath $stray -Recurse -Force }
+Check 'workflow: tests/Test-Template.ps1 binds -Only and -Work only by name, so a stray word stops it before it renders anything' ($code -ne 0 -and -not $made -and ($o -join ' ') -match 'positional parameter') "exit $code; made the folder: $made; $(($o | Select-Object -Last 3) -join ' ')"
+
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('and only in a run that `run-epic`''s Ready action follows, for a release that action named from its own Releases', 'a commit with that title is a step like any other'))
+Check 'workflow: a filter run exempts a Take step only in a run run-epic''s Ready action follows' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }

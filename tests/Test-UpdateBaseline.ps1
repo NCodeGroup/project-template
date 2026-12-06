@@ -173,6 +173,55 @@ $expected = (Get-Suppressions @($tfmCp)).Replace("`n", "`r`n")
 $ok = $actual -ceq $expected -and (Test-Bom $folder $suppressions)
 Check 'Update-Baseline: a new major version keeps a suppression that compares target frameworks, with CRLF and a byte order mark' $ok "Got:`n$($actual.Replace("`r", '\r'))"
 
+# -RegenerateSuppressions, against a stand-in for dotnet that answers IsPackable, false for a project named NotPacked,
+# and writes the suppressions with a byte order mark as the SDK does: it packs each packable project a raise takes to
+# a new major version, keeps a byte order mark only where the file had one, stops on a failed pack, and packs nothing
+# within one major version.
+$packed = [Collections.Generic.List[string]]::new()
+$packOutputs = [Collections.Generic.List[string]]::new()
+$packExit = 0
+$regenerate = {
+    param([string]$Folder)
+    function dotnet {
+        if ($args[0] -eq 'msbuild') { if ("$args".Contains('NotPacked')) { 'false' } else { 'true' }; $global:LASTEXITCODE = 0; return }
+        $packed.Add("$args")
+        $output = $args[[array]::IndexOf($args, '--output') + 1]
+        $packOutputs.Add($output)
+        New-Item -ItemType Directory -Force $output | Out-Null
+        if ("$args".Contains('-p:ApiCompatGenerateSuppressionFile=true')) {
+            Write-Text (Join-Path (Split-Path -Parent $args[1]) 'CompatibilitySuppressions.xml') (Get-Suppressions @($tfmCp)) $true
+        }
+        $global:LASTEXITCODE = $packExit
+    }
+    , @(& $script -Version 'v5.0.2' -Root $Folder -SkipNugetCheck -RegenerateSuppressions 6>$null)
+}
+$folder = New-Case 'major-regenerate' @{
+    'Directory.Build.props'                          = $props.Replace('5.0.0', '4.1.0')
+    $csproj                                          = $noBaseline
+    $suppressions                                    = Get-Suppressions @($baselineCp)
+    'src/Fixture.B/Fixture.B.csproj'                 = $noBaseline.Replace('Fixture.A', 'Fixture.B')
+    $suppressionsB                                   = @{ Text = (Get-Suppressions @($baselineCp, $tfmCp)); Bom = $true }
+    'src/Fixture.NotPacked/Fixture.NotPacked.csproj' = $noBaseline.Replace('Fixture.A', 'Fixture.NotPacked')
+    'tests/Fixture.A.Tests/Fixture.A.Tests.csproj'   = '<Project Sdk="Microsoft.NET.Sdk" />' + "`n"
+}
+$out = & $regenerate $folder
+$ok = $out.Count -eq 1 -and $out[0] -eq '5.0.2' -and $packed.Count -eq 2 -and $packed[0].Contains('Fixture.A.csproj') -and $packed[1].Contains('Fixture.B.csproj') -and (Read-Text $folder $suppressions) -ceq (Get-Suppressions @($tfmCp)) -and -not (Test-Bom $folder $suppressions)
+Check 'Update-Baseline: -RegenerateSuppressions packs each project a new major version reaches whose IsPackable MSBuild reads as true, and removes the byte order mark the SDK writes' $ok "Output: $($out -join ', '); packed: $($packed -join ' | ')"
+Check 'Update-Baseline: -RegenerateSuppressions keeps the byte order mark of a suppression file that had one' (Test-Bom $folder $suppressionsB) ''
+$packed.Clear()
+$packOutputs.Clear()
+$folder = New-Case 'major-regenerate-fails' @{ 'Directory.Build.props' = $props.Replace('5.0.0', '4.1.0'); $csproj = $noBaseline }
+$failed = ''
+$packExit = 1
+try { $null = & $regenerate $folder } catch { $failed = $_.Exception.Message }
+$packExit = 0
+$ok = $failed.Contains('Fixture.A') -and $packOutputs.Count -eq 1 -and -not (Test-Path -LiteralPath $packOutputs[0])
+Check 'Update-Baseline: -RegenerateSuppressions stops on a failed pack, naming the project, and removes its pack folder' $ok "Error: $failed; pack folders: $($packOutputs -join ', ')"
+$packed.Clear()
+$folder = New-Case 'minor-regenerate' @{ $csproj = Get-Project '5.0.0' }
+$out = & $regenerate $folder
+Check 'Update-Baseline: -RegenerateSuppressions packs nothing for a raise within one major version' ($out.Count -eq 1 -and $packed.Count -eq 0) "Output: $($out -join ', '); packed: $($packed -join ' | ')"
+
 $folder = New-Case 'minor-keeps' @{
     $csproj       = Get-Project '5.0.0'
     $suppressions = Get-Suppressions @($baselineCp, $droppedTfm)
@@ -194,22 +243,23 @@ git -C $folder add -A
 git -C $folder -c user.name=Test -c user.email=test@example.test -c commit.gpgsign=false -c core.hooksPath=NUL commit -q -m Fixture
 if ($LASTEXITCODE) { throw "git commit failed with exit code $LASTEXITCODE." }
 $out = Invoke-Baseline $folder
+Write-Text (Join-Path $folder 'src/Fixture.C/CompatibilitySuppressions.xml') (Get-Suppressions @($tfmCp))
 # The workflow's own lines that list the suppression files and write the description, run in the fixture.
 $workflow = Join-Path $repoRoot 'template\.github\workflows\raise-baseline.yml'
-$lines = @(Get-Content -LiteralPath $workflow | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^(\$deleted = |\$edited = |\$body = |if \(\$deleted\.Count\) |if \(\$edited\.Count\) )' })
+$lines = @(Get-Content -LiteralPath $workflow | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^(\$deleted = |\$edited = |\$body = |if \(\$deleted\.Count\) |if \(\$edited\.Count\) |\$added = |if \(\$added\.Count\) )' })
 $savedVersion = $env:VERSION
 $env:VERSION = '5.0.2'
 Push-Location -LiteralPath $folder
 try { $body = "$(& ([scriptblock]::Create(($lines -join "`n") + "`n`$body")))" }
 finally { Pop-Location; $env:VERSION = $savedVersion }
-$ok = $lines.Count -eq 5 -and $out.Count -eq 1 -and $body.StartsWith('Raises `PackageValidationBaselineVersion` to 5.0.2,') -and $body.Contains('Deletes `src/Fixture.A/CompatibilitySuppressions.xml`: the baseline reached a new major version') -and $body.Contains('from `src/Fixture.B/CompatibilitySuppressions.xml`, keeping the others.')
-Check 'raise-baseline.yml: the pull request description names the suppression files the script deleted and edited' $ok "Lines: $($lines.Count); body: $body"
+$ok = $lines.Count -eq 7 -and $out.Count -eq 1 -and $body.StartsWith('Raises `PackageValidationBaselineVersion` to 5.0.2,') -and $body.Contains('Deletes `src/Fixture.A/CompatibilitySuppressions.xml`: the baseline reached a new major version') -and $body.Contains('Rewrites `src/Fixture.B/CompatibilitySuppressions.xml`: removes the suppressions that compared with the previous major version') -and $body.Contains('Adds `src/Fixture.C/CompatibilitySuppressions.xml`: the suppressions the default branch''s changes since that release need')
+Check 'raise-baseline.yml: the pull request description names the suppression files the script deleted, edited and added' $ok "Lines: $($lines.Count); body: $body"
 
 # The workflow's lines that make the raise again on the newest default branch, run in a clone whose origin moved on.
 $refreshLines = @(Get-Content -LiteralPath $workflow | ForEach-Object { $_.Trim() })
 $from = [Array]::FindIndex($refreshLines, [Predicate[string]] { param($l) $l -match '^git -c "http\.https://github\.com/\.extraheader=AUTHORIZATION: basic \$auth" fetch ' })
 $to = [Array]::FindIndex($refreshLines, [Predicate[string]] { param($l) $l.StartsWith('if (-not $set)') })
-$refresh = if ($from -ge 0 -and $to -gt $from) { @($refreshLines[$from..$to]) } else { @() }
+$refresh = if ($from -ge 0 -and $to -gt $from) { @($refreshLines[$from..$to] | Where-Object { $_ -notmatch '^(- (name|uses): |id: |if: |shell: |env:$|run: \|$|[A-Z_]+: \$\{\{)' }) } else { @() }
 Check 'raise-baseline.yml: has the lines that make the raise again on the newest default branch' ($refresh.Count -ge 5) "lines: $($refresh.Count)"
 $gitIdentity = @('-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=NUL')
 function Invoke-Git([string]$Folder, [string[]]$GitArguments) {
@@ -274,6 +324,13 @@ $r = Invoke-Refresh $c.Job
 $ok = $r.Code -eq 0 -and $r.Summary.Contains('nothing to push') -and -not $r.Output.Contains('set=5.0.2') -and -not "$(git -C $c.Job status --porcelain)"
 Check 'raise-baseline.yml: a default branch that already has the version leaves nothing to push' $ok "Code: $($r.Code); summary: $($r.Summary); output: $($r.Output)"
 
+$c = New-RaiseClone 'refresh-stale-entry'
+$staleEntry = Join-Path $c.Job 'changelog.d/20000101-baseline-5.0.2.md'
+Write-Text $staleEntry "### Changed`n`n- An entry the first raise wrote on an earlier day.`n"
+$r = Invoke-Refresh $c.Job
+$ok = $r.Code -eq 0 -and $r.Output.Contains('set=5.0.2') -and -not (Test-Path -LiteralPath $staleEntry)
+Check 'raise-baseline.yml: the raise again drops the entry file the first raise left in changelog.d' $ok "Code: $($r.Code); output: $($r.Output)"
+
 $pushFrom = [Array]::FindIndex($refreshLines, [Predicate[string]] { param($l) $l -match '^git -c "http\.https://github\.com/\.extraheader=AUTHORIZATION: basic \$auth" push origin \$branch$' })
 $push = if ($pushFrom -ge 0) { @($refreshLines[$pushFrom..($pushFrom + 1)]) } else { @() }
 $c = New-RaiseClone 'push-refused'
@@ -293,6 +350,12 @@ $folder = New-Case 'no-setting' @{ $csproj = $plain; 'CHANGELOG.md' = $changelog
 $out = Invoke-Baseline $folder
 $ok = $out.Count -eq 0 -and (Read-Text $folder $csproj) -ceq $plain -and (Read-Text $folder 'CHANGELOG.md') -ceq $changelog
 Check 'Update-Baseline: no file sets the baseline' $ok "Output: $($out -join ', ')"
+
+$folder = New-Case 'entry-file' @{ $csproj = Get-Project '5.0.0'; 'CHANGELOG.md' = "$changelogHead`n$changelogTail"; 'changelog.d/README.md' = "# Changelog entries`n" }
+$out = Invoke-Baseline $folder
+$entryFiles = @(Get-ChildItem -LiteralPath (Join-Path $folder 'changelog.d') -File | Where-Object Name -ne 'README.md')
+$ok = $out.Count -eq 1 -and $out[0] -eq '5.0.2' -and $entryFiles.Count -eq 1 -and $entryFiles[0].Name -cmatch '^[0-9]{8}-baseline-5\.0\.2\.md\z' -and [IO.File]::ReadAllText($entryFiles[0].FullName) -ceq "### Changed`n`n$entry`n" -and (Read-Text $folder 'CHANGELOG.md') -ceq "$changelogHead`n$changelogTail"
+Check 'Update-Baseline: with changelog.d/README.md, the entry goes to a file of its own in changelog.d and the changelog is left alone' $ok "Output: $($out -join ', '); files: $($entryFiles.Name -join ', ')"
 
 $noRelease = "# Changelog`n`n## [Unreleased]`n`n### Added`n`n- A thing.`n"
 $folder = New-Case 'no-release-section' @{ $csproj = Get-Project '5.0.0'; 'CHANGELOG.md' = $noRelease }

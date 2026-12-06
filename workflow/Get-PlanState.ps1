@@ -136,7 +136,9 @@
     analyses names the other worktrees under .claude/worktrees/ that hold no PLAN.md but an ANALYSIS.md, or whose newest
     commit's subject starts with "Record decision: ", as <name>=<title> sorted by name and joined by "; ", or -. The
     title is ANALYSIS.md's first # heading without an "Analysis:" prefix, else the subject after "Record decision: ".
-    Without a plan, next names the open plans and analyses.
+    Without a plan, next is finish-plan only on a branch that landed and moved since it was created, by its reflog,
+    or, where Git keeps no reflog for it, whose pull request merged, so a new plan worktree that waits for its plan
+    isn't finished; otherwise next names the open plans and analyses.
     protected is hook when protect is hook and Git runs .githooks/pre-push, host when GitHub requires pull
     requests into the default branch, no when it does not, unknown when the host or its CLI cannot say, and - without
     a default branch.
@@ -335,6 +337,16 @@ function Receive-RequestHead([object[]]$Requests, [string]$Default) {
     if ($LASTEXITCODE -and $refspecs.Count -gt 1) {
         foreach ($refspec in $refspecs) { & git fetch --quiet --no-tags origin $refspec 2>$null | Out-Null }
     }
+}
+
+# Whether the branch moved since it was created: the oldest entry of its reflog is the commit it was created at, so a
+# plan worktree made from the default branch, before its plan is written, still has HEAD there. $null when Git keeps
+# no reflog for the branch.
+function Test-BranchMoved([string]$Branch) {
+    $created = @(& git reflog show --format=%H "refs/heads/$Branch" 2>$null)
+    if ($LASTEXITCODE -ne 0 -or -not $created.Count) { return $null }
+    $head = (& git rev-parse HEAD 2>$null | Out-String).Trim()
+    return ("$($created[-1])".Trim() -ne $head)
 }
 
 function Test-RequestLanded([string]$Merge, [string]$Head, [string]$Default) {
@@ -908,7 +920,10 @@ try {
         else { $next = 'finish-plan' }
     }
     else {
-        if ($branch -ne '-' -and $branch -ne $default -and $landed -eq 'yes') { $next = 'finish-plan' }
+        # A worktree made from the default branch has landed nothing before its plan is written: finish only a branch
+        # that moved since it was created, or, where Git keeps no reflog for it, whose pull request merged.
+        $moved = if ($branch -ne '-' -and $branch -ne $default -and $landed -eq 'yes') { Test-BranchMoved $branch } else { $false }
+        if ($moved -or ($null -eq $moved -and $prState -eq 'MERGED')) { $next = 'finish-plan' }
         elseif ($plans -ne '-' -or $analyses -ne '-') {
             $parts = @()
             if ($plans -ne '-') { $parts += "open plans: $(($others | ForEach-Object { ($_ -split '=', 2)[0] }) -join ', ')" }

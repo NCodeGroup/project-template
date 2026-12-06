@@ -50,7 +50,7 @@
                 nothing when README.md names it, the file is modified or another file is added.
       powershell-floor-note Get-PowerShellFloorNote names CONTRIBUTING.md, AGENTS.md and README.md, with each line that
                 says PowerShell 7 alone, in the template's words or their own, also across a line break or with CRLF, and
-                nothing once they name 7.6 or later, for the dev container sentences the template writes, or without them.
+                nothing once they name 7.6 or later, for a line that names the dev container, or without them.
       changelog-entries-note Get-ChangelogEntriesNote prints the paragraph that says plans now write changelog.d/ entry
                 files, citing ADR-0081, when the update adds changelog.d/README.md, and nothing when the file is
                 modified or another file is added, and, under release: none or without AGENTS.md, how to fold and
@@ -747,6 +747,7 @@ $powerShellFloorNote = & {
         'README.md says it in its own words, across a line break' = @{ Files = @{ 'README.md' = "Without it, install Git and PowerShell`n7. Run every command from the repository root in PowerShell 7; see below.`n" }; Want = @('README.md'); Line = '    line 1: Without it, install Git and PowerShell' }
         'README.md says it in its own words, with CRLF' = @{ Files = @{ 'README.md' = "# Demo`r`n`r`nFrom the repository root, in PowerShell 7:`r`n" }; Want = @('README.md'); Line = '    line 3: From the repository root, in PowerShell 7:' }
         'only the dev container sentences and a floor in parentheses' = @{ Files = @{ 'README.md' = "The dev container installs PowerShell 7 and the project's tools.`nRun from the repository root in PowerShell 7.6 or later:`n"; 'CONTRIBUTING.md' = "A dev container has Git and PowerShell 7 and Node.js.`n- Install PowerShell 7 (7.6 or later).`n" }; Want = @() }
+        'a dev container sentence in its own words' = @{ Files = @{ 'CONTRIBUTING.md' = "A GitHub Codespace or a dev container has Git, PowerShell 7 and Node.js: [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) installs them when it is created.`n"; 'README.md' = "[.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) sets up PowerShell 7 and Node.js.`nRun from the repository root in PowerShell 7.6 or later:`n" }; Want = @() }
         'none of the files'                   = @{ Files = @{}; Want = @() }
     }
     foreach ($name in $noteCases.Keys) {

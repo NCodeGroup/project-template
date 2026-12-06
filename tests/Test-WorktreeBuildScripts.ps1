@@ -11,6 +11,7 @@
     Run in a repository whose own .claude, bin, obj and artifacts folders hold projects, dod.ps1 skips the test
     projects in all four and Update-PublicApi.ps1 the projects in .claude, bin and obj. With two packable projects,
     one referencing the other, Update-PublicApi.ps1 lists each RS0017 symbol under the project that reported it.
+    When dotnet format rewrites PublicAPI.Unshipped.txt without lines it held, Update-PublicApi.ps1 keeps them.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
@@ -49,10 +50,11 @@ function New-Fixture([string]$Root, [string[]]$Projects) {
 function Invoke-Stubbed {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Stand-ins for the build tools, seen only by the script this function runs.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Build', Justification = 'dotnet, a nested stand-in, runs it.')]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Format', Justification = 'dotnet, a nested stand-in, runs it.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'NodeExit', Justification = 'node, a nested stand-in, reads it.')]
-    param([string]$Script, [scriptblock]$Build, [int]$NodeExit = 0, [switch]$NoNode, [hashtable]$ScriptArgs = @{})
+    param([string]$Script, [scriptblock]$Build, [int]$NodeExit = 0, [switch]$NoNode, [hashtable]$ScriptArgs = @{}, [scriptblock]$Format)
     $calls = [Collections.Generic.List[string]]::new()
-    function dotnet { $calls.Add("dotnet $args"); if ($args[0] -eq 'msbuild') { 'true' } elseif ($args[0] -eq 'test') { 'Total: 1' } elseif ($args[0] -eq 'build' -and $Build) { & $Build $args[1] }; $global:LASTEXITCODE = 0 }
+    function dotnet { $calls.Add("dotnet $args"); if ($args[0] -eq 'msbuild') { 'true' } elseif ($args[0] -eq 'test') { 'Total: 1' } elseif ($args[0] -eq 'build' -and $Build) { & $Build $args[1] } elseif ($args[0] -eq 'format' -and $Format) { & $Format $args[2] }; $global:LASTEXITCODE = 0 }
     function pwsh { $calls.Add("pwsh $args"); $global:LASTEXITCODE = 0 }
     if (-not $NoNode) { function node { $calls.Add("node $args"); $global:LASTEXITCODE = $NodeExit } }
     $path = $env:PATH
@@ -126,6 +128,20 @@ $run = Invoke-Stubbed (Join-Path $two 'build/Update-PublicApi.ps1') $twoBuild
 $listed = 'listed but no longer public, remove it or mark it *REMOVED*:'
 Check 'Update-PublicApi.ps1 with two projects, one referencing the other: lists each RS0017 symbol only under the project whose build reported it, and names the project whose errors stopped the other''s build' `
 ($run.Output.Contains("src/A/A.csproj: $listed A.Gone() -> void") -and $run.Output.Contains("src/B/B.csproj: $listed B.Gone() -> void") -and -not $run.Output.Contains("src/B/B.csproj: $listed A.Gone() -> void") -and $run.Output.Contains('src/B/B.csproj: the build stopped on errors in src/A/A.csproj') -and -not $run.Output.Contains('src/A/A.csproj: the build stopped on errors')) $run.Output
+
+# dotnet format's RS0016 fix can rewrite PublicAPI.Unshipped.txt without lines it held, as it does for the earlier
+# members of a C# 14 extension block.
+$merge = Join-Path $Work 'merge'
+New-Fixture $merge @('src/Ext/Ext.csproj')
+$block = 'Ext.Extensions.extension(Microsoft.Extensions.DependencyInjection.IServiceCollection! services)'
+$firstMember = 'static Ext.Extensions.extension(Microsoft.Extensions.DependencyInjection.IServiceCollection! services).AddFirst() -> Microsoft.Extensions.DependencyInjection.IServiceCollection!'
+$secondMember = $firstMember.Replace('AddFirst', 'AddSecond')
+Write-Text (Join-Path $merge 'src/Ext/PublicAPI.Shipped.txt') "#nullable enable`n"
+Write-Text (Join-Path $merge 'src/Ext/PublicAPI.Unshipped.txt') "#nullable enable`n$block`n$firstMember`n"
+$mergeFormat = { param($Project) Write-Text (Join-Path (Split-Path -Parent $Project) 'PublicAPI.Unshipped.txt') "#nullable enable`r`n$block`r`n$secondMember`r`n" }
+$run = Invoke-Stubbed (Join-Path $merge 'build/Update-PublicApi.ps1') -Format $mergeFormat
+$apiLines = @(Get-Content -LiteralPath (Join-Path $merge 'src/Ext/PublicAPI.Unshipped.txt'))
+Check 'Update-PublicApi.ps1 keeps every line PublicAPI.Unshipped.txt held when dotnet format rewrites it without them, as for the earlier members of an extension block' ($apiLines.Count -eq 4 -and $apiLines -ccontains $block -and $apiLines -ccontains $firstMember -and $apiLines -ccontains $secondMember -and $run.Output.Contains('src/Ext/Ext.csproj: added 1 entries to PublicAPI.Unshipped.txt.')) ($run.Output + ($apiLines -join "`n"))
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Worktree build script tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
