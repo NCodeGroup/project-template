@@ -1299,6 +1299,9 @@ $m = @(Get-MissingText $epicCloudFiles ('When the repository has no worker yet, 
 Check 'workflow: a run-epic pass writes a new worker entry once create_session answers' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicCloudFiles ('so the sentence to send is never cut short', 'the line to send is on <epic ref>.'))
 Check 'workflow: run-epic posts the confirmation line on the epic and sends only a short notice' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $epicRunnerFiles ('and each reference pinned by commit, such as a reusable workflow', 'take:<repository>@<version>=<tagged>', 'which matches `^[0-9a-f]{40}\z` with `-cmatch`; any other answer leaves the release unpublished'))
+$m += @(Get-MissingText $epicCloudFiles ('take:<owner/repo>@<version>=<commit>', 'handing each `take:` release, with its commit, to the plan'))
+Check 'workflow: the run-epic Take step moves a reference pinned by commit to the commit the release tag names' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
