@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
     Test that a project's update exits 0 when it succeeds: staged with -NoCommit while it shows a project-owned
-    change, and with nothing to update. It also checks that the update asks to backfill the changelog from a tag it
+    change, and with nothing to update. It also checks that a run whose -Data changes no answer says so.
+    It also checks that the update asks to backfill the changelog from a tag it
     has no section for. It also checks that both runs say what a code-review.yml pinned to NCodeGroup/code-review v1.3.0 by tag lacks.
 
 .DESCRIPTION
@@ -99,6 +100,11 @@ try {
     $output = $lines -join "`n"
     Check 'update: a run with nothing to update exits 0' (($exitCode -eq 0) -and $output.Contains('Already up to date: template v0.2.0.')) $output.Trim()
     Check 'update: with nothing to update, still says what code-review.yml lacks' ($output.Contains('.github/workflows/code-review.yml pins NCodeGroup/code-review v1.3.0')) $output.Trim()
+    $plain = $output
+    $lines = [Collections.Generic.List[string]]::new()
+    try { & (Join-Path $project '.template\Update-Project.ps1') -Data @{ project_name = 'Test Exit Code' } 2>&1 | ForEach-Object { $lines.Add("$_") }; $exitCode = $LASTEXITCODE } catch { $lines.Add("THROWN: $_"); $exitCode = -1 }
+    $output = $lines -join "`n"
+    Check 'update: a run whose -Data changes no answer says that it rendered nothing again' (($exitCode -eq 0) -and $output.Contains('Already up to date: template v0.2.0.') -and $output.Contains('-Data changed no answer') -and -not $plain.Contains('-Data changed no answer') -and -not (git status --porcelain)) $output.Trim()
 
     # A project whose answers still name polewskm/project-template moves to NCodeGroup/project-template with its next update,
     # even at the newest version. Git serves the new address from the local snapshot, as a host would.
