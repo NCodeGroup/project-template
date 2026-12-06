@@ -10,6 +10,6 @@ Run this epic's stories, one pass or, on autopilot, passes until it closes, in t
 
 {{INPUT}}
 
-You coordinate. Each action follows a workflow command: read its installed file, `.github/skills/<name>/SKILL.md` in the clone of the story's repository; else `.github/prompts/<name>.prompt.md`; else `~/.copilot/skills/<name>/SKILL.md`, and follow its body after the front matter yourself, in this session, with the request and the changes Actions below gives. Where a command you follow sleeps between checks, run `Start-Sleep -Seconds 300` in the foreground, with a timeout of at least 330 seconds where the shell tool takes one, and check again once it returns.
+You coordinate. Each action follows a workflow command: read its installed file, `.github/skills/<name>/SKILL.md` in the clone of the story's repository; else `.github/prompts/<name>.prompt.md`; else `~/.copilot/skills/<name>/SKILL.md`, and follow its body after the front matter yourself, in this session, with the request and the changes Actions below gives. Where a command you follow sleeps between checks, run `Start-Sleep -Seconds <wait>` in the foreground, with the `<wait>` its Watch the Pull Request section gives and a timeout of at least `<wait>` + 30 seconds where the shell tool takes one, and check again once it returns.
 
 {{PROMPT:_run-epic-body}}

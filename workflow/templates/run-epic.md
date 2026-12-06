@@ -9,7 +9,7 @@ Run this epic's stories, one pass or, on autopilot, passes until it closes, or o
 
 {{INPUT}}
 
-You coordinate. Each action follows a workflow command: read its installed file, `.claude/commands/<name>.md` in the clone of the story's repository, or `~/.claude/commands/<name>.md` when the repository has none, and follow its body after the front matter yourself, in this session, with the request and the changes Actions below gives. Where a command you follow sleeps between checks, run `Start-Sleep -Seconds 300` as a background command, and check again when it finishes.
+You coordinate. Each action follows a workflow command: read its installed file, `.claude/commands/<name>.md` in the clone of the story's repository, or `~/.claude/commands/<name>.md` when the repository has none, and follow its body after the front matter yourself, in this session, with the request and the changes Actions below gives. Where a command you follow sleeps between checks, run `Start-Sleep -Seconds <wait>` as a background command, with the `<wait>` its Watch the Pull Request section gives, and check again when it finishes.
 
 {{PROMPT:_run-epic-body}}
 
