@@ -1297,6 +1297,8 @@ Check 'workflow: a run-epic pass that sends a story to a worker sets its started
 
 $m = @(Get-MissingText $epicCloudFiles ('When the repository has no worker yet, take `sent` as now, start one first', 'in that one write, with nothing written for the story before it'))
 Check 'workflow: a run-epic pass writes a new worker entry once create_session answers' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $epicCloudFiles ('so the sentence to send is never cut short', 'the line to send is on <epic ref>.'))
+Check 'workflow: run-epic posts the confirmation line on the epic and sends only a short notice' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
