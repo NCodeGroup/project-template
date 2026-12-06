@@ -336,6 +336,28 @@ function Get-ContributionsNote([string]$Before) {
     if ($recorded -ne 'open') { "Only an open project labels issues good first issue or help wanted, which offer them to anyone: remove those labels from the open issues, or choose open. A curated project invites a pull request in a comment on its issue (the template's ADR-0059)." }
 }
 
+# A Node.js project that -Data moved to another package manager: each of build_command and test_command that still
+# names the old manager after the update, and, for pnpm, the pnpm-lock.yaml to commit (the template's ADR-0203).
+# $Before is the package_manager answer before the update, blank for a project from before the question, which had npm.
+function Get-PackageManagerNote([string]$Before) {
+    if ((Get-Answer 'stack') -ne 'node' -or -not $Data.ContainsKey('package_manager')) { return }
+    $old = if ("$Before".Trim()) { "$Before".Trim() } else { 'npm' }
+    $new = "$(Get-Answer 'package_manager')".Trim()
+    if (-not $new -or $new -eq $old) { return }
+    $stale = @(foreach ($key in 'build_command', 'test_command') {
+            $value = "$(Get-Answer $key)".Trim()
+            if ($value -match "(?<![\w-])$([regex]::Escape($old))(?![\w-])") { "  - ${key}: $value" }
+        })
+    $lock = $new -eq 'pnpm' -and -not (Test-Path -LiteralPath pnpm-lock.yaml -PathType Leaf)
+    if (-not $stale -and -not $lock) { return }
+    ''
+    if ($stale) {
+        "package_manager moved from $old to $new, and these answers still run ${old}: give each the $new command, such as -Data @{ build_command = '$new run build' } (the template's ADR-0203):"
+        $stale
+    }
+    if ($lock) { "Run pnpm install and commit pnpm-lock.yaml, also while package.json lists no dependency: pnpm writes it on its first install or run, to record pnpm itself, and CI's check that the build and the tests change no file fails on it untracked (the template's ADR-0203)." }
+}
+
 # documentation_achievements asks for the badge in README.md within 48 hours of earning a level, and README.md is
 # project-owned, so recording best_practices_project never adds it there (the template's ADR-0025).
 function Get-BadgeReminder {
@@ -2289,6 +2311,7 @@ try {
     Get-PowerShellFloorNote
     Get-ChangelogEntriesNote $changes $ownable
     Get-ContributionsNote $contributionsBefore
+    Get-PackageManagerNote $managerBefore
     if ($visibility -and $null -eq $visibility.Private) { $written = @($visibilityFiles | Where-Object { Test-Path -LiteralPath $_ }); if ($written) { Get-VisibilityNote $visibility.Reason $written } }
     Get-LicenseWarning
     Get-BadgeReminder
