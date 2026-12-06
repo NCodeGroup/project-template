@@ -95,6 +95,7 @@ _exclude:
     .claude/hooks/ensure-nvs.sh
     docs/decisions/project-template/0200-nodejs-comes-from-nvs-and-a-node-version-file.md
     docs/decisions/project-template/0202-nodejs-packages-are-installed-with-pnpm.md
+    docs/decisions/project-template/0203-a-pnpm-project-commits-its-lock-file-and-a-package-manager-change-moves-the-default-commands.md
     {% endif %}
   - |-
     {% if stack is defined and stack != 'dotnet' %}
