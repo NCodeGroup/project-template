@@ -66,6 +66,9 @@ It adds nvs to `~/.bashrc` and makes it the `nvs` command in the PowerShell prof
 
 To move to another version, change `.node-version` and run the script again.
 
+A project installs its Node.js packages with pnpm, the template's standard ([ADR-0202](template/docs/decisions/project-template/0202-nodejs-packages-are-installed-with-pnpm.md)), whether it is a Node.js project or another stack's that adds Node.js packages, such as a web page built with Vite.
+Install pnpm once with `npm install --global pnpm`: it then runs the version each project's `package.json` names in its `packageManager` field. The `package_manager` answer defaults to pnpm, as [the questions](docs/questions.md) say.
+
 Outside a project, `nvs add lts` and `nvs link lts` do the same for the current LTS release.
 
 If the next Git Bash warns that it found `~/.bashrc` but no `~/.bash_profile`, that's expected: Git for Windows then creates a `~/.bash_profile` that loads `~/.bashrc`.
