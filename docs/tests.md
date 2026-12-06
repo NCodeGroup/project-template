@@ -668,6 +668,7 @@ The `test` check needs it, as it needs the suites.
     - name a package `Description` or `PackageTags` that the newest published package has and the build leaves empty, or a `Description` that is the SDK's default
     - name nothing for equal metadata, metadata changed on purpose, a package never published or a project that can't be evaluated
     - name no lost `Description` when the published one is the SDK's default, `Package Description`
+    - name apart a package that publishes the SDK's default `Description` while its project still sets none, and nothing once the project sets one
   - **For:** Always
 - `tests/Test-PublishRelease.ps1`: `template/.template/Publish-Release.ps1`, which this repository's `release.yml` and a project's `tag-release.yml` run, in a clone of a temporary bare repository with a stand-in for `gh` that keeps each release it publishes as a file
   - It tags the commit with the changelog's newest version and publishes that version's section as the release notes, without its heading or link references, once
