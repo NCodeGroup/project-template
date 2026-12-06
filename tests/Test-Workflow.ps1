@@ -1246,6 +1246,8 @@ $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('its `rerender` line name
 Check 'workflow: run-issues sends a waiting pull request back to ship-plan when rerender names a version' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($finishFiles + '.claude\commands\finish-plan.md') ('-Recurse -Force -File` lists nothing', 'cmd /c rmdir /s /q', 'read it as holding files'))
 Check 'workflow: finish-plan deletes a worktree folder that holds only folders and links with a command that never follows a link' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $decomposeFiles ('they stand in for the `Record decisions` story', 'Only the decisions none of them records go into'))
+Check 'workflow: decompose-issue reuses open sub-issues that record decisions in place of a Record decisions story' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
