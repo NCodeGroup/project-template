@@ -272,16 +272,23 @@ function Get-OptInData([hashtable]$Given = $Data) {
     if ((Get-Answer 'stack') -eq 'node' -and -not (Get-Answer 'package_manager') -and -not $Given.ContainsKey('package_manager')) { '--data', 'package_manager=npm' }
 }
 
+# The package managers a Node.js project moves from and to, when $New names one other than $Old: the two names, with
+# a blank $Old read as npm, which a project from before the package_manager question had (the template's ADR-0203).
+function Get-PackageManagerMove([string]$Old, [string]$New) {
+    $from = if ($Old.Trim()) { $Old.Trim() } else { 'npm' }
+    $to = $New.Trim()
+    if ($to -and $to -ne $from) { , @($from, $to) }
+}
+
 # When -Data moves a Node.js project to another package manager, build_command and test_command that still hold the
 # old manager's defaults, "<old> run build" and "<old> run test", move with it unless -Data sets them (the template's
 # ADR-0203): the answers to add to -Data, in that order. A project whose answers lack package_manager had npm.
 function Get-ManagerCommandAnswer([hashtable]$Given = $Data) {
     $moved = [ordered]@{}
     if ((Get-Answer 'stack') -ne 'node' -or -not $Given.ContainsKey('package_manager')) { return $moved }
-    $old = "$(Get-Answer 'package_manager')".Trim()
-    if (-not $old) { $old = 'npm' }
-    $new = "$($Given['package_manager'])".Trim()
-    if (-not $new -or $new -eq $old) { return $moved }
+    $move = Get-PackageManagerMove "$(Get-Answer 'package_manager')" "$($Given['package_manager'])"
+    if (-not $move) { return $moved }
+    $old, $new = $move
     foreach ($pair in @(@('build_command', 'build'), @('test_command', 'test'))) {
         if (-not $Given.ContainsKey($pair[0]) -and "$(Get-Answer $pair[0])".Trim() -eq "$old run $($pair[1])") { $moved[$pair[0]] = "$new run $($pair[1])" }
     }
@@ -341,9 +348,9 @@ function Get-ContributionsNote([string]$Before) {
 # $Before is the package_manager answer before the update, blank for a project from before the question, which had npm.
 function Get-PackageManagerNote([string]$Before) {
     if ((Get-Answer 'stack') -ne 'node' -or -not $Data.ContainsKey('package_manager')) { return }
-    $old = if ("$Before".Trim()) { "$Before".Trim() } else { 'npm' }
-    $new = "$(Get-Answer 'package_manager')".Trim()
-    if (-not $new -or $new -eq $old) { return }
+    $move = Get-PackageManagerMove $Before "$(Get-Answer 'package_manager')"
+    if (-not $move) { return }
+    $old, $new = $move
     $stale = @(foreach ($key in 'build_command', 'test_command') {
             $value = "$(Get-Answer $key)".Trim()
             if ($value -match "(?<![\w-])$([regex]::Escape($old))(?![\w-])") { "  - ${key}: $value" }

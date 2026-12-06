@@ -1529,7 +1529,7 @@ $newestTag
 # manager-commands: Get-ManagerCommandAnswer moves build_command and test_command that hold the old manager's defaults.
 $managerCommands = & {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
-    foreach ($fnName in 'Get-Answer', 'Get-ManagerCommandAnswer') {
+    foreach ($fnName in 'Get-Answer', 'Get-PackageManagerMove', 'Get-ManagerCommandAnswer') {
         $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
         if (-not $fn) { Check "manager-commands: Update-Project.ps1 defines $fnName" $false; return }
         . ([scriptblock]::Create($fn.Extent.Text))
@@ -1561,7 +1561,7 @@ $managerCommands
 # lock file to commit.
 $packageManagerNote = & {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
-    foreach ($fnName in 'Get-Answer', 'Get-PackageManagerNote') {
+    foreach ($fnName in 'Get-Answer', 'Get-PackageManagerMove', 'Get-PackageManagerNote') {
         $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
         if (-not $fn) { Check "package-manager-note: Update-Project.ps1 defines $fnName" $false; return }
         . ([scriptblock]::Create($fn.Extent.Text))
