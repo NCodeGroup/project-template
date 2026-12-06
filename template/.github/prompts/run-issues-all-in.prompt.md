@@ -2,8 +2,10 @@
 description: "Take every issue named into one plan and one draft pull request in one Copilot session — no questions, every follow-up and finding fixed in that pull request, protected paths included for named issues, a review after every push but the one that opens the pull request, no caps — and stop once it is clean and the merge is recommended"
 argument-hint: "Issues to run in one pull request, such as #42 #43, or a filter such as label:bug, epic:#12 or epic:<owner/repo>#12, and push-branch:<name> to push through a session's designated branch"
 agent: agent
-model: "Claude Opus 5.5 (copilot)"
+model: "Claude Sonnet 5.5 (copilot)"
 ---
+This command coordinates: it hands the work to other commands and checks their results. Run it on Sonnet, the model ADR-0097 in `docs/decisions/project-template/` gives every stage but planning, because a session can't switch its own model. A Claude Code command and a VS Code prompt file start on the model their front matter names; in Copilot CLI, which runs a skill on the session's model, select Sonnet with `/model` before you run this command.
+
 Take these issues from plan to a clean draft pull request, all of them in one plan and one pull request, in this session, until the merge is recommended:
 
 ${input:details:Issues to run in one pull request, such as #42 #43, or a filter such as label:bug, epic:#12 or epic:<owner/repo>#12, and push-branch:<name> to push through a session's designated branch}

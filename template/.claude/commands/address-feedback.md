@@ -1,15 +1,17 @@
 ---
 description: "Take every open comment and discussion on one pull request, from anyone or any bot, judge each against the code, plan and execute the fixes, push them to the pull request's branch and reply to each one"
 argument-hint: "[The pull request, such as #42, owner/repo#42 or its URL, and optionally only:<login> or exclude:<login> to take or leave one author's comments, and push-branch:<name> for a session's designated branch]"
-model: opus
+model: sonnet
 effort: high
 disable-model-invocation: true
 ---
+This command coordinates: it hands the work to other commands and checks their results. Run it on Sonnet, the model ADR-0097 in `docs/decisions/project-template/` gives every stage but planning, because a session can't switch its own model. A Claude Code command and a VS Code prompt file start on the model their front matter names; in Copilot CLI, which runs a skill on the session's model, select Sonnet with `/model` before you run this command.
+
 Address the open comments and discussions on this pull request, in this session:
 
 $ARGUMENTS
 
-You coordinate. Each stage runs as the workflow's own command does: read that command's installed file, `.claude/commands/<name>.md` in the repository, or `~/.claude/commands/<name>.md` when the repository has none, and follow its body after the front matter, using the arguments named below wherever the body refers to its request or extra instructions. Delegate a stage to a subagent with the Agent tool, `subagent_type: general-purpose` and the `model` named below. A subagent doesn't see this conversation: give it the worktree's absolute path, the command file to follow, its arguments and the rules below, and tell it to work only in that folder.
+You coordinate. Each stage runs as the workflow's own command does: read that command's installed file, `.claude/commands/<name>.md` in the repository, or `~/.claude/commands/<name>.md` when the repository has none, and follow its body after the front matter, using the arguments named below wherever the body refers to its request or extra instructions. A stage runs on the model its command's front matter names, as ADR-0097 in `docs/decisions/project-template/` says, so hand it to a subagent with the Agent tool, `subagent_type: general-purpose` and that `model`: `model: opus` for a planning stage, which is `plan-issue`, a `plan-*` command, `replan-step`, `handoff-plan` or `triage-issues`, and `model: sonnet` for `review-plan-diff`, `review-code`, `ship-plan`, `finish-plan` and `continue-plan`. Never start a subagent without a `model`, and never follow such a stage's body in this session. A command that starts subagents of its own, `orchestrate-plan`, `address-feedback`, `run-feedback`, `run-issues` or `run-issues-all-in`, runs in this session instead, because a subagent can't start subagents of its own; this session runs on Sonnet, the model those commands want. A subagent doesn't see this conversation: give it the absolute path of the folder it works in, the plan's worktree when the stage works on a plan, the command file to follow, its arguments and the rules below, and tell it to work only in that folder. Tell a subagent whose command opens with a `## Work in the plan's worktree` section that the section is done, because the plan's folder is the path you gave it, and never to call `EnterWorktree`. Give `finish-plan`'s subagent the main checkout as its folder, and tell it never to call `ExitWorktree`: it removes the plan's worktree from the main checkout, as its first section says.
 
 An item is one open review thread, one top-level comment or one review summary on the pull request. `<number>` is the pull request's number, `<head>` the name of its branch, and `<default>` the repository's default branch. The run's checkout is the folder and branch the run works in, as Checkout says.
 
