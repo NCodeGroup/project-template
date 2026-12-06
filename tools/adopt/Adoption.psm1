@@ -646,9 +646,11 @@ function Get-PublishedPackageVersion {
 }
 
 # The Description and PackageTags each packable project would publish, where the newest stable package on nuget.org had
-# one and the build has lost it, as Id, Version, Field and Message: metadata that stopped reaching a package, such as
-# when a .props file was dropped. A project that cannot be evaluated, a package never published, or a lookup that fails
-# gives nothing. Fetch stands in for nuget.org and Evaluate for MSBuild in tests. Nothing is edited.
+# one and the build has lost it, as Id, Version, Field, Kind 'Lost' and Message: metadata that stopped reaching a
+# package, such as when a .props file was dropped. A Description that the package published as the SDK's default,
+# 'Package Description', while the project still sets none, comes as Kind 'Default' (ADR-0204). A project that cannot
+# be evaluated, a package never published, or a lookup that fails gives nothing. Fetch stands in for nuget.org and
+# Evaluate for MSBuild in tests. Nothing is edited.
 # template/.template/Update-Project.ps1 has a deliberate copy of this function, since it runs on its own. Change both
 # together; tests keep the two equal.
 function Get-PackageMetadataDrift {
