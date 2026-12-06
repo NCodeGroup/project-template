@@ -1295,6 +1295,9 @@ Check 'workflow: run-issues awaits and answers an NCode Review summary finding' 
 $m = @(Get-MissingText $epicCloudFiles ('and adds nothing to its `attempts` until its result is in, as Results says', 'For a `start` action, the status comment write that records the', 'a `restart` keeps the `started` the story has'))
 Check 'workflow: a run-epic pass that sends a story to a worker sets its started in the same write' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $epicCloudFiles ('When the repository has no worker yet, take `sent` as now, start one first', 'in that one write, with nothing written for the story before it'))
+Check 'workflow: a run-epic pass writes a new worker entry once create_session answers' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
