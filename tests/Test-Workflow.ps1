@@ -1334,6 +1334,14 @@ Check 'workflow: tests/Test-Template.ps1 binds -Only and -Work only by name, so 
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('and only in a run that `run-epic`''s Ready action follows, for a release that action named from its own Releases', 'a commit with that title is a step like any other'))
 Check 'workflow: a filter run exempts a Take step only in a run run-epic''s Ready action follows' (-not $m) ($m -join '; ')
 
+# The runs watch each pull request on the one wait Watch the Pull Request gives, with pull request events where the session has them, and fix what holds it back in order.
+$watchText = (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow 'templates\_pr-watch.md')).Body).Trim()
+$watchFiles = $runFiles + $copilotRunFiles
+$m = @(Get-MissingText $watchFiles ('## Watch the Pull Request', $watchText))
+$m += @(foreach ($p in $watchFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('Start-Sleep -Seconds 300')) { "${p}: still sleeps a fixed five minutes" } })
+$m += @(foreach ($t in 'subscribe_pr_activity', 'up to 300', 'code-scanning/alerts?ref=refs/pull/<number>/merge', 'secret-scanning/alerts?state=open', 'Dependabot alerts describe the default branch') { if (-not $watchText.Contains($t)) { "workflow\templates\_pr-watch.md: missing $t" } })
+Check 'workflow: the runs watch each pull request on the one wait Watch the Pull Request gives, with pull request events where the session has them, and fix what holds it back in order' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
