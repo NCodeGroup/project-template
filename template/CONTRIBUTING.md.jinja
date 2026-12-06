@@ -14,14 +14,14 @@
 
 A GitHub Codespace or a dev container has {% if stack != 'other' %}all of these{% else %}Git and PowerShell 7{% if uses_node %} and Node.js{% endif %}{% endif %}: [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) installs them when it is created. Without one, install:
 
-- Git, and PowerShell 7.6 or later (`pwsh`): every command here runs from the repository root in PowerShell 7.6 or later.
+- Git, and PowerShell 7.6 or later (`pwsh`), in which every command here runs from the repository root.
 {%- if stack == 'dotnet' %}
 - The .NET SDK that [global.json](global.json) selects, and the runtime of each older .NET a test project targets, which `./build/Get-TestRuntimes.ps1` names. `./build/Install-Dotnet.ps1` installs both beside the .NET that runs `dotnet`, or into the folder `-InstallDir` names; run it as an administrator, or with `sudo`, when .NET is installed system-wide.
 {%- elif stack == 'python' %}
 - Python 3 with pytest: `python -m pip install pytest pytest-cov`, then `python -m pip install -r requirements.txt` or `python -m pip install -e .` when the project has a `requirements.txt` or a `pyproject.toml`.
 {%- elif stack == 'node' %}
 - {% if pm == 'bun' %}Bun{% else %}Node.js LTS and {{ pm }}{% endif %}.
-{%- if pm == 'pnpm' %} Install pnpm once with `npm install --global pnpm`: it then runs the version `package.json`'s `packageManager` field names, which `pnpm init` writes ([the decision](docs/decisions/project-template/0202-nodejs-packages-are-installed-with-pnpm.md)). `pnpm-workspace.yaml` holds back a new version until it is three days old, and pnpm runs a dependency's build script only when its `allowBuilds` list there allows it: add each package that needs one with a comment saying why.
+{%- if pm == 'pnpm' %} Install pnpm once with `npm install --global pnpm`: it then runs the version `package.json`'s `packageManager` field names, which `pnpm init` writes ([the decision](docs/decisions/project-template/0202-nodejs-packages-are-installed-with-pnpm.md)). `pnpm-workspace.yaml` holds back a new version until it is three days old, and pnpm runs a dependency's build script only when its `allowBuilds` list there allows it: add each package that needs one with a comment saying why. Commit `pnpm-lock.yaml`, also while `package.json` lists no dependency: pnpm writes it on its first install or run, to record pnpm itself, and CI's check that the build and the tests change no file fails on it untracked ([the decision](docs/decisions/project-template/0203-a-pnpm-project-commits-its-lock-file-and-a-package-manager-change-moves-the-default-commands.md)).
 {%- elif pm == 'yarn' %} Corepack runs the yarn version that `package.json`'s `packageManager` field names: `npm install --global corepack@latest`, then `corepack enable yarn`.
 {%- endif %} Install the dependencies with {% if pm == 'pnpm' %}`pnpm install --frozen-lockfile`{% elif pm == 'yarn' %}`yarn install`{% elif pm == 'bun' %}`bun install --frozen-lockfile`{% else %}`npm ci`{% endif %}.
 {%- elif stack == 'powershell' %}

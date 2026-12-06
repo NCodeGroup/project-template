@@ -96,6 +96,7 @@ _exclude:
     .claude/hooks/ensure-nvs.sh
     docs/decisions/project-template/0200-nodejs-comes-from-nvs-and-a-node-version-file.md
     docs/decisions/project-template/0202-nodejs-packages-are-installed-with-pnpm.md
+    docs/decisions/project-template/0203-a-pnpm-project-commits-its-lock-file-and-a-package-manager-change-moves-the-default-commands.md
     {% endif %}
   - |-
     {% if stack is defined and stack != 'dotnet' %}
@@ -156,6 +157,7 @@ _exclude:
     docs/decisions/project-template/0154-a-library-build-takes-nothing-from-the-clock-and-ci-builds-it-twice.md
     docs/decisions/project-template/0157-a-pre-release-library-sets-no-package-validation-baseline.md
     docs/decisions/project-template/0158-package-metadata-drift-names-only-lost-metadata.md
+    docs/decisions/project-template/0204-a-package-that-publishes-the-sdks-default-description-is-named.md
     {% endif %}
   - |-
     {% if stack is defined and nuget_package is defined and not (stack == 'dotnet' and nuget_package) %}

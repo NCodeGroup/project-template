@@ -743,7 +743,7 @@ $powerShellFloorNote = & {
             }
             Want  = @()
         }
-        'CONTRIBUTING.md names 7.6 or later, then PowerShell 7' = @{ Files = @{ 'CONTRIBUTING.md' = "- Git, and PowerShell 7.6 or later (``pwsh``): every command here runs from the repository root in PowerShell 7.`r`n" }; Want = @('CONTRIBUTING.md'); Line = 'every command here runs from the repository root in PowerShell 7.6 or later.' }
+        'CONTRIBUTING.md names 7.6 or later, then PowerShell 7' = @{ Files = @{ 'CONTRIBUTING.md' = "- Git, and PowerShell 7.6 or later (``pwsh``): every command here runs from the repository root in PowerShell 7.`r`n" }; Want = @('CONTRIBUTING.md'); Line = 'in which every command here runs from the repository root.' }
         'README.md says it in its own words, across a line break' = @{ Files = @{ 'README.md' = "Without it, install Git and PowerShell`n7. Run every command from the repository root in PowerShell 7; see below.`n" }; Want = @('README.md'); Line = '    line 1: Without it, install Git and PowerShell' }
         'README.md says it in its own words, with CRLF' = @{ Files = @{ 'README.md' = "# Demo`r`n`r`nFrom the repository root, in PowerShell 7:`r`n" }; Want = @('README.md'); Line = '    line 3: From the repository root, in PowerShell 7:' }
         'only the dev container sentences and a floor in parentheses' = @{ Files = @{ 'README.md' = "The dev container installs PowerShell 7 and the project's tools.`nRun from the repository root in PowerShell 7.6 or later:`n"; 'CONTRIBUTING.md' = "A dev container has Git and PowerShell 7 and Node.js.`n- Install PowerShell 7 (7.6 or later).`n" }; Want = @() }
@@ -1525,6 +1525,71 @@ $newestTag = & {
     Check 'newest-tag: a tag in other digits is no version' ($got -eq 'v0.2.0') "got [$got]"
 }
 $newestTag
+
+# manager-commands: Get-ManagerCommandAnswer moves build_command and test_command that hold the old manager's defaults.
+$managerCommands = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    foreach ($fnName in 'Get-Answer', 'Get-PackageManagerMove', 'Get-ManagerCommandAnswer') {
+        $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
+        if (-not $fn) { Check "manager-commands: Update-Project.ps1 defines $fnName" $false; return }
+        . ([scriptblock]::Create($fn.Extent.Text))
+    }
+    $npmDefaults = "stack: node`nbuild_command: npm run build`ntest_command: npm run test`n"
+    $cases = [ordered]@{
+        'npm defaults move to pnpm'      = @{ Answers = $npmDefaults; Given = @{ package_manager = 'pnpm' }; Want = 'build_command=pnpm run build,test_command=pnpm run test' }
+        'only a default moves'           = @{ Answers = "stack: node`npackage_manager: yarn`nbuild_command: yarn run build`ntest_command: yarn test`n"; Given = @{ package_manager = 'pnpm' }; Want = 'build_command=pnpm run build' }
+        'a command -Data sets stays'     = @{ Answers = $npmDefaults; Given = @{ package_manager = 'pnpm'; build_command = 'make' }; Want = 'test_command=pnpm run test' }
+        'the same manager moves nothing' = @{ Answers = "stack: node`npackage_manager: pnpm`nbuild_command: pnpm run build`ntest_command: pnpm run test`n"; Given = @{ package_manager = 'pnpm' }; Want = '' }
+        'no package_manager in -Data'    = @{ Answers = $npmDefaults; Given = @{}; Want = '' }
+        'another stack'                  = @{ Answers = "stack: python`nbuild_command: npm run build`n"; Given = @{ package_manager = 'pnpm' }; Want = '' }
+    }
+    foreach ($name in $cases.Keys) {
+        $case = $cases[$name]
+        $folder = Join-Path $Work "manager-commands-$($name -replace '\W+', '-')"
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        [IO.File]::WriteAllText((Join-Path $folder '.copier-answers.yml'), $case.Answers)
+        Push-Location $folder
+        try { $moved = Get-ManagerCommandAnswer $case.Given }
+        finally { Pop-Location }
+        $got = @($moved.Keys | ForEach-Object { "$_=$($moved[$_])" }) -join ','
+        Check "manager-commands: $name" ($got -eq $case.Want) "got [$got], want [$($case.Want)]"
+    }
+}
+$managerCommands
+
+# package-manager-note: Get-PackageManagerNote names each answer that still runs the old manager and, for pnpm, the
+# lock file to commit.
+$packageManagerNote = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    foreach ($fnName in 'Get-Answer', 'Get-PackageManagerMove', 'Get-PackageManagerNote') {
+        $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
+        if (-not $fn) { Check "package-manager-note: Update-Project.ps1 defines $fnName" $false; return }
+        . ([scriptblock]::Create($fn.Extent.Text))
+    }
+    $pnpmAnswers = "stack: node`npackage_manager: pnpm`nbuild_command: pnpm run build`ntest_command: pnpm run test`n"
+    $cases = [ordered]@{
+        'moved to pnpm without a lock file' = @{ Answers = $pnpmAnswers; Before = ''; Data = @{ package_manager = 'pnpm' }; Lock = $false; Want = @('Run pnpm install and commit pnpm-lock.yaml'); Not = @('still run') }
+        'a command that still runs npm'     = @{ Answers = "stack: node`npackage_manager: pnpm`nbuild_command: npm run compile`ntest_command: pnpm run test`n"; Before = 'npm'; Data = @{ package_manager = 'pnpm' }; Lock = $true; Want = @('these answers still run npm', '  - build_command: npm run compile'); Not = @('test_command', 'pnpm install') }
+        'the same manager'                  = @{ Answers = $pnpmAnswers; Before = 'pnpm'; Data = @{ package_manager = 'pnpm' }; Lock = $false; Want = @(); Not = @() }
+        'no package_manager in -Data'       = @{ Answers = $pnpmAnswers; Before = 'npm'; Data = @{}; Lock = $false; Want = @(); Not = @() }
+        'moved to yarn'                     = @{ Answers = "stack: node`npackage_manager: yarn`nbuild_command: yarn run build`ntest_command: yarn run test`n"; Before = 'npm'; Data = @{ package_manager = 'yarn' }; Lock = $false; Want = @(); Not = @() }
+    }
+    foreach ($name in $cases.Keys) {
+        $case = $cases[$name]
+        $folder = Join-Path $Work "package-manager-note-$($name -replace '\W+', '-')"
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        [IO.File]::WriteAllText((Join-Path $folder '.copier-answers.yml'), $case.Answers)
+        if ($case.Lock) { [IO.File]::WriteAllText((Join-Path $folder 'pnpm-lock.yaml'), "lockfileVersion: '9.0'`n") }
+        # Set-Variable: only the loaded function reads Data, which the script analyzer can't see.
+        Set-Variable -Name Data -Value $case.Data
+        Push-Location $folder
+        try { $note = (Get-PackageManagerNote $case.Before) -join "`n" }
+        finally { Pop-Location }
+        $ok = ([bool]$note -eq [bool]$case.Want.Count) -and -not @($case.Want | Where-Object { -not $note.Contains($_) }) -and -not @($case.Not | Where-Object { $note.Contains($_) })
+        Check "package-manager-note: $name" $ok "[$note]"
+    }
+}
+$packageManagerNote
 
 ''
 if ($failures.Count) { "Kept the work folder: $Work"; "Update notes tests: FAILED ($($failures.Count))"; exit 1 }
