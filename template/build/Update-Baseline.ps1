@@ -18,6 +18,10 @@
     changelog.d/README.md there says, it writes the entry to changelog.d/<date>-baseline-<version>.md instead and leaves
     the changelog as it is. It prints the version it set, or nothing.
 
+    With -RegenerateSuppressions, after a raise to a new major version, it packs each packable project the raise
+    reached it for once with ApiCompatGenerateSuppressionFile=true, which needs the .NET SDK; raise-baseline.yml
+    passes it.
+
     A prerelease is never a baseline, so the version must be a stable one such as 1.4.0 or v1.4.0.
 
 .PARAMETER Version
@@ -35,7 +39,8 @@
 .PARAMETER RegenerateSuppressions
     After a raise to a new major version, packs each packable project the raise reached it for once with
     ApiCompatGenerateSuppressionFile=true, so its CompatibilitySuppressions.xml also holds the suppressions the
-    changes since the new baseline need, and removes the byte order mark the SDK writes. raise-baseline.yml passes it.
+    changes since the new baseline need, and removes the byte order mark the SDK writes from a file that had none.
+    raise-baseline.yml passes it.
 
 .EXAMPLE
     ./build/Update-Baseline.ps1 -Version 1.4.0
@@ -204,19 +209,26 @@ foreach ($path in $suppressions.Keys) {
 
 # A default branch that already holds a change since the new baseline needs suppressions for it, which the baseline
 # suppressions removed above never held: one pack with ApiCompatGenerateSuppressionFile writes them beside each
-# project the raise took to a new major version. The SDK writes the file with a byte order mark, which is removed.
+# project the raise took to a new major version. The SDK writes the file with a byte order mark, which is removed
+# unless the file had one before.
 if ($RegenerateSuppressions) {
     $packOutput = Join-Path ([IO.Path]::GetTempPath()) ('baseline-pack-' + [guid]::NewGuid())
     try {
         foreach ($project in $newMajorProjects) {
             $relative = [IO.Path]::GetRelativePath($Root, $project)
-            if ($relative -like '*.Tests.csproj') { continue }
-            if ([IO.File]::ReadAllText($project) -match '<IsPackable>\s*false') { continue }
+            # Packable as build/Update-PublicApi.ps1 reads it: no .Tests project, IsPackable as MSBuild reads it.
+            if ([IO.Path]::GetFileNameWithoutExtension($project).EndsWith('.Tests')) { continue }
+            $packableValue = (dotnet msbuild $project -getProperty:IsPackable -nologo 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE) { throw "Couldn't read IsPackable from $relative." }
+            if ($packableValue -eq 'false') { continue }
+            $path = Join-Path (Split-Path -Parent $project) 'CompatibilitySuppressions.xml'
+            $hadBom = if ($suppressions.Contains($path)) { $suppressions[$path].HadBom }
+            elseif (Test-Path -LiteralPath $path -PathType Leaf) { Test-Bom $path }
+            else { $false }
             $packArguments = @('pack', $project, '--configuration', 'Release', '--nologo', '--output', $packOutput)
             dotnet @packArguments '-p:ApiCompatGenerateSuppressionFile=true' | Out-Host
             if ($LASTEXITCODE) { throw "dotnet pack $relative failed with exit code $LASTEXITCODE." }
-            $path = Join-Path (Split-Path -Parent $project) 'CompatibilitySuppressions.xml'
-            if ((Test-Path -LiteralPath $path -PathType Leaf) -and (Test-Bom $path)) {
+            if (-not $hadBom -and (Test-Path -LiteralPath $path -PathType Leaf) -and (Test-Bom $path)) {
                 $bytes = [IO.File]::ReadAllBytes($path)
                 [IO.File]::WriteAllBytes($path, [byte[]]@($bytes | Select-Object -Skip 3))
             }

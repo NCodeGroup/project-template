@@ -173,29 +173,47 @@ $expected = (Get-Suppressions @($tfmCp)).Replace("`n", "`r`n")
 $ok = $actual -ceq $expected -and (Test-Bom $folder $suppressions)
 Check 'Update-Baseline: a new major version keeps a suppression that compares target frameworks, with CRLF and a byte order mark' $ok "Got:`n$($actual.Replace("`r", '\r'))"
 
-# -RegenerateSuppressions, against a stand-in for dotnet that writes the suppressions with a byte order mark as the
-# SDK does: it packs each packable project a raise takes to a new major version, and nothing within one major.
+# -RegenerateSuppressions, against a stand-in for dotnet that answers IsPackable, false for a project named NotPacked,
+# and writes the suppressions with a byte order mark as the SDK does: it packs each packable project a raise takes to
+# a new major version, keeps a byte order mark only where the file had one, stops on a failed pack, and packs nothing
+# within one major version.
 $packed = [Collections.Generic.List[string]]::new()
+$packOutputs = [Collections.Generic.List[string]]::new()
 $regenerate = {
-    param([string]$Folder)
+    param([string]$Folder, [int]$PackExit = 0)
     function dotnet {
+        if ($args[0] -eq 'msbuild') { if ("$args".Contains('NotPacked')) { 'false' } else { 'true' }; $global:LASTEXITCODE = 0; return }
         $packed.Add("$args")
+        $output = $args[[array]::IndexOf($args, '--output') + 1]
+        $packOutputs.Add($output)
+        New-Item -ItemType Directory -Force $output | Out-Null
         if ("$args".Contains('-p:ApiCompatGenerateSuppressionFile=true')) {
             Write-Text (Join-Path (Split-Path -Parent $args[1]) 'CompatibilitySuppressions.xml') (Get-Suppressions @($tfmCp)) $true
         }
-        $global:LASTEXITCODE = 0
+        $global:LASTEXITCODE = $PackExit
     }
     , @(& $script -Version 'v5.0.2' -Root $Folder -SkipNugetCheck -RegenerateSuppressions 6>$null)
 }
 $folder = New-Case 'major-regenerate' @{
-    'Directory.Build.props'                        = $props.Replace('5.0.0', '4.1.0')
-    $csproj                                        = $noBaseline
-    $suppressions                                  = Get-Suppressions @($baselineCp)
-    'tests/Fixture.A.Tests/Fixture.A.Tests.csproj' = '<Project Sdk="Microsoft.NET.Sdk" />' + "`n"
+    'Directory.Build.props'                          = $props.Replace('5.0.0', '4.1.0')
+    $csproj                                          = $noBaseline
+    $suppressions                                    = Get-Suppressions @($baselineCp)
+    'src/Fixture.B/Fixture.B.csproj'                 = $noBaseline.Replace('Fixture.A', 'Fixture.B')
+    $suppressionsB                                   = @{ Text = (Get-Suppressions @($baselineCp, $tfmCp)); Bom = $true }
+    'src/Fixture.NotPacked/Fixture.NotPacked.csproj' = $noBaseline.Replace('Fixture.A', 'Fixture.NotPacked')
+    'tests/Fixture.A.Tests/Fixture.A.Tests.csproj'   = '<Project Sdk="Microsoft.NET.Sdk" />' + "`n"
 }
 $out = & $regenerate $folder
-$ok = $out.Count -eq 1 -and $out[0] -eq '5.0.2' -and $packed.Count -eq 1 -and $packed[0].Contains('Fixture.A.csproj') -and (Read-Text $folder $suppressions) -ceq (Get-Suppressions @($tfmCp)) -and -not (Test-Bom $folder $suppressions)
-Check 'Update-Baseline: -RegenerateSuppressions packs each packable project a new major version reaches and removes the byte order mark the SDK writes' $ok "Output: $($out -join ', '); packed: $($packed -join ' | ')"
+$ok = $out.Count -eq 1 -and $out[0] -eq '5.0.2' -and $packed.Count -eq 2 -and $packed[0].Contains('Fixture.A.csproj') -and $packed[1].Contains('Fixture.B.csproj') -and (Read-Text $folder $suppressions) -ceq (Get-Suppressions @($tfmCp)) -and -not (Test-Bom $folder $suppressions)
+Check 'Update-Baseline: -RegenerateSuppressions packs each project a new major version reaches whose IsPackable MSBuild reads as true, and removes the byte order mark the SDK writes' $ok "Output: $($out -join ', '); packed: $($packed -join ' | ')"
+Check 'Update-Baseline: -RegenerateSuppressions keeps the byte order mark of a suppression file that had one' (Test-Bom $folder $suppressionsB) ''
+$packed.Clear()
+$packOutputs.Clear()
+$folder = New-Case 'major-regenerate-fails' @{ 'Directory.Build.props' = $props.Replace('5.0.0', '4.1.0'); $csproj = $noBaseline }
+$failed = ''
+try { $null = & $regenerate $folder 1 } catch { $failed = $_.Exception.Message }
+$ok = $failed.Contains('Fixture.A') -and $packOutputs.Count -eq 1 -and -not (Test-Path -LiteralPath $packOutputs[0])
+Check 'Update-Baseline: -RegenerateSuppressions stops on a failed pack, naming the project, and removes its pack folder' $ok "Error: $failed; pack folders: $($packOutputs -join ', ')"
 $packed.Clear()
 $folder = New-Case 'minor-regenerate' @{ $csproj = Get-Project '5.0.0' }
 $out = & $regenerate $folder
