@@ -1327,6 +1327,9 @@ $made = Test-Path -LiteralPath $stray
 if ($made) { Remove-Item -LiteralPath $stray -Recurse -Force }
 Check 'workflow: tests/Test-Template.ps1 binds -Only and -Work only by name, so a stray word stops it before it renders anything' ($code -ne 0 -and -not $made -and ($o -join ' ') -match 'positional parameter') "exit $code; made the folder: $made; $(($o | Select-Object -Last 3) -join ' ')"
 
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('and only in a run that `run-epic`''s Ready action follows, for a release that action named from its own Releases', 'a commit with that title is a step like any other'))
+Check 'workflow: a filter run exempts a Take step only in a run run-epic''s Ready action follows' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

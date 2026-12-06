@@ -29,6 +29,8 @@ filter run's rules, and the `Take <repository> <version>` step it adds nearly al
 3. The `Take <repository> <version>` step `/run-epic` adds is exempt from decision 2, because the pass computed what it
    changes from a published release. The plan lists each protected path it edits under Decisions, and the
    description's `Protected paths changed:` list names it.
+   The exemption holds only in a run `/run-epic`'s Ready action follows, for a release that action named, never for a
+   commit a plan alone titles so, which a filter run's issue could steer.
 4. Under `/run-epic`, the maintainer's message that authorizes protected paths lifts these rules only in the session
    that takes a story's action: the pass's own session, or the worker of the story's repository, in its own session.
    The coordinator never relays it, as ADR-0079 keeps every other word of the maintainer's from a worker, and its mode
