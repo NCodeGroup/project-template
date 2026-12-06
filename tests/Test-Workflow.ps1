@@ -1310,6 +1310,8 @@ $m = @(Get-MissingText $planFormatFiles ('Before you hand the plan off, read its
 Check 'workflow: the plan format checks test-first pairs, replaced texts and lengthened Markdown lines before handoff' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $planFormatFiles ('A Done-when command holds no backtick', 'it builds the backtick with `[char]96`', 'never puts a wildcard such as `.` in its place'))
 Check 'workflow: the plan format keeps backticks out of Done-when commands' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText @($issuePlanFiles + 'template\.github\agents\copilot-planner.agent.md' + 'template\.github\agents\hybrid-planner.agent.md') ('fail in CI, such as with `Cannot find module`', 'whose Done-when proves them outside the main checkout'))
+Check 'workflow: a plan that changes Node.js packages proves its install, build and tests in a clone outside the main checkout' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
