@@ -775,7 +775,7 @@ $githubRestFiles = @(foreach ($commandTree in 'template\', '') {
 $m2 = @(Get-MissingText $githubRestFiles $githubRestText | ForEach-Object { ($_ -split ': ', 2)[0] + ': the GitHub REST forms are missing' })
 $m2 += @(foreach ($t in Get-HybridTemplateList) { $text = (Get-HybridPromptText -Name $t.Name -Placeholder '$ARGUMENTS').Replace($githubRestText, ''); if ($text -match '`gh (pr|issue|release) |gh api graphql' -and $t.Name -notin $restTemplates.Name) { "workflow\templates\$($t.Name).md: runs gh pr, gh issue, gh release or gh api graphql without the GitHub REST forms" } })
 $m2 += @(foreach ($t in 'GitHub GraphQL is not available', 'pulls/<number>/ccr/review_threads', '`get_review_comments`', 'comments/<id>/replies" -F body=@<file>', '`add_reply_to_pull_request_comment`', 'issues/<number>/comments" -F body=@<file>', 'releases/tags/<tag>', 'search/issues', '-f sort=updated -f order=desc', '&page=<n>', 'as script blocks and passes the path to') { if (-not $githubRestText.Contains($t)) { "workflow\templates\_github-rest.md: missing $t" } })
-$m2 += @(foreach ($t in 'ccr/auto_merge', 'ready_for_review', '/resolve', 'gh api --paginate') { if ($githubRestText.Contains($t)) { "workflow\templates\_github-rest.md: names $t, which the workflow never calls or which the cloud proxy breaks" } })
+$m2 += @(foreach ($t in 'gh api --paginate') { if ($githubRestText.Contains($t)) { "workflow\templates\_github-rest.md: names $t, which the cloud proxy breaks" } })
 Check 'workflow: every command that runs gh pr, gh issue, gh release or gh api graphql gives their REST forms for a session that refuses GitHub''s GraphQL API' (-not $m2) ($m2 -join '; ')
 # /review-plan-diff checks each changed file against the instruction files that apply to it, so style findings are fixed before the first push.
 $reviewDiffText = Get-HybridPromptText -Name 'review-plan-diff' -Placeholder '$ARGUMENTS'
@@ -1314,6 +1314,8 @@ $m = @(Get-MissingText @($issuePlanFiles + 'template\.github\agents\copilot-plan
 Check 'workflow: a plan that changes Node.js packages proves its install, build and tests in a clone outside the main checkout' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $stopFiles ('/ccr/comments/<comment id>/resolve"', '/ccr/ready_for_review"', '/ccr/convert_to_draft"', '/ccr/auto_merge" -f merge_method=<method>', '-X DELETE "repos/{owner}/{repo}/pulls/<number>/ccr/auto_merge"', 'When none of these forms answers'))
 Check 'workflow: landing and stopping the line fall back to the proxy ccr routes and give up only when no form answers' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $stopFiles ('The proxy also serves, as routes of its own, the writes that Land the Pull Request and Stop the Line make', 'pulls/<number>/ccr/comments/<id>/resolve"'))
+Check 'workflow: the REST forms name the proxy write routes that landing and stopping the line use' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
