@@ -1323,6 +1323,8 @@ Check 'workflow: the REST forms name the proxy write routes that landing and sto
 $m = @(Get-MissingText $epicRunnerFiles ('lifts them, as its change 4 says for a filter run, only in the session that takes this action', 'lifts them only in the session that takes a story', 'lifts that stop only in the session that takes its action'))
 $m += @(Get-MissingText $epicCloudFiles 'Never send it my authorization of edits to protected paths either')
 Check 'workflow: under run-epic a protected-path authorization counts only in the session that takes the story action' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('For each Done-when, check that it passes on the step''s uncommitted work', 'never with plain `git grep`', 'Run each pattern a Done-when searches for against the text the step writes'))
+Check 'workflow: the plan format has each Done-when pass on the uncommitted work of its step and runs its patterns against the text the step writes' (-not $m) ($m -join '; ')
 
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
