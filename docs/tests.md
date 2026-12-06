@@ -384,6 +384,22 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `run-issues` and `run-feedback` stop on a check run on the pull request's head that waits for approval, `action_required`, naming it for the maintainer
   - **For:** Always
+- `run-issues`, `run-issues-all-in` and `run-feedback` recommend no merge while the approval the default branch's rules require isn't in for the head, naming the findings that hold it back, and a resolved NCode Review finding the bot comments on after the run's last reply awaits an answer again
+  - **For:** Always
+- NCode Review Findings sorts a finding as protected by the files its fix would edit, not the path it names
+  - **For:** Always
+- A filter run of `run-issues-all-in` replies `Autopilot: left for you` to a finding left only because its fix would edit a protected path, naming its follow-up
+  - **For:** Always
+- `run-issues` and `run-issues-all-in` leave out an issue whose files all lie in another repository, naming the `/plan-issue` command that plans it there
+  - **For:** Always
+- `ship-plan` stops for a stale review only before the plan lands, and, when `rerender` names a version, merges the default branch in and renders the plan's answers again at it
+  - **For:** Always
+- `finish-plan` deletes a worktree folder that holds only folders and links with a command that never follows a link
+  - **For:** Always
+- `decompose-issue` reuses open sub-issues that record decisions in place of a `Record decisions` story, and it and `plan-issue` read a bare number as an issue of this repository
+  - **For:** Always
+- The plan format gives the facts a step copies a `## Facts` section and lets a step change more than three files when a check needs them in one commit, and `plan-issue` plans a decision-record issue as docs and keeps a bug's test-first steps in a plan of another kind
+  - **For:** Always
 
 ## The Other Suites
 
@@ -428,6 +444,7 @@ The `test` check needs it, as it needs the suites.
   - It exits 0 after staging an update with `-NoCommit` that shows a template change to a project-owned file, and after a run with nothing to update
   - It asks to backfill the changelog from a tag it has no section for
   - Both runs say what a `code-review.yml` that pins NCodeGroup/code-review by tag before v1.4.0 lacks
+  - A run whose `-Data` changes no answer says that it rendered nothing again
   - **For:** Always
 - `tests/Test-UpdateTemplateAddress.ps1`: a project's own `.template\Update-Project.ps1`, for a project whose `_src_path` names a folder that doesn't exist
   - It moves `_src_path`:
@@ -539,6 +556,7 @@ The `test` check needs it, as it needs the suites.
     - It lists the other plan worktrees
     - It names the files that conflict when the default branch merges into the plan's branch, `none` when it merges cleanly and `unknown` when `git merge-tree` can't merge them
     - It names each decision record the plan adds whose number a record merged into the default branch took, with the lowest number neither side uses, `none` once the plan renumbers them, and `ship-plan` as the next command while its pull request is open
+    - It prints `rerender`, the template version to render the plan's answers again at when the default branch took a template update after the plan changed another answer in `.copier-answers.yml`, `none` once the plan merged the default branch in or for a template update, and `ship-plan` for an open pull request that needs it
   - Changelog and release:
     - It names the version a plan moves to when a newer tag on `origin` or the default branch's changelog, with `## v1.4.0` or Keep a Changelog `## [1.4.0] - <date>` headings, took its release, by a minor or a patch raise
     - It reads the plan's tag as `local` when only the clone has it, which leaves its version free and ships a landed plan again, and as `unknown` when `origin` can't be read
@@ -554,6 +572,7 @@ The `test` check needs it, as it needs the suites.
     - It names the base branch in `next` for a request merged into another branch, and `ship-plan` under `integrate: direct`
     - It names `ship-plan` as the next command for an open pull request that conflicts
     - It names the next command for open, escalated, unreviewed, stale, reviewed, landed, tagged and dirty states, and `finish-plan` for a landed plan without a `Release:` line, which needs no tag
+    - It names `finish-plan` or `ship-plan`, never `review-plan-diff`, for a landed plan whose review went stale, as after a merge-only push to its pull request
   - For a plan whose `Pull request:` line names a pull request, as an `/address-feedback` run's plan does:
     - It prints its number as `feedback`
     - It reads that pull request's state by its number through `gh api` instead of the branch's own
