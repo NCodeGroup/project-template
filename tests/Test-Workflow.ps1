@@ -1268,6 +1268,9 @@ Check 'workflow: run-issues run summary says the recommendation waits for the ap
 $m = @(Get-MissingText ($finishFiles + '.claude\commands\finish-plan.md') 'still finds the folder after one, stop and name its path')
 Check 'workflow: finish-plan checks that the link-only delete removed the folder' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($triageFiles + $issuePlanFiles) 'since this rule wins over every label rule above')
+Check 'workflow: the decision-records kind rule says it wins over the label rules' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
