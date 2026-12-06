@@ -179,8 +179,9 @@ Check 'Update-Baseline: a new major version keeps a suppression that compares ta
 # within one major version.
 $packed = [Collections.Generic.List[string]]::new()
 $packOutputs = [Collections.Generic.List[string]]::new()
+$packExit = 0
 $regenerate = {
-    param([string]$Folder, [int]$PackExit = 0)
+    param([string]$Folder)
     function dotnet {
         if ($args[0] -eq 'msbuild') { if ("$args".Contains('NotPacked')) { 'false' } else { 'true' }; $global:LASTEXITCODE = 0; return }
         $packed.Add("$args")
@@ -190,7 +191,7 @@ $regenerate = {
         if ("$args".Contains('-p:ApiCompatGenerateSuppressionFile=true')) {
             Write-Text (Join-Path (Split-Path -Parent $args[1]) 'CompatibilitySuppressions.xml') (Get-Suppressions @($tfmCp)) $true
         }
-        $global:LASTEXITCODE = $PackExit
+        $global:LASTEXITCODE = $packExit
     }
     , @(& $script -Version 'v5.0.2' -Root $Folder -SkipNugetCheck -RegenerateSuppressions 6>$null)
 }
@@ -211,7 +212,9 @@ $packed.Clear()
 $packOutputs.Clear()
 $folder = New-Case 'major-regenerate-fails' @{ 'Directory.Build.props' = $props.Replace('5.0.0', '4.1.0'); $csproj = $noBaseline }
 $failed = ''
-try { $null = & $regenerate $folder 1 } catch { $failed = $_.Exception.Message }
+$packExit = 1
+try { $null = & $regenerate $folder } catch { $failed = $_.Exception.Message }
+$packExit = 0
 $ok = $failed.Contains('Fixture.A') -and $packOutputs.Count -eq 1 -and -not (Test-Path -LiteralPath $packOutputs[0])
 Check 'Update-Baseline: -RegenerateSuppressions stops on a failed pack, naming the project, and removes its pack folder' $ok "Error: $failed; pack folders: $($packOutputs -join ', ')"
 $packed.Clear()
