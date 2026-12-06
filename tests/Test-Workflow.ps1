@@ -1280,6 +1280,11 @@ Check 'workflow: a copy regenerated from a source that is not protected counts a
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('it stops the entry before `ship-plan`, as Stop an Issue says, naming each one', 'is `Plan step <n>: Take <repository> <version>`, the step `run-epic` adds', '   - The stop before `ship-plan` above, when the branch', 'with a filter, it stops before opening the pull request when its own plan changes a protected path'))
 Check 'workflow: a filter run stops before ship-plan when its own plan changes a protected path, regenerated copies and the run-epic Take step apart' (-not $m) ($m -join '; ')
 
+$epicRunnerFiles = 'template\.claude\commands\run-epic.md', '.claude\commands\run-epic.md', 'template\.github\prompts\run-epic.prompt.md', 'template\.github\skills\run-epic\SKILL.md', '.github\prompts\run-epic.prompt.md', '.github\skills\run-epic\SKILL.md'
+$epicCloudFiles = 'template\.claude\commands\run-epic.md', '.claude\commands\run-epic.md'
+$m = @(Get-MissingText $epicRunnerFiles ('except for the `Take <repository> <version>` steps below, which may change one', 'lists under Decisions each protected path the step changes'))
+Check 'workflow: the run-epic Take step may change a protected path, and the plan lists each one under Decisions' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
