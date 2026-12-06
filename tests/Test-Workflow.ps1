@@ -1285,6 +1285,10 @@ $epicCloudFiles = 'template\.claude\commands\run-epic.md', '.claude\commands\run
 $m = @(Get-MissingText $epicRunnerFiles ('except for the `Take <repository> <version>` steps below, which may change one', 'lists under Decisions each protected path the step changes'))
 Check 'workflow: the run-epic Take step may change a protected path, and the plan lists each one under Decisions' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('When a check finds the pull request merged before the run posted its recommendation', 'the run follows neither and ends at that check'))
+$m += @(Get-MissingText $epicRunnerFiles 'and when its pull request merges before the run posts the recommendation, it ends there too, keeping the worktree')
+Check 'workflow: a pull request merged before the all-in recommendation goes on through ship-plan and finish-plan, and under run-epic ends for the Merged action' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
