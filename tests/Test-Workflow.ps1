@@ -1344,6 +1344,9 @@ Check 'workflow: run-issues fast-forwards to a push it did not make and reviews 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'and neither does a summary job on that commit, such as a required `test` check')
 Check 'workflow: a summary job that failed on an earlier head because a check run was cancelled holds nothing back' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $addressFiles + $copilotAddressFiles) ('to skip the stage''s Problems and Lessons From This Run section and to end its reply with each item', 'files those items with its own, once each'))
+Check 'workflow: a delegated stage skips its Problems and Lessons section and returns its items for the run to file' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
