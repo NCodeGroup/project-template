@@ -116,6 +116,8 @@
     names the first five, because IDE0073 then fails the build for each (the template's ADR-0148); it rewrites none.
     An existing project keeps off the checks a new one starts with until -Data turns them on: csharp_format, node_lint,
     coverage_gate and file_headers are false when its answers lack them.
+    A Node.js project whose answers lack package_manager, from before template v0.5.0, keeps npm rather than the pnpm
+    default (the template's ADR-0202).
     A blank license answer beside a package_license answer, which template v0.63.0 replaced with license, takes that
     value, and the update says so. A NuGet package needs a license: when the answers and -Data give a library none, it
     stops before it changes anything and prints the -Data @{ license = '<SPDX expression, such as MIT or Apache-2.0>' }
@@ -259,10 +261,12 @@ function Get-ReleasePolicyAnswer {
 
 # The checks a new project starts with and an existing one keeps off until it opts in (the template's ADR-0148,
 # ADR-0201, ADR-0026 and ADR-0027): --data <answer>=false for each the answers file lacks and -Data doesn't set.
+# A Node.js project from before the package_manager question keeps npm, the manager it had, not the default (ADR-0202).
 function Get-OptInData([hashtable]$Given = $Data) {
     foreach ($key in 'csharp_format', 'node_lint', 'coverage_gate', 'file_headers') {
         if (-not (Get-Answer $key) -and -not $Given.ContainsKey($key)) { '--data', "$key=false" }
     }
+    if ((Get-Answer 'stack') -eq 'node' -and -not (Get-Answer 'package_manager') -and -not $Given.ContainsKey('package_manager')) { '--data', 'package_manager=npm' }
 }
 
 # A project from before the license question has no license answer: an update keeps it without a license rather than

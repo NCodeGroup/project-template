@@ -1,6 +1,6 @@
 {%- set library = stack == 'dotnet' and (nuget_package | default(false)) %}
 {%- set spdx = license %}
-{%- set pm = package_manager | default('npm') %}
+{%- set pm = package_manager | default('pnpm') %}
 {%- set biome = stack == 'node' and (node_lint | default(false)) %}
 {%- set coverage = (coverage_gate | default(false)) and stack in ['dotnet', 'python', 'node', 'powershell'] %}
 {%- set pr = 'pull request' %}
@@ -21,7 +21,8 @@ A GitHub Codespace or a dev container has {% if stack != 'other' %}all of these{
 - Python 3 with pytest: `python -m pip install pytest pytest-cov`, then `python -m pip install -r requirements.txt` or `python -m pip install -e .` when the project has a `requirements.txt` or a `pyproject.toml`.
 {%- elif stack == 'node' %}
 - {% if pm == 'bun' %}Bun{% else %}Node.js LTS and {{ pm }}{% endif %}.
-{%- if pm in ['pnpm', 'yarn'] %} Corepack runs the {{ pm }} version that `package.json`'s `packageManager` field names: `npm install --global corepack@latest`, then `corepack enable {{ pm }}`.
+{%- if pm == 'pnpm' %} Install pnpm once with `npm install --global pnpm`: it then runs the version `package.json`'s `packageManager` field names, which `pnpm init` writes ([the decision](docs/decisions/project-template/0202-nodejs-packages-are-installed-with-pnpm.md)). `pnpm-workspace.yaml` holds back a new version until it is three days old, and pnpm runs a dependency's build script only when its `allowBuilds` list there allows it: add each package that needs one with a comment saying why.
+{%- elif pm == 'yarn' %} Corepack runs the yarn version that `package.json`'s `packageManager` field names: `npm install --global corepack@latest`, then `corepack enable yarn`.
 {%- endif %} Install the dependencies with {% if pm == 'pnpm' %}`pnpm install --frozen-lockfile`{% elif pm == 'yarn' %}`yarn install`{% elif pm == 'bun' %}`bun install --frozen-lockfile`{% else %}`npm ci`{% endif %}.
 {%- elif stack == 'powershell' %}
 - The Pester and PSScriptAnalyzer modules: `Install-Module Pester, PSScriptAnalyzer -Scope CurrentUser`.

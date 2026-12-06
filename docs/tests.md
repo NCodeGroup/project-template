@@ -172,8 +172,13 @@ The `test` check needs it, as it needs the suites.
     - It turns on nothing, failing with its reason, where no method is left
     - It leaves the pull request for a person, turning on nothing and saying why, where the base branch's rules require no status check or the repository's plan offers no rulesets, and fails where the rules can't be read for another reason
   - **For:** Every render
-- CI sets up and installs with the `package_manager` answer, the default commands run it and no other manager, and Dependabot uses its ecosystem
+- The package manager:
+  - CI sets up and installs with the `package_manager` answer, pnpm by default, through `pnpm/action-setup` for pnpm and Corepack only for Yarn; the default commands run it and no other manager, and Dependabot uses its ecosystem
+  - `pnpm-workspace.yaml`, with `minimumReleaseAge: 4320`, exactly for pnpm, and in no render of another stack
+  - `CONTRIBUTING.md` installs pnpm with `npm install --global pnpm` and links ADR-0202 exactly for pnpm, and names Corepack only for Yarn
   - **For:** Node.js with npm, pnpm, Yarn and Bun
+- The project rules' Node.js section tells a project to install with pnpm as ADR-0202 says, and a Node.js project on another manager that it keeps its answer
+  - **For:** Every render that uses Node.js; no other
 - The dev container:
   - the Dockerfile's one `FROM` names the stack's image by tag and digest
   - `devcontainer.json` pins each Feature to a version and runs `.template/Initialize-DevContainer.ps1`, which parses and whose help names `.template/Initialize-Nvs.ps1` and `build/Install-Dotnet.ps1` only where the render has them
@@ -250,6 +255,7 @@ The `test` check needs it, as it needs the suites.
   - It leaves project-owned files untouched and shows the template's changes to them, leaving out those the project already has
   - It deletes and adds files as the template did
   - It makes one commit, and changes nothing on a second run
+  - It gives a Node.js project whose answers lack `package_manager` npm, and gives no other project or answer one
   - On a same-line change to a merged file it stops with exit code 1, commits nothing, still replaces the template-owned files, and finishes once the conflict is resolved
   - The root wrapper updates another project by `-Path`
   - The root wrapper's update keeps Copier's mirror out of the `COPIER_CACHE_DIR` it was given, in a folder of its own, and puts the variable back

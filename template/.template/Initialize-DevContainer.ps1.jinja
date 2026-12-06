@@ -24,6 +24,8 @@
 {%- endif %}
 {%- if stack == 'node' %}{% if package_manager == 'bun' %}
     The workflow's Bun setup has one too: Bun comes from npm.
+{%- elif package_manager == 'pnpm' %}
+    The workflow's pnpm setup has one too: pnpm comes from npm.
 {%- endif %}{% endif %}
     A step the project adds to copilot-setup-steps.yml doesn't reach this script: add it to devcontainer.json's
     postCreateCommand, which is the project's.
@@ -80,10 +82,17 @@ if (Test-HashFiles '**/*.py') {
     ./.template/Initialize-Nvs.ps1
     . ./.template/Use-Node.ps1
 }
-{%- if package_manager in ['pnpm', 'yarn'] %}
+{%- if package_manager == 'pnpm' %}
+# The pnpm version package.json's packageManager field names, else the latest (ADR-0202).
+if (Test-HashFiles 'package.json') {
+    $packageManager = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).packageManager
+    $pnpm = if ("$packageManager" -cmatch '^pnpm@([^+\s]+)') { "pnpm@$($Matches[1])" } else { 'pnpm' }
+    npm install --global $pnpm
+}
+{%- elif package_manager == 'yarn' %}
 # Corepack runs the version package.json's packageManager field names; Node.js 25 and later don't bundle it.
 npm install --global corepack@latest
-corepack enable {{ package_manager }}
+corepack enable yarn
 {%- elif package_manager == 'bun' %}
 # The version package.json's packageManager field names, else the latest.
 $packageManager = if (Test-Path package.json) { (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).packageManager }

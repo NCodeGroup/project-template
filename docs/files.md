@@ -403,6 +403,7 @@ Any other name, such as a file that version no longer renders, stops the update 
   - The project pins `@biomejs/biome@2` in `package.json` and adds its `lint` and `format` scripts, as its `CONTRIBUTING.md` says
   - CI runs `<package_manager> run lint` before the build
   - A new project's Landing `gate` runs it too
+- `pnpm-workspace.yaml` (Node.js, `package_manager: pnpm`): pnpm's settings, project-owned: `minimumReleaseAge: 4320` holds back each version until it is three days old, the cooldown of ADR-0009, and the project adds an `allowBuilds` entry, with a comment saying why, for each dependency whose build script has to run, and a `packages` list for several packages (ADR-0202)
 - `docs/api-compatibility.md` (.NET, `nuget_package` library): How a library sets its `PackageValidationBaselineVersion` once and how `build/Update-Baseline.ps1` raises it, records an intended break and hand-edits `PublicAPI.*.txt`, and the known limit of the unresolved-reference warning; written once
 - `SECURITY.md`, `CONTRIBUTING.md`: How to report a vulnerability privately, and how to contribute
   - How to report a vulnerability privately:

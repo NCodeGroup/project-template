@@ -22,6 +22,7 @@ const MIRRORS = {
   './.github/actions/install-dotnet': { file: 'script', line: './build/Install-Dotnet.ps1 ' },
   'actions/setup-node': { file: 'script', line: './.template/Initialize-Nvs.ps1', with: { 'node-version-file': '.node-version' } },
   'oven-sh/setup-bun': { file: 'script', line: 'npm install --global $bun' },
+  'pnpm/action-setup': { file: 'script', line: 'npm install --global $pnpm' },
   'actions/setup-python': { file: 'dockerfile', line: 'FROM mcr.microsoft.com/devcontainers/python:3@', with: { 'python-version': '3.x' } },
 };
 const FILES = { script: '.template/Initialize-DevContainer.ps1', dockerfile: '.devcontainer/Dockerfile' };
