@@ -6,8 +6,8 @@
     Tests a committed, tagged (v0.1.0) snapshot of the current working tree in the work folder (-Work), so
     uncommitted template changes are tested too. Renders every stack, up to one render per processor at once, and checks YAML, the
     pwsh run: blocks and copier.yml's _exclude patterns with the Node.js scripts in tests/node, which use the yaml and nunjucks versions tests/node/package.json
-    pins exactly; it installs them with npm ci when tests/node/node_modules doesn't hold what tests/node/package-lock.json locks, so it needs Node.js and npm
-    on PATH. It checks those scripts on small fixtures first. Also checks that .github/workflows/test-template.yml runs every tests/Test-*.ps1, sets up Node.js from .node-version and installs the Copier version tests/requirements.txt pins, which a Dependabot pip entry keeps current, that tests/node/package.json pins every package exactly and a Dependabot npm entry keeps them current, that tests/requirements.txt pins only the Python programs the tests run and no Python file outside template/ is in the repository (ADR-0021), that this repository's own .github/workflows/code-review.yml is identical to the template's, and that the generated workflow files under template/ and at the repository root
+    pins exactly; it installs them with pnpm install --frozen-lockfile when tests/node/node_modules doesn't hold what tests/node/pnpm-lock.yaml locks, so it needs Node.js and pnpm
+    on PATH. It checks those scripts on small fixtures first. Also checks that .github/workflows/test-template.yml runs every tests/Test-*.ps1, sets up Node.js from .node-version and installs the Copier version tests/requirements.txt pins, which a Dependabot pip entry keeps current, that tests/node/package.json pins every package exactly and pnpm in its packageManager field, that tests/node has no lock file but pnpm-lock.yaml and its pnpm-workspace.yaml holds back versions younger than three days and fails on a dependency build script, that CI installs pnpm with a pinned pnpm/action-setup, and that a Dependabot npm entry keeps the packages current, that tests/requirements.txt pins only the Python programs the tests run and no Python file outside template/ is in the repository (ADR-0021), that this repository's own .github/workflows/code-review.yml is identical to the template's, and that the generated workflow files under template/ and at the repository root
     match a fresh run of workflow\Install-HybridWorkflow.ps1. tests\Test-Workflow.ps1 checks the workflow's text and scripts. Also checks that docs/tests.md names every tests/Test-*.ps1 and docs/layout.md gives each its own item. It runs tests/Test-Markdown.ps1 in a child PowerShell, whatever -Only names, so README.md, USAGE.md, CONTRIBUTING.md and the docs pages keep the limits CI's Markdown job holds them to. It runs the code review auto-merge workflow's diff check, as rendered, against a stand-in for gh with fixture pages of changed files. It runs its merge-method choice the same way, against a stand-in that answers with fixture repository settings and branch rules. It checks that choice leaves the pull request for a person, turning on nothing, where the rules require no status check or the plan offers no rulesets, and fails where the rules can't be read for another reason. It checks each render's dev container (ADR-0062): the Dockerfile's one FROM names the stack's image by tag and digest, devcontainer.json pins each Feature to a version, builds the Dockerfile and runs .template/Initialize-DevContainer.ps1, which parses, Dependabot has the docker and devcontainers entries that move them, README.md and CONTRIBUTING.md point to it, and, where the render has copilot-setup-steps.yml, tests/node/check-devcontainer.mjs finds every step of it mirrored in the setup script. For the Python render, it runs the setup's Test-HashFiles on a fixture folder, and the setup script itself in a child pwsh with a stand-in python, which runs no step without a .py file, both pip lines with one and stops with a non-zero exit code when one fails. Prints PASS or FAIL
     per check and exits 1 on any failure.
 
@@ -309,23 +309,23 @@ if ($Only) {
 }
 # The YAML, pwsh run: block and _exclude checks run the Node.js scripts in tests/node, with the yaml and nunjucks versions
 # tests/node/package.json pins exactly, which Dependabot's npm entry for /tests/node moves, not the newest release.
-# npm ci installs them when tests/node/node_modules doesn't hold the packages tests/node/package-lock.json locks.
-if (-not (Get-Command node -ErrorAction SilentlyContinue) -or -not (Get-Command npm -ErrorAction SilentlyContinue)) { throw 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md' }
+# pnpm install --frozen-lockfile installs them when tests/node/node_modules doesn't hold what tests/node/pnpm-lock.yaml locks (ADR-0202).
+if (-not (Get-Command node -ErrorAction SilentlyContinue) -or -not (Get-Command pnpm -ErrorAction SilentlyContinue)) { throw 'Node.js or pnpm not found: install the release .node-version names, then pnpm once with npm install --global pnpm, see CONTRIBUTING.md' }
 $nodeTests = Join-Path $repoRoot 'tests/node'
-# The packages a lockfile records, as compact JSON, without the root "" entry; empty when the file is missing or unreadable.
-function Get-LockedPackages([string]$Path) {
-    if (-not (Test-Path -LiteralPath $Path)) { return '' }
-    try { $packages = (Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable).packages } catch { return '' }
-    if ($packages -isnot [Collections.IDictionary]) { return '' }
-    $packages.Remove('')
-    ConvertTo-Json -InputObject $packages -Depth 32 -Compress
+# pnpm keeps a copy of the lock file it installed from in node_modules/.pnpm/lock.yaml: the packages are current when it
+# holds the same text as pnpm-lock.yaml. A missing or unreadable pnpm-lock.yaml stops the run; a missing copy means
+# nothing is installed yet.
+function Get-LockText([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
+    try { (Get-Content -LiteralPath $Path -Raw -ErrorAction Stop) -replace '\r\n', "`n" } catch { '' }
 }
-$installed = Get-LockedPackages (Join-Path $nodeTests 'node_modules/.package-lock.json')
-if (-not $installed -or $installed -ne (Get-LockedPackages (Join-Path $nodeTests 'package-lock.json'))) {
+$lockText = Get-LockText (Join-Path $nodeTests 'pnpm-lock.yaml')
+if (-not $lockText) { throw 'tests/node/pnpm-lock.yaml is missing or unreadable' }
+if ($lockText -cne (Get-LockText (Join-Path $nodeTests 'node_modules/.pnpm/lock.yaml'))) {
     Push-Location -LiteralPath $nodeTests
-    try { $npmOutput = npm ci --ignore-scripts --no-audit --no-fund --loglevel=error 2>&1 | Out-String }
+    try { $pnpmOutput = pnpm install --frozen-lockfile 2>&1 | Out-String }
     finally { Pop-Location }
-    if ($LASTEXITCODE) { throw "npm ci in tests/node failed: $($npmOutput.Trim())" }
+    if ($LASTEXITCODE) { throw "pnpm install --frozen-lockfile in tests/node failed: $($pnpmOutput.Trim())" }
 }
 # The Node.js scripts, on small fixtures: an invalid YAML file and one with an unknown tag, patterns that exclude a path or fail without the answers, a copier.yml with no _exclude list, and a pwsh step beside a bash one.
 $nodeFixture = Join-Path $Work 'node-scripts'
@@ -1727,15 +1727,20 @@ $ownSecurity = [regex]::Matches($ownDependabot, '(?m)^      [\w-]+-security:\r?\
 Check 'repository: every entry in .github/dependabot.yml waits a three-day cooldown and gives security updates a group of its own' ($ownEcosystems -gt 0 -and $ownCooldowns -eq $ownEcosystems -and $ownGrouped -eq $ownEcosystems -and $ownSecurity -eq $ownEcosystems) $ownDependabot
 $excludeOutput = node "$repoRoot/tests/node/check-exclude.mjs" (Join-Path $repoRoot 'copier.yml') 2>&1 | Out-String
 Check 'copier.yml: _exclude patterns exclude nothing without the answers' ($LASTEXITCODE -eq 0) $excludeOutput.Trim()
-# The template tests' Node.js packages: CI sets up the Node.js release .node-version names before the suites run, and tests/node pins every package exactly, which Dependabot's npm entry for /tests/node moves.
+# The template tests' Node.js packages: CI sets up the Node.js release .node-version names and pnpm before the suites run, and tests/node installs with pnpm at exact pins, which Dependabot's npm entry for /tests/node moves (ADR-0202).
 $ownNodeVersionPath = Join-Path $repoRoot '.node-version'
 $ownNodeVersion = if (Test-Path -LiteralPath $ownNodeVersionPath) { [IO.File]::ReadAllText($ownNodeVersionPath).Trim() } else { '' }
 $setupNodeAt = $ciWorkflow.IndexOf('uses: actions/setup-node@')
 Check 'repository: CI sets up Node.js from .node-version with actions/setup-node in the suite and workflows jobs, after the checkout and before the suites run' ($ownNodeVersion -match '^\d+(\.\d+){0,2}$' -and $ciWorkflow -match '(?m)^      - uses: actions/setup-node@[0-9a-f]{40} # v\d+\.\d+\.\d+\r?\n        with:\r?\n          node-version-file: "\.node-version"\r?$' -and [regex]::Matches($ciWorkflow, 'uses: actions/setup-node@').Count -eq 2 -and [regex]::Matches($ciWorkflow, '(?m)^      - uses: actions/setup-node@[0-9a-f]{40} # v\d+\.\d+\.\d+\r?\n        with:\r?\n          node-version-file: "\.node-version"\r?$').Count -eq 2 -and $ciWorkflow.IndexOf('uses: actions/checkout@') -lt $setupNodeAt -and $setupNodeAt -lt $ciWorkflow.IndexOf('run: ${{ matrix.run }}')) ".node-version: $ownNodeVersion | $(@($ciWorkflow -split '\r?\n' -match 'setup-node|node-version') -join ' / ')"
 $testPackages = [IO.File]::ReadAllText((Join-Path $repoRoot 'tests\node\package.json')) | ConvertFrom-Json -AsHashtable
 $testDependencies = @(foreach ($group in 'dependencies', 'devDependencies', 'optionalDependencies') { if ($testPackages[$group]) { $testPackages[$group].GetEnumerator() } })
-$loosePins = @($testDependencies | Where-Object { $_.Value -notmatch '^\d+\.\d+\.\d+$' } | ForEach-Object { "$($_.Key)@$($_.Value)" })
-Check 'repository: tests/node/package.json pins every package exactly, and Dependabot''s npm entry for /tests/node keeps the pins current' ($testDependencies.Count -gt 0 -and -not $loosePins -and $ownDependabot -match '(?m)^  - package-ecosystem: npm\r?\n    directory: /tests/node\r?$') "loose: $($loosePins -join ', ')"
+$loosePins = @($testDependencies | Where-Object { $_.Value -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+\z' } | ForEach-Object { "$($_.Key)@$($_.Value)" })
+$nodeWorkspacePath = Join-Path $nodeTests 'pnpm-workspace.yaml'
+$nodeWorkspace = if (Test-Path -LiteralPath $nodeWorkspacePath) { Get-Content -LiteralPath $nodeWorkspacePath -Raw } else { '' }
+$otherLockFiles = @('package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'bun.lock', 'bun.lockb' | Where-Object { Test-Path -LiteralPath (Join-Path $nodeTests $_) })
+Check 'repository: tests/node installs with pnpm: package.json pins every package exactly and pnpm in packageManager, pnpm-lock.yaml is its only lock file, pnpm-workspace.yaml holds back versions younger than three days and fails on a dependency build script, and Dependabot''s npm entry for /tests/node keeps the pins current' ($testDependencies.Count -gt 0 -and -not $loosePins -and "$($testPackages['packageManager'])" -cmatch '^pnpm@[0-9]+\.[0-9]+\.[0-9]+\z' -and (Test-Path -LiteralPath (Join-Path $nodeTests 'pnpm-lock.yaml')) -and -not $otherLockFiles -and $nodeWorkspace -match '(?m)^minimumReleaseAge: 4320\r?$' -and $nodeWorkspace -match '(?m)^strictDepBuilds: true\r?$' -and $ownDependabot -match '(?m)^  - package-ecosystem: npm\r?\n    directory: /tests/node\r?$') "packageManager: $($testPackages['packageManager']) | loose: $($loosePins -join ', ') | other lock files: $($otherLockFiles -join ', ')"
+$pnpmSetupAt = $ciWorkflow.IndexOf('uses: pnpm/action-setup@')
+Check 'repository: CI installs pnpm with one pnpm/action-setup pinned to a commit, reading tests/node/package.json, in the suite job after Node.js is set up and before the suites run' ([regex]::Matches($ciWorkflow, 'uses: pnpm/action-setup@').Count -eq 1 -and $ciWorkflow -match '(?m)^      - uses: pnpm/action-setup@[0-9a-f]{40} # v\d+\.\d+\.\d+\r?\n        with:\r?\n          package_json_file: "tests/node/package\.json"\r?$' -and $setupNodeAt -lt $pnpmSetupAt -and $pnpmSetupAt -lt $ciWorkflow.IndexOf('run: ${{ matrix.run }}')) "$(@($ciWorkflow -split '\r?\n' -match 'pnpm|package_json_file') -join ' / ')"
 # tests/requirements.txt pins the Python programs the tests run, Copier and pre-commit, and nothing the tests import: the tests' own tooling is Node.js (ADR-0021).
 $pythonPins = @(([IO.File]::ReadAllLines($copierPinPath)) | Where-Object { $_.Trim() -and -not $_.TrimStart().StartsWith('#') })
 $pythonPinNames = @($pythonPins | ForEach-Object { ($_ -split '==', 2)[0].Trim().ToLowerInvariant() } | Sort-Object)

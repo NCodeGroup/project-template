@@ -224,7 +224,9 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `.github/workflows/test-template.yml` installs Copier with `uv tool install --constraints tests/requirements.txt copier`, `tests/requirements.txt` pins it with `copier==<version>`, and `.github/dependabot.yml` has a `pip` entry for `/tests` that moves the pin
   - **For:** Always
-- `.github/workflows/test-template.yml` sets up Node.js from `.node-version` with `actions/setup-node`, `tests/node/package.json` pins every package exactly, and `.github/dependabot.yml` has an `npm` entry for `/tests/node` that moves them
+- `.github/workflows/test-template.yml` sets up Node.js from `.node-version` with `actions/setup-node`, `tests/node/package.json` pins every package exactly and pnpm in `packageManager`, `pnpm-lock.yaml` is its only lock file, `pnpm-workspace.yaml` sets `minimumReleaseAge: 4320` and `strictDepBuilds: true`, and `.github/dependabot.yml` has an `npm` entry for `/tests/node` that moves them
+  - **For:** Always
+- `.github/workflows/test-template.yml` installs pnpm in its suite job with one `pnpm/action-setup` pinned to a commit, reading `tests/node/package.json`, after Node.js is set up and before the suites run
   - **For:** Always
 - `tests/requirements.txt` pins only the Python programs the tests run, Copier and pre-commit, and the repository has no Python file outside `template/`, as ADR-0021 says
   - **For:** Always
