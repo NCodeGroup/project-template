@@ -1274,6 +1274,9 @@ Check 'workflow: the decision-records kind rule says it wins over the label rule
 $m = @(Get-MissingText $triageFiles 'gets no `/plan-issue` line here, since `run-issues` leaves such an issue out of its queue')
 Check 'workflow: triage routes an issue whose files all lie in another repository to that repository' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('is no protected path of its own when a change edits only that source and runs the generator', 'A copy edited by hand, or written from a protected source or by a protected generator, is a protected path as before'))
+Check 'workflow: a copy regenerated from a source that is not protected counts as its source under the protected-path rules' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
