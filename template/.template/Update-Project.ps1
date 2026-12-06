@@ -1545,15 +1545,22 @@ function Get-PackageMetadataDrift {
         foreach ($field in 'Description', 'PackageTags') {
             $publishedText = ($publishedValues[$field] -replace '\s+', ' ').Trim()
             $localText = ([string]$local[$field] -replace '\s+', ' ').Trim()
-            # A published Description that is the SDK's default is no description the project published.
-            if (-not $publishedText -or ($field -eq 'Description' -and $publishedText -eq 'Package Description')) { continue }
+            # A published Description that is the SDK's default is no description the project published, so none
+            # is lost, but nuget.org shows the placeholder while the project still sets none (ADR-0204).
+            if ($field -eq 'Description' -and $publishedText -eq 'Package Description') {
+                if (-not $localText -or $localText -eq 'Package Description') {
+                    [pscustomobject]@{ Id = $id; Version = $version; Field = $field; Kind = 'Default'; Message = "$relative sets no Description, so $id $version published the SDK's default 'Package Description', which nuget.org shows as its description: give the project a <Description> in the project or Directory.Build.props." }
+                }
+                continue
+            }
+            if (-not $publishedText) { continue }
             # A PackageTags of separators alone publishes no tags.
             $localKey = if ($field -eq 'PackageTags') { (@($localText -split '[;,\s]+' | Where-Object { $_ }) -join ' ') } else { $localText }
             # Only a value that is gone, or the SDK's default Description, is lost: any other difference may be
             # deliberate.
             if (-not $localKey -or ($field -eq 'Description' -and $localText -eq 'Package Description' -and $publishedText -ne 'Package Description')) {
                 $would = if ($localText) { "$field '$localText'" } else { "no $field" }
-                [pscustomobject]@{ Id = $id; Version = $version; Field = $field; Message = "$relative would publish $would where $id $version published '$publishedText': restore it in the project or Directory.Build.props (NCodeGroup/Buffers#33 lost both when a .props file stopped being imported)." }
+                [pscustomobject]@{ Id = $id; Version = $version; Field = $field; Kind = 'Lost'; Message = "$relative would publish $would where $id $version published '$publishedText': restore it in the project or Directory.Build.props (NCodeGroup/Buffers#33 lost both when a .props file stopped being imported)." }
             }
         }
     }
@@ -2273,10 +2280,17 @@ try {
         "  /plan-migration Bring the NuGet logistics up to the template: $(($logistics.Kind | Select-Object -Unique) -join ', ')"
     }
     $drifts = @(if ((Get-Answer 'nuget_package') -eq 'true') { Get-PackageMetadataDrift })
-    if ($drifts.Count) {
+    $lost = @($drifts | Where-Object Kind -NE 'Default')
+    if ($lost.Count) {
         ''
         'Package metadata lost since the published package:'
-        foreach ($drift in $drifts) { "  - $($drift.Message)" }
+        foreach ($drift in $lost) { "  - $($drift.Message)" }
+    }
+    $defaults = @($drifts | Where-Object Kind -EQ 'Default')
+    if ($defaults.Count) {
+        ''
+        "Packages that publish the SDK's default description:"
+        foreach ($drift in $defaults) { "  - $($drift.Message)" }
     }
     # A project that has just turned the C# formatter on: the files IDE0073 now fails (Get-CSharpFileWithoutHeader).
     if ($Data.ContainsKey('csharp_format') -and (Get-Answer 'csharp_format') -eq 'true') {
