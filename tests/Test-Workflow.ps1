@@ -1354,6 +1354,9 @@ $m = @(Get-MissingText $epicCloudFiles ('When it is `blocked` and its `confirmed
 $m += @(Get-MissingText $epicRunnerFiles ('and `confirmed` or not, which is `true` where it is', 'the entry also has `"confirmed":true`'))
 Check 'workflow: a run-epic worker blocked after a result of its own needs the person, not the confirmation, and the pass takes its repository actions' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $stopFiles ('Leave out too every run whose `event` is `issue_comment`, `issues`, `pull_request_target`', 'a list that kept it would never hold still'))
+Check 'workflow: Stop the Line leaves out the runs GitHub files under the newest commit for an issue, a pull request or a discussion' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
