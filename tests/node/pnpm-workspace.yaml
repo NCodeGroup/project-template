@@ -1,0 +1,5 @@
+# pnpm's settings for tests/node, the same as template/pnpm-workspace.yaml gives a project (ADR-0202).
+# A version installs only once it is three days old, the cooldown Dependabot waits (ADR-0009), in minutes.
+minimumReleaseAge: 4320
+# An install fails on a dependency build script, since no allowBuilds entry allows one (ADR-0202).
+strictDepBuilds: true
