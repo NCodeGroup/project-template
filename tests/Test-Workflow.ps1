@@ -1254,6 +1254,9 @@ Check 'workflow: decompose-issue and plan-issue read a bare number as an issue o
 $m = @(Get-MissingText $planFormatFiles ('one `### <name>` block per document or step', '- <a fact a step copies, with its source;'))
 $m += @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-docs.md') 'give the facts it must contain under `## Facts`')
 Check 'workflow: the plan format gives the facts a step copies a Facts section, one block per document, and plan-docs puts its facts there' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($issuePlanFiles + $triageFiles) 'record the choices as decision records')
+$m += @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-docs.md') 'with its source and the date you read it')
+Check 'workflow: an issue that asks for decision records takes the docs kind, its research and experiments recorded under Facts with their sources' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }

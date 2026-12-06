@@ -78,6 +78,8 @@ When no label maps, judge the kind from the issue's title and body, also for a `
 
 The `feedback` label is the one a command's Problems and Lessons section gives each problem it files with a shipped command, script or file, as ADR-0092 in `docs/decisions/project-template/` says: typed `Bug` when the shipped text or script was wrong or failed, and `Task` otherwise. A `Bug` is a bugfix, as above. A `feedback` issue typed `Task`, or without a type, takes the kind its text asks for: docs when it changes only the wording of a command or a document, feature when it adds a rule, a check, a step or an option, and refactor when it restructures a command or a script without changing what it does. Another label of the issue that maps to a kind decides instead.
 
+An issue whose work is to research options and record the choices as decision records, such as records that each choose between options found in sources or by an experiment, takes the docs kind when it is a `Story`, a `Task` or has no type, whatever its labels: the docs kind's instructions say how its plan does that research. `/analyze-decision` compares the options of one decision in a session of its own, with no issue and no plan; an issue that asks for decision records gets a plan, so its pull request has them reviewed.
+
 When the kind is still unclear, ask me. Say in your reply which kind you chose and why.
 
 ## Instructions for Each Kind
@@ -190,6 +192,7 @@ the issue above
 4. Point at an existing document whose structure and tone to follow.
 5. Make each Done-when objective: the file exists, it contains the required headings (`Select-String`), links resolve, or the docs build passes.
 6. When the plan changes how pages present their text and not what they say, such as a documentation site's layout, components or Markdown structure, give every step that changes pages a Done-when that proves their words are unchanged from the plan's base commit: the commit `git rev-parse HEAD` prints while you plan, written into the command as a literal hash. The command reads each page the step changes, at that commit with `git show <base>:<path>` and in the working tree, removes from both what the step may change, such as labels, Markdown emphasis, list markers, whitespace and case, and compares what is left; it compares component tags, such as each evidence mark, separately, as sorted lists. A step that drops, adds or moves a word then fails. When several steps need the comparison, the first step adds it to the repository as a script, written in the first language ADR-0021 in `docs/decisions/project-template/` lists that fits, and each Done-when runs it with that step's pages.
+7. When the documents are decision records whose options need research, do that research while you plan, and any experiment the choice needs, such as running the programs under each candidate: write each fact under `## Facts`, with its source and the date you read it, and each experiment's method, setup and result there too, so the executor writes each record from those facts and adds no claim of its own.
 
 ### Template Update
 
