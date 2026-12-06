@@ -18,7 +18,7 @@
     checks that the writer's fix is pushed, never forced; that the writer's thread gets a reply that names the commit;
     that the run comments /review after each push, asks for NCode Review's check run on the pushed commit and
     fixes the bot's nit and answers it once; that it recommends the merge once, in a top-level comment after the /review; and that
-    nothing is resolved, merged or edited, which the stand-in also refuses. It waits at least five minutes for the
+    nothing is resolved, merged or edited, which the stand-in also refuses. It waits at least a minute for the
     review, as the command does. With -Scenario review-with-footer the stand-in saves each comment and thread reply with a
     Claude Code cloud session's footer: the test then checks that each /review comment keeps the footer and still asks
     for the review, and that the run deletes no comment, edits no /review comment and asks no one to comment /review.
