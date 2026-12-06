@@ -1316,6 +1316,9 @@ $m = @(Get-MissingText $stopFiles ('/ccr/comments/<comment id>/resolve"', '/ccr/
 Check 'workflow: landing and stopping the line fall back to the proxy ccr routes and give up only when no form answers' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $stopFiles ('The proxy also serves, as routes of its own, the writes that Land the Pull Request and Stop the Line make', 'pulls/<number>/ccr/comments/<id>/resolve"'))
 Check 'workflow: the REST forms name the proxy write routes that landing and stopping the line use' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $epicRunnerFiles ('lifts them, as its change 4 says for a filter run, only in the session that takes this action', 'lifts them only in the session that takes a story', 'lifts that stop only in the session that takes its action'))
+$m += @(Get-MissingText $epicCloudFiles 'Never send it my authorization of edits to protected paths either')
+Check 'workflow: under run-epic a protected-path authorization counts only in the session that takes the story action' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
