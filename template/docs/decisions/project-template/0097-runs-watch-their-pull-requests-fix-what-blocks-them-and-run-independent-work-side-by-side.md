@@ -46,13 +46,16 @@ progress and in review, so a person reviews what the runs open.
    they land in the order they merge; through a push branch, which carries one pull request at a time, they open one
    at a time, in queue order. A `/run-epic` story that waits on its blockers holds back no story it doesn't block, and
    a pass without child sessions takes its stories' actions side by side. A Claude Code cloud session's `/run-epic`
-   keeps one worker per repository.
+   gives each story a worker of its own, a child session that takes each of that story's actions, and records it in
+   the epic's status comment under the story's key; a pass still reads a status comment that records one worker per
+   repository, taking each worker that holds a story as that story's worker.
 
 This amends ADR-0033, whose all-in run ended at the merge recommendation; ADR-0042 decision 8, whose limit
 `/run-issues` kept by landing one pull request while it prepared the next, and which becomes the default a request can
-raise; ADR-0078 decision 4, whose limit of two stories in progress in a repository becomes that default, and the order
-in which its pass started stories, where a waiting story held back every story after it; and ADR-0088 decision 3, whose
-autopilot slept five minutes between passes.
+raise; ADR-0078 decision 3, whose host session handed each repository's actions to one worker of its own where the tool
+has child sessions, and its decision 4, whose limit of two stories in progress in a repository becomes that default,
+and the order in which its pass started stories, where a waiting story held back every story after it; and ADR-0088
+decision 3, whose autopilot slept five minutes between passes.
 
 ## Options considered
 
@@ -85,8 +88,10 @@ autopilot slept five minutes between passes.
 - Every independent entry at once. Rejected: it floods a repository with pull requests a person must review, which
   ADR-0042 decision 8's limit exists to prevent.
 - A limit the request sets, two by default (chosen).
-- One cloud worker per story. Not now: the epic's status comment records one worker per repository, and changing that
-  record is work of its own.
+- One cloud worker per repository, as before. Rejected: a repository's stories wait on one another's actions whatever
+  the limit, so a cloud session runs them one at a time.
+- One cloud worker per story (chosen): the status comment records each worker under its story's key, and a pass still
+  reads one that records them by repository.
 
 ## Consequences
 
@@ -97,6 +102,9 @@ autopilot slept five minutes between passes.
   [ADR-0081](0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md) allows.
 - `/ship-plan` run on its own keeps its session until the pull request merges or closes, or 24 hours pass with nothing
   to answer.
+- In a Claude Code cloud session, each story's worker waits for its own confirmation, the message
+  [ADR-0079](0079-a-run-epic-worker-acts-once-a-person-confirms-the-run-in-its-session.md) decision 2 gives, so an
+  epic run asks for one for each story it starts, not for each repository.
 - A change to these rules supersedes or amends this record.
 
 ## References
@@ -109,6 +117,8 @@ autopilot slept five minutes between passes.
   reconcile pass over state on GitHub.
 - [ADR-0088](0088-the-epic-runner-asks-once-whether-to-run-one-pass-or-run-on-autopilot.md): the epic runner asks once
   whether to run one pass or run on autopilot.
+- [ADR-0079](0079-a-run-epic-worker-acts-once-a-person-confirms-the-run-in-its-session.md): a run-epic worker acts
+  once a person confirms the run in its session.
 - [ADR-0014](0014-every-pull-request-discussion-is-remediated-and-replied-to-before-it-merges.md): every pull request
   discussion is remediated and replied to before it merges.
 - [ADR-0081](0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md): changelog entries are a
