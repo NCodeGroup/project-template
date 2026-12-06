@@ -1533,6 +1533,8 @@ foreach ($case in $cases) {
         Check "${name}: CI reads the Node.js version from .node-version" ($ci.Contains('node-version-file: .node-version') -and -not $ci.Contains('lts/*')) $ci
         $workspace = Join-Path $dest 'pnpm-workspace.yaml'
         Check "${name}: pnpm-workspace.yaml, holding back each version until it is three days old, exactly when the package manager is pnpm" ((Test-Path -LiteralPath $workspace) -eq ($pm -eq 'pnpm') -and ($pm -ne 'pnpm' -or (Get-Content -LiteralPath $workspace -Raw) -match '(?m)^minimumReleaseAge: 4320\r?$')) $pm
+        $contributingText = Get-Content -LiteralPath (Join-Path $dest 'CONTRIBUTING.md') -Raw
+        Check "${name}: CONTRIBUTING.md installs pnpm with npm and links ADR-0202 exactly when the package manager is pnpm, and names Corepack only for Yarn" ($contributingText.Contains('`npm install --global pnpm`') -eq ($pm -eq 'pnpm') -and $contributingText.Contains('0202-nodejs-packages-are-installed-with-pnpm.md') -eq ($pm -eq 'pnpm') -and $contributingText.Contains('corepack enable') -eq ($pm -eq 'yarn')) $pm
     }
     else { Check "${name}: no pnpm-workspace.yaml outside a Node.js project" (-not (Test-Path -LiteralPath (Join-Path $dest 'pnpm-workspace.yaml'))) }
     if ($case.Stack -in 'python', 'node', 'powershell') {
