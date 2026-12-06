@@ -292,6 +292,21 @@ foreach ($source in $driftCalls.Keys) {
     }
 }
 
+# A published Description that is the SDK's default, Package Description, is no published description: nothing is lost.
+$defaultFetch = {
+    param($Uri)
+    if ($Uri -match 'index\.json$') { return @{ versions = '1.0.0', '1.1.0' } }
+    '<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>Foo</id><description>Package Description</description><tags>buffers span</tags></metadata></package>'
+}
+$defaultLocal = @{ Description = ''; PackageTags = 'buffers span' }
+foreach ($source in 'update', 'adopt') {
+    $evaluate = { param($Project) $null = $Project; $defaultLocal }.GetNewClosure()
+    Push-Location $drift
+    try { $found = @(if ($source -eq 'update') { Get-PackageMetadataDrift -Fetch $defaultFetch -Evaluate $evaluate } else { Adoption\Get-PackageMetadataDrift -Fetch $defaultFetch -Evaluate $evaluate }) }
+    finally { Pop-Location }
+    Check "${source}: Get-PackageMetadataDrift: a published Description that is the SDK's default is no lost Description" (-not $found) "Got '$($found.Message -join ' | ')'"
+}
+
 # Test-PackageValidationBaseline: whether the project already sets a baseline.
 $baselineCases = [ordered]@{
     'no mention gives false'                                 = @{ Files = @{ 'Directory.Build.props' = '<Project />'; 'src/A/A.csproj' = '<Project Sdk="Microsoft.NET.Sdk" />' }; Expect = $false }
