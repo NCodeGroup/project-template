@@ -15,6 +15,10 @@
 #
 # The checkout keeps no credential; the branch check, the fetch of the default branch and the push each get the token
 # for that one command. The template owns this file.
+#
+# Once it has written the issue's link, it retires each earlier raise, since the baseline only moves up: it closes the
+# open issue an earlier raise opened, naming the new one, and deletes the earlier baseline-<version> branch, unless a
+# pull request from that branch is open, which it reads with pull-requests: read.
 name: Raise the package validation baseline
 
 on:
@@ -47,6 +51,8 @@ jobs:
       contents: write
       # To open the issue.
       issues: write
+      # To find the open pull request from an earlier raise's branch.
+      pull-requests: read
     steps:
       # The tag reaches the script through env, and only after it is known to be a version, so it can't inject anything.
       - name: Read the tag
@@ -139,3 +145,24 @@ jobs:
           gh issue edit $number --body "``$branch`` raises ``PackageValidationBaselineVersion`` to $env:VERSION, which nuget.org now lists. [Open its pull request]($link): opening it starts CI and NCode Review's review, and merging it closes this issue (the template's ADR-0150 and ADR-0036). A later raise closes this issue and deletes ``$branch``, unless a pull request from it is open. When ``$branch`` no longer merges, delete it and run this workflow by hand with the tag ``v$($env:VERSION)``, which makes the raise again from the default branch as it is then."
           if ($LASTEXITCODE) { throw "gh issue edit failed with exit code $LASTEXITCODE." }
           "Issue #$number links the pull request from $branch." >> $env:GITHUB_STEP_SUMMARY
+          # Each raise supersedes every earlier one: retire each, unless a pull request from its branch is open.
+          $prefix = 'Open the pull request that raises the package validation baseline to '
+          $earlier = @(gh issue list --state open --author app/github-actions --search "in:title $prefix" --limit 100 --json 'number,title' | ConvertFrom-Json | Where-Object { $_.title.StartsWith($prefix, [StringComparison]::Ordinal) -and $_.title.Substring($prefix.Length) -cmatch '^[0-9]+\.[0-9]+\.[0-9]+\z' -and [version]($_.title.Substring($prefix.Length)) -lt [version]$env:VERSION })
+          if ($LASTEXITCODE) { throw "gh issue list failed with exit code $LASTEXITCODE." }
+          $heads = @(git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" ls-remote --heads origin 'baseline-*' | ForEach-Object { ("$_" -split "`t")[-1] -replace '^refs/heads/', '' } | Where-Object { $_ -cmatch '^baseline-([0-9]+\.[0-9]+\.[0-9]+)\z' -and [version]$Matches[1] -lt [version]$env:VERSION })
+          if ($LASTEXITCODE) { throw "git ls-remote failed with exit code $LASTEXITCODE." }
+          $versions = @(@($earlier | ForEach-Object { $_.title.Substring($prefix.Length) }) + @($heads | ForEach-Object { $_.Substring('baseline-'.Length) }) | Sort-Object -Unique)
+          foreach ($old in $versions) {
+              $requests = @(gh pr list --state open --head "baseline-$old" --json number | ConvertFrom-Json)
+              if ($LASTEXITCODE) { throw "gh pr list failed with exit code $LASTEXITCODE." }
+              if ($requests.Count) { "baseline-$old keeps its issue and branch: a pull request from it is open." >> $env:GITHUB_STEP_SUMMARY; continue }
+              foreach ($issue in @($earlier | Where-Object { $_.title -ceq "$prefix$old" })) {
+                  gh issue close $issue.number --comment "Replaced by #$number, which raises the baseline to $($env:VERSION): each raise replaces the earlier ones, since the baseline only moves up."
+                  if ($LASTEXITCODE) { throw "gh issue close failed with exit code $LASTEXITCODE." }
+              }
+              if ($heads -ccontains "baseline-$old") {
+                  git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin --delete "baseline-$old"
+                  if ($LASTEXITCODE) { throw "git push --delete failed with exit code $LASTEXITCODE." }
+              }
+              "Retired the raise to ${old}: its open issue is closed and its branch is deleted." >> $env:GITHUB_STEP_SUMMARY
+          }
