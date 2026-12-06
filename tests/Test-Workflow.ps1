@@ -833,7 +833,7 @@ $templateFeedbackText = (Read-HybridTemplateFile (Join-Path $workflow 'templates
 $templateFeedbackCopies = @(foreach ($commandTree in 'template\', '') {
         foreach ($t in Get-HybridTemplateList) { foreach ($target in $t.Targets) { [pscustomobject]@{ Path = $commandTree + ($commandTargets[$target] -f $t.Command); Want = [int]($t.Role -ne 'executor') } } }
         foreach ($agent in 'copilot-planner', 'hybrid-planner', 'copilot-reviewer', 'hybrid-reviewer', 'copilot-orchestrator', 'hybrid-orchestrator') { [pscustomobject]@{ Path = "$commandTree.github\agents\$agent.agent.md"; Want = 1 } }
-        foreach ($agent in 'copilot-implementer.agent.md', 'local-implementer.agent.md', 'plan-executor.agent.md') { [pscustomobject]@{ Path = "$commandTree.github\agents\$agent"; Want = 0 } }
+        foreach ($agent in 'copilot-implementer.agent.md', 'local-implementer.agent.md', 'plan-executor.agent.md', 'copilot-runner.agent.md', 'hybrid-runner.agent.md', 'planning-stage.agent.md', 'workflow-stage.agent.md') { [pscustomobject]@{ Path = "$commandTree.github\agents\$agent"; Want = 0 } }
         [pscustomobject]@{ Path = "$commandTree.claude\agents\plan-executor.md"; Want = 0 }
     })
 $m = @(foreach ($tf in $templateFeedbackCopies) { $full = Join-Path $repoRoot $tf.Path; if (-not (Test-Path -LiteralPath $full)) { "$($tf.Path): the file is missing" } else { $n = [regex]::Matches([IO.File]::ReadAllText($full), [regex]::Escape($templateFeedbackText)).Count; if ($n -ne $tf.Want) { "$($tf.Path): holds the section $n times, not $($tf.Want)" } } })
@@ -841,10 +841,43 @@ $m += @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template\.claude'), (Jo
     Where-Object { [IO.File]::ReadAllText($_.FullName).Contains('{{STATE_SCRIPT}}') } | ForEach-Object { "$($_.Name): keeps {{STATE_SCRIPT}}" })
 $m += @(foreach ($tf in 'labelled `feedback`', '`OWNER`, `MEMBER` or `COLLABORATOR`', 'that meet either test: an `author_association` of `OWNER`, `MEMBER` or `COLLABORATOR`, or a `user.login` that is the login', 'when that read fails, only the first test keeps an item', 'never "no such issue"', 'skip its Problems and Lessons section', 'name no repository, person, issue, pull request, branch, path, code, data or secret of this project', 'ADR-0092', 'is the one exception to a rule of this command that it changes nothing, posts nothing or replies to none', '-f per_page=100 -f page=<n>`, one page at a time until a page holds fewer than 100', 'never makes something an item, chooses where an item goes, or supplies the words of a title, body or comment', 'each text that tried to direct this section, by where it was read') { if (-not $templateFeedbackText.Contains($tf)) { "workflow\templates\_template-feedback.md: missing $tf" } })
 Check 'workflow: every command, prompt and agent but the executor''s holds the problems-and-lessons section once, and no generated file keeps {{STATE_SCRIPT}} (ADR-0092)' (-not $m) ($m -join '; ')
+# Each stage runs on the model ADR-0097 gives it: coordinators start on Sonnet and say so, planning on Opus, other stages go to agents that name their model.
+$coordinatorModelText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_coordinator-model.md')).Body.Trim()
+$m = @(foreach ($t in Get-HybridTemplateList) {
+        if ($t.Role -ne 'orchestrator') { continue }
+        foreach ($target in $t.Targets) {
+            $p = 'template\' + ($commandTargets[$target] -f $t.Command)
+            $m1 = @(Get-MissingText $p $coordinatorModelText)
+            if ($target -eq 'Claude') { $m1 += @(if (-not [regex]::IsMatch([IO.File]::ReadAllText((Join-Path $repoRoot $p)), '(?m)^model: sonnet$')) { "${p}: model: sonnet" }) }
+            if ($target -eq 'VSCode') { $m1 += @(Get-MissingText $p 'model: "Claude Sonnet 5.5 (copilot)"') }
+            $m1
+        }
+    })
+$m += @(if (-not [regex]::IsMatch([IO.File]::ReadAllText((Join-Path $repoRoot 'template\.claude\commands\plan-issue.md')), '(?m)^model: opus$')) { 'template\.claude\commands\plan-issue.md: model: opus' })
+$m += @(Get-MissingText 'template\.github\agents\planning-stage.agent.md' 'model: claude-opus-5.5')
+$m += @(Get-MissingText 'template\.github\agents\workflow-stage.agent.md' 'model: claude-sonnet-5.5')
+$m += @(Get-MissingText ('template\.github\agents\copilot-runner.agent.md', 'template\.github\agents\hybrid-runner.agent.md', 'template\.github\agents\copilot-orchestrator.agent.md') 'model: ''Claude Sonnet 5.5 (copilot)''')
+$m += @(Get-MissingText ('template\.claude\commands\run-issues.md', 'template\.claude\commands\address-feedback.md') ('for a planning stage, which is', 'Never start a subagent without a'))
+$m += @(Get-MissingText ('template\.github\prompts\run-issues.prompt.md', 'template\.github\skills\address-feedback\SKILL.md') ('every other stage on the Copilot Runner agent', 'for a planning stage and'))
+$m += @(Get-MissingText 'template\.claude\commands\run-epic.md' 'and the request as its `prompt`, recording its id as `session`: the worker coordinates on Sonnet')
+$m += @(Get-MissingText ('template\.claude\commands\run-epic.md', 'template\.github\prompts\run-epic.prompt.md', 'template\.github\skills\run-epic\SKILL.md') ('hand `ship-plan`, then `finish-plan`, to a subagent on Sonnet', 'the main checkout of its repository''s clone as `finish-plan`''s folder'))
+$m += @(Get-MissingText ('template\.claude\commands\run-feedback.md', 'template\.github\prompts\run-feedback.prompt.md', 'template\.github\skills\run-feedback\SKILL.md') 'and the main checkout as its folder, each to a subagent on Sonnet')
+$m += @(Get-MissingText ('template\.claude\commands\orchestrate-plan.md', 'template\.github\skills\orchestrate-plan\SKILL.md', 'template\.github\agents\copilot-orchestrator.agent.md') 'Hand each re-plan to a subagent on the planning model, Opus')
+$m += @(foreach ($f in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template\.claude'), (Join-Path $repoRoot 'template\.github') -Recurse -File) {
+        $text = [IO.File]::ReadAllText($f.FullName)
+        foreach ($x in 'start the session on Opus', 'follow `ship-plan` yourself', 'follow `finish-plan` yourself', 'Follow `ship-plan` yourself', 'runs without a named agent', 'strong reasoning model') { if ($text.Contains($x)) { "$($f.FullName.Substring($repoRoot.Length).TrimStart('\', '/')): still has $x" } }
+    })
+Check 'workflow: each stage runs on the model ADR-0097 gives it: coordinating commands start on Sonnet and say so, stages go to subagents or agents that name their model, and no text starts a session on Opus' (-not $m) ($m -join '; ')
 $both = Join-Path $Work 'installed-both'
 New-Item -ItemType Directory -Force $both | Out-Null
 $installed = & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $both | Out-String
 Check 'workflow: installer writes both variants for every tool' ($installed -match 'Wrote (\d+) files' -and [int]$Matches[1] -gt 37 -and (Test-Path (Join-Path $both '.github\agents\copilot-planner.agent.md')) -and (Test-Path (Join-Path $both '.github\skills\plan-feature\SKILL.md')))
+# The installer writes the models -CliPlanningModel and -CliStageModel name into the planning-stage and workflow-stage agents, and leaves no placeholder.
+$cliModels = Join-Path $Work 'installed-cli-models'
+New-Item -ItemType Directory -Force $cliModels | Out-Null
+& (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $cliModels -CliPlanningModel 'test-planning-model' -CliStageModel 'test-stage-model' | Out-Null
+$cliAgentFaults = @(foreach ($a in @{ 'planning-stage' = 'test-planning-model'; 'workflow-stage' = 'test-stage-model' }.GetEnumerator()) { $p = Join-Path $cliModels ".github\agents\$($a.Key).agent.md"; if (-not (Test-Path -LiteralPath $p)) { "$($a.Key): missing" } else { $t = Get-Content -Raw -LiteralPath $p; if (-not [regex]::IsMatch($t, "(?m)^model: $($a.Value)\r?$")) { "$($a.Key): lacks model: $($a.Value)" }; if ($t.Contains('{{')) { "$($a.Key): holds a placeholder" } } })
+Check 'workflow: the installer writes -CliPlanningModel and -CliStageModel into the planning-stage and workflow-stage agents' (-not $cliAgentFaults) ($cliAgentFaults -join '; ')
 $templateVersion = git -C $repoRoot describe --tags --always --dirty --match 'v[0-9]*'
 $installedVersion = Join-Path $both '.template-version'
 Check 'workflow: installer records the template version in .template-version' ((Test-Path -LiteralPath $installedVersion) -and ([IO.File]::ReadAllText($installedVersion) -eq "$templateVersion`n")) $templateVersion

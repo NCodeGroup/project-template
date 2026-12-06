@@ -221,7 +221,7 @@ $allTools = 'claude', 'copilot', 'local'
 $toolFiles = @{
     claude = 'CLAUDE.md', '.claude\settings.json', '.claude\agents\plan-executor.md', '.claude\commands\plan-feature.md',
         '.claude\commands\orchestrate-plan.md', '.claude\commands\replan-step.md', '.claude\commands\review-plan-diff.md'
-    copilot = '.github\agents\copilot-planner.agent.md', '.github\agents\plan-executor.agent.md',
+    copilot = '.github\agents\copilot-planner.agent.md', '.github\agents\plan-executor.agent.md', '.github\agents\planning-stage.agent.md', '.github\agents\workflow-stage.agent.md',
         '.github\prompts\plan-feature.prompt.md', '.github\prompts\execute-step.prompt.md', '.github\skills\plan-feature\SKILL.md'
     local = '.github\agents\local-implementer.agent.md', '.github\agents\hybrid-planner.agent.md',
         '.github\prompts\plan-feature.prompt.md', '.github\prompts\execute-step-local.prompt.md'
@@ -875,6 +875,10 @@ foreach ($case in $cases) {
     $agentsTemplateFeedback = @(Select-String -LiteralPath (Join-Path $dest 'AGENTS.md') -Pattern '^- template-feedback: (.*)$' | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() })
     $rulesTemplateFeedback = (Get-Content -LiteralPath (Join-Path $dest '.github\instructions\project-template.instructions.md') -Raw).Contains('ends by filing the problems its run met with a shipped command, script or file as issues labelled `feedback`')
     Check "${name}: AGENTS.md's Landing section names NCodeGroup/project-template as template-feedback, and the template rules say every command files its run's problems there (ADR-0092)" ($agentsTemplateFeedback.Count -eq 1 -and $agentsTemplateFeedback[0] -eq 'NCodeGroup/project-template' -and $rulesTemplateFeedback) "template-feedback=$($agentsTemplateFeedback -join '|')"
+    $modelRulesText = Get-Content -LiteralPath (Join-Path $dest '.github\instructions\project-template.instructions.md') -Raw
+    $modelRules = $modelRulesText.Contains('- Planning and re-planning run on Opus, and every other stage on Sonnet') -and ($modelRulesText.Contains('- Pick Sonnet as the model of a session on an issue') -eq ('copilot' -in $tools))
+    $modelAgents = (Get-Content -LiteralPath (Join-Path $dest 'AGENTS.md') -Raw).Contains('- Models: planning and re-planning run on Opus and every other stage on Sonnet')
+    Check "${name}: the template rules and AGENTS.md say planning runs on Opus and every other stage on Sonnet, and the Copilot Cloud Agent section says to pick Sonnet exactly when the project uses Copilot (ADR-0097)" ($modelRules -and $modelAgents)
     if ($case.Stack -eq 'dotnet') {
         $buildProps = Get-Content -LiteralPath (Join-Path $dest 'build\ProjectTemplate.props') -Raw
         $library = [bool]$case.Data.nuget_package

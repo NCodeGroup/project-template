@@ -21,7 +21,7 @@ Project-owned files take the answers once, when the project is created; template
   - **Default:** Claude Code and Copilot
   - **Affects:** Which workflow files the project gets.
     - With Claude Code: `CLAUDE.md` and `.claude/`.
-    - With Copilot: the Copilot agents, prompt files, skills and `plan-executor.agent.md`.
+    - With Copilot: the Copilot agents, prompt files, skills, `plan-executor.agent.md`, `planning-stage.agent.md` and `workflow-stage.agent.md`.
     - With the local model: the Hybrid agents, `execute-step-local.prompt.md` and the Ollama settings.
     - `-Data` takes a list; add the local model with `workflow_tools = 'claude', 'copilot', 'local'`.
 - `code_review`

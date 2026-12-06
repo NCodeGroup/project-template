@@ -9,7 +9,7 @@ Run this epic's stories, one pass or, on autopilot, passes until it closes, or o
 
 {{INPUT}}
 
-You coordinate. Each action follows a workflow command: read its installed file, `.claude/commands/<name>.md` in the clone of the story's repository, or `~/.claude/commands/<name>.md` when the repository has none, and follow its body after the front matter yourself, in this session, with the request and the changes Actions below gives. Where a command you follow sleeps between checks, run `Start-Sleep -Seconds 300` as a background command, and check again when it finishes.
+You coordinate. Each action follows a workflow command: read its installed file, `.claude/commands/<name>.md` in the clone of the story's repository, or `~/.claude/commands/<name>.md` when the repository has none, and follow its body after the front matter, with the request and the changes Actions below gives. Follow `run-issues-all-in` and `run-feedback`, which start subagents of their own, yourself, in this session. Hand `ship-plan` and `finish-plan` to a subagent on Sonnet, as ADR-0097 in `docs/decisions/project-template/` says: the Agent tool, `subagent_type: general-purpose` and `model: sonnet`. Give it the absolute path of the folder it works in, the command file, its request and changes, tell it to work only in that folder, and tell it that the command's worktree section is done and never to call `EnterWorktree` or `ExitWorktree`. Where a command you follow sleeps between checks, run `Start-Sleep -Seconds 300` as a background command, and check again when it finishes.
 
 {{PROMPT:_run-epic-body}}
 

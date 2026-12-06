@@ -188,7 +188,7 @@ Then plan, review `PLAN.md`, execute, and review the result, in whichever tool y
   - The Copilot agents execute on Claude Sonnet 5.5.
   - The Hybrid agents execute on the shack PC's local model.
   - Each command also appears as a Copilot CLI skill, so it's listed twice; either runs it.
-- **Copilot CLI:** `/orchestrate-plan` hands each step to the `plan-executor` agent and re-plans escalations on the session's model, so start the session on Opus. A planning command creates the worktree the same way and names it; continue with `/orchestrate-plan <name>` from the main checkout, or start `copilot` in the worktree's folder and run `/orchestrate-plan`.
+- **Copilot CLI:** `/orchestrate-plan` hands each step to the `plan-executor` agent and each re-plan to the `planning-stage` agent on Opus, so select Sonnet with `/model` before you run it. A planning command creates the worktree the same way and names it; continue with `/orchestrate-plan <name>` from the main checkout, or start `copilot` in the worktree's folder and run `/orchestrate-plan`.
 
 ### Plan an Issue
 
@@ -362,8 +362,8 @@ In Copilot Chat and Copilot CLI, `/run-issues` takes the same requests and runs 
 
 - The main checkout may hold other work, and it is never switched.
 - Like Claude Code's, it lands the entries one at a time and runs the next one ahead in its own worktree while a draft pull request waits.
-- It plans and triages in a subagent on the session's model.
-- It reviews in the Copilot Reviewer or Hybrid Reviewer in Copilot Chat or a general-purpose subagent in Copilot CLI.
+- It plans and triages on Opus, in the Copilot Planner or Hybrid Planner in Copilot Chat or the `planning-stage` agent in Copilot CLI.
+- It reviews in the Copilot Reviewer or Hybrid Reviewer in Copilot Chat or the `workflow-stage` agent in Copilot CLI.
 - It executes through `/orchestrate-plan` in its own session.
 - A stop after an entry's `PLAN.md` is written leaves that worktree for `/continue-plan issue-<number>`, and the run goes on with the next entry.
 - It checks a waiting draft pull request every five minutes with a foreground sleep while no entry runs ahead, and each check bills the Copilot plan.
@@ -453,8 +453,8 @@ In Claude Code each pass works in a worktree of its own, `.claude/worktrees/feed
   - The run's worktree is `.claude/worktrees/feedback-<number>`, on `worktree-feedback-<number>`, made from the pull request's branch.
   - The pass removes it once its fixes are pushed, without switching the main checkout.
   - A stop after its `PLAN.md` is written leaves that worktree for `/continue-plan`.
-  - It plans in a subagent on the session's model.
-  - It reviews in the Copilot Reviewer or Hybrid Reviewer in Copilot Chat or a general-purpose subagent in Copilot CLI.
+  - It plans on Opus, in the Copilot Planner or Hybrid Planner in Copilot Chat or the `planning-stage` agent in Copilot CLI.
+  - It reviews in the Copilot Reviewer or Hybrid Reviewer in Copilot Chat or the `workflow-stage` agent in Copilot CLI.
   - It executes through `/orchestrate-plan` in its own session.
   - `/run-feedback` waits between passes with a foreground sleep, and each check bills the Copilot plan.
   - Run them without approval prompts:

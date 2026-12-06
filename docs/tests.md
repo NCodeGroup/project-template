@@ -212,6 +212,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every render with `claude` in `workflow_tools`, and this repository
 - `AGENTS.md`'s Landing section names `NCodeGroup/project-template` as `template-feedback`, and the template rules say every command files the problems of its run there (ADR-0092)
   - **For:** Every render
+- The template rules and `AGENTS.md` say planning runs on Opus and every other stage on Sonnet, and the rules' Copilot Cloud Agent section says to pick Sonnet only where the project uses Copilot (ADR-0097)
+  - **For:** Every render
 - `AGENTS.md`'s Landing section says that where `changelog.d/README.md` exists a plan writes its changelog entries to a file in `changelog.d/`, which a release or `-Fold` writes into the changelog
   - **For:** Every render
 - The template rules quote every `gh api` path that holds `{owner}` and `{repo}`
@@ -290,6 +292,8 @@ The `test` check needs it, as it needs the suites.
 - The installer writes the template version to `.template-version` at the repository root; `template/` and this repository's root have no installer-written copy
   - **For:** Always
 - Every executor — the Copilot Implementer, the `execute-step` prompt, and the Copilot CLI and Claude Code `plan-executor` agents — runs on Claude Sonnet 5.5
+  - **For:** Always
+- Each stage runs on the model ADR-0097 gives it: coordinating commands, prompts and skills open with `_coordinator-model.md` and start on Sonnet, planning commands on Opus; the stage agents name their models; no generated file starts a session on Opus or follows `ship-plan` or `finish-plan` in the coordinating session; `run-epic`'s workers start with `model` `sonnet`
   - **For:** Always
 - Every executor keeps each prose line it adds or edits within the wrap width of the lines around it and rewraps a paragraph it edits; `analyze-decision` writes a record's Context as the forces that hold today; `decompose-issue` has a story's acceptance search for something it removes exclude each use the story keeps
   - **For:** Always
