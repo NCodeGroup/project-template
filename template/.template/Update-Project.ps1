@@ -1285,7 +1285,7 @@ function Get-DevContainerNote([object[]]$Changes) {
 # so do "installs PowerShell 7" and "has Git and PowerShell 7": none of them counts.
 function Get-PowerShellFloorNote {
     $templateLines = [ordered]@{
-        'CONTRIBUTING.md' = '- Git, and PowerShell 7.6 or later (`pwsh`): every command here runs from the repository root in PowerShell 7.6 or later.'
+        'CONTRIBUTING.md' = '- Git, and PowerShell 7.6 or later (`pwsh`), in which every command here runs from the repository root.'
         'AGENTS.md'       = 'Run from the repository root in PowerShell 7.6 or later.'
         'README.md'       = 'Run from the repository root in PowerShell 7.6 or later:'
     }

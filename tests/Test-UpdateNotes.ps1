@@ -743,7 +743,7 @@ $powerShellFloorNote = & {
             }
             Want  = @()
         }
-        'CONTRIBUTING.md names 7.6 or later, then PowerShell 7' = @{ Files = @{ 'CONTRIBUTING.md' = "- Git, and PowerShell 7.6 or later (``pwsh``): every command here runs from the repository root in PowerShell 7.`r`n" }; Want = @('CONTRIBUTING.md'); Line = 'every command here runs from the repository root in PowerShell 7.6 or later.' }
+        'CONTRIBUTING.md names 7.6 or later, then PowerShell 7' = @{ Files = @{ 'CONTRIBUTING.md' = "- Git, and PowerShell 7.6 or later (``pwsh``): every command here runs from the repository root in PowerShell 7.`r`n" }; Want = @('CONTRIBUTING.md'); Line = 'in which every command here runs from the repository root.' }
         'README.md says it in its own words, across a line break' = @{ Files = @{ 'README.md' = "Without it, install Git and PowerShell`n7. Run every command from the repository root in PowerShell 7; see below.`n" }; Want = @('README.md'); Line = '    line 1: Without it, install Git and PowerShell' }
         'README.md says it in its own words, with CRLF' = @{ Files = @{ 'README.md' = "# Demo`r`n`r`nFrom the repository root, in PowerShell 7:`r`n" }; Want = @('README.md'); Line = '    line 3: From the repository root, in PowerShell 7:' }
         'only the dev container sentences and a floor in parentheses' = @{ Files = @{ 'README.md' = "The dev container installs PowerShell 7 and the project's tools.`nRun from the repository root in PowerShell 7.6 or later:`n"; 'CONTRIBUTING.md' = "A dev container has Git and PowerShell 7 and Node.js.`n- Install PowerShell 7 (7.6 or later).`n" }; Want = @() }
