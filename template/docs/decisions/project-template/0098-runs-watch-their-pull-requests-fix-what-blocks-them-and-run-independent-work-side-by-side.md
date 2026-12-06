@@ -1,4 +1,4 @@
-# 0097. Runs watch their pull requests, fix what blocks them and run independent work side by side
+# 0098. Runs watch their pull requests, fix what blocks them and run independent work side by side
 
 - **Status:** Accepted
 - **Date:** 2026-12-06
