@@ -316,6 +316,18 @@ foreach ($source in 'update', 'adopt') {
     Check "${source}: Get-PackageMetadataDrift: a project that now sets a Description hears nothing of the published default" (-not $found) "Got '$($found.Message -join ' | ')'"
 }
 
+# Get-PackageMetadataNote: the update prints the metadata the build lost and the packages that publish the SDK's
+# default description under headings of their own.
+$noteFunction = $updateAst.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-PackageMetadataNote' }, $true) | Select-Object -First 1
+if ($noteFunction) {
+    . ([scriptblock]::Create($noteFunction.Extent.Text))
+    $noteLines = @(Get-PackageMetadataNote @([pscustomobject]@{ Kind = 'Default'; Message = 'default one' }, [pscustomobject]@{ Kind = 'Lost'; Message = 'lost one' }))
+    $noteWant = @('', 'Package metadata lost since the published package:', '  - lost one', '', "Packages that publish the SDK's default description:", '  - default one')
+    Check 'update: Get-PackageMetadataNote prints lost metadata and the SDK default description under headings of their own' (($noteLines -join "`n") -ceq ($noteWant -join "`n")) "Got '$($noteLines -join ' | ')'"
+    Check 'update: Get-PackageMetadataNote prints nothing for no finding' (@(Get-PackageMetadataNote @()).Count -eq 0) ''
+}
+else { Check 'update: Update-Project.ps1 defines Get-PackageMetadataNote' $false '' }
+
 # Test-PackageValidationBaseline: whether the project already sets a baseline.
 $baselineCases = [ordered]@{
     'no mention gives false'                                 = @{ Files = @{ 'Directory.Build.props' = '<Project />'; 'src/A/A.csproj' = '<Project Sdk="Microsoft.NET.Sdk" />' }; Expect = $false }

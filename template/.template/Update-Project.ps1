@@ -1573,6 +1573,23 @@ function Get-PackageMetadataDrift {
     }
 }
 
+# The update's note on Get-PackageMetadataDrift's findings: the metadata the build lost, then the packages that
+# publish the SDK's default description, each under a heading of its own (the template's ADR-0158 and ADR-0204).
+function Get-PackageMetadataNote([object[]]$Drifts) {
+    $lost = @($Drifts | Where-Object Kind -NE 'Default')
+    if ($lost.Count) {
+        ''
+        'Package metadata lost since the published package:'
+        foreach ($drift in $lost) { "  - $($drift.Message)" }
+    }
+    $sdkDefaults = @($Drifts | Where-Object Kind -EQ 'Default')
+    if ($sdkDefaults.Count) {
+        ''
+        "Packages that publish the SDK's default description:"
+        foreach ($drift in $sdkDefaults) { "  - $($drift.Message)" }
+    }
+}
+
 # A deliberate copy of tools/adopt/Adoption.psm1's Get-NuGetLogistics: change both, or tests\Test-NuGetLogistics.ps1
 # fails.
 function Get-NuGetLogistics {
@@ -2286,19 +2303,7 @@ try {
         'To fix them in the repository, run:'
         "  /plan-migration Bring the NuGet logistics up to the template: $(($logistics.Kind | Select-Object -Unique) -join ', ')"
     }
-    $drifts = @(if ((Get-Answer 'nuget_package') -eq 'true') { Get-PackageMetadataDrift })
-    $lost = @($drifts | Where-Object Kind -NE 'Default')
-    if ($lost.Count) {
-        ''
-        'Package metadata lost since the published package:'
-        foreach ($drift in $lost) { "  - $($drift.Message)" }
-    }
-    $defaults = @($drifts | Where-Object Kind -EQ 'Default')
-    if ($defaults.Count) {
-        ''
-        "Packages that publish the SDK's default description:"
-        foreach ($drift in $defaults) { "  - $($drift.Message)" }
-    }
+    Get-PackageMetadataNote @(if ((Get-Answer 'nuget_package') -eq 'true') { Get-PackageMetadataDrift })
     # A project that has just turned the C# formatter on: the files IDE0073 now fails (Get-CSharpFileWithoutHeader).
     if ($Data.ContainsKey('csharp_format') -and (Get-Answer 'csharp_format') -eq 'true') {
         $headerless = @(Get-CSharpFileWithoutHeader)
