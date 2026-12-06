@@ -401,13 +401,13 @@ uses_node:
 
 package_manager:
   type: str
-  help: The Node.js package manager, which CI installs dependencies with and the default commands run
+  help: "The Node.js package manager, which CI installs dependencies with and the default commands run: pnpm, the template's standard (its ADR-0202), unless the project already uses another"
   choices:
     npm: npm
     pnpm: pnpm
     Yarn: yarn
     Bun: bun
-  default: npm
+  default: pnpm
   when: "{{ stack == 'node' }}"
 
 node_lint:
@@ -427,7 +427,7 @@ build_command:
   help: Build command, run from the repository root in PowerShell (blank if there is no build step)
   default: >-
     {%- if stack == 'dotnet' -%}dotnet build
-    {%- elif stack == 'node' -%}{{ package_manager | default('npm') }} run build
+    {%- elif stack == 'node' -%}{{ package_manager | default('pnpm') }} run build
     {%- elif stack == 'powershell' -%}Invoke-ScriptAnalyzer -Path . -Recurse -EnableExit
     {%- endif -%}
 
@@ -437,7 +437,7 @@ test_command:
   default: >-
     {%- if stack == 'dotnet' -%}dotnet test
     {%- elif stack == 'python' -%}python -m pytest -q{% if coverage_gate %} --cov --cov-branch --cov-report=xml{% endif %}
-    {%- elif stack == 'node' -%}{{ package_manager | default('npm') }} run test
+    {%- elif stack == 'node' -%}{{ package_manager | default('pnpm') }} run test
     {%- elif stack == 'powershell' -%}{% if coverage_gate %}Invoke-Pester -Configuration (New-PesterConfiguration -Hashtable @{ Run = @{ Exit = $true }; CodeCoverage = @{ Enabled = $true; OutputFormat = "Cobertura" } }){% else %}Invoke-Pester -CI{% endif %}
     {%- endif -%}
 

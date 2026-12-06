@@ -243,7 +243,7 @@ $cases = @(
     @{ Name = 'other-code-review'; Stack = 'other'; Data = @{ code_review = 'true' } }
     @{ Name = 'dotnet-no-format'; Stack = 'dotnet'; Data = @{ csharp_format = 'false' } }
     @{ Name = 'python-no-gate'; Stack = 'python'; Data = @{ coverage_gate = 'false'; file_headers = 'false' } }
-    @{ Name = 'node-pnpm'; Stack = 'node'; Data = @{ package_manager = 'pnpm' } }
+    @{ Name = 'node-npm'; Stack = 'node'; Data = @{ package_manager = 'npm' } }
     @{ Name = 'node-bun'; Stack = 'node'; Data = @{ package_manager = 'bun' } }
     @{ Name = 'node-no-lint'; Stack = 'node'; Data = @{ node_lint = 'false' } }
     @{ Name = 'node-yarn'; Stack = 'node'; Data = @{ package_manager = 'yarn' } }
@@ -1071,7 +1071,7 @@ foreach ($case in $cases) {
         $setupOk = switch ($case.Stack) {
             'dotnet' { $setup.Contains('      - uses: ./.github/actions/install-dotnet') -and $setup.IndexOf('./.github/actions/install-dotnet') -lt $setup.IndexOf('run: dotnet tool restore') -and -not $setup.Contains('actions/setup-dotnet') -and -not $setup.Contains('./build/Get-TestRuntimes.ps1') -and $setup.Contains('key: ${{ runner.os }}-nuget-${{ hashFiles(''Directory.Packages.props'', ''global.json'', ''.config/dotnet-tools.json'', ''**/*.csproj'') }}') -and $setup.Contains('run: dotnet tool restore') -and $setup.Contains("if: hashFiles('*.sln', '*.slnx') != ''") -and $setup.Contains('run: dotnet restore') }
             'python' { $setup.Contains('uses: actions/setup-python@') -and $setup.Contains('$PSNativeCommandUseErrorActionPreference = $true') -and $setup.Contains('python -m pip install -r requirements.txt') }
-            'node' { $pm = if ($case.Data.package_manager) { $case.Data.package_manager } else { 'npm' }; $setup.Contains('uses: actions/setup-node@') -and $setup.Contains(@{ npm = 'run: npm ci'; pnpm = 'run: pnpm install --frozen-lockfile'; yarn = 'run: yarn install'; bun = 'run: bun install --frozen-lockfile' }[$pm]) }
+            'node' { $pm = if ($case.Data.package_manager) { $case.Data.package_manager } else { 'pnpm' }; $setup.Contains('uses: actions/setup-node@') -and $setup.Contains(@{ npm = 'run: npm ci'; pnpm = 'run: pnpm install --frozen-lockfile'; yarn = 'run: yarn install'; bun = 'run: bun install --frozen-lockfile' }[$pm]) }
             'powershell' { $setup.Contains('Install-Module Pester, PSScriptAnalyzer') }
             default { $setupUses.Count -eq 1 + [int]$usesNode }
         }
@@ -1518,7 +1518,7 @@ foreach ($case in $cases) {
         Check "${name}: the auto-merge method check fails, turning on nothing, where the rules read asks to upgrade without HTTP 403" ($mergeScript -and $r.Error -like "Couldn't read the rules of the main branch:*" -and $r.Printed -notlike 'Left for a person*' -and -not ($r.Calls -like 'pr merge*')) "calls=$($r.Calls -join '|') printed=$($r.Printed) error=$($r.Error)"
     }
     if ($case.Stack -eq 'node') {
-        $pm = if ($case.Data.package_manager) { $case.Data.package_manager } else { 'npm' }
+        $pm = if ($case.Data.package_manager) { $case.Data.package_manager } else { 'pnpm' }
         $lint = $case.Data.node_lint -ne 'false'
         $agentsForLint = Get-Content -LiteralPath (Join-Path $dest 'AGENTS.md') -Raw
         Check "${name}: biome.json, the CI lint step and the Landing gate exactly when node_lint is not false" ((Test-Path -LiteralPath (Join-Path $dest 'biome.json')) -eq $lint -and $ci.Contains("$pm run lint") -eq $lint -and ($agentsForLint -match "(?m)^- gate: $([regex]::Escape("if (Test-Path package.json) { $pm run lint }"))\r?$") -eq $lint) $ci
