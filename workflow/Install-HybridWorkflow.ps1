@@ -16,7 +16,7 @@
                   -User: ~\.copilot\agents (Copilot harness)
       Claude      -Repo: .claude\commands\<template>.md, .claude\agents\plan-executor.md
                   -User: ~\.claude\commands, ~\.claude\agents
-      CopilotCli  -Repo: .github\skills\<template>\SKILL.md, .github\agents\plan-executor.agent.md
+      CopilotCli  -Repo: .github\skills\<template>\SKILL.md, .github\agents\plan-executor.agent.md, planning-stage.agent.md, workflow-stage.agent.md
                   -User: ~\.copilot\skills, ~\.copilot\agents
 
     Version file: records the template version it installed in .template-version, one line: git describe of this
@@ -55,6 +55,8 @@ param(
     [string]$CopilotFastModel = 'Claude Haiku 5.5 (copilot)',
     [string]$ClaudeExecutorModel = 'claude-sonnet-5-5',
     [string]$CliExecutorModel = 'claude-sonnet-5.5',
+    [string]$CliPlanningModel = 'claude-opus-5.5',
+    [string]$CliStageModel = 'claude-sonnet-5.5',
     [switch]$NoVersionMarker
 )
 $ErrorActionPreference = 'Stop'
@@ -186,6 +188,8 @@ foreach ($d in $dest) {
             Write-Generated (Join-Path $d.Skills "$($t.Command)\SKILL.md") ($fm + $body)
         }
         Write-Generated (Join-Path $d.Agents 'plan-executor.agent.md') (Get-RenderedFile "$templateDir/plan-executor.cli.md" @{ CLI_EXECUTOR_MODEL = $CliExecutorModel })
+        Write-Generated (Join-Path $d.Agents 'planning-stage.agent.md') (Get-RenderedFile "$templateDir/planning-stage.cli.md" @{ CLI_PLANNING_MODEL = $CliPlanningModel })
+        Write-Generated (Join-Path $d.Agents 'workflow-stage.agent.md') (Get-RenderedFile "$templateDir/workflow-stage.cli.md" @{ CLI_STAGE_MODEL = $CliStageModel })
     }
     $stateFiles = @(
         if ('VSCode' -in $Target -or 'CopilotCli' -in $Target) { $d.CopilotStateFile }

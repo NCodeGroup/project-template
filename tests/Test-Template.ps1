@@ -221,7 +221,7 @@ $allTools = 'claude', 'copilot', 'local'
 $toolFiles = @{
     claude = 'CLAUDE.md', '.claude\settings.json', '.claude\agents\plan-executor.md', '.claude\commands\plan-feature.md',
         '.claude\commands\orchestrate-plan.md', '.claude\commands\replan-step.md', '.claude\commands\review-plan-diff.md'
-    copilot = '.github\agents\copilot-planner.agent.md', '.github\agents\plan-executor.agent.md',
+    copilot = '.github\agents\copilot-planner.agent.md', '.github\agents\plan-executor.agent.md', '.github\agents\planning-stage.agent.md', '.github\agents\workflow-stage.agent.md',
         '.github\prompts\plan-feature.prompt.md', '.github\prompts\execute-step.prompt.md', '.github\skills\plan-feature\SKILL.md'
     local = '.github\agents\local-implementer.agent.md', '.github\agents\hybrid-planner.agent.md',
         '.github\prompts\plan-feature.prompt.md', '.github\prompts\execute-step-local.prompt.md'
