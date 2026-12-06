@@ -1240,6 +1240,8 @@ $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'an issue whose files
 Check 'workflow: run-issues and run-issues-all-in leave out an issue whose files all lie in another repository and name the plan-issue command that plans it there' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles 'and the stages left judge nothing a review checks')
 Check 'workflow: ship-plan stops for a stale review only while the plan has not landed' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $shipFiles ('## The Answers Step', 'Except when `rerender` names a version', '-NoCommit -Data @{ <data> }', 'git checkout origin/<default> -- .copier-answers.yml', '^_commit: <rerender>$'))
+Check 'workflow: ship-plan merges the default branch in and renders the plan answers again at the template version rerender names' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
