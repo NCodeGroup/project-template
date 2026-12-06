@@ -1233,6 +1233,8 @@ $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'or it is an NCode Re
 Check 'workflow: a resolved NCode Review finding the bot comments on after the last Autopilot reply awaits an answer again' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('its fix would edit no protected path', 'never the path it names alone', 'A command that only lists findings'))
 Check 'workflow: NCode Review Findings sorts a finding as protected by the files its fix would edit, never by the path it names alone' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('then the protected path its fix would edit, and that it is filed as a follow-up', 'a thread that raised any other gets `Autopilot: left as a follow-up`'))
+Check 'workflow: a filter all-in run replies left for you to a finding left only for a protected path, naming its follow-up, and left as a follow-up to every other' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
