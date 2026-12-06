@@ -860,6 +860,8 @@ $m += @(Get-MissingText ('template\.github\agents\copilot-runner.agent.md', 'tem
 $m += @(Get-MissingText ('template\.claude\commands\run-issues.md', 'template\.claude\commands\address-feedback.md') ('for a planning stage, which is', 'Never start a subagent without a'))
 $m += @(Get-MissingText ('template\.github\prompts\run-issues.prompt.md', 'template\.github\skills\address-feedback\SKILL.md') ('every other stage on the Copilot Runner agent', 'for a planning stage and'))
 $m += @(Get-MissingText 'template\.claude\commands\run-epic.md' 'and the request as its `prompt`, recording its id as `session`: the worker coordinates on Sonnet')
+$m += @(Get-MissingText ('template\.claude\commands\run-epic.md', 'template\.github\prompts\run-epic.prompt.md', 'template\.github\skills\run-epic\SKILL.md') ('hand `ship-plan`, then `finish-plan`, to a subagent on Sonnet', 'the main checkout of its repository''s clone as `finish-plan`''s folder'))
+$m += @(Get-MissingText ('template\.claude\commands\run-feedback.md', 'template\.github\prompts\run-feedback.prompt.md', 'template\.github\skills\run-feedback\SKILL.md') 'and the main checkout as its folder, each to a subagent on Sonnet')
 $m += @(Get-MissingText ('template\.claude\commands\orchestrate-plan.md', 'template\.github\skills\orchestrate-plan\SKILL.md', 'template\.github\agents\copilot-orchestrator.agent.md') 'Hand each re-plan to a subagent on the planning model, Opus')
 $m += @(foreach ($f in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template\.claude'), (Join-Path $repoRoot 'template\.github') -Recurse -File) {
         $text = [IO.File]::ReadAllText($f.FullName)
@@ -870,6 +872,12 @@ $both = Join-Path $Work 'installed-both'
 New-Item -ItemType Directory -Force $both | Out-Null
 $installed = & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $both | Out-String
 Check 'workflow: installer writes both variants for every tool' ($installed -match 'Wrote (\d+) files' -and [int]$Matches[1] -gt 37 -and (Test-Path (Join-Path $both '.github\agents\copilot-planner.agent.md')) -and (Test-Path (Join-Path $both '.github\skills\plan-feature\SKILL.md')))
+# The installer writes the models -CliPlanningModel and -CliStageModel name into the planning-stage and workflow-stage agents, and leaves no placeholder.
+$cliModels = Join-Path $Work 'installed-cli-models'
+New-Item -ItemType Directory -Force $cliModels | Out-Null
+& (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $cliModels -CliPlanningModel 'test-planning-model' -CliStageModel 'test-stage-model' | Out-Null
+$cliAgentFaults = @(foreach ($a in @{ 'planning-stage' = 'test-planning-model'; 'workflow-stage' = 'test-stage-model' }.GetEnumerator()) { $p = Join-Path $cliModels ".github\agents\$($a.Key).agent.md"; if (-not (Test-Path -LiteralPath $p)) { "$($a.Key): missing" } else { $t = Get-Content -Raw -LiteralPath $p; if (-not [regex]::IsMatch($t, "(?m)^model: $($a.Value)\r?$")) { "$($a.Key): lacks model: $($a.Value)" }; if ($t.Contains('{{')) { "$($a.Key): holds a placeholder" } } })
+Check 'workflow: the installer writes -CliPlanningModel and -CliStageModel into the planning-stage and workflow-stage agents' (-not $cliAgentFaults) ($cliAgentFaults -join '; ')
 $templateVersion = git -C $repoRoot describe --tags --always --dirty --match 'v[0-9]*'
 $installedVersion = Join-Path $both '.template-version'
 Check 'workflow: installer records the template version in .template-version' ((Test-Path -LiteralPath $installedVersion) -and ([IO.File]::ReadAllText($installedVersion) -eq "$templateVersion`n")) $templateVersion
