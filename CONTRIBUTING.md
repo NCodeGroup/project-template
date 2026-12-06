@@ -25,7 +25,7 @@ Say what should change and why, as the existing issues do. The maintainer plans 
 - Write a template decision record's index row in a file of its own, `decision-index/<table>/<number>.md`, which the index includes, never in the index's tables ([ADR-0081](template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md)).
 - Write tooling, such as a script, a check or a generator, in Node.js, or else in Go, or else in PowerShell 7, the first that fits the job, as [ADR-0021](template/docs/decisions/project-template/0021-tooling-is-written-in-nodejs-then-go-then-powershell.md) says. Python stays out of the tooling; Copier and pre-commit, Python programs the tests run, are the exception.
 - Run `.\tests\Invoke-AllTests.ps1` before you push.
-  - It needs PowerShell 7, Git, Copier and Node.js, the release `.node-version` names, which nvs selects; [USAGE.md](USAGE.md#install-the-tools) sets them up.
+  - It needs PowerShell 7, Git, Copier, Node.js, the release `.node-version` names, which nvs selects, and pnpm, installed once with `npm install --global pnpm`, which runs the version `tests/node/package.json` names; [USAGE.md](USAGE.md#install-the-tools) sets them up.
   - Add `-SkipDotnetBuild` to skip the .NET builds.
   - It runs the suites and the fixture setups that `.github/workflows/test-template.yml` runs with `-SetupOnly` in parallel, up to one per processor.
   - Add `-ThrottleLimit <n>` to run fewer at once, or `-Serial` to run one at a time.
