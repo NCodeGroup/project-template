@@ -1,10 +1,12 @@
 ---
 description: "Run address-feedback on one pull request round after round until it merges or closes — fix, push, comment /review so NCode Review reviews the new commits, wait for its review and new comments, and recommend the merge"
 argument-hint: "[The pull request, such as #42, owner/repo#42 or its URL, optionally only:<login> or exclude:<login>, wait:<hours> to change the 24-hour wait with nothing to answer, and push-branch:<name> for a session's designated branch]"
-model: opus
+model: sonnet
 effort: high
 disable-model-invocation: true
 ---
+This command coordinates: it hands the work to other commands and checks their results. Run it on Sonnet, the model ADR-0097 in `docs/decisions/project-template/` gives every stage but planning, because a session can't switch its own model. A Claude Code command and a VS Code prompt file start on the model their front matter names; in Copilot CLI, which runs a skill on the session's model, select Sonnet with `/model` before you run this command.
+
 Handle every open comment and discussion on this pull request, round after round, in this session, until it merges or closes:
 
 $ARGUMENTS
@@ -28,7 +30,7 @@ You coordinate. Each round is one pass of `address-feedback`: read its installed
 
 A pass follows `address-feedback` from its Start item 1 through its Reply, with these changes:
 
-1. Start item 3: when the pull request's state is `MERGED` or `CLOSED`, the run ends: when it is `MERGED`, first comment on each issue a `Partly completes` line of the pull request's description names, unless it already has an `Autopilot:` comment that links this pull request, and rewrite its body, as `ship-plan` item 9 says for a line marked ` — partly completes #<number>`; under the `landing` line's `merge=auto`, then finish the plan the pull request landed, when one of this clone's worktrees holds it: run `Set-Location -LiteralPath '<folder>'; pwsh -NoProfile -File .template/Get-PlanState.ps1 -NoFetch` for each folder under `.claude/worktrees/`, and in the one whose `pr` is `<number> MERGED` and whose `feedback` is `-`, read `ship-plan`'s and `finish-plan`'s installed files as the introduction reads `address-feedback`'s, follow `ship-plan` with that folder as the plan's folder, then `finish-plan` with the folder's name as its arguments; then confirm the merge commit as Stop the Line item 3 says; then go on with Report. An earlier run's checkout stays as it is, and `/address-feedback <number>` discards it.
+1. Start item 3: when the pull request's state is `MERGED` or `CLOSED`, the run ends: when it is `MERGED`, first comment on each issue a `Partly completes` line of the pull request's description names, unless it already has an `Autopilot:` comment that links this pull request, and rewrite its body, as `ship-plan` item 9 says for a line marked ` — partly completes #<number>`; under the `landing` line's `merge=auto`, then finish the plan the pull request landed, when one of this clone's worktrees holds it: run `Set-Location -LiteralPath '<folder>'; pwsh -NoProfile -File .template/Get-PlanState.ps1 -NoFetch` for each folder under `.claude/worktrees/`, and in the one whose `pr` is `<number> MERGED` and whose `feedback` is `-`, hand `ship-plan`, with that folder as the plan's folder, then `finish-plan`, with the folder's name as its arguments and the main checkout as its folder, each to a subagent on Sonnet, as `address-feedback`'s stage paragraph says; then confirm the merge commit as Stop the Line item 3 says; then go on with Report. An earlier run's checkout stays as it is, and `/address-feedback <number>` discards it.
 2. Start item 5: these aren't items either; list each in the report instead:
    - an NCode Review finding for me, as NCode Review Findings says; every top-level comment NCode Review writes; and every review summary it writes, but for each finding the summary lists that has no thread of its own, which is an item, as `address-feedback`'s Start item 5 says;
    - a thread whose first comment is from a review bot the `landing` line's `review-bots` names and two or more of whose comments start with `Autopilot:`: it is for me, and never gets a third reply.

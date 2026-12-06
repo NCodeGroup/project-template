@@ -6,17 +6,17 @@
     Safe to re-run; overwrites the files it generates from templates\.
 
     Variants (VS Code agents):
-      Local    Hybrid Planner / Local Implementer / Hybrid Reviewer / Hybrid Orchestrator
-               — Opus plans and reviews, the shack PC's local model executes.
-      Copilot  Copilot Planner / Copilot Implementer / Copilot Reviewer / Copilot Orchestrator
-               — Opus plans and reviews, Claude Sonnet 5.5 executes (-CopilotExecutorModel).
+      Local    Hybrid Planner / Local Implementer / Hybrid Reviewer / Hybrid Orchestrator / Hybrid Runner
+               — Opus plans; Sonnet reviews, coordinates and runs the other stages; the shack PC's local model executes.
+      Copilot  Copilot Planner / Copilot Implementer / Copilot Reviewer / Copilot Orchestrator / Copilot Runner
+               — Opus plans; Sonnet reviews, coordinates and runs the other stages; Claude Sonnet 5.5 executes (-CopilotExecutorModel).
 
     Targets and where they write:
       VSCode      -Repo: .github\agents\<variant agents>.agent.md, .github\prompts\<template>.prompt.md
                   -User: ~\.copilot\agents (Copilot harness)
       Claude      -Repo: .claude\commands\<template>.md, .claude\agents\plan-executor.md
                   -User: ~\.claude\commands, ~\.claude\agents
-      CopilotCli  -Repo: .github\skills\<template>\SKILL.md, .github\agents\plan-executor.agent.md
+      CopilotCli  -Repo: .github\skills\<template>\SKILL.md, .github\agents\plan-executor.agent.md, planning-stage.agent.md, workflow-stage.agent.md
                   -User: ~\.copilot\skills, ~\.copilot\agents
 
     Version file: records the template version it installed in .template-version, one line: git describe of this
@@ -55,6 +55,8 @@ param(
     [string]$CopilotFastModel = 'Claude Haiku 5.5 (copilot)',
     [string]$ClaudeExecutorModel = 'claude-sonnet-5-5',
     [string]$CliExecutorModel = 'claude-sonnet-5.5',
+    [string]$CliPlanningModel = 'claude-opus-5.5',
+    [string]$CliStageModel = 'claude-sonnet-5.5',
     [switch]$NoVersionMarker
 )
 $ErrorActionPreference = 'Stop'
@@ -91,19 +93,19 @@ $variants = [ordered]@{}
 if ($Variant -in 'Local', 'Both') {
     $variants.Local = @{
         Tokens = @{
-            PLANNER_AGENT = 'Hybrid Planner'; IMPLEMENTER_AGENT = 'Local Implementer'; REVIEWER_AGENT = 'Hybrid Reviewer'; ORCHESTRATOR_AGENT = 'Hybrid Orchestrator'
+            PLANNER_AGENT = 'Hybrid Planner'; RUNNER_AGENT = 'Hybrid Runner'; IMPLEMENTER_AGENT = 'Local Implementer'; REVIEWER_AGENT = 'Hybrid Reviewer'; ORCHESTRATOR_AGENT = 'Hybrid Orchestrator'
             EXECUTOR_LABEL = 'the local model on the shack PC'; EXECUTOR_MODEL = $LocalModel; FAST_EXECUTOR_MODEL = $FastLocalModel
         }
-        Files  = @{ planner = 'hybrid-planner'; implementer = 'local-implementer'; reviewer = 'hybrid-reviewer'; orchestrator = 'hybrid-orchestrator' }
+        Files  = @{ planner = 'hybrid-planner'; implementer = 'local-implementer'; reviewer = 'hybrid-reviewer'; orchestrator = 'hybrid-orchestrator'; runner = 'hybrid-runner' }
     }
 }
 if ($Variant -in 'Copilot', 'Both') {
     $variants.Copilot = @{
         Tokens = @{
-            PLANNER_AGENT = 'Copilot Planner'; IMPLEMENTER_AGENT = 'Copilot Implementer'; REVIEWER_AGENT = 'Copilot Reviewer'; ORCHESTRATOR_AGENT = 'Copilot Orchestrator'
+            PLANNER_AGENT = 'Copilot Planner'; RUNNER_AGENT = 'Copilot Runner'; IMPLEMENTER_AGENT = 'Copilot Implementer'; REVIEWER_AGENT = 'Copilot Reviewer'; ORCHESTRATOR_AGENT = 'Copilot Orchestrator'
             EXECUTOR_LABEL = ($CopilotExecutorModel -replace '\s*\([^)]*\)\s*$', ''); EXECUTOR_MODEL = $CopilotExecutorModel; FAST_EXECUTOR_MODEL = $CopilotFastModel
         }
-        Files  = @{ planner = 'copilot-planner'; implementer = 'copilot-implementer'; reviewer = 'copilot-reviewer'; orchestrator = 'copilot-orchestrator' }
+        Files  = @{ planner = 'copilot-planner'; implementer = 'copilot-implementer'; reviewer = 'copilot-reviewer'; orchestrator = 'copilot-orchestrator'; runner = 'copilot-runner' }
     }
 }
 foreach ($v in $variants.Values) { $v.Tokens.PLANNER_MODEL = $PlannerModel; $v.Tokens.REVIEWER_MODEL = $ReviewerModel }
@@ -111,7 +113,7 @@ foreach ($v in $variants.Values) { $v.Tokens.PLANNER_MODEL = $PlannerModel; $v.T
 $claudeRole = @{
     planner      = "model: opus`neffort: high"
     analyst      = "model: opus`neffort: high"
-    orchestrator = "model: opus`neffort: high"
+    orchestrator = "model: sonnet`neffort: high"
     reviewer     = "model: sonnet`neffort: high"
     executor     = 'model: inherit'
 }
@@ -121,7 +123,7 @@ function Get-WorktreeSection([string]$Tool, [string]$Kind) {
     if ($Kind -notin 'create', 'analyze', 'join', 'finish' -or -not (Test-Path -LiteralPath $path)) { throw "Unknown worktree value '$Kind'; use create, analyze, join or finish." }
     (Expand-HybridInclude (Read-HybridTemplateFile $path).Body).TrimEnd()
 }
-$vscodeModel = @{ planner = $PlannerModel; analyst = $PlannerModel; orchestrator = $PlannerModel; reviewer = $ReviewerModel }
+$vscodeModel = @{ planner = $PlannerModel; analyst = $PlannerModel; orchestrator = $ReviewerModel; reviewer = $ReviewerModel }
 $skillInput = 'the request given after the command name'
 
 $templates = Get-HybridTemplateList
@@ -186,6 +188,8 @@ foreach ($d in $dest) {
             Write-Generated (Join-Path $d.Skills "$($t.Command)\SKILL.md") ($fm + $body)
         }
         Write-Generated (Join-Path $d.Agents 'plan-executor.agent.md') (Get-RenderedFile "$templateDir/plan-executor.cli.md" @{ CLI_EXECUTOR_MODEL = $CliExecutorModel })
+        Write-Generated (Join-Path $d.Agents 'planning-stage.agent.md') (Get-RenderedFile "$templateDir/planning-stage.cli.md" @{ CLI_PLANNING_MODEL = $CliPlanningModel })
+        Write-Generated (Join-Path $d.Agents 'workflow-stage.agent.md') (Get-RenderedFile "$templateDir/workflow-stage.cli.md" @{ CLI_STAGE_MODEL = $CliStageModel })
     }
     $stateFiles = @(
         if ('VSCode' -in $Target -or 'CopilotCli' -in $Target) { $d.CopilotStateFile }

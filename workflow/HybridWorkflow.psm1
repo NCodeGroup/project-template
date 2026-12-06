@@ -70,10 +70,11 @@ function Expand-HybridInclude([string]$Text) {
         })
 }
 
-# Full prompt text for a template; {{INPUT}} becomes $Placeholder (literal task text, $ARGUMENTS, ${input:...}) and {{STATE_SCRIPT}} becomes the command that runs Get-PlanState.ps1. With -TemplateFeedback, a template whose role isn't executor ends with _template-feedback.md; includes never pass it, so a command holds the section once.
+# Full prompt text for a template; {{INPUT}} becomes $Placeholder (literal task text, $ARGUMENTS, ${input:...}) and {{STATE_SCRIPT}} becomes the command that runs Get-PlanState.ps1. With -TemplateFeedback, a template whose role isn't executor ends with _template-feedback.md; includes never pass it, so a command holds the section once. A template whose role is orchestrator opens with _coordinator-model.md.
 function Get-HybridPromptText([string]$Name, [string]$Placeholder, [string]$StateScript = 'pwsh -NoProfile -File .template/Get-PlanState.ps1', [switch]$TemplateFeedback) {
     $t = Get-HybridTemplate $Name
     $text = $t.Body
+    if ($t.Role -eq 'orchestrator') { $text = (Read-HybridTemplateFile (Join-Path (Get-HybridTemplateDir) '_coordinator-model.md')).Body.TrimEnd() + "`n`n" + $text }
     if ($t.AppendFormat) { $text = $text.TrimEnd() + "`n`n" + (Read-HybridTemplateFile (Join-Path (Get-HybridTemplateDir) '_plan-format.md')).Body }
     if ($TemplateFeedback -and $t.Role -ne 'executor') { $text = $text.TrimEnd() + "`n`n" + (Read-HybridTemplateFile (Join-Path (Get-HybridTemplateDir) '_template-feedback.md')).Body }
     $text = $text.Replace('{{INPUT}}', $Placeholder)
