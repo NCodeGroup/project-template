@@ -1360,6 +1360,9 @@ Check 'workflow: Stop the Line leaves out the runs GitHub files under the newest
 $m = @(Get-MissingText ($updatePlanFiles + $issuePlanFiles) ('When the request changes `package_manager`, the update moves `build_command` and `test_command`', 'whose Files line is `pnpm-lock.yaml` when the output names the lock file'))
 Check 'workflow: plan-template-update gives the trial of a package manager change the answers and the lock file the update names' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($updatePlanFiles + $issuePlanFiles) ('then it is that step, titled `Take <repository> <tag>`', 'so one step carries both rules'))
+Check 'workflow: a template update that takes a blocker release is titled Take <repository> <tag>, as run-epic and Dependent Issues title it' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
