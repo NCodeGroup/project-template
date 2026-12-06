@@ -179,6 +179,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Node.js with npm, pnpm, Yarn and Bun
 - The project rules' Node.js section tells a project to install with pnpm as ADR-0202 says, and a Node.js project on another manager that it keeps its answer
   - **For:** Every render that uses Node.js; no other
+- ADR-0095, the frontend stack record, naming React and MUI for a page and Starlight for a documentation site; `/plan-feature`, and through it `/plan-issue`, and `/decompose-issue` name it
+  - **For:** Every render; the commands where Claude Code is in `workflow_tools`
 - The dev container:
   - the Dockerfile's one `FROM` names the stack's image by tag and digest
   - `devcontainer.json` pins each Feature to a version and runs `.template/Initialize-DevContainer.ps1`, which parses and whose help names `.template/Initialize-Nvs.ps1` and `build/Install-Dotnet.ps1` only where the render has them

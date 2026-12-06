@@ -69,6 +69,9 @@ To move to another version, change `.node-version` and run the script again.
 A project installs its Node.js packages with pnpm, the template's standard ([ADR-0202](template/docs/decisions/project-template/0202-nodejs-packages-are-installed-with-pnpm.md)), whether it is a Node.js project or another stack's that adds Node.js packages, such as a web page built with Vite.
 Install pnpm once with `npm install --global pnpm`: it then runs the version each project's `package.json` names in its `packageManager` field. The `package_manager` answer defaults to pnpm, as [the questions](docs/questions.md) say.
 
+A project that ships a web frontend builds it on the stack [ADR-0095](template/docs/decisions/project-template/0095-a-web-frontend-uses-typescript-react-and-mui-and-a-documentation-site-uses-starlight.md) names for its kind: TypeScript, React and MUI, built with Vite and tested with Vitest, for an application or a page, and the NCodeGroup/docs toolchain, Astro Starlight, for a documentation site.
+A project of another stack that adds one answers `uses_node`, installs its packages with pnpm, and runs its build and tests from the project's own build and test commands.
+
 Outside a project, `nvs add lts` and `nvs link lts` do the same for the current LTS release.
 
 If the next Git Bash warns that it found `~/.bashrc` but no `~/.bash_profile`, that's expected: Git for Windows then creates a `~/.bash_profile` that loads `~/.bashrc`.
