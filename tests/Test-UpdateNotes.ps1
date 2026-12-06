@@ -50,7 +50,7 @@
                 nothing when README.md names it, the file is modified or another file is added.
       powershell-floor-note Get-PowerShellFloorNote names CONTRIBUTING.md, AGENTS.md and README.md, with each line that
                 says PowerShell 7 alone, in the template's words or their own, also across a line break or with CRLF, and
-                nothing once they name 7.6 or later, for the dev container sentences the template writes, or without them.
+                nothing once they name 7.6 or later, for a line that names the dev container, or without them.
       changelog-entries-note Get-ChangelogEntriesNote prints the paragraph that says plans now write changelog.d/ entry
                 files, citing ADR-0081, when the update adds changelog.d/README.md, and nothing when the file is
                 modified or another file is added, and, under release: none or without AGENTS.md, how to fold and

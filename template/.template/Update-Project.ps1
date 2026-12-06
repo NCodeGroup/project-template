@@ -1239,8 +1239,9 @@ function Get-DevContainerNote([object[]]$Changes) {
 
 # CONTRIBUTING.md, AGENTS.md and README.md are the project's, so an update names each of them that says PowerShell 7
 # alone, in the template's words or its own, with the line the template writes and each line that says it: the
-# template's scripts declare #Requires -Version 7.6. The template's dev container sentences ("installs PowerShell 7",
-# "has Git and PowerShell 7") say what the container installs, not the floor, so they don't count.
+# template's scripts declare #Requires -Version 7.6. A line that names the dev container, "dev container" or
+# ".devcontainer", says what the container installs, not the floor, in the template's words or a project's own, and
+# so do "installs PowerShell 7" and "has Git and PowerShell 7": none of them counts.
 function Get-PowerShellFloorNote {
     $templateLines = [ordered]@{
         'CONTRIBUTING.md' = '- Git, and PowerShell 7.6 or later (`pwsh`): every command here runs from the repository root in PowerShell 7.6 or later.'
@@ -1251,9 +1252,10 @@ function Get-PowerShellFloorNote {
         foreach ($file in $templateLines.Keys) {
             if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
             $text = [string](Get-Content -LiteralPath $file -Raw)
-            $found = @([regex]::Matches($text, '(?<!\binstalls\s+)(?<!\bhas Git and\s+)\bPowerShell\s+7(?!\d|\.\d|\s*\(7\.\d)'))
-            if (-not $found.Count) { continue }
             $all = $text -split '\r?\n'
+            $found = @([regex]::Matches($text, '(?<!\binstalls\s+)(?<!\bhas Git and\s+)\bPowerShell\s+7(?!\d|\.\d|\s*\(7\.\d)') |
+                    Where-Object { $all[($text.Substring(0, $_.Index) -split '\n').Count - 1] -notmatch '(?i)dev container|\.devcontainer' })
+            if (-not $found.Count) { continue }
             "  - ${file}: $($templateLines[$file])"
             foreach ($n in @($found | ForEach-Object { ($text.Substring(0, $_.Index) -split '\n').Count } | Sort-Object -Unique)) {
                 "    line ${n}: $($all[$n - 1].Trim())"
