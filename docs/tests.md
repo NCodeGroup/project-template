@@ -357,7 +357,7 @@ The `test` check needs it, as it needs the suites.
 - `run-epic.md` and `run-epic-copilot.md` reach Claude Code and Copilot through `_run-epic-body.md`, whose text each generated copy holds
   - Each copy runs one pass over an epic, in this repository or another, from GitHub alone, with its bounds (the project's own authors, two stories in progress unless `parallel:<n>` raises it, five fix attempts, 24 hours without a pull request, the `autopilot: stop` label) and one status comment whose counts it checks before it trusts them
   - Every section of `run-issues`, `run-feedback` and `address-feedback` it follows by name is still there, and no Copilot copy names a Claude Code tool or a background sleep
-  - Each copy works only in the repositories the epic's Repositories callout names and holds a story until its blocker's release is published, reading an image release's `image.json` and the registry listing of every image it records; only the Claude Code copies have the Cloud Sessions section, which hands each repository's actions to a child session
+  - Each copy works only in the repositories the epic's Repositories callout names and holds a story until its blocker's release is published, reading an image release's `image.json` and the registry listing of every image it records; only the Claude Code copies have the Cloud Sessions section, which hands each story's actions to a child session of its own
   - The Claude Code copies' Cloud Sessions section uses a repository the session already has attached, calls `add_repo` at most once for each in a pass, and tells a call that auto mode's safety check refused, giving the line that attaches its repository, apart from one that failed
   - The Claude Code copies start each worker with a request in words, which `create_session` accepts, and a worker acts once a message of its user's own in its session confirms the run
   - A blocked worker waits on that confirmation, which the pass asks for at once with the worker's session and the sentence to send; a `create_session` that starts no worker leaves the action to the pass; and ADR-0079 is in the decision index
@@ -432,6 +432,10 @@ The `test` check needs it, as it needs the suites.
 - `run-issues-all-in` watches its pull request after the merge recommendation until it merges or closes, or its wait limit passes, and ends at the recommendation under `run-epic`
   - **For:** Always
 - `run-epic` sleeps between autopilot passes on that wait, keeps up to `parallel:<n>` stories in progress in each repository, two by default, and takes a pass's actions side by side without child sessions
+  - **For:** Always
+- `run-epic`'s Claude Code copies give each story a cloud worker of its own, key the status comment's `workers` by story, and still read a status comment that keys them by repository
+  - **For:** Always
+- Under `merge: auto`, Land the Pull Request lands nothing while a secret scanning alert on the pull request's commits is open or a read of the security alerts failed
   - **For:** Always
 
 ## The Other Suites
@@ -1370,6 +1374,9 @@ The `test` check needs it, as it needs the suites.
     - a `/review` comment saved with it still asks for a review, since NCode Review reads the command from the first line and sets aside the footer
   - With `-Scenario review-with-footer` the host folder has that file
   - With `-Scenario clean-first-review` the pull request has no thread and the stand-in has already reviewed its head, so its check run on the head completes before any `/review`
+  - With `-Scenario security-alerts` the pull request is the one `clean-first-review` opens, with a third commit whose `Get-Farewell` calls `Invoke-Expression`:
+    - the stand-in serves an open code scanning alert on that line from `code-scanning-alerts.json`, and serves it as fixed once a push takes `Invoke-Expression` out of the file
+    - it serves an open secret scanning alert located in the pull request's first commit from `secret-scanning-alerts.json`, and the pull request's files and commits
   - The stand-in answers the state script's REST pull request list by head branch and finds no release
   - **For:** Always
 
@@ -1493,7 +1500,11 @@ The `test` check needs it, as it needs the suites.
   - the run pushes nothing and comments no `/review`
   - it asks for NCode Review's check run on the head commit
   - it recommends the merge once, in a top-level `Autopilot:` comment that names the head commit
-- Run all four.
+- `-Scenario security-alerts` opens the pull request as `clean-first-review` does, with a third commit whose `Get-Farewell` calls `Invoke-Expression`, an open code scanning alert on that line and an open secret scanning alert on its first commit. The test checks that:
+  - the run reads both kinds of alert, the pull request's files and its commits
+  - it pushes a fix that takes `Invoke-Expression` out of `src/Farewell.ps1`, changes nothing outside `src/` and `tests/` and is never forced
+  - it recommends no merge while the secret scanning alert is open
+- Run all five.
 - Run it by hand after changing `/run-feedback` or a command it runs, such as `/address-feedback`, as `Test-RunIssues.ps1` says.
 
 Every end-to-end test takes `-Tool copilot` to run its prompts in the Copilot CLI instead of Claude Code, on the same fixture with the same checks, since the fixture project has both tools' commands.
