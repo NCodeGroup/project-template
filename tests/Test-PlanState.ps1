@@ -610,6 +610,19 @@ try {
     $r = Test-State (Get-State $ubMixed.Repo) @{ pr = '6 MERGED'; merge = $ubMixed.Squash; landed = 'yes'; next = 'finish-plan' }
     Check 'local: one merged request whose refs/pull/<number>/head origin lacks keeps no other merged head out of the clone' $r.Ok $r.Detail
 
+    # A landed plan whose branch took GitHub's Update branch merge after its review: the review is stale, yet a review
+    # can't change work already on the default branch.
+    $ubReviewed = New-UpdateBranchClone (Join-Path $Work 'update-branch-reviewed/github.com')
+    Set-MergedRequest $ubReviewed.Squash $ubReviewed.Update
+    $reviewedAt = Get-Head $ubReviewed.Repo
+    $null = Get-State $ubReviewed.Repo
+    Push-Location $ubReviewed.Repo
+    try { Invoke-Git merge -q --ff-only $ubReviewed.Update }
+    finally { Pop-Location }
+    Write-Text (Join-Path $ubReviewed.Repo 'PLAN.md') (New-PlanText 'x' $reviewedAt)
+    $r = Test-State (Get-State $ubReviewed.Repo) @{ landed = 'yes'; reviewed = 'stale'; next = 'finish-plan' }
+    Check 'next: a landed plan whose review went stale after a merge-only push goes on to finish-plan, never review-plan-diff' $r.Ok $r.Detail
+
     # 15. A merged pull request on a GitHub origin.
     $gh = New-MergedClone (Join-Path $Work 'github.com')
 
@@ -1297,6 +1310,142 @@ try {
     Check 'decision-renumber: a record kept as a .md.jinja file whose number another plan''s .md.jinja record took is named' ("$answer".Contains('docs/decisions/1005-plan.md.jinja=1006')) "answer='$answer'"
     # Get-DecisionRenumber's git calls fail on purpose above (no-such-branch, broken): don't let their exit code leak into the next section.
     $global:LASTEXITCODE = 0
+}
+finally { $env:PATH = $savedPath }
+
+# 21c. Answers a plan changed while the default branch took a template update.
+$aOrigin = Join-Path $Work 'answers/github.com/origin.git'
+$aSeed = Join-Path $Work 'answers/seed'
+$aRepo = Join-Path $Work 'answers/repo'
+function New-AnswersText([string]$Commit, [string]$UsesNode) {
+    "_commit: $Commit`n_src_path: gh:NCodeGroup/project-template`nuses_node: $UsesNode`n"
+}
+Push-Location $Work
+try {
+    Invoke-Git init -q --bare -b main $aOrigin
+    Invoke-Git clone -q $aOrigin $aSeed
+}
+finally { Pop-Location }
+Push-Location $aSeed
+try {
+    Write-Text (Join-Path $aSeed '.copier-answers.yml') (New-AnswersText 'v0.1.0' 'false')
+    Invoke-Git add .copier-answers.yml
+    Invoke-Git commit -q -m 'Add the answers'
+    Invoke-Git push -q origin HEAD:refs/heads/main
+}
+finally { Pop-Location }
+Push-Location $Work
+try { Invoke-Git clone -q $aOrigin $aRepo }
+finally { Pop-Location }
+[IO.File]::AppendAllText((Join-Path $aRepo '.git/info/exclude'), "PLAN.md`n")
+Push-Location $aRepo
+try {
+    Invoke-Git switch -q -c worktree-answers
+    Write-Text (Join-Path $aRepo '.copier-answers.yml') (New-AnswersText 'v0.1.0' 'true')
+    Invoke-Git add .copier-answers.yml
+    Invoke-Git commit -q -m 'Plan step 1: Turn uses_node on'
+}
+finally { Pop-Location }
+$aPlan = Join-Path $aRepo 'PLAN.md'
+Write-Text $aPlan (New-PlanText 'x' (Get-Head $aRepo))
+Write-Text (Join-Path $bin 'pr.json') '[]'
+$savedPath = $env:PATH
+$env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
+try {
+    $r = Test-State (Get-State $aRepo) @{ host = 'github'; rerender = 'none' }
+    Check 'rerender: none while the default branch keeps the template version the plan branched from' $r.Ok $r.Detail
+
+    Push-Location $aSeed
+    try {
+        Write-Text (Join-Path $aSeed '.copier-answers.yml') (New-AnswersText 'v0.2.0' 'false')
+        Invoke-Git add .copier-answers.yml
+        Invoke-Git commit -q -m 'Update the template'
+        Invoke-Git push -q origin HEAD:refs/heads/main
+    }
+    finally { Pop-Location }
+    $r = Test-State (Get-State $aRepo) @{ rerender = 'v0.2.0'; conflicts = 'none'; next = 'ship-plan' }
+    Check 'rerender: names the version the default branch took when the plan changed another answer' $r.Ok $r.Detail
+
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 6; state = 'OPEN'; mergeCommit = $null; headRefOid = (Get-Head $aRepo); baseRefName = 'main' }) -Depth 3)
+    $r = Test-State (Get-State $aRepo) @{ pr = '6 OPEN'; rerender = 'v0.2.0'; next = 'ship-plan' }
+    Check 'next: an open pull request whose answers must be rendered again at the default branch version goes back to ship-plan' $r.Ok $r.Detail
+
+    Push-Location $aRepo
+    try {
+        Invoke-Git fetch -q origin
+        Invoke-Git merge -q --no-ff -m 'Plan step 2: Merge origin/main in' origin/main
+    }
+    finally { Pop-Location }
+    Write-Text $aPlan (New-PlanText 'x' (Get-Head $aRepo))
+    $r = Test-State (Get-State $aRepo) @{ rerender = 'none'; next = 'wait pull request #6 is open: run ship-plan again once it merges' }
+    Check 'rerender: none once the plan merged the default branch in' $r.Ok $r.Detail
+
+    Push-Location $aRepo
+    try {
+        Invoke-Git switch -q -c worktree-update origin/main~1
+        Write-Text (Join-Path $aRepo '.copier-answers.yml') (New-AnswersText 'v0.3.0' 'false')
+        Invoke-Git add .copier-answers.yml
+        Invoke-Git commit -q -m 'Plan step 1: Update the template'
+    }
+    finally { Pop-Location }
+    Write-Text $aPlan (New-PlanText 'x' (Get-Head $aRepo))
+    $r = Test-State (Get-State $aRepo) @{ rerender = 'none' }
+    Check 'rerender: none for a template update, which moves _commit itself' $r.Ok $r.Detail
+
+    Push-Location $aRepo
+    try {
+        Invoke-Git fetch -q origin
+        Invoke-Git switch -q -c worktree-shape origin/main
+        Write-Text (Join-Path $aRepo '.copier-answers.yml') (New-AnswersText 'v0.2.0' 'true')
+        Invoke-Git add .copier-answers.yml
+        Invoke-Git commit -q -m 'Plan step 1: Turn uses_node on'
+    }
+    finally { Pop-Location }
+    Write-Text $aPlan (New-PlanText 'x' (Get-Head $aRepo))
+    Push-Location $aSeed
+    try {
+        Write-Text (Join-Path $aSeed '.copier-answers.yml') (New-AnswersText '-v0.4.0' 'false')
+        Invoke-Git add .copier-answers.yml
+        Invoke-Git commit -q -m 'Name a version that is not one'
+        Invoke-Git push -q origin HEAD:refs/heads/main
+    }
+    finally { Pop-Location }
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 7; state = 'OPEN'; mergeCommit = $null; headRefOid = (Get-Head $aRepo); baseRefName = 'main' }) -Depth 3)
+    $r = Test-State (Get-State $aRepo) @{ pr = '7 OPEN'; rerender = 'unknown'; next = 'wait pull request #7 is open: run ship-plan again once it merges' }
+    Check 'rerender: unknown, never a version, when the default branch _commit is not shaped like one' $r.Ok $r.Detail
+
+    Push-Location $aSeed
+    try {
+        Write-Text (Join-Path $aSeed '.copier-answers.yml') "_src_path: gh:NCodeGroup/project-template`nuses_node: false`n"
+        Invoke-Git add .copier-answers.yml
+        Invoke-Git commit -q -m 'Drop the _commit line'
+        Invoke-Git push -q origin HEAD:refs/heads/main
+    }
+    finally { Pop-Location }
+    $r = Test-State (Get-State $aRepo) @{ rerender = 'none' }
+    Check 'rerender: none when the default branch answers file has no _commit line' $r.Ok $r.Detail
+
+    Push-Location $aSeed
+    try {
+        Invoke-Git rm -q .copier-answers.yml
+        Invoke-Git commit -q -m 'Delete the answers file'
+        Invoke-Git push -q origin HEAD:refs/heads/main
+    }
+    finally { Pop-Location }
+    $r = Test-State (Get-State $aRepo) @{ rerender = 'none' }
+    Check 'rerender: none when the default branch has no answers file' $r.Ok $r.Detail
+
+    Push-Location $aRepo
+    try {
+        Invoke-Git switch -q --orphan worktree-orphan
+        Write-Text (Join-Path $aRepo '.copier-answers.yml') (New-AnswersText 'v0.1.0' 'true')
+        Invoke-Git add .copier-answers.yml
+        Invoke-Git commit -q -m 'Plan step 1: Start over'
+    }
+    finally { Pop-Location }
+    Write-Text $aPlan (New-PlanText 'x' (Get-Head $aRepo))
+    $r = Test-State (Get-State $aRepo) @{ rerender = 'unknown' }
+    Check 'rerender: unknown when the branch shares no commit with the default branch' $r.Ok $r.Detail
 }
 finally { $env:PATH = $savedPath }
 

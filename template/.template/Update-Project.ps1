@@ -2064,7 +2064,7 @@ try {
 
     # A success ends with exit 0, not return, which would hand a caller that runs this with & the exit code of the last
     # git command, such as git apply --check's 1 for a hunk the project lacks.
-    if (-not (git status --porcelain)) { "Already up to date: template $to."; Get-ReleasePolicyNote; Get-LicenseWarning; Get-BadgeReminder; Get-ReadmeNote; Get-ImmutableReleaseNote $false; Get-CodeReviewNote $originRepository; Get-CodeQLVisibilityNote $originRepository; exit 0 }
+    if (-not (git status --porcelain)) { "Already up to date: template $to."; if ($requestedData.Count) { "-Data changed no answer: .copier-answers.yml already held each value it gives, so no file was rendered again. A file those answers gate keeps the version it was rendered from, which is older than template $to when a merge, not an update, moved the _commit in .copier-answers.yml." }; Get-ReleasePolicyNote; Get-LicenseWarning; Get-BadgeReminder; Get-ReadmeNote; Get-ImmutableReleaseNote $false; Get-CodeReviewNote $originRepository; Get-CodeQLVisibilityNote $originRepository; exit 0 }
     "Template $from -> ${to}:"
     $changes | Sort-Object Kind, File | ForEach-Object { '  {0,-9} {1}' -f $_.Kind, $_.File }
     # A file the update leaves as the project had it lost nothing, such as a local edit the new version also makes or a

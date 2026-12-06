@@ -23,7 +23,7 @@ From this repository's clone, `.\Update-Project.ps1 -Path C:\src\qso-viewer` doe
   - **Purpose:** Template version to update to
 - `-Data`
   - **Default:** None
-  - **Purpose:** Answers to change: `-Data @{ author_name = 'K0MTP' }`. Template-owned and merged files follow the new answer; project-owned files don't
+  - **Purpose:** Answers to change: `-Data @{ author_name = 'K0MTP' }`. Template-owned and merged files follow the new answer; project-owned files don't. When `.copier-answers.yml` already holds each answer given, nothing is rendered again, and the run says so
 - `-NoCommit`
   - **Default:** Off
   - **Purpose:** Stage the update instead of committing it
