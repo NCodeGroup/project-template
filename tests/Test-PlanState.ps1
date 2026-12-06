@@ -385,10 +385,19 @@ Write-Text (Join-Path $study 'ANALYSIS.md') "# Analysis: Study of the parser`n"
 Add-Commit $pickDb 'docs.md' 'Record decision: Use SQLite'
 $r = Test-State (Get-State $repo) @{ plans = 'other=Other plan'; analyses = 'pick-db=Use SQLite; study=Study of the parser' }
 Check 'local: lists the analysis worktrees' $r.Ok $r.Detail
-$r = Test-State (Get-State $study) @{ worktree = 'study'; plan = '-'; landed = 'yes'; next = 'finish-plan'; analyses = 'pick-db=Use SQLite' }
+$r = Test-State (Get-State $study) @{ worktree = 'study'; plan = '-'; landed = 'yes'; next = 'none no plan in this folder; open plans: other; open analyses: pick-db'; analyses = 'pick-db=Use SQLite' }
 Check 'local: an analysis worktree names itself and lists the other analyses' $r.Ok $r.Detail
 $r = Test-State (Get-State $pickDb) @{ plan = '-'; landed = 'no'; analyses = 'study=Study of the parser'; next = 'none no plan in this folder; open plans: other; open analyses: study' }
 Check 'next: a worktree without a plan names the open plans and analyses' $r.Ok $r.Detail
+# A plan worktree made from the default branch waits for its plan: with no commit of its own, nothing landed from it.
+Push-Location $repo
+try { Invoke-Git worktree add -q --no-track -b worktree-fresh .claude/worktrees/fresh origin/main }
+finally { Pop-Location }
+$r = Test-State (Get-State (Join-Path $repo '.claude/worktrees/fresh')) @{ plan = '-'; ahead = '0'; landed = 'yes'; next = 'none no plan in this folder; open plans: other; open analyses: pick-db, study' }
+Check 'next: a new plan worktree with no commit of its own waits for its plan, never finish-plan' $r.Ok $r.Detail
+Push-Location $repo
+try { Invoke-Git worktree remove --force .claude/worktrees/fresh; Invoke-Git branch -q -D worktree-fresh }
+finally { Pop-Location }
 Push-Location $repo
 try {
     Invoke-Git worktree add -q --no-track -b worktree-notes .claude/worktrees/notes origin/main
