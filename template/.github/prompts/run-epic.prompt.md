@@ -2,7 +2,7 @@
 description: "Take an epic from open to closed across the repositories its Repositories callout names, one reconcile pass per run or passes back to back on autopilot — work out each story's stage from GitHub, advance each by at most one action through run-issues-all-in, run-feedback, ship-plan and finish-plan, and keep one status comment on the epic"
 argument-hint: "The epic, such as #12 in this repository or NCodeGroup/planning#7 in another; mode:pass or mode:autopilot to choose one pass or passes until the epic closes without being asked; and push-branch:<name> to push through a session's designated branch"
 agent: agent
-model: "Claude Opus 5.5 (copilot)"
+model: "Claude Sonnet 5.5 (copilot)"
 ---
 Run this epic's stories, one pass or, on autopilot, passes until it closes, in this session:
 

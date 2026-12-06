@@ -1,7 +1,7 @@
 ---
 description: "Take open issues from plan to landing in one session — plan, execute, review and open a draft pull request for each in turn, answer my review threads and comments, and land it once I merge"
 argument-hint: "[Issues to run, such as #42 #43, or a filter such as label:bug, epic:#12 or epic:<owner/repo>#12, a milestone or search words, wait:<hours> to change the 24-hour wait for each merge, and push-branch:<name> to push through a session's designated branch]"
-model: opus
+model: sonnet
 effort: high
 disable-model-invocation: true
 ---

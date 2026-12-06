@@ -2,7 +2,7 @@
 description: "Run PLAN.md in one session — you verify and re-plan, a cheaper subagent executes each step"
 argument-hint: "Optional extra instructions, such as a step to start from; the plan's worktree name when several are open"
 agent: agent
-model: "Claude Opus 5.5 (copilot)"
+model: "Claude Sonnet 5.5 (copilot)"
 ---
 ## Work in the plan's worktree
 
