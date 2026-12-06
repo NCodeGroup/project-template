@@ -1259,6 +1259,8 @@ $m += @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-docs.
 Check 'workflow: an issue that asks for decision records takes the docs kind, its research and experiments recorded under Facts with their sources' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $planFormatFiles ('unless a check of the repository needs more of them changed in one commit', 'A decision record that amends another is such a case'))
 Check 'workflow: the plan format lets a step change more than three files when a check needs them changed in one commit' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $issuePlanFiles ('each issue whose own kind would be bugfix keeps the bugfix kind', 'a step that adds a regression test that fails because of its root cause'))
+Check 'workflow: plan-issue keeps each bug its test-first steps in a plan for several issues of another kind' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
