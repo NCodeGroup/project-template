@@ -1391,6 +1391,61 @@ try {
     Write-Text $aPlan (New-PlanText 'x' (Get-Head $aRepo))
     $r = Test-State (Get-State $aRepo) @{ rerender = 'none' }
     Check 'rerender: none for a template update, which moves _commit itself' $r.Ok $r.Detail
+
+    Push-Location $aRepo
+    try {
+        Invoke-Git fetch -q origin
+        Invoke-Git switch -q -c worktree-shape origin/main
+        Write-Text (Join-Path $aRepo '.copier-answers.yml') (New-AnswersText 'v0.2.0' 'true')
+        Invoke-Git add .copier-answers.yml
+        Invoke-Git commit -q -m 'Plan step 1: Turn uses_node on'
+    }
+    finally { Pop-Location }
+    Write-Text $aPlan (New-PlanText 'x' (Get-Head $aRepo))
+    Push-Location $aSeed
+    try {
+        Write-Text (Join-Path $aSeed '.copier-answers.yml') (New-AnswersText '-v0.4.0' 'false')
+        Invoke-Git add .copier-answers.yml
+        Invoke-Git commit -q -m 'Name a version that is not one'
+        Invoke-Git push -q origin HEAD:refs/heads/main
+    }
+    finally { Pop-Location }
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @(@{ number = 7; state = 'OPEN'; mergeCommit = $null; headRefOid = (Get-Head $aRepo); baseRefName = 'main' }) -Depth 3)
+    $r = Test-State (Get-State $aRepo) @{ pr = '7 OPEN'; rerender = 'unknown'; next = 'wait pull request #7 is open: run ship-plan again once it merges' }
+    Check 'rerender: unknown, never a version, when the default branch _commit is not shaped like one' $r.Ok $r.Detail
+
+    Push-Location $aSeed
+    try {
+        Write-Text (Join-Path $aSeed '.copier-answers.yml') "_src_path: gh:NCodeGroup/project-template`nuses_node: false`n"
+        Invoke-Git add .copier-answers.yml
+        Invoke-Git commit -q -m 'Drop the _commit line'
+        Invoke-Git push -q origin HEAD:refs/heads/main
+    }
+    finally { Pop-Location }
+    $r = Test-State (Get-State $aRepo) @{ rerender = 'none' }
+    Check 'rerender: none when the default branch answers file has no _commit line' $r.Ok $r.Detail
+
+    Push-Location $aSeed
+    try {
+        Invoke-Git rm -q .copier-answers.yml
+        Invoke-Git commit -q -m 'Delete the answers file'
+        Invoke-Git push -q origin HEAD:refs/heads/main
+    }
+    finally { Pop-Location }
+    $r = Test-State (Get-State $aRepo) @{ rerender = 'none' }
+    Check 'rerender: none when the default branch has no answers file' $r.Ok $r.Detail
+
+    Push-Location $aRepo
+    try {
+        Invoke-Git switch -q --orphan worktree-orphan
+        Write-Text (Join-Path $aRepo '.copier-answers.yml') (New-AnswersText 'v0.1.0' 'true')
+        Invoke-Git add .copier-answers.yml
+        Invoke-Git commit -q -m 'Plan step 1: Start over'
+    }
+    finally { Pop-Location }
+    Write-Text $aPlan (New-PlanText 'x' (Get-Head $aRepo))
+    $r = Test-State (Get-State $aRepo) @{ rerender = 'unknown' }
+    Check 'rerender: unknown when the branch shares no commit with the default branch' $r.Ok $r.Detail
 }
 finally { $env:PATH = $savedPath }
 
