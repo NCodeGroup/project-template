@@ -23,8 +23,9 @@ releases (25 and later) no longer bundle Corepack.
    project-owned, for a `stack: node` project; a project of another stack writes the same file beside its
    `package.json`.
 4. pnpm runs no dependency's build (install) script unless `allowBuilds` in `pnpm-workspace.yaml` allows that package,
-   and `strictDepBuilds`, on by default, fails the install on one not reviewed. Each `allowBuilds` entry has a comment
-   saying why the package needs its script.
+   and `strictDepBuilds: true`, which the file sets rather than leaving it to the default of the pnpm version a project
+   pins, fails the install on one not reviewed. Each `allowBuilds` entry has a comment saying why the package needs its
+   script.
 5. CI and the Copilot setup install pnpm with `pnpm/action-setup`, pinned to a full commit SHA (ADR-0008), which installs
    the version `packageManager` names, once `package.json` exists. The dev container stands in for it with
    `npm install --global` of that version, as
