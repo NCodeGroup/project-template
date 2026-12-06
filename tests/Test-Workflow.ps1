@@ -1312,6 +1312,8 @@ $m = @(Get-MissingText $planFormatFiles ('A Done-when command holds no backtick'
 Check 'workflow: the plan format keeps backticks out of Done-when commands' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText @($issuePlanFiles + 'template\.github\agents\copilot-planner.agent.md' + 'template\.github\agents\hybrid-planner.agent.md') ('fail in CI, such as with `Cannot find module`', 'whose Done-when proves them outside the main checkout'))
 Check 'workflow: a plan that changes Node.js packages proves its install, build and tests in a clone outside the main checkout' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $stopFiles ('/ccr/comments/<comment id>/resolve"', '/ccr/ready_for_review"', '/ccr/convert_to_draft"', '/ccr/auto_merge" -f merge_method=<method>', '-X DELETE "repos/{owner}/{repo}/pulls/<number>/ccr/auto_merge"', 'When none of these forms answers'))
+Check 'workflow: landing and stopping the line fall back to the proxy ccr routes and give up only when no form answers' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
