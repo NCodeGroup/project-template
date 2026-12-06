@@ -254,6 +254,14 @@ The `test` check needs it, as it needs the suites.
   - The root wrapper updates another project by `-Path`
   - The root wrapper's update keeps Copier's mirror out of the `COPIER_CACHE_DIR` it was given, in a folder of its own, and puts the variable back
   - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`; the root wrapper on a Node.js project, in `tests/Test-ProjectUpdateHooks.ps1`
+- The template rules say a breaking change held for a later bundled major takes no `Release:` line and sets `version.json` to that major's first version
+  - **For:** A .NET library; every other .NET render, which doesn't say it
+- The template rules, and `CLAUDE.md` where the project has it, say a filter run of `/run-issues-all-in` changes protected paths once you authorize them in the session
+  - **For:** Always
+- The template rules and the C# conventions say `build/dod.ps1` checks the Markdown links as CI does when Node.js is on `PATH`
+  - **For:** .NET
+- `docs/api-compatibility.md` says each extension-block member takes its member line and its static form
+  - **For:** A .NET library
 
 ## Checks on the Workflow
 
@@ -357,6 +365,24 @@ The `test` check needs it, as it needs the suites.
 - `review-plan-diff` checks each changed file against the instruction files whose `applyTo` or `paths:` match it and reports each departure as should-fix
   - **For:** Always
 - Every command that posts comments and replies from files includes `workflow/templates/_reply-check.md`, which reads each post back by its id and writes the file's text over it once when it differs
+  - **For:** Always
+- `triage-issues` reads the open pull requests once, a page at a time, judges no issue ready when that read fails, and, with `plan-issue`, counts a pull request as naming an issue only by a `Closes`, `Fixes`, `Resolves` or `Refs` line or its `worktree-issue-<number>` branch
+  - **For:** Always
+- `triage-issues` judges an issue whose change already landed `done`, checked against the code, and routes it to the maintainer to close as completed, with no decline label
+  - **For:** Always
+- `plan-issue` stops on an issue that doesn't fit one plan, the plan format keeps `PLAN.md` at most 65,000 characters long, and `run-issues-all-in` lifts that limit, its snapshot posted in parts
+  - **For:** Always
+- The plan format and the changelog rules give a breaking change the project holds for a later bundled major no `Release:` line unless it releases that major, and still set `version.json` to that major
+  - **For:** Always
+- `run-issues`, `run-issues-all-in` and `run-feedback` recommend no merge until every check run on the pull request's head has completed and none failed, and `run-issues` gives a failed one a fix step from its job's log
+  - **For:** Always
+- A filter run of `run-issues-all-in` takes the maintainer's word in the session as authorizing protected paths from then on (ADR-0094)
+  - **For:** Always
+- `plan-issue` stops when its read of the open pull requests fails, and never reads it as none
+  - **For:** Always
+- `plan-issue` reads every open pull request a page at a time and counts only a same-repository one by the project's people that names the issue, by its description or its `worktree-issue-<number>` branch
+  - **For:** Always
+- `run-issues` and `run-feedback` stop on a check run on the pull request's head that waits for approval, `action_required`, naming it for the maintainer
   - **For:** Always
 
 ## The Other Suites
@@ -580,6 +606,7 @@ The `test` check needs it, as it needs the suites.
   - Notes: `-Notes` writes a version's notes at its tag, or at `-Commit` for a version with no tag, from its section, its entry files or a pre-release catalog, and tags and publishes nothing; a version that isn't major.minor.patch, one with a capital V, a missing `-OutFile`, and a version with no notes or blank notes fail
   - Fold under `release: none`: `-Fold` also writes the entry files no release published into `## [Unreleased]`, in the order they reached the branch, beside a hand release's section
   - Without `AGENTS.md`: `-Notes` and `-Fold` run as under `release: none`, and a plain run still publishes nothing
+  - No changelog: a project with entry files and no changelog still tags and publishes its entry release, and `-Find` names it; without entry files it publishes nothing
   - **For:** Always
 - `tests/Test-LibraryRelease.ps1`: both copies of `Get-AssemblyVersionFloor`, `Get-NuGetPublisher`, `Update-VersionFile`, `Test-PackageValidationBaseline`, `Test-PreReleaseProject` and `Get-CSharpFileWithoutHeader`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`
   - They name the assembly version a release of the current major shipped above the pin, and nothing for a project that sets its own, a new major or no tag
@@ -727,12 +754,16 @@ The `test` check needs it, as it needs the suites.
   - They do so only when `.config/dotnet-tools.json` names CSharpier
   - They never name a template script or one that only names the check in a comment, comment-based help or a string
   - **For:** Always
-- `tests/Test-WorktreeBuildScripts.ps1`: `build/dod.ps1` and `build/Update-PublicApi.ps1`, offline, with stand-ins for `dotnet` and `pwsh`
+- `tests/Test-WorktreeBuildScripts.ps1`: `build/dod.ps1` and `build/Update-PublicApi.ps1`, offline, with stand-ins for `dotnet`, `pwsh` and `node`
   - Run from a plan's worktree under `.claude/worktrees/`:
     - `dod.ps1` finds the test project and runs the Coverage stage
+    - `dod.ps1` runs `.template/check-markdown.mjs` in its Markdown stage before the build, fails there on a broken link, and skips the stage, saying so, without Node.js on `PATH`
     - `Update-PublicApi.ps1` records the packable project
   - Run in a repository whose own `.claude`, `bin`, `obj` and `artifacts` folders hold projects:
     - `dod.ps1` skips the test projects in all four
+    - `dod.ps1` skips the Markdown stage, saying so, outside a Git working tree
+    - `dod.ps1 -Fast` runs the Markdown stage too
+    - `dod.ps1` takes Node.js from `.template/Use-Node.ps1` when it isn't on `PATH`, and fails at the Markdown stage when that script throws
     - `Update-PublicApi.ps1` skips the projects in `.claude`, `bin` and `obj`
   - With two packable projects, one referencing the other:
     - `Update-PublicApi.ps1` lists each RS0017 symbol only under the project whose build reported it, and names the project whose errors stopped the other's build

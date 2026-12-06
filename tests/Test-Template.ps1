@@ -792,6 +792,8 @@ foreach ($case in $cases) {
     $unquotedRulesPaths = @([regex]::Matches($rulesText, 'gh api (-X ?[A-Z]+ |--method[= ][A-Z]+ )?repos/\{owner\}[^`]*') | ForEach-Object Value)
     Check "${name}: the template rules quote every gh api path that holds {owner} and {repo}, so PowerShell passes it to gh whole" (-not $unquotedRulesPaths) ($unquotedRulesPaths -join '; ')
     Check "${name}: the template rules say run-issues-all-in asks for a review after every push but the one that opens the pull request" ($rulesText.Contains('asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own, sets no caps')) ''
+    $claudeFile = Join-Path $dest 'CLAUDE.md'
+    Check "${name}: the template rules, and CLAUDE.md where the project has it, say a filter run of run-issues-all-in changes protected paths once the maintainer authorizes them in the session" ($rulesText.Contains('or, with a filter, once you authorize them in the session') -and (-not (Test-Path -LiteralPath $claudeFile) -or (Get-Content -Raw -LiteralPath $claudeFile).Contains('or once you authorize them in the session'))) ''
     if ($case.Data.nuget_publisher) {
         $ownPublisher = $case.Data.nuget_publisher
         $stalePhrases = 'publish.yml', 'trusted publishing', '`nuget` environment', 'provenance', 'raise-baseline.yml', 'intoto'
@@ -883,6 +885,7 @@ foreach ($case in $cases) {
         $nbgvWired = ($packages -match '<PackageVersion Include="Nerdbank\.GitVersioning" Version="\d+\.\d+\.\d+" />') -and $buildProps.Contains('<PackageReference Include="Nerdbank.GitVersioning" PrivateAssets="all" />') -and $buildProps.Contains("Exists('`$(MSBuildThisFileDirectory)../version.json')")
         $versionFileOk = if ($library) { $versionJson -and $versionJson.version -eq '0.1.0' -and $versionJson.assemblyVersion.precision -eq 'major' -and $versionJson.nuGetPackageVersion.semVer -eq 2 -and $versionJson.cloudBuild.setVersionVariables -eq $false -and (@($versionJson.publicReleaseRefSpec) -contains '^refs/tags/v\d+\.\d+\.\d+') } else { $true }
         Check "${name}: a library versions from version.json through Nerdbank.GitVersioning, and only a library" ((Test-Path -LiteralPath $versionFile) -eq $library -and $nbgvWired -eq $library -and $versionFileOk) "$packages | $buildProps"
+        Check "${name}: the template rules of a library, and only a library, say a breaking change held for a later bundled major takes no Release line and sets version.json to that major" ($rulesText.Contains('takes no `Release:` line and sets it to the first version of that major') -eq $library) ''
         $agentsText = Get-Content -LiteralPath (Join-Path $dest 'AGENTS.md') -Raw
         Check "${name}: AGENTS.md names the Definition of Done and gates each push with it" ($agentsText.Contains('- Definition of Done: `./build/dod.ps1`') -and $agentsText -match '(?m)^- gate: \./build/dod\.ps1 -Fast\r?$' -and ($agentsText.Contains('./build/Update-PublicApi.ps1') -eq $library)) $agentsText
         # A context's migrations folder named for its class becomes a namespace segment that hides the class (CS0118).
@@ -891,6 +894,12 @@ foreach ($case in $cases) {
         $efCommand = 'dotnet ef migrations add InitialCreate --context <Context> --output-dir Migrations/<Name>'
         $efMissing = @(foreach ($doc in @(@{ N = 'rule'; T = $efRule }, @{ N = 'ADR-0143'; T = $migrationsAdr })) { foreach ($t in $efCommand, 'without its `DbContext` or `Context` suffix', '`Migrations/OpenId` for', 'CS0118') { if (-not $doc.T.Contains($t)) { "$($doc.N): $t" } }; if ($doc.T.Contains('Migrations/<Context>')) { "$($doc.N): still Migrations/<Context>" } })
         Check "${name}: the EF Core rule and ADR-0143 keep each context's initial migration in Migrations/<Name>, its class name without the DbContext or Context suffix, so the folder's namespace never hides the class (CS0118)" (-not $efMissing) ($efMissing -join '; ')
+        Check "${name}: the template rules and the C# conventions say build/dod.ps1 checks the Markdown links" ($rulesText.Contains('checks the Markdown links as CI') -and $efRule.Contains('checks the Markdown links as CI')) ''
+        Check "${name}: CONTRIBUTING.md says build/dod.ps1 checks the Markdown links" ((Get-Content -Raw -LiteralPath (Join-Path $dest 'CONTRIBUTING.md')).Contains('checks the Markdown links as CI')) ''
+        if ($library) {
+            $apiDoc = Get-Content -Raw -LiteralPath (Join-Path $dest 'docs\api-compatibility.md')
+            Check "${name}: docs/api-compatibility.md says each extension-block member takes its member line and its static form" ($apiDoc.Contains('then two lines for each member') -and $apiDoc.Contains('static Ns.Class.Member<T>(this Receiver! receiver) -> ReturnType!')) ''
+        }
         $ciFile = '.github\workflows\ci.yml'
         $ciText = Get-Content -LiteralPath (Join-Path $dest $ciFile) -Raw
         Check "${name}: CI runs the Definition of Done for the default commands" ($ciText.Contains('build/dod.ps1') -and -not ($ciText -match '(?m)^\s+(- )?dotnet (build|test)\s*$')) $ciText

@@ -187,7 +187,7 @@ Then plan, review `PLAN.md`, execute, and review the result, in whichever tool y
 To plan an issue, run `/plan-issue #42`, or give `owner/repo#42` or the issue's URL. It:
 
 - Reads the issue and its comments.
-- Stops with questions when the issue is closed, already planned, has an open pull request, is too vague to plan, or is a story a `/run-epic` run started, as the epic's status comment records.
+- Stops with questions when the issue is closed, already planned, has an open pull request, is too vague to plan, doesn't fit one plan, or is a story a `/run-epic` run started, as the epic's status comment records.
 - Picks the kind of plan from the labels:
   - `bug` makes a bugfix plan.
   - `enhancement` makes a feature plan.
@@ -221,7 +221,7 @@ To work through a set, run `/triage-issues label:bug`, or give a milestone, an a
 It also judges each issue's value, need and fit, and routes it:
 
 - `agent`, which it groups and plans.
-- `maintainer`, for what needs a person.
+- `maintainer`, for what needs a person, such as closing an issue whose change already landed, which it judges `done`.
 - `community`, only where the `contributions` answer is `open`.
 - `decline`, as `wontfix`, `duplicate` or `invalid` with the reason, which you close.
 
@@ -326,6 +326,7 @@ Only the planning session posts; the executor never calls `gh`.
 - It fixes every follow-up and every NCode Review finding that holds in that pull request:
   - Out of scope included.
   - Protected paths too, when you name the issues by number rather than give a filter.
+  - With a filter, protected paths too once you authorize them in the session: the run then fixes each finding it left for you, and names your word in the description, the recommendation and the report.
   - It lists each protected path it changes in the pull request description.
 - It asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own, and sets no limit on reviews or replies.
   - It stops a loop only when two reviews in a row add fix steps while the commits between them changed nothing.
@@ -475,6 +476,7 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
   A Dependabot update job, a run whose `path` starts with `dynamic/dependabot/`, doesn't count: they name a failed one in their report instead ([ADR-0069](template/docs/decisions/project-template/0069-a-dependabot-update-job-doesnt-stop-the-line.md)).
   A workflow whose `push` trigger takes that commit, by its branch and `paths` filters, and that has no run on it two hours after the commit reached the default branch stops the line too, never counting as passed: GitHub dropped the push event that starts it.
   They revert nothing and start no run for it; a person starts a run of it on the commit or lands a later one ([ADR-0080](template/docs/decisions/project-template/0080-a-push-workflow-that-doesnt-run-on-a-merge-commit-stops-the-line.md)).
+- Under either `merge` value, they also recommend no merge until every check run on the pull request's head has completed and none has failed; `/run-issues` and `/run-issues-all-in` give a failed one a fix step built from its job's log, and a check run on an older head needs nothing.
 - With `gate: <command>` it runs that command before it pushes and stops when it fails.
 - With `prelude: <command>`, such as `prelude: ./build/env.ps1`, it runs that command first in the gate's PowerShell, dot-sourced.
   - It puts tools such as Node installed through nvs on `PATH`, as the executors do before each Done-when command.

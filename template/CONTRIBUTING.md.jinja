@@ -52,7 +52,7 @@ Once in each clone, run `git config core.hooksPath .githooks`. It turns on `.git
 | Format C# | `dotnet csharpier format .` |
 {%- endif %}
 
-The Definition of Done checks the decision index, {% if csharp_format is defined and csharp_format %}checks the formatting, {% endif %}builds in Release with warnings as errors, runs the tests{% if library %}, packs{% endif %} and ends with `Definition of Done: PASSED`.{% if build_command == 'dotnet build' and test_command == 'dotnet test' %} CI runs `./build/dod.ps1` on every {{ pr }}.{% else %} CI runs the build and test commands on every {{ pr }}.{% endif %}
+The Definition of Done checks the decision index, checks the Markdown links as CI's Markdown checks job does when Node.js is on `PATH`, {% if csharp_format is defined and csharp_format %}checks the formatting, {% endif %}builds in Release with warnings as errors, runs the tests{% if library %}, packs{% endif %} and ends with `Definition of Done: PASSED`.{% if build_command == 'dotnet build' and test_command == 'dotnet test' %} CI runs `./build/dod.ps1` on every {{ pr }}.{% else %} CI runs the build and test commands on every {{ pr }}.{% endif %}
 {%- elif build_command or test_command %}
 
 CI runs the same commands on every {{ pr }}.
