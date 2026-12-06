@@ -290,7 +290,7 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - Every executor — the Copilot Implementer, the `execute-step` prompt, and the Copilot CLI and Claude Code `plan-executor` agents — runs on Claude Sonnet 5.5
   - **For:** Always
-- Each stage runs on the model ADR-0097 gives it: every coordinating command, prompt and skill opens with `workflow/templates/_coordinator-model.md` and starts on Sonnet, the planning commands on Opus; the `planning-stage`, `workflow-stage`, Runner and Copilot Orchestrator agents name their models; no generated file starts a session on Opus or follows `ship-plan` or `finish-plan` in the coordinating session; `run-epic`'s workers start with `model` `sonnet`
+- Each stage runs on the model ADR-0097 gives it: coordinating commands, prompts and skills open with `_coordinator-model.md` and start on Sonnet, planning commands on Opus; the stage agents name their models; no generated file starts a session on Opus or follows `ship-plan` or `finish-plan` in the coordinating session; `run-epic`'s workers start with `model` `sonnet`
   - **For:** Always
 - Every executor keeps each prose line it adds or edits within the wrap width of the lines around it and rewraps a paragraph it edits; `analyze-decision` writes a record's Context as the forces that hold today; `decompose-issue` has a story's acceptance search for something it removes exclude each use the story keeps
   - **For:** Always
