@@ -6,7 +6,7 @@
     Tests a committed, tagged (v0.1.0) snapshot of the current working tree in the work folder (-Work), so
     uncommitted template changes are tested too. Renders every stack, up to one render per processor at once, and checks YAML, the
     pwsh run: blocks and copier.yml's _exclude patterns with the Node.js scripts in tests/node, which use the yaml and nunjucks versions tests/node/package.json
-    pins exactly; it installs them with npm ci when tests/node/node_modules doesn't hold what tests/node/package-lock.json locks, so it needs Node.js and npm
+    pins exactly; it installs them with pnpm install --frozen-lockfile when tests/node/node_modules doesn't hold what tests/node/pnpm-lock.yaml locks, so it needs Node.js and pnpm
     on PATH. It checks those scripts on small fixtures first. Also checks that .github/workflows/test-template.yml runs every tests/Test-*.ps1, sets up Node.js from .node-version and installs the Copier version tests/requirements.txt pins, which a Dependabot pip entry keeps current, that tests/node/package.json pins every package exactly and a Dependabot npm entry keeps them current, that tests/requirements.txt pins only the Python programs the tests run and no Python file outside template/ is in the repository (ADR-0021), that this repository's own .github/workflows/code-review.yml is identical to the template's, and that the generated workflow files under template/ and at the repository root
     match a fresh run of workflow\Install-HybridWorkflow.ps1. tests\Test-Workflow.ps1 checks the workflow's text and scripts. Also checks that docs/tests.md names every tests/Test-*.ps1 and docs/layout.md gives each its own item. It runs tests/Test-Markdown.ps1 in a child PowerShell, whatever -Only names, so README.md, USAGE.md, CONTRIBUTING.md and the docs pages keep the limits CI's Markdown job holds them to. It runs the code review auto-merge workflow's diff check, as rendered, against a stand-in for gh with fixture pages of changed files. It runs its merge-method choice the same way, against a stand-in that answers with fixture repository settings and branch rules. It checks that choice leaves the pull request for a person, turning on nothing, where the rules require no status check or the plan offers no rulesets, and fails where the rules can't be read for another reason. It checks each render's dev container (ADR-0062): the Dockerfile's one FROM names the stack's image by tag and digest, devcontainer.json pins each Feature to a version, builds the Dockerfile and runs .template/Initialize-DevContainer.ps1, which parses, Dependabot has the docker and devcontainers entries that move them, README.md and CONTRIBUTING.md point to it, and, where the render has copilot-setup-steps.yml, tests/node/check-devcontainer.mjs finds every step of it mirrored in the setup script. For the Python render, it runs the setup's Test-HashFiles on a fixture folder, and the setup script itself in a child pwsh with a stand-in python, which runs no step without a .py file, both pip lines with one and stops with a non-zero exit code when one fails. Prints PASS or FAIL
     per check and exits 1 on any failure.
@@ -309,23 +309,23 @@ if ($Only) {
 }
 # The YAML, pwsh run: block and _exclude checks run the Node.js scripts in tests/node, with the yaml and nunjucks versions
 # tests/node/package.json pins exactly, which Dependabot's npm entry for /tests/node moves, not the newest release.
-# npm ci installs them when tests/node/node_modules doesn't hold the packages tests/node/package-lock.json locks.
-if (-not (Get-Command node -ErrorAction SilentlyContinue) -or -not (Get-Command npm -ErrorAction SilentlyContinue)) { throw 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md' }
+# pnpm install --frozen-lockfile installs them when tests/node/node_modules doesn't hold what tests/node/pnpm-lock.yaml locks (ADR-0202).
+if (-not (Get-Command node -ErrorAction SilentlyContinue) -or -not (Get-Command pnpm -ErrorAction SilentlyContinue)) { throw 'Node.js or pnpm not found: install the release .node-version names, then pnpm once with npm install --global pnpm, see CONTRIBUTING.md' }
 $nodeTests = Join-Path $repoRoot 'tests/node'
-# The packages a lockfile records, as compact JSON, without the root "" entry; empty when the file is missing or unreadable.
-function Get-LockedPackages([string]$Path) {
-    if (-not (Test-Path -LiteralPath $Path)) { return '' }
-    try { $packages = (Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable).packages } catch { return '' }
-    if ($packages -isnot [Collections.IDictionary]) { return '' }
-    $packages.Remove('')
-    ConvertTo-Json -InputObject $packages -Depth 32 -Compress
+# pnpm keeps a copy of the lock file it installed from in node_modules/.pnpm/lock.yaml: the packages are current when it
+# holds the same text as pnpm-lock.yaml. A missing or unreadable pnpm-lock.yaml stops the run; a missing copy means
+# nothing is installed yet.
+function Get-LockText([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
+    try { (Get-Content -LiteralPath $Path -Raw -ErrorAction Stop) -replace '\r\n', "`n" } catch { '' }
 }
-$installed = Get-LockedPackages (Join-Path $nodeTests 'node_modules/.package-lock.json')
-if (-not $installed -or $installed -ne (Get-LockedPackages (Join-Path $nodeTests 'package-lock.json'))) {
+$lockText = Get-LockText (Join-Path $nodeTests 'pnpm-lock.yaml')
+if (-not $lockText) { throw 'tests/node/pnpm-lock.yaml is missing or unreadable' }
+if ($lockText -cne (Get-LockText (Join-Path $nodeTests 'node_modules/.pnpm/lock.yaml'))) {
     Push-Location -LiteralPath $nodeTests
-    try { $npmOutput = npm ci --ignore-scripts --no-audit --no-fund --loglevel=error 2>&1 | Out-String }
+    try { $pnpmOutput = pnpm install --frozen-lockfile 2>&1 | Out-String }
     finally { Pop-Location }
-    if ($LASTEXITCODE) { throw "npm ci in tests/node failed: $($npmOutput.Trim())" }
+    if ($LASTEXITCODE) { throw "pnpm install --frozen-lockfile in tests/node failed: $($pnpmOutput.Trim())" }
 }
 # The Node.js scripts, on small fixtures: an invalid YAML file and one with an unknown tag, patterns that exclude a path or fail without the answers, a copier.yml with no _exclude list, and a pwsh step beside a bash one.
 $nodeFixture = Join-Path $Work 'node-scripts'
