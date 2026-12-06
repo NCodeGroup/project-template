@@ -1308,6 +1308,8 @@ $m = @(Get-MissingText $epicCloudFiles ('call it for each pull request this acti
 Check 'workflow: a run-epic worker gives its pull request subscriptions back to the coordinator' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $planFormatFiles ('Before you hand the plan off, read its steps against the repository', 'occurs, character for character, in the text the fix step inserts', 'have the same step change each check that still looks for it'))
 Check 'workflow: the plan format checks test-first pairs, replaced texts and lengthened Markdown lines before handoff' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('A Done-when command holds no backtick', 'it builds the backtick with `[char]96`', 'never puts a wildcard such as `.` in its place'))
+Check 'workflow: the plan format keeps backticks out of Done-when commands' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
