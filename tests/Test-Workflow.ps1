@@ -1341,6 +1341,9 @@ Check 'workflow: run-issues leaves a follow-up only a session or environment the
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When `git merge-base --is-ancestor <head.sha> HEAD`', 'a push this run didn''t make changed the branch, such as my merge of `<default>` into it from GitHub', 'When its `next` is `review-plan-diff` while the pull request is open, because a push this run didn''t make changed the branch'))
 Check 'workflow: run-issues fast-forwards to a push it did not make and reviews the branch again' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'and neither does a summary job on that commit, such as a required `test` check')
+Check 'workflow: a summary job that failed on an earlier head because a check run was cancelled holds nothing back' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
