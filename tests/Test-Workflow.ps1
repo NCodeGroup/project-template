@@ -1304,6 +1304,8 @@ $m += @(Get-MissingText $epicCloudFiles ('take:<owner/repo>@<version>=<commit>',
 Check 'workflow: the run-epic Take step moves a reference pinned by commit to the commit the release tag names' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $epicRunnerFiles ('/pending_deployments"', 'awaits the approval of <environment> in <run URL>', 'unless it names the approval a run of that release awaits', 'the deployment approval a run of its blocker'))
 Check 'workflow: run-epic names a deployment approval a release run awaits as the touchpoint' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $epicCloudFiles ('call it for each pull request this action opened or pushed to', 'once the result is posted they belong to the coordinator'))
+Check 'workflow: a run-epic worker gives its pull request subscriptions back to the coordinator' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
