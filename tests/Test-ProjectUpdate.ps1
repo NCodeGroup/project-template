@@ -88,6 +88,31 @@ $preRelease = & {
 }
 Check 'unit: the render takes pre_release from -Data, else untracked only from the Landing section''s - pre-release: untracked line' (-not $preRelease) ($preRelease -join ' | ')
 
+$managerGaps = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $PSScriptRoot) 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    foreach ($fnName in 'Get-Answer', 'Get-OptInData') {
+        $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
+        . ([scriptblock]::Create($fn.Extent.Text))
+    }
+    $managerCases = [ordered]@{
+        'node-without-answer' = @{ Answers = "stack: node`n"; Given = @{}; Want = 'package_manager=npm' }
+        'node-with-answer'    = @{ Answers = "stack: node`npackage_manager: yarn`n"; Given = @{}; Want = '' }
+        'node-data'           = @{ Answers = "stack: node`n"; Given = @{ package_manager = 'pnpm' }; Want = '' }
+        'python'              = @{ Answers = "stack: python`n"; Given = @{}; Want = '' }
+    }
+    foreach ($name in $managerCases.Keys) {
+        $case = $managerCases[$name]
+        $dir = Join-Path $Work "package-manager-$name"
+        $null = New-Item -ItemType Directory -Path $dir -Force
+        [IO.File]::WriteAllText((Join-Path $dir '.copier-answers.yml'), $case.Answers)
+        Push-Location $dir
+        try { $got = @(Get-OptInData $case.Given | Where-Object { $_ -like 'package_manager=*' }) -join ',' }
+        finally { Pop-Location }
+        if ($got -ne $case.Want) { "${name}: '$got'" }
+    }
+}
+Check 'unit: an update gives a Node.js project whose answers lack package_manager npm, and gives no other project or answer one' (-not $managerGaps) ($managerGaps -join ' | ')
+
 Invoke-Copier copy --defaults --quiet --vcs-ref v0.1.0 --data 'project_name=Test python' --data 'stack=python' --data 'workflow_tools=[claude, copilot, local]' $tplUrl (Join-Path $Work 'python')
 
 $project = Join-Path $Work 'python'
