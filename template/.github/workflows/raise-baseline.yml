@@ -117,6 +117,8 @@ jobs:
           if ($LASTEXITCODE) { throw "git ls-files failed with exit code $LASTEXITCODE." }
           $edited = @(git ls-files --modified -- '*CompatibilitySuppressions.xml' | Where-Object { $_ -notin $deleted })
           if ($LASTEXITCODE) { throw "git ls-files failed with exit code $LASTEXITCODE." }
+          $added = @(git ls-files --others --exclude-standard -- '*CompatibilitySuppressions.xml')
+          if ($LASTEXITCODE) { throw "git ls-files failed with exit code $LASTEXITCODE." }
           # A rerun after the push, such as one that failed at the issue, pushes nothing and goes on to the issue.
           if (-not $exists) {
               # The raise can add a file, such as its changelog entry in changelog.d/, which commit -a leaves out.
@@ -129,7 +131,8 @@ jobs:
           }
           $body = 'Raises `PackageValidationBaselineVersion` to {0}, which nuget.org now lists, so each pack is validated against the newest release (the template''s ADR-0150). Pushed by `.github/workflows/raise-baseline.yml`.' -f $env:VERSION
           if ($deleted.Count) { $body += "`n`n" + ('Deletes {0}: the baseline reached a new major version, and its suppressions all compared with the previous one, which package validation would now reject as unnecessary.' -f (($deleted | ForEach-Object { '`' + $_ + '`' }) -join ', ')) }
-          if ($edited.Count) { $body += "`n`n" + ('Removes the suppressions that compared with the previous major version from {0}, keeping the others.' -f (($edited | ForEach-Object { '`' + $_ + '`' }) -join ', ')) }
+          if ($edited.Count) { $body += "`n`n" + ('Rewrites {0}: removes the suppressions that compared with the previous major version, keeps the others and may add the suppressions the default branch''s changes since that release need, which `-RegenerateSuppressions` writes. Review them like the API diff.' -f (($edited | ForEach-Object { '`' + $_ + '`' }) -join ', ')) }
+          if ($added.Count) { $body += "`n`n" + ('Adds {0}: the suppressions the default branch''s changes since that release need, which `-RegenerateSuppressions` wrote. Review them like the API diff.' -f (($added | ForEach-Object { '`' + $_ + '`' }) -join ', ')) }
           $title = "Raise the package validation baseline to $env:VERSION"
           # The branch's open issue, from an earlier run that stopped before its link was written, or a new one. gh
           # prints the new issue's URL last.

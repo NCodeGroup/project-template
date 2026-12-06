@@ -222,16 +222,17 @@ git -C $folder add -A
 git -C $folder -c user.name=Test -c user.email=test@example.test -c commit.gpgsign=false -c core.hooksPath=NUL commit -q -m Fixture
 if ($LASTEXITCODE) { throw "git commit failed with exit code $LASTEXITCODE." }
 $out = Invoke-Baseline $folder
+Write-Text (Join-Path $folder 'src/Fixture.C/CompatibilitySuppressions.xml') (Get-Suppressions @($tfmCp))
 # The workflow's own lines that list the suppression files and write the description, run in the fixture.
 $workflow = Join-Path $repoRoot 'template\.github\workflows\raise-baseline.yml'
-$lines = @(Get-Content -LiteralPath $workflow | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^(\$deleted = |\$edited = |\$body = |if \(\$deleted\.Count\) |if \(\$edited\.Count\) )' })
+$lines = @(Get-Content -LiteralPath $workflow | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^(\$deleted = |\$edited = |\$body = |if \(\$deleted\.Count\) |if \(\$edited\.Count\) |\$added = |if \(\$added\.Count\) )' })
 $savedVersion = $env:VERSION
 $env:VERSION = '5.0.2'
 Push-Location -LiteralPath $folder
 try { $body = "$(& ([scriptblock]::Create(($lines -join "`n") + "`n`$body")))" }
 finally { Pop-Location; $env:VERSION = $savedVersion }
-$ok = $lines.Count -eq 5 -and $out.Count -eq 1 -and $body.StartsWith('Raises `PackageValidationBaselineVersion` to 5.0.2,') -and $body.Contains('Deletes `src/Fixture.A/CompatibilitySuppressions.xml`: the baseline reached a new major version') -and $body.Contains('from `src/Fixture.B/CompatibilitySuppressions.xml`, keeping the others.')
-Check 'raise-baseline.yml: the pull request description names the suppression files the script deleted and edited' $ok "Lines: $($lines.Count); body: $body"
+$ok = $lines.Count -eq 7 -and $out.Count -eq 1 -and $body.StartsWith('Raises `PackageValidationBaselineVersion` to 5.0.2,') -and $body.Contains('Deletes `src/Fixture.A/CompatibilitySuppressions.xml`: the baseline reached a new major version') -and $body.Contains('Rewrites `src/Fixture.B/CompatibilitySuppressions.xml`: removes the suppressions that compared with the previous major version') -and $body.Contains('Adds `src/Fixture.C/CompatibilitySuppressions.xml`: the suppressions the default branch''s changes since that release need')
+Check 'raise-baseline.yml: the pull request description names the suppression files the script deleted, edited and added' $ok "Lines: $($lines.Count); body: $body"
 
 # The workflow's lines that make the raise again on the newest default branch, run in a clone whose origin moved on.
 $refreshLines = @(Get-Content -LiteralPath $workflow | ForEach-Object { $_.Trim() })
