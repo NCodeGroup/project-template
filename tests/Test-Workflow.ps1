@@ -1326,6 +1326,9 @@ Check 'workflow: under run-epic a protected-path authorization counts only in th
 $m = @(Get-MissingText $planFormatFiles ('For each Done-when, check that it passes on the step''s uncommitted work', 'never with plain `git grep`', 'Run each pattern a Done-when searches for against the text the step writes'))
 Check 'workflow: the plan format has each Done-when pass on the uncommitted work of its step and runs its patterns against the text the step writes' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles ('takes the first line that starts with `- Done when:` as the step''s check', 'Indent each fenced block under its bullet, so a comment line in it', 'with the Change saying to drop the markers'))
+Check 'workflow: the plan format keeps from a step any other line the step runner reads as a heading or a Done-when' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
