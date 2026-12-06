@@ -1244,6 +1244,8 @@ $m = @(Get-MissingText $shipFiles ('## The Answers Step', 'Except when `rerender
 Check 'workflow: ship-plan merges the default branch in and renders the plan answers again at the template version rerender names' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('its `rerender` line names that version', 'and the answers step after it when `rerender` names a version'))
 Check 'workflow: run-issues sends a waiting pull request back to ship-plan when rerender names a version' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($finishFiles + '.claude\commands\finish-plan.md') ('-Recurse -Force -File` lists nothing', 'cmd /c rmdir /s /q', 'read it as holding files'))
+Check 'workflow: finish-plan deletes a worktree folder that holds only folders and links with a command that never follows a link' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
