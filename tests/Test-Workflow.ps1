@@ -1347,6 +1347,9 @@ Check 'workflow: a summary job that failed on an earlier head because a check ru
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $addressFiles + $copilotAddressFiles) ('to skip the stage''s Problems and Lessons From This Run section and to end its reply with each item', 'files those items with its own, once each'))
 Check 'workflow: a delegated stage skips its Problems and Lessons section and returns its items for the run to file' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $epicCloudFiles ('unless the action is `finish` and the story''s pull request, read as Stages says, merged', 'so the `finish` action that Merged sends nearly always finds it closed'))
+Check 'workflow: a run-epic worker takes the finish action on a story its merged pull request closed' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
