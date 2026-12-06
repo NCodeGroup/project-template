@@ -1235,6 +1235,10 @@ $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilot
 Check 'workflow: NCode Review Findings sorts a finding as protected by the files its fix would edit, never by the path it names alone' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('then the protected path its fix would edit, and that it is filed as a follow-up', 'a thread that raised any other gets `Autopilot: left as a follow-up`'))
 Check 'workflow: a filter all-in run replies left for you to a finding left only for a protected path, naming its follow-up, and left as a follow-up to every other' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('puts every file its work changes in another repository', '`/plan-issue <owner/repo>#<number>` from a session in a clone of that repository'))
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'an issue whose files all lie in another repository')
+Check 'workflow: run-issues and run-issues-all-in leave out an issue whose files all lie in another repository and name the plan-issue command that plans it there' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
