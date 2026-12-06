@@ -15,6 +15,7 @@
 #
 # The checkout keeps no credential; the branch check, the fetch of the default branch and the push each get the token
 # for that one command. The template owns this file.
+# The step that raises the baseline again holds no token, since its pack runs the build's own code.
 #
 # Once it has written the issue's link, it retires each earlier raise, since the baseline only moves up: it closes the
 # open issue an earlier raise opened, naming the new one, and deletes the earlier baseline-<version> branch, unless a
@@ -78,11 +79,38 @@ jobs:
         run: |
           $set = ./build/Update-Baseline.ps1 -Version $env:VERSION
           "set=$(([bool]$set).ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+      # nuget.org lists the version now, but the default branch may have moved on while the raise step waited for
+      # it, and a branch made from the older commit would undo the newer commits' changes, which GitHub refuses for
+      # a workflow file. So the raise is made again on the default branch as it is now.
+      - name: Fetch the default branch as it is now
+        if: steps.baseline.outputs.set == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          $auth = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("x-access-token:$env:GH_TOKEN"))
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" fetch --quiet --depth=1 origin $env:DEFAULT_BRANCH
+          if ($LASTEXITCODE) { throw "git fetch failed with exit code $LASTEXITCODE." }
+          git reset --quiet --hard FETCH_HEAD
+          if ($LASTEXITCODE) { throw "git reset failed with exit code $LASTEXITCODE." }
       # The SDK global.json selects, for the pack that writes a new major version's suppressions again.
       - uses: ./.github/actions/install-dotnet
         if: steps.baseline.outputs.set == 'true'
-      - name: Open the issue with the pull request's link
+      # No token: a raise to a new major version packs each project it reaches once, which runs the build's own code,
+      # so the suppressions the default branch's changes since that release need are written again.
+      - name: Raise the baseline again on it
+        id: again
         if: steps.baseline.outputs.set == 'true'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          $set = ./build/Update-Baseline.ps1 -Version $env:VERSION -SkipNugetCheck -RegenerateSuppressions
+          if (-not $set) { "The default branch already has PackageValidationBaselineVersion $env:VERSION or later: nothing to push." >> $env:GITHUB_STEP_SUMMARY; exit 0 }
+          "set=true" >> $env:GITHUB_OUTPUT
+      - name: Open the issue with the pull request's link
+        if: steps.again.outputs.set == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -100,17 +128,6 @@ jobs:
           if ($LASTEXITCODE) { throw "git config user.name failed with exit code $LASTEXITCODE." }
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           if ($LASTEXITCODE) { throw "git config user.email failed with exit code $LASTEXITCODE." }
-          # nuget.org lists the version now, but the default branch may have moved on while the raise step waited for
-          # it, and a branch made from the older commit would undo the newer commits' changes, which GitHub refuses for
-          # a workflow file. So the raise is made again on the default branch as it is now.
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" fetch --quiet --depth=1 origin $env:DEFAULT_BRANCH
-          if ($LASTEXITCODE) { throw "git fetch failed with exit code $LASTEXITCODE." }
-          git reset --quiet --hard FETCH_HEAD
-          if ($LASTEXITCODE) { throw "git reset failed with exit code $LASTEXITCODE." }
-          # A raise to a new major version packs each project it reaches once, so the suppressions the default
-          # branch's changes since that release need are written again and the branch still packs.
-          $set = ./build/Update-Baseline.ps1 -Version $env:VERSION -SkipNugetCheck -RegenerateSuppressions
-          if (-not $set) { "The default branch already has PackageValidationBaselineVersion $env:VERSION or later: nothing to push." >> $env:GITHUB_STEP_SUMMARY; exit 0 }
           git switch -c $branch
           if ($LASTEXITCODE) { throw "git switch failed with exit code $LASTEXITCODE." }
           $deleted = @(git ls-files --deleted -- '*CompatibilitySuppressions.xml')

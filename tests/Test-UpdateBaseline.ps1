@@ -238,7 +238,7 @@ Check 'raise-baseline.yml: the pull request description names the suppression fi
 $refreshLines = @(Get-Content -LiteralPath $workflow | ForEach-Object { $_.Trim() })
 $from = [Array]::FindIndex($refreshLines, [Predicate[string]] { param($l) $l -match '^git -c "http\.https://github\.com/\.extraheader=AUTHORIZATION: basic \$auth" fetch ' })
 $to = [Array]::FindIndex($refreshLines, [Predicate[string]] { param($l) $l.StartsWith('if (-not $set)') })
-$refresh = if ($from -ge 0 -and $to -gt $from) { @($refreshLines[$from..$to]) } else { @() }
+$refresh = if ($from -ge 0 -and $to -gt $from) { @($refreshLines[$from..$to] | Where-Object { $_ -notmatch '^(- (name|uses): |id: |if: |shell: |env:$|run: \|$|[A-Z_]+: \$\{\{)' }) } else { @() }
 Check 'raise-baseline.yml: has the lines that make the raise again on the newest default branch' ($refresh.Count -ge 5) "lines: $($refresh.Count)"
 $gitIdentity = @('-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=NUL')
 function Invoke-Git([string]$Folder, [string[]]$GitArguments) {
