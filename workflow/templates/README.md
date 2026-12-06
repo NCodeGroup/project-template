@@ -74,7 +74,7 @@ The five VS Code agent templates are variant-neutral; the installer renders each
 | [planner.agent.md](planner.agent.md) | Hybrid Planner | Copilot Planner | Plans on Opus, re-plans steps that come back; buttons to execute, execute fast, or run all |
 | [implementer.agent.md](implementer.agent.md) | Local Implementer (qwen3.6) | Copilot Implementer (Claude Sonnet 5.5) | Executes one step, escalates with `[?]`; buttons for next step, re-plan with the planner, review |
 | [reviewer.agent.md](reviewer.agent.md) | Hybrid Reviewer | Copilot Reviewer | Reviews on Sonnet and queues fix steps; buttons to execute the fixes, re-plan, land the plan with `/ship-plan`, or show where it stands with `/continue-plan` |
-| [orchestrator.agent.md](orchestrator.agent.md) | Hybrid Orchestrator | Copilot Orchestrator | Opus runs every step through implementer subagents, verifies each, re-plans escalations itself |
+| [orchestrator.agent.md](orchestrator.agent.md) | Hybrid Orchestrator | Copilot Orchestrator | Sonnet runs every step through implementer subagents, verifies each, and hands each re-plan to an Opus planning subagent |
 | [runner.agent.md](runner.agent.md) | Hybrid Runner | Copilot Runner | Runs one stage other than planning, such as `ship-plan` or `finish-plan`, on the reviewer model, for a coordinating command (ADR-0097) |
 
 | Template | Installed as | For |
