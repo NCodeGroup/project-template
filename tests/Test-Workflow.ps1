@@ -1292,6 +1292,8 @@ $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilot
 Check 'workflow: a finding NCode Review lists only in its review summary is judged like a finding on a thread and answered in one top-level Autopilot comment' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('An NCode Review summary finding, as NCode Review Findings below defines it, awaits an answer', 'Answer each NCode Review summary finding that awaited an answer'))
 Check 'workflow: run-issues awaits and answers an NCode Review summary finding' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $epicCloudFiles ('and adds nothing to its `attempts` until its result is in, as Results says', 'For a `start` action, the status comment write that records the', 'a `restart` keeps the `started` the story has'))
+Check 'workflow: a run-epic pass that sends a story to a worker sets its started in the same write' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
