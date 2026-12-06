@@ -78,6 +78,9 @@ jobs:
         run: |
           $set = ./build/Update-Baseline.ps1 -Version $env:VERSION
           "set=$(([bool]$set).ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+      # The SDK global.json selects, for the pack that writes a new major version's suppressions again.
+      - uses: ./.github/actions/install-dotnet
+        if: steps.baseline.outputs.set == 'true'
       - name: Open the issue with the pull request's link
         if: steps.baseline.outputs.set == 'true'
         shell: pwsh
@@ -104,7 +107,9 @@ jobs:
           if ($LASTEXITCODE) { throw "git fetch failed with exit code $LASTEXITCODE." }
           git reset --quiet --hard FETCH_HEAD
           if ($LASTEXITCODE) { throw "git reset failed with exit code $LASTEXITCODE." }
-          $set = ./build/Update-Baseline.ps1 -Version $env:VERSION -SkipNugetCheck
+          # A raise to a new major version packs each project it reaches once, so the suppressions the default
+          # branch's changes since that release need are written again and the branch still packs.
+          $set = ./build/Update-Baseline.ps1 -Version $env:VERSION -SkipNugetCheck -RegenerateSuppressions
           if (-not $set) { "The default branch already has PackageValidationBaselineVersion $env:VERSION or later: nothing to push." >> $env:GITHUB_STEP_SUMMARY; exit 0 }
           git switch -c $branch
           if ($LASTEXITCODE) { throw "git switch failed with exit code $LASTEXITCODE." }
