@@ -181,6 +181,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every render that uses Node.js; no other
 - ADR-0095, the frontend stack record, naming React and MUI for a page and Starlight for a documentation site; `/plan-feature`, and through it `/plan-issue`, and `/decompose-issue` name it
   - **For:** Every render; the commands where Claude Code is in `workflow_tools`
+- `docs/decisions/README.md`'s Writing Rules name a pinned tool, package, action or template version by the file that pins it, never by its version number
+  - **For:** Every render
 - The dev container:
   - the Dockerfile's one `FROM` names the stack's image by tag and digest
   - `devcontainer.json` pins each Feature to a version and runs `.template/Initialize-DevContainer.ps1`, which parses and whose help names `.template/Initialize-Nvs.ps1` and `build/Install-Dotnet.ps1` only where the render has them
@@ -284,6 +286,8 @@ The `test` check needs it, as it needs the suites.
 - The installer writes the template version to `.template-version` at the repository root; `template/` and this repository's root have no installer-written copy
   - **For:** Always
 - Every executor — the Copilot Implementer, the `execute-step` prompt, and the Copilot CLI and Claude Code `plan-executor` agents — runs on Claude Sonnet 5.5
+  - **For:** Always
+- Every executor keeps each prose line it adds or edits within the wrap width of the lines around it and rewraps a paragraph it edits; `analyze-decision` writes a record's Context as the forces that hold today; `decompose-issue` has a story's acceptance search for something it removes exclude each use the story keeps
   - **For:** Always
 - Each tool's planning commands create the plan's worktree, and the commands that execute, re-plan, review or finish a plan join it; no Copilot file uses Claude Code's worktree tools
   - **For:** Always
