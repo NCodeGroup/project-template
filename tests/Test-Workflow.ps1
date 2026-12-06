@@ -1251,6 +1251,9 @@ Check 'workflow: decompose-issue reuses open sub-issues that record decisions in
 $m = @(Get-MissingText $decomposeFiles 'such as `12`, names `#12` in this repository')
 $m += @(Get-MissingText $issuePlanFiles 'such as `42`, names `#42` in this repository')
 Check 'workflow: decompose-issue and plan-issue read a bare number as an issue of this repository' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('one `### <name>` block per document or step', '- <a fact a step copies, with its source;'))
+$m += @(Get-MissingText ($issuePlanFiles + 'template\.claude\commands\plan-docs.md') 'give the facts it must contain under `## Facts`')
+Check 'workflow: the plan format gives the facts a step copies a Facts section, one block per document, and plan-docs puts its facts there' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
