@@ -94,6 +94,9 @@ jobs:
           if ($LASTEXITCODE) { throw "git fetch failed with exit code $LASTEXITCODE." }
           git reset --quiet --hard FETCH_HEAD
           if ($LASTEXITCODE) { throw "git reset failed with exit code $LASTEXITCODE." }
+          # The reset keeps the untracked entry file the first raise wrote in changelog.d/; the raise again writes its own.
+          git clean --quiet --force -d -- changelog.d
+          if ($LASTEXITCODE) { throw "git clean failed with exit code $LASTEXITCODE." }
       # The SDK global.json selects, for the pack that writes a new major version's suppressions again.
       - uses: ./.github/actions/install-dotnet
         if: steps.baseline.outputs.set == 'true'

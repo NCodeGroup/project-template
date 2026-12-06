@@ -324,6 +324,13 @@ $r = Invoke-Refresh $c.Job
 $ok = $r.Code -eq 0 -and $r.Summary.Contains('nothing to push') -and -not $r.Output.Contains('set=5.0.2') -and -not "$(git -C $c.Job status --porcelain)"
 Check 'raise-baseline.yml: a default branch that already has the version leaves nothing to push' $ok "Code: $($r.Code); summary: $($r.Summary); output: $($r.Output)"
 
+$c = New-RaiseClone 'refresh-stale-entry'
+$staleEntry = Join-Path $c.Job 'changelog.d/20000101-baseline-5.0.2.md'
+Write-Text $staleEntry "### Changed`n`n- An entry the first raise wrote on an earlier day.`n"
+$r = Invoke-Refresh $c.Job
+$ok = $r.Code -eq 0 -and $r.Output.Contains('set=5.0.2') -and -not (Test-Path -LiteralPath $staleEntry)
+Check 'raise-baseline.yml: the raise again drops the entry file the first raise left in changelog.d' $ok "Code: $($r.Code); output: $($r.Output)"
+
 $pushFrom = [Array]::FindIndex($refreshLines, [Predicate[string]] { param($l) $l -match '^git -c "http\.https://github\.com/\.extraheader=AUTHORIZATION: basic \$auth" push origin \$branch$' })
 $push = if ($pushFrom -ge 0) { @($refreshLines[$pushFrom..($pushFrom + 1)]) } else { @() }
 $c = New-RaiseClone 'push-refused'
