@@ -1242,6 +1242,8 @@ $m = @(Get-MissingText $shipFiles 'and the stages left judge nothing a review ch
 Check 'workflow: ship-plan stops for a stale review only while the plan has not landed' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles ('## The Answers Step', 'Except when `rerender` names a version', '-NoCommit -Data @{ <data> }', 'git checkout origin/<default> -- .copier-answers.yml', '^_commit: <rerender>$'))
 Check 'workflow: ship-plan merges the default branch in and renders the plan answers again at the template version rerender names' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('its `rerender` line names that version', 'and the answers step after it when `rerender` names a version'))
+Check 'workflow: run-issues sends a waiting pull request back to ship-plan when rerender names a version' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
