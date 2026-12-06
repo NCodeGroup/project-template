@@ -190,13 +190,14 @@ Then plan, review `PLAN.md`, execute, and review the result, in whichever tool y
 
 ### Plan an Issue
 
-To plan an issue, run `/plan-issue #42`, or give `owner/repo#42` or the issue's URL. It:
+To plan an issue, run `/plan-issue #42`, or give `42`, `owner/repo#42` or the issue's URL. It:
 
 - Reads the issue and its comments.
 - Stops with questions when the issue is closed, already planned, has an open pull request, is too vague to plan, doesn't fit one plan, or is a story a `/run-epic` run started, as the epic's status comment records.
 - Picks the kind of plan from the labels:
   - `bug` makes a bugfix plan.
   - `enhancement` makes a feature plan.
+  - An issue that asks for decision records makes a docs plan, whose research and experiments the planner records, with their sources, under `## Facts`.
   - `template-update`, on the issue a GitHub project's weekly template update notice opens, makes a plan from `/plan-template-update`'s instructions.
   - And so on.
 - Plans it with that kind's checklist, in a worktree named `issue-42`.
@@ -206,6 +207,7 @@ To plan up to three related issues together, name them all: `/plan-issue #25 #24
 - The plan's `Issue:` line lists them.
 - Its steps are grouped by issue.
 - It takes the largest version raise any of them needs.
+- Each issue that is a bug keeps its test-first steps, a failing regression test and then the fix, whatever kind the plan takes.
 - It lands as one worktree, `issue-25`, one pull request with a `Closes` line per issue, one changelog section and one release.
 - `/ship-plan` comments on and closes each issue the pull request left open.
 
@@ -265,6 +267,10 @@ It runs the state script at each check of a waiting draft pull request too, so w
 
 It does the same when another pull request leaves a waiting pull request, or the entry that ran ahead, conflicting with the default branch: the step merges the default branch in and resolves the files that conflict.
 
+It does the same when the default branch takes a template update after the plan changed an answer in `.copier-answers.yml`: the steps merge the default branch in and render the plan's answers again at the new version.
+
+It leaves out an issue whose files all lie in another repository, as its Repositories callout or body says, and names the `/plan-issue <owner/repo>#<number>` that plans it from a session in that repository.
+
 It asks once, at the start.
 
 It waits for each merge for up to 24 hours with nothing to answer, counted again from each check that finds a comment of yours to answer. Then it stops the entry, leaving the draft pull request open and the worktree for `/continue-plan`.
@@ -273,13 +279,13 @@ Add `wait:<hours>` to the request to change the limit, such as `/run-issues #42 
 
 A comment that is only a slash command, such as `/review` for a review bot, gets no answer.
 
-When the default branch has NCode Review's `.github/workflows/code-review.yml` and the Landing section's `review-bots` names `ncode-review`, as it does by default, it also judges each of the bot's unresolved findings against the code, whatever its severity, nits included.
+When the default branch has NCode Review's `.github/workflows/code-review.yml` and the Landing section's `review-bots` names `ncode-review`, as it does by default, it also judges each of the bot's unresolved findings, and each resolved one the bot comments on again after the run's reply, against the code, whatever its severity, nits included.
 
 It fixes each that holds, replying `Autopilot: fixed in <commit>`, or `Autopilot: not changed` with the reason, and leaving the thread for you to resolve.
 
 It replies at most twice on each of the bot's threads.
 
-It never acts on a finding in any of these:
+It never acts on a finding whose fix would change a file in any of these, whatever file the finding names:
 
 - A `.github`, `.gitlab`, `.template`, `.claude`, `.githooks`, `.husky`, `.vscode` or `build` folder.
 - An `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.copier-answers.yml`, `Makefile`, `Dockerfile`, `.npmrc`, `nuget.config`, `.gitlab-ci.yml`, `Jenkinsfile`, `azure-pipelines.yml`, `.pre-commit-config.yaml`, `.gitattributes`, `.gitmodules`, `*.props`, `*.targets` or `global.json` file.
@@ -293,7 +299,9 @@ It comments `/review` after each push of its first `max-review-rounds` rounds of
 
 A push that only merges the default branch in, such as a renumber or merge step's, counts as no round and always gets `/review`, because the ruleset's approval must be of the last push.
 
-Once a check leaves every finding fixed, declined, answered, left as a follow-up or left for you, after the bot's review of the last push it asked for is in, it comments that the pull request is ready to merge; what comes after still gets its fixes, and your own comments always do.
+Once a check leaves every finding fixed, declined, answered, left as a follow-up or left for you, after the bot's review of the last push it asked for is in, and, where the ruleset requires an approval, once NCode Review's approver has approved the head, it comments that the pull request is ready to merge.
+
+Until that approval is in, each check names the findings that hold it back. What comes after the comment still gets its fixes, and your own comments always do.
 
 `/continue-plan` lists a waiting pull request's NCode Review findings the same way.
 
@@ -364,7 +372,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - Work larger than one plan is an epic: an issue of type Epic, often with a design in `docs/designs/`.
   - Its stories are its sub-issues, one plan each, in the order their "blocked by" links give ([ADR-0042](template/docs/decisions/project-template/0042-work-is-planned-as-epics-stories-and-plan-steps-on-a-kanban-flow.md)).
 - `/decompose-issue #12` reads the epic, its design and its decisions.
-  - It files a `Record decisions` story first when the stories need decisions no record makes.
+  - It files a `Record decisions` story first when the stories need decisions no record makes, reusing open sub-issues that already record them.
   - It shows the split and asks before it files anything.
   - Then it files each story with its type, as a sub-issue of the epic, with its "blocked by" links, through GitHub's REST API, so it works in a Claude Code cloud session too.
 - `/triage-issues epic:#12` lists the epic's open stories in that order.
