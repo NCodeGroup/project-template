@@ -36,3 +36,37 @@ frontend: a project adds one when it needs it.
    the frontend's build and tests from the project's own build and test commands, so its gate and CI run them.
 5. **Tooling is not a frontend:** this stack is for what a project ships. A project's scripts stay as ADR-0021 says,
    plain `.mjs` ES modules where Node.js fits, never TypeScript, React or a Vite build.
+
+## Options considered
+
+- A stack chosen per project or per plan. Rejected: each frontend builds, tests and looks different, and every plan
+  argues the choice again.
+- Plain JavaScript and hand-written HTML. Rejected: no type check and no component tests, and each page repeats its
+  markup and styles.
+- Another framework, such as Vue, Svelte or Angular, or another component library. Rejected: NCodeGroup/identity's
+  frontend runs on React and MUI, and a second stack doubles what NCode's projects keep current.
+- React for documentation sites too. Rejected: Starlight gives a documentation site search, navigation and Markdown
+  pages that an application would build by hand, and NCode's documentation sites are built with it.
+- TypeScript, React and MUI for an application or a page, Starlight for a documentation site, and NCodeGroup/brand's
+  look for NCode Group's projects alone (chosen).
+
+## Consequences
+
+- A plan for a page, an application or a documentation site builds on this stack instead of choosing one;
+  `/plan-feature` and `/decompose-issue` name this record.
+- A project of another stack that adds a frontend gets Node.js, nvs and pnpm through `uses_node`, and its build and test
+  commands run the frontend's.
+- A frontend makes no request to another site at run time, so it works offline and under a strict content security
+  policy, and its bundle carries its fonts.
+- An existing project's pages and sites keep their stack until an issue of their own moves them.
+- Smells: a frontend that loads a script, a style or a font from a CDN, and a project not of NCode Group that shows an
+  NCode mark.
+
+## References
+
+- [ADR-0021](0021-tooling-is-written-in-nodejs-then-go-then-powershell.md)
+- [ADR-0048](0048-the-template-owns-ncodegroup-png-and-takes-it-from-a-brand-release.md)
+- [NCodeGroup/identity](https://github.com/NCodeGroup/identity), [NCodeGroup/docs](https://github.com/NCodeGroup/docs)
+  and [NCodeGroup/brand](https://github.com/NCodeGroup/brand)
+- [Astro Starlight](https://starlight.astro.build/), [MUI](https://mui.com/), [Vite](https://vite.dev/) and
+  [Vitest](https://vitest.dev/)
