@@ -173,6 +173,34 @@ $expected = (Get-Suppressions @($tfmCp)).Replace("`n", "`r`n")
 $ok = $actual -ceq $expected -and (Test-Bom $folder $suppressions)
 Check 'Update-Baseline: a new major version keeps a suppression that compares target frameworks, with CRLF and a byte order mark' $ok "Got:`n$($actual.Replace("`r", '\r'))"
 
+# -RegenerateSuppressions, against a stand-in for dotnet that writes the suppressions with a byte order mark as the
+# SDK does: it packs each packable project a raise takes to a new major version, and nothing within one major.
+$packed = [Collections.Generic.List[string]]::new()
+$regenerate = {
+    param([string]$Folder)
+    function dotnet {
+        $packed.Add("$args")
+        if ("$args".Contains('-p:ApiCompatGenerateSuppressionFile=true')) {
+            Write-Text (Join-Path (Split-Path -Parent $args[1]) 'CompatibilitySuppressions.xml') (Get-Suppressions @($tfmCp)) $true
+        }
+        $global:LASTEXITCODE = 0
+    }
+    , @(& $script -Version 'v5.0.2' -Root $Folder -SkipNugetCheck -RegenerateSuppressions 6>$null)
+}
+$folder = New-Case 'major-regenerate' @{
+    'Directory.Build.props'                        = $props.Replace('5.0.0', '4.1.0')
+    $csproj                                        = $noBaseline
+    $suppressions                                  = Get-Suppressions @($baselineCp)
+    'tests/Fixture.A.Tests/Fixture.A.Tests.csproj' = '<Project Sdk="Microsoft.NET.Sdk" />' + "`n"
+}
+$out = & $regenerate $folder
+$ok = $out.Count -eq 1 -and $out[0] -eq '5.0.2' -and $packed.Count -eq 1 -and $packed[0].Contains('Fixture.A.csproj') -and (Read-Text $folder $suppressions) -ceq (Get-Suppressions @($tfmCp)) -and -not (Test-Bom $folder $suppressions)
+Check 'Update-Baseline: -RegenerateSuppressions packs each packable project a new major version reaches and removes the byte order mark the SDK writes' $ok "Output: $($out -join ', '); packed: $($packed -join ' | ')"
+$packed.Clear()
+$folder = New-Case 'minor-regenerate' @{ $csproj = Get-Project '5.0.0' }
+$out = & $regenerate $folder
+Check 'Update-Baseline: -RegenerateSuppressions packs nothing for a raise within one major version' ($out.Count -eq 1 -and $packed.Count -eq 0) "Output: $($out -join ', '); packed: $($packed -join ' | ')"
+
 $folder = New-Case 'minor-keeps' @{
     $csproj       = Get-Project '5.0.0'
     $suppressions = Get-Suppressions @($baselineCp, $droppedTfm)

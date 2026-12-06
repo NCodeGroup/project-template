@@ -32,6 +32,11 @@
 .PARAMETER SkipNugetCheck
     Raises the baseline without waiting for nuget.org.
 
+.PARAMETER RegenerateSuppressions
+    After a raise to a new major version, packs each packable project the raise reached it for once with
+    ApiCompatGenerateSuppressionFile=true, so its CompatibilitySuppressions.xml also holds the suppressions the
+    changes since the new baseline need, and removes the byte order mark the SDK writes. raise-baseline.yml passes it.
+
 .EXAMPLE
     ./build/Update-Baseline.ps1 -Version 1.4.0
 #>
@@ -45,7 +50,9 @@ param(
 
     [int]$TimeoutMinutes = 30,
 
-    [switch]$SkipNugetCheck
+    [switch]$SkipNugetCheck,
+
+    [switch]$RegenerateSuppressions
 )
 
 $ErrorActionPreference = 'Stop'
@@ -112,6 +119,7 @@ if ($changed.Count -eq 0) {
 $suppressionPattern = '(?s)[ \t]*<Suppression>.*?</Suppression>[ \t]*(\r?\n)?'
 $baselineEntry = '<IsBaselineSuppression>\s*true\s*</IsBaselineSuppression>|<DiagnosticId>\s*PKV00[67]\s*</DiagnosticId>'
 $suppressions = [ordered]@{}
+$newMajorProjects = [Collections.Generic.List[string]]::new()
 foreach ($candidate in $candidates) {
     $file = $candidate.File
     if ($file.Extension -ne '.csproj') { continue }
@@ -121,6 +129,7 @@ foreach ($candidate in $candidates) {
             Sort-Object { $_.DirectoryName.Length } -Descending | Select-Object -First 1
     }
     if (-not $setter -or -not $changed.Contains($setter.FullName) -or -not $changed[$setter.FullName].NewMajor) { continue }
+    $newMajorProjects.Add($file.FullName)
     $path = Join-Path $folder 'CompatibilitySuppressions.xml'
     if ($suppressions.Contains($path) -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
     $text = [IO.File]::ReadAllText($path)
@@ -190,6 +199,32 @@ foreach ($path in $suppressions.Keys) {
     else {
         [IO.File]::WriteAllText($path, $s.Text, [Text.UTF8Encoding]::new($s.HadBom))
         Write-Host "Removed the suppressions that compared with the previous major version from $($s.Relative)."
+    }
+}
+
+# A default branch that already holds a change since the new baseline needs suppressions for it, which the baseline
+# suppressions removed above never held: one pack with ApiCompatGenerateSuppressionFile writes them beside each
+# project the raise took to a new major version. The SDK writes the file with a byte order mark, which is removed.
+if ($RegenerateSuppressions) {
+    $packOutput = Join-Path ([IO.Path]::GetTempPath()) ('baseline-pack-' + [guid]::NewGuid())
+    try {
+        foreach ($project in $newMajorProjects) {
+            $relative = [IO.Path]::GetRelativePath($Root, $project)
+            if ($relative -like '*.Tests.csproj') { continue }
+            if ([IO.File]::ReadAllText($project) -match '<IsPackable>\s*false') { continue }
+            $packArguments = @('pack', $project, '--configuration', 'Release', '--nologo', '--output', $packOutput)
+            dotnet @packArguments '-p:ApiCompatGenerateSuppressionFile=true' | Out-Host
+            if ($LASTEXITCODE) { throw "dotnet pack $relative failed with exit code $LASTEXITCODE." }
+            $path = Join-Path (Split-Path -Parent $project) 'CompatibilitySuppressions.xml'
+            if ((Test-Path -LiteralPath $path -PathType Leaf) -and (Test-Bom $path)) {
+                $bytes = [IO.File]::ReadAllBytes($path)
+                [IO.File]::WriteAllBytes($path, [byte[]]@($bytes | Select-Object -Skip 3))
+            }
+            Write-Host "Packed $relative with ApiCompatGenerateSuppressionFile=true for the changes since $target."
+        }
+    }
+    finally {
+        if (Test-Path -LiteralPath $packOutput) { Remove-Item -LiteralPath $packOutput -Recurse -Force }
     }
 }
 
