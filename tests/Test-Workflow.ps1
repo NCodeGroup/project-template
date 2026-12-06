@@ -1288,6 +1288,8 @@ Check 'workflow: the run-epic Take step may change a protected path, and the pla
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('When a check finds the pull request merged before the run posted its recommendation', 'the run follows neither and ends at that check'))
 $m += @(Get-MissingText $epicRunnerFiles 'and when its pull request merges before the run posts the recommendation, it ends there too, keeping the worktree')
 Check 'workflow: a pull request merged before the all-in recommendation goes on through ship-plan and finish-plan, and under run-epic ends for the Merged action' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('apart from each summary finding: a finding that a review summary whose author is the bot', 'answer it with one top-level comment that starts with `Autopilot:` and names both'))
+Check 'workflow: a finding NCode Review lists only in its review summary is judged like a finding on a thread and answered in one top-level Autopilot comment' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
