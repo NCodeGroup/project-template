@@ -295,6 +295,7 @@ foreach ($source in $driftCalls.Keys) {
 # A published Description that is the SDK's default, Package Description, is no published description: nothing is lost.
 $defaultFetch = {
     param($Uri)
+    if ($Uri -match '/fresh/') { return @{ versions = @() } }
     if ($Uri -match 'index\.json$') { return @{ versions = '1.0.0', '1.1.0' } }
     '<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>Foo</id><description>Package Description</description><tags>buffers span</tags></metadata></package>'
 }
@@ -304,7 +305,15 @@ foreach ($source in 'update', 'adopt') {
     Push-Location $drift
     try { $found = @(if ($source -eq 'update') { Get-PackageMetadataDrift -Fetch $defaultFetch -Evaluate $evaluate } else { Adoption\Get-PackageMetadataDrift -Fetch $defaultFetch -Evaluate $evaluate }) }
     finally { Pop-Location }
-    Check "${source}: Get-PackageMetadataDrift: a published Description that is the SDK's default is no lost Description" (-not $found) "Got '$($found.Message -join ' | ')'"
+    Check "${source}: Get-PackageMetadataDrift: a published Description that is the SDK's default is no lost Description" (-not @($found | Where-Object { $_.Message -like '*would publish*' })) "Got '$($found.Message -join ' | ')'"
+    $told = $found.Count -eq 1 -and $found[0].Kind -eq 'Default' -and $found[0].Field -eq 'Description' -and $found[0].Message -like "src/Foo/Foo.csproj sets no Description, so Foo 1.1.0 published the SDK's default 'Package Description'*<Description>*"
+    Check "${source}: Get-PackageMetadataDrift: a project that still publishes the SDK's default Description is told to set one" $told "Got '$($found.Message -join ' | ')'"
+    $described = @{ Description = 'A fast buffer library'; PackageTags = 'buffers span' }
+    $evaluate = { param($Project) $null = $Project; $described }.GetNewClosure()
+    Push-Location $drift
+    try { $found = @(if ($source -eq 'update') { Get-PackageMetadataDrift -Fetch $defaultFetch -Evaluate $evaluate } else { Adoption\Get-PackageMetadataDrift -Fetch $defaultFetch -Evaluate $evaluate }) }
+    finally { Pop-Location }
+    Check "${source}: Get-PackageMetadataDrift: a project that now sets a Description hears nothing of the published default" (-not $found) "Got '$($found.Message -join ' | ')'"
 }
 
 # Test-PackageValidationBaseline: whether the project already sets a baseline.
