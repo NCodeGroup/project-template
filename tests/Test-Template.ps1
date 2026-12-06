@@ -856,6 +856,7 @@ foreach ($case in $cases) {
     $rulesPm = if ($case.Stack -ne 'node') { 'pnpm' } elseif ($case.Data.package_manager) { $case.Data.package_manager } else { 'pnpm' }
     $wantPnpmRule = $usesNode -and $rulesPm -eq 'pnpm'
     Check "${name}: the project rules tell a project that uses Node.js to install with pnpm as ADR-0202 says, and a Node.js project on another manager that it keeps its answer" ($rulesText.Contains('Install and add Node.js packages with pnpm, as ADR-0202') -eq $wantPnpmRule -and $rulesText.Contains("installs its Node.js packages with $rulesPm, its ``package_manager`` answer") -eq ($usesNode -and -not $wantPnpmRule)) $rulesPm
+    Check "${name}: the project rules have a pnpm project commit pnpm-lock.yaml before it lists a dependency" ($rulesText.Contains('`pnpm-lock.yaml` is committed, also while `package.json` lists no dependency') -eq $wantPnpmRule) $rulesPm
     $hasClaude = -not $case.Tools -or 'claude' -in $case.Tools
     $frontendRecord = @(Get-ChildItem -Path (Join-Path $dest 'docs\decisions\project-template\0095-*.md') -File -ErrorAction SilentlyContinue)
     $frontendText = if ($frontendRecord.Count -eq 1) { Get-Content -LiteralPath $frontendRecord[0].FullName -Raw } else { '' }
@@ -1549,6 +1550,7 @@ foreach ($case in $cases) {
         Check "${name}: pnpm-workspace.yaml, holding back each version until it is three days old and failing on an unreviewed build script, exactly when the package manager is pnpm" ((Test-Path -LiteralPath $workspace) -eq ($pm -eq 'pnpm') -and ($pm -ne 'pnpm' -or ((Get-Content -LiteralPath $workspace -Raw) -match '(?m)^minimumReleaseAge: 4320\r?$' -and (Get-Content -LiteralPath $workspace -Raw) -match '(?m)^strictDepBuilds: true\r?$'))) $pm
         $contributingText = Get-Content -LiteralPath (Join-Path $dest 'CONTRIBUTING.md') -Raw
         Check "${name}: CONTRIBUTING.md installs pnpm with npm and links ADR-0202 exactly when the package manager is pnpm, and names Corepack only for Yarn" ($contributingText.Contains('`npm install --global pnpm`') -eq ($pm -eq 'pnpm') -and $contributingText.Contains('0202-nodejs-packages-are-installed-with-pnpm.md') -eq ($pm -eq 'pnpm') -and $contributingText.Contains('corepack enable') -eq ($pm -eq 'yarn')) $pm
+        Check "${name}: CONTRIBUTING.md has a pnpm project commit pnpm-lock.yaml before it lists a dependency, exactly when the package manager is pnpm" ($contributingText.Contains('Commit `pnpm-lock.yaml`, also while `package.json` lists no dependency') -eq ($pm -eq 'pnpm')) $pm
     }
     else { Check "${name}: no pnpm-workspace.yaml outside a Node.js project" (-not (Test-Path -LiteralPath (Join-Path $dest 'pnpm-workspace.yaml'))) }
     if ($case.Stack -in 'python', 'node', 'powershell') {
