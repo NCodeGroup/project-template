@@ -850,6 +850,10 @@ foreach ($case in $cases) {
     $nodePresent = @($nodeOnly | Where-Object { [bool](Get-ChildItem -Path (Join-Path $dest $_) -Force -ErrorAction SilentlyContinue) })
     if ($usesNode) { Check "${name}: Node.js files present" ($nodePresent.Count -eq $nodeOnly.Count) ((@($nodeOnly | Where-Object { $_ -notin $nodePresent })) -join ', ') }
     else { Check "${name}: no Node.js files" ($nodePresent.Count -eq 0) ($nodePresent -join ', ') }
+    $rulesText = Get-Content -LiteralPath (Join-Path $dest '.github\instructions\project-template.instructions.md') -Raw
+    $rulesPm = if ($case.Stack -ne 'node') { 'pnpm' } elseif ($case.Data.package_manager) { $case.Data.package_manager } else { 'pnpm' }
+    $wantPnpmRule = $usesNode -and $rulesPm -eq 'pnpm'
+    Check "${name}: the project rules tell a project that uses Node.js to install with pnpm as ADR-0202 says, and a Node.js project on another manager that it keeps its answer" ($rulesText.Contains('Install and add Node.js packages with pnpm, as ADR-0202') -eq $wantPnpmRule -and $rulesText.Contains("installs its Node.js packages with $rulesPm, its ``package_manager`` answer") -eq ($usesNode -and -not $wantPnpmRule)) $rulesPm
     $hasClaude = -not $case.Tools -or 'claude' -in $case.Tools
     Check "${name}: .claude/hooks/session-start.sh present exactly when the project uses Claude Code" ((Test-Path (Join-Path $dest '.claude\hooks\session-start.sh')) -eq $hasClaude)
     Check "${name}: .claude/hooks/ensure-githooks.sh present exactly when the project uses Claude Code" ((Test-Path (Join-Path $dest '.claude\hooks\ensure-githooks.sh')) -eq $hasClaude)
