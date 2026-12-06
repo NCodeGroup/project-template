@@ -1265,6 +1265,9 @@ Check 'workflow: plan-issue keeps each bug its test-first steps in a plan for se
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'once the approval The Required Approval counts is in for the head, naming meanwhile the blocker and should-fix findings that hold it back')
 Check 'workflow: run-issues run summary says the recommendation waits for the approval the ruleset requires' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($finishFiles + '.claude\commands\finish-plan.md') 'still finds the folder after one, stop and name its path')
+Check 'workflow: finish-plan checks that the link-only delete removed the folder' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
