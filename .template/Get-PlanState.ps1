@@ -88,6 +88,9 @@
     since a release's version carries no prerelease label (the template's ADR-0075).
     next is ship-plan rather than wait while a pull request is open and renumber isn't -, so /ship-plan renumbers the
     plan.
+    next is review-plan-diff while reviewed isn't current, unless the plan has landed and isn't an /address-feedback
+    run's: a review can't change work already on the default branch, such as a plan whose pull request merged after
+    a merge-only push to its branch.
     tag is present when origin has the plan's Release: version tag, local when only this clone has it, such as one a
     failed push left, absent when neither has it, and unknown when git ls-remote can't read origin's tags. Without an
     origin remote, it reads the clone's tags: present or absent. It is - for a plan without a Release: line, which a
@@ -853,7 +856,7 @@ try {
         }
         elseif ($open -gt 0) { $next = 'orchestrate-plan' }
         elseif ($total -eq 0) { $next = 'none the plan has no steps' }
-        elseif ($reviewed -ne 'current') { $next = 'review-plan-diff' }
+        elseif ($reviewed -ne 'current' -and ($landed -ne 'yes' -or $feedback -ne '-')) { $next = 'review-plan-diff' }
         elseif ($feedback -ne '-') { $next = "address-feedback $feedback" }
         elseif ($landed -ne 'yes') {
             if ($hostName -eq 'none') { $next = 'none no origin remote to land on' }

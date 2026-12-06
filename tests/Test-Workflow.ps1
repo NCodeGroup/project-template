@@ -1238,6 +1238,8 @@ Check 'workflow: a filter all-in run replies left for you to a finding left only
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('puts every file its work changes in another repository', '`/plan-issue <owner/repo>#<number>` from a session in a clone of that repository'))
 $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'an issue whose files all lie in another repository')
 Check 'workflow: run-issues and run-issues-all-in leave out an issue whose files all lie in another repository and name the plan-issue command that plans it there' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $shipFiles 'and the stages left judge nothing a review checks')
+Check 'workflow: ship-plan stops for a stale review only while the plan has not landed' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
