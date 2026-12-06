@@ -1356,6 +1356,9 @@ Check 'workflow: run-issues runs its entries in flight side by side, each in its
 $m = @(Get-MissingText $shipFiles ('watch the pull request, unless the extra instructions say `watched`', 'My yes to the landing summary answers its Start item 6 as `yes`, which approves no change to a protected path', 'this run watches it as `run-feedback` does, as item 13 says'))
 Check 'workflow: ship-plan watches the pull request it opened or pushed to as run-feedback does, unless a run that watches it itself follows ship-plan' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('--jq .mergeable_state` prints `behind`', 'A code scanning alert that Watch the Pull Request keeps awaits an answer too', 'For each code scanning alert item 5 found to hold, append a fix step the same way', 'For a code scanning thread, as Watch the Pull Request names it', 'Nor recommend it while a secret scanning alert that Watch the Pull Request keeps is open'))
+Check 'workflow: run-issues merges the default branch in when its rules require an up-to-date branch, fixes the code scanning alerts on a pull request''s changes and holds the recommendation for a secret scanning alert' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
