@@ -1508,6 +1508,9 @@ Check 'workflow: the follow-up check compares each issue createdAt with the time
 $m = @(Get-MissingText $planFormatFiles ('So name the version on the `Release:` line alone', 'the Decisions say which raise the plan takes and why, such as `The raise is minor: #42 adds a command`, never the version'))
 Check 'workflow: a plan names its version on its Release line alone and says in its Decisions which raise it takes' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Fill in `<default>`, `<files>`, `<list>`, `<resolutions>`, `<regen>` and the step number `<N>`.', 'gets no sentence of its own: the generator settles it, never a hand edit', '-and (& { <generator> *> $null; git diff --quiet; -not $LASTEXITCODE })', 'and those the generator rewrites when the resolutions run it', '-and $marks.Count -eq 0<regen>)'))
+Check 'workflow: ship-plan merge step settles a conflicting generated copy through its source and the generator, and its Done-when runs the generator again' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
