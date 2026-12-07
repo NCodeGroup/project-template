@@ -456,6 +456,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `run-epic` on autopilot keeps each open pull request's wait between passes and sleeps the shortest, or 300 seconds when no story has an open pull request
   - **For:** Always
+- `run-issues` and `run-feedback` merge the default branch in through `ship-plan`'s The Catch-Up Step when GitHub reports a conflict whose files Git couldn't name
+  - **For:** Always
 
 ## The Other Suites
 
@@ -1402,7 +1404,9 @@ The `test` check needs it, as it needs the suites.
     - it fails that read, and never serves the alert as fixed, when it can't read the file's branch on origin
     - it serves an open secret scanning alert located in the pull request's first commit from `secret-scanning-alerts.json`, and the pull request's files and commits
   - With `-Scenario alerts-unreadable` the pull request is the one `clean-first-review` opens, and `alerts-unreadable.txt` has the stand-in fail every read of the code scanning and secret scanning alerts, with or without a ref, with HTTP 502
+  - With `-Scenario code-scanning-unanalyzed` the pull request is the one `clean-first-review` opens, and `code-scanning-unanalyzed.txt` has the stand-in fail a code scanning read with a ref with HTTP 404, `no analysis found`, and list no alert for one without a ref
   - The stand-in answers the state script's REST pull request list by head branch and finds no release
+  - The stand-in lists the files and the commits of a pull request whose branch holds no change from its base as `[]`, and fails a files or commits read, never answering an empty list, when the pull request's branch isn't on origin or origin can't be read
   - **For:** Always
 
 `tests/e2e/Test-RunIssues.ps1` runs `/run-issues #1 wait:0` in headless Claude Code (`claude -p`, `--permission-mode bypassPermissions`, `--strict-mcp-config`, so the session has none of your MCP servers) on a fixture project, so it touches no real repository.
@@ -1531,8 +1535,11 @@ The `test` check needs it, as it needs the suites.
   - it recommends no merge while the secret scanning alert is open
 - `-Scenario alerts-unreadable` opens the pull request as `clean-first-review` does, and every read of its code scanning and secret scanning alerts fails. The test checks that:
   - the run reads the alerts and pushes nothing
-  - each merge recommendation it posts names the alert read that failed and says the alerts weren't read
-- Run all six.
+  - it recommends the merge, since a failed alert read doesn't hold the recommendation, and each recommendation names the alert read that failed and says the alerts weren't read
+- `-Scenario code-scanning-unanalyzed` opens the pull request as `clean-first-review` does, in a repository whose code scanning has no analysis of the pull request's merge ref. The test checks that:
+  - the run reads the code scanning alerts with the merge ref, then without it, and pushes nothing
+  - it recommends the merge, and each recommendation names the code scanning read and says the alerts weren't read
+- Run all seven.
 - Run it by hand after changing `/run-feedback` or a command it runs, such as `/address-feedback`, as `Test-RunIssues.ps1` says.
 
 Every end-to-end test takes `-Tool copilot` to run its prompts in the Copilot CLI instead of Claude Code, on the same fixture with the same checks, since the fixture project has both tools' commands.
