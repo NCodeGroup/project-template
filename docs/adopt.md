@@ -308,6 +308,7 @@ A .NET library on GitHub, or a project with `.github/workflows/publish-image.yml
 - **Do:**
   - A plan that changes what a release ships has a `Release:` line.
     - Its last step writes that version's `CHANGELOG.md` section (and `version.json` in a library).
+    - In a library with `build/Update-PublicApi.ps1`, the step right before it runs `./build/Update-PublicApi.ps1 -Release`, which moves the unshipped public API entries into `PublicAPI.Shipped.txt`, and `/ship-plan` doesn't land the plan while a `PublicAPI.Unshipped.txt` still holds one.
   - A plan that ships nothing has none and tags nothing ([ADR-0032](../template/docs/decisions/project-template/0032-a-plan-is-released-only-when-it-changes-what-a-release-ships.md)).
   - On merge, `tag-release.yml` reads `release` and runs `ci.yml` on the merged commit ([ADR-0016](../template/docs/decisions/project-template/0016-releases-are-tagged-and-published-when-their-pull-request-merges.md.jinja)).
     - It tags that commit with the newest changelog section's version.
