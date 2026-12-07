@@ -796,6 +796,7 @@ foreach ($case in $cases) {
     Check "${name}: docs/decisions/README.md's Writing Rules name a pinned tool, package, action or template version by the file that pins it, never by its version number" ($decisionsReadme -match '(?s)## Writing Rules.*Name a pinned tool, package, action or template version by the file that pins it, such as a workflow or\s+`\.copier-answers\.yml`, never by its version number.*## The Template''s Decisions') ''
     $claudeFile = Join-Path $dest 'CLAUDE.md'
     Check "${name}: the template rules, and CLAUDE.md where the project has it, say a filter run of run-issues-all-in changes protected paths once the maintainer authorizes them in the session" ($rulesText.Contains('or, with a filter, once you authorize them in the session') -and (-not (Test-Path -LiteralPath $claudeFile) -or (Get-Content -Raw -LiteralPath $claudeFile).Contains('or once you authorize them in the session'))) ''
+    Check "${name}: the template rules, and CLAUDE.md where the project has it, say the runs watch each pull request until it merges or closes and run independent entries side by side" ($rulesText.Contains('runs up to two entries at once, or the number a `parallel:<n>` word sets, up to five') -and $rulesText.Contains('it then watches the pull request as `/run-feedback` does') -and $rulesText.Contains('A `parallel:<n>` word keeps up to `<n>` stories of a repository in progress at once') -and (-not (Test-Path -LiteralPath $claudeFile) -or (Get-Content -Raw -LiteralPath $claudeFile).Contains('watches each draft pull request until it merges or closes'))) ''
     if ($case.Data.nuget_publisher) {
         $ownPublisher = $case.Data.nuget_publisher
         $stalePhrases = 'publish.yml', 'trusted publishing', '`nuget` environment', 'provenance', 'raise-baseline.yml', 'intoto'
@@ -918,6 +919,7 @@ foreach ($case in $cases) {
         if ($library) {
             $apiDoc = Get-Content -Raw -LiteralPath (Join-Path $dest 'docs\api-compatibility.md')
             Check "${name}: docs/api-compatibility.md says each extension-block member takes its member line and its static form" ($apiDoc.Contains('then two lines for each member') -and $apiDoc.Contains('static Ns.Class.Member<T>(this Receiver! receiver) -> ReturnType!')) ''
+            Check "${name}: docs/api-compatibility.md says the release change runs Update-PublicApi.ps1 -Release from 1.0.0 on, and that before 1.0 the whole surface may stay in PublicAPI.Unshipped.txt" ($apiDoc.Contains('from 1.0.0 on it also runs `./build/Update-PublicApi.ps1 -Release`') -and $apiDoc.Contains('before 1.0, the whole surface may stay in `PublicAPI.Unshipped.txt`, and the 1.0.0 release moves it')) ''
         }
         $ciFile = '.github\workflows\ci.yml'
         $ciText = Get-Content -LiteralPath (Join-Path $dest $ciFile) -Raw

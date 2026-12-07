@@ -10,20 +10,20 @@
     folder, worktree, branch, push-branch, pr-branch, default, host, plan, issue, refs, feedback, release, steps,
     reviewed, landing, pre-release, protected, ahead, behind, landed, pr, pr-branch-state, merge, tag, renumber,
     conflicts, decision-renumber, rerender, changelog-format, changelog-version, changelog-backfill,
-    changelog-duplicates, changelog-entries, version-file, published, issue-state, issue-states, unfiled, dirty, plans,
-    analyses and next. A fact that does not apply prints "-". With an origin remote, the script fetches it, ignoring a
-    failure, unless -NoFetch is given. The calls that wait on the network start together, each in a runspace of its own:
-    the fetch, git ls-remote for origin's tags, and, through gh's REST API (gh api, which works where GitHub's GraphQL
-    API is refused, as in a Claude Code cloud session), the pull request list, the branch protection, each issue's state
-    and the release. The release check starts with them only when the clone already has the Release: tag, and otherwise
-    once the fetch shows origin has it. The script waits for the fetch before it reads origin's refs, and for each other
-    call where it uses the answer. landed is yes when HEAD is on the default branch, or when any of the branch's merged
-    pull requests has its merge commit there and its head holds HEAD, or has HEAD's tree while HEAD changes a file since
-    it left the default branch, so a new plan's empty commits on top of an earlier request's merge don't count. Before
-    that check, a merged request's head that the clone lacks, such as the merge of the default branch that GitHub's
-    Update branch makes, is fetched from refs/pull/<number>/head, which GitHub keeps after it deletes the branch, in one
-    git fetch for every such head, or one fetch per head when that fails, unless -NoFetch is given; a head still missing
-    doesn't hold HEAD. pr names that request, or else the newest one.
+    changelog-duplicates, changelog-entries, version-file, unshipped-api, published, issue-state, issue-states, unfiled,
+    dirty, plans, analyses and next. A fact that does not apply prints "-". With an origin remote, the script fetches
+    it, ignoring a failure, unless -NoFetch is given. The calls that wait on the network start together, each in a
+    runspace of its own: the fetch, git ls-remote for origin's tags, and, through gh's REST API (gh api, which works
+    where GitHub's GraphQL API is refused, as in a Claude Code cloud session), the pull request list, the branch
+    protection, each issue's state and the release. The release check starts with them only when the clone already has
+    the Release: tag, and otherwise once the fetch shows origin has it. The script waits for the fetch before it reads
+    origin's refs, and for each other call where it uses the answer. landed is yes when HEAD is on the default branch,
+    or when any of the branch's merged pull requests has its merge commit there and its head holds HEAD, or has HEAD's
+    tree while HEAD changes a file since it left the default branch, so a new plan's empty commits on top of an earlier
+    request's merge don't count. Before that check, a merged request's head that the clone lacks, such as the merge of
+    the default branch that GitHub's Update branch makes, is fetched from refs/pull/<number>/head, which GitHub keeps
+    after it deletes the branch, in one git fetch for every such head, or one fetch per head when that fails, unless
+    -NoFetch is given; a head still missing doesn't hold HEAD. pr names that request, or else the newest one.
     merge is the commit that request merged as, when it merged. When origin has a version tag on that commit other than
     the plan's Release: version, as when the release raised the version past one another plan took first (the template's
     ADR-0081), release is the highest such tag, and tag is present. issue is the plan's Issue: line, which names one
@@ -128,6 +128,13 @@
     version-file is match when the root version.json's version is the plan's Release: version without its v, mismatch
     <version> when it holds another (mismatch unreadable when it can't be read), and - without the file or a Release:
     line.
+    unshipped-api counts the entries the repository's PublicAPI.Unshipped.txt files hold, tracked or untracked but not
+    ignored: each line that isn't blank or #nullable enable, as build/Update-PublicApi.ps1 counts them. It is - without
+    build/Update-PublicApi.ps1 or a Release: version of 1.0.0 or later, shaped like v1.2.3 or 1.2.3, and unknown when
+    Git can't list the files or one can't be read. The change that releases 1.0.0 or a later version runs
+    build/Update-PublicApi.ps1 -Release, which leaves each file holding only #nullable enable, so /ship-plan stops
+    before it lands a plan whose count isn't 0. Before 1.0, a library's rules let the whole public API stay in
+    PublicAPI.Unshipped.txt, and the plan that releases 1.0.0 moves it.
     unfiled counts the lines of PLAN.md's ## Follow-ups section, up to the next ## heading, that start with "- " or "* "
     and don't end with a mark /ship-plan appends: an em dash, then "filed as #<number>" or "already tracked as
     #<number>", either with <owner/repo> before the #, or "dropped". A line that says only None or Nothing doesn't
@@ -250,6 +257,25 @@ function Get-VersionFileState([string]$Path, [string]$Release) {
     if ($Release -eq '-' -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '-' }
     $held = try { "$((Get-Content -Raw -LiteralPath $Path | ConvertFrom-Json).version)" } catch { '' }
     if ($held -eq ($Release -replace '^v')) { 'match' } elseif ($held) { "mismatch $held" } else { 'mismatch unreadable' }
+}
+
+# The entries the repository's PublicAPI.Unshipped.txt files hold, tracked or untracked but not ignored: each line
+# that isn't blank or #nullable enable, as build/Update-PublicApi.ps1 counts them. - without that script or a Release:
+# version of 1.0.0 or later, since before 1.0 a library's rules let the whole surface stay in PublicAPI.Unshipped.txt,
+# and unknown when Git can't list the files or one can't be read.
+function Get-UnshippedApi([string]$Folder, [string]$Release) {
+    $version = ConvertTo-PlanVersion $Release
+    if ($null -eq $version -or $version.Major -lt 1 -or -not (Test-Path -LiteralPath (Join-Path $Folder 'build/Update-PublicApi.ps1') -PathType Leaf)) { return '-' }
+    $files = @(& git -C $Folder -c core.quotePath=false ls-files --cached --others --exclude-standard 2>$null)
+    if ($LASTEXITCODE) { return 'unknown' }
+    $count = 0
+    foreach ($file in @($files | Where-Object { "$_" -cmatch '(?:^|/)PublicAPI\.Unshipped\.txt\z' } | Select-Object -Unique)) {
+        $path = Join-Path $Folder $file
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        try { $lines = Read-Lines $path } catch { return 'unknown' }
+        $count += @($lines | Where-Object { "$_".Trim() -and "$_".Trim() -ne '#nullable enable' }).Count
+    }
+    "$count"
 }
 
 # The number of follow-ups in a plan's ## Follow-ups section that /ship-plan has not filed, tracked or dropped.
@@ -789,6 +815,7 @@ try {
     $changelogDuplicates = Get-ChangelogDuplicate $changelogLines
     $changelogEntries = if ($changelogFormat -ne 'other' -and (Test-Path -LiteralPath (Join-Path $folder 'changelog.d/README.md') -PathType Leaf)) { 'files' } else { 'changelog' }
     $versionFile = Get-VersionFileState (Join-Path $folder 'version.json') $release
+    $unshippedApi = Get-UnshippedApi $folder $release
     # Pre-release: the Landing section says untracked, no stable version (1.0.0 or later) is tagged in HEAD's history,
     # and the plan's Release: version isn't stable. .template/Test-Readme.ps1's Test-PreRelease copies the first two
     # parts for a library's ## Project block: change both together.
@@ -967,6 +994,7 @@ try {
     Write-Output "changelog-duplicates: $changelogDuplicates"
     Write-Output "changelog-entries: $changelogEntries"
     Write-Output "version-file: $versionFile"
+    Write-Output "unshipped-api: $unshippedApi"
     Write-Output "published: $published"
     Write-Output "issue-state: $issueState"
     Write-Output "issue-states: $issueStates"

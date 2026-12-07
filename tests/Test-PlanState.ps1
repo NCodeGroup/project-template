@@ -1039,6 +1039,88 @@ Remove-Item -LiteralPath $lateVersion
 $r = Test-State (Get-State $lateRepo -NoFetch) @{ 'version-file' = '-' }
 Check 'version-file: no version.json is -' $r.Ok $r.Detail
 
+# 19b. The entries a release plan leaves in its PublicAPI.Unshipped.txt files. Before 1.0 the whole surface may stay
+# in PublicAPI.Unshipped.txt (the template's ADR-0131), so the count is for a Release: version of 1.0.0 or later.
+$apiPlanText = [IO.File]::ReadAllText($latePlan)
+$stablePlanText = $apiPlanText -replace '(?m)^Release: [^\r\n]*', 'Release: v1.0.0'
+Write-Text $latePlan $stablePlanText
+$lateApi = Join-Path $lateRepo 'src/Lib'
+New-Item -ItemType Directory -Force (Join-Path $lateRepo 'build'), (Join-Path $lateApi 'bin'), (Join-Path $lateRepo 'src/Other') | Out-Null
+Write-Text (Join-Path $lateRepo 'build/Update-PublicApi.ps1') "exit 0`n"
+Write-Text (Join-Path $lateRepo '.gitignore') "bin/`n"
+Write-Text (Join-Path $lateApi 'PublicAPI.Unshipped.txt') "#nullable enable`nLib.A() -> void`n`n*REMOVED*Lib.B() -> void`n"
+Write-Text (Join-Path $lateApi 'bin/PublicAPI.Unshipped.txt') "#nullable enable`nLib.Ignored() -> void`n"
+Write-Text (Join-Path $lateRepo 'src/Other/PublicAPI.Unshipped.txt') "#nullable enable`nOther.C.get -> int`n"
+Write-Text (Join-Path $lateRepo 'src/Other/PublicAPI.Shipped.txt') "#nullable enable`nOther.D() -> void`n"
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'unshipped-api' = '3' }
+Check 'unshipped-api: counts the entries of every PublicAPI.Unshipped.txt outside an ignored folder, without blank lines or #nullable enable' $r.Ok $r.Detail
+
+Write-Text $latePlan ($apiPlanText -replace '(?m)^Release: [^\r\n]*', 'Release: v0.9.0')
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ release = 'v0.9.0'; 'unshipped-api' = '-' }
+Check 'unshipped-api: a Release: version below 1.0.0 is -, since the whole surface may stay in PublicAPI.Unshipped.txt before 1.0' $r.Ok $r.Detail
+Write-Text $latePlan $stablePlanText
+
+Write-Text (Join-Path $lateApi 'PublicAPI.Unshipped.txt') "#nullable enable`n"
+Write-Text (Join-Path $lateRepo 'src/Other/PublicAPI.Unshipped.txt') "#nullable enable`n"
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'unshipped-api' = '0' }
+Check 'unshipped-api: 0 once every PublicAPI.Unshipped.txt holds only #nullable enable' $r.Ok $r.Detail
+
+Write-Text $latePlan ($apiPlanText -replace '(?m)^Release: .*\r?\n', '')
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ release = '-'; 'unshipped-api' = '-' }
+Check 'unshipped-api: a plan without a Release: line is -' $r.Ok $r.Detail
+Write-Text $latePlan $stablePlanText
+
+Remove-Item -LiteralPath (Join-Path $lateRepo 'build') -Recurse -Force
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'unshipped-api' = '-' }
+Check 'unshipped-api: no build/Update-PublicApi.ps1 is -' $r.Ok $r.Detail
+Remove-Item -LiteralPath (Join-Path $lateRepo 'src'), (Join-Path $lateRepo '.gitignore') -Recurse -Force
+Write-Text $latePlan $apiPlanText
+
+$apiFunctions = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Read-Lines', 'ConvertTo-PlanVersion', 'Get-UnshippedApi' }, $true)
+foreach ($apiFunction in $apiFunctions) { . ([scriptblock]::Create($apiFunction.Extent.Text)) }
+$noGit = Join-Path $Work 'unshipped-no-git'
+New-Item -ItemType Directory -Force (Join-Path $noGit 'build') | Out-Null
+Write-Text (Join-Path $noGit 'build/Update-PublicApi.ps1') "exit 0`n"
+Write-Text (Join-Path $noGit '.git') "gitdir: no-such-folder`n"
+$answer = Get-UnshippedApi $noGit 'v1.2.0'
+# Get-UnshippedApi's git call fails on purpose: don't let its exit code leak into the next section.
+$global:LASTEXITCODE = 0
+Check 'unshipped-api: unknown when Git can''t list the files' ($answer -eq 'unknown') "answer='$answer'"
+
+$unreadable = Join-Path $Work 'unshipped-unreadable'
+New-Item -ItemType Directory -Force (Join-Path $unreadable 'build') | Out-Null
+Invoke-Git init -q -b main $unreadable
+Write-Text (Join-Path $unreadable 'build/Update-PublicApi.ps1') "exit 0`n"
+Write-Text (Join-Path $unreadable 'PublicAPI.Unshipped.txt') "#nullable enable`nLib.A() -> void`n"
+# Read-Lines fails, as it does for a file Get-UnshippedApi can't read: the real function is put back right after.
+function Read-Lines([string]$File) { throw "Can't read $File." }
+$answer = Get-UnshippedApi $unreadable 'v1.2.0'
+foreach ($apiFunction in $apiFunctions) { . ([scriptblock]::Create($apiFunction.Extent.Text)) }
+Check 'unshipped-api: unknown when a PublicAPI.Unshipped.txt can''t be read' ($answer -eq 'unknown') "answer='$answer'"
+
+$crlf = Join-Path $Work 'unshipped-crlf'
+New-Item -ItemType Directory -Force (Join-Path $crlf 'build') | Out-Null
+Invoke-Git init -q -b main $crlf
+Write-Text (Join-Path $crlf 'build/Update-PublicApi.ps1') "exit 0`n"
+# Write-Text writes LF, so the file a Windows checkout can leave with CRLF line endings is written as it is.
+Set-Content -LiteralPath (Join-Path $crlf 'PublicAPI.Unshipped.txt') -Value "#nullable enable`r`nLib.A() -> void`r`n`r`nLib.B() -> void`r`n" -NoNewline
+$answer = Get-UnshippedApi $crlf 'v1.2.0'
+Check 'unshipped-api: counts a PublicAPI.Unshipped.txt with CRLF line endings as one with LF' ($answer -eq '2') "answer='$answer'"
+
+$missing = Join-Path $Work 'unshipped-missing'
+New-Item -ItemType Directory -Force (Join-Path $missing 'build'), (Join-Path $missing 'src/A'), (Join-Path $missing 'src/B') | Out-Null
+Invoke-Git init -q -b main $missing
+Write-Text (Join-Path $missing 'build/Update-PublicApi.ps1') "exit 0`n"
+Write-Text (Join-Path $missing 'src/A/PublicAPI.Unshipped.txt') "#nullable enable`nA.One() -> void`n"
+Write-Text (Join-Path $missing 'src/B/PublicAPI.Unshipped.txt') "#nullable enable`nB.Two() -> void`nB.Three() -> void`n"
+Invoke-Git -C $missing add -- build src
+# Git still lists a tracked file deleted from the working tree, which the count leaves out.
+Remove-Item -LiteralPath (Join-Path $missing 'src/B/PublicAPI.Unshipped.txt')
+$answer = Get-UnshippedApi $missing 'v1.2.0'
+Check 'unshipped-api: leaves out a PublicAPI.Unshipped.txt Git lists that is gone from the working tree' ($answer -eq '1') "answer='$answer'"
+$answer = Get-UnshippedApi $missing 'next'
+Check 'unshipped-api: a Release: value that is not a version is -' ($answer -eq '-') "answer='$answer'"
+
 # 20. Version tags without a changelog section.
 $r = Test-State (Get-State $lateRepo -NoFetch) @{ 'changelog-backfill' = 'v0.1.0' }
 Check 'backfill: a missing changelog names the tag merged into HEAD, not a later one' $r.Ok $r.Detail
