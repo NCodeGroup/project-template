@@ -15,7 +15,8 @@
     it, ignoring a failure, unless -NoFetch is given. The calls that wait on the network start together, each in a
     runspace of its own: the fetch, git ls-remote for origin's tags, and, through gh's REST API (gh api, which works
     where GitHub's GraphQL API is refused, as in a Claude Code cloud session), the pull request list, the branch
-    protection, each issue's state and the release. The release check starts with them only when the clone already has
+    protection, each issue's state, the pull requests merged into the default branch most recently and the release.
+    The release check starts with them only when the clone already has
     the Release: tag, and otherwise once the fetch shows origin has it. The script waits for the fetch before it reads
     origin's refs, and for each other call where it uses the answer. landed is yes when HEAD is on the default branch,
     or when any of the branch's merged pull requests has its merge commit there and its head holds HEAD, or has HEAD's
@@ -87,10 +88,15 @@
     It is invalid when the plan's Release: line names no version shaped like v1.2.3 or 1.2.3, such as v0.3.0-alpha,
     since a release's version carries no prerelease label (the template's ADR-0075).
     releasing is the version origin's default branch is releasing while origin has no tag for it yet, such as while
-    its release workflow still runs: the newer of the version its version.json names, without a prerelease label,
-    and its changelog's newest release heading, when that is newer than every version tag on origin (the clone's
-    tags when the script didn't read origin's), with a v unless those tags have none; - otherwise. A planner raises
-    a new plan's version from it, and renumber counts it with origin's tags.
+    its release workflow still runs: the newest of the version its version.json names, without a prerelease label,
+    its changelog's newest release heading and, on GitHub when release is tag or tag+release, each version a
+    Release: line names in a pull request merged into it, among the 20 closed ones into it that GitHub updated last
+    (gh api "repos/{owner}/{repo}/pulls?state=closed&base=<default>&sort=updated&direction=desc&per_page=20"), read
+    as .template/Publish-Release.ps1 reads that line, when that is newer than every version tag on origin (the
+    clone's tags when the script didn't read origin's), with a v unless those tags have none; - otherwise. A project
+    that keeps its entries in changelog.d/ and has no version.json names that version only on the pull request. A
+    list gh api fails to read adds no version. A planner raises a new plan's version from it, and renumber counts it
+    with origin's tags.
     next is ship-plan rather than wait while a pull request is open and renumber isn't -, so /ship-plan renumbers the
     plan.
     next is review-plan-diff while reviewed isn't current, unless the plan has landed and isn't an /address-feedback
@@ -264,11 +270,13 @@ function Get-VersionFileState([string]$Path, [string]$Release) {
     if ($held -eq ($Release -replace '^v')) { 'match' } elseif ($held) { "mismatch $held" } else { 'mismatch unreadable' }
 }
 
-# The version origin's default branch is releasing while origin has no tag for it yet: the newer of the version its
-# version.json names, without a prerelease label, and its changelog's newest release heading, when that is newer
-# than every version tag in $Tags, or $null.
-function Get-ReleasingVersion([string]$Default, [string]$Changelog, [string[]]$Tags) {
+# The version origin's default branch is releasing while origin has no tag for it yet: the newest of the version its
+# version.json names, without a prerelease label, its changelog's newest release heading and each version in
+# $Planned, the Release: lines of the pull requests merged into it, when that is newer than every version tag in
+# $Tags, or $null.
+function Get-ReleasingVersion([string]$Default, [string]$Changelog, [string[]]$Tags, [string[]]$Planned = @()) {
     $named = @()
+    foreach ($text in $Planned) { $v = ConvertTo-PlanVersion "$text"; if ($null -ne $v) { $named += $v } }
     $lines = @(& git show "origin/${Default}:$Changelog" 2>$null)
     if ($LASTEXITCODE -eq 0) { $v = Get-ChangelogVersion $lines; if ($null -ne $v) { $named += $v } }
     $json = @(& git show "origin/${Default}:version.json" 2>$null)
@@ -280,6 +288,17 @@ function Get-ReleasingVersion([string]$Default, [string]$Changelog, [string[]]$T
     $newest = $named | Sort-Object | Select-Object -Last 1
     foreach ($tag in $Tags) { $tv = ConvertTo-PlanVersion "$tag"; if ($null -ne $tv -and $tv -ge $newest) { return $null } }
     $newest
+}
+
+# The versions the Release: lines name in the pull requests of $Json, a pull request list gh api read, that merged into
+# $Default, read as .template/Publish-Release.ps1's Get-PlannedRelease reads the line: a line with a prerelease label
+# names none, since a release's version carries none (the template's ADR-0075). None when $Json can't be read.
+function Get-PlannedVersion([string]$Json, [string]$Default) {
+    $items = try { @($Json | ConvertFrom-Json -ErrorAction Stop) } catch { @() }
+    @(foreach ($item in $items) {
+            if (-not $item.merged_at -or "$($item.base.ref)" -cne $Default) { continue }
+            if ("$($item.body)" -match '(?m)^Release:[ \t]*(?<version>v?[0-9]+\.[0-9]+\.[0-9]+)[ \t]*\r?$') { $Matches.version }
+        })
 }
 
 # The entries the repository's PublicAPI.Unshipped.txt files hold, tracked or untracked but not ignored: each line
@@ -714,6 +733,10 @@ try {
     }
     $issueRefs = @($issue -split '[\s,]+' | Where-Object { $_ -and $_ -ne '-' })
     $issueCalls = @(foreach ($ref in $issueRefs) { Start-Concurrent $folder 'Get-IssueState' @($ref, $hostName) -Functions 'Get-IssueState' })
+    # The pull requests merged into the default branch most recently, whose Release: lines name the versions it is
+    # releasing: one page of 20, sorted by when GitHub last updated each, as merging one does.
+    $mergedRequestsCall = $null
+    if ($hasCli -and $default -ne '-' -and $releasePolicy -ne 'none') { $mergedRequestsCall = Start-Concurrent $folder 'gh' @('api', "repos/{owner}/{repo}/pulls?state=closed&base=$([uri]::EscapeDataString($default))&sort=updated&direction=desc&per_page=20") }
     if ($fetchCall) { $null = Receive-Concurrent $fetchCall }
 
     # The fetch may have brought the release tag in: then start the release check now, alongside the calls still
@@ -851,7 +874,12 @@ try {
 
     # The version origin's default branch is releasing before origin has its tag
     $tagNames = if ($null -ne $originTags) { $originTags } else { @(& git tag --list 2>$null) }
-    $releasingVersion = if ($default -ne '-') { Get-ReleasingVersion $default $policy['changelog'] $tagNames } else { $null }
+    $plannedVersions = @()
+    if ($mergedRequestsCall) {
+        $mergedRequestsResult = Receive-Concurrent $mergedRequestsCall
+        if ($mergedRequestsResult.ExitCode -eq 0) { $plannedVersions = @(Get-PlannedVersion ($mergedRequestsResult.Value | Out-String) $default) }
+    }
+    $releasingVersion = if ($default -ne '-') { Get-ReleasingVersion $default $policy['changelog'] $tagNames $plannedVersions } else { $null }
     $releasing = '-'
     if ($null -ne $releasingVersion) {
         $prefix = if (@($tagNames | Where-Object { "$_" -match '^[0-9]+\.[0-9]+\.[0-9]+\z' }).Count -and -not @($tagNames | Where-Object { "$_" -match '^v[0-9]+\.[0-9]+\.[0-9]+\z' }).Count) { '' } else { 'v' }
