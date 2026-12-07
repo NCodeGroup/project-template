@@ -99,7 +99,7 @@ The `test` check needs it, as it needs the suites.
     - the package's project page is the site `docs/site/site.config.json` names, with one trailing `/`, else the repository, also for a config without `site.url`, and a project file's own wins
     - `build/Update-PublicApi.ps1` records a new project's API
     - `build/dod.ps1` packs it at `version.json`'s version with its symbols
-    - a pack with no description, or with the SDK's default `Package Description`, fails with PT0205
+    - a pack with no description, or with the SDK's default `Package Description`, fails with PT0205, and one with `IsPackable` set to `false` doesn't
     - an unrecorded public type fails with RS0016
     - IDE0073 raised to a warning matches a file that starts with the header `.editorconfig` sets and fails one without it
     - a `version.json` at 2.5.0-rc.1 packs `2.5.0-rc.1` with `-p:PublicRelease=true` and `AssemblyVersion` 2.0.0.0

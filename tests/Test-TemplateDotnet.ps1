@@ -508,6 +508,9 @@ if (Test-Path -LiteralPath $libraryDest) {
         $defaultDescriptionExit = $LASTEXITCODE
         $descriptionErrors = @(($noDescription + "`n" + $defaultDescription) -split "`n" | Select-String -Pattern ' error ' | Select-Object -First 4) -join ' | '
         Check 'dotnet-library-apache: a packable project with no description, or with the SDK''s default, fails its pack with PT0205' ($noDescriptionExit -ne 0 -and $noDescription -match 'error PT0205: Greetings has no description of its own' -and $defaultDescriptionExit -ne 0 -and $defaultDescription -match 'error PT0205: Greetings has no description of its own') $descriptionErrors
+        # A project that isn't published sets IsPackable to false, and its pack skips the check.
+        $notPackable = dotnet pack src/Greetings --configuration Release '-p:IsPackable=false' --output artifacts/no-description 2>&1 | Out-String
+        Check 'dotnet-library-apache: a project with IsPackable set to false and no description packs without PT0205' ($LASTEXITCODE -eq 0 -and $notPackable -notmatch 'PT0205') $notPackable
         # Every package carries a description of its own, or its pack fails with PT0205.
         $greetingsProject = Join-Path (Get-Location) 'src/Greetings/Greetings.csproj'
         [IO.File]::WriteAllText($greetingsProject, ([regex]'</PropertyGroup>').Replace([IO.File]::ReadAllText($greetingsProject), "  <Description>Greets people by name.</Description>`n  </PropertyGroup>", 1))
