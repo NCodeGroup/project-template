@@ -1468,6 +1468,10 @@ $m = @(Get-MissingText $orchestrateCopies ('so the re-plan keeps it in the step 
 $m += @(Get-MissingText $replanCopies ('or it passed its check but the coordinator found an edit in its diff that its Change doesn''t ask for', '- An edit the step''s Change doesn''t ask for, in work that passed its check:', 'edit it back by hand, since `git checkout` would drop that work too', 'unless you completed the step or it had passed its check'))
 Check 'workflow: a re-plan of a step whose passing work holds an edit its Change does not ask for keeps or reverts that edit, and the step is not delegated again' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Stop too when `landed` isn''t `yes` and the state script''s `unshipped-api` isn''t `-` or `0`', 'say to add a step that runs `./build/Update-PublicApi.ps1 -Release`, with the Files line and Done-when The Changelog below gives it'))
+$m += @(Get-MissingText ('template\.template\Get-PlanState.ps1', '.template\Get-PlanState.ps1') 'Write-Output "unshipped-api: $unshippedApi"')
+Check 'workflow: ship-plan stops before landing a release plan whose PublicAPI.Unshipped.txt files hold entries, which the state script counts as unshipped-api' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
