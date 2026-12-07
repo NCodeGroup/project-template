@@ -16,28 +16,27 @@
     runspace of its own: the fetch, git ls-remote for origin's tags, and, through gh's REST API (gh api, which works
     where GitHub's GraphQL API is refused, as in a Claude Code cloud session), the pull request list, the branch
     protection, each issue's state, the pull requests merged into the default branch most recently and the release.
-    The release check starts with them only when the clone already has
-    the Release: tag, and otherwise once the fetch shows origin has it. The script waits for the fetch before it reads
-    origin's refs, and for each other call where it uses the answer. landed is yes when HEAD is on the default branch,
-    or when any of the branch's merged pull requests has its merge commit there and its head holds HEAD, or has HEAD's
-    tree while HEAD changes a file since it left the default branch, so a new plan's empty commits on top of an earlier
-    request's merge don't count. Before that check, a merged request's head that the clone lacks, such as the merge of
-    the default branch that GitHub's Update branch makes, is fetched from refs/pull/<number>/head, which GitHub keeps
-    after it deletes the branch, in one git fetch for every such head, or one fetch per head when that fails, unless
-    -NoFetch is given; a head still missing doesn't hold HEAD. pr names that request, or else the newest one.
-    merge is the commit that request merged as, when it merged. When origin has a version tag on that commit other than
-    the plan's Release: version, as when the release raised the version past one another plan took first (the template's
-    ADR-0081), release is the highest such tag, and tag is present. issue is the plan's Issue: line, which names one
-    issue or up to three separated by spaces; issue-states gives each one's state as <reference>=<state>, and
-    issue-state is OPEN while any of them is open, CLOSED when all are closed, and unknown otherwise. refs is the plan's
-    Refs: line, the issues it relates to without resolving them; the script reads no state for them. feedback is the
-    number on the plan's Pull request: line above its first ## heading, written #<number>, in ASCII digits: the pull
-    request whose feedback an /address-feedback run's plan answers, or -. For such a plan, pr names that pull request
-    and its state, read by its number (gh api "repos/{owner}/{repo}/pulls/<number>") in place of the branch's own, and
-    conflicts is -. Its next names the stage to run, then address-feedback <number> once its steps are done and
-    reviewed, which pushes the fixes to that pull request's branch and replies, never ship-plan, wait or finish-plan;
-    once that pull request is merged or closed, next is none pull request #<number> is merged (or closed):
-    address-feedback <number> discards this run.
+    The release check starts with them only when the clone already has the Release: tag, and otherwise once the fetch
+    shows origin has it. The script waits for the fetch before it reads origin's refs, and for each other call where it
+    uses the answer. landed is yes when HEAD is on the default branch, or when any of the branch's merged pull requests
+    has its merge commit there and its head holds HEAD, or has HEAD's tree while HEAD changes a file since it left the
+    default branch, so a new plan's empty commits on top of an earlier request's merge don't count. Before that check, a
+    merged request's head that the clone lacks, such as the merge of the default branch that GitHub's Update branch
+    makes, is fetched from refs/pull/<number>/head, which GitHub keeps after it deletes the branch, in one git fetch for
+    every such head, or one fetch per head when that fails, unless -NoFetch is given; a head still missing doesn't hold
+    HEAD. pr names that request, or else the newest one. merge is the commit that request merged as, when it merged.
+    When origin has a version tag on that commit other than the plan's Release: version, as when the release raised the
+    version past one another plan took first (the template's ADR-0081), release is the highest such tag, and tag is
+    present. issue is the plan's Issue: line, which names one issue or up to three separated by spaces; issue-states
+    gives each one's state as <reference>=<state>, and issue-state is OPEN while any of them is open, CLOSED when all
+    are closed, and unknown otherwise. refs is the plan's Refs: line, the issues it relates to without resolving them;
+    the script reads no state for them. feedback is the number on the plan's Pull request: line above its first ##
+    heading, written #<number>, in ASCII digits: the pull request whose feedback an /address-feedback run's plan
+    answers, or -. For such a plan, pr names that pull request and its state, read by its number (gh api
+    "repos/{owner}/{repo}/pulls/<number>") in place of the branch's own, and conflicts is -. Its next names the stage to
+    run, then address-feedback <number> once its steps are done and reviewed, which pushes the fixes to that pull
+    request's branch and replies, never ship-plan, wait or finish-plan; once that pull request is merged or closed, next
+    is none pull request #<number> is merged (or closed): address-feedback <number> discards this run.
     push-branch is the clone's plan.pushBranch Git setting, the branch a session with a designated push branch, such as
     a Claude Code cloud session's claude/<words>-<id> branch, pushes each plan to, or -; it is invalid when it isn't a
     valid branch name or names the default branch. pr-branch is the branch on origin the plan's pull request comes from:
