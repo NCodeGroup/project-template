@@ -1414,6 +1414,9 @@ $m = @(Get-MissingText $orchestrateCopies 'when the work matches the step''s Cha
 $m += @(Get-MissingText $replanCopies ('- Only the Done-when is wrong:', 'correct the Done-when alone, so it checks only what the step changes'))
 Check 'workflow: a re-plan corrects a Done-when alone when the work matches the step and only the check is wrong' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles ('For each Done-when that checks a whole file or folder', 'run it on the code as it stands before the step', 'narrow it to what the step changes, such as the lines the step adds'))
+Check 'workflow: the plan format tries a whole-file Done-when on the code before its step and narrows it to what the step changes' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
