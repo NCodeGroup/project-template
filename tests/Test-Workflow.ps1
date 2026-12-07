@@ -1502,6 +1502,9 @@ $m = @(Get-MissingText $planFormatFiles ('Then try the plan before you post it: 
 $m += @(Get-MissingText ($issuePlanFiles + '.claude\commands\plan-issue.md') 'Before you post a snapshot, try the plan''s steps in a scratch copy')
 Check 'workflow: the planner tries every step in a scratch copy before it posts the plan' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md' + $feedbackFiles + $copilotFeedbackFiles) ('comparing the two as instants, never as text or as local times', 'read the list with `ConvertFrom-Json -DateKind String`', '[datetimeoffset]::Parse(<its createdAt>).UtcDateTime -ge [datetimeoffset]::Parse(''<since>'').UtcDateTime'))
+Check 'workflow: the follow-up check compares each issue createdAt with the time the branch left the default branch as instants' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
