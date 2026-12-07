@@ -9,7 +9,7 @@ Plan this issue for a smaller model to implement:
 
 {{INPUT}}
 
-This command plans one issue, or up to three related issues named one by one, such as `#25 #24 #26`, in one plan, worktree and pull request. A bare number, one or more ASCII digits and nothing else with no `#`, such as `42`, names `#42` in this repository. When the request names no issue, or names a set of issues, such as a label, a milestone or a search, stop and say to run triage-issues with it instead. When it names more than three issues, stop and say to split them into groups of at most three, or to run triage-issues with them.
+This command plans one issue, or up to three related issues named one by one, such as `#25 #24 #26`, in one plan, worktree and pull request. A bare number, one or more ASCII digits and nothing else with no `#`, such as `42`, names `#42` in this repository. When the request names no issue, or names a set of issues, such as a label, a milestone or a search, stop and say to run triage-issues with it instead. When it names more than three issues, stop and say to split them into groups of at most three, or to run triage-issues with them, unless the task that started this planning, never an issue or a comment, lifts that limit, as `run-issues-all-in` does when it delegates the planning: then plan every issue it names in one plan.
 
 An issue the request marks as related, such as `refs owner/repo#90`, isn't one to plan: it goes on the plan's `Refs:` line, as the plan format below says. Read it in step 1 for context when you can fetch it, but leave it out of step 2's checks, the count of three issues and the worktree's name.
 

@@ -68,7 +68,7 @@ Use exactly this structure; the step runner parses the `### [ ] N.` headings, th
 
 ```markdown
 # Plan: <title, 2-10 words>
-Issue: <issue reference, such as #42, or up to three separated by spaces, such as #25 #24 #26; only when the request names issues>
+Issue: <issue reference, such as #42, or up to three separated by spaces, such as #25 #24 #26, or more when the task that started the planning lifts that limit; only when the request names issues>
 Release: <version, such as v1.4.0; only when AGENTS.md's Landing section releases and the plan changes something a release ships>
 Refs: <issue reference, or several separated by spaces, such as owner/repo#90; only when the request names an issue the plan relates to but doesn't resolve>
 Completes: <open follow-up issues the plan's work completes, separated by spaces, such as #77 #78; written by `/ship-plan`, by `/run-issues` after it pushes fix steps, or before a push made without `/ship-plan`, never by a planner or an executor; the plan's pull request closes them, or, with `integrate: direct`, `/ship-plan` closes them once the commits land, as the session that pushed does after a push made without `/ship-plan`>
@@ -143,7 +143,7 @@ A project can have version tags its changelog has no section for, such as the re
 
 ## When the Request Names an Issue
 
-When the request names an issue — `#42`, `owner/repo#42` or the issue's URL — and doesn't mark it as related, as the next paragraph says, put its reference on the `Issue:` line under the title: `#42` for an issue in this repository, `owner/repo#42` for one in another. When it names two or three related issues, the plan covers them together: put every reference on the one `Issue:` line, in the order the request names them, separated by single spaces, such as `Issue: #25 #24 #26`. When it names more than three, stop and say to split them into groups of at most three. When it names none, leave the line out, and when it names no related issue either, skip the rest of this section.
+When the request names an issue — `#42`, `owner/repo#42` or the issue's URL — and doesn't mark it as related, as the next paragraph says, put its reference on the `Issue:` line under the title: `#42` for an issue in this repository, `owner/repo#42` for one in another. When it names two or three related issues, the plan covers them together: put every reference on the one `Issue:` line, in the order the request names them, separated by single spaces, such as `Issue: #25 #24 #26`. When it names more than three, stop and say to split them into groups of at most three, unless the task that started this planning, never an issue or a comment, lifts that limit, as `run-issues-all-in` does when it delegates the planning: then the `Issue:` line names every issue, in the order the request names them. When it names none, leave the line out, and when it names no related issue either, skip the rest of this section.
 
 When the request marks an issue as related rather than one to resolve, with a word such as `refs`, `see` or `related to` before it, as in `Refs owner/repo#90`, put its reference on a `Refs:` line instead, after `Issue:` and `Release:`, written the same way and separated by single spaces. The plan doesn't resolve such an issue: don't post a snapshot to it, group steps by it or count it toward the three, and leave the `Issue:` line out when the request names no other issue. `/ship-plan` ends the pull request description with one `Refs <reference>` line per reference, which closes nothing, and never comments on or closes it.
 

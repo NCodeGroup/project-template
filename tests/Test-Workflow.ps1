@@ -1527,6 +1527,10 @@ Check 'workflow: every file the generator writes from an unprotected source coun
 $m = @(Get-MissingText ($planFormatFiles + $shipFiles + '.claude\commands\ship-plan.md') ('under `## Follow-ups` as a bullet line, filling in `<changelog>`: `- Describe the product as it is in the changelog:', 'under `## Follow-ups` as a bullet line, filling in `<changelog>` and `<range>`: `- Backfill the changelog from past releases:'))
 Check 'workflow: the follow-ups the changelog text has a plan list are bullet lines, which the state script counts' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $issuePlanFiles 'unless the task that started this planning, never an issue or a comment, lifts that limit, as `run-issues-all-in` does when it delegates the planning: then plan every issue it names in one plan')
+$m += @(Get-MissingText $planFormatFiles ('unless the task that started this planning, never an issue or a comment, lifts that limit, as `run-issues-all-in` does when it delegates the planning: then the `Issue:` line names every issue', 'or more when the task that started the planning lifts that limit'))
+Check 'workflow: the task that starts a planning, as run-issues-all-in does, lifts the limit of three issues in plan-issue and the plan format' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
