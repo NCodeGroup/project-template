@@ -280,7 +280,7 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - The template rules and the C# conventions say `build/dod.ps1` checks the Markdown links as CI does when Node.js is on `PATH`
   - **For:** .NET
-- `docs/api-compatibility.md` says each extension-block member takes its member line and its static form
+- `docs/api-compatibility.md` says each extension-block member takes its member line and its static form, and that the release change runs `Update-PublicApi.ps1 -Release` from 1.0.0 on, while before 1.0 the whole surface may stay in `PublicAPI.Unshipped.txt`
   - **For:** A .NET library
 
 ## Checks on the Workflow
@@ -328,7 +328,7 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - A template update's plan writes its changelog entries right before its gate, which stays last, and a plan with no entry to write has no changelog step
   - **For:** Always
-- A step whose Done-when runs the project's own build, test or gate command may take as long as that command does, and the plan names it under Gotchas
+- A step whose Done-when runs the project's own build, test or gate command may take as long as that command does, and one whose Done-when starts a browser or an emulator as long as its Change says; the plan names each under Gotchas
   - **For:** Always
 - `orchestrate-plan` makes no commit for a step that changes no file, and says so in its summary table
   - **For:** Always
@@ -431,6 +431,16 @@ The `test` check needs it, as it needs the suites.
 - A `run-epic` worker takes the `finish` action on a story its merged pull request closed, a worker blocked after a result of its own needs the person, not the confirmation, and Stop the Line leaves out the runs GitHub files under the newest commit for an issue, a pull request or a discussion
   - **For:** Always
 - `plan-template-update` titles an update that takes a blocker's release `Take <repository> <tag>`, gives a package manager change's trial the answers the update names, and keeps a private project out of a gap issue; `finish-plan` deletes a worktree folder left holding only ignored setup output; `triage-issues` reads the most recently updated issues
+  - **For:** Always
+- `orchestrate-plan` names each step for the executor to read in `PLAN.md` instead of copying its text, reads each step's diff against its Change before the commit, and lets a re-plan correct a Done-when alone; a re-plan comments only on the issues the steps it changed serve
+  - **For:** Always
+- The plan format tries a whole-file Done-when on the code before its step, has a Done-when run the tests that cover what its step changes, lets a step list more than three files that build or test only together, gives tooling the later steps use an early step with tests, as `plan-feature` does, and splits a long snapshot outside every fenced block
+  - **For:** Always
+- `review-plan-diff` gives each nit that holds a fix step when its task says to fix nits, as `run-issues` tells it to when the follow-ups are fixed in the same pull request, and leaves what `renumber`, `conflicts`, `decision-renumber` and `rerender` name to `ship-plan`
+  - **For:** Always
+- `run-issues-all-in` and Stop the Line write the protected paths as a Markdown list; `ship-plan` appends a decision record's renumber step and the step `renumber`, `conflicts` or `rerender` calls for in one run; a plan with a `Release:` line of 1.0.0 or later runs `Update-PublicApi.ps1 -Release`; `plan-bugfix` plans a bug whose state the session can't have
+  - **For:** Always
+- `ship-plan` stops before landing a release plan whose `PublicAPI.Unshipped.txt` files still hold entries, which the state script it reads counts on its `unshipped-api` line for a version of 1.0.0 or later
   - **For:** Always
 - `run-issues` and `run-feedback` watch each pull request on the one wait `_pr-watch.md` states, with pull request events where the session has them, fix what holds it back in a fixed order, and never sleep a fixed five minutes
   - **For:** Always
@@ -622,6 +632,8 @@ The `test` check needs it, as it needs the suites.
     - It reads the plan's tag as `local` when only the clone has it, which leaves its version free and ships a landed plan again, and as `unknown` when `origin` can't be read
     - It prints the changelog's format, its newest release and the version tags merged into `HEAD` it has no section for
     - It prints `version-file` as `match`, `mismatch <version>` or `-` for the root `version.json` against the plan's `Release:` version
+    - It prints `unshipped-api` as the number of entries the `PublicAPI.Unshipped.txt` files outside ignored folders hold, without blank lines or `#nullable enable`, for a plan whose `Release:` version is 1.0.0 or later where `build/Update-PublicApi.ps1` exists, `-` otherwise, and `unknown` when Git can't list the files or one of them can't be read
+    - It counts a file with CRLF line endings as one with LF, leaves out a file Git lists that is gone from the working tree, and prints `-` for a `Release:` value that isn't a version
     - It prints `renumber: invalid` for a `Release:` line with a prerelease label, such as `v0.2.0-alpha`, which `/ship-plan` stops on
   - Pull request and issue state:
     - It reads an `origin` that isn't on github.com as `host: other`, asking `gh` for none of its pull requests

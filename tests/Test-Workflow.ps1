@@ -1198,9 +1198,9 @@ Check 'workflow: ship-plan reads both repositories visibility for every line who
 $m = @(Get-MissingText $updatePlanFiles ('6. The plan''s changelog entries, written as The Changelog below says, after the fold step, when there is one, and right before the gate', '7. The gate, last:'))
 $m += @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', 'template\.github\agents\copilot-planner.agent.md', '.claude\commands\plan-issue.md') ('In a template update''s plan, the changelog step comes right before the gate instead, and the gate stays last', 'A plan with no entry to write, as in a pre-release project whose plan adds no capability or protection, has no changelog step'))
 Check 'workflow: a template update plan writes its changelog entries right before its gate, and a plan with no entry to write has no changelog step' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', 'template\.github\agents\copilot-planner.agent.md', '.claude\commands\plan-issue.md') 'The only exception is a step whose Done-when runs the project''s own build, test or gate command')
+$m = @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', 'template\.github\agents\copilot-planner.agent.md', '.claude\commands\plan-issue.md') ('Two kinds of step may take longer: a step whose Done-when runs the project''s own build, test or gate command', 'and a step whose Done-when has to start a browser or an emulator', 'which may take as long as its Change says it does'))
 $m += @(Get-MissingText $updatePlanFiles 'Its Done-when and the gate''s run the project''s own commands, which may take longer than two minutes, as the plan format allows')
-Check 'workflow: a Done-when that runs the project build, test or gate command may take as long as that command does, and the plan names the step under Gotchas' (-not $m) ($m -join '; ')
+Check 'workflow: a Done-when that runs the project build, test or gate command, or starts a browser or an emulator, may take longer than two minutes, and the plan names the step under Gotchas' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('lists each of them as it stands, apart from the rewording below', 'When the state script''s `pre-release` is `yes`, the title and the description, the `- Template <tag>:` lines included, follow the pre-release wording rule'))
 $m += @(Get-MissingText ($updatePlanFiles + '.claude\commands\plan-template-update.md') 'each line says what that version brings, in the present tense, never how it differs from an earlier state')
 Check 'workflow: in a pre-release project ship-plan holds the pull request title and description to the pre-release wording, and plan-template-update writes each Template line as what that version brings' (-not $m) ($m -join '; ')
@@ -1407,6 +1407,70 @@ Check 'workflow: triage-issues reads the most recently updated open issues' (-no
 
 $m = @(Get-MissingText $stopFiles ('Name each Dependabot update job that failed in the report, once, by URL'))
 Check 'workflow: Stop the Line names each failed Dependabot update job, never a run it leaves out for its event' (-not $m) ($m -join '; ')
+
+$orchestrateCopies = 'template\.claude\commands\orchestrate-plan.md', 'template\.github\prompts\orchestrate-plan.prompt.md', 'template\.github\skills\orchestrate-plan\SKILL.md', 'template\.github\agents\copilot-orchestrator.agent.md', 'template\.github\agents\hybrid-orchestrator.agent.md', '.claude\commands\orchestrate-plan.md'
+$replanCopies = 'template\.claude\commands\replan-step.md', 'template\.github\prompts\replan-step.prompt.md', 'template\.github\skills\replan-step\SKILL.md', 'template\.github\agents\copilot-planner.agent.md', '.claude\commands\replan-step.md'
+$m = @(Get-MissingText $orchestrateCopies 'when the work matches the step''s Change and only its Done-when is wrong')
+$m += @(Get-MissingText $replanCopies ('- Only the Done-when is wrong:', 'needs a redesign, has only a wrong Done-when, passed its check but holds an edit its Change doesn''t ask for, or is beyond the executor model', 'correct the Done-when alone, so it checks only what the step changes'))
+Check 'workflow: a re-plan corrects a Done-when alone when the work matches the step and only the check is wrong' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('For each Done-when that checks a whole file or folder', 'run it on the code as it stands before the step', 'narrow it to what the step changes, such as the lines the step adds'))
+Check 'workflow: the plan format tries a whole-file Done-when on the code before its step and narrows it to what the step changes' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('When the step changes code or text that tests already cover, its Done-when runs those tests too', 'so a step that breaks an earlier step''s test fails its own check'))
+Check 'workflow: the plan format has a Done-when run the tests that cover what its step changes, not only its new test' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $orchestrateCopies ('it reads the step and the Context for the executor section from `PLAN.md` itself', 'copy neither the step''s text nor the Context for the executor section into the task'))
+$m += @($orchestrateCopies | Where-Object { [IO.File]::ReadAllText((Join-Path $repoRoot $_)).Contains('the full step text copied from') })
+Check 'workflow: orchestrate-plan names the step for the executor to read in PLAN.md instead of copying its text into the task' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $orchestrateCopies ('Then read the step''s diff against its Change', 'an edit the Change doesn''t ask for is a deviation too, in a file the step lists as well', 'naming the edit, so the re-plan keeps it in the step or reverts it'))
+Check 'workflow: orchestrate-plan reads each step diff against its Change and re-plans an edit the Change does not ask for' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $orchestrateCopies 'item 7 gives on each issue that item names')
+$m += @(Get-MissingText $replanCopies ('on each issue that the `- Issue:` line of each step it changed, added or removed names', 'when such a step has no `- Issue:` line or the re-plan changed the Goal or Out of scope'))
+Check 'workflow: a re-plan comments only on the issues the steps it changed serve, or on every issue when it changes the plan as a whole' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('So are files that build or test only together', 'the step''s own Done-when is then that check'))
+Check 'workflow: the plan format lets a step list more than three files that build or test only together' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('Tooling the later steps use, such as a generator, a source translator, a set of macros or a test helper, gets an early step of its own', 'never hand the executors groundwork that no test checks'))
+$m += @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.github\prompts\plan-feature.prompt.md', 'template\.github\skills\plan-feature\SKILL.md', 'template\.claude\commands\plan-issue.md') 'Tooling the later steps use is a part too: plan it as an early step of its own, with tests of its own')
+Check 'workflow: plan-feature and the plan format give tooling the later steps use an early step with tests of its own' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('ending each part but the last right before the last step heading', 'never inside a fenced block: a part that ends inside one leaves its code fence open'))
+Check 'workflow: the plan format splits a long snapshot at a step heading or a line break outside every fenced block' (-not $m) ($m -join '; ')
+
+$reviewCopies = 'template\.claude\commands\review-plan-diff.md', 'template\.github\prompts\review-plan-diff.prompt.md', 'template\.github\skills\review-plan-diff\SKILL.md', 'template\.github\agents\copilot-reviewer.agent.md', '.claude\commands\review-plan-diff.md'
+$m = @(Get-MissingText $reviewCopies ('says to fix its nits too, as `run-issues` does when the follow-ups are fixed in the same pull request', 'then each nit that holds gets a fix step as a should-fix does', 'and, when told to fix its nits, no nit that holds, record it'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'also tell it to fix its nits, as its item 7 says')
+Check 'workflow: a review told to fix its nits gives each nit that holds a fix step, and run-issues tells it so when the follow-ups are fixed in the same pull request' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('one `- ` bullet per path with the path in backticks, or the one bullet `- none`', 'with ` (regenerated)` after it'))
+$m += @(Get-MissingText ($stopFiles + 'workflow\templates\_stop-the-line.md') 'one `- ` bullet per path with the path in backticks, or the one bullet `- none`')
+Check 'workflow: the Protected paths changed line is followed by a Markdown list, one bullet per path, the paths edited by hand before the regenerated copies' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Don''t stop there: go on with the checks below and item 3. The first of them that calls for steps', 'so one orchestrate-plan and one review-plan-diff cover the renumbering and those steps', 'the Decision Number Step''s Done-when holds before and after a merge', 'write each sentence for the file as those steps leave it'))
+Check 'workflow: ship-plan appends a decision record renumber step and the step renumber, conflicts or rerender calls for in one run' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $reviewCopies ('Add no step for what the state script''s `renumber`, `conflicts`, `decision-renumber` and `rerender` lines name', '`ship-plan` appends the steps they call for, so name them in your reply for it'))
+Check 'workflow: review-plan-diff leaves renumber, conflicts, decision-renumber and rerender to ship-plan and names them in its reply' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($planFormatFiles + $shipFiles) ('the step right before the changelog step runs `./build/Update-PublicApi.ps1 -Release`', 'checks that every `PublicAPI.Unshipped.txt` holds only the line `#nullable enable`', 'name it under Gotchas in Context for the executor, with how long the build takes', 'and the plan''s `Release:` version is 1.0.0 or later, the step right before the changelog step runs', 'and neither does one whose `Release:` version is below 1.0.0, unless the request asks for one', 'The state script prints `unshipped-api: -` for a plan below 1.0.0'))
+Check 'workflow: a plan with a Release line in a repository that tracks its public API runs Update-PublicApi.ps1 -Release before its changelog step when its version is 1.0.0 or later, and not below 1.0.0' (-not $m) ($m -join '; ')
+
+$bugfixCopies = 'template\.claude\commands\plan-bugfix.md', 'template\.github\prompts\plan-bugfix.prompt.md', 'template\.github\skills\plan-bugfix\SKILL.md', 'template\.claude\commands\plan-issue.md', '.claude\commands\plan-bugfix.md'
+$m = @(Get-MissingText $bugfixCopies ('When the bug needs state this session can''t have', 'plan on that evidence: item 5''s regression test stands in for that state', 'Otherwise, if you can''t reproduce it, report what you tried and stop.'))
+$m += @(Get-MissingText ('template\.github\agents\copilot-planner.agent.md', 'template\.github\agents\hybrid-planner.agent.md') 'show the cause from the code and the documentation, with a regression test that stands in for that state')
+Check 'workflow: plan-bugfix plans a bug whose state the session cannot have from the code and the documentation, with a test that stands in for that state' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $orchestrateCopies ('so the re-plan keeps it in the step or reverts it. When it returns, treat the step as item 4 treats one the re-plan completed', 'without delegating the step again'))
+$m += @(Get-MissingText $replanCopies ('or it passed its check but the coordinator found an edit in its diff that its Change doesn''t ask for', '- An edit the step''s Change doesn''t ask for, in work that passed its check:', 'edit it back by hand, since `git checkout` would drop that work too', 'unless you completed the step or it had passed its check'))
+Check 'workflow: a re-plan of a step whose passing work holds an edit its Change does not ask for keeps or reverts that edit, and the step is not delegated again' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Stop too when `landed` isn''t `yes` and the state script''s `unshipped-api` isn''t `-` or `0`', 'say to add a step that runs `./build/Update-PublicApi.ps1 -Release`, with the Files line and Done-when The Changelog below gives it', 'A plan whose `Release:` version is below 1.0.0 needs no such step, as The Changelog below says, and the state script prints `unshipped-api: -` for it'))
+$m += @(Get-MissingText ('template\.template\Get-PlanState.ps1', '.template\Get-PlanState.ps1') 'Write-Output "unshipped-api: $unshippedApi"')
+Check 'workflow: ship-plan stops before landing a release plan whose PublicAPI.Unshipped.txt files hold entries, which the state script counts as unshipped-api for a version of 1.0.0 or later' (-not $m) ($m -join '; ')
 
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })

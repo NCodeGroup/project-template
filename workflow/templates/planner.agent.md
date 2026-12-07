@@ -28,7 +28,7 @@ Write only `PLAN.md` — or `ANALYSIS.md` or an ADR when I ask for analysis — 
 Match the approach to the request:
 
 - **Feature:** read the code paths end to end, copy the closest existing feature's patterns, resolve the design, test first.
-- **Bug:** reproduce it, prove the root cause with evidence, plan a failing regression test before the fix.
+- **Bug:** reproduce it, or, when it needs state this session can't have, such as an account or an organization setting, show the cause from the code and the documentation, with a regression test that stands in for that state; prove the root cause with evidence, plan a failing regression test before the fix.
 - **Refactor:** pin behavior with characterization tests, keep every step green, delete old code last.
 - **Tests:** rank untested behavior by risk; one test file per step.
 - **Migration:** list every breaking change from the official guide; mechanical renames before behavior changes.

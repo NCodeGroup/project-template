@@ -919,6 +919,7 @@ foreach ($case in $cases) {
         if ($library) {
             $apiDoc = Get-Content -Raw -LiteralPath (Join-Path $dest 'docs\api-compatibility.md')
             Check "${name}: docs/api-compatibility.md says each extension-block member takes its member line and its static form" ($apiDoc.Contains('then two lines for each member') -and $apiDoc.Contains('static Ns.Class.Member<T>(this Receiver! receiver) -> ReturnType!')) ''
+            Check "${name}: docs/api-compatibility.md says the release change runs Update-PublicApi.ps1 -Release from 1.0.0 on, and that before 1.0 the whole surface may stay in PublicAPI.Unshipped.txt" ($apiDoc.Contains('from 1.0.0 on it also runs `./build/Update-PublicApi.ps1 -Release`') -and $apiDoc.Contains('before 1.0, the whole surface may stay in `PublicAPI.Unshipped.txt`, and the 1.0.0 release moves it')) ''
         }
         $ciFile = '.github\workflows\ci.yml'
         $ciText = Get-Content -LiteralPath (Join-Path $dest $ciFile) -Raw
