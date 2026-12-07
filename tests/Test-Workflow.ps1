@@ -1488,6 +1488,9 @@ Check 'workflow: run-issues tells review-plan-diff that the run may not edit a p
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('each time the run delegates `review-plan-diff`, before the pull request opens too, it also tells the subagent that this run may not edit a protected path', '   - Run Each Issue item 3''s word to `review-plan-diff` that this run may not edit a protected path'))
 Check 'workflow: a filter run of run-issues-all-in tells review-plan-diff that the run may not edit a protected path, and naming every issue lifts that word' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $reviewCopies ('also name a fix step whose Done-when runs longer than two minutes', 'add it to the Gotchas bullet, or add that bullet when the plan has none'))
+Check 'workflow: review-plan-diff names a fix step whose Done-when runs longer than two minutes under Gotchas' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
