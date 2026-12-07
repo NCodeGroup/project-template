@@ -1524,6 +1524,9 @@ Check 'workflow: a filter run of run-issues-all-in lifts the limit of 20 issues 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('Every file the repository''s own generator writes from a source that isn''t a protected path, wherever the generator writes it', 'or the state script''s copies that it writes into `.template/` and `template/.template/` from `workflow/Get-PlanState.ps1`'))
 Check 'workflow: every file the generator writes from an unprotected source counts as that source, wherever it writes it, the state script copies included' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($planFormatFiles + $shipFiles + '.claude\commands\ship-plan.md') ('under `## Follow-ups` as a bullet line, filling in `<changelog>`: `- Describe the product as it is in the changelog:', 'under `## Follow-ups` as a bullet line, filling in `<changelog>` and `<range>`: `- Backfill the changelog from past releases:'))
+Check 'workflow: the follow-ups the changelog text has a plan list are bullet lines, which the state script counts' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
