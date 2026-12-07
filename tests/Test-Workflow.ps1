@@ -1543,6 +1543,10 @@ Check 'workflow: the plan format takes a minor raise for a breaking change while
 $m = @(Get-MissingText $planFormatFiles 'or the version the state script''s `releasing` line names, when it names one, which origin''s default branch is releasing while origin has no tag for it yet')
 Check 'workflow: the plan format raises a new plan''s version from the version the state script prints as releasing' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($planFormatFiles + $shipFiles) 'where `<date>` is the day the plan is written, in UTC, written `yyyyMMdd`')
+$m += @(foreach ($p in $planFormatFiles + $shipFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('where `<date>` is the day the step runs')) { "${p}: still names the entry file with the day the step runs" } })
+Check 'workflow: a plan names its changelog entry file with the day the plan is written, which its Files line can name' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
