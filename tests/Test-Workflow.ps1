@@ -1472,6 +1472,10 @@ $m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Stop too
 $m += @(Get-MissingText ('template\.template\Get-PlanState.ps1', '.template\Get-PlanState.ps1') 'Write-Output "unshipped-api: $unshippedApi"')
 Check 'workflow: ship-plan stops before landing a release plan whose PublicAPI.Unshipped.txt files hold entries, which the state script counts as unshipped-api for a version of 1.0.0 or later' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $reviewCopies ('one bullet line each as `- <short title>: <what to change, where, and why it matters>`', 'Keep the `- ` bullet: the state script''s `unfiled` line counts only a line that starts with `- ` or `* `'))
+$m += @(Get-MissingText $planFormatFiles ('Write each as one bullet line, `- <short title>: <what to change, where (file or symbol), and why it matters>`', 'the state script''s `unfiled` line counts only a line that starts with `- ` or `* `', 'after its bullet, `` - `<owner/repo>`: <short title>: … ``'))
+Check 'workflow: a follow-up is a bullet line, which the state script counts, in review-plan-diff and the plan format' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
