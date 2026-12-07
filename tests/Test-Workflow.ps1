@@ -1417,6 +1417,9 @@ Check 'workflow: a re-plan corrects a Done-when alone when the work matches the 
 $m = @(Get-MissingText $planFormatFiles ('For each Done-when that checks a whole file or folder', 'run it on the code as it stands before the step', 'narrow it to what the step changes, such as the lines the step adds'))
 Check 'workflow: the plan format tries a whole-file Done-when on the code before its step and narrows it to what the step changes' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles ('When the step changes code or text that tests already cover, its Done-when runs those tests too', 'so a step that breaks an earlier step''s test fails its own check'))
+Check 'workflow: the plan format has a Done-when run the tests that cover what its step changes, not only its new test' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
