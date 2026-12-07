@@ -113,6 +113,67 @@ test('a read that fails, or answers something that is not a list, throws with th
   await assert.rejects(readCommits({ ...base, fetchImpl: notJson }), /not JSON/);
 });
 
+// A stand-in fetch that answers each call with the next entry of list, repeating the last: a number answers that
+// HTTP status with an empty list, { status, retryAfter } adds a Retry-After header, 'error' throws as fetch does on a
+// network error, and 'hang' answers only when the call's signal aborts.
+function answers(list) {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init });
+    const next = list[Math.min(calls.length - 1, list.length - 1)];
+    if (next === 'error') throw new TypeError('fetch failed');
+    if (next === 'hang') {
+      return new Promise((resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal.reason)));
+    }
+    const { status, retryAfter } = typeof next === 'number' ? { status: next } : next;
+    const headers = new Headers(retryAfter ? { 'retry-after': retryAfter } : {});
+    return { ok: status >= 200 && status < 300, status, headers, json: async () => [] };
+  };
+  return { fetchImpl, calls };
+}
+
+// Retry options that record each delay instead of waiting, with no jitter and a short timeout.
+function recorder() {
+  const delays = [];
+  return { delays, retry: { sleep: async (ms) => { delays.push(ms); }, random: () => 0.5, timeoutMs: 20 } };
+}
+
+test('a commits read that meets a 502 or a network error is retried after a growing delay', async () => {
+  const { fetchImpl, calls } = answers([502, 'error', 200]);
+  const { delays, retry } = recorder();
+  assert.deepEqual(await readCommits({ ...base, fetchImpl, retry }), []);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(delays, [1000, 2000]);
+});
+
+test('a commits read throttled with 429 waits the Retry-After seconds before it retries', async () => {
+  const { fetchImpl, calls } = answers([{ status: 429, retryAfter: '3' }, 200]);
+  const { delays, retry } = recorder();
+  assert.deepEqual(await readCommits({ ...base, fetchImpl, retry }), []);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(delays, [3000]);
+});
+
+test('a commits read that gets no answer in time is aborted, retried and fails with the reason', { timeout: 5000 }, async () => {
+  const { fetchImpl, calls } = answers(['hang']);
+  const { delays, retry } = recorder();
+  await assert.rejects(readCommits({ ...base, fetchImpl, retry }), /couldn't read the pull request's commits: no answer within/);
+  assert.equal(calls.length, 4);
+  assert.deepEqual(delays, [1000, 2000, 4000]);
+  assert.ok(calls.every((call) => call.init.signal instanceof AbortSignal));
+});
+
+test('a commits read that fails every attempt throws with the last HTTP status, and a 403 is not retried', async () => {
+  const failing = answers([503]);
+  const { delays, retry } = recorder();
+  await assert.rejects(readCommits({ ...base, fetchImpl: failing.fetchImpl, retry }), /HTTP 503/);
+  assert.equal(failing.calls.length, 4);
+  assert.deepEqual(delays, [1000, 2000, 4000]);
+  const refused = answers([403]);
+  await assert.rejects(readCommits({ ...base, fetchImpl: refused.fetchImpl, retry: recorder().retry }), /HTTP 403/);
+  assert.equal(refused.calls.length, 1);
+});
+
 test('run as a script, an insider passes with exit 0 and no network call', () => {
   const env = { ...process.env, REPOSITORY: 'NCodeGroup/demo', PULL_REQUEST: '7', AUTHOR_ASSOCIATION: 'MEMBER', AUTHOR_TYPE: 'User', BASE_REF: 'main', GITHUB_TOKEN: 't' };
   const out = execFileSync(process.execPath, [script], { env, encoding: 'utf8' });
