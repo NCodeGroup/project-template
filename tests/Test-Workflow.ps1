@@ -1505,6 +1505,9 @@ Check 'workflow: the planner tries every step in a scratch copy before it posts 
 $m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md' + $feedbackFiles + $copilotFeedbackFiles) ('comparing the two as instants, never as text or as local times', 'read the list with `ConvertFrom-Json -DateKind String`', '[datetimeoffset]::Parse(<its createdAt>).UtcDateTime -ge [datetimeoffset]::Parse(''<since>'').UtcDateTime'))
 Check 'workflow: the follow-up check compares each issue createdAt with the time the branch left the default branch as instants' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles ('So name the version on the `Release:` line alone', 'the Decisions say which raise the plan takes and why, such as `The raise is minor: #42 adds a command`, never the version'))
+Check 'workflow: a plan names its version on its Release line alone and says in its Decisions which raise it takes' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
