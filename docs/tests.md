@@ -447,6 +447,14 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `ship-plan` stops before landing a release plan whose `PublicAPI.Unshipped.txt` files still hold entries, which the state script it reads counts on its `unshipped-api` line for a version of 1.0.0 or later
   - **For:** Always
+- `review-plan-diff` writes each follow-up as a bullet line the state script counts, as the plan format and `run-issues` do, puts a finding whose fix would edit a protected path under Follow-ups when its task says the run may not edit one, as `run-issues` and a filter run of `run-issues-all-in` tell it, and extends a line about the same change
+  - **For:** Always
+- `review-plan-diff` names a fix step whose Done-when runs longer than two minutes under Gotchas, reviews a generated copy through its source once the generator leaves `git status` clean, and finds no fault in an earlier step's Done-when that a later step outdated, as the plan format says
+  - **For:** Always
+- The plan format has the planner try every step in a scratch copy before it posts the plan, as `plan-issue` does, and names the plan's version on its `Release:` line alone; the follow-up check compares times as instants; `ship-plan`'s merge step settles a conflicting generated copy through its source and the generator
+  - **For:** Always
+- `triage-issues` judges an issue that is both planned and in progress as in progress, and lists every match when a filter run of `run-issues-all-in` lifts its limit of 20; a feedback Task that changes what a rule does is a feature; every file a generator writes from an unprotected source counts as that source
+  - **For:** Always
 - `run-issues` and `run-feedback` watch each pull request on the one wait `_pr-watch.md` states, with pull request events where the session has them, fix what holds it back in a fixed order, and never sleep a fixed five minutes
   - **For:** Always
 - Stop the Line checks a merge commit's runs on that wait

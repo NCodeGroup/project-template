@@ -203,6 +203,7 @@ To plan an issue, run `/plan-issue #42`, or give `42`, `owner/repo#42` or the is
   - `template-update`, on the issue a GitHub project's weekly template update notice opens, makes a plan from `/plan-template-update`'s instructions.
   - And so on.
 - Plans it with that kind's checklist, in a worktree named `issue-42`.
+  - Before posting the plan, it applies every step in a scratch copy and runs each Done-when there, so a step that can't pass is corrected before execution.
 
 To plan up to three related issues together, name them all: `/plan-issue #25 #24 #26`. Then:
 
@@ -349,6 +350,7 @@ Only the planning session posts; the executor never calls `gh`.
 `/run-issues-all-in #42 #43` runs `/run-issues` with its answers given and its caps lifted, in Claude Code, Copilot Chat and Copilot CLI alike, and takes no switches.
 
 - Every issue the request names, or every ready issue a filter finds, goes into one plan, one worktree and one draft pull request.
+  - With a filter, `/triage-issues` lists and judges every issue that matches, not only the 20 most recently updated.
 - It asks nothing.
 - It fixes every follow-up and every NCode Review finding that holds in that pull request:
   - Out of scope included.
@@ -356,7 +358,7 @@ Only the planning session posts; the executor never calls `gh`.
   - Protected paths too, when you name the issues by number rather than give a filter.
   - With a filter, protected paths too once you authorize them in the session: the run then fixes each finding it left for you, and names your word in the description, the recommendation and the report.
   - With a filter, it stops before opening the pull request when its own plan changes a protected path, until you authorize protected paths in the session; a `/run-epic` story's `Take` step is exempt and listed.
-  - A command, prompt or skill copy a generator writes from a source that isn't protected counts as that source ([ADR-0096](template/docs/decisions/project-template/0096-a-regenerated-copy-counts-as-its-source-and-a-filter-run-stops-on-its-own-protected-paths.md)).
+  - Every file the repository's own generator writes from a source that isn't protected counts as that source, wherever it writes it, such as a command, prompt or skill copy or the state script's copies under `.template/` ([ADR-0096](template/docs/decisions/project-template/0096-a-regenerated-copy-counts-as-its-source-and-a-filter-run-stops-on-its-own-protected-paths.md)).
   - It lists each protected path it changes in the pull request description, one bullet each, those it edited by hand before the copies it regenerated.
 - It asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own, and sets no limit on reviews or replies.
   - It stops a loop only when two reviews in a row add fix steps while the commits between them changed nothing.
@@ -538,6 +540,7 @@ A plan has a `Release:` line only when it changes something a release ships, suc
 - One that changes only site pages, CI, decision records, tests or repository docs has none.
   - It lands with no tag and no release, its changelog entries waiting for the next release, under `## [Unreleased]` or, where the project keeps them in files, in its entry file in `changelog.d/`.
 - When another plan landed that version first, it moves the plan to the next free version.
+  - The plan names its version on the `Release:` line alone, never in its Decisions, so the move leaves no line naming the old version.
   - It adds a step that merges in the default branch and retitles the changelog section.
   - It lands once that step is executed and reviewed.
   - Where the project keeps its entries in files, `/ship-plan` moves only the plan's `Release:` line, and the merge's release takes the next free version itself ([ADR-0081](template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md)).
@@ -549,6 +552,7 @@ When the default branch has changed files the plan also changed, so the pull req
 
 - The state script's `conflicts` line names those files, found with `git merge-tree` without touching the working tree.
 - `/ship-plan` adds a step that merges the default branch in and says how to resolve each file, and lands once that step is executed and reviewed.
+  - A conflicting file the repository's own generator writes is settled by resolving its source and running the generator, and the step's check runs the generator again, so a copy left stale fails it.
 - An open pull request gets the same step.
 - When another plan also took the number of a decision record this plan adds, `/ship-plan` first adds the step that renumbers this plan's record, then, in the same run, the renumber or merge step the state calls for, so one execution and one review cover them all.
 - A branch that merges cleanly isn't merged in: the pull request merges it.
