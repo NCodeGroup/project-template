@@ -172,15 +172,67 @@ test('a commits read that gets no answer in time is aborted, retried and fails w
   assert.ok(calls.every((call) => call.init.signal instanceof AbortSignal));
 });
 
-test('a commits read that fails every attempt throws with the last HTTP status, and a 403 is not retried', async () => {
+test('a commits read that fails every attempt throws with the last HTTP status', async () => {
   const failing = answers([503]);
   const { delays, retry } = recorder();
   await assert.rejects(readCommits({ ...base, fetchImpl: failing.fetchImpl, retry }), /HTTP 503/);
   assert.equal(failing.calls.length, 4);
   assert.deepEqual(delays, [1000, 2000, 4000]);
+});
+
+test('a commits read answered 403 is not retried', async () => {
   const refused = answers([403]);
   await assert.rejects(readCommits({ ...base, fetchImpl: refused.fetchImpl, retry: recorder().retry }), /HTTP 403/);
   assert.equal(refused.calls.length, 1);
+});
+
+test('a Retry-After HTTP date is waited out, a past date waits nothing, and a date or seconds value past 30 seconds is capped', async () => {
+  const ahead = recorder();
+  const soon = new Date(Date.now() + 7000).toUTCString();
+  await readCommits({ ...base, fetchImpl: answers([{ status: 429, retryAfter: soon }, 200]).fetchImpl, retry: ahead.retry });
+  assert.equal(ahead.delays.length, 1);
+  assert.ok(ahead.delays[0] >= 5000 && ahead.delays[0] <= 7000, String(ahead.delays[0]));
+  const past = recorder();
+  const ago = new Date(Date.now() - 60000).toUTCString();
+  await readCommits({ ...base, fetchImpl: answers([{ status: 429, retryAfter: ago }, 200]).fetchImpl, retry: past.retry });
+  assert.deepEqual(past.delays, [0]);
+  const far = recorder();
+  const later = new Date(Date.now() + 600000).toUTCString();
+  await readCommits({ ...base, fetchImpl: answers([{ status: 429, retryAfter: later }, 200]).fetchImpl, retry: far.retry });
+  assert.deepEqual(far.delays, [30000]);
+  const long = recorder();
+  await readCommits({ ...base, fetchImpl: answers([{ status: 429, retryAfter: '120' }, 200]).fetchImpl, retry: long.retry });
+  assert.deepEqual(long.delays, [30000]);
+});
+
+test("a Retry-After that is empty or isn't a time falls back to the growing delay", async () => {
+  const { fetchImpl } = answers([{ status: 429, retryAfter: 'soon' }, { status: 429, retryAfter: '' }, 200]);
+  const { delays, retry } = recorder();
+  await readCommits({ ...base, fetchImpl, retry });
+  assert.deepEqual(delays, [1000, 2000]);
+});
+
+test('a 408 is retried and a status outside 5xx is not', async () => {
+  const timedOut = answers([408, 200]);
+  await readCommits({ ...base, fetchImpl: timedOut.fetchImpl, retry: recorder().retry });
+  assert.equal(timedOut.calls.length, 2);
+  const odd = answers([600]);
+  await assert.rejects(readCommits({ ...base, fetchImpl: odd.fetchImpl, retry: recorder().retry }), /HTTP 600/);
+  assert.equal(odd.calls.length, 1);
+});
+
+test('a read stops retrying once the next wait would pass its deadline', async () => {
+  const { fetchImpl, calls } = answers([502]);
+  const { delays, retry } = recorder();
+  await assert.rejects(readCommits({ ...base, fetchImpl, retry: { ...retry, deadline: Date.now() + 500 } }), /HTTP 502/);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(delays, []);
+});
+
+test('a failed read keeps the underlying error as its cause', async () => {
+  const cause = new TypeError('fetch failed', { cause: new Error('ECONNREFUSED') });
+  const fetchImpl = async () => { throw cause; };
+  await assert.rejects(readCommits({ ...base, fetchImpl, retry: recorder().retry }), (error) => error.cause === cause);
 });
 
 test('an author the pull request event calls CONTRIBUTOR passes when a read of their access finds write, maintain or admin', async () => {
@@ -209,7 +261,15 @@ test('a read of the author access that fails, or names no permission, throws wit
   assert.equal(failing.calls.length, 4);
   const empty = answers([200]);
   await assert.rejects(checkSignOff({ ...base, fetchImpl: empty.fetchImpl, retry: recorder().retry }), /names no permission/);
+});
+
+test('a read of the author access with no author throws with the reason', async () => {
   await assert.rejects(checkSignOff({ ...base, author: '', fetchImpl: stand([]).fetchImpl }), /names no author/);
+});
+
+test('a read of the author access that answers something that is not JSON throws with the reason', async () => {
+  const notJson = async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad'); } });
+  await assert.rejects(checkSignOff({ ...base, fetchImpl: notJson }), /couldn't read the author's access: an answer that is not JSON/);
 });
 
 test('run as a script, an insider passes with exit 0 and no network call', () => {
