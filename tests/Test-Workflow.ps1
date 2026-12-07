@@ -1456,7 +1456,7 @@ Check 'workflow: ship-plan appends a decision record renumber step and the step 
 $m = @(Get-MissingText $reviewCopies ('Add no step for what the state script''s `renumber`, `conflicts`, `decision-renumber` and `rerender` lines name', '`ship-plan` appends the steps they call for, so name them in your reply for it'))
 Check 'workflow: review-plan-diff leaves renumber, conflicts, decision-renumber and rerender to ship-plan and names them in its reply' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($planFormatFiles + $shipFiles) ('the step right before the changelog step runs `./build/Update-PublicApi.ps1 -Release`', 'checks that every `PublicAPI.Unshipped.txt` holds only the line `#nullable enable`'))
+$m = @(Get-MissingText ($planFormatFiles + $shipFiles) ('the step right before the changelog step runs `./build/Update-PublicApi.ps1 -Release`', 'checks that every `PublicAPI.Unshipped.txt` holds only the line `#nullable enable`', 'name it under Gotchas in Context for the executor, with how long the build takes'))
 Check 'workflow: a plan with a Release line in a repository that tracks its public API runs Update-PublicApi.ps1 -Release before its changelog step' (-not $m) ($m -join '; ')
 
 $bugfixCopies = 'template\.claude\commands\plan-bugfix.md', 'template\.github\prompts\plan-bugfix.prompt.md', 'template\.github\skills\plan-bugfix\SKILL.md', 'template\.claude\commands\plan-issue.md', '.claude\commands\plan-bugfix.md'
