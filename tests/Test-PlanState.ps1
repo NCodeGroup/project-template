@@ -5,7 +5,7 @@
 .DESCRIPTION
     Builds a bare origin and a clone in a scratch folder, then walks a plan through its life: no plan, open steps, an
     escalated step, finished steps, a review, a stale review, the Landing section of AGENTS.md and its prelude, valid or not, a push to the default
-    branch, a release tag only the clone has, a tag, an upstream commit, an upstream commit read with and without -NoFetch, a second plan worktree, analysis worktrees, no plan, and uncommitted changes, then merged GitHub pull requests, one of them squash-merged with a head that merges the default branch into the plan's branch, as GitHub's Update branch does, which the clone never fetched and origin keeps only as refs/pull/<number>/head, with fixtures where origin lacks that ref, where one of two merged requests lacks it, and where -NoFetch leaves the head out, then the issues of a one-issue plan and a group plan, and an open issue on the Refs: line, then the follow-ups of a merged plan, filed or not, and with follow-ups: none, and whether the default branch takes changes only through pull requests, read through a stand-in for gh, with a gh that refuses GitHub's GraphQL API, as a Claude Code cloud session's does, and answers only the REST paths, then a published release and one gh api doesn't find, then a plan whose release another plan took, before and while its pull request is open, and whose version tag only the clone has or origin can't be asked about, and the version a pull request merged into the default branch names on its Release: line, read through gh api or not, then Keep a Changelog headings, the changelog lines and the headings a section has twice, then the version tags merged into HEAD that the changelog has no section for, then the files that conflict with the default branch, before and while a pull request is open, then the decision records a plan adds whose number another plan's record took, before and while a pull request is open, with Get-DecisionRenumber called directly on a record numbered 0000, which it never renumbers, on a record in a folder the default branch lacks, which has no collision, on a branch Git can't find, and on a default branch whose copy of a record's folder Git can't read, which it answers unknown for, and on a record kept as a .md.jinja file whose number another plan's .md.jinja record took, which it names, then the plan an /address-feedback run leaves, which names its pull request on a Pull request: line, then a plan pushed through a session's push branch: the clone's plan.pushBranch setting, valid or not, the pull request found through that branch and through the branch the plan was pushed to, other plans' pull requests from it left out, and whether that branch is new, the plan's, landed, busy with another pull request, other work or unknown, then a new plan's empty Plan: commit on an earlier plan's pull request from that branch, merged with a merge commit or by squashing, and the plan's own pull request from it, merged with a merge commit, by squashing or by rebasing. After each move it runs
+    branch, a release tag only the clone has, a tag, an upstream commit, an upstream commit read with and without -NoFetch, a second plan worktree, analysis worktrees, no plan, and uncommitted changes, then merged GitHub pull requests, one of them squash-merged with a head that merges the default branch into the plan's branch, as GitHub's Update branch does, which the clone never fetched and origin keeps only as refs/pull/<number>/head, with fixtures where origin lacks that ref, where one of two merged requests lacks it, and where -NoFetch leaves the head out, then the issues of a one-issue plan and a group plan, and an open issue on the Refs: line, then the follow-ups of a merged plan, filed or not, and with follow-ups: none, and whether the default branch takes changes only through pull requests, read through a stand-in for gh, with a gh that refuses GitHub's GraphQL API, as a Claude Code cloud session's does, and answers only the REST paths, then a published release and one gh api doesn't find, then a plan whose release another plan took, before and while its pull request is open, and whose version tag only the clone has or origin can't be asked about, and the version a pull request merged into the default branch names on its Release: line, in a body with CRLF line endings too, with origin's tag for that version, with tags without a v, and in a list gh api fails to read or that isn't JSON, which leave it unknown, and a version.json ahead of every tag, which names none, then Keep a Changelog headings, the changelog lines and the headings a section has twice, then the version tags merged into HEAD that the changelog has no section for, then the files that conflict with the default branch, before and while a pull request is open, then the decision records a plan adds whose number another plan's record took, before and while a pull request is open, with Get-DecisionRenumber called directly on a record numbered 0000, which it never renumbers, on a record in a folder the default branch lacks, which has no collision, on a branch Git can't find, and on a default branch whose copy of a record's folder Git can't read, which it answers unknown for, and on a record kept as a .md.jinja file whose number another plan's .md.jinja record took, which it names, then the plan an /address-feedback run leaves, which names its pull request on a Pull request: line, then a plan pushed through a session's push branch: the clone's plan.pushBranch setting, valid or not, the pull request found through that branch and through the branch the plan was pushed to, other plans' pull requests from it left out, and whether that branch is new, the plan's, landed, busy with another pull request, other work or unknown, then a new plan's empty Plan: commit on an earlier plan's pull request from that branch, merged with a merge commit or by squashing, and the plan's own pull request from it, merged with a merge commit, by squashing or by rebasing. After each move it runs
     Get-PlanState.ps1, in a runspace of its own in this process that a check compares once with a pwsh of its own, and compares the key: value lines it prints with what the state should be. Prints PASS or FAIL
     per check and exits 1 on any failure.
 
@@ -953,8 +953,10 @@ try {
     Invoke-Git push -q origin HEAD:refs/heads/main
 }
 finally { Pop-Location }
-$r = Test-State (Get-State $lateRepo) @{ releasing = 'v0.4.0'; renumber = 'v0.5.0' }
-Check 'releasing: the default branch''s version.json, without its prerelease label, names the version it releases before origin has its tag, and the plan moves past it' $r.Ok $r.Detail
+# A plan that holds a breaking change for a later major release sets version.json ahead of every tag while nothing is
+# releasing.
+$r = Test-State (Get-State $lateRepo) @{ releasing = '-'; renumber = 'v0.4.0' }
+Check 'releasing: a version.json on the default branch ahead of every tag names no version, and the plan moves past the tags alone' $r.Ok $r.Detail
 Push-Location $lateSeed
 try {
     Invoke-Git rm -q version.json
@@ -986,10 +988,10 @@ try {
     $r = Test-State (Get-State $lateRepo) @{ pr = '9 OPEN'; renumber = '-'; next = 'wait pull request #9 is open: run ship-plan again once it merges' }
     Check 'next: an open pull request at a free version waits' $r.Ok $r.Detail
 
-    # A project that keeps its entries in changelog.d/ and has no version.json names the version a merge releases only
-    # on the merged pull request's Release: line.
+    # A project that keeps its entries in changelog.d/ names the version a merge releases only on the merged pull
+    # request's Release: line. A body written on Windows ends its lines with CRLF.
     $merged = @(
-        @{ number = 11; state = 'closed'; merged_at = '2026-01-02T00:00:00Z'; base = @{ ref = 'main' }; body = "Adds a thing.`n`nRelease: v0.4.0`n" }
+        @{ number = 11; state = 'closed'; merged_at = '2026-01-02T00:00:00Z'; base = @{ ref = 'main' }; body = "Adds a thing.`r`n`r`nRelease: v0.4.0`r`n" }
         @{ number = 12; state = 'closed'; merged_at = $null; base = @{ ref = 'main' }; body = "Release: v0.8.0`n" }
         @{ number = 13; state = 'closed'; merged_at = '2026-01-03T00:00:00Z'; base = @{ ref = 'release' }; body = "Release: v0.9.0`n" }
         @{ number = 14; state = 'closed'; merged_at = '2026-01-04T00:00:00Z'; base = @{ ref = 'main' }; body = "Release: v0.7.0-rc.1`n" }
@@ -999,9 +1001,36 @@ try {
     $mergedPathFile = Join-Path $bin 'merged-path.txt'
     $mergedPath = if (Test-Path -LiteralPath $mergedPathFile) { [IO.File]::ReadAllText($mergedPathFile) } else { '' }
     Check 'releasing: the Release: line of a pull request merged into the default branch names the version it releases before origin has its tag, and the plan moves past it' ($r.Ok -and $mergedPath -ceq 'repos/{owner}/{repo}/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=20') "$($r.Detail); path: $mergedPath"
+    # origin's tag for the version a merged pull request names. -NoFetch keeps the tag out of the clone.
+    Invoke-Git -C $lateRepo push -q origin refs/remotes/origin/main:refs/tags/v0.4.0
+    $r = Test-State (Get-State $lateRepo -NoFetch) @{ pr = '9 OPEN'; releasing = '-'; renumber = 'v0.4.1' }
+    Check 'releasing: nothing once origin has the tag of the version a merged pull request''s Release: line names' $r.Ok $r.Detail
+    Invoke-Git -C $lateRepo push -q origin :refs/tags/v0.4.0
+
+    # An origin whose version tags have no v.
+    $plainOrigin = Join-Path $Work 'late-plain/github.com/origin.git'
+    Invoke-Git init -q --bare -b main $plainOrigin
+    Invoke-Git -C $lateRepo push -q $plainOrigin refs/remotes/origin/main:refs/heads/main refs/remotes/origin/main:refs/tags/0.3.0
+    Invoke-Git -C $lateRepo remote set-url origin $plainOrigin
+    $r = Test-State (Get-State $lateRepo -NoFetch) @{ pr = '9 OPEN'; releasing = '0.4.0'; renumber = 'v0.4.1' }
+    Check 'releasing: names its version without a v when origin''s version tags have none' $r.Ok $r.Detail
+    Invoke-Git -C $lateRepo remote set-url origin $prOrigin
+
+    # A list of merged pull requests the script can't read: every line but releasing as with a list it read.
+    function Get-OtherChange([hashtable]$State, [hashtable]$Read) {
+        @(foreach ($key in $Read.Keys) { if ($key -ne 'releasing' -and "$($State[$key])" -cne "$($Read[$key])") { "$key='$($State[$key])' read '$($Read[$key])'" } })
+    }
+    Write-Text (Join-Path $bin 'merged.json') "[]`n"
+    $readState = Get-State $lateRepo
     Remove-Item -LiteralPath (Join-Path $bin 'merged.json')
-    $r = Test-State (Get-State $lateRepo) @{ pr = '9 OPEN'; releasing = '-'; renumber = '-' }
-    Check 'releasing: a list of merged pull requests gh api fails to read adds no version and changes no other line' $r.Ok $r.Detail
+    $failedState = Get-State $lateRepo
+    $changed = @(Get-OtherChange $failedState $readState)
+    Check 'releasing: unknown for a list of merged pull requests gh api fails to read, with no other line changed' ($readState['releasing'] -ceq '-' -and $failedState['releasing'] -ceq 'unknown' -and $changed.Count -eq 0) "releasing='$($failedState['releasing'])' read '$($readState['releasing'])'; $($changed -join '; ')"
+    Write-Text (Join-Path $bin 'merged.json') "not json`n"
+    $textState = Get-State $lateRepo
+    $changed = @(Get-OtherChange $textState $readState)
+    Check 'releasing: unknown for a list of merged pull requests that isn''t JSON, with no other line changed' ($textState['releasing'] -ceq 'unknown' -and $changed.Count -eq 0) "releasing='$($textState['releasing'])'; $($changed -join '; ')"
+    Remove-Item -LiteralPath (Join-Path $bin 'merged.json')
 }
 finally { $env:PATH = $savedPath }
 
