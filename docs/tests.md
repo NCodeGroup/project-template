@@ -663,6 +663,7 @@ The `test` check needs it, as it needs the suites.
     - It counts a file with CRLF line endings as one with LF, leaves out a file Git lists that is gone from the working tree, and prints `-` for a `Release:` value that isn't a version
     - It prints `renumber: invalid` for a `Release:` line with a prerelease label, such as `v0.2.0-alpha`, which `/ship-plan` stops on
     - It prints `releasing`, the version the default branch's changelog heading or its `version.json`, without a prerelease label, names before `origin` has its tag, and `-` once `origin` has it, and moves a plan's `renumber` past it
+    - It counts in `releasing` the `Release:` line of a pull request merged into the default branch, read through the stand-in for `gh`, and leaves out one merged into another branch, one closed unmerged and a line with a prerelease label; a list `gh api` fails to read adds no version
   - Pull request and issue state:
     - It reads an `origin` that isn't on github.com as `host: other`, asking `gh` for none of its pull requests
     - It counts a merged GitHub pull request, read through a stand-in for `gh`, as landed only when its merge commit is on the default branch and its head holds `HEAD` or has its tree, also when an older one merged under a newer open or closed one, and prints its merge commit on the `merge` line
