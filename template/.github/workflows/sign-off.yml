@@ -2,10 +2,10 @@ name: Sign-off
 
 # Checks that every commit in an outside contributor's pull request carries a Signed-off-by: line naming its author,
 # which certifies the Developer Certificate of Origin, as CONTRIBUTING.md asks. An outside contributor is an author
-# whose association with the repository is not OWNER, MEMBER or COLLABORATOR, and isn't a bot; their pull requests pass
-# at once. The template renders this file only where the contributions answer is open, and
-# tools/Set-RepositoryBaseline.ps1 makes its "Check sign-off" job a required check there, once this file is on the
-# default branch
+# whose association with the repository is not OWNER, MEMBER or COLLABORATOR, who has no write access by the read of
+# their permission the script makes, and who isn't a bot; anyone else's pull request passes. The template renders
+# this file only where the contributions answer is open, and tools/Set-RepositoryBaseline.ps1 makes its "Check
+# sign-off" job a required check there, once this file is on the default branch
 # (docs/decisions/project-template/0053-an-open-repository-asks-outside-contributors-to-sign-off-their-commits.md).
 #
 # It runs on pull_request with a read-only token, a fork's pull request included, and reads the commits through the
@@ -61,5 +61,6 @@ jobs:
           PULL_REQUEST: ${{ github.event.pull_request.number }}
           AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
           AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+          AUTHOR_LOGIN: ${{ github.event.pull_request.user.login }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: node .template/check-sign-off.mjs

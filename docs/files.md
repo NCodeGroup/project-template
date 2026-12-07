@@ -270,10 +270,11 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - It runs on each pull request, and on `merge_group`, where it passes at once since each queued pull request was checked
   - It has a read-only token and no checkout but the script
   - It fails a pull request when all of these hold:
-    - the author's association isn't OWNER, MEMBER or COLLABORATOR, and the author isn't a bot
-    - a commit other than a merge lacks a `Signed-off-by:` line whose email is its author's
+    - the author's association isn't OWNER, MEMBER or COLLABORATOR, a read of the author's permission finds neither write, maintain nor admin, and the author isn't a bot
+    - a commit, a merge included, lacks a `Signed-off-by:` line whose email is its author's
   - It names each such commit and `git rebase --signoff origin/<base>`
   - A pull request of 250 commits or more, more than GitHub lists, fails too
+  - Each attempt of a read gets 15 seconds, and a read that fails to connect, times out, or answers 408, 429 or a server error is tried again, four attempts in all, after a growing delay or the Retry-After the answer names; the attempts of every read stop together four minutes after the check starts
   - It runs on `pull_request`, not `pull_request_target`, which GitHub blocks in a public repository without an event policy ([ADR-0053](../template/docs/decisions/project-template/0053-an-open-repository-asks-outside-contributors-to-sign-off-their-commits.md))
 - `.template/Get-TemplateUpdate.ps1`: Compares `.template-version` with the template's newest version tag and keeps one open issue labeled `template-update`, "Update to project-template <version>", with the changelog sections in between; closes it once the project is current ([The Update Notice](update-project.md#the-update-notice))
 - `.template/Test-MergeGate.ps1`: Checks, part by part, that a `merge: auto` repository's merge gate is complete: its default-branch ruleset, merge queue, required checks, CodeQL, NCode Review's approver, secret scanning and "Allow auto-merge", each present, missing, not readable or not required, reading GitHub only through `gh api` REST paths
