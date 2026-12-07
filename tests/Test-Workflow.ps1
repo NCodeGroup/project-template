@@ -1476,6 +1476,9 @@ $m = @(Get-MissingText $reviewCopies ('one bullet line each as `- <short title>:
 $m += @(Get-MissingText $planFormatFiles ('Write each as one bullet line, `- <short title>: <what to change, where (file or symbol), and why it matters>`', 'the state script''s `unfiled` line counts only a line that starts with `- ` or `* `', 'after its bullet, `` - `<owner/repo>`: <short title>: … ``'))
 Check 'workflow: a follow-up is a bullet line, which the state script counts, in review-plan-diff and the plan format' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'as one bullet line in the plan format''s shape, `- <short title>: <what to change, where, and why>`')
+Check 'workflow: run-issues appends a finding left as a follow-up as a bullet line, which the state script counts' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
