@@ -1494,6 +1494,10 @@ Check 'workflow: review-plan-diff names a fix step whose Done-when runs longer t
 $m = @(Get-MissingText $reviewCopies ('Review a file that the repository''s own generator writes from a source', 'When it still lists nothing, every copy matches its source: read each source''s diff, and set its copies'' diff aside', 'which is a should-fix whose fix step edits only the source and runs the generator'))
 Check 'workflow: review-plan-diff reviews a generated copy through its source once the generator leaves git status clean' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles ('A finished step''s Done-when is never run again, so a later step, such as a review''s fix step, may change the text it searched for', 'what must keep passing is the suite''s own checks, which each later Done-when that runs them proves'))
+$m += @(Get-MissingText $reviewCopies ('A finished step''s Done-when is never run again, so a later step that changes the text an earlier step''s Done-when searched for', 'is no finding: what must keep passing is the suite''s own checks, which item 5 runs'))
+Check 'workflow: a finished step Done-when is never run again, in the plan format and review-plan-diff, and the suite checks must keep passing' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
