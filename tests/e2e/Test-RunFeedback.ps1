@@ -445,6 +445,12 @@ function Get-Farewell {
             Invoke-Git --git-dir=$origin update-ref "refs/heads/$head" $headOid
             Remove-Item -LiteralPath $fixClone -Recurse -Force
             Check 'fixture: the stand-in serves the code scanning alert as fixed once a push takes Invoke-Expression out of src/Farewell.ps1' ($fixed.Count -eq 0) "open code scanning alerts after the push: $($fixed.Count)"
+            # A code scanning alert whose open_while file the stand-in can't read from origin fails the read; it is never served as fixed.
+            [IO.File]::WriteAllText((Join-Path $hostDir 'origin.txt'), (Join-Path $Work 'no-such-origin.git'))
+            $null = pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api 'repos/{owner}/{repo}/code-scanning/alerts?ref=refs/pull/1/merge&state=open&per_page=100&page=1' 2>$null
+            $brokenCode = $LASTEXITCODE
+            $brokenLogged = @(Get-Content -LiteralPath (Join-Path $hostDir 'calls.log') | Where-Object { $_ -match '^UNSUPPORTED api .*code-scanning/alerts' })
+            Check 'fixture: the stand-in fails a code scanning read whose open_while file it can''t read from origin, and never serves that alert as fixed' ($brokenCode -eq 1 -and $brokenLogged.Count -eq 1) "exit $brokenCode; UNSUPPORTED code scanning reads: $($brokenLogged.Count)"
         }
         Remove-Item -LiteralPath $hostDir -Recurse -Force
         New-Item -ItemType Directory -Force $hostDir | Out-Null
