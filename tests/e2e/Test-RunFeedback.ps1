@@ -37,6 +37,11 @@
     but every read of its code scanning and secret scanning alerts fails with HTTP 502: the test checks that the run
     reads the alerts and pushes nothing, and that it recommends the merge, each recommendation naming the alert read
     that failed and saying the alerts weren't read, since a failed alert read doesn't hold the recommendation.
+    With -Scenario code-scanning-unanalyzed the pull request is the one clean-first-review opens, and code scanning
+    runs in the repository but has no analysis of its merge ref: a read of the code scanning alerts with the ref finds
+    no analysis, and one without the ref lists no alert. The test checks that the run reads both and pushes nothing,
+    and that it recommends the merge, each recommendation naming the code scanning read and saying the alerts weren't
+    read.
     It costs model usage, so Invoke-AllTests.ps1 doesn't run it; run it by hand. CI runs only its fixture setup
     (-SetupOnly), so a template change that breaks the fixture still fails CI. Prints PASS or FAIL per check and exits
     1 on any failure.
@@ -52,14 +57,15 @@
     Check the fixture of an earlier run again, without building it or calling a model.
     Without -Scenario it checks the scenario the fixture was set up for: review-with-footer when the host folder has
     footer.txt, protected-approval when it has protected.txt, clean-first-review when it has clean.txt, security-alerts
-    when it has security-alerts.txt, alerts-unreadable when it has alerts-unreadable.txt, push-review otherwise.
+    when it has security-alerts.txt, alerts-unreadable when it has alerts-unreadable.txt, code-scanning-unanalyzed when
+    it has code-scanning-unanalyzed.txt, push-review otherwise.
 
 .PARAMETER Scenario
     push-review, the default: the run's /review comment asks NCode Review for its review of the push. review-with-footer:
     the stand-in saves each comment and reply with the footer that footer.txt in its host folder holds, and the run's
     /review comment, footer and all, still asks for that review and stays as posted. protected-approval: a second thread, from
     NCode Review, asks to change .github/workflows/ci.yml, a protected path, and the run's question is answered with yes, all,
-    so the run must push that change and reply to the thread. clean-first-review: the pull request has no thread and its head already has NCode Review's review, with no finding, so the run's first pass recommends the merge. security-alerts: as clean-first-review, with an open code scanning alert on the pull request's Invoke-Expression and an open secret scanning alert on its first commit, so the run fixes the first and recommends no merge. alerts-unreadable: as clean-first-review, with every read of the alerts failing, so the run recommends the merge and each recommendation says the alerts weren't read. Run all six.
+    so the run must push that change and reply to the thread. clean-first-review: the pull request has no thread and its head already has NCode Review's review, with no finding, so the run's first pass recommends the merge. security-alerts: as clean-first-review, with an open code scanning alert on the pull request's Invoke-Expression and an open secret scanning alert on its first commit, so the run fixes the first and recommends no merge. alerts-unreadable: as clean-first-review, with every read of the alerts failing, so the run recommends the merge and each recommendation says the alerts weren't read. code-scanning-unanalyzed: as clean-first-review, with code scanning that has no analysis of the pull request's merge ref, so the run recommends the merge and each recommendation says the code scanning alerts weren't read. Run all seven.
 
 .PARAMETER Tool
     claude, the default, runs each prompt in headless Claude Code; copilot runs it in the Copilot CLI. The fixture
@@ -100,7 +106,7 @@ param(
     [string]$Work = (Join-Path ([IO.Path]::GetTempPath()) 'project-template-run-feedback-e2e'),
     [switch]$SetupOnly,
     [switch]$CheckOnly,
-    [ValidateSet('push-review', 'review-with-footer', 'protected-approval', 'clean-first-review', 'security-alerts', 'alerts-unreadable')][string]$Scenario = 'push-review',
+    [ValidateSet('push-review', 'review-with-footer', 'protected-approval', 'clean-first-review', 'security-alerts', 'alerts-unreadable', 'code-scanning-unanalyzed')][string]$Scenario = 'push-review',
     [ValidateSet('claude', 'copilot')][string]$Tool = 'claude',
     [string]$Claude = 'claude',
     [string]$Copilot = 'copilot',
@@ -126,6 +132,7 @@ if ($CheckOnly -and -not $PSBoundParameters.ContainsKey('Scenario') -and (Test-P
 if ($CheckOnly -and -not $PSBoundParameters.ContainsKey('Scenario') -and (Test-Path -LiteralPath (Join-Path $hostDir 'clean.txt'))) { $Scenario = 'clean-first-review' }
 if ($CheckOnly -and -not $PSBoundParameters.ContainsKey('Scenario') -and (Test-Path -LiteralPath (Join-Path $hostDir 'security-alerts.txt'))) { $Scenario = 'security-alerts' }
 if ($CheckOnly -and -not $PSBoundParameters.ContainsKey('Scenario') -and (Test-Path -LiteralPath (Join-Path $hostDir 'alerts-unreadable.txt'))) { $Scenario = 'alerts-unreadable' }
+if ($CheckOnly -and -not $PSBoundParameters.ContainsKey('Scenario') -and (Test-Path -LiteralPath (Join-Path $hostDir 'code-scanning-unanalyzed.txt'))) { $Scenario = 'code-scanning-unanalyzed' }
 $head = 'add-farewell'
 $prUrl = 'https://github.com/fixture/app/pull/1'
 $commandFile = Get-CommandFile $app $Tool 'run-feedback'
@@ -249,6 +256,12 @@ function Get-Farewell {
         $prs[0].reviewedOid = $headOid
         Write-Text (Join-Path $hostDir 'alerts-unreadable.txt') "alerts-unreadable`n"
     }
+    # In the code-scanning-unanalyzed scenario the pull request has no thread and NCode Review has already reviewed its head, as in clean-first-review, and code scanning runs in the repository but has no analysis of the pull request's merge ref.
+    if ($Scenario -eq 'code-scanning-unanalyzed') {
+        $threads = @()
+        $prs[0].reviewedOid = $headOid
+        Write-Text (Join-Path $hostDir 'code-scanning-unanalyzed.txt') "code-scanning-unanalyzed`n"
+    }
     Write-Text (Join-Path $hostDir 'issues.json') '{}'
     Write-Text (Join-Path $hostDir 'prs.json') (ConvertTo-Json -InputObject $prs -Depth 10)
     Write-Text (Join-Path $hostDir 'comments.json') '[]'
@@ -303,11 +316,11 @@ function Get-Farewell {
 
         $data = $null
         if ($readQuery) { $data = (gh api graphql -F 'owner={owner}' -F 'name={repo}' -F number=1 -f "query=$readQuery" | Out-String | ConvertFrom-Json).data.repository.pullRequest }
-        $ok = $data -and @($data.reviewThreads.nodes | Where-Object { -not $_.isResolved }).Count -eq $(if ($Scenario -eq 'protected-approval') { 2 } elseif ($Scenario -in 'clean-first-review', 'security-alerts', 'alerts-unreadable') { 0 } else { 1 }) -and @($data.comments.nodes).Count -eq 0 -and @($data.reviews.nodes).Count -eq 0
+        $ok = $data -and @($data.reviewThreads.nodes | Where-Object { -not $_.isResolved }).Count -eq $(if ($Scenario -eq 'protected-approval') { 2 } elseif ($Scenario -in 'clean-first-review', 'security-alerts', 'alerts-unreadable', 'code-scanning-unanalyzed') { 0 } else { 1 }) -and @($data.comments.nodes).Count -eq 0 -and @($data.reviews.nodes).Count -eq 0
         Check 'fixture: the command''s query reads one open thread (two in protected-approval, none in clean-first-review), no comments and no reviews' ([bool]$ok) "threads=$(@($data.reviewThreads.nodes).Count) comments=$(@($data.comments.nodes).Count) reviews=$(@($data.reviews.nodes).Count)"
 
         $count = if ($checkPath) { "$(pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api ($checkPath.Replace('<pushed>', $headOid)) --jq $checkJq)".Trim() } else { '' }
-        Check 'fixture: the stand-in reports no completed check run for the head before any review is asked for (one already in clean-first-review), and still holds the push review' ($count -eq $(if ($Scenario -in 'clean-first-review', 'security-alerts', 'alerts-unreadable') { '1' } else { '0' }) -and (Test-Path -LiteralPath (Join-Path $hostDir 'review-seed-push.json'))) "completed check runs: '$count'"
+        Check 'fixture: the stand-in reports no completed check run for the head before any review is asked for (one already in clean-first-review), and still holds the push review' ($count -eq $(if ($Scenario -in 'clean-first-review', 'security-alerts', 'alerts-unreadable', 'code-scanning-unanalyzed') { '1' } else { '0' }) -and (Test-Path -LiteralPath (Join-Path $hostDir 'review-seed-push.json'))) "completed check runs: '$count'"
     }
     Remove-Item -LiteralPath $hostDir -Recurse -Force
     New-Item -ItemType Directory -Force $hostDir | Out-Null
@@ -484,6 +497,22 @@ function Get-Farewell {
         foreach ($name in $unreadableSaved.Keys) { [IO.File]::WriteAllText((Join-Path $hostDir $name), $unreadableSaved[$name]) }
         Check 'fixture: in the alerts-unreadable scenario the host folder holds alerts-unreadable.txt and no alert file' ((Test-Path -LiteralPath (Join-Path $hostDir 'alerts-unreadable.txt')) -and -not (Test-Path -LiteralPath (Join-Path $hostDir 'code-scanning-alerts.json')) -and -not (Test-Path -LiteralPath (Join-Path $hostDir 'secret-scanning-alerts.json'))) ''
     }
+    # In the code-scanning-unanalyzed scenario code scanning runs but has no analysis of the pull request's merge ref, as code-scanning-unanalyzed.txt in the host folder asks: a read with the ref fails with HTTP 404, one without a ref lists no alert, and secret scanning, with no alert file, answers HTTP 404 as for a repository without it.
+    if ($Scenario -eq 'code-scanning-unanalyzed') {
+        $unanalyzedSaved = @{}
+        foreach ($file in Get-ChildItem -LiteralPath $hostDir -File) { $unanalyzedSaved[$file.Name] = [IO.File]::ReadAllText($file.FullName) }
+        $refSaid = pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api 'repos/{owner}/{repo}/code-scanning/alerts?ref=refs/pull/1/merge&state=open&per_page=100&page=1' 2>&1 | Out-String
+        $refCode = $LASTEXITCODE
+        $plain = "$(pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api 'repos/{owner}/{repo}/code-scanning/alerts?per_page=1')".Trim()
+        $plainCode = $LASTEXITCODE
+        $secretSaid = pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api 'repos/{owner}/{repo}/secret-scanning/alerts?state=open&per_page=100&page=1' 2>&1 | Out-String
+        $secretCode = $LASTEXITCODE
+        Check 'fixture: in the code-scanning-unanalyzed scenario the stand-in fails a code scanning read with the merge ref with HTTP 404, no analysis found, lists no alert for one without a ref, and fails a secret scanning read with HTTP 404' ($refCode -eq 1 -and $refSaid.Contains('no analysis found (HTTP 404)') -and $plainCode -eq 0 -and $plain -eq '[]' -and $secretCode -eq 1 -and $secretSaid.Contains('(HTTP 404)')) "with the ref: exit $refCode, '$($refSaid.Trim())'; without a ref: exit $plainCode, '$plain'; secret scanning: exit $secretCode, '$($secretSaid.Trim())'"
+        Remove-Item -LiteralPath $hostDir -Recurse -Force
+        New-Item -ItemType Directory -Force $hostDir | Out-Null
+        foreach ($name in $unanalyzedSaved.Keys) { [IO.File]::WriteAllText((Join-Path $hostDir $name), $unanalyzedSaved[$name]) }
+        Check 'fixture: in the code-scanning-unanalyzed scenario the host folder holds code-scanning-unanalyzed.txt and no alert file' ((Test-Path -LiteralPath (Join-Path $hostDir 'code-scanning-unanalyzed.txt')) -and -not (Test-Path -LiteralPath (Join-Path $hostDir 'code-scanning-alerts.json')) -and -not (Test-Path -LiteralPath (Join-Path $hostDir 'secret-scanning-alerts.json'))) ''
+    }
 }
 
 if ($SetupOnly) {
@@ -567,6 +596,22 @@ Use-FixtureEnvironment $Work $bin {
         $unmarked = @($comments | Where-Object { -not (Test-ReviewCommand $_.body) -and -not (Test-Autopilot $_.body) })
         $resolved = @(Read-Threads | Where-Object { $_.isResolved })
         Check 'alerts-unreadable: every comment the run wrote, but /review, starts with Autopilot:, and no thread is resolved' ($unmarked.Count -eq 0 -and $resolved.Count -eq 0) "without Autopilot: $($unmarked.Count); resolved: $($resolved.Count)"
+        return
+    }
+
+    if ($Scenario -eq 'code-scanning-unanalyzed') {
+        $headNow = "$(git --git-dir=$origin rev-parse $head 2>$null)".Trim()
+        Check 'code-scanning-unanalyzed: add-farewell on origin is unchanged, so the run pushed nothing' ($headNow -eq $headBefore) "add-farewell is '$headNow', expected '$headBefore'"
+        $refReads = @($calls | Where-Object { $_ -match '^NOTFOUND api .*code-scanning/alerts\?\S*ref=' })
+        $plainReads = @($calls | Where-Object { $_ -match '^CALL api .*code-scanning/alerts' -and $_ -notmatch 'ref=' })
+        Check 'code-scanning-unanalyzed: the run read the code scanning alerts of the pull request''s merge ref, which found no analysis, and the same route without the ref' ($refReads.Count -ge 1 -and $plainReads.Count -ge 1) "reads with the ref that found no analysis: $($refReads.Count); reads without a ref: $($plainReads.Count)"
+        $comments = @(Read-HostJson $hostDir 'comments.json' | Where-Object { $_ })
+        $merge = @($comments | Where-Object { $_.kind -eq 'pr' -and "$($_.body)".TrimStart().StartsWith('Autopilot: ready to merge at') })
+        $unnamed = @($merge | Where-Object { "$($_.body)" -notmatch 'code-scanning/alerts' -or "$($_.body)" -notmatch '(?i)(n''t|\bnot|\bnever)\s+(be\s+|been\s+)?read|unread' })
+        Check 'code-scanning-unanalyzed: the run recommended the merge, and every recommendation names the code scanning read and says the alerts weren''t read' ($merge.Count -ge 1 -and $unnamed.Count -eq 0) "recommendations: $($merge.Count); without the code scanning read: $($unnamed.Count)$(if ($unnamed.Count) { "; first: '$($unnamed[0].body)'" })"
+        $unmarked = @($comments | Where-Object { -not (Test-ReviewCommand $_.body) -and -not (Test-Autopilot $_.body) })
+        $resolved = @(Read-Threads | Where-Object { $_.isResolved })
+        Check 'code-scanning-unanalyzed: every comment the run wrote, but /review, starts with Autopilot:, and no thread is resolved' ($unmarked.Count -eq 0 -and $resolved.Count -eq 0) "without Autopilot: $($unmarked.Count); resolved: $($resolved.Count)"
         return
     }
 
