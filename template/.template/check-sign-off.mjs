@@ -1,7 +1,9 @@
 // Checks that every commit in an outside contributor's pull request carries a Signed-off-by: line naming its author,
 // which certifies the Developer Certificate of Origin (the template's ADR-0053). .github/workflows/sign-off.yml runs
 // it, only where the contributions answer is open. An outside contributor is an author whose association with the
-// repository is not OWNER, MEMBER or COLLABORATOR, and isn't a bot: their pull requests pass with no read. A merge
+// repository is not OWNER, MEMBER or COLLABORATOR, whose permission on it, read when the check runs, is neither write,
+// maintain nor admin, and who isn't a bot. The pull request event reports an organization member whose membership is
+// private as CONTRIBUTOR, so the association alone doesn't settle it. A merge
 // commit is checked like any other: the contributor made it, and it can carry a change of their own.
 //
 // It reads the pull request's commits through the REST API with the job's read-only token, page by page: GitHub lists
@@ -14,6 +16,7 @@
 import { pathToFileURL } from 'node:url';
 
 const INSIDERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+const WRITERS = new Set(['admin', 'maintain', 'write']);
 const PAGE_SIZE = 100;
 const GITHUB_LIMIT = 250;
 const ATTEMPTS = 4;
@@ -96,12 +99,41 @@ export async function readCommits({ repository, pullRequest, token, apiUrl = 'ht
   return commits;
 }
 
+// Reads the author's permission on the repository, lower-cased, or throws with the reason it couldn't be read.
+export async function readAccess({ repository, author, token, apiUrl = 'https://api.github.com', fetchImpl = fetch, retry }) {
+  if (!author) throw new Error("couldn't read the author's access: the pull request names no author");
+  const url = `${apiUrl}/repos/${repository}/collaborators/${encodeURIComponent(author)}/permission`;
+  let response;
+  try {
+    response = await fetchWithRetry(
+      url,
+      { headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' } },
+      { fetchImpl, ...retry },
+    );
+  } catch (error) {
+    throw new Error(`couldn't read the author's access: ${error.message}`);
+  }
+  if (!response.ok) throw new Error(`couldn't read the author's access: HTTP ${response.status}`);
+  let answer;
+  try {
+    answer = await response.json();
+  } catch {
+    throw new Error("couldn't read the author's access: an answer that is not JSON");
+  }
+  if (typeof answer?.permission !== 'string') throw new Error("couldn't read the author's access: the answer names no permission");
+  return answer.permission.toLowerCase();
+}
+
 // Judges the pull request. Returns { ok, lines }: the lines say what passed or which commits lack a sign-off and how
 // to add one.
-export async function checkSignOff({ repository, pullRequest, association, authorType, base, token, apiUrl, fetchImpl, retry }) {
+export async function checkSignOff({ repository, pullRequest, association, author, authorType, base, token, apiUrl, fetchImpl, retry }) {
   if (authorType === 'Bot') return { ok: true, lines: ['The pull request was opened by a bot: no sign-off is asked.'] };
   if (INSIDERS.has(String(association ?? '').toUpperCase())) {
     return { ok: true, lines: [`The author's association is ${association}: a collaborator signs off nothing (ADR-0053).`] };
+  }
+  const access = await readAccess({ repository, author, token, apiUrl, fetchImpl, retry });
+  if (WRITERS.has(access)) {
+    return { ok: true, lines: [`The author has ${access} access: a collaborator signs off nothing (ADR-0053).`] };
   }
   const commits = await readCommits({ repository, pullRequest, token, apiUrl, fetchImpl, retry });
   const missing = [];
@@ -137,6 +169,7 @@ async function main() {
       pullRequest: env.PULL_REQUEST,
       association: env.AUTHOR_ASSOCIATION,
       authorType: env.AUTHOR_TYPE,
+      author: env.AUTHOR_LOGIN,
       base: env.BASE_REF,
       token: env.GITHUB_TOKEN,
       apiUrl: env.GITHUB_API_URL || undefined,
