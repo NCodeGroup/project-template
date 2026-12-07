@@ -1537,6 +1537,9 @@ Check 'workflow: the plan format has a Done-when match text with its case and bo
 $m = @(Get-MissingText $planFormatFiles ('Never install such a tool, or another version of it, on the machine without my word', 'since neither a Done-when command nor the `- Prelude:` line, one command copied from the Landing section, may set it up'))
 Check 'workflow: the plan format has a planner stop on a build tool the machine lacks and never install one unasked' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles 'and in a project whose newest version, the one the raise starts from, has a major version of 0: there the plan takes a minor raise, and its changelog entry is marked breaking')
+Check 'workflow: the plan format takes a minor raise for a breaking change while the major version is 0' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
