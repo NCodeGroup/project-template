@@ -1569,6 +1569,9 @@ $m = @(Get-MissingText $epicRunnerFiles 'the story has the label `needs-person`,
 $m += @(Get-MissingText 'USAGE.md' 'is filed with the label `needs-person` and never under the epic')
 Check 'workflow: run-epic stops a story only a person can do, and USAGE.md says so' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $epicRunnerFiles ('has at least one asset whose name ends with `.nupkg`, the release published NuGet packages', 'A release without a `.nupkg` asset, such as one whose own `publish.yml` packs and attests an archive, counts through item 2''s runs'))
+Check 'workflow: run-epic waits on nuget.org only for a release that has a .nupkg asset, and counts any other through its runs' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
