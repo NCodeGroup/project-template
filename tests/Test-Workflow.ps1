@@ -1478,6 +1478,12 @@ $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('Between passes t
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('The run keeps nothing between passes but the mode')) { "${p}: still keeps nothing between passes but the mode" } })
 Check 'workflow: run-epic on autopilot keeps each open pull request''s wait between passes and sleeps the shortest, or 300 seconds when no story has an open pull request' (-not $m) ($m -join '; ')
 
+# run-issues and run-feedback merge the default branch in through ship-plan's The Catch-Up Step when GitHub reports a conflict whose files Git couldn't name, and the step's re-plan resolves them.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('--jq .mergeable_state` prints `dirty` and its `conflicts` line is `unknown`', 'saying in the comment that the default branch was merged in to resolve the conflict GitHub reported', 'and `orchestrate-plan` hands it to its re-plan, which resolves them as `ship-plan`''s The Merge Step says'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'GitHub reports that the pull request''s branch conflicts with it, though Git couldn''t name the files that conflict.')
+$m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) 'and for `dirty` too when that `git merge-tree` command fails, as with Git older than 2.38')
+Check 'workflow: run-issues and run-feedback merge the default branch in through The Catch-Up Step when GitHub reports a conflict whose files Git couldn''t name' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
