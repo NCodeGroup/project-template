@@ -292,6 +292,42 @@ foreach ($source in $driftCalls.Keys) {
     }
 }
 
+# A published Description that is the SDK's default, Package Description, is no published description: nothing is lost.
+$defaultFetch = {
+    param($Uri)
+    if ($Uri -match '/fresh/') { return @{ versions = @() } }
+    if ($Uri -match 'index\.json$') { return @{ versions = '1.0.0', '1.1.0' } }
+    '<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>Foo</id><description>Package Description</description><tags>buffers span</tags></metadata></package>'
+}
+$defaultLocal = @{ Description = ''; PackageTags = 'buffers span' }
+foreach ($source in 'update', 'adopt') {
+    $evaluate = { param($Project) $null = $Project; $defaultLocal }.GetNewClosure()
+    Push-Location $drift
+    try { $found = @(if ($source -eq 'update') { Get-PackageMetadataDrift -Fetch $defaultFetch -Evaluate $evaluate } else { Adoption\Get-PackageMetadataDrift -Fetch $defaultFetch -Evaluate $evaluate }) }
+    finally { Pop-Location }
+    Check "${source}: Get-PackageMetadataDrift: a published Description that is the SDK's default is no lost Description" (-not @($found | Where-Object { $_.Message -like '*would publish*' })) "Got '$($found.Message -join ' | ')'"
+    $told = $found.Count -eq 1 -and $found[0].Kind -eq 'Default' -and $found[0].Field -eq 'Description' -and $found[0].Message -like "src/Foo/Foo.csproj sets no Description, so Foo 1.1.0 published the SDK's default 'Package Description'*<Description>*"
+    Check "${source}: Get-PackageMetadataDrift: a project that still publishes the SDK's default Description is told to set one" $told "Got '$($found.Message -join ' | ')'"
+    $described = @{ Description = 'A fast buffer library'; PackageTags = 'buffers span' }
+    $evaluate = { param($Project) $null = $Project; $described }.GetNewClosure()
+    Push-Location $drift
+    try { $found = @(if ($source -eq 'update') { Get-PackageMetadataDrift -Fetch $defaultFetch -Evaluate $evaluate } else { Adoption\Get-PackageMetadataDrift -Fetch $defaultFetch -Evaluate $evaluate }) }
+    finally { Pop-Location }
+    Check "${source}: Get-PackageMetadataDrift: a project that now sets a Description hears nothing of the published default" (-not $found) "Got '$($found.Message -join ' | ')'"
+}
+
+# Get-PackageMetadataNote: the update prints the metadata the build lost and the packages that publish the SDK's
+# default description under headings of their own.
+$noteFunction = $updateAst.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-PackageMetadataNote' }, $true) | Select-Object -First 1
+if ($noteFunction) {
+    . ([scriptblock]::Create($noteFunction.Extent.Text))
+    $noteLines = @(Get-PackageMetadataNote @([pscustomobject]@{ Kind = 'Default'; Message = 'default one' }, [pscustomobject]@{ Kind = 'Lost'; Message = 'lost one' }))
+    $noteWant = @('', 'Package metadata lost since the published package:', '  - lost one', '', "Packages that publish the SDK's default description:", '  - default one')
+    Check 'update: Get-PackageMetadataNote prints lost metadata and the SDK default description under headings of their own' (($noteLines -join "`n") -ceq ($noteWant -join "`n")) "Got '$($noteLines -join ' | ')'"
+    Check 'update: Get-PackageMetadataNote prints nothing for no finding' (@(Get-PackageMetadataNote @()).Count -eq 0) ''
+}
+else { Check 'update: Update-Project.ps1 defines Get-PackageMetadataNote' $false '' }
+
 # Test-PackageValidationBaseline: whether the project already sets a baseline.
 $baselineCases = [ordered]@{
     'no mention gives false'                                 = @{ Files = @{ 'Directory.Build.props' = '<Project />'; 'src/A/A.csproj' = '<Project Sdk="Microsoft.NET.Sdk" />' }; Expect = $false }

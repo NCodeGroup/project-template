@@ -646,9 +646,11 @@ function Get-PublishedPackageVersion {
 }
 
 # The Description and PackageTags each packable project would publish, where the newest stable package on nuget.org had
-# one and the build has lost it, as Id, Version, Field and Message: metadata that stopped reaching a package, such as
-# when a .props file was dropped. A project that cannot be evaluated, a package never published, or a lookup that fails
-# gives nothing. Fetch stands in for nuget.org and Evaluate for MSBuild in tests. Nothing is edited.
+# one and the build has lost it, as Id, Version, Field, Kind 'Lost' and Message: metadata that stopped reaching a
+# package, such as when a .props file was dropped. A Description that the package published as the SDK's default,
+# 'Package Description', while the project still sets none, comes as Kind 'Default' (ADR-0204). A project that cannot
+# be evaluated, a package never published, or a lookup that fails gives nothing. Fetch stands in for nuget.org and
+# Evaluate for MSBuild in tests. Nothing is edited.
 # template/.template/Update-Project.ps1 has a deliberate copy of this function, since it runs on its own. Change both
 # together; tests keep the two equal.
 function Get-PackageMetadataDrift {
@@ -689,6 +691,14 @@ function Get-PackageMetadataDrift {
         foreach ($field in 'Description', 'PackageTags') {
             $publishedText = ($publishedValues[$field] -replace '\s+', ' ').Trim()
             $localText = ([string]$local[$field] -replace '\s+', ' ').Trim()
+            # A published Description that is the SDK's default is no description the project published, so none
+            # is lost, but nuget.org shows the placeholder while the project still sets none (ADR-0204).
+            if ($field -eq 'Description' -and $publishedText -eq 'Package Description') {
+                if (-not $localText -or $localText -eq 'Package Description') {
+                    [pscustomobject]@{ Id = $id; Version = $version; Field = $field; Kind = 'Default'; Message = "$relative sets no Description, so $id $version published the SDK's default 'Package Description', which nuget.org shows as its description: give the project a <Description> in the project or Directory.Build.props." }
+                }
+                continue
+            }
             if (-not $publishedText) { continue }
             # A PackageTags of separators alone publishes no tags.
             $localKey = if ($field -eq 'PackageTags') { (@($localText -split '[;,\s]+' | Where-Object { $_ }) -join ' ') } else { $localText }
@@ -696,7 +706,7 @@ function Get-PackageMetadataDrift {
             # deliberate.
             if (-not $localKey -or ($field -eq 'Description' -and $localText -eq 'Package Description' -and $publishedText -ne 'Package Description')) {
                 $would = if ($localText) { "$field '$localText'" } else { "no $field" }
-                [pscustomobject]@{ Id = $id; Version = $version; Field = $field; Message = "$relative would publish $would where $id $version published '$publishedText': restore it in the project or Directory.Build.props (NCodeGroup/Buffers#33 lost both when a .props file stopped being imported)." }
+                [pscustomobject]@{ Id = $id; Version = $version; Field = $field; Kind = 'Lost'; Message = "$relative would publish $would where $id $version published '$publishedText': restore it in the project or Directory.Build.props (NCodeGroup/Buffers#33 lost both when a .props file stopped being imported)." }
             }
         }
     }

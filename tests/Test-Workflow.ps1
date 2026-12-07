@@ -626,7 +626,7 @@ $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) $epicAcrossText) +
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { $full = Join-Path $repoRoot $p; if (Test-Path -LiteralPath $full) { $t = [IO.File]::ReadAllText($full); $claude = $epicRunFiles -contains $p; if (($t -match '(?m)^## Cloud Sessions\r?$') -ne $claude) { "${p}: a ## Cloud Sessions section where it doesn't belong, or none where it does" }; if (-not $claude -and ($t.Contains('create_session') -or $t.Contains('add_repo'))) { "${p}: names a Claude Code tool" } } })
 Check 'workflow: run-epic runs an epic across the repositories its callout names and waits on a published release, reading an image release''s record and the registry listing of every image it records, and only its Claude Code copies hand actions to child sessions' (-not $m) ($m -join '; ')
 # run-epic's Claude Code copies start each worker with a request in words, a worker acts once its user's own message in its session confirms the run, a blocked worker waits on that confirmation, which the pass asks for at once, and a create_session that starts no worker leaves the action to the pass (#734).
-$epicWorkerText = '`create_session` refuses a prompt that opens with `/`, so the request is in words', 'with this request: story:<story repo>#<story> <action> at:<sent> reply:<session>', 'that one message covers each later request with the same `reply:` id', 'When it is `blocked`, it waits for my confirmation, as Confirm says', 'waits on `your confirmation in <worker session>`', 'Autopilot: waiting for your confirmation', 'run-epic needs your confirmation: send "I started run-epic in session <reply>: take its requests for <owner/repo>." in this session.', 'never send it the confirmation yourself', 'When `create_session` starts no session', 'take that story''s action yourself'
+$epicWorkerText = '`create_session` refuses a prompt that opens with `/`, so the request is in words', 'with this request: story:<story repo>#<story> <action> at:<sent> reply:<session>', 'that one message covers each later request with the same `reply:` id', 'When it is `blocked` and its entry has no `confirmed`, it waits for my confirmation, as Confirm says', 'waits on `your confirmation in <worker session>`', 'Autopilot: waiting for your confirmation', 'run-epic needs your confirmation: send "I started run-epic in session <reply>: take its requests for <owner/repo>." in this session.', 'never send it the confirmation yourself', 'When `create_session` starts no session', 'take that story''s action yourself'
 $m = @(Get-MissingText $epicRunFiles $epicWorkerText) + @(Get-MissingText 'decision-index\every-project\0079.md' '[0079](0079-a-run-epic-worker-acts-once-a-person-confirms-the-run-in-its-session.md)')
 $m += @(foreach ($p in $epicRunFiles) { $full = Join-Path $repoRoot $p; if ((Test-Path -LiteralPath $full) -and [IO.File]::ReadAllText($full).Contains('is `working` or `blocked`, it is busy')) { "${p}: still counts a blocked worker as busy" } })
 Check 'workflow: run-epic''s cloud workers start from a request in words and act once a person confirms the run in the worker; a blocked worker waits on that confirmation, which the pass asks for at once, and a create_session that starts no worker leaves the action to the pass (#734)' (-not $m) ($m -join '; ')
@@ -1356,6 +1356,57 @@ Check 'workflow: the REST forms name the proxy write routes that landing and sto
 $m = @(Get-MissingText $epicRunnerFiles ('lifts them, as its change 4 says for a filter run, only in the session that takes this action', 'lifts them only in the session that takes a story', 'lifts that stop only in the session that takes its action'))
 $m += @(Get-MissingText $epicCloudFiles 'Never send it my authorization of edits to protected paths either')
 Check 'workflow: under run-epic a protected-path authorization counts only in the session that takes the story action' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('For each Done-when, check that it passes on the step''s uncommitted work', 'never with plain `git grep`', 'Run each pattern a Done-when searches for against the text the step writes'))
+Check 'workflow: the plan format has each Done-when pass on the uncommitted work of its step and runs its patterns against the text the step writes' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('takes the first line that starts with `- Done when:` as the step''s check', 'Indent each fenced block under its bullet, so a comment line in it', 'with the Change saying to drop the markers'))
+Check 'workflow: the plan format keeps from a step any other line the step runner reads as a heading or a Done-when' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('not counting a text it copies whole, such as a new file, a decision record or a test block', 'Give each exact text a step finds and replaces in two fenced blocks', 'a backtick inside the text would end the span'))
+Check 'workflow: the plan format leaves a text a step copies whole out of its line budget and gives a text to find and its replacement in fenced blocks' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('that ask to check something only a session or environment this run doesn''t have can check', 'and for one that needs a session or environment this run doesn''t have, the one it needs'))
+Check 'workflow: run-issues-all-in leaves a follow-up only a session or environment the run lacks can check, naming the one it needs' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('it asks to check something only a session or environment this run doesn''t have can check', 'it needs a session or environment this run doesn''t have, which the reply names', 'and that this run''s session can check.'))
+Check 'workflow: run-issues leaves a follow-up only a session or environment the run lacks can check, naming the one it needs' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('run `git fetch origin "refs/heads/<pr branch>"`', 'When it exits 1, a push this run didn''t make changed the branch, such as my merge of `<default>` into it from GitHub', 'or a `git merge-base` that exits with any other code, such as 128 for a commit the clone still lacks, answers nothing', 'When its `next` is `review-plan-diff` while the pull request is open, because a push this run didn''t make changed the branch'))
+Check 'workflow: run-issues fast-forwards to a push it did not make and reviews the branch again' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'and neither does a summary job on that commit, such as a required `test` check')
+Check 'workflow: a summary job that failed on an earlier head because a check run was cancelled holds nothing back' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $addressFiles + $copilotAddressFiles) ('to skip the stage''s Problems and Lessons From This Run section and to end its reply with each item', 'files those items with its own, once each'))
+Check 'workflow: a delegated stage skips its Problems and Lessons section and returns its items for the run to file' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $epicCloudFiles ('unless the action is `finish` and the story''s pull request, read as Stages says, merged', 'so the `finish` action that Merged sends nearly always finds it closed', 'stops it, posting nothing, and so does a story that is closed, unless the action is `finish`'))
+Check 'workflow: a run-epic worker takes the finish action on a story its merged pull request closed' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $epicCloudFiles ('When it is `blocked` and its `confirmed` is `true`, I confirmed it before', 'also sets that worker''s `confirmed` to `true`', 'and while its `status_bucket` is `blocked` and its entry has no `confirmed`'))
+$m += @(Get-MissingText $epicRunnerFiles ('and `confirmed` or not, which is `true` where it is', 'the entry also has `"confirmed":true`'))
+Check 'workflow: a run-epic worker blocked after a result of its own needs the person, not the confirmation, and the pass takes its repository actions' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $stopFiles ('Leave out too every run whose `event` is `issue_comment`, `issues`, `pull_request_target`', 'a list that kept it would never hold still'))
+Check 'workflow: Stop the Line leaves out the runs GitHub files under the newest commit for an issue, a pull request or a discussion' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($updatePlanFiles + $issuePlanFiles) ('When the request changes `package_manager`, the update moves `build_command` and `test_command`', 'whose Files line is `pnpm-lock.yaml` when the output names the lock file'))
+Check 'workflow: plan-template-update gives the trial of a package manager change the answers and the lock file the update names' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($updatePlanFiles + $issuePlanFiles) ('then it is that step, titled `Take <repository> <tag>`', 'so one step carries both rules'))
+Check 'workflow: a template update that takes a blocker release is titled Take <repository> <tag>, as run-epic and Dependent Issues title it' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($updatePlanFiles + $issuePlanFiles) ('unless this project''s repository is private, as', 'then the callout names only the template''s repository', 'When that read fails, treat this project''s repository as private.'))
+Check 'workflow: a template gap issue from a private project names only the template repository' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($finishFiles + '.claude\commands\finish-plan.md') ('is ignored output of a setup step, such as `node_modules`', 'check-ignore -q --no-index -- ''<name>'''))
+Check 'workflow: finish-plan deletes a worktree folder left holding only ignored setup output' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $triageFiles ('--limit 21 --search "sort:updated-desc" --json number,title,labels,assignees,milestone,updatedAt', 'and the filter''s search words before `sort:updated-desc` in that `--search` value'))
+Check 'workflow: triage-issues reads the most recently updated open issues' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $stopFiles ('Name each Dependabot update job that failed in the report, once, by URL'))
+Check 'workflow: Stop the Line names each failed Dependabot update job, never a run it leaves out for its event' (-not $m) ($m -join '; ')
 
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })

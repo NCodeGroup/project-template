@@ -68,6 +68,8 @@ To move to another version, change `.node-version` and run the script again.
 
 A project installs its Node.js packages with pnpm, the template's standard ([ADR-0202](template/docs/decisions/project-template/0202-nodejs-packages-are-installed-with-pnpm.md)), whether it is a Node.js project or another stack's that adds Node.js packages, such as a web page built with Vite.
 Install pnpm once with `npm install --global pnpm`: it then runs the version each project's `package.json` names in its `packageManager` field. The `package_manager` answer defaults to pnpm, as [the questions](docs/questions.md) say.
+Commit `pnpm-lock.yaml`, also before `package.json` lists a dependency: pnpm writes it on its first install or run.
+An update that changes `package_manager` with `-Data` moves `build_command` and `test_command` that still hold the old manager's defaults ([ADR-0203](template/docs/decisions/project-template/0203-a-pnpm-project-commits-its-lock-file-and-a-package-manager-change-moves-the-default-commands.md)).
 
 A project that ships a web frontend builds it on the stack [ADR-0095](template/docs/decisions/project-template/0095-a-web-frontend-uses-typescript-react-and-mui-and-a-documentation-site-uses-starlight.md) names for its kind: TypeScript, React and MUI, built with Vite and tested with Vitest, for an application or a page, and the NCodeGroup/docs toolchain, Astro Starlight, for a documentation site.
 A project of another stack that adds one answers `uses_node`, installs its packages with pnpm, and runs its build and tests from the project's own build and test commands.
@@ -221,7 +223,7 @@ It goes on the plan's `Refs:` line, gets no snapshot comment, and appears in the
 
 To work through a set, run `/triage-issues label:bug`, or give a milestone, an assignee or search words. It:
 
-- Lists up to 20 open issues.
+- Lists up to 20 open issues, the most recently updated first.
 - Judges each one's kind, readiness and size.
 - Groups ready issues that change the same files, at most three per group (`group:2` in the request makes smaller groups, `group:1` none).
 - Gives one `/plan-issue` command per group, to run in a session of its own.
@@ -322,7 +324,7 @@ You can also answer at the start to fix them in the same pull request before mer
 - Its plan's own follow-ups into fix steps before its draft pull request opens.
 - Every NCode Review finding that holds, changes outside the issue included, into fix steps pushed to the draft pull request, replying `Autopilot: fixed in <commit>`.
 
-One it can't fix there, such as one whose fix would edit a protected path or lies in another repository, is filed as before, with a reply that says why, and listed in the report.
+One it can't fix there, such as one whose fix would edit a protected path, lies in another repository or needs a session this run doesn't have, such as a Claude Code cloud session, is filed as before, with a reply that says why, and listed in the report.
 
 When the Landing section files follow-ups in this repository, a fourth answer files them and runs each as a new entry of this run.
 
@@ -415,6 +417,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
     - Each story's child session waits for you before its first action, because Claude Code has a session treat another session's message as data ([ADR-0079](template/docs/decisions/project-template/0079-a-run-epic-worker-acts-once-a-person-confirms-the-run-in-its-session.md)).
       - The pass tells you at once, in the story's row (`your confirmation in <session>`) and a comment on the epic, with a short push notification where the session can send one, which session to open and the sentence to send there: `I started run-epic in session <session>: take its requests for <owner/repo>.`
       - One such message covers every later request from that session.
+      - A child session that waits on something else after it took an action is named in the report for you to read, and the pass takes that repository's actions itself meanwhile.
       - When Claude Code starts no child session, the pass takes that story's action itself and tries again in the next pass.
 - For an epic in another repository, such as a private planning repository ([ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)):
   - `/triage-issues epic:<owner/repo>#12` and `/run-issues epic:<owner/repo>#12` take its open stories in this repository the same way.
@@ -506,6 +509,7 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 - Under either `merge` value, `/run-issues`, `/run-issues-all-in` and `/run-feedback` recommend no merge while an Actions run on the default branch's newest commit has failed ([ADR-0067](template/docs/decisions/project-template/0067-a-failed-run-on-a-merge-commit-stops-the-line.md)).
   They re-run it once, comment once on the pull request whose recommendation they hold back, and recommend it once every run on that commit has passed.
   A Dependabot update job, a run whose `path` starts with `dynamic/dependabot/`, doesn't count: they name a failed one in their report instead ([ADR-0069](template/docs/decisions/project-template/0069-a-dependabot-update-job-doesnt-stop-the-line.md)).
+  A run GitHub files under that commit for an issue, a pull request or a discussion, such as the review workflow's run for a comment, doesn't count either: it builds, tests and releases nothing of the commit.
   A workflow whose `push` trigger takes that commit, by its branch and `paths` filters, and that has no run on it two hours after the commit reached the default branch stops the line too, never counting as passed: GitHub dropped the push event that starts it.
   They revert nothing and start no run for it; a person starts a run of it on the commit or lands a later one ([ADR-0080](template/docs/decisions/project-template/0080-a-push-workflow-that-doesnt-run-on-a-merge-commit-stops-the-line.md)).
 - Under either `merge` value, they also recommend no merge until every check run on the pull request's head has completed and none has failed; `/run-issues` and `/run-issues-all-in` give a failed one a fix step built from its job's log, and a check run on an older head needs nothing.
@@ -600,6 +604,7 @@ Every command and prompt the template ships, except `execute-step`, ends by look
 - That repository is public, so the issue describes the shipped text alone and names nothing of your project.
 - A lesson about your project that no change in the run held becomes a follow-up, where the `follow-ups` line sends them.
 - An open issue that already covers one gets a comment instead of a new issue.
+- A subagent a run hands a stage to files nothing itself: it returns its items, and the run files them with its own.
 - The run files without asking and lists what it filed near the end of its reply; a run that went as its instructions say files nothing.
 - `template-feedback: none` in the Landing section turns the upstream issues off.
 

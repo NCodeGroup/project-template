@@ -177,6 +177,7 @@ The `test` check needs it, as it needs the suites.
   - CI sets up and installs with the `package_manager` answer, pnpm by default, through `pnpm/action-setup` for pnpm and Corepack only for Yarn; the default commands run it and no other manager, and Dependabot uses its ecosystem
   - `pnpm-workspace.yaml`, with `minimumReleaseAge: 4320`, exactly for pnpm, and in no render of another stack
   - `CONTRIBUTING.md` installs pnpm with `npm install --global pnpm` and links ADR-0202 exactly for pnpm, and names Corepack only for Yarn
+  - `CONTRIBUTING.md` and the project rules have a pnpm project commit `pnpm-lock.yaml` before it lists a dependency
   - **For:** Node.js with npm, pnpm, Yarn and Bun
 - The project rules' Node.js section tells a project to install with pnpm as ADR-0202 says, and a Node.js project on another manager that it keeps its answer
   - **For:** Every render that uses Node.js; no other
@@ -212,6 +213,8 @@ The `test` check needs it, as it needs the suites.
 - `AGENTS.md`'s Landing section names `NCodeGroup/project-template` as `template-feedback`, and the template rules say every command files the problems of its run there (ADR-0092)
   - **For:** Every render
 - The template rules and `AGENTS.md` say planning runs on Opus and every other stage on Sonnet, and the rules' Copilot Cloud Agent section says to pick Sonnet only where the project uses Copilot (ADR-0097)
+  - **For:** Every render
+- `AGENTS.md`'s Landing section says that where `changelog.d/README.md` exists a plan writes its changelog entries to a file in `changelog.d/`, which a release or `-Fold` writes into the changelog
   - **For:** Every render
 - The template rules quote every `gh api` path that holds `{owner}` and `{repo}`
   - **For:** Every render
@@ -420,6 +423,14 @@ The `test` check needs it, as it needs the suites.
 - `decompose-issue` reuses open sub-issues that record decisions in place of a `Record decisions` story, and it and `plan-issue` read a bare number as an issue of this repository
   - **For:** Always
 - The plan format gives the facts a step copies a `## Facts` section and lets a step change more than three files when a check needs them in one commit, and `plan-issue` plans a decision-record issue as docs and keeps a bug's test-first steps in a plan of another kind
+  - **For:** Always
+- The plan format has each Done-when pass on its step's uncommitted work, keeps from a step any other line the step runner reads as a heading or a Done-when, and gives a text a step copies whole, or finds and replaces, in fenced blocks
+  - **For:** Always
+- `run-issues` and `run-issues-all-in` leave a follow-up only a session the run lacks can check, `run-issues` fast-forwards to a push it didn't make and reviews again, a summary job an earlier head's cancelled check run failed holds nothing back, and a delegated stage returns its problems and lessons for the run to file
+  - **For:** Always
+- A `run-epic` worker takes the `finish` action on a story its merged pull request closed, a worker blocked after a result of its own needs the person, not the confirmation, and Stop the Line leaves out the runs GitHub files under the newest commit for an issue, a pull request or a discussion
+  - **For:** Always
+- `plan-template-update` titles an update that takes a blocker's release `Take <repository> <tag>`, gives a package manager change's trial the answers the update names, and keeps a private project out of a gap issue; `finish-plan` deletes a worktree folder left holding only ignored setup output; `triage-issues` reads the most recently updated issues
   - **For:** Always
 - `run-issues` and `run-feedback` watch each pull request on the one wait `_pr-watch.md` states, with pull request events where the session has them, fix what holds it back in a fixed order, and never sleep a fixed five minutes
   - **For:** Always
@@ -682,6 +693,9 @@ The `test` check needs it, as it needs the suites.
   - In both copies of `Get-PackageMetadataDrift`, they:
     - name a package `Description` or `PackageTags` that the newest published package has and the build leaves empty, or a `Description` that is the SDK's default
     - name nothing for equal metadata, metadata changed on purpose, a package never published or a project that can't be evaluated
+    - name no lost `Description` when the published one is the SDK's default, `Package Description`
+    - name apart a package that publishes the SDK's default `Description` while its project still sets none, and nothing once the project sets one
+  - `Get-PackageMetadataNote` in the update prints the metadata lost and the packages that publish the SDK's default under headings of their own
   - **For:** Always
 - `tests/Test-PublishRelease.ps1`: `template/.template/Publish-Release.ps1`, which this repository's `release.yml` and a project's `tag-release.yml` run, in a clone of a temporary bare repository with a stand-in for `gh` that keeps each release it publishes as a file
   - It tags the commit with the changelog's newest version and publishes that version's section as the release notes, without its heading or link references, once
@@ -1288,6 +1302,7 @@ The `test` check needs it, as it needs the suites.
   - `Get-DevContainerLeftOut` and its copy in `tools/adopt/Adoption.psm1` leave out the template's dev container files a repository lacks beside a configuration of its own, `.devcontainer.json` or a `devcontainer.json` in `.devcontainer/` or a folder of it, and nothing beside the template's or a deleted one
   - `Get-DevContainerNote` prints the paragraph that points `README.md` to an added dev container unless it names `.devcontainer`
   - `Get-PowerShellFloorNote` names `CONTRIBUTING.md`, `AGENTS.md` and `README.md` when they still say PowerShell 7 alone, in the template's words or their own, also across a line break or with CRLF, with the template's line and each line that says it, and nothing once they name 7.6 or later, for a line that names the dev container, or without them
+  - `Get-ManagerCommandAnswer` moves `build_command` and `test_command` that hold the old package manager's defaults when `-Data` changes `package_manager`, unless `-Data` sets them, and `Get-PackageManagerNote` names each that still runs the old manager and, for pnpm, the `pnpm-lock.yaml` to commit
   - `Get-ChangelogEntriesNote`, when the update adds `changelog.d/README.md`, prints the paragraph for the release policy, the hand release under `release: none` or without `AGENTS.md`, and the project's own scripts and workflows that read `[Unreleased]`, leaving out `.template/`, the template's files and Markdown; nothing when the file is modified or another file is added
   - When `git ls-files` fails, `Get-ChangelogEntriesNote` says the project's files couldn't be listed and names `-Notes` all the same
   - The update ends a GitHub project's notes with the command `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>`, naming the origin's owner and repository, and prints nothing for a project with no GitHub origin ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md))

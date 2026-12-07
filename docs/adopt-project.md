@@ -201,7 +201,7 @@ For a .NET library, adoption does the following.
 - Adoption and the update both name each job of the repository's own workflows that builds in a checkout without `fetch-depth: 0` or passes `-p:Version`, leaving out a checkout no build step's working directory lies in.
 - Adoption and the update both name the stale NuGet logistics of an older library and fix none (ADR-0149).
   - The logistics are an unimported `.props` file, `GeneratePackageOnBuild`, settings the template already makes, a `.sln`, a UTF-8 BOM, and projects at the root.
-- They also compare each packable project's Description and PackageTags with the newest published package and name any the build has lost: empty, or the SDK's default Description, never a deliberate change.
+- They also compare each packable project's Description and PackageTags with the newest published package and name any the build has lost: empty, or the SDK's default Description, never a deliberate change, and name a package that publishes the SDK's default Description while its project still sets none (ADR-0204).
 - A repository that keeps its own `.github/workflows/publish.yml` without a `workflow_dispatch` trigger gets the warning `Update-Project.ps1` prints for it.
   - The Release workflow, `tag-release.yml`, starts `publish.yml` through that trigger, so until it has one, a release ships no packages.
 - With `release: tag+release` in the `AGENTS.md` adoption leaves, a library whose `nuget_publisher` workflows have no `workflow_dispatch` trigger gets the note the update prints for each.
