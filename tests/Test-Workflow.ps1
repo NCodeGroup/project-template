@@ -1578,6 +1578,9 @@ Check 'workflow: run-epic gives a cloud worker repo words for the other reposito
 $m = @(Get-MissingText $triageFiles ('when the default branch already does every change the issue asks for', 'An optional suggestion the issue''s body offers beside its change, or an idea a later comment adds, that hasn''t landed doesn''t keep it from done', 'While a change the issue requires is still missing, it isn''t done'))
 Check 'workflow: triage-issues judges an issue done once every change it asks for has landed, naming any optional suggestion left' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($shipFiles + $triageFiles + $decomposeFiles + $epicRunnerFiles) ('uses the stand-ins its own instructions, `AGENTS.md` or an instruction file, name', 'When GitHub refuses a type you create or set an issue with, read the types its repository offers, `gh api "repos/{owner}/{repo}/issue-types"`', 'A refused type never stops a filing.'))
+Check 'workflow: Issue Links has a repository whose owner offers other issue types use its own stand-ins, and a refused type never stops a filing' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
