@@ -274,7 +274,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
     - a commit, a merge included, lacks a `Signed-off-by:` line whose email is its author's
   - It names each such commit and `git rebase --signoff origin/<base>`
   - A pull request of 250 commits or more, more than GitHub lists, fails too
-  - Each read gets 15 seconds, and one that fails to connect, times out, or answers 429 or a server error is tried again, four attempts in all, after a growing delay or the Retry-After the answer names
+  - Each attempt of a read gets 15 seconds, and a read that fails to connect, times out, or answers 408, 429 or a server error is tried again, four attempts in all, after a growing delay or the Retry-After the answer names; the attempts of every read stop together four minutes after the check starts
   - It runs on `pull_request`, not `pull_request_target`, which GitHub blocks in a public repository without an event policy ([ADR-0053](../template/docs/decisions/project-template/0053-an-open-repository-asks-outside-contributors-to-sign-off-their-commits.md))
 - `.template/Get-TemplateUpdate.ps1`: Compares `.template-version` with the template's newest version tag and keeps one open issue labeled `template-update`, "Update to project-template <version>", with the changelog sections in between; closes it once the project is current ([The Update Notice](update-project.md#the-update-notice))
 - `.template/Test-MergeGate.ps1`: Checks, part by part, that a `merge: auto` repository's merge gate is complete: its default-branch ruleset, merge queue, required checks, CodeQL, NCode Review's approver, secret scanning and "Allow auto-merge", each present, missing, not readable or not required, reading GitHub only through `gh api` REST paths
