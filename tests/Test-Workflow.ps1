@@ -1453,6 +1453,9 @@ Check 'workflow: the Protected paths changed line is followed by a Markdown list
 $m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Don''t stop there: go on with the checks below and item 3', 'the Decision Number Step''s Done-when holds before and after a merge', 'write each sentence for the file as those steps leave it'))
 Check 'workflow: ship-plan appends a decision record renumber step and the step renumber, conflicts or rerender calls for in one run' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $reviewCopies ('Add no step for what the state script''s `renumber`, `conflicts`, `decision-renumber` and `rerender` lines name', '`ship-plan` appends the steps they call for, so name them in your reply for it'))
+Check 'workflow: review-plan-diff leaves renumber, conflicts, decision-renumber and rerender to ship-plan and names them in its reply' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
