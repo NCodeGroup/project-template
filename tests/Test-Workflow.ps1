@@ -1420,6 +1420,10 @@ Check 'workflow: the plan format tries a whole-file Done-when on the code before
 $m = @(Get-MissingText $planFormatFiles ('When the step changes code or text that tests already cover, its Done-when runs those tests too', 'so a step that breaks an earlier step''s test fails its own check'))
 Check 'workflow: the plan format has a Done-when run the tests that cover what its step changes, not only its new test' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $orchestrateCopies ('it reads the step and the Context for the executor section from `PLAN.md` itself', 'copy neither the step''s text nor the Context for the executor section into the task'))
+$m += @($orchestrateCopies | Where-Object { [IO.File]::ReadAllText((Join-Path $repoRoot $_)).Contains('the full step text copied from') })
+Check 'workflow: orchestrate-plan names the step for the executor to read in PLAN.md instead of copying its text into the task' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
