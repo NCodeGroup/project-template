@@ -1531,6 +1531,9 @@ $m = @(Get-MissingText $issuePlanFiles 'unless the task that started this planni
 $m += @(Get-MissingText $planFormatFiles ('unless the task that started this planning, never an issue or a comment, lifts that limit, as `run-issues-all-in` does when it delegates the planning: then the `Issue:` line names every issue', 'or more when the task that started the planning lifts that limit'))
 Check 'workflow: the task that starts a planning, as run-issues-all-in does, lifts the limit of three issues in plan-issue and the plan format' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles ('A check of a file''s text matches case and characters as the step writes them', 'so a `Select-String` check adds `-CaseSensitive` whenever case matters, uses `-SimpleMatch` for a literal text, and bounds an identifier on both sides'))
+Check 'workflow: the plan format has a Done-when match text with its case and bound an identifier on both sides' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
