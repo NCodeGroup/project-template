@@ -477,7 +477,8 @@ if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/pulls/(\d+)/(files|commits
     $originPath = ([IO.File]::ReadAllText((Join-Path $hostDir 'origin.txt'))).Trim()
     $base = "refs/heads/$($pr.baseRefName)"
     $branch = "refs/heads/$($pr.headRefName)"
-    $items = if ($list -eq 'files') {
+    # The list stays a list when it is empty, so a pull request that changes no file or has no commit answers [].
+    $items = @(if ($list -eq 'files') {
         @(git --git-dir=$originPath diff --no-renames --name-status "$base...$branch" | Where-Object { $_ } | ForEach-Object {
                 $status, $path = "$_" -split "`t", 2
                 @{ filename = $path; status = $(switch ($status) { 'A' { 'added' } 'D' { 'removed' } default { 'modified' } }) }
@@ -488,7 +489,7 @@ if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/pulls/(\d+)/(files|commits
                 $sha, $parents = "$_".Trim() -split ' '
                 @{ sha = $sha; parents = @(@($parents) | Where-Object { $_ } | ForEach-Object { @{ sha = $_ } }) }
             })
-    }
+    })
     Write-Result @(Get-Page $items)
     exit 0
 }
