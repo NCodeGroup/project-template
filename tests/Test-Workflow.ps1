@@ -1547,6 +1547,9 @@ $m = @(Get-MissingText ($planFormatFiles + $shipFiles) 'where `<date>` is the da
 $m += @(foreach ($p in $planFormatFiles + $shipFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('where `<date>` is the day the step runs')) { "${p}: still names the entry file with the day the step runs" } })
 Check 'workflow: a plan names its changelog entry file with the day the plan is written, which its Files line can name' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') 'When a renumber above changed the `Release:` line and went on without a step, run the state script again first, and read `tag`, `published` and `version-file` from what it prints now')
+Check 'workflow: ship-plan reads the tag of the version a renumber moved the plan to, not the one another plan took' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
