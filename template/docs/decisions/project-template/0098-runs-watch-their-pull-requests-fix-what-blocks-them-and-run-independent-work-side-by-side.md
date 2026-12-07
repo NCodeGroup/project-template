@@ -89,7 +89,7 @@ decision 3, whose autopilot slept five minutes between passes.
 - Every independent entry at once. Rejected: it floods a repository with pull requests a person must review, which
   ADR-0042 decision 8's limit exists to prevent.
 - A limit the request sets, two by default (chosen).
-- One cloud worker per repository, as before. Rejected: a repository's stories wait on one another's actions whatever
+- One cloud worker per repository. Rejected: a repository's stories wait on one another's actions whatever
   the limit, so a cloud session runs them one at a time.
 - One cloud worker per story (chosen): the status comment records each worker under its story's key, and a pass still
   reads one that records them by repository.
@@ -97,7 +97,8 @@ decision 3, whose autopilot slept five minutes between passes.
 ## Consequences
 
 - A run keeps its session busy until each pull request it watches merges or closes, or its wait limit passes.
-- Checks come up to five times as often while something is pending, and each bills a Copilot plan.
+- A watched pull request is checked every minute while something on it is pending, backing off to every five minutes
+  while nothing moves, and each check costs a model turn, which a Copilot plan bills.
 - Several draft pull requests from one run can wait for review at once; one whose version another lands first moves to
   the next free version, as
   [ADR-0081](0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md) allows.
