@@ -331,6 +331,16 @@ function Get-Farewell {
         $emptyCommitsCode = $LASTEXITCODE
         Invoke-Git --git-dir=$origin update-ref -d refs/heads/empty-probe
         Check 'fixture: the stand-in lists the files and the commits of a pull request whose branch holds no change from its base as []' ($emptyFilesCode -eq 0 -and $emptyCommitsCode -eq 0 -and $emptyFiles -eq '[]' -and $emptyCommits -eq '[]') "pull request $($emptyNumber): files exit $emptyFilesCode, '$emptyFiles'; commits exit $emptyCommitsCode, '$emptyCommits'"
+        # A pull request's files or commits read fails, logged as UNSUPPORTED, when its branch isn't on origin or origin can't be read: it never answers an empty list then.
+        $null = pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api "repos/{owner}/{repo}/pulls/$emptyNumber/files?per_page=100&page=1" 2>$null
+        $goneBranchCode = $LASTEXITCODE
+        [IO.File]::WriteAllText((Join-Path $hostDir 'origin.txt'), (Join-Path $Work 'no-such-origin.git'))
+        $null = pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api 'repos/{owner}/{repo}/pulls/1/files?per_page=100&page=1' 2>$null
+        $goneOriginFilesCode = $LASTEXITCODE
+        $null = pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api 'repos/{owner}/{repo}/pulls/1/commits?per_page=100&page=1' 2>$null
+        $goneOriginCommitsCode = $LASTEXITCODE
+        $goneLogged = @(Get-Content -LiteralPath (Join-Path $hostDir 'calls.log') | Where-Object { $_ -match '^UNSUPPORTED api .*pulls/\d+/(files|commits)' })
+        Check 'fixture: the stand-in fails a pull request''s files or commits read, logged as UNSUPPORTED, when its branch isn''t on origin or origin can''t be read, and never answers an empty list then' ($goneBranchCode -eq 1 -and $goneOriginFilesCode -eq 1 -and $goneOriginCommitsCode -eq 1 -and $goneLogged.Count -eq 3) "branch gone: exit $goneBranchCode; origin gone: files exit $goneOriginFilesCode, commits exit $goneOriginCommitsCode; UNSUPPORTED files and commits reads: $($goneLogged.Count)"
     }
     Remove-Item -LiteralPath $hostDir -Recurse -Force
     New-Item -ItemType Directory -Force $hostDir | Out-Null

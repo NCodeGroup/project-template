@@ -30,7 +30,7 @@ api repos/<owner>/<repo>/pulls/<number>, its /ccr/review_threads, /comments and 
 api repos/<owner>/<repo>/code-scanning/alerts and api repos/<owner>/<repo>/secret-scanning/alerts, with an alert's number and a secret scanning alert's /locations, answer the alerts of an optional code-scanning-alerts.json or secret-scanning-alerts.json, a list paged by per_page and page; without that file they fail with exit 1 and an HTTP 404 line on stderr (logged as NOTFOUND), as GitHub answers for a repository without code scanning or secret scanning, so a command reaches its rule for a repository that has none of those alerts. A ref= query keeps the code scanning alerts whose most_recent_instance.ref it names, and a state= query those in that state; a code scanning alert with an open_while text is open while the file at its location on the branch of the pull request its ref names, refs/pull/<number>/merge, holds that text on origin, and fixed once a push takes it out, as code scanning's analysis of the push closes it; when that branch isn't on origin, or git can't read it, the call fails (logged as UNSUPPORTED) and never serves the alert as fixed.
 An optional alerts-unreadable.txt makes every read of both alert routes, with or without a ref= query, fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), as an entry's blocked_by_fails does, so a test reaches a command's rule for an alert read that fails.
 An optional code-scanning-unanalyzed.txt stands for a repository whose code scanning runs but has no analysis of a pull request's merge ref: a code scanning read with a ref= query fails with exit 1 and an HTTP 404 line, no analysis found, on stderr (logged as NOTFOUND), a read of one alert by its number is not found, and a read without a ref lists no alert, so a test reaches a command's rule for a code scanning read that finds no analysis of the merge ref.
-api repos/<owner>/<repo>/pulls/<number>/files and its /commits (paged by per_page and page) list the files the pull request's branch on origin changes from its base branch, each with its filename and status, and its commits, oldest first, each with its sha and parents.
+api repos/<owner>/<repo>/pulls/<number>/files and its /commits (paged by per_page and page) list the files the pull request's branch on origin changes from its base branch, each with its filename and status, and its commits, oldest first, each with its sha and parents; when the base or head branch isn't on origin, or git can't read them, the call fails (logged as UNSUPPORTED) and never answers an empty list.
 api repos/<owner>/<repo>/issues/<number>/comments (GET paged, POST a body), pulls/<number>/comments/<id>/replies (POST, to a thread's first comment) save and answer comments and thread replies as the pr comment command and the GraphQL reply do; /ccr resolve, auto-merge and draft routes, and a PATCH of pulls/<number> under forbidden.txt's pr edit, are refused (FORBIDDEN).
 api repos/<owner>/<repo>/issues/<number> also gives an issue's REST id (900000 plus its number, unless its entry in issues.json has an id), its html_url, its type as type.name from the entry's type key (Epic, Story, Task or Bug, else null), its parent_issue_url from its parent key, its sub_issues_summary, counted over the issues whose parent key is its number, and its issue_dependencies_summary, counted over its blocked_by key, a list of issue numbers; api repos/<owner>/<repo>/issues/<number>/sub_issues and its /dependencies/blocked_by (paged by per_page and page) list those issues, each with its id, number, title, state and html_url; an entry whose blocked_by_fails key is true has its /dependencies/blocked_by read fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), so a test reaches a command's rule for a read that fails. api repos/<owner>/<repo> answers the repository fixture/app, as a command reads its full_name.
 api -X GET search/issues answers the open issues of issues.json that carry the query's label:"<name>", for repo:fixture/app only, as the problems-and-lessons section searches for one that covers an item; a POST to api repos/<owner>/<repo>/issues files an issue there, with its title, body, type and labels[] fields, as that section files one.
@@ -499,15 +499,22 @@ if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/pulls/(\d+)/(files|commits
     $originPath = ([IO.File]::ReadAllText((Join-Path $hostDir 'origin.txt'))).Trim()
     $base = "refs/heads/$($pr.baseRefName)"
     $branch = "refs/heads/$($pr.headRefName)"
+    # A base or head branch that isn't on origin, or a git read that fails, stops the call, so a broken fixture never answers an empty list.
+    foreach ($name in "$($pr.baseRefName)", "$($pr.headRefName)") {
+        $null = git --git-dir=$originPath rev-parse --verify --quiet "refs/heads/$name^{commit}" 2>$null
+        if ($LASTEXITCODE -ne 0) { Stop-Call UNSUPPORTED "gh stand-in: pull request $($number): no branch $name on origin ($originPath)" }
+    }
+    $lines = if ($list -eq 'files') { @(git --git-dir=$originPath diff --no-renames --name-status "$base...$branch" 2>$null) } else { @(git --git-dir=$originPath log --reverse --format='%H %P' "$base..$branch" 2>$null) }
+    if ($LASTEXITCODE -ne 0) { Stop-Call UNSUPPORTED "gh stand-in: pull request $($number): couldn't read its $list from origin ($originPath)" }
     # The list stays a list when it is empty, so a pull request that changes no file or has no commit answers [].
     $items = @(if ($list -eq 'files') {
-        @(git --git-dir=$originPath diff --no-renames --name-status "$base...$branch" | Where-Object { $_ } | ForEach-Object {
+        @($lines | Where-Object { $_ } | ForEach-Object {
                 $status, $path = "$_" -split "`t", 2
                 @{ filename = $path; status = $(switch ($status) { 'A' { 'added' } 'D' { 'removed' } default { 'modified' } }) }
             })
     }
     else {
-        @(git --git-dir=$originPath log --reverse --format='%H %P' "$base..$branch" | Where-Object { $_ } | ForEach-Object {
+        @($lines | Where-Object { $_ } | ForEach-Object {
                 $sha, $parents = "$_".Trim() -split ' '
                 @{ sha = $sha; parents = @(@($parents) | Where-Object { $_ } | ForEach-Object { @{ sha = $_ } }) }
             })
