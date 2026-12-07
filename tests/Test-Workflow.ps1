@@ -1459,6 +1459,11 @@ Check 'workflow: review-plan-diff leaves renumber, conflicts, decision-renumber 
 $m = @(Get-MissingText ($planFormatFiles + $shipFiles) ('the step right before the changelog step runs `./build/Update-PublicApi.ps1 -Release`', 'checks that every `PublicAPI.Unshipped.txt` holds only the line `#nullable enable`'))
 Check 'workflow: a plan with a Release line in a repository that tracks its public API runs Update-PublicApi.ps1 -Release before its changelog step' (-not $m) ($m -join '; ')
 
+$bugfixCopies = 'template\.claude\commands\plan-bugfix.md', 'template\.github\prompts\plan-bugfix.prompt.md', 'template\.github\skills\plan-bugfix\SKILL.md', 'template\.claude\commands\plan-issue.md', '.claude\commands\plan-bugfix.md'
+$m = @(Get-MissingText $bugfixCopies ('When the bug needs state this session can''t have', 'plan on that evidence: item 5''s regression test stands in for that state', 'Otherwise, if you can''t reproduce it, report what you tried and stop.'))
+$m += @(Get-MissingText ('template\.github\agents\copilot-planner.agent.md', 'template\.github\agents\hybrid-planner.agent.md') 'show the cause from the code and the documentation, with a regression test that stands in for that state')
+Check 'workflow: plan-bugfix plans a bug whose state the session cannot have from the code and the documentation, with a test that stands in for that state' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
