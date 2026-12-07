@@ -1514,6 +1514,9 @@ Check 'workflow: ship-plan merge step settles a conflicting generated copy throu
 $m = @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md') 'as Open Pull Requests below says, which wins over planned when both hold, since the pull request is the later stage')
 Check 'workflow: triage-issues judges an issue that is both planned and in progress as in progress' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($issuePlanFiles + $triageFiles) 'feature when it adds a rule, a check, a step or an option, or changes what an existing one does, such as narrowing or replacing a rule')
+Check 'workflow: a feedback Task that changes what an existing rule, check or step does takes the feature kind' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
