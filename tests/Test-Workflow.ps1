@@ -1468,6 +1468,11 @@ Check 'workflow: run-epic''s Claude Code copies give each story a cloud worker o
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('The security alerts were read for the head as Watch the Pull Request''s item 4 says, and no read of them failed', 'No secret scanning alert that Watch the Pull Request keeps is open, since only a person can revoke the secret it found.'))
 Check 'workflow: under merge=auto, Land the Pull Request lands nothing while a secret scanning alert is open or a read of the security alerts failed' (-not $m) ($m -join '; ')
 
+# Watch the Pull Request reads a code scanning HTTP 404 as no alerts only when the same read without the pull request's ref fails with HTTP 404 too.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('A secret scanning read that fails with `(HTTP 404)`, or a read that fails with `(HTTP 403)`', 'A code scanning read that fails with `(HTTP 404)` means the repository has no code scanning alerts only when `gh api "repos/{owner}/{repo}/code-scanning/alerts?per_page=1"`, the same route without `ref`, fails with `(HTTP 404)` too.', 'Either way the code scanning read answers nothing, as the next sentence says.'))
+$m += @(foreach ($p in $runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('A read that fails with `(HTTP 404)`, or with `(HTTP 403)`')) { "${p}: still reads every HTTP 404 as no alerts" } })
+Check 'workflow: Watch the Pull Request reads a code scanning HTTP 404 as no alerts only when the same read without the pull request''s ref fails with HTTP 404 too' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
