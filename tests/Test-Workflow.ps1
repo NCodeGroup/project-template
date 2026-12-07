@@ -1464,6 +1464,10 @@ $m = @(Get-MissingText $bugfixCopies ('When the bug needs state this session can
 $m += @(Get-MissingText ('template\.github\agents\copilot-planner.agent.md', 'template\.github\agents\hybrid-planner.agent.md') 'show the cause from the code and the documentation, with a regression test that stands in for that state')
 Check 'workflow: plan-bugfix plans a bug whose state the session cannot have from the code and the documentation, with a test that stands in for that state' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $orchestrateCopies ('so the re-plan keeps it in the step or reverts it. When it returns, treat the step as item 4 treats one the re-plan completed', 'without delegating the step again'))
+$m += @(Get-MissingText $replanCopies ('or it passed its check but the coordinator found an edit in its diff that its Change doesn''t ask for', '- An edit the step''s Change doesn''t ask for, in work that passed its check:', 'edit it back by hand, since `git checkout` would drop that work too', 'unless you completed the step or it had passed its check'))
+Check 'workflow: a re-plan of a step whose passing work holds an edit its Change does not ask for keeps or reverts that edit, and the step is not delegated again' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
