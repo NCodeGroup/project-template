@@ -4,9 +4,8 @@ name: Sign-off
 # which certifies the Developer Certificate of Origin, as CONTRIBUTING.md asks. An outside contributor is an author
 # whose association with the repository is not OWNER, MEMBER or COLLABORATOR, who has no write access by the read of
 # their permission the script makes, and who isn't a bot; anyone else's pull request passes. The template renders
-# this file only where the contributions answer is open, and
-# tools/Set-RepositoryBaseline.ps1 makes its "Check sign-off" job a required check there, once this file is on the
-# default branch
+# this file only where the contributions answer is open, and tools/Set-RepositoryBaseline.ps1 makes its "Check
+# sign-off" job a required check there, once this file is on the default branch
 # (docs/decisions/project-template/0053-an-open-repository-asks-outside-contributors-to-sign-off-their-commits.md).
 #
 # It runs on pull_request with a read-only token, a fork's pull request included, and reads the commits through the
