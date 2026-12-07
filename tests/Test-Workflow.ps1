@@ -1456,8 +1456,8 @@ Check 'workflow: ship-plan appends a decision record renumber step and the step 
 $m = @(Get-MissingText $reviewCopies ('Add no step for what the state script''s `renumber`, `conflicts`, `decision-renumber` and `rerender` lines name', '`ship-plan` appends the steps they call for, so name them in your reply for it'))
 Check 'workflow: review-plan-diff leaves renumber, conflicts, decision-renumber and rerender to ship-plan and names them in its reply' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($planFormatFiles + $shipFiles) ('the step right before the changelog step runs `./build/Update-PublicApi.ps1 -Release`', 'checks that every `PublicAPI.Unshipped.txt` holds only the line `#nullable enable`', 'name it under Gotchas in Context for the executor, with how long the build takes'))
-Check 'workflow: a plan with a Release line in a repository that tracks its public API runs Update-PublicApi.ps1 -Release before its changelog step' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($planFormatFiles + $shipFiles) ('the step right before the changelog step runs `./build/Update-PublicApi.ps1 -Release`', 'checks that every `PublicAPI.Unshipped.txt` holds only the line `#nullable enable`', 'name it under Gotchas in Context for the executor, with how long the build takes', 'and the plan''s `Release:` version is 1.0.0 or later, the step right before the changelog step runs', 'and neither does one whose `Release:` version is below 1.0.0, unless the request asks for one', 'The state script prints `unshipped-api: -` for a plan below 1.0.0'))
+Check 'workflow: a plan with a Release line in a repository that tracks its public API runs Update-PublicApi.ps1 -Release before its changelog step when its version is 1.0.0 or later, and not below 1.0.0' (-not $m) ($m -join '; ')
 
 $bugfixCopies = 'template\.claude\commands\plan-bugfix.md', 'template\.github\prompts\plan-bugfix.prompt.md', 'template\.github\skills\plan-bugfix\SKILL.md', 'template\.claude\commands\plan-issue.md', '.claude\commands\plan-bugfix.md'
 $m = @(Get-MissingText $bugfixCopies ('When the bug needs state this session can''t have', 'plan on that evidence: item 5''s regression test stands in for that state', 'Otherwise, if you can''t reproduce it, report what you tried and stop.'))
@@ -1468,9 +1468,9 @@ $m = @(Get-MissingText $orchestrateCopies ('so the re-plan keeps it in the step 
 $m += @(Get-MissingText $replanCopies ('or it passed its check but the coordinator found an edit in its diff that its Change doesn''t ask for', '- An edit the step''s Change doesn''t ask for, in work that passed its check:', 'edit it back by hand, since `git checkout` would drop that work too', 'unless you completed the step or it had passed its check'))
 Check 'workflow: a re-plan of a step whose passing work holds an edit its Change does not ask for keeps or reverts that edit, and the step is not delegated again' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Stop too when `landed` isn''t `yes` and the state script''s `unshipped-api` isn''t `-` or `0`', 'say to add a step that runs `./build/Update-PublicApi.ps1 -Release`, with the Files line and Done-when The Changelog below gives it'))
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Stop too when `landed` isn''t `yes` and the state script''s `unshipped-api` isn''t `-` or `0`', 'say to add a step that runs `./build/Update-PublicApi.ps1 -Release`, with the Files line and Done-when The Changelog below gives it', 'A plan whose `Release:` version is below 1.0.0 needs no such step, as The Changelog below says, and the state script prints `unshipped-api: -` for it'))
 $m += @(Get-MissingText ('template\.template\Get-PlanState.ps1', '.template\Get-PlanState.ps1') 'Write-Output "unshipped-api: $unshippedApi"')
-Check 'workflow: ship-plan stops before landing a release plan whose PublicAPI.Unshipped.txt files hold entries, which the state script counts as unshipped-api' (-not $m) ($m -join '; ')
+Check 'workflow: ship-plan stops before landing a release plan whose PublicAPI.Unshipped.txt files hold entries, which the state script counts as unshipped-api for a version of 1.0.0 or later' (-not $m) ($m -join '; ')
 
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
