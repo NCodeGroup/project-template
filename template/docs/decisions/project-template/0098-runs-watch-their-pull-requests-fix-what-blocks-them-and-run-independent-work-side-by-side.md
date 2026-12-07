@@ -28,7 +28,8 @@ progress and in review, so a person reviews what the runs open.
 2. **One wait, stated once.** The wait between two checks starts at a minute and stays there while a check run on the
    head or a review the run asked for is pending, or a check found something new; otherwise it doubles, up to five
    minutes. The commands' Watch the Pull Request section states it, and each command sleeps that long in its tool's
-   way. `/run-epic` on autopilot waits between passes the same way.
+   way. `/run-epic` on autopilot waits between passes the same way, until the first of its stories' open pull requests
+   is due for a check, or five minutes while none is open.
 3. **Fix what blocks it, in order.** Each check takes, in this order: a conflict with the default branch, or a branch
    the default branch's rules require to be up to date, by merging the default branch in, never by a rebase or a
    force-push; a failed check run on the head; review feedback, answered as

@@ -1473,6 +1473,11 @@ $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilot
 $m += @(foreach ($p in $runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('A read that fails with `(HTTP 404)`, or with `(HTTP 403)`')) { "${p}: still reads every HTTP 404 as no alerts" } })
 Check 'workflow: Watch the Pull Request reads a code scanning HTTP 404 as no alerts only when the same read without the pull request''s ref fails with HTTP 404 too' (-not $m) ($m -join '; ')
 
+# run-epic on autopilot keeps each open pull request's wait between passes for the sleep alone, and sleeps the shortest, or 300 seconds when no story has an open pull request.
+$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('Between passes the run keeps the mode and, for the sleep alone, each open pull request''s `<wait>` and the fields its last check read', 'where `<wait>` is the shortest of the waits of the epic''s stories'' open pull requests, when the first of their checks is due', 'or 300 when no story of the epic has an open pull request'))
+$m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('The run keeps nothing between passes but the mode')) { "${p}: still keeps nothing between passes but the mode" } })
+Check 'workflow: run-epic on autopilot keeps each open pull request''s wait between passes and sleeps the shortest, or 300 seconds when no story has an open pull request' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
