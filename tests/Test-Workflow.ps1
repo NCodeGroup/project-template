@@ -1450,7 +1450,7 @@ $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('one `- ` bullet per 
 $m += @(Get-MissingText ($stopFiles + 'workflow\templates\_stop-the-line.md') 'one `- ` bullet per path with the path in backticks, or the one bullet `- none`')
 Check 'workflow: the Protected paths changed line is followed by a Markdown list, one bullet per path, the paths edited by hand before the regenerated copies' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Don''t stop there: go on with the checks below and item 3', 'the Decision Number Step''s Done-when holds before and after a merge', 'write each sentence for the file as those steps leave it'))
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Don''t stop there: go on with the checks below and item 3. The first of them that calls for steps', 'so one orchestrate-plan and one review-plan-diff cover the renumbering and those steps', 'the Decision Number Step''s Done-when holds before and after a merge', 'write each sentence for the file as those steps leave it'))
 Check 'workflow: ship-plan appends a decision record renumber step and the step renumber, conflicts or rerender calls for in one run' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $reviewCopies ('Add no step for what the state script''s `renumber`, `conflicts`, `decision-renumber` and `rerender` lines name', '`ship-plan` appends the steps they call for, so name them in your reply for it'))
