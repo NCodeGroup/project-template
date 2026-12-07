@@ -83,6 +83,8 @@ jobs:
             run: ./tests/e2e/Test-RunFeedback.ps1 -SetupOnly -Scenario clean-first-review
           - name: Set up the run-feedback end-to-end fixture for code scanning and secret scanning alerts
             run: ./tests/e2e/Test-RunFeedback.ps1 -SetupOnly -Scenario security-alerts
+          - name: Set up the run-feedback end-to-end fixture for alert reads that fail
+            run: ./tests/e2e/Test-RunFeedback.ps1 -SetupOnly -Scenario alerts-unreadable
           - name: Test the Git hooks
             run: ./tests/Test-GitHooks.ps1
           - name: Test the Node.js setup scripts

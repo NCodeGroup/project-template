@@ -42,6 +42,7 @@ Say what should change and why, as the existing issues do. The maintainer plans 
     - `.\tests\e2e\Test-RunFeedback.ps1 -Scenario protected-approval`
     - `.\tests\e2e\Test-RunFeedback.ps1 -Scenario clean-first-review`
     - `.\tests\e2e\Test-RunFeedback.ps1 -Scenario security-alerts`
+    - `.\tests\e2e\Test-RunFeedback.ps1 -Scenario alerts-unreadable`
   - Each runs the command in Claude Code on a local fixture and costs model usage; the README's Change the Template section says what they need.
 - Commits record the people who wrote them, so avoid AI agent attribution: no `Co-authored-by:` trailer naming an AI agent, and no "Generated with" line. Nothing checks for it or blocks a pull request over it. Run `git config core.hooksPath template/.githooks` once in your clone, so its `pre-push` hook refuses a push to `main`.
 - Leave `CHANGELOG.md` and the release tags to the maintainer, who writes the changelog section and tags each release.
