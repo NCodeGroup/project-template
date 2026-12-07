@@ -30,6 +30,7 @@ You are the planner. Do the deep reasoning the executor must not do, then hand t
    - Too big: split it into smaller steps and renumber the steps after it.
    - Missing context: add it to Context for the executor or to the step.
    - Needs a redesign: make the design decision, record it under Decisions, and update every later step it affects.
+   - Only the Done-when is wrong: the step's Change is right, and its check fails on something the step doesn't change, such as a syntax fault in the command or lines of a file the step never touched: correct the Done-when alone, so it checks only what the step changes, and record why under Decisions. When the step's work is in place and matches its Change, run the corrected Done-when as item 2 runs a check, and mark the step `[x]` when it passes, as for a step you completed.
    - Beyond the executor model: implement only this step yourself, run its Done-when command, and mark it `[x]`.
 5. Keep or revert the partial work deliberately — say which, and run `git checkout -- <files>` when reverting.
 6. Remove the step's `- Escalation:` line (its outcome now lives in the step or under Decisions) and change the heading marker back from `[?]` or `[!]` to `[ ]`, unless you completed the step.

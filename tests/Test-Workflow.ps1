@@ -1408,6 +1408,12 @@ Check 'workflow: triage-issues reads the most recently updated open issues' (-no
 $m = @(Get-MissingText $stopFiles ('Name each Dependabot update job that failed in the report, once, by URL'))
 Check 'workflow: Stop the Line names each failed Dependabot update job, never a run it leaves out for its event' (-not $m) ($m -join '; ')
 
+$orchestrateCopies = 'template\.claude\commands\orchestrate-plan.md', 'template\.github\prompts\orchestrate-plan.prompt.md', 'template\.github\skills\orchestrate-plan\SKILL.md', 'template\.github\agents\copilot-orchestrator.agent.md', 'template\.github\agents\hybrid-orchestrator.agent.md', '.claude\commands\orchestrate-plan.md'
+$replanCopies = 'template\.claude\commands\replan-step.md', 'template\.github\prompts\replan-step.prompt.md', 'template\.github\skills\replan-step\SKILL.md', 'template\.github\agents\copilot-planner.agent.md', '.claude\commands\replan-step.md'
+$m = @(Get-MissingText $orchestrateCopies 'when the work matches the step''s Change and only its Done-when is wrong')
+$m += @(Get-MissingText $replanCopies ('- Only the Done-when is wrong:', 'correct the Done-when alone, so it checks only what the step changes'))
+Check 'workflow: a re-plan corrects a Done-when alone when the work matches the step and only the check is wrong' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
