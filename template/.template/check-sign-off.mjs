@@ -7,6 +7,8 @@
 // It reads the pull request's commits through the REST API with the job's read-only token, page by page: GitHub lists
 // at most 250 commits for a pull request, and a pull request with more is refused, so nothing is passed unread. A line
 // matches when its email is the commit author's, compared without regard to case, the way git and the DCO check it.
+// Each read gets 15 seconds; one that fails to connect, times out, or answers 429 or a server error is tried again,
+// four attempts in all, after a growing delay or the Retry-After the answer names, and then fails the check.
 // Node.js built-ins only: it runs on the runner's own Node.js, in any project's stack.
 
 import { pathToFileURL } from 'node:url';
@@ -14,6 +16,11 @@ import { pathToFileURL } from 'node:url';
 const INSIDERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 const PAGE_SIZE = 100;
 const GITHUB_LIMIT = 250;
+const ATTEMPTS = 4;
+const TIMEOUT_MS = 15000;
+const BASE_DELAY_MS = 1000;
+const MAX_DELAY_MS = 30000;
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // The Signed-off-by: emails a commit message carries, lower-cased.
 export function signOffEmails(message) {
@@ -25,14 +32,53 @@ export function signOffEmails(message) {
   return emails;
 }
 
+// The milliseconds a Retry-After value (whole seconds or an HTTP date) asks for, capped, or undefined when it names none.
+function retryAfterMs(value) {
+  if (value === undefined || value === null || String(value).trim() === '') return undefined;
+  const text = String(value).trim();
+  if (/^\d+$/.test(text)) return Math.min(Number(text) * 1000, MAX_DELAY_MS);
+  const time = Date.parse(text);
+  if (Number.isNaN(time)) return undefined;
+  return Math.min(Math.max(0, time - Date.now()), MAX_DELAY_MS);
+}
+
+// The delay before retry number attempt: it doubles each time, with jitter.
+function backoff(attempt, random) {
+  return Math.round(BASE_DELAY_MS * 2 ** (attempt - 1) * (0.5 + random()));
+}
+
+// Fetches with a timeout per attempt, retrying a thrown error, a 429 and a 5xx answer, four attempts in all.
+export async function fetchWithRetry(url, init, { fetchImpl = fetch, sleep = wait, random = Math.random, timeoutMs = TIMEOUT_MS } = {}) {
+  for (let attempt = 1; ; attempt++) {
+    let response;
+    try {
+      response = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    } catch (error) {
+      if (attempt >= ATTEMPTS) throw error?.name === 'TimeoutError' ? new Error(`no answer within ${timeoutMs / 1000} seconds`) : error;
+      await sleep(backoff(attempt, random));
+      continue;
+    }
+    const retryable = response.status === 429 || (response.status >= 500 && response.status <= 599);
+    if (!retryable || attempt >= ATTEMPTS) return response;
+    await sleep(retryAfterMs(response.headers?.get?.('retry-after')) ?? backoff(attempt, random));
+  }
+}
+
 // Reads every commit of the pull request, or throws with the reason a page couldn't be read.
-export async function readCommits({ repository, pullRequest, token, apiUrl = 'https://api.github.com', fetchImpl = fetch }) {
+export async function readCommits({ repository, pullRequest, token, apiUrl = 'https://api.github.com', fetchImpl = fetch, retry }) {
   const commits = [];
   for (let page = 1; ; page++) {
     const url = `${apiUrl}/repos/${repository}/pulls/${pullRequest}/commits?per_page=${PAGE_SIZE}&page=${page}`;
-    const response = await fetchImpl(url, {
-      headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' },
-    });
+    let response;
+    try {
+      response = await fetchWithRetry(
+        url,
+        { headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' } },
+        { fetchImpl, ...retry },
+      );
+    } catch (error) {
+      throw new Error(`couldn't read the pull request's commits: ${error.message}`);
+    }
     if (!response.ok) throw new Error(`couldn't read the pull request's commits: HTTP ${response.status}`);
     let items;
     try {
@@ -52,12 +98,12 @@ export async function readCommits({ repository, pullRequest, token, apiUrl = 'ht
 
 // Judges the pull request. Returns { ok, lines }: the lines say what passed or which commits lack a sign-off and how
 // to add one.
-export async function checkSignOff({ repository, pullRequest, association, authorType, base, token, apiUrl, fetchImpl }) {
+export async function checkSignOff({ repository, pullRequest, association, authorType, base, token, apiUrl, fetchImpl, retry }) {
   if (authorType === 'Bot') return { ok: true, lines: ['The pull request was opened by a bot: no sign-off is asked.'] };
   if (INSIDERS.has(String(association ?? '').toUpperCase())) {
     return { ok: true, lines: [`The author's association is ${association}: a collaborator signs off nothing (ADR-0053).`] };
   }
-  const commits = await readCommits({ repository, pullRequest, token, apiUrl, fetchImpl });
+  const commits = await readCommits({ repository, pullRequest, token, apiUrl, fetchImpl, retry });
   const missing = [];
   let checked = 0;
   for (const commit of commits) {
