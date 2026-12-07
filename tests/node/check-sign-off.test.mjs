@@ -16,10 +16,12 @@ function commit(sha, message, { email = 'ada@example.com', name = 'Ada', parents
 
 // A stand-in fetch: answers each page of the commits list from commits, PAGE_SIZE at a time, and records each URL.
 // status answers every call with that status; body answers it with that text.
-function stand(commits, { status = 200, body } = {}) {
+// A read of the author's permission answers permission, 'read' unless given.
+function stand(commits, { status = 200, body, permission = 'read' } = {}) {
   const urls = [];
   const fetchImpl = async (url, init) => {
     urls.push({ url, init });
+    if (url.includes('/collaborators/')) return { ok: true, status: 200, json: async () => ({ permission }) };
     const page = Number(new URL(url).searchParams.get('page'));
     const items = commits.slice((page - 1) * 100, page * 100);
     return {
@@ -31,7 +33,7 @@ function stand(commits, { status = 200, body } = {}) {
   return { fetchImpl, urls };
 }
 
-const base = { repository: 'NCodeGroup/demo', pullRequest: '7', association: 'CONTRIBUTOR', authorType: 'User', base: 'main', token: 't' };
+const base = { repository: 'NCodeGroup/demo', pullRequest: '7', association: 'CONTRIBUTOR', author: 'ada-l', authorType: 'User', base: 'main', token: 't' };
 
 test('signOffEmails reads each Signed-off-by line, lower-cased, and nothing else', () => {
   const message = 'Fix it\n\nSigned-off-by: Ada Lovelace <Ada@Example.com>\nsigned-off-by:  Bob <bob@example.com>  \nCo-authored-by: Eve <eve@example.com>\nSigned-off-by: no address\n';
@@ -45,8 +47,10 @@ test('an outside contributor whose every commit names its author passes', async 
   const result = await checkSignOff({ ...base, fetchImpl });
   assert.equal(result.ok, true);
   assert.match(result.lines.join('\n'), /Every commit \(2\)/);
-  assert.equal(urls[0].url, 'https://api.github.com/repos/NCodeGroup/demo/pulls/7/commits?per_page=100&page=1');
+  assert.equal(urls[0].url, 'https://api.github.com/repos/NCodeGroup/demo/collaborators/ada-l/permission');
+  assert.equal(urls[1].url, 'https://api.github.com/repos/NCodeGroup/demo/pulls/7/commits?per_page=100&page=1');
   assert.equal(urls[0].init.headers.Authorization, 'Bearer t');
+  assert.equal(urls[1].init.headers.Authorization, 'Bearer t');
 });
 
 test('a commit without a sign-off, or signed off by someone else, fails with the commit, the DCO and the rebase hint', async () => {
@@ -179,6 +183,35 @@ test('a commits read that fails every attempt throws with the last HTTP status, 
   assert.equal(refused.calls.length, 1);
 });
 
+test('an author the pull request event calls CONTRIBUTOR passes when a read of their access finds write, maintain or admin', async () => {
+  for (const permission of ['write', 'maintain', 'admin', 'WRITE']) {
+    const { fetchImpl, urls } = stand([commit('a', 'Unsigned')], { permission });
+    const result = await checkSignOff({ ...base, fetchImpl });
+    assert.equal(result.ok, true, permission);
+    assert.equal(urls.length, 1, permission);
+    assert.equal(urls[0].url, 'https://api.github.com/repos/NCodeGroup/demo/collaborators/ada-l/permission', permission);
+    assert.match(result.lines[0], /access: a collaborator signs off nothing/, permission);
+  }
+});
+
+test('an author whose access read finds read, triage or none has each commit checked', async () => {
+  for (const permission of ['read', 'triage', 'none']) {
+    const { fetchImpl, urls } = stand([commit('a', 'Unsigned')], { permission });
+    assert.equal((await checkSignOff({ ...base, fetchImpl })).ok, false, permission);
+    assert.equal(urls[0].url, 'https://api.github.com/repos/NCodeGroup/demo/collaborators/ada-l/permission', permission);
+    assert.equal(urls.length, 2, permission);
+  }
+});
+
+test('a read of the author access that fails, or names no permission, throws with the reason', async () => {
+  const failing = answers([500]);
+  await assert.rejects(checkSignOff({ ...base, fetchImpl: failing.fetchImpl, retry: recorder().retry }), /couldn't read the author's access: HTTP 500/);
+  assert.equal(failing.calls.length, 4);
+  const empty = answers([200]);
+  await assert.rejects(checkSignOff({ ...base, fetchImpl: empty.fetchImpl, retry: recorder().retry }), /names no permission/);
+  await assert.rejects(checkSignOff({ ...base, author: '', fetchImpl: stand([]).fetchImpl }), /names no author/);
+});
+
 test('run as a script, an insider passes with exit 0 and no network call', () => {
   const env = { ...process.env, REPOSITORY: 'NCodeGroup/demo', PULL_REQUEST: '7', AUTHOR_ASSOCIATION: 'MEMBER', AUTHOR_TYPE: 'User', BASE_REF: 'main', GITHUB_TOKEN: 't' };
   const out = execFileSync(process.execPath, [script], { env, encoding: 'utf8' });
@@ -191,7 +224,7 @@ test("run as a script, an outsider whose commits can't be read fails with exit 1
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
   await new Promise((resolve) => server.close(resolve));
-  const env = { ...process.env, REPOSITORY: 'NCodeGroup/demo', PULL_REQUEST: '7', AUTHOR_ASSOCIATION: 'FIRST_TIME_CONTRIBUTOR', AUTHOR_TYPE: 'User', BASE_REF: 'main', GITHUB_TOKEN: 't', GITHUB_API_URL: `http://127.0.0.1:${port}` };
+  const env = { ...process.env, REPOSITORY: 'NCodeGroup/demo', PULL_REQUEST: '7', AUTHOR_ASSOCIATION: 'FIRST_TIME_CONTRIBUTOR', AUTHOR_LOGIN: 'ada-l', AUTHOR_TYPE: 'User', BASE_REF: 'main', GITHUB_TOKEN: 't', GITHUB_API_URL: `http://127.0.0.1:${port}` };
   const run = spawnSync(process.execPath, [script], { env, encoding: 'utf8', timeout: 30000 });
   assert.equal(run.status, 1, run.stdout + run.stderr);
   assert.match(run.stdout, /^Sign-off check failed: /m);
