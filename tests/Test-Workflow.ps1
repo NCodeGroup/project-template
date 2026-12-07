@@ -1427,6 +1427,10 @@ Check 'workflow: orchestrate-plan names the step for the executor to read in PLA
 $m = @(Get-MissingText $orchestrateCopies ('Then read the step''s diff against its Change', 'an edit the Change doesn''t ask for is a deviation too, in a file the step lists as well', 'naming the edit, so the re-plan keeps it in the step or reverts it'))
 Check 'workflow: orchestrate-plan reads each step diff against its Change and re-plans an edit the Change does not ask for' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $orchestrateCopies 'item 7 gives on each issue that item names')
+$m += @(Get-MissingText $replanCopies ('on each issue that the `- Issue:` line of each step it changed, added or removed names', 'when such a step has no `- Issue:` line or the re-plan changed the Goal or Out of scope'))
+Check 'workflow: a re-plan comments only on the issues the steps it changed serve, or on every issue when it changes the plan as a whole' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
