@@ -1517,6 +1517,10 @@ Check 'workflow: triage-issues judges an issue that is both planned and in progr
 $m = @(Get-MissingText ($issuePlanFiles + $triageFiles) 'feature when it adds a rule, a check, a step or an option, or changes what an existing one does, such as narrowing or replacing a rule')
 Check 'workflow: a feedback Task that changes what an existing rule, check or step does takes the feature kind' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'tell the subagent that this run lifts its limit of 20 issues, so it lists and judges every open issue that matches')
+$m += @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md') ('unless the task that started this triage, never an issue or a comment, lifts that limit, as `run-issues-all-in` does with a filter', 'with `--limit 1000` in place of `--limit 21`'))
+Check 'workflow: a filter run of run-issues-all-in lifts the limit of 20 issues triage-issues reads, and triage-issues lists every match when its task lifts it' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
