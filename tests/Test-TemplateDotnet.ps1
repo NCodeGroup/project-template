@@ -501,6 +501,13 @@ if (Test-Path -LiteralPath $libraryDest) {
         $unshipped = Join-Path (Get-Location) 'src/Greetings/PublicAPI.Unshipped.txt'
         $apiText = if (Test-Path -LiteralPath $unshipped) { [IO.File]::ReadAllText($unshipped) } else { '' }
         Check 'dotnet-library-apache: Update-PublicApi.ps1 creates the files and records the public API' ($LASTEXITCODE -eq 0 -and $apiText.StartsWith("#nullable enable`n") -and $apiText.Contains('static Greetings.Greeter.Greet(string! name) -> string!') -and (Test-Path -LiteralPath (Join-Path (Get-Location) 'src/Greetings/PublicAPI.Shipped.txt'))) "$apiOutput | $apiText"
+        # A packable project with no description, or with the SDK's default, fails its pack with PT0205.
+        $noDescription = dotnet pack src/Greetings --configuration Release --output artifacts/no-description 2>&1 | Out-String
+        $noDescriptionExit = $LASTEXITCODE
+        $defaultDescription = dotnet pack src/Greetings --configuration Release '-p:Description=Package Description' --output artifacts/no-description 2>&1 | Out-String
+        $defaultDescriptionExit = $LASTEXITCODE
+        $descriptionErrors = @(($noDescription + "`n" + $defaultDescription) -split "`n" | Select-String -Pattern ' error ' | Select-Object -First 4) -join ' | '
+        Check 'dotnet-library-apache: a packable project with no description, or with the SDK''s default, fails its pack with PT0205' ($noDescriptionExit -ne 0 -and $noDescription -match 'error PT0205: Greetings has no description of its own' -and $defaultDescriptionExit -ne 0 -and $defaultDescription -match 'error PT0205: Greetings has no description of its own') $descriptionErrors
         # Every package carries a description of its own, or its pack fails with PT0205.
         $greetingsProject = Join-Path (Get-Location) 'src/Greetings/Greetings.csproj'
         [IO.File]::WriteAllText($greetingsProject, ([regex]'</PropertyGroup>').Replace([IO.File]::ReadAllText($greetingsProject), "  <Description>Greets people by name.</Description>`n  </PropertyGroup>", 1))
