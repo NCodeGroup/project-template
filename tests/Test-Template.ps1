@@ -1545,6 +1545,12 @@ foreach ($case in $cases) {
         $lint = $case.Data.node_lint -ne 'false'
         $agentsForLint = Get-Content -LiteralPath (Join-Path $dest 'AGENTS.md') -Raw
         Check "${name}: biome.json, the CI lint step and the Landing gate exactly when node_lint is not false" ((Test-Path -LiteralPath (Join-Path $dest 'biome.json')) -eq $lint -and $ci.Contains("$pm run lint") -eq $lint -and ($agentsForLint -match "(?m)^- gate: $([regex]::Escape("if (Test-Path package.json) { $pm run lint }"))\r?$") -eq $lint) $ci
+        if ($lint) {
+            $biomeText = Get-Content -LiteralPath (Join-Path $dest 'biome.json') -Raw
+            $biomeWidth = ($biomeText | ConvertFrom-Json).formatter.lineWidth
+            $biomeWide = @($biomeText -split '\r?\n' | Where-Object { $_.Length -gt $biomeWidth })
+            Check "${name}: every line of biome.json is within the lineWidth it sets, so Biome's format check of its own configuration passes" ($biomeWidth -gt 0 -and $biomeWide.Count -eq 0) ($biomeWide -join ' | ')
+        }
         $install = @{ npm = 'npm ci'; pnpm = 'pnpm install --frozen-lockfile'; yarn = 'yarn install'; bun = 'bun install --frozen-lockfile' }[$pm]
         $setup = @{ npm = ''; pnpm = 'pnpm/action-setup@'; yarn = 'corepack enable yarn'; bun = 'oven-sh/setup-bun@' }[$pm]
         $otherManagers = @('npm', 'pnpm', 'yarn', 'bun') | Where-Object { $_ -ne $pm }
