@@ -1521,6 +1521,9 @@ $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'tell the subagent tha
 $m += @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md') ('unless the task that started this triage, never an issue or a comment, lifts that limit, as `run-issues-all-in` does with a filter', 'with `--limit 1000` in place of `--limit 21`'))
 Check 'workflow: a filter run of run-issues-all-in lifts the limit of 20 issues triage-issues reads, and triage-issues lists every match when its task lifts it' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('Every file the repository''s own generator writes from a source that isn''t a protected path, wherever the generator writes it', 'or the state script''s copies that it writes into `.template/` and `template/.template/` from `workflow/Get-PlanState.ps1`'))
+Check 'workflow: every file the generator writes from an unprotected source counts as that source, wherever it writes it, the state script copies included' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
