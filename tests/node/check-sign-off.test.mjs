@@ -66,11 +66,16 @@ test('a commit without a sign-off, or signed off by someone else, fails with the
   assert.match(text, /git rebase --signoff origin\/main, then push with --force-with-lease\./);
 });
 
-test('a merge commit is the merger\'s, and is skipped', async () => {
-  const { fetchImpl } = stand([commit('a', 'Work\n\nSigned-off-by: Ada <ada@example.com>'), commit('b', 'Merge main', { parents: 2 })]);
-  const result = await checkSignOff({ ...base, fetchImpl });
-  assert.equal(result.ok, true);
-  assert.match(result.lines[0], /\(1\)/);
+test('a merge commit is checked like any other commit, and passes only with a sign-off naming its author', async () => {
+  const unsigned = stand([commit('a', 'Work\n\nSigned-off-by: Ada <ada@example.com>'), commit('b2b2b2b2', 'Merge main', { parents: 2 })]);
+  const failed = await checkSignOff({ ...base, fetchImpl: unsigned.fetchImpl });
+  assert.equal(failed.ok, false);
+  assert.match(failed.lines.join('\n'), /^1 of 2 commits carry no Signed-off-by: line/);
+  assert.match(failed.lines.join('\n'), /b2b2b2b Merge main/);
+  const signed = stand([commit('a', 'Work\n\nSigned-off-by: Ada <ada@example.com>'), commit('b', 'Merge main\n\nSigned-off-by: Ada <ada@example.com>', { parents: 2 })]);
+  const passed = await checkSignOff({ ...base, fetchImpl: signed.fetchImpl });
+  assert.equal(passed.ok, true);
+  assert.match(passed.lines[0], /Every commit \(2\)/);
 });
 
 test('an owner, member or collaborator, and a bot, pass without a read', async () => {
