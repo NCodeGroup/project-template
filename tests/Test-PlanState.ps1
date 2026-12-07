@@ -1098,6 +1098,29 @@ $answer = Get-UnshippedApi $unreadable 'v1.2.0'
 foreach ($apiFunction in $apiFunctions) { . ([scriptblock]::Create($apiFunction.Extent.Text)) }
 Check 'unshipped-api: unknown when a PublicAPI.Unshipped.txt can''t be read' ($answer -eq 'unknown') "answer='$answer'"
 
+$crlf = Join-Path $Work 'unshipped-crlf'
+New-Item -ItemType Directory -Force (Join-Path $crlf 'build') | Out-Null
+Invoke-Git init -q -b main $crlf
+Write-Text (Join-Path $crlf 'build/Update-PublicApi.ps1') "exit 0`n"
+# Write-Text writes LF, so the file a Windows checkout can leave with CRLF line endings is written as it is.
+Set-Content -LiteralPath (Join-Path $crlf 'PublicAPI.Unshipped.txt') -Value "#nullable enable`r`nLib.A() -> void`r`n`r`nLib.B() -> void`r`n" -NoNewline
+$answer = Get-UnshippedApi $crlf 'v1.2.0'
+Check 'unshipped-api: counts a PublicAPI.Unshipped.txt with CRLF line endings as one with LF' ($answer -eq '2') "answer='$answer'"
+
+$missing = Join-Path $Work 'unshipped-missing'
+New-Item -ItemType Directory -Force (Join-Path $missing 'build'), (Join-Path $missing 'src/A'), (Join-Path $missing 'src/B') | Out-Null
+Invoke-Git init -q -b main $missing
+Write-Text (Join-Path $missing 'build/Update-PublicApi.ps1') "exit 0`n"
+Write-Text (Join-Path $missing 'src/A/PublicAPI.Unshipped.txt') "#nullable enable`nA.One() -> void`n"
+Write-Text (Join-Path $missing 'src/B/PublicAPI.Unshipped.txt') "#nullable enable`nB.Two() -> void`nB.Three() -> void`n"
+Invoke-Git -C $missing add -- build src
+# Git still lists a tracked file deleted from the working tree, which the count leaves out.
+Remove-Item -LiteralPath (Join-Path $missing 'src/B/PublicAPI.Unshipped.txt')
+$answer = Get-UnshippedApi $missing 'v1.2.0'
+Check 'unshipped-api: leaves out a PublicAPI.Unshipped.txt Git lists that is gone from the working tree' ($answer -eq '1') "answer='$answer'"
+$answer = Get-UnshippedApi $missing 'next'
+Check 'unshipped-api: a Release: value that is not a version is -' ($answer -eq '-') "answer='$answer'"
+
 # 20. Version tags without a changelog section.
 $r = Test-State (Get-State $lateRepo -NoFetch) @{ 'changelog-backfill' = 'v0.1.0' }
 Check 'backfill: a missing changelog names the tag merged into HEAD, not a later one' $r.Ok $r.Detail

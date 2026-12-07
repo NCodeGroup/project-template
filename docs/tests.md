@@ -633,6 +633,7 @@ The `test` check needs it, as it needs the suites.
     - It prints the changelog's format, its newest release and the version tags merged into `HEAD` it has no section for
     - It prints `version-file` as `match`, `mismatch <version>` or `-` for the root `version.json` against the plan's `Release:` version
     - It prints `unshipped-api` as the number of entries the `PublicAPI.Unshipped.txt` files outside ignored folders hold, without blank lines or `#nullable enable`, for a plan whose `Release:` version is 1.0.0 or later where `build/Update-PublicApi.ps1` exists, `-` otherwise, and `unknown` when Git can't list the files or one of them can't be read
+    - It counts a file with CRLF line endings as one with LF, leaves out a file Git lists that is gone from the working tree, and prints `-` for a `Release:` value that isn't a version
     - It prints `renumber: invalid` for a `Release:` line with a prerelease label, such as `v0.2.0-alpha`, which `/ship-plan` stops on
   - Pull request and issue state:
     - It reads an `origin` that isn't on github.com as `host: other`, asking `gh` for none of its pull requests
