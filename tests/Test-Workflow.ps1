@@ -1479,6 +1479,9 @@ Check 'workflow: a follow-up is a bullet line, which the state script counts, in
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'as one bullet line in the plan format''s shape, `- <short title>: <what to change, where, and why>`')
 Check 'workflow: run-issues appends a finding left as a follow-up as a bullet line, which the state script counts' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $reviewCopies ('A finding about the same change as a line already under `## Follow-ups` extends that line instead of adding another', 'says that this run may not edit a protected path, as `run-issues` does in a round that stops on one', 'gets no fix step: it goes under `## Follow-ups`, its line saying that its fix edits a protected path and naming that path'))
+Check 'workflow: review-plan-diff puts a finding whose fix edits a protected path under Follow-ups when its task says the run may not edit one, and extends a line about the same change' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
