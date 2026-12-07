@@ -314,6 +314,7 @@ Once a pull request has merged it files the follow-ups its plan listed as issues
 You can also answer at the start to fix them in the same pull request before merge. Each entry turns:
 
 - Its plan's own follow-ups into fix steps before its draft pull request opens.
+- Each nit that holds in a review of its own plan into a fix step too, as it does a blocker.
 - Every NCode Review finding that holds, changes outside the issue included, into fix steps pushed to the draft pull request, replying `Autopilot: fixed in <commit>`.
 
 One it can't fix there, such as one whose fix would edit a protected path, lies in another repository or needs a session this run doesn't have, such as a Claude Code cloud session, is filed as before, with a reply that says why, and listed in the report.
