@@ -1554,6 +1554,10 @@ $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'or `finish-plan` when the
 $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'so it follows `ship-plan` when `next` names it, then `finish-plan`')
 Check 'workflow: after a merge, run-issues and run-issues-all-in act on the state script''s next, ship-plan or finish-plan' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles ('such as a ruleset, a secret or an environment, end its line with', '`/ship-plan` files it with the label `needs-person` and never under an epic'))
+$m += @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('gh label create "needs-person" --color D93F0B --description "Work only a person can do" <repo args>', 'Never link it as a sub-issue of an epic, whatever the bullets below say', 'mark whose target is this repository under `follow-ups: issues`'))
+Check 'workflow: a plan marks a follow-up only a person can do, and ship-plan files it with the needs-person label and never under an epic' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
