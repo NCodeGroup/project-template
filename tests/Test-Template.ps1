@@ -858,6 +858,9 @@ foreach ($case in $cases) {
     $wantPnpmRule = $usesNode -and $rulesPm -eq 'pnpm'
     Check "${name}: the project rules tell a project that uses Node.js to install with pnpm as ADR-0202 says, and a Node.js project on another manager that it keeps its answer" ($rulesText.Contains('Install and add Node.js packages with pnpm, as ADR-0202') -eq $wantPnpmRule -and $rulesText.Contains("installs its Node.js packages with $rulesPm, its ``package_manager`` answer") -eq ($usesNode -and -not $wantPnpmRule)) $rulesPm
     Check "${name}: the project rules have a pnpm project commit pnpm-lock.yaml before it lists a dependency" ($rulesText.Contains('`pnpm-lock.yaml` is committed, also while `package.json` lists no dependency') -eq $wantPnpmRule) $rulesPm
+    $entryRuleTexts = @('and never edits the changelog, except in a pre-release project, as below:', 'where the project has `changelog.d/README.md`, its changelog step writes the capabilities and protections the plan adds to the plan''s own entry file, and rewrites or deletes an entry the plan reshapes or removes where that entry is')
+    $entryRuleMissing = @($entryRuleTexts | Where-Object { -not $rulesText.Contains($_) })
+    Check "${name}: the project rules have a pre-release plan with changelog.d write what it adds to its own entry file and edit an entry it reshapes or removes where that entry is" ($entryRuleMissing.Count -eq 0) ('missing: ' + ($entryRuleMissing -join ' | '))
     $hasClaude = -not $case.Tools -or 'claude' -in $case.Tools
     $frontendRecord = @(Get-ChildItem -Path (Join-Path $dest 'docs\decisions\project-template\0095-*.md') -File -ErrorAction SilentlyContinue)
     $frontendText = if ($frontendRecord.Count -eq 1) { Get-Content -LiteralPath $frontendRecord[0].FullName -Raw } else { '' }

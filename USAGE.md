@@ -415,6 +415,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
     - A lesson for a repository the pass doesn't work in gets no issue: the retrospective names it for you to file.
   - It works only in the repositories the epic's Repositories callout names, and holds a story until its blocker's release is published, such as a library's version on nuget.org or an image's recorded digest in its registry ([ADR-0072](template/docs/decisions/project-template/0072-a-story-blocked-by-an-image-release-starts-once-the-registry-lists-its-digest.md)).
   - In a Claude Code cloud session, each story's actions run in a child session of its own, so a repository's stories run side by side up to that limit, the session checks in every hour, and a stopped story is reported once ([ADR-0098](template/docs/decisions/project-template/0098-runs-watch-their-pull-requests-fix-what-blocks-them-and-run-independent-work-side-by-side.md)).
+    - Each story's child session also attaches the other repositories its story needs that the epic's Repositories callout names, and every one of them for a merged story, so its plan reads their code and files its follow-ups there ([ADR-0099](template/docs/decisions/project-template/0099-epic-workers-reach-their-storys-repositories-and-person-only-work-stays-off-the-epic.md)).
     - Claude Code's auto mode may refuse to attach a repository even though `.claude/settings.json` allows it. The pass then stops before any action and names each repository it couldn't attach.
       - Send `attach <owner/repo> with push access` for each as a message of your own and run the pass again, or start the session with those repositories selected.
       - An attach that fails for another reason, such as a repository the Claude GitHub app can't reach, is named with its error.
@@ -432,6 +433,8 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - [docs/planning.md](docs/planning.md) says how to set up the planning repository, the setting and the organization Project.
 - `/plan-issue` refuses an epic.
 - `/ship-plan` files a story's follow-ups as sub-issues of its epic and says when the epic's last story closes, with a prompt for its retrospective.
+  - A follow-up only a person can do, which its plan marks ` — person`, is filed with the label `needs-person` and never under the epic, so the epic closes without it ([ADR-0099](template/docs/decisions/project-template/0099-epic-workers-reach-their-storys-repositories-and-person-only-work-stays-off-the-epic.md)).
+  - `/plan-issue` refuses an issue with that label, `/run-issues` leaves it out, and `/run-epic` stops a story that has it.
 - Issue forms come from NCodeGroup's `.github` repository, which supplies every repository's defaults, so a project has no `.github/ISSUE_TEMPLATE/` of its own.
 - With a `board: <owner>/<number>` line in the Landing section, the commands also move each story across a GitHub Project's columns.
   - [kanban-board.mjs](docs/kanban-board.md) says how to set one up.

@@ -635,7 +635,7 @@ $epicModeText = 'Ask me nothing but the mode question, once', 'The word `mode:pa
 $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) $epicModeText) + @(Get-MissingText $epicRunFiles ('the `prompt` `/run-epic <epic repo>#<epic> mode:pass`', 'so a check-in an earlier version created without `mode:pass` asks nothing either'))
 $m += @(foreach ($p in $epicRunFiles + $copilotEpicRunFiles) { $full = Join-Path $repoRoot $p; if ((Test-Path -LiteralPath $full) -and [IO.File]::ReadAllText($full).Contains('Ask me nothing, and wait for no answer from me.')) { "${p}: still asks nothing at all" } })
 $m += @(Get-MissingText 'template\docs\decisions\project-template\0088-the-epic-runner-asks-once-whether-to-run-one-pass-or-run-on-autopilot.md' ('- **Status:** Accepted', '- **Amends:** 0078'))
-$m += @(Get-MissingText 'template\docs\decisions\project-template\0078-the-epic-runner-is-a-bounded-reconcile-pass-over-state-on-github.md' '- **Status:** Accepted (amended by 0088 and 0098)')
+$m += @(Get-MissingText 'template\docs\decisions\project-template\0078-the-epic-runner-is-a-bounded-reconcile-pass-over-state-on-github.md' '- **Status:** Accepted (amended by 0088, 0098 and 0099)')
 $m += @(Get-MissingText 'decision-index\every-project\0088.md' '[0088](0088-the-epic-runner-asks-once-whether-to-run-one-pass-or-run-on-autopilot.md)')
 Check 'workflow: run-epic asks once whether to run one pass or run on autopilot until the epic closes, mode:pass and mode:autopilot answer it up front, a worker and a cloud check-in never ask, and ADR-0088 records it (#776)' (-not $m) ($m -join '; ')
 # run-epic files an epic's lessons in the repositories whose files they change: one Task in the epic's repository when every lesson is there, or else an Epic there with one Task per repository as its sub-issues, each standing on its own, and a second pass files nothing again.
@@ -1100,7 +1100,7 @@ $m += @(($followUpShipFiles + 'workflow\templates\ship-plan.md') | Where-Object 
 Check 'workflow: triage, plan-issue, run-issues and ship-plan read and keep the epic hierarchy (ADR-0042)' (-not $m) ($m -join '; ')
 $epicFilterFiles = @(foreach ($root in 'template\', '') { foreach ($c in 'triage-issues', 'run-issues', 'run-issues-all-in') { "$root.claude\commands\$c.md"; "$root.github\prompts\$c.prompt.md"; "$root.github\skills\$c\SKILL.md" } })
 $m = @(Get-MissingText $epicFilterFiles 'epic:<owner/repo>#<number>')
-$m += @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md', '.github\prompts\triage-issues.prompt.md', '.github\skills\triage-issues\SKILL.md', 'workflow\templates\triage-issues.md') ('its own `repos/<owner>/<repo>/issues/<number>` paths', 'when the epic''s `type.name` isn''t `Epic`', 'names no repository or epic number this command can use', 'only when they pass this check', 'whose `<owner/repo>` is the planning repository', 'so give the edit that deletes the line, never one that corrects it', '`/run-issues epic:<owner/repo>#<number>` with the epic''s repository'))
+$m += @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md', '.github\prompts\triage-issues.prompt.md', '.github\skills\triage-issues\SKILL.md', 'workflow\templates\triage-issues.md') ('its own `repos/<owner>/<repo>/issues/<number>` paths', 'or when the epic isn''t an Epic, as Issue Links below says', 'names no repository or epic number this command can use', 'only when they pass this check', 'whose `<owner/repo>` is the planning repository', 'so give the edit that deletes the line, never one that corrects it', '`/run-issues epic:<owner/repo>#<number>` with the epic''s repository'))
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('is a filter, never an issue the request names', 'or `(gh api ''repos/<owner>/<repo>/issues/<number>'' | ConvertFrom-Json -DateKind String).body` for an epic in another repository', 'whether or not the request also names issues', 'with either the issues or the `epic:` filter, never both', 'a digits-only `<number>`'))
 $m += @(Get-MissingText 'workflow\templates\_queue-epic.md' ('is a filter, never an issue the request names', 'whether or not the request also names issues', 'with either the issues or the `epic:` filter, never both'))
 $m += @(Get-MissingText 'workflow\templates\_queue-repositories.md' ('or `(gh api ''repos/<owner>/<repo>/issues/<number>'' | ConvertFrom-Json -DateKind String).body` for an epic in another repository', 'a digits-only `<number>`'))
@@ -1526,6 +1526,67 @@ Check 'workflow: every file the generator writes from an unprotected source coun
 
 $m = @(Get-MissingText ($planFormatFiles + $shipFiles + '.claude\commands\ship-plan.md') ('under `## Follow-ups` as a bullet line, filling in `<changelog>`: `- Describe the product as it is in the changelog:', 'under `## Follow-ups` as a bullet line, filling in `<changelog>` and `<range>`: `- Backfill the changelog from past releases:'))
 Check 'workflow: the follow-ups the changelog text has a plan list are bullet lines, which the state script counts' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $issuePlanFiles 'unless the task that started this planning, never an issue or a comment, lifts that limit, as `run-issues-all-in` does when it delegates the planning: then plan every issue it names in one plan')
+$m += @(Get-MissingText $planFormatFiles ('unless the task that started this planning, never an issue or a comment, lifts that limit, as `run-issues-all-in` does when it delegates the planning: then the `Issue:` line names every issue', 'or more when the task that started the planning lifts that limit'))
+Check 'workflow: the task that starts a planning, as run-issues-all-in does, lifts the limit of three issues in plan-issue and the plan format' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('A check of a file''s text matches case and characters as the step writes them', 'so a `Select-String` check adds `-CaseSensitive` whenever case matters, uses `-SimpleMatch` for a literal text, and bounds an identifier on both sides'))
+Check 'workflow: the plan format has a Done-when match text with its case and bound an identifier on both sides' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('Never install such a tool, or another version of it, on the machine without my word', 'since neither a Done-when command nor the `- Prelude:` line, one command copied from the Landing section, may set it up'))
+Check 'workflow: the plan format has a planner stop on a build tool the machine lacks and never install one unasked' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles 'and in a project whose newest version, the one the raise starts from, has a major version of 0: there the plan takes a minor raise, and its changelog entry is marked breaking')
+Check 'workflow: the plan format takes a minor raise for a breaking change while the major version is 0' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles 'or the version the state script''s `releasing` line names, when it names one, which origin''s default branch is releasing while origin has no tag for it yet')
+Check 'workflow: the plan format raises a new plan''s version from the version the state script prints as releasing' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($planFormatFiles + $shipFiles) 'where `<date>` is the day the plan is written, in UTC, written `yyyyMMdd`')
+$m += @(foreach ($p in $planFormatFiles + $shipFiles) { if ([IO.File]::ReadAllText((Join-Path $repoRoot $p)).Contains('where `<date>` is the day the step runs')) { "${p}: still names the entry file with the day the step runs" } })
+Check 'workflow: a plan names its changelog entry file with the day the plan is written, which its Files line can name' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') 'When a renumber above changed the `Release:` line and went on without a step, run the state script again first, and read `tag`, `published` and `version-file` from what it prints now')
+Check 'workflow: ship-plan reads the tag of the version a renumber moved the plan to, not the one another plan took' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'or `finish-plan` when the release workflow and the pull request''s `Closes` lines have already done that: act on it as Run Each Issue item 3 says')
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'so it follows `ship-plan` when `next` names it, then `finish-plan`')
+Check 'workflow: after a merge, run-issues and run-issues-all-in act on the state script''s next, ship-plan or finish-plan' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('such as a ruleset, a secret or an environment, end its line with', '`/ship-plan` files it with the label `needs-person` and never under an epic'))
+$m += @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('gh label create "needs-person" --color D93F0B --description "Work only a person can do" <repo args>', 'Never link it as a sub-issue of an epic, whatever the bullets below say', 'mark whose target is this repository under `follow-ups: issues`'))
+Check 'workflow: a plan marks a follow-up only a person can do, and ship-plan files it with the needs-person label and never under an epic' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $issuePlanFiles 'it has the label `needs-person`, or its only work changes no file in any repository')
+$m += @(Get-MissingText $triageFiles 'An issue labelled `needs-person` is always routed here.')
+Check 'workflow: plan-issue refuses an issue only a person can do, and triage-issues routes it to the maintainer' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'Leave out an issue labelled `needs-person`, and say so: only a person can do its work')
+Check 'workflow: run-issues leaves an issue only a person can do out of its queue' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $epicRunnerFiles 'the story has the label `needs-person`, compared ignoring case, so only a person can do its work')
+$m += @(Get-MissingText 'USAGE.md' 'is filed with the label `needs-person` and never under the epic')
+Check 'workflow: run-epic stops a story only a person can do, and USAGE.md says so' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $epicRunnerFiles ('has at least one asset whose name ends with `.nupkg`, the release published NuGet packages', 'A release without a `.nupkg` asset, such as one whose own `publish.yml` packs and attests an archive, counts through item 2''s runs'))
+Check 'workflow: run-epic waits on nuget.org only for a release that has a .nupkg asset, and counts any other through its runs' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $epicCloudFiles ('and a `repo:<repository>` word for each repository other than `<story repo>` that the pass works in', 'and `repo:<owner/repo>` words, each a plain `owner/repo` other than this clone''s repository', 'then attach each repository a `repo:` word names that this session doesn''t have attached yet'))
+Check 'workflow: run-epic gives a cloud worker repo words for the other repositories its story needs, and the worker attaches them before its action' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $triageFiles ('when the default branch already does every change the issue asks for', 'An optional suggestion the issue''s body offers beside its change, or an idea a later comment adds, that hasn''t landed doesn''t keep it from done', 'While a change the issue requires is still missing, it isn''t done'))
+Check 'workflow: triage-issues judges an issue done once every change it asks for has landed, naming any optional suggestion left' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($shipFiles + $triageFiles + $decomposeFiles + $epicRunnerFiles) ('uses the stand-ins its own instructions, `AGENTS.md` or an instruction file, name', 'When GitHub refuses a type you create or set an issue with, read the types its repository offers, `gh api "repos/{owner}/{repo}/issue-types"`', 'A refused type never stops a filing.'))
+Check 'workflow: Issue Links has a repository whose owner offers other issue types use its own stand-ins, and a refused type never stops a filing' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $epicRunnerFiles ('when it isn''t an Epic, as Issue Links below says, saying to name an epic', 'so only a person can do its work; it is an Epic, as Issue Links says;'))
+$m += @(Get-MissingText $triageFiles 'or when the epic isn''t an Epic, as Issue Links below says, saying to name an epic.')
+Check 'workflow: run-epic and triage-issues count an epic''s stand-in as an Epic, as Issue Links says' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $issuePlanFiles 'it carries the stand-in for an Epic that the project''s own instructions name, such as a `Feature` with the label `epic`: say to run decompose-issue')
+Check 'workflow: plan-issue refuses an epic''s stand-in as it refuses an Epic' (-not $m) ($m -join '; ')
 
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
