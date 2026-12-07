@@ -221,6 +221,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every render
 - `AGENTS.md`'s Landing section says that where `changelog.d/README.md` exists a plan writes its changelog entries to a file in `changelog.d/`, which a release or `-Fold` writes into the changelog
   - **For:** Every render
+- The template rules have a pre-release plan in a project with `changelog.d/` write what it adds to its own entry file and edit an entry it reshapes or removes where that entry is
+  - **For:** Every render
 - The template rules quote every `gh api` path that holds `{owner}` and `{repo}`
   - **For:** Every render
 - The template rules say `/run-issues-all-in` asks for a review after every push but the one that opens the pull request
