@@ -1575,6 +1575,9 @@ Check 'workflow: run-epic waits on nuget.org only for a release that has a .nupk
 $m = @(Get-MissingText $epicCloudFiles ('and a `repo:<repository>` word for each repository other than `<story repo>` that the pass works in', 'and `repo:<owner/repo>` words, each a plain `owner/repo` other than this clone''s repository', 'then attach each repository a `repo:` word names that this session doesn''t have attached yet'))
 Check 'workflow: run-epic gives a cloud worker repo words for the other repositories its story needs, and the worker attaches them before its action' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $triageFiles ('when the default branch already does every change the issue asks for', 'An optional suggestion the issue''s body offers beside its change, or an idea a later comment adds, that hasn''t landed doesn''t keep it from done', 'While a change the issue requires is still missing, it isn''t done'))
+Check 'workflow: triage-issues judges an issue done once every change it asks for has landed, naming any optional suggestion left' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
