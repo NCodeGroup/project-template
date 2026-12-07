@@ -438,6 +438,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `run-issues-all-in` and Stop the Line write the protected paths as a Markdown list; `ship-plan` appends a decision record's renumber step and the step `renumber`, `conflicts` or `rerender` calls for in one run; a plan with a `Release:` line runs `Update-PublicApi.ps1 -Release`; `plan-bugfix` plans a bug whose state the session can't have
   - **For:** Always
+- `ship-plan` stops before landing a release plan whose `PublicAPI.Unshipped.txt` files still hold entries, which the state script it reads counts on its `unshipped-api` line
+  - **For:** Always
 
 ## The Other Suites
 
@@ -602,6 +604,7 @@ The `test` check needs it, as it needs the suites.
     - It reads the plan's tag as `local` when only the clone has it, which leaves its version free and ships a landed plan again, and as `unknown` when `origin` can't be read
     - It prints the changelog's format, its newest release and the version tags merged into `HEAD` it has no section for
     - It prints `version-file` as `match`, `mismatch <version>` or `-` for the root `version.json` against the plan's `Release:` version
+    - It prints `unshipped-api` as the number of entries the `PublicAPI.Unshipped.txt` files outside ignored folders hold, without blank lines or `#nullable enable`, for a plan with a `Release:` line where `build/Update-PublicApi.ps1` exists, `-` otherwise, and `unknown` when Git can't list the files
     - It prints `renumber: invalid` for a `Release:` line with a prerelease label, such as `v0.2.0-alpha`, which `/ship-plan` stops on
   - Pull request and issue state:
     - It reads an `origin` that isn't on github.com as `host: other`, asking `gh` for none of its pull requests
