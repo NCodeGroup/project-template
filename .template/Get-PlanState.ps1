@@ -130,9 +130,11 @@
     line.
     unshipped-api counts the entries the repository's PublicAPI.Unshipped.txt files hold, tracked or untracked but not
     ignored: each line that isn't blank or #nullable enable, as build/Update-PublicApi.ps1 counts them. It is - without
-    build/Update-PublicApi.ps1 or a Release: line, and unknown when Git can't list the files or one can't be read. The
-    change that releases a version runs build/Update-PublicApi.ps1 -Release, which leaves each file holding only
-    #nullable enable, so /ship-plan stops before it lands a plan whose count isn't 0.
+    build/Update-PublicApi.ps1 or a Release: version of 1.0.0 or later, shaped like v1.2.3 or 1.2.3, and unknown when
+    Git can't list the files or one can't be read. The change that releases 1.0.0 or a later version runs
+    build/Update-PublicApi.ps1 -Release, which leaves each file holding only #nullable enable, so /ship-plan stops
+    before it lands a plan whose count isn't 0. Before 1.0, a library's rules let the whole public API stay in
+    PublicAPI.Unshipped.txt, and the plan that releases 1.0.0 moves it.
     unfiled counts the lines of PLAN.md's ## Follow-ups section, up to the next ## heading, that start with "- " or "* "
     and don't end with a mark /ship-plan appends: an em dash, then "filed as #<number>" or "already tracked as
     #<number>", either with <owner/repo> before the #, or "dropped". A line that says only None or Nothing doesn't
@@ -259,9 +261,11 @@ function Get-VersionFileState([string]$Path, [string]$Release) {
 
 # The entries the repository's PublicAPI.Unshipped.txt files hold, tracked or untracked but not ignored: each line
 # that isn't blank or #nullable enable, as build/Update-PublicApi.ps1 counts them. - without that script or a Release:
-# line, and unknown when Git can't list the files or one can't be read.
+# version of 1.0.0 or later, since before 1.0 a library's rules let the whole surface stay in PublicAPI.Unshipped.txt,
+# and unknown when Git can't list the files or one can't be read.
 function Get-UnshippedApi([string]$Folder, [string]$Release) {
-    if ($Release -eq '-' -or -not (Test-Path -LiteralPath (Join-Path $Folder 'build/Update-PublicApi.ps1') -PathType Leaf)) { return '-' }
+    $version = ConvertTo-PlanVersion $Release
+    if ($null -eq $version -or $version.Major -lt 1 -or -not (Test-Path -LiteralPath (Join-Path $Folder 'build/Update-PublicApi.ps1') -PathType Leaf)) { return '-' }
     $files = @(& git -C $Folder -c core.quotePath=false ls-files --cached --others --exclude-standard 2>$null)
     if ($LASTEXITCODE) { return 'unknown' }
     $count = 0

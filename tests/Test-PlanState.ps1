@@ -1039,7 +1039,11 @@ Remove-Item -LiteralPath $lateVersion
 $r = Test-State (Get-State $lateRepo -NoFetch) @{ 'version-file' = '-' }
 Check 'version-file: no version.json is -' $r.Ok $r.Detail
 
-# 19b. The entries a release plan leaves in its PublicAPI.Unshipped.txt files.
+# 19b. The entries a release plan leaves in its PublicAPI.Unshipped.txt files. Before 1.0 the whole surface may stay
+# in PublicAPI.Unshipped.txt (the template's ADR-0131), so the count is for a Release: version of 1.0.0 or later.
+$apiPlanText = [IO.File]::ReadAllText($latePlan)
+$stablePlanText = $apiPlanText -replace '(?m)^Release: [^\r\n]*', 'Release: v1.0.0'
+Write-Text $latePlan $stablePlanText
 $lateApi = Join-Path $lateRepo 'src/Lib'
 New-Item -ItemType Directory -Force (Join-Path $lateRepo 'build'), (Join-Path $lateApi 'bin'), (Join-Path $lateRepo 'src/Other') | Out-Null
 Write-Text (Join-Path $lateRepo 'build/Update-PublicApi.ps1') "exit 0`n"
@@ -1051,29 +1055,34 @@ Write-Text (Join-Path $lateRepo 'src/Other/PublicAPI.Shipped.txt') "#nullable en
 $r = Test-State (Get-State $lateRepo -NoFetch) @{ 'unshipped-api' = '3' }
 Check 'unshipped-api: counts the entries of every PublicAPI.Unshipped.txt outside an ignored folder, without blank lines or #nullable enable' $r.Ok $r.Detail
 
+Write-Text $latePlan ($apiPlanText -replace '(?m)^Release: [^\r\n]*', 'Release: v0.9.0')
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ release = 'v0.9.0'; 'unshipped-api' = '-' }
+Check 'unshipped-api: a Release: version below 1.0.0 is -, since the whole surface may stay in PublicAPI.Unshipped.txt before 1.0' $r.Ok $r.Detail
+Write-Text $latePlan $stablePlanText
+
 Write-Text (Join-Path $lateApi 'PublicAPI.Unshipped.txt') "#nullable enable`n"
 Write-Text (Join-Path $lateRepo 'src/Other/PublicAPI.Unshipped.txt') "#nullable enable`n"
 $r = Test-State (Get-State $lateRepo -NoFetch) @{ 'unshipped-api' = '0' }
 Check 'unshipped-api: 0 once every PublicAPI.Unshipped.txt holds only #nullable enable' $r.Ok $r.Detail
 
-$apiPlanText = [IO.File]::ReadAllText($latePlan)
 Write-Text $latePlan ($apiPlanText -replace '(?m)^Release: .*\r?\n', '')
 $r = Test-State (Get-State $lateRepo -NoFetch) @{ release = '-'; 'unshipped-api' = '-' }
 Check 'unshipped-api: a plan without a Release: line is -' $r.Ok $r.Detail
-Write-Text $latePlan $apiPlanText
+Write-Text $latePlan $stablePlanText
 
 Remove-Item -LiteralPath (Join-Path $lateRepo 'build') -Recurse -Force
 $r = Test-State (Get-State $lateRepo -NoFetch) @{ 'unshipped-api' = '-' }
 Check 'unshipped-api: no build/Update-PublicApi.ps1 is -' $r.Ok $r.Detail
 Remove-Item -LiteralPath (Join-Path $lateRepo 'src'), (Join-Path $lateRepo '.gitignore') -Recurse -Force
+Write-Text $latePlan $apiPlanText
 
-$apiFunctions = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Read-Lines', 'Get-UnshippedApi' }, $true)
+$apiFunctions = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Read-Lines', 'ConvertTo-PlanVersion', 'Get-UnshippedApi' }, $true)
 foreach ($apiFunction in $apiFunctions) { . ([scriptblock]::Create($apiFunction.Extent.Text)) }
 $noGit = Join-Path $Work 'unshipped-no-git'
 New-Item -ItemType Directory -Force (Join-Path $noGit 'build') | Out-Null
 Write-Text (Join-Path $noGit 'build/Update-PublicApi.ps1') "exit 0`n"
 Write-Text (Join-Path $noGit '.git') "gitdir: no-such-folder`n"
-$answer = Get-UnshippedApi $noGit 'v0.2.0'
+$answer = Get-UnshippedApi $noGit 'v1.2.0'
 # Get-UnshippedApi's git call fails on purpose: don't let its exit code leak into the next section.
 $global:LASTEXITCODE = 0
 Check 'unshipped-api: unknown when Git can''t list the files' ($answer -eq 'unknown') "answer='$answer'"
@@ -1085,7 +1094,7 @@ Write-Text (Join-Path $unreadable 'build/Update-PublicApi.ps1') "exit 0`n"
 Write-Text (Join-Path $unreadable 'PublicAPI.Unshipped.txt') "#nullable enable`nLib.A() -> void`n"
 # Read-Lines fails, as it does for a file Get-UnshippedApi can't read: the real function is put back right after.
 function Read-Lines([string]$File) { throw "Can't read $File." }
-$answer = Get-UnshippedApi $unreadable 'v0.2.0'
+$answer = Get-UnshippedApi $unreadable 'v1.2.0'
 foreach ($apiFunction in $apiFunctions) { . ([scriptblock]::Create($apiFunction.Extent.Text)) }
 Check 'unshipped-api: unknown when a PublicAPI.Unshipped.txt can''t be read' ($answer -eq 'unknown') "answer='$answer'"
 
