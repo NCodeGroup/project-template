@@ -1572,6 +1572,9 @@ Check 'workflow: run-epic stops a story only a person can do, and USAGE.md says 
 $m = @(Get-MissingText $epicRunnerFiles ('has at least one asset whose name ends with `.nupkg`, the release published NuGet packages', 'A release without a `.nupkg` asset, such as one whose own `publish.yml` packs and attests an archive, counts through item 2''s runs'))
 Check 'workflow: run-epic waits on nuget.org only for a release that has a .nupkg asset, and counts any other through its runs' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $epicCloudFiles ('and a `repo:<repository>` word for each repository other than `<story repo>` that the pass works in', 'and `repo:<owner/repo>` words, each a plain `owner/repo` other than this clone''s repository', 'then attach each repository a `repo:` word names that this session doesn''t have attached yet'))
+Check 'workflow: run-epic gives a cloud worker repo words for the other repositories its story needs, and the worker attaches them before its action' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
