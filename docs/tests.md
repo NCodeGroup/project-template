@@ -648,6 +648,7 @@ The `test` check needs it, as it needs the suites.
     - It prints `unshipped-api` as the number of entries the `PublicAPI.Unshipped.txt` files outside ignored folders hold, without blank lines or `#nullable enable`, for a plan whose `Release:` version is 1.0.0 or later where `build/Update-PublicApi.ps1` exists, `-` otherwise, and `unknown` when Git can't list the files or one of them can't be read
     - It counts a file with CRLF line endings as one with LF, leaves out a file Git lists that is gone from the working tree, and prints `-` for a `Release:` value that isn't a version
     - It prints `renumber: invalid` for a `Release:` line with a prerelease label, such as `v0.2.0-alpha`, which `/ship-plan` stops on
+    - It prints `releasing`, the version the default branch's changelog heading or its `version.json`, without a prerelease label, names before `origin` has its tag, and `-` once `origin` has it, and moves a plan's `renumber` past it
   - Pull request and issue state:
     - It reads an `origin` that isn't on github.com as `host: other`, asking `gh` for none of its pull requests
     - It counts a merged GitHub pull request, read through a stand-in for `gh`, as landed only when its merge commit is on the default branch and its head holds `HEAD` or has its tree, also when an older one merged under a newer open or closed one, and prints its merge commit on the `merge` line

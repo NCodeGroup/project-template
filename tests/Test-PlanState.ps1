@@ -928,6 +928,8 @@ try {
 finally { Pop-Location }
 $r = Test-State (Get-State $lateRepo) @{ renumber = 'v0.3.0'; next = 'ship-plan' }
 Check 'renumber: a merged changelog heading at the plan''s version moves it a minor version on' $r.Ok $r.Detail
+$r = Test-State (Get-State $lateRepo) @{ releasing = 'v0.2.0' }
+Check 'releasing: a changelog heading on the default branch that origin has no tag for is the version it releases' $r.Ok $r.Detail
 
 Push-Location $lateSeed
 try {
@@ -937,6 +939,26 @@ try {
 finally { Pop-Location }
 $r = Test-State (Get-State $lateRepo) @{ renumber = 'v0.4.0' }
 Check 'renumber: a newer tag moves it past the tag' $r.Ok $r.Detail
+
+Write-Text (Join-Path $lateSeed 'version.json') "{`n  `"version`": `"0.4.0-alpha`"`n}`n"
+Push-Location $lateSeed
+try {
+    Invoke-Git add version.json
+    Invoke-Git commit -q -m 'Set version 0.4.0'
+    Invoke-Git push -q origin HEAD:refs/heads/main
+}
+finally { Pop-Location }
+$r = Test-State (Get-State $lateRepo) @{ releasing = 'v0.4.0'; renumber = 'v0.5.0' }
+Check 'releasing: the default branch''s version.json, without its prerelease label, names the version it releases before origin has its tag, and the plan moves past it' $r.Ok $r.Detail
+Push-Location $lateSeed
+try {
+    Invoke-Git rm -q version.json
+    Invoke-Git commit -q -m 'Drop version.json'
+    Invoke-Git push -q origin HEAD:refs/heads/main
+}
+finally { Pop-Location }
+$r = Test-State (Get-State $lateRepo) @{ releasing = '-'; renumber = 'v0.4.0' }
+Check 'releasing: nothing once origin has a tag for every version the default branch names' $r.Ok $r.Detail
 
 Write-Text $latePlan ((Get-Content -Raw $latePlan).Replace('Release: v0.2.0', 'Release: v0.2.1').Replace("`r`n", "`n"))
 $r = Test-State (Get-State $lateRepo) @{ release = 'v0.2.1'; renumber = 'v0.3.1' }
