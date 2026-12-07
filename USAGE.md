@@ -331,7 +331,7 @@ An issue that needs a decision stops and keeps its worktree for `/continue-plan`
 
 The plan records it on an `Issue:` line under its title and posts itself to each issue as one collapsed comment, so each issue keeps a snapshot, with `gh`.
 
-A re-plan that changes the Decisions or adds or removes steps posts a short follow-up.
+A re-plan that changes the Decisions or adds or removes steps posts a short follow-up on the issues those steps serve, or on every issue of the plan when it changes the Goal or Out of scope.
 
 When you ask for the push, the pull request description gets a short summary of the plan and `Closes #42`. `/run-issues` writes it again after each review round that adds fix steps, so it describes the plan that lands.
 
@@ -343,11 +343,12 @@ Only the planning session posts; the executor never calls `gh`.
 - It asks nothing.
 - It fixes every follow-up and every NCode Review finding that holds in that pull request:
   - Out of scope included.
+  - Each nit that holds in a review of its own plan, which gets a fix step like any other finding.
   - Protected paths too, when you name the issues by number rather than give a filter.
   - With a filter, protected paths too once you authorize them in the session: the run then fixes each finding it left for you, and names your word in the description, the recommendation and the report.
   - With a filter, it stops before opening the pull request when its own plan changes a protected path, until you authorize protected paths in the session; a `/run-epic` story's `Take` step is exempt and listed.
   - A command, prompt or skill copy a generator writes from a source that isn't protected counts as that source ([ADR-0096](template/docs/decisions/project-template/0096-a-regenerated-copy-counts-as-its-source-and-a-filter-run-stops-on-its-own-protected-paths.md)).
-  - It lists each protected path it changes in the pull request description.
+  - It lists each protected path it changes in the pull request description, one bullet each, those it edited by hand before the copies it regenerated.
 - It asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own, and sets no limit on reviews or replies.
   - It stops a loop only when two reviews in a row add fix steps while the commits between them changed nothing.
 - It ends once the pull request is clean and the merge is recommended, without waiting for the merge:
@@ -537,6 +538,7 @@ When the default branch has changed files the plan also changed, so the pull req
 - The state script's `conflicts` line names those files, found with `git merge-tree` without touching the working tree.
 - `/ship-plan` adds a step that merges the default branch in and says how to resolve each file, and lands once that step is executed and reviewed.
 - An open pull request gets the same step.
+- When another plan also took the number of a decision record this plan adds, `/ship-plan` first adds the step that renumbers this plan's record, then, in the same run, the renumber or merge step the state calls for, so one execution and one review cover them all.
 - A branch that merges cleanly isn't merged in: the pull request merges it.
 
 Once the plan has landed it files each of the plan's follow-ups as an issue labelled `follow-up`, or the label `follow-up-label` names, skipping any you named to drop and any an open issue already covers.
