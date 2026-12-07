@@ -1424,6 +1424,9 @@ $m = @(Get-MissingText $orchestrateCopies ('it reads the step and the Context fo
 $m += @($orchestrateCopies | Where-Object { [IO.File]::ReadAllText((Join-Path $repoRoot $_)).Contains('the full step text copied from') })
 Check 'workflow: orchestrate-plan names the step for the executor to read in PLAN.md instead of copying its text into the task' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $orchestrateCopies ('Then read the step''s diff against its Change', 'an edit the Change doesn''t ask for is a deviation too, in a file the step lists as well', 'naming the edit, so the re-plan keeps it in the step or reverts it'))
+Check 'workflow: orchestrate-plan reads each step diff against its Change and re-plans an edit the Change does not ask for' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
