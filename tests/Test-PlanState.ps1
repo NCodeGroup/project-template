@@ -1078,6 +1078,17 @@ $answer = Get-UnshippedApi $noGit 'v0.2.0'
 $global:LASTEXITCODE = 0
 Check 'unshipped-api: unknown when Git can''t list the files' ($answer -eq 'unknown') "answer='$answer'"
 
+$unreadable = Join-Path $Work 'unshipped-unreadable'
+New-Item -ItemType Directory -Force (Join-Path $unreadable 'build') | Out-Null
+Invoke-Git init -q -b main $unreadable
+Write-Text (Join-Path $unreadable 'build/Update-PublicApi.ps1') "exit 0`n"
+Write-Text (Join-Path $unreadable 'PublicAPI.Unshipped.txt') "#nullable enable`nLib.A() -> void`n"
+# Read-Lines fails, as it does for a file Get-UnshippedApi can't read: the real function is put back right after.
+function Read-Lines([string]$File) { throw "Can't read $File." }
+$answer = Get-UnshippedApi $unreadable 'v0.2.0'
+foreach ($apiFunction in $apiFunctions) { . ([scriptblock]::Create($apiFunction.Extent.Text)) }
+Check 'unshipped-api: unknown when a PublicAPI.Unshipped.txt can''t be read' ($answer -eq 'unknown') "answer='$answer'"
+
 # 20. Version tags without a changelog section.
 $r = Test-State (Get-State $lateRepo -NoFetch) @{ 'changelog-backfill' = 'v0.1.0' }
 Check 'backfill: a missing changelog names the tag merged into HEAD, not a later one' $r.Ok $r.Detail
