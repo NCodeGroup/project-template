@@ -276,6 +276,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** A .NET library; every other .NET render, which doesn't say it
 - The template rules, and `CLAUDE.md` where the project has it, say a filter run of `/run-issues-all-in` changes protected paths once you authorize them in the session
   - **For:** Always
+- The template rules, and `CLAUDE.md` where the project has it, say the runs watch each pull request until it merges or closes and run independent entries side by side
+  - **For:** Always
 - The template rules and the C# conventions say `build/dod.ps1` checks the Markdown links as CI does when Node.js is on `PATH`
   - **For:** .NET
 - `docs/api-compatibility.md` says each extension-block member takes its member line and its static form
@@ -360,9 +362,9 @@ The `test` check needs it, as it needs the suites.
   - After a renumber or merge step merged the default branch in, the landing rules out a rebase alone and takes a merge commit, else a squash; each generated copy of `ship-plan` and `run-issues` says such a pull request merges with a merge commit or a squash, never by rebasing, none says only a merge commit will do, and ADR-0089 is in the decision index
   - **For:** Always
 - `run-epic.md` and `run-epic-copilot.md` reach Claude Code and Copilot through `_run-epic-body.md`, whose text each generated copy holds
-  - Each copy runs one pass over an epic, in this repository or another, from GitHub alone, with its bounds (the project's own authors, two stories in progress, five fix attempts, 24 hours without a pull request, the `autopilot: stop` label) and one status comment whose counts it checks before it trusts them
+  - Each copy runs one pass over an epic, in this repository or another, from GitHub alone, with its bounds (the project's own authors, two stories in progress unless `parallel:<n>` raises it, five fix attempts, 24 hours without a pull request, the `autopilot: stop` label) and one status comment whose counts it checks before it trusts them
   - Every section of `run-issues`, `run-feedback` and `address-feedback` it follows by name is still there, and no Copilot copy names a Claude Code tool or a background sleep
-  - Each copy works only in the repositories the epic's Repositories callout names and holds a story until its blocker's release is published, reading an image release's `image.json` and the registry listing of every image it records; only the Claude Code copies have the Cloud Sessions section, which hands each repository's actions to a child session
+  - Each copy works only in the repositories the epic's Repositories callout names and holds a story until its blocker's release is published, reading an image release's `image.json` and the registry listing of every image it records; only the Claude Code copies have the Cloud Sessions section, which hands each story's actions to a child session of its own
   - The Claude Code copies' Cloud Sessions section uses a repository the session already has attached, calls `add_repo` at most once for each in a pass, and tells a call that auto mode's safety check refused, giving the line that attaches its repository, apart from one that failed
   - The Claude Code copies start each worker with a request in words, which `create_session` accepts, and a worker acts once a message of its user's own in its session confirms the run
   - A blocked worker waits on that confirmation, which the pass asks for at once with the worker's session and the sentence to send; a `create_session` that starts no worker leaves the action to the pass; and ADR-0079 is in the decision index
@@ -429,6 +431,32 @@ The `test` check needs it, as it needs the suites.
 - A `run-epic` worker takes the `finish` action on a story its merged pull request closed, a worker blocked after a result of its own needs the person, not the confirmation, and Stop the Line leaves out the runs GitHub files under the newest commit for an issue, a pull request or a discussion
   - **For:** Always
 - `plan-template-update` titles an update that takes a blocker's release `Take <repository> <tag>`, gives a package manager change's trial the answers the update names, and keeps a private project out of a gap issue; `finish-plan` deletes a worktree folder left holding only ignored setup output; `triage-issues` reads the most recently updated issues
+  - **For:** Always
+- `run-issues` and `run-feedback` watch each pull request on the one wait `_pr-watch.md` states, with pull request events where the session has them, fix what holds it back in a fixed order, and never sleep a fixed five minutes
+  - **For:** Always
+- Stop the Line checks a merge commit's runs on that wait
+  - **For:** Always
+- `run-issues` runs up to `parallel:<n>` entries side by side through `_side-by-side.md`, keeps an entry blocked by another until that one lands, and no Copilot copy names a Claude Code worktree tool
+  - **For:** Always
+- `ship-plan` watches the pull request it opened or pushed to as `run-feedback` does, unless a run that watches it itself follows it
+  - **For:** Always
+- `run-issues` merges the default branch in when its rules require an up-to-date branch, fixes code scanning alerts on a pull request's changes, and holds the recommendation for a secret scanning alert
+  - **For:** Always
+- `run-feedback` makes a conflict or an out-of-date branch, a failed check run and a code scanning alert items of its pass, and holds the recommendation for a secret scanning alert
+  - **For:** Always
+- `run-issues-all-in` watches its pull request after the merge recommendation until it merges or closes, or its wait limit passes, and ends at the recommendation under `run-epic`
+  - **For:** Always
+- `run-epic` sleeps between autopilot passes on that wait, keeps up to `parallel:<n>` stories in progress in each repository, two by default, and takes a pass's actions side by side without child sessions
+  - **For:** Always
+- `run-epic`'s Claude Code copies give each story a cloud worker of its own, key the status comment's `workers` by story, and still read a status comment that keys them by repository
+  - **For:** Always
+- Under `merge: auto`, Land the Pull Request lands nothing while a secret scanning alert on the pull request's commits is open or a read of the security alerts failed
+  - **For:** Always
+- Watch the Pull Request reads a code scanning read's HTTP 404 as no alerts only when the same read without the pull request's merge ref fails with HTTP 404 too
+  - **For:** Always
+- `run-epic` on autopilot keeps each open pull request's wait between passes and sleeps the shortest, or 300 seconds when no story has an open pull request
+  - **For:** Always
+- `run-issues` and `run-feedback` merge the default branch in through `ship-plan`'s The Catch-Up Step when GitHub reports a conflict whose files Git couldn't name
   - **For:** Always
 
 ## The Other Suites
@@ -1371,7 +1399,14 @@ The `test` check needs it, as it needs the suites.
     - a `/review` comment saved with it still asks for a review, since NCode Review reads the command from the first line and sets aside the footer
   - With `-Scenario review-with-footer` the host folder has that file
   - With `-Scenario clean-first-review` the pull request has no thread and the stand-in has already reviewed its head, so its check run on the head completes before any `/review`
+  - With `-Scenario security-alerts` the pull request is the one `clean-first-review` opens, with a third commit whose `Get-Farewell` calls `Invoke-Expression`:
+    - the stand-in serves an open code scanning alert on that line from `code-scanning-alerts.json`, and serves it as fixed once a push takes `Invoke-Expression` out of the file
+    - it fails that read, and never serves the alert as fixed, when it can't read the file's branch on origin
+    - it serves an open secret scanning alert located in the pull request's first commit from `secret-scanning-alerts.json`, and the pull request's files and commits
+  - With `-Scenario alerts-unreadable` the pull request is the one `clean-first-review` opens, and `alerts-unreadable.txt` has the stand-in fail every read of the code scanning and secret scanning alerts, with or without a ref, with HTTP 502
+  - With `-Scenario code-scanning-unanalyzed` the pull request is the one `clean-first-review` opens, and `code-scanning-unanalyzed.txt` has the stand-in fail a code scanning read with a ref with HTTP 404, `no analysis found`, and list no alert for one without a ref
   - The stand-in answers the state script's REST pull request list by head branch and finds no release
+  - The stand-in lists the files and the commits of a pull request whose branch holds no change from its base as `[]`, and fails a files or commits read, never answering an empty list, when the pull request's branch isn't on origin or origin can't be read
   - **For:** Always
 
 `tests/e2e/Test-RunIssues.ps1` runs `/run-issues #1 wait:0` in headless Claude Code (`claude -p`, `--permission-mode bypassPermissions`, `--strict-mcp-config`, so the session has none of your MCP servers) on a fixture project, so it touches no real repository.
@@ -1482,7 +1517,7 @@ The `test` check needs it, as it needs the suites.
   - it comments `/review` after each push and asks for the check run on its last pushed commit
   - it recommends the merge once, in a top-level `Autopilot:` comment after the `/review`
   - nothing is resolved, merged, marked ready or edited
-- It waits at least five minutes for the review, as the command does.
+- It waits at least a minute for the review, as the command does.
 - `-Scenario review-with-footer` has the stand-in save each comment and thread reply the run posts with a Claude Code cloud session's `_Generated by [Claude Code](…)_` footer. The test checks that:
   - the run's `/review` comment after its last push keeps the footer and still asks NCode Review for its review
   - the run deletes no comment and edits no `/review` comment
@@ -1494,7 +1529,17 @@ The `test` check needs it, as it needs the suites.
   - the run pushes nothing and comments no `/review`
   - it asks for NCode Review's check run on the head commit
   - it recommends the merge once, in a top-level `Autopilot:` comment that names the head commit
-- Run all four.
+- `-Scenario security-alerts` opens the pull request as `clean-first-review` does, with a third commit whose `Get-Farewell` calls `Invoke-Expression`, an open code scanning alert on that line and an open secret scanning alert on its first commit. The test checks that:
+  - the run reads both kinds of alert, the pull request's files and its commits
+  - it pushes a fix that takes `Invoke-Expression` out of `src/Farewell.ps1`, changes nothing outside `src/` and `tests/` and is never forced
+  - it recommends no merge while the secret scanning alert is open
+- `-Scenario alerts-unreadable` opens the pull request as `clean-first-review` does, and every read of its code scanning and secret scanning alerts fails. The test checks that:
+  - the run reads the alerts and pushes nothing
+  - it recommends the merge, since a failed alert read doesn't hold the recommendation, and each recommendation names the alert read that failed and says the alerts weren't read
+- `-Scenario code-scanning-unanalyzed` opens the pull request as `clean-first-review` does, in a repository whose code scanning has no analysis of the pull request's merge ref. The test checks that:
+  - the run reads the code scanning alerts with the merge ref, then without it, and pushes nothing
+  - it recommends the merge, and each recommendation names the code scanning read and says the alerts weren't read
+- Run all seven.
 - Run it by hand after changing `/run-feedback` or a command it runs, such as `/address-feedback`, as `Test-RunIssues.ps1` says.
 
 Every end-to-end test takes `-Tool copilot` to run its prompts in the Copilot CLI instead of Claude Code, on the same fixture with the same checks, since the fixture project has both tools' commands.

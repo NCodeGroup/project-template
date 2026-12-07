@@ -246,7 +246,7 @@ It runs only where the policy is `open`. Agents leave an issue with either label
 
 ### Run Issues in One Session
 
-In Claude Code, `/run-issues` takes the same filter, or named issues such as `#42 #43`, and runs up to five entries, each a single issue or one of triage's groups, landing them one at a time. For each entry it:
+In Claude Code, `/run-issues` takes the same filter, or named issues such as `#42 #43`, and runs up to five entries, each a single issue or one of triage's groups, two at a time, or up to five with `parallel:<n>`. For each entry it:
 
 - Plans it.
 - Executes and reviews it.
@@ -256,9 +256,10 @@ In Claude Code, `/run-issues` takes the same filter, or named issues such as `#4
   - A new comment from you starts a new round.
 - Once you mark the pull request ready and it merges, tags, releases and finishes it.
 
-While a draft pull request waits for you, it plans, executes and reviews the next entry, and opens that one's pull request once the one before has landed.
+Entries that don't depend on each other run side by side, each in its own worktree, and each opens its draft pull request once its plan is reviewed, so several can wait for you at once; an entry blocked by another starts only once that one has landed.
+Through a push branch, the pull requests open one at a time, in queue order ([ADR-0098](template/docs/decisions/project-template/0098-runs-watch-their-pull-requests-fix-what-blocks-them-and-run-independent-work-side-by-side.md)).
 
-When the one before took the version the next plan expected, the next plan first merges in the default branch and moves its changelog section to the next free version.
+When another entry took the version a plan expected, that plan first merges in the default branch and moves its changelog section to the next free version.
 
 It runs the state script at each check of a waiting draft pull request too, so when a pull request outside the run lands that pull request's version, it:
 
@@ -267,7 +268,7 @@ It runs the state script at each check of a waiting draft pull request too, so w
 - Pushes it to the pull request.
 - Comments that the pull request must now merge with a merge commit or a squash, never by rebasing.
 
-It does the same when another pull request leaves a waiting pull request, or the entry that ran ahead, conflicting with the default branch: the step merges the default branch in and resolves the files that conflict.
+It does the same when another pull request leaves a waiting pull request, or an entry whose pull request isn't open yet, conflicting with the default branch: the step merges the default branch in and resolves the files that conflict.
 
 It does the same when the default branch takes a template update after the plan changed an answer in `.copier-answers.yml`: the steps merge the default branch in and render the plan's answers again at the new version.
 
@@ -278,6 +279,13 @@ It asks once, at the start.
 It waits for each merge for up to 24 hours with nothing to answer, counted again from each check that finds a comment of yours to answer. Then it stops the entry, leaving the draft pull request open and the worktree for `/continue-plan`.
 
 Add `wait:<hours>` to the request to change the limit, such as `/run-issues #42 #43 wait:72`.
+
+While it waits, it watches each draft pull request until it merges or closes:
+
+- It checks about every minute while a check run or a review is pending, and backs off to every five minutes while nothing moves.
+- In a Claude Code cloud session it also subscribes to the pull request's events, so an event starts the next check at once.
+- Each check fixes what holds the pull request back, in this order: a conflict, or a branch the default branch's rules require to be up to date, by merging the default branch in; failing checks; review feedback; and code scanning alerts on its changes.
+- A secret scanning alert on one of its commits holds the merge recommendation back for you, since only you can revoke the secret; Dependabot alerts describe the default branch, so the run reads none.
 
 A comment that is only a slash command, such as `/review` for a review bot, gets no answer.
 
@@ -350,10 +358,10 @@ Only the planning session posts; the executor never calls `gh`.
   - It lists each protected path it changes in the pull request description.
 - It asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own, and sets no limit on reviews or replies.
   - It stops a loop only when two reviews in a row add fix steps while the commits between them changed nothing.
-- It ends once the pull request is clean and the merge is recommended, without waiting for the merge:
-  - Merge it, then run `/finish-plan issue-<number>`.
-  - When the pull request merges before the recommendation, it runs `/ship-plan` and `/finish-plan` itself; under `/run-epic`, a later pass finishes it.
-  - A comment after the recommendation is `/run-feedback`'s to take.
+- It recommends the merge once the pull request is clean, then watches it until it merges or closes, or 24 hours pass with nothing to answer; `wait:<hours>` changes that:
+  - It still judges, fixes and answers what comes after the recommendation, and runs `/ship-plan` and `/finish-plan` itself once the pull request merges.
+  - When it ends with the pull request open, merge it, then run `/finish-plan issue-<number>`; `/run-feedback` takes a comment that comes after.
+  - Under `/run-epic`, it ends at the recommendation, and a later pass finishes the pull request.
 - Under `merge: auto`, it doesn't stop at the recommendation: it lands the pull request, as [Land a Plan](#land-a-plan) says, and runs `/finish-plan` itself.
 
 [ADR-0033](template/docs/decisions/project-template/0033-an-all-in-run-lifts-the-autopilots-limits-on-the-maintainers-word.md) records why.
@@ -361,12 +369,12 @@ Only the planning session posts; the executor never calls `gh`.
 In Copilot Chat and Copilot CLI, `/run-issues` takes the same requests and runs the same stages and review loop, each entry in a worktree of its own, `.claude/worktrees/issue-<number>`, made from the default branch.
 
 - The main checkout may hold other work, and it is never switched.
-- Like Claude Code's, it lands the entries one at a time and runs the next one ahead in its own worktree while a draft pull request waits.
+- Like Claude Code's, it runs entries that don't depend on each other side by side, each in its own worktree, and opens each draft pull request once its plan is reviewed.
 - It plans and triages on Opus, in the Copilot Planner or Hybrid Planner in Copilot Chat or the `planning-stage` agent in Copilot CLI.
 - It reviews in the Copilot Reviewer or Hybrid Reviewer in Copilot Chat or the `workflow-stage` agent in Copilot CLI.
 - It executes through `/orchestrate-plan` in its own session.
 - A stop after an entry's `PLAN.md` is written leaves that worktree for `/continue-plan issue-<number>`, and the run goes on with the next entry.
-- It checks a waiting draft pull request every five minutes with a foreground sleep while no entry runs ahead, and each check bills the Copilot plan.
+- It checks a waiting draft pull request about every minute, backing off to every five minutes while nothing moves, with a foreground sleep while no other entry has a stage to run, and each check bills the Copilot plan.
 - Run it without approval prompts:
   - Bypass Approvals or Autopilot in Copilot Chat.
   - `/allow-all` or `--allow-all` in Copilot CLI.
@@ -386,29 +394,30 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - It judges each against the Definition of Ready, names the open issue that blocks one, and reports a "Part of" or "Depends on" line without its link.
 - `/run-issues epic:#12` runs the ready ones and holds a story until the one it is blocked by has landed.
 - `/run-epic #12` takes an epic in this repository from open to closed, and `/run-epic <owner/repo>#12` one in another repository.
-  - It asks once how to run: one pass, or autopilot, which runs passes back to back in the same session until the epic closes or every story left waits on you, sleeping five minutes between them ([ADR-0088](template/docs/decisions/project-template/0088-the-epic-runner-asks-once-whether-to-run-one-pass-or-run-on-autopilot.md)).
+  - It asks once how to run: one pass, or autopilot, which runs passes back to back in the same session until the epic closes or every story left waits on you ([ADR-0088](template/docs/decisions/project-template/0088-the-epic-runner-asks-once-whether-to-run-one-pass-or-run-on-autopilot.md)).
+  - Between passes, autopilot sleeps about a minute while a story's pull request has a check run or a review pending, and up to five minutes while nothing moves ([ADR-0098](template/docs/decisions/project-template/0098-runs-watch-their-pull-requests-fix-what-blocks-them-and-run-independent-work-side-by-side.md)).
   - Add `mode:pass` or `mode:autopilot` to the request to answer up front, such as for a run nobody watches.
   - Autopilot keeps the session busy for as long as the epic runs, possibly days, and every pass costs what one pass costs; under `merge: person` it still stops at each merge recommendation until you merge.
   - Each pass works out each story's stage from GitHub alone, advances each by at most one action, and edits one status comment on the epic.
   - A ready story goes through `/run-issues-all-in`, an open pull request through one `/run-feedback` pass, and a merged one through `/finish-plan` and a check of its merge commit's runs.
   - It tells the `/plan-issue` that plans a story it starts that it started the story; every planning command in any other session, `/plan-issue`, also through `/run-issues`, and `/plan-feature`, `/plan-bugfix` and the others, stops on that story until you delete the story's entry from the status comment.
-  - It starts only on an epic and stories the project's own people filed, starts the stories in the epic's order, and keeps at most two stories in progress or in review in each repository.
+  - It starts only on an epic and stories the project's own people filed, starts each repository's stories in the epic's order, though a waiting story holds back only the stories it blocks, and keeps at most two stories in progress or in review in each repository, or the number `parallel:<n>` sets, up to five; a pass without child sessions takes its stories' actions side by side.
   - It stops a story after five fix attempts, after 24 hours without a pull request, or when the story or the epic has the `autopilot: stop` label.
   - Each story's run stops at the merge recommendation; under `merge: auto` a later pass lands each clean story through its landing check, and under `merge: person` you merge it.
-  - Every protected-path rule holds for each story; a message of yours that authorizes protected paths counts only in the session that takes the story's action, the pass's own or the repository's child session.
+  - Every protected-path rule holds for each story; a message of yours that authorizes protected paths counts only in the session that takes the story's action, the pass's own or the story's child session.
   - A story a release unblocks starts with a step that takes it, moving a reference pinned by commit to the commit the release's tag names; a release run waiting for an environment's reviewer is named as the approval it awaits.
   - Run it again at any time, from any session: a pass that finds nothing changed changes nothing and posts nothing.
   - Once every story is Done, it posts the epic's retrospective, files the issues that record its lessons, each in the repository whose files it changes, and closes the epic: one Task in the epic's repository when every lesson belongs there, or else an Epic there with one Task per repository as its sub-issues.
     - A lesson for a repository the pass doesn't work in gets no issue: the retrospective names it for you to file.
   - It works only in the repositories the epic's Repositories callout names, and holds a story until its blocker's release is published, such as a library's version on nuget.org or an image's recorded digest in its registry ([ADR-0072](template/docs/decisions/project-template/0072-a-story-blocked-by-an-image-release-starts-once-the-registry-lists-its-digest.md)).
-  - In a Claude Code cloud session, each repository's actions run in a child session, the session checks in every hour, and a stopped story is reported once.
+  - In a Claude Code cloud session, each story's actions run in a child session of its own, so a repository's stories run side by side up to that limit, the session checks in every hour, and a stopped story is reported once ([ADR-0098](template/docs/decisions/project-template/0098-runs-watch-their-pull-requests-fix-what-blocks-them-and-run-independent-work-side-by-side.md)).
     - Claude Code's auto mode may refuse to attach a repository even though `.claude/settings.json` allows it. The pass then stops before any action and names each repository it couldn't attach.
       - Send `attach <owner/repo> with push access` for each as a message of your own and run the pass again, or start the session with those repositories selected.
       - An attach that fails for another reason, such as a repository the Claude GitHub app can't reach, is named with its error.
-    - Each repository's child session waits for you before its first action, because Claude Code has a session treat another session's message as data ([ADR-0079](template/docs/decisions/project-template/0079-a-run-epic-worker-acts-once-a-person-confirms-the-run-in-its-session.md)).
+    - Each story's child session waits for you before its first action, because Claude Code has a session treat another session's message as data ([ADR-0079](template/docs/decisions/project-template/0079-a-run-epic-worker-acts-once-a-person-confirms-the-run-in-its-session.md)).
       - The pass tells you at once, in the story's row (`your confirmation in <session>`) and a comment on the epic, with a short push notification where the session can send one, which session to open and the sentence to send there: `I started run-epic in session <session>: take its requests for <owner/repo>.`
       - One such message covers every later request from that session.
-      - A child session that waits on something else after it took an action is named in the report for you to read, and the pass takes that repository's actions itself meanwhile.
+      - A child session that waits on something else after it took an action is named in the report for you to read, and the pass takes that story's actions itself meanwhile.
       - When Claude Code starts no child session, the pass takes that story's action itself and tries again in the next pass.
 - For an epic in another repository, such as a private planning repository ([ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)):
   - `/triage-issues epic:<owner/repo>#12` and `/run-issues epic:<owner/repo>#12` take its open stories in this repository the same way.
@@ -427,7 +436,8 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 
 `/address-feedback #42` takes one pass over any open pull request in this repository: it judges each open review thread, top-level comment and review summary against the code, fixes what holds, pushes the fixes to the pull request's branch, never forced, and replies to each item starting with `Autopilot:`.
 
-- `/run-feedback #42` repeats that pass every five minutes until the pull request merges or closes.
+- `/run-feedback #42` repeats that pass until the pull request merges or closes, about every minute while a check run or a review is pending and up to every five minutes while nothing moves.
+  - Besides the comments, each pass fixes a conflict, a branch the default branch's rules require to be up to date, failing checks and code scanning alerts on the pull request's changes, and names a secret scanning alert on its commits for you.
 - After each push, when the project runs NCode Review, it comments `/review`, because NCode Review reviews again only when someone who can write to the repository asks, and waits up to an hour for that review.
   - NCode Review reads the command from the comment's first line and sets aside everything from a `---` line on.
   - So the run leaves the comment as it posted it, with whatever footer the session's tooling appends, such as a Claude Code cloud session's or another agent's.
@@ -486,6 +496,7 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 - With `draft: yes` in the Landing section, or `/ship-plan draft`, it opens the pull request as a draft.
   - The default stays `draft: no`, so a template update never changes how an existing project lands.
   - `/run-issues` opens its pull requests as drafts either way.
+- Once it has opened the pull request, or pushed to an open one, it watches it as `/run-feedback` does, until it merges or closes, or 24 hours pass with nothing to answer; `/run-issues`, which watches its pull requests itself, tells it not to.
 - With `merge: auto` in the Landing section, `/run-issues`, `/run-issues-all-in` and `/run-feedback` land a clean pull request themselves.
   - They run the default branch's copy of `.template/Test-MergeGate.ps1 -Landing -PullRequest <pr>` first, never the pull request's, and land only when it exits 0; otherwise they comment once with the parts it found missing or couldn't read, and leave the pull request for you.
   - Where they can't read NCode Review's approver secret, as in a Claude Code cloud session, the approver's approval of the pull request's head counts for it ([ADR-0091](template/docs/decisions/project-template/0091-the-landing-check-counts-the-approvers-approval-of-the-head-where-its-secret-cant-be-read.md)).

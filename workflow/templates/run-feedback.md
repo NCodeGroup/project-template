@@ -9,6 +9,6 @@ Handle every open comment and discussion on this pull request, round after round
 
 {{INPUT}}
 
-You coordinate. Each round is one pass of `address-feedback`: read its installed file, `.claude/commands/address-feedback.md` in the repository, or `~/.claude/commands/address-feedback.md` when the repository has none, and follow its body after the front matter yourself, in this session, with the request above less its `wait:<hours>` word, and with the changes listed under Each Pass below. Between passes, run `Start-Sleep -Seconds 300` as a background command, and run the next pass when it finishes.
+You coordinate. Each round is one pass of `address-feedback`: read its installed file, `.claude/commands/address-feedback.md` in the repository, or `~/.claude/commands/address-feedback.md` when the repository has none, and follow its body after the front matter yourself, in this session, with the request above less its `wait:<hours>` word, and with the changes listed under Each Pass below. Between passes, run `Start-Sleep -Seconds <wait>` as a background command, with the `<wait>` that Watch the Pull Request below gives, and run the next pass when it finishes.
 
 {{PROMPT:_run-feedback-body}}
