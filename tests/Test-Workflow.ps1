@@ -1100,7 +1100,7 @@ $m += @(($followUpShipFiles + 'workflow\templates\ship-plan.md') | Where-Object 
 Check 'workflow: triage, plan-issue, run-issues and ship-plan read and keep the epic hierarchy (ADR-0042)' (-not $m) ($m -join '; ')
 $epicFilterFiles = @(foreach ($root in 'template\', '') { foreach ($c in 'triage-issues', 'run-issues', 'run-issues-all-in') { "$root.claude\commands\$c.md"; "$root.github\prompts\$c.prompt.md"; "$root.github\skills\$c\SKILL.md" } })
 $m = @(Get-MissingText $epicFilterFiles 'epic:<owner/repo>#<number>')
-$m += @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md', '.github\prompts\triage-issues.prompt.md', '.github\skills\triage-issues\SKILL.md', 'workflow\templates\triage-issues.md') ('its own `repos/<owner>/<repo>/issues/<number>` paths', 'when the epic''s `type.name` isn''t `Epic`', 'names no repository or epic number this command can use', 'only when they pass this check', 'whose `<owner/repo>` is the planning repository', 'so give the edit that deletes the line, never one that corrects it', '`/run-issues epic:<owner/repo>#<number>` with the epic''s repository'))
+$m += @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md', '.github\prompts\triage-issues.prompt.md', '.github\skills\triage-issues\SKILL.md', 'workflow\templates\triage-issues.md') ('its own `repos/<owner>/<repo>/issues/<number>` paths', 'or when the epic isn''t an Epic, as Issue Links below says', 'names no repository or epic number this command can use', 'only when they pass this check', 'whose `<owner/repo>` is the planning repository', 'so give the edit that deletes the line, never one that corrects it', '`/run-issues epic:<owner/repo>#<number>` with the epic''s repository'))
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('is a filter, never an issue the request names', 'or `(gh api ''repos/<owner>/<repo>/issues/<number>'' | ConvertFrom-Json -DateKind String).body` for an epic in another repository', 'whether or not the request also names issues', 'with either the issues or the `epic:` filter, never both', 'a digits-only `<number>`'))
 $m += @(Get-MissingText 'workflow\templates\_queue-epic.md' ('is a filter, never an issue the request names', 'whether or not the request also names issues', 'with either the issues or the `epic:` filter, never both'))
 $m += @(Get-MissingText 'workflow\templates\_queue-repositories.md' ('or `(gh api ''repos/<owner>/<repo>/issues/<number>'' | ConvertFrom-Json -DateKind String).body` for an epic in another repository', 'a digits-only `<number>`'))
@@ -1580,6 +1580,10 @@ Check 'workflow: triage-issues judges an issue done once every change it asks fo
 
 $m = @(Get-MissingText ($shipFiles + $triageFiles + $decomposeFiles + $epicRunnerFiles) ('uses the stand-ins its own instructions, `AGENTS.md` or an instruction file, name', 'When GitHub refuses a type you create or set an issue with, read the types its repository offers, `gh api "repos/{owner}/{repo}/issue-types"`', 'A refused type never stops a filing.'))
 Check 'workflow: Issue Links has a repository whose owner offers other issue types use its own stand-ins, and a refused type never stops a filing' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $epicRunnerFiles ('when it isn''t an Epic, as Issue Links below says, saying to name an epic', 'so only a person can do its work; it is an Epic, as Issue Links says;'))
+$m += @(Get-MissingText $triageFiles 'or when the epic isn''t an Epic, as Issue Links below says, saying to name an epic.')
+Check 'workflow: run-epic and triage-issues count an epic''s stand-in as an Epic, as Issue Links says' (-not $m) ($m -join '; ')
 
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
