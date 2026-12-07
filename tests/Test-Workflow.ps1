@@ -1565,6 +1565,10 @@ Check 'workflow: plan-issue refuses an issue only a person can do, and triage-is
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'Leave out an issue labelled `needs-person`, and say so: only a person can do its work')
 Check 'workflow: run-issues leaves an issue only a person can do out of its queue' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $epicRunnerFiles 'the story has the label `needs-person`, compared ignoring case, so only a person can do its work')
+$m += @(Get-MissingText 'USAGE.md' 'is filed with the label `needs-person` and never under the epic')
+Check 'workflow: run-epic stops a story only a person can do, and USAGE.md says so' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE

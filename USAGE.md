@@ -432,6 +432,8 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - [docs/planning.md](docs/planning.md) says how to set up the planning repository, the setting and the organization Project.
 - `/plan-issue` refuses an epic.
 - `/ship-plan` files a story's follow-ups as sub-issues of its epic and says when the epic's last story closes, with a prompt for its retrospective.
+  - A follow-up only a person can do, which its plan marks ` — person`, is filed with the label `needs-person` and never under the epic, so the epic closes without it ([ADR-0099](template/docs/decisions/project-template/0099-epic-workers-reach-their-storys-repositories-and-person-only-work-stays-off-the-epic.md)).
+  - `/plan-issue` refuses an issue with that label, `/run-issues` leaves it out, and `/run-epic` stops a story that has it.
 - Issue forms come from NCodeGroup's `.github` repository, which supplies every repository's defaults, so a project has no `.github/ISSUE_TEMPLATE/` of its own.
 - With a `board: <owner>/<number>` line in the Landing section, the commands also move each story across a GitHub Project's columns.
   - [kanban-board.mjs](docs/kanban-board.md) says how to set one up.
