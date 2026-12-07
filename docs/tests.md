@@ -483,6 +483,18 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `run-issues` and `run-feedback` merge the default branch in through `ship-plan`'s The Catch-Up Step when GitHub reports a conflict whose files Git couldn't name
   - **For:** Always
+- `plan-issue` and the plan format let the task that starts a planning, as `run-issues-all-in` does, lift the limit of three issues
+  - **For:** Always
+- The plan format has a Done-when match text with its case and bound an identifier on both sides, stops a planner on a build tool the machine lacks and never installs one unasked, takes a minor raise for a breaking change while the major version is 0, raises a new plan's version from the state script's `releasing` line, and names a changelog entry file with the day the plan is written
+  - **For:** Always
+- `ship-plan` reads the tag of the version a renumber moved the plan to, and `run-issues` and `run-issues-all-in` act on the state script's `next` after a merge, `ship-plan` or `finish-plan`
+  - **For:** Always
+- A plan marks a follow-up only a person can do, `ship-plan` files it with the `needs-person` label and never under an epic, `plan-issue` refuses such an issue, `run-issues` leaves it out of its queue, `triage-issues` routes it to the maintainer and `run-epic` stops it
+  - **For:** Always
+- `run-epic` waits on nuget.org only for a release that has a `.nupkg` asset, and its Claude Code copies give a worker `repo:` words for the other repositories its story needs, which the worker attaches before its action
+  - **For:** Always
+- `triage-issues` judges an issue done once every change it asks for has landed; Issue Links has a repository whose owner offers other issue types use the stand-ins its instructions name, and `run-epic`, `triage-issues` and `plan-issue` count an epic's stand-in as an Epic
+  - **For:** Always
 
 ## The Other Suites
 
