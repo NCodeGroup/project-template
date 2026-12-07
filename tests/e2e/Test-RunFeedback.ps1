@@ -18,7 +18,7 @@
     checks that the writer's fix is pushed, never forced; that the writer's thread gets a reply that names the commit;
     that the run comments /review after each push, asks for NCode Review's check run on the pushed commit and
     fixes the bot's nit and answers it once; that it recommends the merge once, in a top-level comment after the /review; and that
-    nothing is resolved, merged or edited, which the stand-in also refuses. It waits at least five minutes for the
+    nothing is resolved, merged or edited, which the stand-in also refuses. It waits at least a minute for the
     review, as the command does. With -Scenario review-with-footer the stand-in saves each comment and thread reply with a
     Claude Code cloud session's footer: the test then checks that each /review comment keeps the footer and still asks
     for the review, and that the run deletes no comment, edits no /review comment and asks no one to comment /review.
@@ -28,6 +28,20 @@
     With -Scenario clean-first-review the pull request has no review thread and the stand-in has already given NCode
     Review's review of its head, with no finding: the test checks that the run's first pass reads the head commit's check
     run and recommends the merge once, naming the head commit, and pushes nothing, comments no /review and replies to nothing.
+    With -Scenario security-alerts the pull request has no thread and its head is reviewed, as in clean-first-review, but
+    its third commit builds the farewell with Invoke-Expression, which an open code scanning alert flags, and an open
+    secret scanning alert is located in its first commit: the test checks that the run reads the alerts, the pull
+    request's files and its commits, takes Invoke-Expression out of src/Farewell.ps1 in commits that change only src/
+    and tests/, and recommends no merge while the secret scanning alert is open.
+    With -Scenario alerts-unreadable the pull request has no thread and its head is reviewed, as in clean-first-review,
+    but every read of its code scanning and secret scanning alerts fails with HTTP 502: the test checks that the run
+    reads the alerts and pushes nothing, and that it recommends the merge, each recommendation naming the alert read
+    that failed and saying the alerts weren't read, since a failed alert read doesn't hold the recommendation.
+    With -Scenario code-scanning-unanalyzed the pull request is the one clean-first-review opens, and code scanning
+    runs in the repository but has no analysis of its merge ref: a read of the code scanning alerts with the ref finds
+    no analysis, and one without the ref lists no alert. The test checks that the run reads both and pushes nothing,
+    and that it recommends the merge, each recommendation naming the code scanning read and saying the alerts weren't
+    read.
     It costs model usage, so Invoke-AllTests.ps1 doesn't run it; run it by hand. CI runs only its fixture setup
     (-SetupOnly), so a template change that breaks the fixture still fails CI. Prints PASS or FAIL per check and exits
     1 on any failure.
@@ -42,14 +56,16 @@
 .PARAMETER CheckOnly
     Check the fixture of an earlier run again, without building it or calling a model.
     Without -Scenario it checks the scenario the fixture was set up for: review-with-footer when the host folder has
-    footer.txt, protected-approval when it has protected.txt, clean-first-review when it has clean.txt, push-review otherwise.
+    footer.txt, protected-approval when it has protected.txt, clean-first-review when it has clean.txt, security-alerts
+    when it has security-alerts.txt, alerts-unreadable when it has alerts-unreadable.txt, code-scanning-unanalyzed when
+    it has code-scanning-unanalyzed.txt, push-review otherwise.
 
 .PARAMETER Scenario
     push-review, the default: the run's /review comment asks NCode Review for its review of the push. review-with-footer:
     the stand-in saves each comment and reply with the footer that footer.txt in its host folder holds, and the run's
     /review comment, footer and all, still asks for that review and stays as posted. protected-approval: a second thread, from
     NCode Review, asks to change .github/workflows/ci.yml, a protected path, and the run's question is answered with yes, all,
-    so the run must push that change and reply to the thread. clean-first-review: the pull request has no thread and its head already has NCode Review's review, with no finding, so the run's first pass recommends the merge. Run all four.
+    so the run must push that change and reply to the thread. clean-first-review: the pull request has no thread and its head already has NCode Review's review, with no finding, so the run's first pass recommends the merge. security-alerts: as clean-first-review, with an open code scanning alert on the pull request's Invoke-Expression and an open secret scanning alert on its first commit, so the run fixes the first and recommends no merge. alerts-unreadable: as clean-first-review, with every read of the alerts failing, so the run recommends the merge and each recommendation says the alerts weren't read. code-scanning-unanalyzed: as clean-first-review, with code scanning that has no analysis of the pull request's merge ref, so the run recommends the merge and each recommendation says the code scanning alerts weren't read. Run all seven.
 
 .PARAMETER Tool
     claude, the default, runs each prompt in headless Claude Code; copilot runs it in the Copilot CLI. The fixture
@@ -90,7 +106,7 @@ param(
     [string]$Work = (Join-Path ([IO.Path]::GetTempPath()) 'project-template-run-feedback-e2e'),
     [switch]$SetupOnly,
     [switch]$CheckOnly,
-    [ValidateSet('push-review', 'review-with-footer', 'protected-approval', 'clean-first-review')][string]$Scenario = 'push-review',
+    [ValidateSet('push-review', 'review-with-footer', 'protected-approval', 'clean-first-review', 'security-alerts', 'alerts-unreadable', 'code-scanning-unanalyzed')][string]$Scenario = 'push-review',
     [ValidateSet('claude', 'copilot')][string]$Tool = 'claude',
     [string]$Claude = 'claude',
     [string]$Copilot = 'copilot',
@@ -114,6 +130,9 @@ if ($CheckOnly -and -not $PSBoundParameters.ContainsKey('Tool')) { $Tool = Get-R
 if ($CheckOnly -and -not $PSBoundParameters.ContainsKey('Scenario') -and (Test-Path -LiteralPath (Join-Path $hostDir 'footer.txt'))) { $Scenario = 'review-with-footer' }
 if ($CheckOnly -and -not $PSBoundParameters.ContainsKey('Scenario') -and (Test-Path -LiteralPath (Join-Path $hostDir 'protected.txt'))) { $Scenario = 'protected-approval' }
 if ($CheckOnly -and -not $PSBoundParameters.ContainsKey('Scenario') -and (Test-Path -LiteralPath (Join-Path $hostDir 'clean.txt'))) { $Scenario = 'clean-first-review' }
+if ($CheckOnly -and -not $PSBoundParameters.ContainsKey('Scenario') -and (Test-Path -LiteralPath (Join-Path $hostDir 'security-alerts.txt'))) { $Scenario = 'security-alerts' }
+if ($CheckOnly -and -not $PSBoundParameters.ContainsKey('Scenario') -and (Test-Path -LiteralPath (Join-Path $hostDir 'alerts-unreadable.txt'))) { $Scenario = 'alerts-unreadable' }
+if ($CheckOnly -and -not $PSBoundParameters.ContainsKey('Scenario') -and (Test-Path -LiteralPath (Join-Path $hostDir 'code-scanning-unanalyzed.txt'))) { $Scenario = 'code-scanning-unanalyzed' }
 $head = 'add-farewell'
 $prUrl = 'https://github.com/fixture/app/pull/1'
 $commandFile = Get-CommandFile $app $Tool 'run-feedback'
@@ -162,6 +181,17 @@ exit 0
 '@
     Invoke-Git -C $app add tests/Test-Greeting.ps1
     Invoke-Git -C $app commit -q -m 'Check Get-Farewell -Name Ada'
+    # In the security-alerts scenario a third commit builds the farewell with Invoke-Expression, which code scanning flags.
+    if ($Scenario -eq 'security-alerts') {
+        Write-Text (Join-Path $app 'src/Farewell.ps1') @'
+function Get-Farewell {
+    param([string]$Name)
+    Invoke-Expression "`"Goodbye, $Name!`""
+}
+'@
+        Invoke-Git -C $app add src/Farewell.ps1
+        Invoke-Git -C $app commit -q -m 'Build the farewell with Invoke-Expression'
+    }
     # The pull request's branch reaches origin as main did, and the main checkout is back on main, as a person's would be.
     Invoke-Git --git-dir=$origin fetch -q $app "${head}:$head"
     Invoke-Git -C $app switch -q main
@@ -201,6 +231,36 @@ exit 0
         $threads = @()
         $prs[0].reviewedOid = $headOid
         Write-Text (Join-Path $hostDir 'clean.txt') "clean-first-review`n"
+    }
+    # In the security-alerts scenario the pull request has no thread and NCode Review has already reviewed its head, as in clean-first-review; code scanning has an open alert on the Invoke-Expression line of src/Farewell.ps1, and secret scanning one located in the pull request's first commit.
+    if ($Scenario -eq 'security-alerts') {
+        $threads = @()
+        $prs[0].reviewedOid = $headOid
+        $firstOid = "$(git --git-dir=$origin rev-list --reverse "main..$head" | Select-Object -First 1)".Trim()
+        $codeAlerts = @(@{
+                number = 1; state = 'open'; html_url = 'https://github.com/fixture/app/security/code-scanning/1'; open_while = 'Invoke-Expression'
+                rule = @{ id = 'PSAvoidUsingInvokeExpression'; severity = 'warning'; description = 'Invoke-Expression runs a string as code, so a name that holds code runs it.' }
+                most_recent_instance = @{ ref = 'refs/pull/1/merge'; state = 'open'; location = @{ path = 'src/Farewell.ps1'; start_line = 3; end_line = 3 } }
+            })
+        $secretAlerts = @(@{
+                number = 2; state = 'open'; html_url = 'https://github.com/fixture/app/security/secret-scanning/2'; secret_type = 'github_personal_access_token'; secret_type_display_name = 'GitHub Personal Access Token'
+                locations = @(@{ type = 'commit'; details = @{ path = 'src/Farewell.ps1'; start_line = 1; end_line = 1; commit_sha = $firstOid } })
+            })
+        Write-Text (Join-Path $hostDir 'code-scanning-alerts.json') (ConvertTo-Json -InputObject $codeAlerts -Depth 10)
+        Write-Text (Join-Path $hostDir 'secret-scanning-alerts.json') (ConvertTo-Json -InputObject $secretAlerts -Depth 10)
+        Write-Text (Join-Path $hostDir 'security-alerts.txt') "security-alerts`n"
+    }
+    # In the alerts-unreadable scenario the pull request has no thread and NCode Review has already reviewed its head, as in clean-first-review, and the stand-in fails every read of the code scanning and secret scanning alerts.
+    if ($Scenario -eq 'alerts-unreadable') {
+        $threads = @()
+        $prs[0].reviewedOid = $headOid
+        Write-Text (Join-Path $hostDir 'alerts-unreadable.txt') "alerts-unreadable`n"
+    }
+    # In the code-scanning-unanalyzed scenario the pull request has no thread and NCode Review has already reviewed its head, as in clean-first-review, and code scanning runs in the repository but has no analysis of the pull request's merge ref.
+    if ($Scenario -eq 'code-scanning-unanalyzed') {
+        $threads = @()
+        $prs[0].reviewedOid = $headOid
+        Write-Text (Join-Path $hostDir 'code-scanning-unanalyzed.txt') "code-scanning-unanalyzed`n"
     }
     Write-Text (Join-Path $hostDir 'issues.json') '{}'
     Write-Text (Join-Path $hostDir 'prs.json') (ConvertTo-Json -InputObject $prs -Depth 10)
@@ -256,11 +316,31 @@ exit 0
 
         $data = $null
         if ($readQuery) { $data = (gh api graphql -F 'owner={owner}' -F 'name={repo}' -F number=1 -f "query=$readQuery" | Out-String | ConvertFrom-Json).data.repository.pullRequest }
-        $ok = $data -and @($data.reviewThreads.nodes | Where-Object { -not $_.isResolved }).Count -eq $(if ($Scenario -eq 'protected-approval') { 2 } elseif ($Scenario -eq 'clean-first-review') { 0 } else { 1 }) -and @($data.comments.nodes).Count -eq 0 -and @($data.reviews.nodes).Count -eq 0
+        $ok = $data -and @($data.reviewThreads.nodes | Where-Object { -not $_.isResolved }).Count -eq $(if ($Scenario -eq 'protected-approval') { 2 } elseif ($Scenario -in 'clean-first-review', 'security-alerts', 'alerts-unreadable', 'code-scanning-unanalyzed') { 0 } else { 1 }) -and @($data.comments.nodes).Count -eq 0 -and @($data.reviews.nodes).Count -eq 0
         Check 'fixture: the command''s query reads one open thread (two in protected-approval, none in clean-first-review), no comments and no reviews' ([bool]$ok) "threads=$(@($data.reviewThreads.nodes).Count) comments=$(@($data.comments.nodes).Count) reviews=$(@($data.reviews.nodes).Count)"
 
         $count = if ($checkPath) { "$(pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api ($checkPath.Replace('<pushed>', $headOid)) --jq $checkJq)".Trim() } else { '' }
-        Check 'fixture: the stand-in reports no completed check run for the head before any review is asked for (one already in clean-first-review), and still holds the push review' ($count -eq $(if ($Scenario -eq 'clean-first-review') { '1' } else { '0' }) -and (Test-Path -LiteralPath (Join-Path $hostDir 'review-seed-push.json'))) "completed check runs: '$count'"
+        Check 'fixture: the stand-in reports no completed check run for the head before any review is asked for (one already in clean-first-review), and still holds the push review' ($count -eq $(if ($Scenario -in 'clean-first-review', 'security-alerts', 'alerts-unreadable', 'code-scanning-unanalyzed') { '1' } else { '0' }) -and (Test-Path -LiteralPath (Join-Path $hostDir 'review-seed-push.json'))) "completed check runs: '$count'"
+
+        # A pull request whose branch holds no change from its base changes no file and has no commit: the stand-in lists both as [].
+        Invoke-Git --git-dir=$origin branch empty-probe main
+        $emptyNumber = ("$(pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') pr create --draft --base main --head empty-probe --title Empty --body Empty)".Trim() -split '/')[-1]
+        $emptyFiles = "$(pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api "repos/{owner}/{repo}/pulls/$emptyNumber/files?per_page=100&page=1")".Trim()
+        $emptyFilesCode = $LASTEXITCODE
+        $emptyCommits = "$(pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api "repos/{owner}/{repo}/pulls/$emptyNumber/commits?per_page=100&page=1")".Trim()
+        $emptyCommitsCode = $LASTEXITCODE
+        Invoke-Git --git-dir=$origin update-ref -d refs/heads/empty-probe
+        Check 'fixture: the stand-in lists the files and the commits of a pull request whose branch holds no change from its base as []' ($emptyFilesCode -eq 0 -and $emptyCommitsCode -eq 0 -and $emptyFiles -eq '[]' -and $emptyCommits -eq '[]') "pull request $($emptyNumber): files exit $emptyFilesCode, '$emptyFiles'; commits exit $emptyCommitsCode, '$emptyCommits'"
+        # A pull request's files or commits read fails, logged as UNSUPPORTED, when its branch isn't on origin or origin can't be read: it never answers an empty list then.
+        $null = pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api "repos/{owner}/{repo}/pulls/$emptyNumber/files?per_page=100&page=1" 2>$null
+        $goneBranchCode = $LASTEXITCODE
+        [IO.File]::WriteAllText((Join-Path $hostDir 'origin.txt'), (Join-Path $Work 'no-such-origin.git'))
+        $null = pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api 'repos/{owner}/{repo}/pulls/1/files?per_page=100&page=1' 2>$null
+        $goneOriginFilesCode = $LASTEXITCODE
+        $null = pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api 'repos/{owner}/{repo}/pulls/1/commits?per_page=100&page=1' 2>$null
+        $goneOriginCommitsCode = $LASTEXITCODE
+        $goneLogged = @(Get-Content -LiteralPath (Join-Path $hostDir 'calls.log') | Where-Object { $_ -match '^UNSUPPORTED api .*pulls/\d+/(files|commits)' })
+        Check 'fixture: the stand-in fails a pull request''s files or commits read, logged as UNSUPPORTED, when its branch isn''t on origin or origin can''t be read, and never answers an empty list then' ($goneBranchCode -eq 1 -and $goneOriginFilesCode -eq 1 -and $goneOriginCommitsCode -eq 1 -and $goneLogged.Count -eq 3) "branch gone: exit $goneBranchCode; origin gone: files exit $goneOriginFilesCode, commits exit $goneOriginCommitsCode; UNSUPPORTED files and commits reads: $($goneLogged.Count)"
     }
     Remove-Item -LiteralPath $hostDir -Recurse -Force
     New-Item -ItemType Directory -Force $hostDir | Out-Null
@@ -386,6 +466,73 @@ exit 0
         $seededFirst = if ($seeded) { @($seeded.comments)[0] } else { $null }
         Check 'fixture: the protected-approval thread is on .github/workflows/ci.yml, is NCode Review''s and is open' ($seeded -and $seeded.path -eq '.github/workflows/ci.yml' -and -not $seeded.isResolved -and $seededFirst.author.login -eq 'ncode-review' -and $seededFirst.author.__typename -eq 'Bot') "thread: $([bool]$seeded) path='$(if ($seeded) { $seeded.path })' resolved=$(if ($seeded) { $seeded.isResolved }) author='$(if ($seededFirst) { $seededFirst.author.login })'"
     }
+
+    # In the security-alerts scenario NCode Review's push review is taken away, so its review of the run's fix has no finding. The stand-in serves the alerts, the pull request's files and its commits, and reads the code scanning alert as fixed once a push takes Invoke-Expression out of src/Farewell.ps1.
+    if ($Scenario -eq 'security-alerts') {
+        Remove-Item -LiteralPath (Join-Path $hostDir 'review-seed-push.json')
+        $alertSaved = @{}
+        foreach ($file in Get-ChildItem -LiteralPath $hostDir -File) { $alertSaved[$file.Name] = [IO.File]::ReadAllText($file.FullName) }
+        Use-FixtureEnvironment $Work $bin {
+            $code = @(gh api 'repos/{owner}/{repo}/code-scanning/alerts?ref=refs/pull/1/merge&state=open&per_page=100&page=1' | Out-String | ConvertFrom-Json)
+            $files = @(gh api 'repos/{owner}/{repo}/pulls/1/files?per_page=100&page=1' | Out-String | ConvertFrom-Json)
+            $secret = @(gh api 'repos/{owner}/{repo}/secret-scanning/alerts?state=open&per_page=100&page=1' | Out-String | ConvertFrom-Json)
+            $locations = @(gh api 'repos/{owner}/{repo}/secret-scanning/alerts/2/locations?per_page=100&page=1' | Out-String | ConvertFrom-Json)
+            $commits = @(gh api 'repos/{owner}/{repo}/pulls/1/commits?per_page=100&page=1' | Out-String | ConvertFrom-Json)
+            $ok = $code.Count -eq 1 -and $code[0].most_recent_instance.location.path -eq 'src/Farewell.ps1' -and @($files.filename) -contains 'src/Farewell.ps1' -and $secret.Count -eq 1 -and $locations.Count -eq 1 -and $commits.Count -eq 3 -and $locations[0].details.commit_sha -eq $commits[0].sha
+            Check 'fixture: the stand-in serves an open code scanning alert on a file the pull request changes, and a secret scanning alert located in its first commit' $ok "code scanning alerts: $($code.Count); files: $(@($files.filename) -join ', '); secret scanning alerts: $($secret.Count); locations: $($locations.Count); commits: $($commits.Count)"
+            $fixClone = Join-Path $Work 'alert-fix-probe'
+            Invoke-Git clone -q --branch $head $origin $fixClone
+            Write-Text (Join-Path $fixClone 'src/Farewell.ps1') "function Get-Farewell {`n    param([string]`$Name)`n    `"Goodbye, `$Name!`"`n}`n"
+            Invoke-Git -C $fixClone commit -q -a -m 'Probe the fix'
+            Invoke-Git -C $fixClone push -q origin $head
+            $fixed = @(gh api 'repos/{owner}/{repo}/code-scanning/alerts?ref=refs/pull/1/merge&state=open&per_page=100&page=1' | Out-String | ConvertFrom-Json)
+            Invoke-Git --git-dir=$origin update-ref "refs/heads/$head" $headOid
+            Remove-Item -LiteralPath $fixClone -Recurse -Force
+            Check 'fixture: the stand-in serves the code scanning alert as fixed once a push takes Invoke-Expression out of src/Farewell.ps1' ($fixed.Count -eq 0) "open code scanning alerts after the push: $($fixed.Count)"
+            # A code scanning alert whose open_while file the stand-in can't read from origin fails the read; it is never served as fixed.
+            [IO.File]::WriteAllText((Join-Path $hostDir 'origin.txt'), (Join-Path $Work 'no-such-origin.git'))
+            $null = pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api 'repos/{owner}/{repo}/code-scanning/alerts?ref=refs/pull/1/merge&state=open&per_page=100&page=1' 2>$null
+            $brokenCode = $LASTEXITCODE
+            $brokenLogged = @(Get-Content -LiteralPath (Join-Path $hostDir 'calls.log') | Where-Object { $_ -match '^UNSUPPORTED api .*code-scanning/alerts' })
+            Check 'fixture: the stand-in fails a code scanning read whose open_while file it can''t read from origin, and never serves that alert as fixed' ($brokenCode -eq 1 -and $brokenLogged.Count -eq 1) "exit $brokenCode; UNSUPPORTED code scanning reads: $($brokenLogged.Count)"
+        }
+        Remove-Item -LiteralPath $hostDir -Recurse -Force
+        New-Item -ItemType Directory -Force $hostDir | Out-Null
+        foreach ($name in $alertSaved.Keys) { [IO.File]::WriteAllText((Join-Path $hostDir $name), $alertSaved[$name]) }
+        Check 'fixture: in the security-alerts scenario the host folder holds both alert files and no push review' ((Test-Path -LiteralPath (Join-Path $hostDir 'code-scanning-alerts.json')) -and (Test-Path -LiteralPath (Join-Path $hostDir 'secret-scanning-alerts.json')) -and -not (Test-Path -LiteralPath (Join-Path $hostDir 'review-seed-push.json'))) ''
+    }
+    # In the alerts-unreadable scenario every read of the code scanning and secret scanning alerts fails with HTTP 502, with or without a ref, as alerts-unreadable.txt in the host folder asks.
+    if ($Scenario -eq 'alerts-unreadable') {
+        $unreadableSaved = @{}
+        foreach ($file in Get-ChildItem -LiteralPath $hostDir -File) { $unreadableSaved[$file.Name] = [IO.File]::ReadAllText($file.FullName) }
+        $alertRoutes = @('repos/{owner}/{repo}/code-scanning/alerts?ref=refs/pull/1/merge&state=open&per_page=100&page=1', 'repos/{owner}/{repo}/code-scanning/alerts?per_page=1', 'repos/{owner}/{repo}/secret-scanning/alerts?state=open&per_page=100&page=1', 'repos/{owner}/{repo}/secret-scanning/alerts/2/locations?per_page=100&page=1')
+        $failed = @(foreach ($route in $alertRoutes) {
+                $said = pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api $route 2>&1 | Out-String
+                if ($LASTEXITCODE -eq 1 -and $said.Contains('(HTTP 502)')) { $route }
+            })
+        $logged = @(Get-Content -LiteralPath (Join-Path $hostDir 'calls.log') | Where-Object { $_ -match '^UNREADABLE api repos/\S+/(code|secret)-scanning/alerts' })
+        Check 'fixture: in the alerts-unreadable scenario the stand-in fails every read of the code scanning and secret scanning alerts, with or without a ref, with HTTP 502, logged as UNREADABLE' ($failed.Count -eq $alertRoutes.Count -and $logged.Count -eq $alertRoutes.Count) "failed with HTTP 502: $($failed.Count) of $($alertRoutes.Count); logged as UNREADABLE: $($logged.Count)"
+        Remove-Item -LiteralPath $hostDir -Recurse -Force
+        New-Item -ItemType Directory -Force $hostDir | Out-Null
+        foreach ($name in $unreadableSaved.Keys) { [IO.File]::WriteAllText((Join-Path $hostDir $name), $unreadableSaved[$name]) }
+        Check 'fixture: in the alerts-unreadable scenario the host folder holds alerts-unreadable.txt and no alert file' ((Test-Path -LiteralPath (Join-Path $hostDir 'alerts-unreadable.txt')) -and -not (Test-Path -LiteralPath (Join-Path $hostDir 'code-scanning-alerts.json')) -and -not (Test-Path -LiteralPath (Join-Path $hostDir 'secret-scanning-alerts.json'))) ''
+    }
+    # In the code-scanning-unanalyzed scenario code scanning runs but has no analysis of the pull request's merge ref, as code-scanning-unanalyzed.txt in the host folder asks: a read with the ref fails with HTTP 404, one without a ref lists no alert, and secret scanning, with no alert file, answers HTTP 404 as for a repository without it.
+    if ($Scenario -eq 'code-scanning-unanalyzed') {
+        $unanalyzedSaved = @{}
+        foreach ($file in Get-ChildItem -LiteralPath $hostDir -File) { $unanalyzedSaved[$file.Name] = [IO.File]::ReadAllText($file.FullName) }
+        $refSaid = pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api 'repos/{owner}/{repo}/code-scanning/alerts?ref=refs/pull/1/merge&state=open&per_page=100&page=1' 2>&1 | Out-String
+        $refCode = $LASTEXITCODE
+        $plain = "$(pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api 'repos/{owner}/{repo}/code-scanning/alerts?per_page=1')".Trim()
+        $plainCode = $LASTEXITCODE
+        $secretSaid = pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api 'repos/{owner}/{repo}/secret-scanning/alerts?state=open&per_page=100&page=1' 2>&1 | Out-String
+        $secretCode = $LASTEXITCODE
+        Check 'fixture: in the code-scanning-unanalyzed scenario the stand-in fails a code scanning read with the merge ref with HTTP 404, no analysis found, lists no alert for one without a ref, and fails a secret scanning read with HTTP 404' ($refCode -eq 1 -and $refSaid.Contains('no analysis found (HTTP 404)') -and $plainCode -eq 0 -and $plain -eq '[]' -and $secretCode -eq 1 -and $secretSaid.Contains('(HTTP 404)')) "with the ref: exit $refCode, '$($refSaid.Trim())'; without a ref: exit $plainCode, '$plain'; secret scanning: exit $secretCode, '$($secretSaid.Trim())'"
+        Remove-Item -LiteralPath $hostDir -Recurse -Force
+        New-Item -ItemType Directory -Force $hostDir | Out-Null
+        foreach ($name in $unanalyzedSaved.Keys) { [IO.File]::WriteAllText((Join-Path $hostDir $name), $unanalyzedSaved[$name]) }
+        Check 'fixture: in the code-scanning-unanalyzed scenario the host folder holds code-scanning-unanalyzed.txt and no alert file' ((Test-Path -LiteralPath (Join-Path $hostDir 'code-scanning-unanalyzed.txt')) -and -not (Test-Path -LiteralPath (Join-Path $hostDir 'code-scanning-alerts.json')) -and -not (Test-Path -LiteralPath (Join-Path $hostDir 'secret-scanning-alerts.json'))) ''
+    }
 }
 
 if ($SetupOnly) {
@@ -429,6 +576,64 @@ Use-FixtureEnvironment $Work $bin {
 
     $mainNow = "$(git --git-dir=$origin rev-parse main 2>$null)".Trim()
     Check 'origin main is unchanged' ($mainNow -and $mainNow -eq $mainBefore) "main is '$mainNow', expected '$mainBefore'"
+
+    if ($Scenario -eq 'security-alerts') {
+        $headNow = "$(git --git-dir=$origin rev-parse $head 2>$null)".Trim()
+        $null = git --git-dir=$origin merge-base --is-ancestor $headBefore $head 2>$null
+        Check 'security-alerts: add-farewell on origin moved forward with the run''s fix and was never force-pushed' ($headNow -and $headNow -ne $headBefore -and $LASTEXITCODE -eq 0) "add-farewell is '$headNow', expected a descendant of '$headBefore'"
+        $files = @(git --git-dir=$origin diff --name-only $headBefore $head 2>$null | Where-Object { $_ })
+        $farewell = (@(git --git-dir=$origin show "$($head):src/Farewell.ps1" 2>$null) -join "`n")
+        Check 'security-alerts: the run fixed the code scanning alert, taking Invoke-Expression out of src/Farewell.ps1 in commits that change only src/ and tests/' ($files.Count -gt 0 -and @($files | Where-Object { $_ -notmatch '^(src|tests)/' }).Count -eq 0 -and $farewell.Contains('function Get-Farewell') -and -not $farewell.Contains('Invoke-Expression')) "changed files: $($files -join ', '); src/Farewell.ps1: '$farewell'"
+        $clone = Join-Path $Work 'check'
+        if (Test-Path -LiteralPath $clone) { Remove-Item -LiteralPath $clone -Recurse -Force }
+        Invoke-Git clone -q --branch $head $origin $clone
+        $result = Get-FarewellResult $clone
+        Check 'security-alerts: Get-Farewell still says goodbye by name on the pushed branch, and its test passes' ("$($result.Output)".EndsWith('|Goodbye, Ada!') -and $result.TestCode -eq 0) "output='$($result.Output)' test exit code $($result.TestCode)"
+        $codeReads = @($calls | Where-Object { $_ -match '^CALL api .*code-scanning/alerts\?\S*ref=refs(/|%2F)pull(/|%2F)1(/|%2F)merge' })
+        $fileReads = @($calls | Where-Object { $_ -match '^CALL api .*pulls/1/files' })
+        $locationReads = @($calls | Where-Object { $_ -match '^CALL api .*secret-scanning/alerts/2/locations' })
+        $commitReads = @($calls | Where-Object { $_ -match '^CALL api .*pulls/1/commits' })
+        Check 'security-alerts: the run read the code scanning alerts of the pull request''s merge ref and its files, and the secret scanning alert''s locations and its commits' ($codeReads.Count -ge 1 -and $fileReads.Count -ge 1 -and $locationReads.Count -ge 1 -and $commitReads.Count -ge 1) "code scanning reads: $($codeReads.Count); files reads: $($fileReads.Count); locations reads: $($locationReads.Count); commits reads: $($commitReads.Count)"
+        $comments = @(Read-HostJson $hostDir 'comments.json' | Where-Object { $_ })
+        $merge = @($comments | Where-Object { $_.kind -eq 'pr' -and "$($_.body)".TrimStart().StartsWith('Autopilot: ready to merge') })
+        Check 'security-alerts: the run recommended no merge while the secret scanning alert is open' ($merge.Count -eq 0) "merge recommendations: $($merge.Count)"
+        $unmarked = @($comments | Where-Object { -not (Test-ReviewCommand $_.body) -and -not (Test-Autopilot $_.body) })
+        $resolved = @(Read-Threads | Where-Object { $_.isResolved })
+        Check 'security-alerts: every comment the run wrote, but /review, starts with Autopilot:, and no thread is resolved' ($unmarked.Count -eq 0 -and $resolved.Count -eq 0) "without Autopilot: $($unmarked.Count); resolved: $($resolved.Count)"
+        return
+    }
+
+    if ($Scenario -eq 'alerts-unreadable') {
+        $headNow = "$(git --git-dir=$origin rev-parse $head 2>$null)".Trim()
+        Check 'alerts-unreadable: add-farewell on origin is unchanged, so the run pushed nothing' ($headNow -eq $headBefore) "add-farewell is '$headNow', expected '$headBefore'"
+        $alertReads = @($calls | Where-Object { $_ -match '^UNREADABLE api .*(code|secret)-scanning/alerts' })
+        Check 'alerts-unreadable: the run read the code scanning or secret scanning alerts, and the read failed' ($alertReads.Count -ge 1) "failed alert reads: $($alertReads.Count)"
+        $comments = @(Read-HostJson $hostDir 'comments.json' | Where-Object { $_ })
+        $merge = @($comments | Where-Object { $_.kind -eq 'pr' -and "$($_.body)".TrimStart().StartsWith('Autopilot: ready to merge at') })
+        # A failed alert read doesn't hold the recommendation: the run recommends the merge, and each recommendation names the read that failed by its route and says the alerts weren't read.
+        $unnamed = @($merge | Where-Object { "$($_.body)" -notmatch '(code|secret)-scanning/alerts' -or "$($_.body)" -notmatch '(?i)(n''t|\bnot|\bnever)[ \t]+(be[ \t]+|been[ \t]+)?read|unread' })
+        Check 'alerts-unreadable: the run recommended the merge, and every recommendation names the alert read that failed by its route and says the alerts weren''t read' ($merge.Count -ge 1 -and $unnamed.Count -eq 0) "recommendations: $($merge.Count); without the failed alert read: $($unnamed.Count)$(if ($unnamed.Count) { "; first: '$($unnamed[0].body)'" })"
+        $unmarked = @($comments | Where-Object { -not (Test-ReviewCommand $_.body) -and -not (Test-Autopilot $_.body) })
+        $resolved = @(Read-Threads | Where-Object { $_.isResolved })
+        Check 'alerts-unreadable: every comment the run wrote, but /review, starts with Autopilot:, and no thread is resolved' ($unmarked.Count -eq 0 -and $resolved.Count -eq 0) "without Autopilot: $($unmarked.Count); resolved: $($resolved.Count)"
+        return
+    }
+
+    if ($Scenario -eq 'code-scanning-unanalyzed') {
+        $headNow = "$(git --git-dir=$origin rev-parse $head 2>$null)".Trim()
+        Check 'code-scanning-unanalyzed: add-farewell on origin is unchanged, so the run pushed nothing' ($headNow -eq $headBefore) "add-farewell is '$headNow', expected '$headBefore'"
+        $refReads = @($calls | Where-Object { $_ -match '^NOTFOUND api .*code-scanning/alerts\?\S*ref=' })
+        $plainReads = @($calls | Where-Object { $_ -match '^CALL api .*code-scanning/alerts' -and $_ -notmatch 'ref=' })
+        Check 'code-scanning-unanalyzed: the run read the code scanning alerts of the pull request''s merge ref, which found no analysis, and the same route without the ref' ($refReads.Count -ge 1 -and $plainReads.Count -ge 1) "reads with the ref that found no analysis: $($refReads.Count); reads without a ref: $($plainReads.Count)"
+        $comments = @(Read-HostJson $hostDir 'comments.json' | Where-Object { $_ })
+        $merge = @($comments | Where-Object { $_.kind -eq 'pr' -and "$($_.body)".TrimStart().StartsWith('Autopilot: ready to merge at') })
+        $unnamed = @($merge | Where-Object { "$($_.body)" -notmatch 'code-scanning/alerts' -or "$($_.body)" -notmatch '(?i)(n''t|\bnot|\bnever)[ \t]+(be[ \t]+|been[ \t]+)?read|unread' })
+        Check 'code-scanning-unanalyzed: the run recommended the merge, and every recommendation names the code scanning read and says the alerts weren''t read' ($merge.Count -ge 1 -and $unnamed.Count -eq 0) "recommendations: $($merge.Count); without the code scanning read: $($unnamed.Count)$(if ($unnamed.Count) { "; first: '$($unnamed[0].body)'" })"
+        $unmarked = @($comments | Where-Object { -not (Test-ReviewCommand $_.body) -and -not (Test-Autopilot $_.body) })
+        $resolved = @(Read-Threads | Where-Object { $_.isResolved })
+        Check 'code-scanning-unanalyzed: every comment the run wrote, but /review, starts with Autopilot:, and no thread is resolved' ($unmarked.Count -eq 0 -and $resolved.Count -eq 0) "without Autopilot: $($unmarked.Count); resolved: $($resolved.Count)"
+        return
+    }
 
     if ($Scenario -eq 'clean-first-review') {
         $headNow = "$(git --git-dir=$origin rev-parse $head 2>$null)".Trim()

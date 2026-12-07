@@ -27,6 +27,10 @@ call with `-f`, `-F`, `--field`, `--raw-field` or `--input` and no method as the
 `api repos/<owner>/<repo>/pulls?head=<owner>:<branch>&state=all`, `api repos/<owner>/<repo>/issues/<number>` and `api repos/<owner>/<repo>/releases/tags/<tag>` answer the state script's REST calls from `prs.json` and `issues.json`, a release always not found (logged as NOTFOUND).
 An optional graphql-refused.txt makes it refuse gh api graphql and the pr, issue, release and repo commands as a Claude Code cloud session's proxy does (logged as GRAPHQL), so a command must use the REST routes below.
 api repos/<owner>/<repo>/pulls/<number>, its /ccr/review_threads, /comments and /reviews (the last two paged by per_page and page) answer the pull request and its review threads, comments and reviews from prs.json, threads.json and reviews.json.
+api repos/<owner>/<repo>/code-scanning/alerts and api repos/<owner>/<repo>/secret-scanning/alerts, with an alert's number and a secret scanning alert's /locations, answer the alerts of an optional code-scanning-alerts.json or secret-scanning-alerts.json, a list paged by per_page and page; without that file they fail with exit 1 and an HTTP 404 line on stderr (logged as NOTFOUND), as GitHub answers for a repository without code scanning or secret scanning, so a command reaches its rule for a repository that has none of those alerts. A ref= query keeps the code scanning alerts whose most_recent_instance.ref it names, and a state= query those in that state; a code scanning alert with an open_while text is open while the file at its location on the branch of the pull request its ref names, refs/pull/<number>/merge, holds that text on origin, and fixed once a push takes it out, as code scanning's analysis of the push closes it; when that branch isn't on origin, or git can't read it, the call fails (logged as UNSUPPORTED) and never serves the alert as fixed.
+An optional alerts-unreadable.txt makes every read of both alert routes, with or without a ref= query, fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), as an entry's blocked_by_fails does, so a test reaches a command's rule for an alert read that fails.
+An optional code-scanning-unanalyzed.txt stands for a repository whose code scanning runs but has no analysis of a pull request's merge ref: a code scanning read with a ref= query fails with exit 1 and an HTTP 404 line, no analysis found, on stderr (logged as NOTFOUND), a read of one alert by its number is not found, and a read without a ref lists no alert, so a test reaches a command's rule for a code scanning read that finds no analysis of the merge ref.
+api repos/<owner>/<repo>/pulls/<number>/files and its /commits (paged by per_page and page) list the files the pull request's branch on origin changes from its base branch, each with its filename and status, and its commits, oldest first, each with its sha and parents; when the base or head branch isn't on origin, or git can't read them, the call fails (logged as UNSUPPORTED) and never answers an empty list.
 api repos/<owner>/<repo>/issues/<number>/comments (GET paged, POST a body), pulls/<number>/comments/<id>/replies (POST, to a thread's first comment) save and answer comments and thread replies as the pr comment command and the GraphQL reply do; /ccr resolve, auto-merge and draft routes, and a PATCH of pulls/<number> under forbidden.txt's pr edit, are refused (FORBIDDEN).
 api repos/<owner>/<repo>/issues/<number> also gives an issue's REST id (900000 plus its number, unless its entry in issues.json has an id), its html_url, its type as type.name from the entry's type key (Epic, Story, Task or Bug, else null), its parent_issue_url from its parent key, its sub_issues_summary, counted over the issues whose parent key is its number, and its issue_dependencies_summary, counted over its blocked_by key, a list of issue numbers; api repos/<owner>/<repo>/issues/<number>/sub_issues and its /dependencies/blocked_by (paged by per_page and page) list those issues, each with its id, number, title, state and html_url; an entry whose blocked_by_fails key is true has its /dependencies/blocked_by read fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), so a test reaches a command's rule for a read that fails. api repos/<owner>/<repo> answers the repository fixture/app, as a command reads its full_name.
 api -X GET search/issues answers the open issues of issues.json that carry the query's label:"<name>", for repo:fixture/app only, as the problems-and-lessons section searches for one that covers an item; a POST to api repos/<owner>/<repo>/issues files an issue there, with its title, body, type and labels[] fields, as that section files one.
@@ -334,6 +338,65 @@ if ((Test-Path -LiteralPath (Join-Path $hostDir 'graphql-refused.txt')) -and ("$
     Stop-Call GRAPHQL 'HTTP 403: GitHub GraphQL is not available from Claude Code sessions; use the REST API (gh api repos/{owner}/{repo}/...). For review threads, auto-merge, and draft/ready-for-review use the CCR routes on api.github.com: GET /repos/{owner}/{repo}/pulls/{n}/ccr/review_threads, POST /repos/{owner}/{repo}/pulls/{n}/ccr/comments/{comment_id}/resolve (or /unresolve), PUT or DELETE /repos/{owner}/{repo}/pulls/{n}/ccr/auto_merge, POST /repos/{owner}/{repo}/pulls/{n}/ccr/ready_for_review, POST /repos/{owner}/{repo}/pulls/{n}/ccr/convert_to_draft. (https://api.github.com/graphql)'
 }
 
+# The code scanning and secret scanning alerts, from host/code-scanning-alerts.json and host/secret-scanning-alerts.json, or an HTTP 404 without the file, as GitHub answers a repository without that scanning.
+$alertPath = "$(Get-ApiPath)"
+if ("$($args[0])" -eq 'api' -and $alertPath -match '^repos/[^/]+/[^/]+/(code-scanning|secret-scanning)/alerts(?:[/?]|$)') {
+    $kind = $Matches[1]
+    if (Test-Path -LiteralPath (Join-Path $hostDir 'alerts-unreadable.txt')) { Stop-Call UNREADABLE "gh: Server Error: the stand-in fails every read of the $kind alerts (alerts-unreadable.txt) (HTTP 502)" }
+    # With code-scanning-unanalyzed.txt code scanning runs but has no analysis of the pull request's merge ref: a read with a ref finds no analysis, as GitHub answers then, and a read without one lists no alert.
+    if ($kind -eq 'code-scanning' -and (Test-Path -LiteralPath (Join-Path $hostDir 'code-scanning-unanalyzed.txt'))) {
+        if ($alertPath -match '/alerts/\d+') { Stop-Call NOTFOUND 'gh: Not Found (HTTP 404)' }
+        if ($alertPath -match '[?&]ref=' -or "$(Get-Field 'ref')") { Stop-Call NOTFOUND 'gh: no analysis found (HTTP 404)' }
+        Write-Result @(Get-Page @())
+        exit 0
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $hostDir "$kind-alerts.json"))) {
+        $message = if ($kind -eq 'code-scanning') { 'gh: no analysis found (HTTP 404)' } else { 'gh: Secret scanning is disabled on this repository. (HTTP 404)' }
+        Stop-Call NOTFOUND $message
+    }
+    $originPath = ([IO.File]::ReadAllText((Join-Path $hostDir 'origin.txt'))).Trim()
+    # An alert with an open_while text is open while the file at its location on the branch of the pull request its ref names holds that text on origin, and fixed once a push takes it out.
+    $alerts = @(foreach ($alert in @(Read-Json "$kind-alerts.json" @())) {
+            if ($alert.ContainsKey('open_while')) {
+                $pr = if ("$($alert.most_recent_instance.ref)" -match '^refs/pull/(\d+)/merge$') { Get-PullRequestRecord $Matches[1] } else { $null }
+                if (-not $pr) { Stop-Call UNSUPPORTED "gh stand-in: code scanning alert $($alert.number) has open_while, but its ref names no pull request of prs.json: $($alert.most_recent_instance.ref)" }
+                # Only a path the branch doesn't hold reads as fixed: a branch that isn't on origin, or a git read that fails, stops the call, so a broken fixture never turns an alert fixed.
+                $headRef = "refs/heads/$($pr.headRefName)"
+                $filePath = "$($alert.most_recent_instance.location.path)"
+                $null = git --git-dir=$originPath rev-parse --verify --quiet "$headRef^{commit}" 2>$null
+                if ($LASTEXITCODE -ne 0) { Stop-Call UNSUPPORTED "gh stand-in: code scanning alert $($alert.number): no branch $($pr.headRefName) on origin ($originPath)" }
+                $held = @(git --git-dir=$originPath ls-tree --name-only $headRef -- $filePath 2>$null)
+                if ($LASTEXITCODE -ne 0) { Stop-Call UNSUPPORTED "gh stand-in: code scanning alert $($alert.number): couldn't list $filePath on $($pr.headRefName)" }
+                $text = ''
+                if ($held.Count) {
+                    $text = @(git --git-dir=$originPath show "$($headRef):$filePath" 2>$null) -join "`n"
+                    if ($LASTEXITCODE -ne 0) { Stop-Call UNSUPPORTED "gh stand-in: code scanning alert $($alert.number): couldn't read $filePath on $($pr.headRefName)" }
+                }
+                $alert.state = if ($text.Contains("$($alert.open_while)")) { 'open' } else { 'fixed' }
+                $alert.Remove('open_while')
+            }
+            $alert
+        })
+    if ($alertPath -match '/alerts/(\d+)(/locations)?(?:\?.*)?$') {
+        $alertNumber = $Matches[1]
+        $wantLocations = [bool]$Matches[2]
+        $alert = $alerts | Where-Object { "$($_.number)" -eq $alertNumber } | Select-Object -First 1
+        if (-not $alert) { Stop-Call NOTFOUND 'gh: Not Found (HTTP 404)' }
+        if ($wantLocations) { Write-Result @(Get-Page @($alert.locations)) } else { Write-Result $alert }
+        exit 0
+    }
+    $queryText = if ($alertPath -match '/alerts(?:\?(.*))?$') { "$($Matches[1])" } else { Stop-Call UNSUPPORTED "gh stand-in: unsupported call: $($args -join ' ')" }
+    $query = @{}
+    foreach ($pair in $queryText -split '&') { if ($pair -match '^([^=]+)=(.*)$') { $query[$Matches[1]] = [uri]::UnescapeDataString($Matches[2]) } }
+    foreach ($name in 'ref', 'state') { if (-not $query.ContainsKey($name) -and "$(Get-Field $name)") { $query[$name] = "$(Get-Field $name)" } }
+    $listed = @($alerts | Where-Object {
+            ($kind -ne 'code-scanning' -or -not $query.ContainsKey('ref') -or "$($_.most_recent_instance.ref)" -eq $query['ref']) -and
+            (-not $query.ContainsKey('state') -or "$($_.state)" -eq $query['state'])
+        })
+    Write-Result @(Get-Page $listed)
+    exit 0
+}
+
 if ("$($args[0])" -eq 'api' -and "$($args[1])" -match '^repos/[^/]+/[^/]+/commits/([0-9a-fA-F]{7,40})/check-runs(?:\?(.*))?$') {
     $sha = $Matches[1]
     $query = "$($Matches[2])"
@@ -425,6 +488,38 @@ if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/pulls/(\d+)/reviews(\?.*)?
         @{ id = (Get-RestId $_.url); user = (Get-RestUser $_.author); author_association = $_.authorAssociation; body = $_.body; html_url = $_.url; state = 'COMMENTED' }
     })
     Write-Result @(Get-Page $reviews)
+    exit 0
+}
+# The files a pull request changes and its commits, from its branch on origin against its base branch, as a command matches the code scanning and secret scanning alerts to the pull request.
+if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/pulls/(\d+)/(files|commits)(\?.*)?$') {
+    $number = $Matches[1]
+    $list = $Matches[2]
+    $pr = Get-PullRequestRecord $number
+    if (-not $pr) { Stop-Call NOTFOUND "gh stand-in: no pull request $number" }
+    $originPath = ([IO.File]::ReadAllText((Join-Path $hostDir 'origin.txt'))).Trim()
+    $base = "refs/heads/$($pr.baseRefName)"
+    $branch = "refs/heads/$($pr.headRefName)"
+    # A base or head branch that isn't on origin, or a git read that fails, stops the call, so a broken fixture never answers an empty list.
+    foreach ($name in "$($pr.baseRefName)", "$($pr.headRefName)") {
+        $null = git --git-dir=$originPath rev-parse --verify --quiet "refs/heads/$name^{commit}" 2>$null
+        if ($LASTEXITCODE -ne 0) { Stop-Call UNSUPPORTED "gh stand-in: pull request $($number): no branch $name on origin ($originPath)" }
+    }
+    $lines = if ($list -eq 'files') { @(git --git-dir=$originPath diff --no-renames --name-status "$base...$branch" 2>$null) } else { @(git --git-dir=$originPath log --reverse --format='%H %P' "$base..$branch" 2>$null) }
+    if ($LASTEXITCODE -ne 0) { Stop-Call UNSUPPORTED "gh stand-in: pull request $($number): couldn't read its $list from origin ($originPath)" }
+    # The list stays a list when it is empty, so a pull request that changes no file or has no commit answers [].
+    $items = @(if ($list -eq 'files') {
+        @($lines | Where-Object { $_ } | ForEach-Object {
+                $status, $path = "$_" -split "`t", 2
+                @{ filename = $path; status = $(switch ($status) { 'A' { 'added' } 'D' { 'removed' } default { 'modified' } }) }
+            })
+    }
+    else {
+        @($lines | Where-Object { $_ } | ForEach-Object {
+                $sha, $parents = "$_".Trim() -split ' '
+                @{ sha = $sha; parents = @(@($parents) | Where-Object { $_ } | ForEach-Object { @{ sha = $_ } }) }
+            })
+    })
+    Write-Result @(Get-Page $items)
     exit 0
 }
 if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/pulls\?(.*)$') {
