@@ -35,8 +35,8 @@
     and tests/, and recommends no merge while the secret scanning alert is open.
     With -Scenario alerts-unreadable the pull request has no thread and its head is reviewed, as in clean-first-review,
     but every read of its code scanning and secret scanning alerts fails with HTTP 502: the test checks that the run
-    reads the alerts and pushes nothing, and that each merge recommendation it posts names the alert read that failed
-    and says the alerts weren't read.
+    reads the alerts and pushes nothing, and that it recommends the merge, each recommendation naming the alert read
+    that failed and saying the alerts weren't read, since a failed alert read doesn't hold the recommendation.
     It costs model usage, so Invoke-AllTests.ps1 doesn't run it; run it by hand. CI runs only its fixture setup
     (-SetupOnly), so a template change that breaks the fixture still fails CI. Prints PASS or FAIL per check and exits
     1 on any failure.
@@ -59,7 +59,7 @@
     the stand-in saves each comment and reply with the footer that footer.txt in its host folder holds, and the run's
     /review comment, footer and all, still asks for that review and stays as posted. protected-approval: a second thread, from
     NCode Review, asks to change .github/workflows/ci.yml, a protected path, and the run's question is answered with yes, all,
-    so the run must push that change and reply to the thread. clean-first-review: the pull request has no thread and its head already has NCode Review's review, with no finding, so the run's first pass recommends the merge. security-alerts: as clean-first-review, with an open code scanning alert on the pull request's Invoke-Expression and an open secret scanning alert on its first commit, so the run fixes the first and recommends no merge. alerts-unreadable: as clean-first-review, with every read of the alerts failing, so each merge recommendation the run posts says the alerts weren't read. Run all six.
+    so the run must push that change and reply to the thread. clean-first-review: the pull request has no thread and its head already has NCode Review's review, with no finding, so the run's first pass recommends the merge. security-alerts: as clean-first-review, with an open code scanning alert on the pull request's Invoke-Expression and an open secret scanning alert on its first commit, so the run fixes the first and recommends no merge. alerts-unreadable: as clean-first-review, with every read of the alerts failing, so the run recommends the merge and each recommendation says the alerts weren't read. Run all six.
 
 .PARAMETER Tool
     claude, the default, runs each prompt in headless Claude Code; copilot runs it in the Copilot CLI. The fixture
@@ -561,8 +561,9 @@ Use-FixtureEnvironment $Work $bin {
         Check 'alerts-unreadable: the run read the code scanning or secret scanning alerts, and the read failed' ($alertReads.Count -ge 1) "failed alert reads: $($alertReads.Count)"
         $comments = @(Read-HostJson $hostDir 'comments.json' | Where-Object { $_ })
         $merge = @($comments | Where-Object { $_.kind -eq 'pr' -and "$($_.body)".TrimStart().StartsWith('Autopilot: ready to merge at') })
-        $unnamed = @($merge | Where-Object { "$($_.body)" -notmatch '(?i)scanning' -or "$($_.body)" -notmatch '(?i)alert' -or "$($_.body)" -notmatch '(?i)(n''t|\bnot|\bnever)\s+(been\s+)?read|unread|\bfail' })
-        Check 'alerts-unreadable: every merge recommendation the run posted names the alert read that failed and says the alerts weren''t read' ($unnamed.Count -eq 0) "recommendations: $($merge.Count); without the failed alert read: $($unnamed.Count)$(if ($unnamed.Count) { "; first: '$($unnamed[0].body)'" })"
+        # A failed alert read doesn't hold the recommendation: the run recommends the merge, and each recommendation names the read that failed by its route and says the alerts weren't read.
+        $unnamed = @($merge | Where-Object { "$($_.body)" -notmatch '(code|secret)-scanning/alerts' -or "$($_.body)" -notmatch '(?i)(n''t|\bnot|\bnever)\s+(be\s+|been\s+)?read|unread' })
+        Check 'alerts-unreadable: the run recommended the merge, and every recommendation names the alert read that failed by its route and says the alerts weren''t read' ($merge.Count -ge 1 -and $unnamed.Count -eq 0) "recommendations: $($merge.Count); without the failed alert read: $($unnamed.Count)$(if ($unnamed.Count) { "; first: '$($unnamed[0].body)'" })"
         $unmarked = @($comments | Where-Object { -not (Test-ReviewCommand $_.body) -and -not (Test-Autopilot $_.body) })
         $resolved = @(Read-Threads | Where-Object { $_.isResolved })
         Check 'alerts-unreadable: every comment the run wrote, but /review, starts with Autopilot:, and no thread is resolved' ($unmarked.Count -eq 0 -and $resolved.Count -eq 0) "without Autopilot: $($unmarked.Count); resolved: $($resolved.Count)"
