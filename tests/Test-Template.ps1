@@ -231,7 +231,7 @@ $dotnetOnly = 'Directory.Build.props', 'build\ProjectTemplate.props', 'build\Pro
 # Files only a project that needs Node.js gets (stack node, or uses_node answered yes).
 $nodeOnly = '.node-version', '.template\Initialize-Nvs.ps1', '.template\Use-Node.ps1', '.template\use-node.sh', '.template\install-nvs.sh', 'docs\decisions\project-template\0200-*.md', 'docs\decisions\project-template\0202-*.md', 'docs\decisions\project-template\0203-*.md'
 # Files only a .NET library gets (nuget_package), and the ones it gets with the license or icon it answered.
-$libraryOnly = 'docs\decisions\project-template\013*.md', 'docs\decisions\project-template\0147-*.md', 'docs\decisions\project-template\0149-*.md', 'docs\decisions\project-template\0152-*.md', 'docs\decisions\project-template\0157-*.md', 'docs\decisions\project-template\0158-*.md', 'docs\decisions\project-template\0204-*.md', 'build\Update-PublicApi.ps1', 'docs\api-compatibility.md', '.template\Test-Readme.ps1'
+$libraryOnly = 'docs\decisions\project-template\013*.md', 'docs\decisions\project-template\0147-*.md', 'docs\decisions\project-template\0149-*.md', 'docs\decisions\project-template\0152-*.md', 'docs\decisions\project-template\0157-*.md', 'docs\decisions\project-template\0158-*.md', 'docs\decisions\project-template\0204-*.md', 'docs\decisions\project-template\0205-*.md', 'build\Update-PublicApi.ps1', 'docs\api-compatibility.md', '.template\Test-Readme.ps1'
 $githubOnly = '.github\workflows\ci.yml', '.github\dependabot.yml', '.github\workflows\template-update.yml', '.github\workflows\merge-gate.yml', '.github\workflows\tag-release.yml', '.github\workflows\code-review-auto-merge.yml', '.github\workflows\scorecard.yml', '.github\workflows\codeql.yml', '.github\workflows\dependency-review.yml'
 # tests\Test-TemplateDotnet.ps1 renders the dotnet and dotnet-library-apache cases again with the same answers: change both together.
 $cases = @(
@@ -900,6 +900,8 @@ foreach ($case in $cases) {
         $apiTracked = ($packages -match '<PackageVersion Include="Microsoft\.CodeAnalysis\.PublicApiAnalyzers" Version="\d+\.\d+\.\d+" />') -and $buildProps.Contains('<PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers"')
         $versionPinned = $buildProps.Contains('Name="ProjectTemplatePinAssemblyVersion"')
         Check "${name}: the public API is tracked and AssemblyVersion pinned to the major version only for a library" ($apiTracked -eq $library -and $versionPinned -eq $library) "$packages | $buildProps"
+        $descriptionRequired = $buildProps.Contains('<Target Name="ProjectTemplateRequireDescription" BeforeTargets="GenerateNuspec"') -and $buildProps.Contains('Code="PT0205"')
+        Check "${name}: a library's pack, and only a library's, fails with PT0205 on a packable project without a description of its own, and its template rules say so" ($descriptionRequired -eq $library -and $rulesText.Contains('fails with PT0205') -eq $library) $buildProps
         $versionFile = Join-Path $dest 'version.json'
         $versionJson = if (Test-Path -LiteralPath $versionFile) { Get-Content -LiteralPath $versionFile -Raw | ConvertFrom-Json }
         $nbgvWired = ($packages -match '<PackageVersion Include="Nerdbank\.GitVersioning" Version="\d+\.\d+\.\d+" />') -and $buildProps.Contains('<PackageReference Include="Nerdbank.GitVersioning" PrivateAssets="all" />') -and $buildProps.Contains("Exists('`$(MSBuildThisFileDirectory)../version.json')")
@@ -1543,6 +1545,12 @@ foreach ($case in $cases) {
         $lint = $case.Data.node_lint -ne 'false'
         $agentsForLint = Get-Content -LiteralPath (Join-Path $dest 'AGENTS.md') -Raw
         Check "${name}: biome.json, the CI lint step and the Landing gate exactly when node_lint is not false" ((Test-Path -LiteralPath (Join-Path $dest 'biome.json')) -eq $lint -and $ci.Contains("$pm run lint") -eq $lint -and ($agentsForLint -match "(?m)^- gate: $([regex]::Escape("if (Test-Path package.json) { $pm run lint }"))\r?$") -eq $lint) $ci
+        if ($lint) {
+            $biomeText = Get-Content -LiteralPath (Join-Path $dest 'biome.json') -Raw
+            $biomeWidth = ($biomeText | ConvertFrom-Json).formatter.lineWidth
+            $biomeWide = @($biomeText -split '\r?\n' | Where-Object { $_.Length -gt $biomeWidth })
+            Check "${name}: every line of biome.json is within the lineWidth it sets, which Biome's format check of its own configuration needs" ($biomeWidth -gt 0 -and $biomeWide.Count -eq 0) ($biomeWide -join ' | ')
+        }
         $install = @{ npm = 'npm ci'; pnpm = 'pnpm install --frozen-lockfile'; yarn = 'yarn install'; bun = 'bun install --frozen-lockfile' }[$pm]
         $setup = @{ npm = ''; pnpm = 'pnpm/action-setup@'; yarn = 'corepack enable yarn'; bun = 'oven-sh/setup-bun@' }[$pm]
         $otherManagers = @('npm', 'pnpm', 'yarn', 'bun') | Where-Object { $_ -ne $pm }

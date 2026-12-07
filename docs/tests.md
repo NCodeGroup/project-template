@@ -55,6 +55,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** .NET, and .NET libraries under MIT with their own icon and under Apache-2.0 with the template's, and .NET with the author `C# Tools; Inc.`
 - The null-forgiving operator banned outside test projects, the public API tracked, `AssemblyVersion` pinned and `version.json` read through Nerdbank.GitVersioning only for a library, a library's builds fetching the full history, `AGENTS.md` naming the Definition of Done as the gate, CI running `build/dod.ps1` for the default commands, and CI checking the decision index
   - **For:** .NET; the decision index for every stack
+- A library's pack, and only a library's, failing with PT0205 on a packable project without a description of its own, which the library's template rules say
+  - **For:** .NET, and .NET libraries
 - A fresh render of each case passes `dotnet csharpier check .` before anything formats it (`-FormatOnly` runs only this, after the offline installer checks)
   - A probe that calls every banned method and property overload fails the build with RS0030 on each call
   - Every banned entry is a documentation ID with a message
@@ -97,6 +99,7 @@ The `test` check needs it, as it needs the suites.
     - the package's project page is the site `docs/site/site.config.json` names, with one trailing `/`, else the repository, also for a config without `site.url`, and a project file's own wins
     - `build/Update-PublicApi.ps1` records a new project's API
     - `build/dod.ps1` packs it at `version.json`'s version with its symbols
+    - a pack with no description, or with the SDK's default `Package Description`, fails with PT0205, and one with `IsPackable` set to `false` doesn't
     - an unrecorded public type fails with RS0016
     - IDE0073 raised to a warning matches a file that starts with the header `.editorconfig` sets and fails one without it
     - a `version.json` at 2.5.0-rc.1 packs `2.5.0-rc.1` with `-p:PublicRelease=true` and `AssemblyVersion` 2.0.0.0
@@ -179,6 +182,8 @@ The `test` check needs it, as it needs the suites.
   - `CONTRIBUTING.md` installs pnpm with `npm install --global pnpm` and links ADR-0202 exactly for pnpm, and names Corepack only for Yarn
   - `CONTRIBUTING.md` and the project rules have a pnpm project commit `pnpm-lock.yaml` before it lists a dependency
   - **For:** Node.js with npm, pnpm, Yarn and Bun
+- `biome.json`, the CI lint step and the Landing gate exactly when `node_lint` isn't `false`, and every line of `biome.json` within the `lineWidth` it sets, which Biome's format check of its own configuration needs
+  - **For:** Node.js, with and without `node_lint`
 - The project rules' Node.js section tells a project to install with pnpm as ADR-0202 says, and a Node.js project on another manager that it keeps its answer
   - **For:** Every render that uses Node.js; no other
 - ADR-0095, the frontend stack record, naming React and MUI for a page and Starlight for a documentation site; `/plan-feature`, and through it `/plan-issue`, and `/decompose-issue` name it
