@@ -1498,6 +1498,10 @@ $m = @(Get-MissingText $planFormatFiles ('A finished step''s Done-when is never 
 $m += @(Get-MissingText $reviewCopies ('A finished step''s Done-when is never run again, so a later step that changes the text an earlier step''s Done-when searched for', 'is no finding: what must keep passing is the suite''s own checks, which item 5 runs'))
 Check 'workflow: a finished step Done-when is never run again, in the plan format and review-plan-diff, and the suite checks must keep passing' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles ('Then try the plan before you post it: clone the repository into a new folder', 'When a Done-when fails there, the executor''s would fail too', 'A plan whose steps don''t all pass there isn''t finished', 'In a long plan this dry run is where the planning time goes'))
+$m += @(Get-MissingText ($issuePlanFiles + '.claude\commands\plan-issue.md') 'Before you post a snapshot, try the plan''s steps in a scratch copy')
+Check 'workflow: the planner tries every step in a scratch copy before it posts the plan' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
