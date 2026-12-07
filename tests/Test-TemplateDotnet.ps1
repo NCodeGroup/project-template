@@ -501,6 +501,9 @@ if (Test-Path -LiteralPath $libraryDest) {
         $unshipped = Join-Path (Get-Location) 'src/Greetings/PublicAPI.Unshipped.txt'
         $apiText = if (Test-Path -LiteralPath $unshipped) { [IO.File]::ReadAllText($unshipped) } else { '' }
         Check 'dotnet-library-apache: Update-PublicApi.ps1 creates the files and records the public API' ($LASTEXITCODE -eq 0 -and $apiText.StartsWith("#nullable enable`n") -and $apiText.Contains('static Greetings.Greeter.Greet(string! name) -> string!') -and (Test-Path -LiteralPath (Join-Path (Get-Location) 'src/Greetings/PublicAPI.Shipped.txt'))) "$apiOutput | $apiText"
+        # Every package carries a description of its own, or its pack fails with PT0205.
+        $greetingsProject = Join-Path (Get-Location) 'src/Greetings/Greetings.csproj'
+        [IO.File]::WriteAllText($greetingsProject, ([regex]'</PropertyGroup>').Replace([IO.File]::ReadAllText($greetingsProject), "  <Description>Greets people by name.</Description>`n  </PropertyGroup>", 1))
         # The scaffolded and test-written files are not yet formatted, and the Format stage would fail on them.
         dotnet tool restore | Out-Null
         dotnet csharpier format . | Out-Null
