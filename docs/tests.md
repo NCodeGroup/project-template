@@ -280,7 +280,7 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - The template rules and the C# conventions say `build/dod.ps1` checks the Markdown links as CI does when Node.js is on `PATH`
   - **For:** .NET
-- `docs/api-compatibility.md` says each extension-block member takes its member line and its static form
+- `docs/api-compatibility.md` says each extension-block member takes its member line and its static form, and that the release change runs `Update-PublicApi.ps1 -Release` from 1.0.0 on, while before 1.0 the whole surface may stay in `PublicAPI.Unshipped.txt`
   - **For:** A .NET library
 
 ## Checks on the Workflow
