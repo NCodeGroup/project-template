@@ -33,6 +33,7 @@ An entry is one issue, or a group of up to three related issues that triage-issu
    - {{PROMPT:_queue-epic}}
    - When the request names issues, such as `#42` or `#42 #43`, the queue is those issues in that order, one entry each. Leave out an issue in another repository, such as `owner/repo#42`, and say so: this command lands only this repository's issues.
    - When the request names no issues, delegate `triage-issues` to a subagent with `model: opus` and the request as its arguments. The queue has one entry per `/plan-issue` line it returns, in that order, holding the issues that line names.
+   - Leave out an issue labelled `needs-person`, and say so: only a person can do its work, which `plan-issue` refuses, so no worktree is made for it.
    - An issue labelled `good first issue` or `help wanted` is offered to people outside the project: the queue takes it only when the request names it by its number. triage-issues leaves such issues off its `/plan-issue` lines, and the run summary names those it routed `community`.
    - Leave out an entry when the folder `.claude/worktrees/issue-<number>` already exists for any of its issues: it holds a plan in progress, which `/continue-plan issue-<number>` shows.
    - {{PROMPT:_queue-blockers}}

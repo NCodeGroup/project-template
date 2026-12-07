@@ -1562,6 +1562,9 @@ $m = @(Get-MissingText $issuePlanFiles 'it has the label `needs-person`, or its 
 $m += @(Get-MissingText $triageFiles 'An issue labelled `needs-person` is always routed here.')
 Check 'workflow: plan-issue refuses an issue only a person can do, and triage-issues routes it to the maintainer' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'Leave out an issue labelled `needs-person`, and say so: only a person can do its work')
+Check 'workflow: run-issues leaves an issue only a person can do out of its queue' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
