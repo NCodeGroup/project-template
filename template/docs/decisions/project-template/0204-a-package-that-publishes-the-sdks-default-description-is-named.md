@@ -1,6 +1,6 @@
 # 0204. A package that publishes the SDK's default description is named
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 0205)
 - **Date:** 2026-12-06
 - **Amends:** 0158
 
