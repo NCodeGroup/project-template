@@ -182,7 +182,7 @@ The `test` check needs it, as it needs the suites.
   - `CONTRIBUTING.md` installs pnpm with `npm install --global pnpm` and links ADR-0202 exactly for pnpm, and names Corepack only for Yarn
   - `CONTRIBUTING.md` and the project rules have a pnpm project commit `pnpm-lock.yaml` before it lists a dependency
   - **For:** Node.js with npm, pnpm, Yarn and Bun
-- `biome.json`, the CI lint step and the Landing gate exactly when `node_lint` isn't `false`, and every line of `biome.json` within the `lineWidth` it sets, so Biome's format check of its own configuration passes
+- `biome.json`, the CI lint step and the Landing gate exactly when `node_lint` isn't `false`, and every line of `biome.json` within the `lineWidth` it sets, which Biome's format check of its own configuration needs
   - **For:** Node.js, with and without `node_lint`
 - The project rules' Node.js section tells a project to install with pnpm as ADR-0202 says, and a Node.js project on another manager that it keeps its answer
   - **For:** Every render that uses Node.js; no other

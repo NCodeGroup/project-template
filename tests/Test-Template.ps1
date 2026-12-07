@@ -1549,7 +1549,7 @@ foreach ($case in $cases) {
             $biomeText = Get-Content -LiteralPath (Join-Path $dest 'biome.json') -Raw
             $biomeWidth = ($biomeText | ConvertFrom-Json).formatter.lineWidth
             $biomeWide = @($biomeText -split '\r?\n' | Where-Object { $_.Length -gt $biomeWidth })
-            Check "${name}: every line of biome.json is within the lineWidth it sets, so Biome's format check of its own configuration passes" ($biomeWidth -gt 0 -and $biomeWide.Count -eq 0) ($biomeWide -join ' | ')
+            Check "${name}: every line of biome.json is within the lineWidth it sets, which Biome's format check of its own configuration needs" ($biomeWidth -gt 0 -and $biomeWide.Count -eq 0) ($biomeWide -join ' | ')
         }
         $install = @{ npm = 'npm ci'; pnpm = 'pnpm install --frozen-lockfile'; yarn = 'yarn install'; bun = 'bun install --frozen-lockfile' }[$pm]
         $setup = @{ npm = ''; pnpm = 'pnpm/action-setup@'; yarn = 'corepack enable yarn'; bun = 'oven-sh/setup-bun@' }[$pm]
