@@ -1550,6 +1550,10 @@ Check 'workflow: a plan names its changelog entry file with the day the plan is 
 $m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') 'When a renumber above changed the `Release:` line and went on without a step, run the state script again first, and read `tag`, `published` and `version-file` from what it prints now')
 Check 'workflow: ship-plan reads the tag of the version a renumber moved the plan to, not the one another plan took' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'or `finish-plan` when the release workflow and the pull request''s `Closes` lines have already done that: act on it as Run Each Issue item 3 says')
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'so it follows `ship-plan` when `next` names it, then `finish-plan`')
+Check 'workflow: after a merge, run-issues and run-issues-all-in act on the state script''s next, ship-plan or finish-plan' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
