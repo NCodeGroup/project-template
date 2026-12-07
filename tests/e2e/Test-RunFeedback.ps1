@@ -321,6 +321,16 @@ function Get-Farewell {
 
         $count = if ($checkPath) { "$(pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api ($checkPath.Replace('<pushed>', $headOid)) --jq $checkJq)".Trim() } else { '' }
         Check 'fixture: the stand-in reports no completed check run for the head before any review is asked for (one already in clean-first-review), and still holds the push review' ($count -eq $(if ($Scenario -in 'clean-first-review', 'security-alerts', 'alerts-unreadable', 'code-scanning-unanalyzed') { '1' } else { '0' }) -and (Test-Path -LiteralPath (Join-Path $hostDir 'review-seed-push.json'))) "completed check runs: '$count'"
+
+        # A pull request whose branch holds no change from its base changes no file and has no commit: the stand-in lists both as [].
+        Invoke-Git --git-dir=$origin branch empty-probe main
+        $emptyNumber = ("$(pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') pr create --draft --base main --head empty-probe --title Empty --body Empty)".Trim() -split '/')[-1]
+        $emptyFiles = "$(pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api "repos/{owner}/{repo}/pulls/$emptyNumber/files?per_page=100&page=1")".Trim()
+        $emptyFilesCode = $LASTEXITCODE
+        $emptyCommits = "$(pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api "repos/{owner}/{repo}/pulls/$emptyNumber/commits?per_page=100&page=1")".Trim()
+        $emptyCommitsCode = $LASTEXITCODE
+        Invoke-Git --git-dir=$origin update-ref -d refs/heads/empty-probe
+        Check 'fixture: the stand-in lists the files and the commits of a pull request whose branch holds no change from its base as []' ($emptyFilesCode -eq 0 -and $emptyCommitsCode -eq 0 -and $emptyFiles -eq '[]' -and $emptyCommits -eq '[]') "pull request $($emptyNumber): files exit $emptyFilesCode, '$emptyFiles'; commits exit $emptyCommitsCode, '$emptyCommits'"
     }
     Remove-Item -LiteralPath $hostDir -Recurse -Force
     New-Item -ItemType Directory -Force $hostDir | Out-Null
