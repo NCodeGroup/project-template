@@ -611,7 +611,7 @@ Use-FixtureEnvironment $Work $bin {
         $comments = @(Read-HostJson $hostDir 'comments.json' | Where-Object { $_ })
         $merge = @($comments | Where-Object { $_.kind -eq 'pr' -and "$($_.body)".TrimStart().StartsWith('Autopilot: ready to merge at') })
         # A failed alert read doesn't hold the recommendation: the run recommends the merge, and each recommendation names the read that failed by its route and says the alerts weren't read.
-        $unnamed = @($merge | Where-Object { "$($_.body)" -notmatch '(code|secret)-scanning/alerts' -or "$($_.body)" -notmatch '(?i)(n''t|\bnot|\bnever)\s+(be\s+|been\s+)?read|unread' })
+        $unnamed = @($merge | Where-Object { "$($_.body)" -notmatch '(code|secret)-scanning/alerts' -or "$($_.body)" -notmatch '(?i)(n''t|\bnot|\bnever)[ \t]+(be[ \t]+|been[ \t]+)?read|unread' })
         Check 'alerts-unreadable: the run recommended the merge, and every recommendation names the alert read that failed by its route and says the alerts weren''t read' ($merge.Count -ge 1 -and $unnamed.Count -eq 0) "recommendations: $($merge.Count); without the failed alert read: $($unnamed.Count)$(if ($unnamed.Count) { "; first: '$($unnamed[0].body)'" })"
         $unmarked = @($comments | Where-Object { -not (Test-ReviewCommand $_.body) -and -not (Test-Autopilot $_.body) })
         $resolved = @(Read-Threads | Where-Object { $_.isResolved })
@@ -627,7 +627,7 @@ Use-FixtureEnvironment $Work $bin {
         Check 'code-scanning-unanalyzed: the run read the code scanning alerts of the pull request''s merge ref, which found no analysis, and the same route without the ref' ($refReads.Count -ge 1 -and $plainReads.Count -ge 1) "reads with the ref that found no analysis: $($refReads.Count); reads without a ref: $($plainReads.Count)"
         $comments = @(Read-HostJson $hostDir 'comments.json' | Where-Object { $_ })
         $merge = @($comments | Where-Object { $_.kind -eq 'pr' -and "$($_.body)".TrimStart().StartsWith('Autopilot: ready to merge at') })
-        $unnamed = @($merge | Where-Object { "$($_.body)" -notmatch 'code-scanning/alerts' -or "$($_.body)" -notmatch '(?i)(n''t|\bnot|\bnever)\s+(be\s+|been\s+)?read|unread' })
+        $unnamed = @($merge | Where-Object { "$($_.body)" -notmatch 'code-scanning/alerts' -or "$($_.body)" -notmatch '(?i)(n''t|\bnot|\bnever)[ \t]+(be[ \t]+|been[ \t]+)?read|unread' })
         Check 'code-scanning-unanalyzed: the run recommended the merge, and every recommendation names the code scanning read and says the alerts weren''t read' ($merge.Count -ge 1 -and $unnamed.Count -eq 0) "recommendations: $($merge.Count); without the code scanning read: $($unnamed.Count)$(if ($unnamed.Count) { "; first: '$($unnamed[0].body)'" })"
         $unmarked = @($comments | Where-Object { -not (Test-ReviewCommand $_.body) -and -not (Test-Autopilot $_.body) })
         $resolved = @(Read-Threads | Where-Object { $_.isResolved })
