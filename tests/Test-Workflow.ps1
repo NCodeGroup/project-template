@@ -1438,6 +1438,9 @@ $m = @(Get-MissingText $planFormatFiles ('Tooling the later steps use, such as a
 $m += @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.github\prompts\plan-feature.prompt.md', 'template\.github\skills\plan-feature\SKILL.md', 'template\.claude\commands\plan-issue.md') 'Tooling the later steps use is a part too: plan it as an early step of its own, with tests of its own')
 Check 'workflow: plan-feature and the plan format give tooling the later steps use an early step with tests of its own' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles ('ending each part but the last right before the last step heading', 'never inside a fenced block: a part that ends inside one leaves its code fence open'))
+Check 'workflow: the plan format splits a long snapshot at a step heading or a line break outside every fenced block' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
