@@ -1411,7 +1411,7 @@ Check 'workflow: Stop the Line names each failed Dependabot update job, never a 
 $orchestrateCopies = 'template\.claude\commands\orchestrate-plan.md', 'template\.github\prompts\orchestrate-plan.prompt.md', 'template\.github\skills\orchestrate-plan\SKILL.md', 'template\.github\agents\copilot-orchestrator.agent.md', 'template\.github\agents\hybrid-orchestrator.agent.md', '.claude\commands\orchestrate-plan.md'
 $replanCopies = 'template\.claude\commands\replan-step.md', 'template\.github\prompts\replan-step.prompt.md', 'template\.github\skills\replan-step\SKILL.md', 'template\.github\agents\copilot-planner.agent.md', '.claude\commands\replan-step.md'
 $m = @(Get-MissingText $orchestrateCopies 'when the work matches the step''s Change and only its Done-when is wrong')
-$m += @(Get-MissingText $replanCopies ('- Only the Done-when is wrong:', 'correct the Done-when alone, so it checks only what the step changes'))
+$m += @(Get-MissingText $replanCopies ('- Only the Done-when is wrong:', 'needs a redesign, has only a wrong Done-when, or is beyond the executor model', 'correct the Done-when alone, so it checks only what the step changes'))
 Check 'workflow: a re-plan corrects a Done-when alone when the work matches the step and only the check is wrong' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $planFormatFiles ('For each Done-when that checks a whole file or folder', 'run it on the code as it stands before the step', 'narrow it to what the step changes, such as the lines the step adds'))
