@@ -1540,6 +1540,9 @@ Check 'workflow: the plan format has a planner stop on a build tool the machine 
 $m = @(Get-MissingText $planFormatFiles 'and in a project whose newest version, the one the raise starts from, has a major version of 0: there the plan takes a minor raise, and its changelog entry is marked breaking')
 Check 'workflow: the plan format takes a minor raise for a breaking change while the major version is 0' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles 'or the version the state script''s `releasing` line names, when it names one, which origin''s default branch is releasing while origin has no tag for it yet')
+Check 'workflow: the plan format raises a new plan''s version from the version the state script prints as releasing' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
