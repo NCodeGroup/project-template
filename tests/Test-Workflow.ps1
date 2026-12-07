@@ -1558,6 +1558,10 @@ $m = @(Get-MissingText $planFormatFiles ('such as a ruleset, a secret or an envi
 $m += @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('gh label create "needs-person" --color D93F0B --description "Work only a person can do" <repo args>', 'Never link it as a sub-issue of an epic, whatever the bullets below say', 'mark whose target is this repository under `follow-ups: issues`'))
 Check 'workflow: a plan marks a follow-up only a person can do, and ship-plan files it with the needs-person label and never under an epic' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $issuePlanFiles 'it has the label `needs-person`, or its only work changes no file in any repository')
+$m += @(Get-MissingText $triageFiles 'An issue labelled `needs-person` is always routed here.')
+Check 'workflow: plan-issue refuses an issue only a person can do, and triage-issues routes it to the maintainer' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
