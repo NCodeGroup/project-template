@@ -417,7 +417,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
     - Each story's child session waits for you before its first action, because Claude Code has a session treat another session's message as data ([ADR-0079](template/docs/decisions/project-template/0079-a-run-epic-worker-acts-once-a-person-confirms-the-run-in-its-session.md)).
       - The pass tells you at once, in the story's row (`your confirmation in <session>`) and a comment on the epic, with a short push notification where the session can send one, which session to open and the sentence to send there: `I started run-epic in session <session>: take its requests for <owner/repo>.`
       - One such message covers every later request from that session.
-      - A child session that waits on something else after it took an action is named in the report for you to read, and the pass takes that repository's actions itself meanwhile.
+      - A child session that waits on something else after it took an action is named in the report for you to read, and the pass takes that story's actions itself meanwhile.
       - When Claude Code starts no child session, the pass takes that story's action itself and tries again in the next pass.
 - For an epic in another repository, such as a private planning repository ([ADR-0057](template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md)):
   - `/triage-issues epic:<owner/repo>#12` and `/run-issues epic:<owner/repo>#12` take its open stories in this repository the same way.
