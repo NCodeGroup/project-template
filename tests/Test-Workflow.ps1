@@ -1431,6 +1431,9 @@ $m = @(Get-MissingText $orchestrateCopies 'item 7 gives on each issue that item 
 $m += @(Get-MissingText $replanCopies ('on each issue that the `- Issue:` line of each step it changed, added or removed names', 'when such a step has no `- Issue:` line or the re-plan changed the Goal or Out of scope'))
 Check 'workflow: a re-plan comments only on the issues the steps it changed serve, or on every issue when it changes the plan as a whole' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles ('So are files that build or test only together', 'the step''s own Done-when is then that check'))
+Check 'workflow: the plan format lets a step list more than three files that build or test only together' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
