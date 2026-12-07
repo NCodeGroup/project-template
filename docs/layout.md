@@ -191,7 +191,7 @@
   - Sets up the end-to-end fixtures:
     - With `tests/e2e/Test-RunIssues.ps1 -SetupOnly`, also with `-Scenario max-rounds`, `-Scenario review-with-footer`, `-Scenario push-branch`, `-Scenario fix-now` and `-Scenario blocked-board`.
     - With `tests/e2e/Test-AddressFeedback.ps1 -SetupOnly`, also with `-Scenario rest`, `-Scenario resume-claude` and `-Scenario resume-copilot`.
-    - With `tests/e2e/Test-RunFeedback.ps1 -SetupOnly`, also with `-Scenario review-with-footer`, `-Scenario protected-approval`, `-Scenario clean-first-review`, `-Scenario security-alerts` and `-Scenario alerts-unreadable`.
+    - With `tests/e2e/Test-RunFeedback.ps1 -SetupOnly`, also with `-Scenario review-with-footer`, `-Scenario protected-approval`, `-Scenario clean-first-review`, `-Scenario security-alerts`, `-Scenario alerts-unreadable` and `-Scenario code-scanning-unanalyzed`.
   - A `workflows` job renders the `library` and the `deployable` project with `tests/New-WorkflowRender.ps1`, runs CodeQL's actions analysis with `security-extended` on each and fails on an alert [ADR-0077](../template/docs/decisions/project-template/0077-the-templates-ci-runs-codeql-on-the-workflows-it-renders.md) doesn't accept.
   - A final `test` job, the check the ruleset requires, passes only when all of them and the `workflows` jobs pass.
   - A newer push to a pull request cancels the older run.

@@ -85,6 +85,8 @@ jobs:
             run: ./tests/e2e/Test-RunFeedback.ps1 -SetupOnly -Scenario security-alerts
           - name: Set up the run-feedback end-to-end fixture for alert reads that fail
             run: ./tests/e2e/Test-RunFeedback.ps1 -SetupOnly -Scenario alerts-unreadable
+          - name: Set up the run-feedback end-to-end fixture for code scanning with no analysis of the merge ref
+            run: ./tests/e2e/Test-RunFeedback.ps1 -SetupOnly -Scenario code-scanning-unanalyzed
           - name: Test the Git hooks
             run: ./tests/Test-GitHooks.ps1
           - name: Test the Node.js setup scripts
