@@ -1434,6 +1434,10 @@ Check 'workflow: a re-plan comments only on the issues the steps it changed serv
 $m = @(Get-MissingText $planFormatFiles ('So are files that build or test only together', 'the step''s own Done-when is then that check'))
 Check 'workflow: the plan format lets a step list more than three files that build or test only together' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles ('Tooling the later steps use, such as a generator, a source translator, a set of macros or a test helper, gets an early step of its own', 'never hand the executors groundwork that no test checks'))
+$m += @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.github\prompts\plan-feature.prompt.md', 'template\.github\skills\plan-feature\SKILL.md', 'template\.claude\commands\plan-issue.md') 'Tooling the later steps use is a part too: plan it as an early step of its own, with tests of its own')
+Check 'workflow: plan-feature and the plan format give tooling the later steps use an early step with tests of its own' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
