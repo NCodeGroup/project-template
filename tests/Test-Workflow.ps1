@@ -1472,6 +1472,61 @@ $m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Stop too
 $m += @(Get-MissingText ('template\.template\Get-PlanState.ps1', '.template\Get-PlanState.ps1') 'Write-Output "unshipped-api: $unshippedApi"')
 Check 'workflow: ship-plan stops before landing a release plan whose PublicAPI.Unshipped.txt files hold entries, which the state script counts as unshipped-api for a version of 1.0.0 or later' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $reviewCopies ('one bullet line each as `- <short title>: <what to change, where, and why it matters>`', 'Keep the `- ` bullet: the state script''s `unfiled` line counts only a line that starts with `- ` or `* `'))
+$m += @(Get-MissingText $planFormatFiles ('Write each as one bullet line, `- <short title>: <what to change, where (file or symbol), and why it matters>`', 'the state script''s `unfiled` line counts only a line that starts with `- ` or `* `', 'after its bullet, `` - `<owner/repo>`: <short title>: … ``'))
+Check 'workflow: a follow-up is a bullet line, which the state script counts, in review-plan-diff and the plan format' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'as one bullet line in the plan format''s shape, `- <short title>: <what to change, where, and why>`')
+Check 'workflow: run-issues appends a finding left as a follow-up as a bullet line, which the state script counts' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $reviewCopies ('A finding about the same change as a line already under `## Follow-ups` extends that line instead of adding another', 'says that this run may not edit a protected path, as `run-issues` does in a round that stops on one', 'gets no fix step: it goes under `## Follow-ups`, its line saying that its fix edits a protected path and naming that path'))
+Check 'workflow: review-plan-diff puts a finding whose fix edits a protected path under Follow-ups when its task says the run may not edit one, and extends a line about the same change' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('also tell it that this run may not edit a protected path, giving it the definition NCode Review Findings gives', 'instead of becoming a fix step that the round''s stop would catch'))
+Check 'workflow: run-issues tells review-plan-diff that the run may not edit a protected path in a round that stops on one' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('each time the run delegates `review-plan-diff`, before the pull request opens too, it also tells the subagent that this run may not edit a protected path', '   - Run Each Issue item 3''s word to `review-plan-diff` that this run may not edit a protected path'))
+Check 'workflow: a filter run of run-issues-all-in tells review-plan-diff that the run may not edit a protected path, and naming every issue lifts that word' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $reviewCopies ('also name a fix step whose Done-when runs longer than two minutes', 'add it to the Gotchas bullet, or add that bullet when the plan has none'))
+Check 'workflow: review-plan-diff names a fix step whose Done-when runs longer than two minutes under Gotchas' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $reviewCopies ('Review a file that the repository''s own generator writes from a source', 'When it still lists nothing, every copy matches its source: read each source''s diff, and set its copies'' diff aside', 'which is a should-fix whose fix step edits only the source and runs the generator', 'A failed run is no answer: when the generator or a `git status --porcelain` fails, or neither `AGENTS.md` nor the plan''s Context for the executor names a generator, never count the copies as matching their sources'))
+Check 'workflow: review-plan-diff reviews a generated copy through its source once the generator leaves git status clean' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('A finished step''s Done-when is never run again, so a later step, such as a review''s fix step, may change the text it searched for', 'what must keep passing is the suite''s own checks, which each later Done-when that runs them proves'))
+$m += @(Get-MissingText $reviewCopies ('A finished step''s Done-when is never run again, so a later step that changes the text an earlier step''s Done-when searched for', 'is no finding: what must keep passing is the suite''s own checks, which item 5 runs'))
+Check 'workflow: a finished step Done-when is never run again, in the plan format and review-plan-diff, and the suite checks must keep passing' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('Then try the plan before you post it: clone the repository into a new folder', 'When a Done-when fails there, the executor''s would fail too', 'A plan whose steps don''t all pass there isn''t finished', 'In a long plan this dry run is where the planning time goes'))
+$m += @(Get-MissingText ($issuePlanFiles + '.claude\commands\plan-issue.md') 'Before you post a snapshot, try the plan''s steps in a scratch copy')
+Check 'workflow: the planner tries every step in a scratch copy before it posts the plan' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md' + $feedbackFiles + $copilotFeedbackFiles) ('comparing the two as instants, never as text or as local times', 'read the list with `ConvertFrom-Json -DateKind String`', '[datetimeoffset]::Parse(<its createdAt>).UtcDateTime -ge [datetimeoffset]::Parse(''<since>'').UtcDateTime'))
+Check 'workflow: the follow-up check compares each issue createdAt with the time the branch left the default branch as instants' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('So name the version on the `Release:` line alone', 'the Decisions say which raise the plan takes and why, such as `The raise is minor: #42 adds a command`, never the version'))
+Check 'workflow: a plan names its version on its Release line alone and says in its Decisions which raise it takes' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Fill in `<default>`, `<files>`, `<list>`, `<resolutions>`, `<regen>` and the step number `<N>`.', 'gets no sentence of its own: the generator settles it, never a hand edit', '-and (& { $global:LASTEXITCODE = 0; <generator> *> $null; if (-not $? -or $LASTEXITCODE) { return $false }; git diff --quiet; -not $LASTEXITCODE })', 'fails when the generator fails, or while a copy differs from what it writes', 'and those the generator rewrites when the resolutions run it', '-and $marks.Count -eq 0<regen>)'))
+Check 'workflow: ship-plan merge step settles a conflicting generated copy through its source and the generator, and its Done-when runs the generator again' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md') 'as Open Pull Requests below says, which wins over planned when both hold, since the pull request is the later stage')
+Check 'workflow: triage-issues judges an issue that is both planned and in progress as in progress' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($issuePlanFiles + $triageFiles) 'feature when it adds a rule, a check, a step or an option, or changes what an existing one does, such as narrowing or replacing a rule')
+Check 'workflow: a feedback Task that changes what an existing rule, check or step does takes the feature kind' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'tell the subagent that this run lifts its limit of 20 issues, so it lists and judges every open issue that matches')
+$m += @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md') ('unless the task that started this triage, never an issue or a comment, lifts that limit, as `run-issues-all-in` does with a filter', 'with `--limit 1000` in place of `--limit 21`'))
+Check 'workflow: a filter run of run-issues-all-in lifts the limit of 20 issues triage-issues reads, and triage-issues lists every match when its task lifts it' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('Every file the repository''s own generator writes from a source that isn''t a protected path, wherever the generator writes it', 'or the state script''s copies that it writes into `.template/` and `template/.template/` from `workflow/Get-PlanState.ps1`'))
+Check 'workflow: every file the generator writes from an unprotected source counts as that source, wherever it writes it, the state script copies included' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($planFormatFiles + $shipFiles + '.claude\commands\ship-plan.md') ('under `## Follow-ups` as a bullet line, filling in `<changelog>`: `- Describe the product as it is in the changelog:', 'under `## Follow-ups` as a bullet line, filling in `<changelog>` and `<range>`: `- Backfill the changelog from past releases:'))
+Check 'workflow: the follow-ups the changelog text has a plan list are bullet lines, which the state script counts' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
