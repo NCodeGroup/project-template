@@ -1491,6 +1491,9 @@ Check 'workflow: a filter run of run-issues-all-in tells review-plan-diff that t
 $m = @(Get-MissingText $reviewCopies ('also name a fix step whose Done-when runs longer than two minutes', 'add it to the Gotchas bullet, or add that bullet when the plan has none'))
 Check 'workflow: review-plan-diff names a fix step whose Done-when runs longer than two minutes under Gotchas' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $reviewCopies ('Review a file that the repository''s own generator writes from a source', 'When it still lists nothing, every copy matches its source: read each source''s diff, and set its copies'' diff aside', 'which is a should-fix whose fix step edits only the source and runs the generator'))
+Check 'workflow: review-plan-diff reviews a generated copy through its source once the generator leaves git status clean' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
