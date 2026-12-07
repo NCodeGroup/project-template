@@ -1585,6 +1585,9 @@ $m = @(Get-MissingText $epicRunnerFiles ('when it isn''t an Epic, as Issue Links
 $m += @(Get-MissingText $triageFiles 'or when the epic isn''t an Epic, as Issue Links below says, saying to name an epic.')
 Check 'workflow: run-epic and triage-issues count an epic''s stand-in as an Epic, as Issue Links says' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $issuePlanFiles 'it carries the stand-in for an Epic that the project''s own instructions name, such as a `Feature` with the label `epic`: say to run decompose-issue')
+Check 'workflow: plan-issue refuses an epic''s stand-in as it refuses an Epic' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
