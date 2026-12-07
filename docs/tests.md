@@ -452,6 +452,10 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - Under `merge: auto`, Land the Pull Request lands nothing while a secret scanning alert on the pull request's commits is open or a read of the security alerts failed
   - **For:** Always
+- Watch the Pull Request reads a code scanning read's HTTP 404 as no alerts only when the same read without the pull request's merge ref fails with HTTP 404 too
+  - **For:** Always
+- `run-epic` on autopilot keeps each open pull request's wait between passes and sleeps the shortest, or 300 seconds when no story has an open pull request
+  - **For:** Always
 
 ## The Other Suites
 
@@ -1395,7 +1399,9 @@ The `test` check needs it, as it needs the suites.
   - With `-Scenario clean-first-review` the pull request has no thread and the stand-in has already reviewed its head, so its check run on the head completes before any `/review`
   - With `-Scenario security-alerts` the pull request is the one `clean-first-review` opens, with a third commit whose `Get-Farewell` calls `Invoke-Expression`:
     - the stand-in serves an open code scanning alert on that line from `code-scanning-alerts.json`, and serves it as fixed once a push takes `Invoke-Expression` out of the file
+    - it fails that read, and never serves the alert as fixed, when it can't read the file's branch on origin
     - it serves an open secret scanning alert located in the pull request's first commit from `secret-scanning-alerts.json`, and the pull request's files and commits
+  - With `-Scenario alerts-unreadable` the pull request is the one `clean-first-review` opens, and `alerts-unreadable.txt` has the stand-in fail every read of the code scanning and secret scanning alerts, with or without a ref, with HTTP 502
   - The stand-in answers the state script's REST pull request list by head branch and finds no release
   - **For:** Always
 
@@ -1523,7 +1529,10 @@ The `test` check needs it, as it needs the suites.
   - the run reads both kinds of alert, the pull request's files and its commits
   - it pushes a fix that takes `Invoke-Expression` out of `src/Farewell.ps1`, changes nothing outside `src/` and `tests/` and is never forced
   - it recommends no merge while the secret scanning alert is open
-- Run all five.
+- `-Scenario alerts-unreadable` opens the pull request as `clean-first-review` does, and every read of its code scanning and secret scanning alerts fails. The test checks that:
+  - the run reads the alerts and pushes nothing
+  - each merge recommendation it posts names the alert read that failed and says the alerts weren't read
+- Run all six.
 - Run it by hand after changing `/run-feedback` or a command it runs, such as `/address-feedback`, as `Test-RunIssues.ps1` says.
 
 Every end-to-end test takes `-Tool copilot` to run its prompts in the Copilot CLI instead of Claude Code, on the same fixture with the same checks, since the fixture project has both tools' commands.
