@@ -1441,6 +1441,11 @@ Check 'workflow: plan-feature and the plan format give tooling the later steps u
 $m = @(Get-MissingText $planFormatFiles ('ending each part but the last right before the last step heading', 'never inside a fenced block: a part that ends inside one leaves its code fence open'))
 Check 'workflow: the plan format splits a long snapshot at a step heading or a line break outside every fenced block' (-not $m) ($m -join '; ')
 
+$reviewCopies = 'template\.claude\commands\review-plan-diff.md', 'template\.github\prompts\review-plan-diff.prompt.md', 'template\.github\skills\review-plan-diff\SKILL.md', 'template\.github\agents\copilot-reviewer.agent.md', '.claude\commands\review-plan-diff.md'
+$m = @(Get-MissingText $reviewCopies ('says to fix its nits too, as `run-issues` does when the follow-ups are fixed in the same pull request', 'then each nit that holds gets a fix step as a should-fix does', 'and, when told to fix its nits, no nit that holds, record it'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'also tell it to fix its nits, as its item 7 says')
+Check 'workflow: a review told to fix its nits gives each nit that holds a fix step, and run-issues tells it so when the follow-ups are fixed in the same pull request' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
