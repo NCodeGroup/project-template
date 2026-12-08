@@ -1670,6 +1670,10 @@ $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('right after `plan-is
 $m += @(Get-MissingText $epicRunnerFiles 'its stop right after `plan-issue` returns when a step''s `- Files:` line names a protected path')
 Check 'workflow: a filter run stops right after planning when a step of its plan lists a protected path' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ('template\.claude\commands\replan-step.md', 'template\.github\prompts\replan-step.prompt.md', 'template\.github\skills\replan-step\SKILL.md', '.claude\commands\replan-step.md') ('- Beyond this planner''s authority:', 'then skip items 5 to 7, posting no comment, and report the step as left for that route'))
+$m += @(Get-MissingText ('template\.claude\commands\orchestrate-plan.md', 'template\.github\skills\orchestrate-plan\SKILL.md') 'because the step needs a decision beyond its authority, as `replan-step` item 4 says, make no commit and delegate nothing')
+Check 'workflow: replan-step leaves a step beyond its authority escalated with the route the project gives, and orchestrate-plan stops on it' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
