@@ -1692,6 +1692,9 @@ Check 'workflow: run-issues keeps the line naming each step with no commit when 
 $m = @(Get-MissingText $updateFollowUpFiles ('gh api "repos/<owner/repo>/releases/tags/<version>" --jq .body', 'An entry file in `changelog.d/` names no version'))
 Check 'workflow: plan-template-update reads each version''s release notes as the source of its changes' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles ('list the work under `## After the first CI run`, right before `## Follow-ups`', '- <the job''s name>: <the output to copy from its log, the file it goes in, and the check that fails until it is there; only when'))
+Check 'workflow: the plan format lists work only a CI run can do under After the first CI run' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
