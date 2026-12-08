@@ -727,6 +727,97 @@ function Get-CiPermissionNote {
     ".github/workflows/ci.yml asks for more than contents: read: $($findings -join '; '). .github/workflows/tag-release.yml runs ci.yml as a reusable workflow before it tags a release and grants it only contents: read, and GitHub fails that run as it starts when a job of ci.yml asks for more, whatever the job's if: says, so no release is tagged or published. Move each such job into a workflow of its own, such as .github/workflows/coverage.yml, and keep ci.yml's top-level permissions at contents: read (the template's ADR-0026, in docs/decisions/project-template/)."
 }
 
+# A workflow file's permissions: blocks: the workflow's own (Permissions) and each job's, with the workflow the job
+# calls (Uses). A block is a hashtable of scope to level; read-all and write-all give every scope, as *. Permissions is
+# $null where the workflow or the job sets none.
+function Get-WorkflowPermission([string]$Path) {
+    $workflow = [pscustomobject]@{ Permissions = $null; Jobs = [ordered]@{} }
+    $inJobs = $false
+    $jobIndent = -1
+    $keyIndent = -1
+    $job = $null
+    $owner = $null
+    $blockIndent = -1
+    foreach ($line in Get-Content -LiteralPath $Path) {
+        if ($line -notmatch '^(\s*)([\w-]+):\s*(.*?)\s*(?:#.*)?$') { continue }
+        $indent, $key, $value = $Matches[1].Length, $Matches[2], $Matches[3].Trim('''', '"')
+        if ($owner -and $indent -gt $blockIndent) { $owner.Permissions[$key] = $value; continue }
+        $owner = $null
+        if ($indent -eq 0) {
+            $inJobs = $key -eq 'jobs'
+            $jobIndent = -1
+            if ($key -ne 'permissions') { continue }
+            $target = $workflow
+        }
+        elseif (-not $inJobs) { continue }
+        elseif ($jobIndent -lt 0 -or $indent -le $jobIndent) {
+            $jobIndent = $indent
+            $keyIndent = -1
+            $job = [pscustomobject]@{ Permissions = $null; Uses = $null }
+            $workflow.Jobs[$key] = $job
+            continue
+        }
+        else {
+            if ($keyIndent -lt 0) { $keyIndent = $indent }
+            if ($indent -ne $keyIndent) { continue }
+            if ($key -eq 'uses') { $job.Uses = $value; continue }
+            if ($key -ne 'permissions') { continue }
+            $target = $job
+        }
+        $target.Permissions = @{}
+        if ($value -in 'read-all', 'write-all') { $target.Permissions['*'] = $value.Split('-')[0] }
+        elseif ($value) {
+            foreach ($pair in $value.Trim('{', '}', ' ') -split ',') {
+                if ($pair -match '^\s*[''"]?([\w-]+)[''"]?\s*:\s*[''"]?(\w+)[''"]?\s*$') { $target.Permissions[$Matches[1]] = $Matches[2] }
+            }
+        }
+        else { $owner = $target; $blockIndent = $indent }
+    }
+    $workflow
+}
+
+# A job that calls a workflow of this repository (uses: ./.github/workflows/<file>) has to grant each permission a job
+# of that workflow asks for: GitHub checks every called job against its caller as the run starts, whatever the job's
+# if: says, and refuses the whole run when one asks for more. A project-owned caller, such as a library's publish.yml,
+# lacks a permission a template-owned workflow it calls starts asking for when the project skips the template's hunk
+# that grants it. Get-CiPermissionNote covers tag-release.yml's call of ci.yml. A caller that sets no permissions, in
+# the job or its workflow, gets the repository's default, which the update can't read, so it is left out.
+function Get-CalledWorkflowPermissionNote {
+    if (-not (Test-Path -LiteralPath .github/workflows -PathType Container)) { return }
+    $rank = @{ none = 0; read = 1; write = 2 }
+    $findings = foreach ($file in Get-ChildItem -LiteralPath .github/workflows -File | Where-Object { $_.Name -match '\.ya?ml$' } | Sort-Object Name) {
+        $caller = Get-WorkflowPermission $file.FullName
+        foreach ($jobName in $caller.Jobs.Keys) {
+            $job = $caller.Jobs[$jobName]
+            if ("$($job.Uses)" -notmatch '^\./\.github/workflows/([\w.-]+\.ya?ml)$') { continue }
+            $calledName = $Matches[1]
+            if ($file.Name -eq 'tag-release.yml' -and $calledName -eq 'ci.yml') { continue }
+            $calledPath = Join-Path $file.DirectoryName $calledName
+            if (-not (Test-Path -LiteralPath $calledPath -PathType Leaf)) { continue }
+            $granted = if ($null -ne $job.Permissions) { $job.Permissions } else { $caller.Permissions }
+            if ($null -eq $granted) { continue }
+            $called = Get-WorkflowPermission $calledPath
+            $missing = [ordered]@{}
+            foreach ($calledJob in $called.Jobs.Values) {
+                $asked = if ($null -ne $calledJob.Permissions) { $calledJob.Permissions } else { $called.Permissions }
+                if ($null -eq $asked) { continue }
+                foreach ($scope in @($asked.Keys | Sort-Object)) {
+                    $want = [int]$rank["$($asked[$scope])"]
+                    $have = if ($scope -ne '*' -and $granted.ContainsKey($scope)) { [int]$rank["$($granted[$scope])"] } else { [int]$rank["$($granted['*'])"] }
+                    if ($want -gt $have -and $want -gt [int]$rank["$($missing[$scope])"]) { $missing[$scope] = $asked[$scope] }
+                }
+            }
+            if (-not $missing.Count) { continue }
+            $list = @(foreach ($scope in $missing.Keys) { if ($scope -eq '*') { "$($missing[$scope])-all" } else { "${scope}: $($missing[$scope])" } }) -join ', '
+            "  .github/workflows/$($file.Name), job ${jobName}: add $list for .github/workflows/$calledName"
+        }
+    }
+    if (-not $findings) { return }
+    ''
+    'These jobs call a workflow of this repository and grant it less than its jobs ask for. GitHub checks every job of a called workflow against its caller''s permissions as the run starts, whatever the job''s if: says, and refuses the whole run when one asks for more, so none of its jobs runs. Add each permission named to the calling job''s permissions: block, or to its workflow''s top-level permissions: when the job has none. Where the template''s change to the caller is shown above, the hunk that grants it is required, not optional:'
+    $findings
+}
+
 # Calls the host's API and returns the HTTP status and the body. The status comes from the response's own status line
 # (--include), never from the CLI's wording, and stderr stays out of the body, so a warning can't spoil the JSON. A call
 # that got no response at all (no network, no login) has no status.
@@ -2273,6 +2364,7 @@ try {
     Get-ReleaseFollowerNote
     Get-CiCallNote
     Get-CiPermissionNote
+    Get-CalledWorkflowPermissionNote
     Get-ReleaseLineDocNote
     Get-CodeQLVisibilityNote $originRepository
     $offered = [bool]@($shown | Where-Object { $_.File -eq 'SECURITY.md' } | ForEach-Object Lines | Where-Object { $_ -match '^\s*\+Releases are immutable' }).Count

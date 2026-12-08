@@ -527,6 +527,7 @@ $calledPermissionNote = & {
         'the template''s own publish.yml' = @{ Files = @{ 'publish.yml' = $publish; 'raise-baseline.yml' = $raise; 'release-provenance.yml' = $provenance }; Want = @() }
         'workflow-level write-all' = @{ Files = @{ 'caller.yml' = "on: push`npermissions: write-all`njobs:`n  call:`n    uses: ./.github/workflows/called.yml`n"; 'called.yml' = $called }; Want = @() }
         'caller sets no permissions' = @{ Files = @{ 'caller.yml' = "on: push`njobs:`n  call:`n    uses: ./.github/workflows/called.yml`n"; 'called.yml' = $called }; Want = @() }
+        'read granted where write is asked' = @{ Files = @{ 'caller.yml' = "on: push`njobs:`n  call:`n    permissions: { contents: read }`n    uses: './.github/workflows/called.yml' # reusable`n"; 'called.yml' = $called }; Want = @('  .github/workflows/caller.yml, job call: add contents: write, read-all for .github/workflows/called.yml') }
         'tag-release calls ci' = @{ Files = @{ 'tag-release.yml' = "jobs:`n  test:`n    permissions:`n      contents: read`n    uses: ./.github/workflows/ci.yml`n"; 'ci.yml' = "on:`n  workflow_call:`njobs:`n  codecov:`n    permissions:`n      id-token: write`n    runs-on: ubuntu-latest`n" }; Want = @('grants it only contents: read'); Not = @('refuses the whole run') }
     }
     Check 'called-permissions: the fixture drops the baseline job''s pull-requests: read' ($skipped.Length -lt $publish.Length)
@@ -541,6 +542,8 @@ $calledPermissionNote = & {
         $ok = if ($case.Want.Count) { -not @($case.Want | Where-Object { -not $note.Contains($_) }).Count -and -not @($case.Not | Where-Object { $_ -and $note.Contains($_) }).Count } else { -not $note.Trim() }
         Check "called-permissions: $name" $ok "got [$note]"
     }
+    $printed = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Get-CalledWorkflowPermissionNote' }, $true)).Count
+    Check 'called-permissions: the update prints Get-CalledWorkflowPermissionNote' ($printed -ge 1) "calls: $printed"
 }
 $calledPermissionNote
 
