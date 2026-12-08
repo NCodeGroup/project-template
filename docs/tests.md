@@ -285,6 +285,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** A .NET library; every other .NET render, which doesn't say it
 - The template rules, and `CLAUDE.md` where the project has it, say a filter run of `/run-issues-all-in` changes protected paths once you authorize them in the session
   - **For:** Always
+- The template rules, and `CLAUDE.md` where the project has it, say a `protected:yes` word in the request authorizes protected paths from the start
+  - **For:** Always
 - The template rules, and `CLAUDE.md` where the project has it, say the runs watch each pull request until it merges or closes and run independent entries side by side
   - **For:** Always
 - The template rules and the C# conventions say `build/dod.ps1` checks the Markdown links as CI does when Node.js is on `PATH`
@@ -520,6 +522,8 @@ The `test` check needs it, as it needs the suites.
 - `replan-step` leaves a step beyond its authority escalated with the route the project gives, which `orchestrate-plan` and `run-issues` stop on; `triage-issues` names how to find what landed a done issue; Problems and Lessons files no problem a later template release fixed; `ship-plan` names each step with no commit; `plan-template-update` reads each version's release notes
   - **For:** Always
 - `plan-template-update` reads the release notes of version-shaped tags only, those the pattern that picks the target keeps, so each tag is one segment of the path it reads
+  - **For:** Always
+- A `protected:yes` word in the request authorizes protected paths from the start in `run-issues-all-in` and `run-epic`, and never reaches a `run-epic` worker (ADR-0901)
   - **For:** Always
 
 ## The Other Suites
