@@ -1627,6 +1627,9 @@ Check 'workflow: triage-issues judges done a feedback issue whose case a shipped
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('first settle each step of `PLAN.md` that isn''t marked `[x]`', 'the merged pull request can''t take its work any more', 'and delete the step''s heading and lines from `PLAN.md`'))
 Check 'workflow: run-issues turns each open step of a plan whose pull request merged into a follow-up before ship-plan' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'it first writes each step of `PLAN.md` not marked `[x]`, such as an escalated fix step, as a line of the plan''s `## Follow-ups` section, which `ship-plan` files, and deletes the step')
+Check 'workflow: run-issues-all-in turns each open step of a plan whose pull request merged before the recommendation into a follow-up' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
