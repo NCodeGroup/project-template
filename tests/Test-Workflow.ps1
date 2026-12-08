@@ -1788,6 +1788,10 @@ Check 'workflow: orchestrate-plan records a re-plan under Decisions, never as an
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'add the line `- Re-plan step <N>: <title>` to the end of the plan''s `## Decisions`, and make no empty commit')
 Check 'workflow: run-issues records a fix step re-planned while the pull request is open under Decisions, never as an empty commit' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $orchestrateCopies ('Only when it exits 0 and its `pr` line is `-`, so the branch has no pull request yet, run `git commit --allow-empty', 'For any other answer, a pull request''s number and state, `unknown`, no `pr` line or a run that fails, make no empty commit'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('unless the state script exits 0 with its `pr` line `-`', 'can''t rule out an open pull request; only on that `-`, run `git commit --allow-empty'))
+Check 'workflow: orchestrate-plan and run-issues make the empty re-plan commit only when the state script exits 0 with the pr line -, and record the re-plan under Decisions for any other answer' (-not $m) ($m -join '; ')
+
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Leave out an issue the request names that is closed', 'and the run neither reopens it nor comments on it'))
 Check 'workflow: run-issues leaves out a named issue that is closed and makes no worktree for it' (-not $m) ($m -join '; ')
 
