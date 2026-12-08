@@ -223,6 +223,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every render
 - The template rules have a pre-release plan in a project with `changelog.d/` write what it adds to its own entry file and edit an entry it reshapes or removes where that entry is
   - **For:** Every render
+- The template rules name a template update's fold step as the one exception to a plan never editing the changelog
+  - **For:** Every render
 - The template rules quote every `gh api` path that holds `{owner}` and `{repo}`
   - **For:** Every render
 - The template rules say `/run-issues-all-in` asks for a review after every push but the one that opens the pull request
@@ -504,6 +506,16 @@ The `test` check needs it, as it needs the suites.
 - The plan format searches the tests a second time for an old text with each apostrophe written twice, cites the comment limit GitHub's REST API enforces, and records an issue the plan completes that isn't a follow-up in a `Completes` decision, which the follow-up check judges
   - **For:** Always
 - `plan-issue` and `triage-issues` take a follow-up's kind from its type and text, and `triage-issues` judges done a feedback issue whose case a shipped rule already handled
+  - **For:** Always
+- `run-issues`, `run-issues-all-in`, `run-feedback` and `run-epic` turn each open step of a plan whose pull request merged into a follow-up before `ship-plan`
+  - **For:** Always
+- `run-issues` and `run-feedback` re-run every failed head check once before they judge it, also one in a check the pull request adds, and ask NCode Review for a review after a check or pass that pushes nothing but declines a `blocker` or `should-fix` finding
+  - **For:** Always
+- `orchestrate-plan` and `replan-step` run a Done-when command in a child PowerShell; the plan format says a variable it sets reaches no later command and lists work only a CI run can do under `## After the first CI run`, which `run-issues` turns into steps; `plan-bugfix` has a test-first Done-when pass only while the new test fails for its root cause
+  - **For:** Always
+- `decompose-issue` names a later story by placeholder and names `run-epic` for an epic whose stories land in another repository, `run-epic` runs nothing on an epic with no stories yet, and a filter run of `run-issues-all-in` stops right after planning when a step lists a protected path
+  - **For:** Always
+- `replan-step` leaves a step beyond its authority escalated with the route the project gives, which `orchestrate-plan` and `run-issues` stop on; `triage-issues` names how to find what landed a done issue; Problems and Lessons files no problem a later template release fixed; `ship-plan` names each step with no commit; `plan-template-update` reads each version's release notes
   - **For:** Always
 
 ## The Other Suites
