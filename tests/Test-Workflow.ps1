@@ -1744,6 +1744,9 @@ Check 'workflow: run-issues records a fix step re-planned while the pull request
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Leave out an issue the request names that is closed', 'and the run neither reopens it nor comments on it'))
 Check 'workflow: run-issues leaves out a named issue that is closed and makes no worktree for it' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'and an issue that is closed, which that item leaves out as it says')
+Check 'workflow: run-issues-all-in leaves a named issue that is closed out of its one entry' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
