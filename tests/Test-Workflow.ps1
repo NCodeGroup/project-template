@@ -1731,6 +1731,9 @@ Check 'workflow: ship-plan links no follow-up under an epic whose body leaves th
 $m = @(Get-MissingText $followUpShipFiles ('The title names the work in at most 70 characters, ending on a whole word', 'never the line cut at a set length'))
 Check 'workflow: ship-plan gives each follow-up a title that names its work and ends on a whole word' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $triageFiles ('whose `## Stories` section lists no proposed story still to file', 'and `/run-epic #<number>` for each epic whose readiness is `split`'))
+Check 'workflow: triage-issues names run-epic, never decompose-issue, for an epic whose stories are already filed' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
