@@ -1721,6 +1721,10 @@ Check 'workflow: a filter run of run-issues-all-in closes each issue triage judg
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('judge each issue the request names by number against the Definition of Ready', 'so one issue that isn''t ready doesn''t stop the others'))
 Check 'workflow: run-issues-all-in leaves out a named issue that is not ready to plan, so it does not end the run' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $followUpShipFiles ('When the extra instructions say `protected-paths`', 'as Protected Paths below defines them', '## Protected Paths'))
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'it gives the extra instructions `draft protected-paths`, never `draft` alone')
+Check 'workflow: ship-plan writes the Protected paths changed list when its extra instructions say protected-paths, which run-issues-all-in gives it' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
