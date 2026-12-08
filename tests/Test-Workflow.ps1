@@ -1750,6 +1750,9 @@ Check 'workflow: run-issues-all-in leaves a named issue that is closed out of it
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('moves the plan''s `Release:` line and, where the state script''s `version-file` isn''t `-`, adds the step that sets the version file to that version', 'adds no step for it unless the state script''s `version-file` isn''t `-`', 'adding no step for it unless the state script''s `version-file` isn''t `-`, when it adds the step that sets `version.json`'))
 Check 'workflow: run-issues says a pre-release renumber also sets the version file' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles 'changes the `Release:` line and, where the repository has a `version.json`, adds a step that sets it to the new version')
+Check 'workflow: the plan format says a pre-release renumber also sets version.json' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
