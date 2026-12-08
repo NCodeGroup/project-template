@@ -864,6 +864,10 @@ foreach ($case in $cases) {
     Check "${name}: the project rules have a pre-release plan with changelog.d write what it adds to its own entry file and edit an entry it reshapes or removes where that entry is" ($entryRuleMissing.Count -eq 0) ('missing: ' + ($entryRuleMissing -join ' | '))
     $foldRule = 'The other exception is a template update''s plan: when `.template/Publish-Release.ps1 -Fold -WhatIf` finds entries to fold, it runs `-Fold` as a step of its own, before the step that writes its own entry file'
     Check "${name}: the project rules name a template update's fold step as the other exception to never editing the changelog, beside a pre-release project" ($rulesText.Contains($foldRule)) $foldRule
+    $renumberRule = 'it moves the plan''s `Release:` line, and adds a step only where a version file, such as `version.json`, holds the version, to set it to the new one'
+    Check "${name}: the project rules say a pre-release renumber also sets the version file" ($rulesText.Contains($renumberRule)) $renumberRule
+    $replanRule = 'only when the state script exits 0 and reads no pull request for the branch yet, and otherwise, for a pull request that is open, merged or closed, `unknown`, or a state script that fails, as a line `- Re-plan step N: <title>` under the plan''s Decisions'
+    Check "${name}: the project rules make the empty re-plan commit only when the state script exits 0 and reads no pull request, and record any other re-plan under its Decisions" ($rulesText.Contains($replanRule)) $replanRule
     $hasClaude = -not $case.Tools -or 'claude' -in $case.Tools
     $frontendRecord = @(Get-ChildItem -Path (Join-Path $dest 'docs\decisions\project-template\0095-*.md') -File -ErrorAction SilentlyContinue)
     $frontendText = if ($frontendRecord.Count -eq 1) { Get-Content -LiteralPath $frontendRecord[0].FullName -Raw } else { '' }
@@ -922,6 +926,8 @@ foreach ($case in $cases) {
         $efCommand = 'dotnet ef migrations add InitialCreate --context <Context> --output-dir Migrations/<Name>'
         $efMissing = @(foreach ($doc in @(@{ N = 'rule'; T = $efRule }, @{ N = 'ADR-0143'; T = $migrationsAdr })) { foreach ($t in $efCommand, 'without its `DbContext` or `Context` suffix', '`Migrations/OpenId` for', 'CS0118') { if (-not $doc.T.Contains($t)) { "$($doc.N): $t" } }; if ($doc.T.Contains('Migrations/<Context>')) { "$($doc.N): still Migrations/<Context>" } })
         Check "${name}: the EF Core rule and ADR-0143 keep each context's initial migration in Migrations/<Name>, its class name without the DbContext or Context suffix, so the folder's namespace never hides the class (CS0118)" (-not $efMissing) ($efMissing -join '; ')
+        $dropInRule = 'so, from the first stable release, a minor or patch upgrade is a drop-in replacement'
+        Check "${name}: the C# conventions make a minor or patch upgrade a drop-in replacement only from the first stable release" ($efRule.Contains($dropInRule) -and $efRule.Contains('any version, a patch included, may change or remove public API')) $dropInRule
         Check "${name}: the template rules and the C# conventions say build/dod.ps1 checks the Markdown links" ($rulesText.Contains('checks the Markdown links as CI') -and $efRule.Contains('checks the Markdown links as CI')) ''
         Check "${name}: CONTRIBUTING.md says build/dod.ps1 checks the Markdown links" ((Get-Content -Raw -LiteralPath (Join-Path $dest 'CONTRIBUTING.md')).Contains('checks the Markdown links as CI')) ''
         if ($library) {

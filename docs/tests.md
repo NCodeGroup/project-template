@@ -225,6 +225,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every render
 - The template rules name a template update's fold step as the other exception to a plan never editing the changelog, beside a pre-release project
   - **For:** Every render
+- The template rules make the empty re-plan commit only when the state script exits 0 and reads no pull request, record any other re-plan under its Decisions, and say a pre-release renumber also sets the version file
+  - **For:** Every render
 - The template rules quote every `gh api` path that holds `{owner}` and `{repo}`
   - **For:** Every render
 - The template rules say `/run-issues-all-in` asks for a review after every push but the one that opens the pull request
@@ -290,6 +292,8 @@ The `test` check needs it, as it needs the suites.
 - The template rules, and `CLAUDE.md` where the project has it, say the runs watch each pull request until it merges or closes and run independent entries side by side
   - **For:** Always
 - The template rules and the C# conventions say `build/dod.ps1` checks the Markdown links as CI does when Node.js is on `PATH`
+  - **For:** .NET
+- The C# conventions make a minor or patch upgrade a drop-in replacement only from the first stable release
   - **For:** .NET
 - `docs/api-compatibility.md` says each extension-block member takes its member line and its static form, and that the release change runs `Update-PublicApi.ps1 -Release` from 1.0.0 on, while before 1.0 the whole surface may stay in `PublicAPI.Unshipped.txt`
   - **For:** A .NET library
@@ -525,6 +529,18 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - A `protected:yes` word in the request authorizes protected paths from the start in `run-issues-all-in` and `run-epic`, and never reaches a `run-epic` worker (ADR-0901)
   - **For:** Always
+- A filter run of `run-issues-all-in` closes each issue triage judges done after filing the issues triage suggests for it, `run-issues-all-in` leaves out a named issue that is closed or not ready to plan and has `ship-plan` write the `Protected paths changed:` list, and `triage-issues` names `run-epic` for an epic already split
+  - **For:** Always
+- `ship-plan` titles each follow-up by its work, ending on a whole word, and links none under an epic that leaves its work out; `run-issues` leaves out a closed issue, turns the hooks on for `protected: hook-off`, and says a pre-release renumber sets the version file
+  - **For:** Always
+- `orchestrate-plan` and `run-issues` make the empty re-plan commit only when the state script exits 0 and reads no pull request, and `orchestrate-plan`, `replan-step` and `run-issues` record any other re-plan under Decisions
+  - **For:** Always
+- `Invoke-PlanSteps.ps1` records a re-plan as an empty commit only when the state script exits 0 and reads no pull request, and otherwise as a line under the plan's Decisions, in a plan with LF or CRLF line endings, and then commits only a file the planner changed
+  - **For:** Always
+- `run-epic` reads a release tagged under another version from its merge commit, waits on `the line's runs` without a person, takes the story pull request into the default branch merged last, reverts a failed merge commit only under `merge=auto`, and has a `Take` step move nothing back; `decompose-issue` files only approved first stories and moves a parented follow-up only when approved
+  - **For:** Always
+- `plan-template-update` targets the project's own version for an answers-only plan, the plan format's handoff check reads shorter texts a test looks for, `review-plan-diff` passes its generator check where no generator is named, and The Required Approval reads a branch-rules refusal that asks to upgrade as no rules
+  - **For:** Always
 
 ## The Other Suites
 
@@ -678,6 +694,7 @@ The `test` check needs it, as it needs the suites.
     - It prints `pre-release: yes` only while the key is `untracked` and neither a tag merged into `HEAD` nor the plan's `Release:` version is 1.0.0 or later, with the changelog backfill skipping its tags below 1.0.0
     - It reads whether the default branch takes changes only through pull requests from a GitHub ruleset or branch protection, through the stand-in
     - It reports `protected: unknown`, not `no`, when GitHub's rules can't be read or the call fails with anything but not found
+    - It reports `protected: hook-off` when the Landing section says `protect: hook` and Git doesn't run the hook, also in a clone with no default branch, unless a GitHub rule requires pull requests, which it reports as `host`
   - Branch and worktrees:
     - It counts commits ahead of and behind the default branch, and with `-NoFetch` leaves out commits pushed after the last fetch
     - It lists the other plan worktrees

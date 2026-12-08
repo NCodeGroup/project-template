@@ -228,6 +228,7 @@ To work through a set, run `/triage-issues label:bug`, or give a milestone, an a
 - Judges each one's kind, readiness and size.
 - Groups ready issues that change the same files, at most three per group (`group:2` in the request makes smaller groups, `group:1` none).
 - Gives one `/plan-issue` command per group, to run in a session of its own.
+- Names `/run-epic #12`, never `/decompose-issue`, for an epic whose stories are already filed.
 
 It also judges each issue's value, need and fit, and routes it:
 
@@ -275,7 +276,7 @@ It does the same when the default branch takes a template update after the plan 
 
 It leaves out an issue whose files all lie in another repository, as its Repositories callout or body says, and names the `/plan-issue <owner/repo>#<number>` that plans it from a session in that repository.
 
-It leaves out an issue you name whose change has already landed on the default branch, and closes it with an `Autopilot:` comment naming the commit that landed it; `/run-issues-all-in` does the same.
+It leaves out an issue you name whose change has already landed on the default branch, and closes it with an `Autopilot:` comment naming the commit that landed it; `/run-issues-all-in` does the same. It leaves out an issue you name that is already closed too, naming the commit that closed it, and makes no worktree for it.
 
 It asks once, at the start.
 
@@ -324,7 +325,7 @@ A check that pushes nothing but declines or answers one of NCode Review's `block
 
 Once a check leaves every finding fixed, declined, answered, left as a follow-up or left for you, after the bot's review of the last push it asked for is in, and, where the ruleset requires an approval, once NCode Review's approver has approved the head, it comments that the pull request is ready to merge.
 
-Until that approval is in, each check names the findings that hold it back. What comes after the comment still gets its fixes, and your own comments always do.
+Until that approval is in, each check names the findings that hold it back. Where GitHub refuses to read the branch rules with HTTP 403 and a message that contains `Upgrade to GitHub`, as for a private repository on GitHub Free, the default branch has no rules, so no approval holds the comment back. What comes after the comment still gets its fixes, and your own comments always do.
 
 A finding NCode Review lists only in its review summary, such as one not on a changed line, gets the same judgment and fix, and its answer is a top-level `Autopilot:` comment naming the summary and the finding, such as `F2`.
 
@@ -348,6 +349,7 @@ It runs only when `AGENTS.md`'s Landing section says `integrate: pull-request` a
 
 - A host rule that requires them.
 - Or, where the host can't, such as a private repository on GitHub Free, `protect: hook` with Git running the template's `pre-push` hook, through `core.hooksPath` or the wrapper above.
+  - When Git doesn't run that hook in the clone, the state script prints `protected: hook-off`, and `/run-issues` turns the hooks on with `git config core.hooksPath .githooks` where it may, then checks again.
 
 An issue that needs a decision stops and keeps its worktree for `/continue-plan`. A group stops together.
 
@@ -363,6 +365,8 @@ Only the planning session posts; the executor never calls `gh`.
 
 - Every issue the request names, or every ready issue a filter finds, goes into one plan, one worktree and one draft pull request.
   - With a filter, `/triage-issues` lists and judges every issue that matches, not only the 20 most recently updated.
+  - With a filter, each issue `/triage-issues` judges done is closed, once the run has filed each new issue triage suggests for it.
+  - An issue you name that isn't ready to plan, such as one that waits on an outside event no issue records, is left out and named in the summary, so it doesn't stop the others.
 - It asks nothing.
 - It fixes every follow-up and every NCode Review finding that holds in that pull request:
   - Out of scope included.
@@ -373,7 +377,7 @@ Only the planning session posts; the executor never calls `gh`.
     - Add `protected:yes` to the request to authorize protected paths up front: a filter run then fixes them as for issues named by number and never stops to ask ([ADR-0901](template/docs/decisions/project-template/0901-a-protected-yes-word-in-the-request-authorizes-protected-paths-from-the-start.md)).
       - The plan, the description, the recommendation and the report then say that you authorized them in the request.
   - Every file the repository's own generator writes from a source that isn't protected counts as that source, wherever it writes it, such as a command, prompt or skill copy or the state script's copies under `.template/` ([ADR-0096](template/docs/decisions/project-template/0096-a-regenerated-copy-counts-as-its-source-and-a-filter-run-stops-on-its-own-protected-paths.md)).
-  - It lists each protected path it changes in the pull request description, one bullet each, those it edited by hand before the copies it regenerated.
+  - It lists each protected path it changes in the pull request description, one bullet each, those it edited by hand before the copies it regenerated; `/ship-plan` writes that list when it opens the pull request, from the `protected-paths` word the run gives it.
 - It asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own, and sets no limit on reviews or replies.
   - It stops a loop only when two reviews in a row add fix steps while the commits between them changed nothing.
 - It recommends the merge once the pull request is clean, then watches it until it merges or closes, or 24 hours pass with nothing to answer; `wait:<hours>` changes that:
@@ -408,6 +412,8 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - `/decompose-issue #12` reads the epic, its design and its decisions.
   - It files a `Record decisions` story first when the stories need decisions no record makes, reusing open sub-issues that already record them.
   - It shows the split and asks before it files anything.
+  - You may approve only its first stories: the rest stay proposed in the epic's body, for a later run to file.
+  - A follow-up a story covers that already sits under another epic moves under this one only when you approve that move.
   - Then it files each story with its type, as a sub-issue of the epic, with its "blocked by" links, through GitHub's REST API, so it works in a Claude Code cloud session too.
   - A body that names a story filed after it names it by a placeholder until every story is filed, then gets the story's number.
   - Its reply names the one run that takes the stories next: `/run-epic #12` when any story lands in another repository, else `/run-issues epic:#12`.
@@ -421,14 +427,17 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - Add `mode:pass` or `mode:autopilot` to the request to answer up front, such as for a run nobody watches.
   - Autopilot keeps the session busy for as long as the epic runs, possibly days, and every pass costs what one pass costs; under `merge: person` it still stops at each merge recommendation until you merge.
   - Each pass works out each story's stage from GitHub alone, advances each by at most one action, and edits one status comment on the epic.
+  - A story's pull request is the one into the default branch that closes it, the one merged last when several did; a row that waits only for runs on the default branch's newest commit to complete waits on `the line's runs`, which needs no person, while `the line` means the branch is broken.
   - A ready story goes through `/run-issues-all-in`, an open pull request through one `/run-feedback` pass, and a merged one through `/finish-plan` and a check of its merge commit's runs.
   - It tells the `/plan-issue` that plans a story it starts that it started the story; every planning command in any other session, `/plan-issue`, also through `/run-issues`, and `/plan-feature`, `/plan-bugfix` and the others, stops on that story until you delete the story's entry from the status comment.
   - It starts only on an epic and stories the project's own people filed, starts each repository's stories in the epic's order, though a waiting story holds back only the stories it blocks, and keeps at most two stories in progress or in review in each repository, or the number `parallel:<n>` sets, up to five; a pass without child sessions takes its stories' actions side by side.
   - It stops a story after five fix attempts, after 24 hours without a pull request, or when the story or the epic has the `autopilot: stop` label.
+  - Under `merge: person`, a failed run on a story's merge commit stops the story and reverts nothing; once you judge the failure settled, set the story's `green` to its merge commit in the status comment to resume it.
   - Each story's run stops at the merge recommendation; under `merge: auto` a later pass lands each clean story through its landing check, and under `merge: person` you merge it.
   - Every protected-path rule holds for each story; a message of yours that authorizes protected paths counts only in the session that takes the story's action, the pass's own or the story's child session.
     - `protected:yes` in the request authorizes protected paths from the start for each story whose action the pass's own session takes; a story's child session still takes that only from a message of yours there.
   - A story a release unblocks starts with a step that takes it, moving a reference pinned by commit to the commit the release's tag names; a release run waiting for an environment's reviewer is named as the approval it awaits.
+  - That step moves nothing back in a project already past the release; a release its workflow tagged under the next free version is read from the tag on its pull request's merge commit, and one never tagged waits on you.
   - Run it again at any time, from any session: a pass that finds nothing changed changes nothing and posts nothing.
   - Once every story is Done, it posts the epic's retrospective, files the issues that record its lessons, each in the repository whose files it changes, and closes the epic: one Task in the epic's repository when every lesson belongs there, or else an Epic there with one Task per repository as its sub-issues.
     - A lesson for a repository the pass doesn't work in gets no issue: the retrospective names it for you to file.
@@ -452,6 +461,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - [docs/planning.md](docs/planning.md) says how to set up the planning repository, the setting and the organization Project.
 - `/plan-issue` refuses an epic.
 - `/ship-plan` files a story's follow-ups as sub-issues of its epic and says when the epic's last story closes, with a prompt for its retrospective.
+  - A follow-up whose work the epic's body leaves out goes under no epic, for you to place.
   - A follow-up only a person can do, which its plan marks ` — person`, is filed with the label `needs-person` and never under the epic, so the epic closes without it ([ADR-0099](template/docs/decisions/project-template/0099-epic-workers-reach-their-storys-repositories-and-person-only-work-stays-off-the-epic.md)).
   - `/plan-issue` refuses an issue with that label, `/run-issues` leaves it out, and `/run-epic` stops a story that has it.
 - Issue forms come from NCodeGroup's `.github` repository, which supplies every repository's defaults, so a project has no `.github/ISSUE_TEMPLATE/` of its own.
@@ -514,6 +524,10 @@ A pass that stops, such as on a question for you or a step that needs re-plannin
 
 Each finished step that changes a file is a commit, `Plan step N: <title>`, and each re-plan an empty one, `Re-plan step N: <title>`. A step that changes no file, such as a check step that runs the build, has the Files line `- Files: none`, so the scripted step runner, `workflow/Invoke-PlanSteps.ps1`, runs its Done-when too; it makes no commit, and the run's summary and the pull request say so.
 
+A re-plan is an empty commit only when the state script exits 0 and reads no pull request for the branch yet.
+
+For any other answer, a pull request that is open, merged or closed, `unknown`, or a state script that fails, a re-plan is recorded as a `- Re-plan step N: <title>` line under the plan's Decisions instead, since an empty commit pushed to an open pull request would reach the default branch, and no other answer rules one out.
+
 - `PLAN.md` is never committed, because it is gitignored.
 - When the review is clean, it records the commit it reviewed in `PLAN.md` and names `/ship-plan`.
 
@@ -567,9 +581,9 @@ A plan has a `Release:` line only when it changes something a release ships, suc
   - The plan names its version on the `Release:` line alone, never in its Decisions, so the move leaves no line naming the old version.
   - It adds a step that merges in the default branch and retitles the changelog section.
   - It lands once that step is executed and reviewed.
-  - Where the project keeps its entries in files, `/ship-plan` moves only the plan's `Release:` line, and the merge's release takes the next free version itself ([ADR-0081](template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md)).
+  - Where the project keeps its entries in files, `/ship-plan` moves the plan's `Release:` line, adding a step that sets `version.json` where the project has one, and the merge's release takes the next free version itself ([ADR-0081](template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md)).
 - In a pre-release project, whose `AGENTS.md` Landing section says `pre-release: untracked` and which has no version tag of 1.0.0 or later, the changelog's `## [Unreleased]` describes the product as it is and has no release section.
-  - `/ship-plan` moves only the plan's `Release:` line, and publishes the release from `## [Unreleased]`.
+  - `/ship-plan` moves the plan's `Release:` line, adding a step that sets `version.json` where the project has one, and publishes the release from `## [Unreleased]`.
   - That works while the plan's pull request is open too: the next `/ship-plan` after the review pushes the step to the pull request, which then merges with a merge commit or a squash, never by rebasing.
 
 When the default branch has changed files the plan also changed, so the pull request couldn't merge, it doesn't push.
@@ -581,7 +595,7 @@ When the default branch has changed files the plan also changed, so the pull req
 - When another plan also took the number of a decision record this plan adds, `/ship-plan` first adds the step that renumbers this plan's record, then, in the same run, the renumber or merge step the state calls for, so one execution and one review cover them all.
 - A branch that merges cleanly isn't merged in: the pull request merges it.
 
-Once the plan has landed it files each of the plan's follow-ups as an issue labelled `follow-up`, or the label `follow-up-label` names, skipping any you named to drop and any an open issue already covers.
+Once the plan has landed it files each of the plan's follow-ups as an issue labelled `follow-up`, or the label `follow-up-label` names, skipping any you named to drop and any an open issue already covers. Each title names the work in at most 70 characters, ending on a whole word.
 
 Before it opens the pull request, and each time it pushes to an open one, it also looks for open issues with that label filed since the plan's branch left the default branch, such as the follow-ups another plan filed while this one was open.
 

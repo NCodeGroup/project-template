@@ -254,8 +254,17 @@ $m = @(foreach ($pair in $merges) {
     })
 Write-Text (Join-Path $repo 'AGENTS.md') $agentsText
 Check 'local: the Landing section''s merge is person or auto, person when the line is missing, the last line when there are two, and any other value prints as invalid' (-not $m) ($m -join '; ')
-$r = Test-State (Get-State $repo) @{ protected = 'unknown' }
-Check 'protected: protect hook without the hook enabled, on another host, is unknown' $r.Ok $r.Detail
+$r = Test-State (Get-State $repo) @{ protected = 'hook-off' }
+Check 'protected: protect hook without the hook enabled, on another host, is hook-off, never unknown' $r.Ok $r.Detail
+# A clone with no origin has no default branch: under protect: hook with the hook off, protected is still hook-off.
+$noOrigin = Join-Path $Work 'no-origin'
+Push-Location $Work
+try { Invoke-Git init -q -b main $noOrigin }
+finally { Pop-Location }
+Add-Commit $noOrigin 'README.md' 'Add README'
+Write-Text (Join-Path $noOrigin 'AGENTS.md') "# Sample`n`n## Landing`n`n- protect: hook`n"
+$r = Test-State (Get-State $noOrigin -NoFetch) @{ host = 'none'; default = '-'; protected = 'hook-off' }
+Check 'protected: protect hook without the hook enabled and without a default branch is hook-off, never -' $r.Ok $r.Detail
 $r = Test-State (Get-State $repo) @{ reviewed = 'current'; next = 'ship-plan' }
 Check 'next: an empty commit after the review keeps it current' $r.Ok $r.Detail
 
@@ -726,6 +735,17 @@ try {
     Set-HostApi @{ 'repos/{owner}/{repo}/rules/branches/main' = @(@{ type = 'deletion' }); 'repos/{owner}/{repo}/branches/main/protection/required_pull_request_reviews' = 'fail:502' }
     $r = Test-State (Get-State $gh.Repo) @{ protected = 'unknown' }
     Check 'protected: a GitHub branch protection call that fails with anything but not found is unknown, not no' $r.Ok $r.Detail
+    $hookAgents = Join-Path $gh.Repo 'AGENTS.md'
+    $hookAgentsText = if (Test-Path -LiteralPath $hookAgents) { Get-Content -Raw -LiteralPath $hookAgents } else { $null }
+    Write-Text $hookAgents "# Sample`n`n## Landing`n`n- protect: hook`n"
+    Set-HostApi @{ 'repos/{owner}/{repo}/rules/branches/main' = 'fail:403' }
+    $r = Test-State (Get-State $gh.Repo) @{ protected = 'hook-off' }
+    Check 'protected: protect hook without the hook enabled is hook-off when GitHub refuses the rules, never unknown' $r.Ok $r.Detail
+    Set-HostApi @{ 'repos/{owner}/{repo}/rules/branches/main' = @(@{ type = 'pull_request' }) }
+    $r = Test-State (Get-State $gh.Repo) @{ protected = 'host' }
+    Check 'protected: protect hook without the hook enabled is host when a GitHub ruleset requires a pull request' $r.Ok $r.Detail
+    if ($null -ne $hookAgentsText) { Write-Text $hookAgents $hookAgentsText } else { Remove-Item -LiteralPath $hookAgents -Force }
+    Set-HostApi @{}
 
     $ghAgents = Join-Path $gh.Repo 'AGENTS.md'
     $ghAgentsText = if (Test-Path -LiteralPath $ghAgents) { [IO.File]::ReadAllText($ghAgents) } else { $null }

@@ -346,9 +346,9 @@ $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('up to `<parallel>` entri
 Check 'workflow: run-issues announces, waits with and stops around the entries in flight' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When its `next` is `ship-plan` while the pull request is open', 'pushes the renumber step to the draft pull request', 'Review the Pull Request item 3 renumbers that entry the same way', 'must now merge with a merge commit or a squash, never by rebasing'))
 Check 'workflow: run-issues renumbers an entry whose open draft pull request lost its release' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('In a pre-release project, `ship-plan` moves a plan whose `renumber` version has a major version of 0 by the `Release:` line alone', 'so `next` is `replan-step`: stop this entry as Stop an Issue says', 'Only when the state script''s `next` then starts with `wait`'))
-$m += @(Get-MissingText $runFiles ('adds no step for it and opens the pull request, unless `conflicts` also names files'))
-Check 'workflow: run-issues follows the pre-release renumber, which adds no step below 1.0.0 and hands a stable version to replan-step' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('In a pre-release project, `ship-plan` moves a plan whose `renumber` version has a major version of 0 by its `Release:` line', 'so `next` is `replan-step`: stop this entry as Stop an Issue says', 'Only when the state script''s `next` then starts with `wait`'))
+$m += @(Get-MissingText $runFiles ('adding no step for it unless the state script''s `version-file` isn''t `-`, when it adds the step that sets `version.json` to that version and stops'))
+Check 'workflow: run-issues follows the pre-release renumber, which adds no step below 1.0.0 but the one that sets the version file, and hands a stable version to replan-step' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('its `conflicts` line names them, so the pull request can''t merge', 'or appends the merge step', 'or that the default branch was merged in'))
 $m += @(Get-MissingText $runFiles ('`ship-plan` adds the merge step and stops the same way'))
 $m += @(Get-MissingText 'template\.claude\commands\continue-plan.md' ('`landed`, `conflicts` and `next`', 'adds a step that merges the default branch in'))
@@ -929,6 +929,58 @@ try {
 }
 finally { Pop-Location }
 Check 'workflow: Invoke-PlanSteps commits step files, records a re-plan as an empty commit, and never commits the plan' ($subjects -eq 'Re-plan step 2: x|Plan step 1: x|Start' -and $tracked -eq 'a.txt,b.txt' -and $stepFiles -eq 'a.txt,b.txt' -and -not $replanFiles) "$subjects | $tracked | $stepFiles | $replanFiles"
+# Unless the state script reads no pull request, the runner records a re-plan under the plan's Decisions, never as an empty commit.
+$replanRepo = Join-Path $Work 'runner-replan'
+New-Item -ItemType Directory -Force $replanRepo | Out-Null
+$runnerFunctions = [Management.Automation.Language.Parser]::ParseFile((Join-Path $workflow 'Invoke-PlanSteps.ps1'), [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Read-Plan', 'Write-Plan', 'Add-DecisionLine', 'Save-Commit', 'Save-Replan' }, $true) | ForEach-Object { $_.Extent.Text }
+$replanError = ''
+Push-Location $replanRepo
+try {
+    Invoke-Git init -q -b main; Invoke-Git config user.name template-test; Invoke-Git config user.email template-test@example.invalid
+    Set-Content a.txt 'one'; Invoke-Git add a.txt; Invoke-Git commit -q -m 'Start'
+    Set-Content -LiteralPath PLAN.md -Value "# Plan: x`n`n## Decisions`n- First.`n`n## Steps`n" -NoNewline
+    Set-Content b.txt 'planner'
+    try {
+        & {
+            # The dot-sourced functions below read these five; each Test-NoRequest stands in for the state script's answer.
+            Set-Variable repo $replanRepo; Set-Variable planRel 'PLAN.md'; Set-Variable planPath (Join-Path $replanRepo 'PLAN.md'); Set-Variable NoCommit $false; Set-Variable utf8 (New-Object Text.UTF8Encoding $false)
+            . ([scriptblock]::Create($runnerFunctions -join "`n"))
+            function Test-NoRequest { $false }
+            Save-Replan 2 'x'
+            Save-Replan 3 'y'
+            function Test-NoRequest { $true }
+            Save-Replan 4 'z'
+        }
+    }
+    catch { $replanError = "$_" }
+    $replanSubjects = @(git log --format=%s) -join '|'
+    $replanStepFiles = @(git show --name-only --format= HEAD~1) -join ','
+    $replanHeadFiles = @(git show --name-only --format= HEAD) -join ','
+    $replanPlan = (Get-Content -Raw -LiteralPath (Join-Path $replanRepo 'PLAN.md')).Replace("`r`n", "`n")
+}
+finally { Pop-Location }
+$replanOk = -not $replanError -and $replanSubjects -eq 'Re-plan step 4: z|Plan step 2: x|Start' -and $replanStepFiles -eq 'b.txt' -and -not $replanHeadFiles -and $replanPlan.Contains("- First.`n- Re-plan step 2: x`n- Re-plan step 3: y`n`n## Steps") -and -not $replanPlan.Contains('step 4')
+Check 'workflow: Invoke-PlanSteps records a re-plan under the plan''s Decisions unless the state script reads no pull request, committing only a file the planner changed, and as an empty commit when it reads none' $replanOk "$replanError | $replanSubjects | $replanStepFiles | $replanHeadFiles | $($replanPlan.Trim())"
+# Add-DecisionLine keeps a CRLF plan's line endings, putting the line before the blank line and the next heading.
+$crlfPlan = & { . ([scriptblock]::Create($runnerFunctions -join "`n")); Add-DecisionLine "# Plan: x`r`n`r`n## Decisions`r`n- First.`r`n`r`n## Steps`r`n" '- Re-plan step 5: w' }
+$crlfOk = $crlfPlan -ceq "# Plan: x`r`n`r`n## Decisions`r`n- First.`r`n- Re-plan step 5: w`r`n`r`n## Steps`r`n" -and -not ($crlfPlan -replace "`r`n", '').Contains("`n")
+Check 'workflow: Invoke-PlanSteps records a re-plan under a CRLF plan''s Decisions before its next heading, leaving no lone LF' $crlfOk ("$crlfPlan" -replace "`r", '\r' -replace "`n", '\n')
+# Test-NoRequest runs for real, from a file beside a stand-in Get-PlanState.ps1 that fails unless it is given an existing folder and -NoFetch, and otherwise prints the lines pr.txt holds and exits with the code code.txt holds.
+$openDir = Join-Path $Work 'runner-open'
+New-Item -ItemType Directory -Force $openDir | Out-Null
+Set-Content -LiteralPath (Join-Path $openDir 'Get-PlanState.ps1') -Value 'param([string]$Path = ''.'', [switch]$NoFetch); if (-not $NoFetch -or -not (Test-Path -LiteralPath $Path -PathType Container)) { exit 1 }; ''folder: x''; Get-Content -LiteralPath (Join-Path $PSScriptRoot ''pr.txt''); exit [int](Get-Content -LiteralPath (Join-Path $PSScriptRoot ''code.txt''))'
+Set-Content -LiteralPath (Join-Path $openDir 'Test-NoRequest.ps1') -Value ([Management.Automation.Language.Parser]::ParseFile((Join-Path $workflow 'Invoke-PlanSteps.ps1'), [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-NoRequest' }, $true) | ForEach-Object { $_.Extent.Text })
+$openAnswers = & {
+    Set-Variable repo $replanRepo
+    . (Join-Path $openDir 'Test-NoRequest.ps1')
+    foreach ($answer in @('pr: 7 OPEN', 0), @('pr: 7 MERGED', 0), @('pr: 7 CLOSED', 0), @('pr: unknown', 0), @('branch: x', 0), @('pr: -', 1), @('pr: -', 0)) {
+        Set-Content -LiteralPath (Join-Path $openDir 'pr.txt') -Value $answer[0]
+        Set-Content -LiteralPath (Join-Path $openDir 'code.txt') -Value $answer[1]
+        "$(Test-NoRequest)"
+    }
+}
+$openAnswers = $openAnswers -join ','
+Check 'workflow: Invoke-PlanSteps makes an empty re-plan commit only when the state script exits 0 with the pr line -, asking it for the repository with -NoFetch' ($openAnswers -eq 'False,False,False,False,False,False,True') $openAnswers
 
 # The Landing section's prelude: every command that runs a gate or a Done-when command dot-sources it first, in the same PowerShell.
 $preludeRun = '$global:LASTEXITCODE = 0; try { . <prelude> } catch { $_; "prelude failed"; exit 2 }; if (-not $? -or $LASTEXITCODE) { "prelude failed"; exit 2 }; '
@@ -1491,7 +1543,7 @@ Check 'workflow: a filter run of run-issues-all-in tells review-plan-diff that t
 $m = @(Get-MissingText $reviewCopies ('also name a fix step whose Done-when runs longer than two minutes', 'add it to the Gotchas bullet, or add that bullet when the plan has none'))
 Check 'workflow: review-plan-diff names a fix step whose Done-when runs longer than two minutes under Gotchas' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText $reviewCopies ('Review a file that the repository''s own generator writes from a source', 'When it still lists nothing, every copy matches its source: read each source''s diff, and set its copies'' diff aside', 'which is a should-fix whose fix step edits only the source and runs the generator', 'A failed run is no answer: when the generator or a `git status --porcelain` fails, or neither `AGENTS.md` nor the plan''s Context for the executor names a generator, never count the copies as matching their sources'))
+$m = @(Get-MissingText $reviewCopies ('Review a file that the repository''s own generator writes from a source', 'When it still lists nothing, every copy matches its source: read each source''s diff, and set its copies'' diff aside', 'which is a should-fix whose fix step edits only the source and runs the generator', 'A failed run is no answer: when the generator or a `git status --porcelain` fails, never count the copies as matching their sources'))
 Check 'workflow: review-plan-diff reviews a generated copy through its source once the generator leaves git status clean' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $planFormatFiles ('A finished step''s Done-when is never run again, so a later step, such as a review''s fix step, may change the text it searched for', 'what must keep passing is the suite''s own checks, which each later Done-when that runs them proves'))
@@ -1713,6 +1765,86 @@ Check 'workflow: the plan format has each After the first CI run line name the s
 
 $m = @(Get-MissingText $updateFollowUpFiles ('tag --list --sort=version:refname | Where-Object { $_ -match ''^v?\d+(\.\d+){0,3}$'' }` lists after the project''s version', 'so each tag is one segment of the path; read no tag of another shape'))
 Check 'workflow: plan-template-update reads the release notes of version-shaped tags only' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('Each matching issue triage judges `done` is closed too', 'first file each new issue its notes suggest'))
+$m += @(Get-MissingText $triageFiles 'Triage files none of them: whoever closes the `done` issue files each one first')
+Check 'workflow: a filter run of run-issues-all-in closes each issue triage judges done, after filing the new issues triage suggests for it' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('judge each issue the request names by number against the Definition of Ready', 'so one issue that isn''t ready doesn''t stop the others'))
+Check 'workflow: run-issues-all-in leaves out a named issue that is not ready to plan, so it does not end the run' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $followUpShipFiles ('When the extra instructions say `protected-paths`', 'as Protected Paths below defines them', '## Protected Paths'))
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'it gives the extra instructions `draft protected-paths`, never `draft` alone')
+Check 'workflow: ship-plan writes the Protected paths changed list when its extra instructions say protected-paths, which run-issues-all-in gives it' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $followUpShipFiles ('when its body says that the work a line describes is not in the epic', 'give that issue its type but link it under no epic'))
+Check 'workflow: ship-plan links no follow-up under an epic whose body leaves that work out' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $followUpShipFiles ('The title names the work in at most 70 characters, ending on a whole word', 'never the line cut at a set length'))
+Check 'workflow: ship-plan gives each follow-up a title that names its work and ends on a whole word' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $triageFiles ('whose `## Stories` section lists no proposed story still to file', 'and `/run-epic #<number>` for each epic whose readiness is `split`'))
+Check 'workflow: triage-issues names run-epic, never decompose-issue, for an epic whose stories are already filed' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $orchestrateCopies 'make no empty commit and add the line `- Re-plan step N: <title>` to the end of the plan''s `## Decisions` instead')
+$m += @(Get-MissingText $replanCopies 'counting each `- Re-plan step N:` line under the plan''s Decisions as one such commit')
+Check 'workflow: orchestrate-plan records a re-plan under Decisions, never as an empty commit, while the plan has an open pull request' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'add the line `- Re-plan step <N>: <title>` to the end of the plan''s `## Decisions`, and make no empty commit')
+Check 'workflow: run-issues records a fix step re-planned while the pull request is open under Decisions, never as an empty commit' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $orchestrateCopies ('Only when it exits 0 and its `pr` line is `-`, so the branch has no pull request yet, run `git commit --allow-empty', 'For any other answer, a pull request''s number and state, `unknown`, no `pr` line or a run that fails, make no empty commit'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('unless the state script exits 0 with its `pr` line `-`', 'can''t rule out an open pull request; only on that `-`, run `git commit --allow-empty'))
+Check 'workflow: orchestrate-plan and run-issues make the empty re-plan commit only when the state script exits 0 with the pr line -, and record the re-plan under Decisions for any other answer' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Leave out an issue the request names that is closed', 'and the run neither reopens it nor comments on it'))
+Check 'workflow: run-issues leaves out a named issue that is closed and makes no worktree for it' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'and an issue that is closed, which that item leaves out as it says')
+Check 'workflow: run-issues-all-in leaves a named issue that is closed out of its one entry' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('moves the plan''s `Release:` line and, where the state script''s `version-file` isn''t `-`, adds the step that sets the version file to that version', 'adds no step for it unless the state script''s `version-file` isn''t `-`', 'adding no step for it unless the state script''s `version-file` isn''t `-`, when it adds the step that sets `version.json`'))
+Check 'workflow: run-issues says a pre-release renumber also sets the version file' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles 'changes the `Release:` line and, where the repository has a `version.json`, adds a step that sets it to the new version')
+Check 'workflow: the plan format says a pre-release renumber also sets version.json' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When it is `hook-off`, the Landing section says `protect: hook` but Git doesn''t run `.githooks/pre-push` in this clone', 'When it is still `hook-off`, say only that Git doesn''t run the hooks in this clone'))
+Check 'workflow: run-issues turns the hooks on when protected is hook-off, and blames neither gh nor the host for them' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $epicRunnerFiles ('the release was tagged under that version', 'or ends with ` has no tag`'))
+Check 'workflow: run-epic reads a release tagged under another version from its merge commit, and one never tagged waits on a person' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $epicRunnerFiles ('else `the line''s runs` while its line doesn''t run only because runs on the default branch''s newest commit haven''t completed', 'never `the line''s runs`, which complete by themselves'))
+Check 'workflow: run-epic counts a line that only waits for runs in progress as no wait on a person' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $epicRunnerFiles ('whose `base.ref` is the default branch of `<story repo>`', 'else the merged one, the one merged last by its `merged_at` when several did, else the newest', 'the one merged last when several did, found as Stages finds a story'))
+Check 'workflow: run-epic takes a story pull request only from those into the default branch, the one merged last' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $epicRunnerFiles ('as its items 4 to 6 say under its repository''s `merge=auto` alone', 'I resume it by setting its `green` to that merge commit as well'))
+Check 'workflow: run-epic reverts for a failed merge commit run only under merge=auto, and names how a person resumes such a story' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $epicRunnerFiles 'means the project already holds that release, so the step moves nothing back')
+$m += @(Get-MissingText $dependentRootFiles 'keeps that step but has it move nothing back')
+Check 'workflow: a Take step moves nothing back in a project already past the release it takes' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $decomposeFiles ('My answer may approve only the first rows in filing order', 'never by a placeholder, which no story of this run would replace', 'each one filed marked with its reference, such as `(filed as #123)`', 'Leave alone a follow-up that only a row this run doesn''t file covers', 'pointing at it in the epic''s list of proposed stories'))
+Check 'workflow: decompose-issue files only the first rows approved and keeps the rest of the stories proposed in the epic' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $decomposeFiles ('and for each one with a parent, whether to move it under this epic', 'link it with `-F replace_parent=true` added to the sub-issue link', 'naming each one moved from another parent, with that parent'))
+Check 'workflow: decompose-issue moves a covered follow-up from another parent only when the approval of the split names the move' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $updateFollowUpFiles 'then the target is the project''s own version, `_commit` in `.copier-answers.yml`')
+Check 'workflow: plan-template-update targets the project''s own version for a plan that only changes answers' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles 'A test can also look for a shorter piece of that text, which a search for the whole text misses')
+Check 'workflow: the plan format has the handoff check read each text the tests look for in a file a step edits' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $reviewCopies 'there is nothing to regenerate, so this check passes')
+Check 'workflow: review-plan-diff passes the generator check in a project that names no generator' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('fails with `(HTTP 403)` and a message that contains `Upgrade to GitHub`', 'means the default branch has no rules: they require no approval', 'a 403 with any other message, such as a rate limit''s, is not that refusal', 'Any other read that fails, or answers without the list it names, answers nothing'))
+Check 'workflow: The Required Approval reads a branch-rules refusal that asks to upgrade as no rules, never as an approval not in yet' (-not $m) ($m -join '; ')
 
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
