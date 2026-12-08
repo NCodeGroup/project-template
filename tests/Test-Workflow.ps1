@@ -1728,6 +1728,9 @@ Check 'workflow: ship-plan writes the Protected paths changed list when its extr
 $m = @(Get-MissingText $followUpShipFiles ('when its body says that the work a line describes is not in the epic', 'give that issue its type but link it under no epic'))
 Check 'workflow: ship-plan links no follow-up under an epic whose body leaves that work out' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $followUpShipFiles ('The title names the work in at most 70 characters, ending on a whole word', 'never the line cut at a set length'))
+Check 'workflow: ship-plan gives each follow-up a title that names its work and ends on a whole word' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
