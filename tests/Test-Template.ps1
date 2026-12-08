@@ -925,6 +925,8 @@ foreach ($case in $cases) {
         $efCommand = 'dotnet ef migrations add InitialCreate --context <Context> --output-dir Migrations/<Name>'
         $efMissing = @(foreach ($doc in @(@{ N = 'rule'; T = $efRule }, @{ N = 'ADR-0143'; T = $migrationsAdr })) { foreach ($t in $efCommand, 'without its `DbContext` or `Context` suffix', '`Migrations/OpenId` for', 'CS0118') { if (-not $doc.T.Contains($t)) { "$($doc.N): $t" } }; if ($doc.T.Contains('Migrations/<Context>')) { "$($doc.N): still Migrations/<Context>" } })
         Check "${name}: the EF Core rule and ADR-0143 keep each context's initial migration in Migrations/<Name>, its class name without the DbContext or Context suffix, so the folder's namespace never hides the class (CS0118)" (-not $efMissing) ($efMissing -join '; ')
+        $dropInRule = 'so, from the first stable release, a minor or patch upgrade is a drop-in replacement'
+        Check "${name}: the C# conventions make a minor or patch upgrade a drop-in replacement only from the first stable release" ($efRule.Contains($dropInRule) -and $efRule.Contains('any version, a patch included, may change or remove public API')) $dropInRule
         Check "${name}: the template rules and the C# conventions say build/dod.ps1 checks the Markdown links" ($rulesText.Contains('checks the Markdown links as CI') -and $efRule.Contains('checks the Markdown links as CI')) ''
         Check "${name}: CONTRIBUTING.md says build/dod.ps1 checks the Markdown links" ((Get-Content -Raw -LiteralPath (Join-Path $dest 'CONTRIBUTING.md')).Contains('checks the Markdown links as CI')) ''
         if ($library) {
