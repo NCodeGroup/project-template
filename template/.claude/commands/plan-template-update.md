@@ -24,7 +24,7 @@ Plan this project's update to a newer version of the project template it was mad
 
 $ARGUMENTS
 
-The request may name a template version, such as `v0.14.0`, and answers to change, such as `workflow_tools`. Without a version, the target is the template's newest version tag.
+The request may name a template version, such as `v0.14.0`, and answers to change, such as `workflow_tools`. Without a version, the target is the template's newest version tag, unless the request only changes answers, such as an issue without the `template-update` label that asks for one answer through `-Data`: then the target is the project's own version, `_commit` in `.copier-answers.yml`, read as the bullet on that file below says, so the update renders the new answers and takes in no other template change. An issue labelled `template-update` keeps the version its title names.
 
 Read these two files first, before any other file. Where these instructions start by setting up a plan worktree, do that after step 1 below instead of first: step 1 reads only the template, and the second file decides whether there is a worktree at all. Name the worktree `template-update-<tag>`, such as `template-update-v0.14.0`, instead of a name made from the request.
 

@@ -1778,6 +1778,9 @@ Check 'workflow: decompose-issue files only the first rows approved and keeps th
 $m = @(Get-MissingText $decomposeFiles ('and for each one with a parent, whether to move it under this epic', 'link it with `-F replace_parent=true` added to the sub-issue link', 'naming each one moved from another parent, with that parent'))
 Check 'workflow: decompose-issue moves a covered follow-up from another parent only when the approval of the split names the move' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $updateFollowUpFiles 'then the target is the project''s own version, `_commit` in `.copier-answers.yml`')
+Check 'workflow: plan-template-update targets the project version of its own for a plan that only changes answers' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
