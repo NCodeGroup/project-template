@@ -1768,6 +1768,10 @@ Check 'workflow: run-epic takes a story pull request only from those into the de
 $m = @(Get-MissingText $epicRunnerFiles ('as its items 4 to 6 say under its repository''s `merge=auto` alone', 'I resume it by setting its `green` to that merge commit as well'))
 Check 'workflow: run-epic reverts for a failed merge commit run only under merge=auto, and names how a person resumes such a story' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $epicRunnerFiles 'means the project already holds that release, so the step moves nothing back')
+$m += @(Get-MissingText $dependentRootFiles 'keeps that step but has it move nothing back')
+Check 'workflow: a Take step moves nothing back in a project already past the release it takes' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
