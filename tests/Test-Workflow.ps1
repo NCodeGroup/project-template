@@ -1695,6 +1695,9 @@ Check 'workflow: plan-template-update reads each version''s release notes as the
 $m = @(Get-MissingText $planFormatFiles ('list the work under `## After the first CI run`, right before `## Follow-ups`', '- <the job''s name>: <the output to copy from its log, the file it goes in, and the check that fails until it is there; only when'))
 Check 'workflow: the plan format lists work only a CI run can do under After the first CI run' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('The plan''s `## After the first CI run` section, when it has one, lists work only a CI run''s output can do', 'A check run whose job a line of the plan''s `## After the first CI run` section names doesn''t, while that line is there'))
+Check 'workflow: run-issues turns each After the first CI run line into a step and expects its job to fail on the first head' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
