@@ -1705,6 +1705,9 @@ Check 'workflow: run-issues and run-feedback re-run a check that fails again aft
 $m = @(Get-MissingText $bugfixCopies ('test_regression - AssertionError: total ignores the discount', 'since pytest prints a bare', 'keeps pytest from cutting that line'))
 Check 'workflow: plan-bugfix has its test-first example match a message the regression test sets' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('when the file it names is a protected path and this run doesn''t let a fix step edit a protected path', 'Copy from the log only output of the exact shape the line names', 'and nothing outside it', 'or the log holds no output of that shape, or more than one'))
+Check 'workflow: run-issues copies from a CI job''s log only output of the shape the plan''s line names' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
