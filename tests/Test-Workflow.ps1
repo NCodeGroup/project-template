@@ -1781,6 +1781,9 @@ Check 'workflow: decompose-issue moves a covered follow-up from another parent o
 $m = @(Get-MissingText $updateFollowUpFiles 'then the target is the project''s own version, `_commit` in `.copier-answers.yml`')
 Check 'workflow: plan-template-update targets the project version of its own for a plan that only changes answers' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles 'A test can also look for a shorter piece of that text, which a search for the whole text misses')
+Check 'workflow: the plan format has the handoff check read each text the tests look for in a file a step edits' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
