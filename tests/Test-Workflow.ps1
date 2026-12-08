@@ -1597,6 +1597,9 @@ Check 'workflow: run-issues asks NCode Review for a review after a push someone 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('## Fix Steps', 'but writing the step is planning, which runs on Opus, as ADR-0097', 'with `replan-step` and the arguments `<N>`', 'append a fix step as Fix Steps says, whose Change line starts', 'append a fix step as Fix Steps says, naming the comment''s URL in its Change line', 'and the alert''s path and line in its Escalation line'))
 Check 'workflow: run-issues judges each fix itself and has replan-step write its fix step on the planning model' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('goes on from this stop to `ship-plan`, as the rest of this command says, so the entry needs no `/continue-plan`', 'and goes on from there in this run once my answer in this session does, as change 4 says', 'except at change 4''s stop before `ship-plan`, which my answer in this session lifts'))
+Check 'workflow: a filter run of run-issues-all-in goes on to ship-plan once the maintainer authorizes protected paths in the session after its stop' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
