@@ -1651,6 +1651,9 @@ $m = @(Get-MissingText ('template\.claude\commands\orchestrate-plan.md', 'templa
 $m += @(Get-MissingText ('template\.claude\commands\replan-step.md', 'template\.github\prompts\replan-step.prompt.md', 'template\.github\skills\replan-step\SKILL.md') 'Run it in a child PowerShell that prints its exit code, as the executor does')
 Check 'workflow: orchestrate-plan and replan-step run a Done-when command in a child PowerShell, so a variable it sets reaches no later command' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles 'so an environment variable it sets, such as one that has the tests fail on missing data or picks the test files to run, reaches no later command')
+Check 'workflow: the plan format says a variable a Done-when command sets reaches no later command' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
