@@ -1609,6 +1609,9 @@ Check 'workflow: run-issues-all-in leaves out and closes a named issue whose wor
 $m = @(Get-MissingText $planFormatFiles 'When the old text holds an apostrophe, search for it a second time with each `''` written twice')
 Check 'workflow: the plan format searches the tests a second time for an old text with each apostrophe written twice' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles ('which its REST API enforces by refusing a longer one with HTTP 422 and `Body is too long (maximum is 65536 characters)`', 'and `.Length` counts UTF-16 code units, never fewer'))
+Check 'workflow: the plan format cites the comment limit GitHub''s REST API enforces and how .Length counts against it' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
