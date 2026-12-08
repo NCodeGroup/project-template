@@ -1734,6 +1734,10 @@ Check 'workflow: ship-plan gives each follow-up a title that names its work and 
 $m = @(Get-MissingText $triageFiles ('whose `## Stories` section lists no proposed story still to file', 'and `/run-epic #<number>` for each epic whose readiness is `split`'))
 Check 'workflow: triage-issues names run-epic, never decompose-issue, for an epic whose stories are already filed' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $orchestrateCopies 'make no empty commit and add the line `- Re-plan step N: <title>` to the end of the plan''s `## Decisions` instead')
+$m += @(Get-MissingText $replanCopies 'counting each `- Re-plan step N:` line under the plan''s Decisions as one such commit')
+Check 'workflow: orchestrate-plan records a re-plan under Decisions, never as an empty commit, while the plan has an open pull request' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
