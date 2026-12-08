@@ -232,7 +232,7 @@ To work through a set, run `/triage-issues label:bug`, or give a milestone, an a
 It also judges each issue's value, need and fit, and routes it:
 
 - `agent`, which it groups and plans.
-- `maintainer`, for what needs a person, such as closing an issue whose change already landed, which it judges `done`.
+- `maintainer`, for what needs a person, such as closing an issue whose change already landed, or a feedback issue whose case a rule of the shipped text already handled, which it judges `done`.
 - `community`, only where the `contributions` answer is `open`.
 - `decline`, as `wontfix`, `duplicate` or `invalid` with the reason, which you close.
 
@@ -275,6 +275,8 @@ It does the same when the default branch takes a template update after the plan 
 
 It leaves out an issue whose files all lie in another repository, as its Repositories callout or body says, and names the `/plan-issue <owner/repo>#<number>` that plans it from a session in that repository.
 
+It leaves out an issue you name whose change has already landed on the default branch, and closes it with an `Autopilot:` comment naming the commit that landed it; `/run-issues-all-in` does the same.
+
 It asks once, at the start.
 
 It waits for each merge for up to 24 hours with nothing to answer, counted again from each check that finds a comment of yours to answer. Then it stops the entry, leaving the draft pull request open and the worktree for `/continue-plan`.
@@ -294,6 +296,8 @@ When the default branch has NCode Review's `.github/workflows/code-review.yml` a
 
 It fixes each that holds, replying `Autopilot: fixed in <commit>`, or `Autopilot: not changed` with the reason, and leaving the thread for you to resolve.
 
+It judges each finding, failed check and follow-up itself, and hands the writing of each fix step to `/replan-step` on Opus, which plans it as a step of the plan.
+
 It replies at most twice on each of the bot's threads.
 
 It never acts on a finding whose fix would change a file in any of these, whatever file the finding names:
@@ -309,6 +313,8 @@ A finding that holds but asks for behavior the issue doesn't ask for, because th
 It comments `/review` after each push of its first `max-review-rounds` rounds of review feedback, the Landing section's value, 3 by default, and after those rounds asks for no further review but still fixes and replies.
 
 A push that only merges the default branch in, such as a renumber or merge step's, counts as no round and always gets `/review`, because the ruleset's approval must be of the last push.
+
+A push someone else makes to the pull request's branch, such as with GitHub's Update branch button, counts as no round either: the run reviews its plan again, and comments `/review` even when that review adds no fix.
 
 Once a check leaves every finding fixed, declined, answered, left as a follow-up or left for you, after the bot's review of the last push it asked for is in, and, where the ruleset requires an approval, once NCode Review's approver has approved the head, it comments that the pull request is ready to merge.
 
@@ -357,7 +363,7 @@ Only the planning session posts; the executor never calls `gh`.
   - Each nit that holds in a review of its own plan, which gets a fix step like any other finding.
   - Protected paths too, when you name the issues by number rather than give a filter.
   - With a filter, protected paths too once you authorize them in the session: the run then fixes each finding it left for you, and names your word in the description, the recommendation and the report.
-  - With a filter, it stops before opening the pull request when its own plan changes a protected path, until you authorize protected paths in the session; a `/run-epic` story's `Take` step is exempt and listed.
+  - With a filter, it stops before opening the pull request when its own plan changes a protected path, and asks whether you authorize protected paths; your yes in the same session lets it go on, and a `/run-epic` story's `Take` step is exempt and listed.
   - Every file the repository's own generator writes from a source that isn't protected counts as that source, wherever it writes it, such as a command, prompt or skill copy or the state script's copies under `.template/` ([ADR-0096](template/docs/decisions/project-template/0096-a-regenerated-copy-counts-as-its-source-and-a-filter-run-stops-on-its-own-protected-paths.md)).
   - It lists each protected path it changes in the pull request description, one bullet each, those it edited by hand before the copies it regenerated.
 - It asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own, and sets no limit on reviews or replies.
@@ -520,6 +526,7 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
   A workflow whose `push` trigger takes that commit, by its branch and `paths` filters, and that has no run on it two hours after the commit reached the default branch stops the line too, never counting as passed: GitHub dropped the push event that starts it.
   They revert nothing and start no run for it; a person starts a run of it on the commit or lands a later one ([ADR-0080](template/docs/decisions/project-template/0080-a-push-workflow-that-doesnt-run-on-a-merge-commit-stops-the-line.md)).
 - Under either `merge` value, they also recommend no merge until every check run on the pull request's head has completed and none has failed; `/run-issues` and `/run-issues-all-in` give a failed one a fix step built from its job's log, and a check run on an older head needs nothing.
+  - A failure outside the pull request's changes, such as a timeout in a test it doesn't touch, first gets one re-run of its failed jobs; `/run-feedback` does the same.
 - With `gate: <command>` it runs that command before it pushes and stops when it fails.
 - With `prelude: <command>`, such as `prelude: ./build/env.ps1`, it runs that command first in the gate's PowerShell, dot-sourced.
   - It puts tools such as Node installed through nvs on `PATH`, as the executors do before each Done-when command.
@@ -568,6 +575,7 @@ For a template update, whose branch changes `.copier-answers.yml`'s `_commit:` l
 
 - It judges each against the branch's diff, as a review would.
   - It records each one the plan's work completes on a `Completes:` line of `PLAN.md` and adds a `Closes` line for it to the pull request description.
+  - It judges the same way each open issue with another label that the plan names in a `Completes #<number>` decision, such as one a scheduled workflow keeps open until a dependency is taken.
   - `/run-issues` keeps that line when it rewrites the description, and `/run-feedback` adds those lines after each push too.
   - An issue the work only partly completes stays open and, once the plan has landed, gets an `Autopilot:` comment naming what the plan did and what remains, and its body is rewritten to describe only what remains.
 - With `integrate: direct`, which opens no pull request, it looks for them the same way before it pushes to the default branch, and once the commits land it comments on and closes each issue on the `Completes:` line.
