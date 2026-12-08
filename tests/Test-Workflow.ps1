@@ -1630,6 +1630,10 @@ Check 'workflow: run-issues turns each open step of a plan whose pull request me
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'it first writes each step of `PLAN.md` not marked `[x]`, such as an escalated fix step, as a line of the plan''s `## Follow-ups` section, which `ship-plan` files, and deletes the step')
 Check 'workflow: run-issues-all-in turns each open step of a plan whose pull request merged before the recommendation into a follow-up' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) 'first write each step of its `PLAN.md` not marked `[x]`, such as an escalated fix step, as one bullet line of the plan''s `## Follow-ups` section')
+$m += @(Get-MissingText $epicRunnerFiles 'write each step of its plan not marked `[x]` as a line of its `## Follow-ups` section and delete the step, as that item says')
+Check 'workflow: run-feedback and run-epic turn each open step of a merged plan into a follow-up before ship-plan' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
