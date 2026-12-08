@@ -961,6 +961,21 @@ try {
 finally { Pop-Location }
 $replanOk = -not $replanError -and $replanSubjects -eq 'Re-plan step 4: z|Plan step 2: x|Start' -and $replanStepFiles -eq 'b.txt' -and -not $replanHeadFiles -and $replanPlan.Contains("- First.`n- Re-plan step 2: x`n- Re-plan step 3: y`n`n## Steps") -and -not $replanPlan.Contains('step 4')
 Check 'workflow: Invoke-PlanSteps records a re-plan under the plan''s Decisions while its pull request is open, committing only a file the planner changed, and as an empty commit otherwise' $replanOk "$replanError | $replanSubjects | $replanStepFiles | $replanHeadFiles | $($replanPlan.Trim())"
+# Test-RequestOpen runs for real, from a file beside a stand-in Get-PlanState.ps1 that fails unless it is given an existing folder and -NoFetch.
+$openDir = Join-Path $Work 'runner-open'
+New-Item -ItemType Directory -Force $openDir | Out-Null
+Set-Content -LiteralPath (Join-Path $openDir 'Get-PlanState.ps1') -Value 'param([string]$Path = ''.'', [switch]$NoFetch); if (-not $NoFetch -or -not (Test-Path -LiteralPath $Path -PathType Container)) { exit 1 }; ''folder: x''; Get-Content -LiteralPath (Join-Path $PSScriptRoot ''pr.txt'')'
+Set-Content -LiteralPath (Join-Path $openDir 'Test-RequestOpen.ps1') -Value ([Management.Automation.Language.Parser]::ParseFile((Join-Path $workflow 'Invoke-PlanSteps.ps1'), [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-RequestOpen' }, $true) | ForEach-Object { $_.Extent.Text })
+$openAnswers = & {
+    Set-Variable repo $replanRepo
+    . (Join-Path $openDir 'Test-RequestOpen.ps1')
+    foreach ($prLine in 'pr: 7 OPEN', 'pr: 7 MERGED', 'pr: 7 CLOSED', 'pr: unknown', 'pr: -') {
+        Set-Content -LiteralPath (Join-Path $openDir 'pr.txt') -Value $prLine
+        "$(Test-RequestOpen)"
+    }
+}
+$openAnswers = $openAnswers -join ','
+Check 'workflow: Invoke-PlanSteps reads the plan''s pull request as open only when the state script''s pr line says OPEN, asking it for the repository with -NoFetch' ($openAnswers -eq 'True,False,False,False,False') $openAnswers
 
 # The Landing section's prelude: every command that runs a gate or a Done-when command dot-sources it first, in the same PowerShell.
 $preludeRun = '$global:LASTEXITCODE = 0; try { . <prelude> } catch { $_; "prelude failed"; exit 2 }; if (-not $? -or $LASTEXITCODE) { "prelude failed"; exit 2 }; '
