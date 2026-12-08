@@ -1,6 +1,6 @@
 ---
 description: Take an epic from open to closed across the repositories its Repositories callout names, one reconcile pass per run or passes back to back on autopilot — work out each story's stage from GitHub, advance each by at most one action through run-issues-all-in, run-feedback, ship-plan and finish-plan, and keep one status comment on the epic
-argument-hint: The epic, such as #12 in this repository or NCodeGroup/planning#7 in another; mode:pass or mode:autopilot to choose one pass or passes until the epic closes without being asked; parallel:<n> to keep up to that many stories in progress in each repository, 1 to 5, two by default; and push-branch:<name> to push through a session's designated branch
+argument-hint: The epic, such as #12 in this repository or NCodeGroup/planning#7 in another; mode:pass or mode:autopilot to choose one pass or passes until the epic closes without being asked; parallel:<n> to keep up to that many stories in progress in each repository, 1 to 5, two by default; protected:yes to authorize edits to protected paths from the start for each story whose action this session takes; and push-branch:<name> to push through a session's designated branch
 role: orchestrator
 append-format: false
 targets: Claude

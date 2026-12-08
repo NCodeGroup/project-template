@@ -73,6 +73,7 @@ The script needs no template clone, and it updates itself.
 - **Project-owned:** Including each file, merged or template-owned, that the `project_owned_files` answer names.
   - Never touched, even if the project deleted it.
   - When the template changed one since the project's version, the script shows the template's change, rendered with the project's answers, leaving out what the project's file already has; copy over what you want.
+  - A hunk that grants a job a permission that the workflow it calls asks for isn't optional: the update names each such job, as [What It Warns About](#what-it-warns-about) says.
   - The rendering has `pre-release: untracked` only when `AGENTS.md`'s Landing section says so, and has that section's `release` line.
 - **`.copier-answers.yml`, `.template-version`:** Record the new version.
 
@@ -150,6 +151,10 @@ No license: the license answer is blank and the repository has no LICENSE or COP
   - A plan written before the update still edits the changelog, and `.template/Publish-Release.ps1 -Fold`, run in a pull request of its own, writes the published entries into it.
   - Under `release: none`, the note says instead that no merge makes a release, that `-Fold` writes the entry files no release published into `## [Unreleased]`, and that a release made by hand tags the default branch's commit first, writes its notes with `.template/Publish-Release.ps1 -Notes <version> -OutFile <file>` and publishes them, then runs `-Fold` in a pull request of its own.
   - It names each script or workflow of the project's own, outside `.template/` and the files the template renders, whose text has `[Unreleased]`, and says to read a release's notes with `-Notes` instead. When the project's files can't be listed, it says so and names `-Notes` all the same.
+- **Reusable workflow permissions:** When a job of the project's workflows calls a workflow of its own repository, `uses: ./.github/workflows/<file>`, and grants less than a job of that workflow asks for in its `permissions:`, the update names the job, the workflow it calls and each permission to add.
+  - GitHub checks every job of a called workflow against its caller as the run starts, whatever the job's `if:` says, and refuses the whole run when one asks for more.
+  - So the template's hunk that grants such a permission to a project-owned caller, such as `pull-requests: read` in a .NET library's `publish.yml` for `raise-baseline.yml`, is required, not optional.
+  - A job that sets no `permissions:`, in a workflow that sets none either, gets the repository's default, which the update can't read, so it isn't named; `tag-release.yml`'s call of `ci.yml` has a note of its own.
 - **Changelog backfill:** When the project has version tags merged into the current branch that its changelog has no section for, such as releases from before it had a changelog, the update ends with a request to backfill them:
 
 ```text

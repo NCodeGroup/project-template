@@ -287,6 +287,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** A .NET library; every other .NET render, which doesn't say it
 - The template rules, and `CLAUDE.md` where the project has it, say a filter run of `/run-issues-all-in` changes protected paths once you authorize them in the session
   - **For:** Always
+- The template rules, and `CLAUDE.md` where the project has it, say a `protected:yes` word in the request authorizes protected paths from the start
+  - **For:** Always
 - The template rules, and `CLAUDE.md` where the project has it, say the runs watch each pull request until it merges or closes and run independent entries side by side
   - **For:** Always
 - The template rules and the C# conventions say `build/dod.ps1` checks the Markdown links as CI does when Node.js is on `PATH`
@@ -524,6 +526,8 @@ The `test` check needs it, as it needs the suites.
 - `replan-step` leaves a step beyond its authority escalated with the route the project gives, which `orchestrate-plan` and `run-issues` stop on; `triage-issues` names how to find what landed a done issue; Problems and Lessons files no problem a later template release fixed; `ship-plan` names each step with no commit; `plan-template-update` reads each version's release notes
   - **For:** Always
 - `plan-template-update` reads the release notes of version-shaped tags only, those the pattern that picks the target keeps, so each tag is one segment of the path it reads
+  - **For:** Always
+- A `protected:yes` word in the request authorizes protected paths from the start in `run-issues-all-in` and `run-epic`, and never reaches a `run-epic` worker (ADR-0901)
   - **For:** Always
 - A filter run of `run-issues-all-in` closes each issue triage judges done after filing the issues triage suggests for it, `run-issues-all-in` leaves out a named issue that is closed or not ready to plan and has `ship-plan` write the `Protected paths changed:` list, and `triage-issues` names `run-epic` for an epic already split
   - **For:** Always
@@ -1365,6 +1369,8 @@ The `test` check needs it, as it needs the suites.
   - The update:
     - says to add `workflow_call` to `ci.yml` when `tag-release.yml` calls it without one
     - names each job of `ci.yml`, or its top-level `permissions:`, that asks for more than the `contents: read` `tag-release.yml` grants, in a block or a flow mapping, and nothing for `contents: read`, a `none` scope or a step's `with:` input
+    - names each job that calls a workflow of its own repository and grants less than a job of that workflow asks for, such as a .NET library's `publish.yml` without the `pull-requests: read` that `raise-baseline.yml` asks for, and nothing for the template's own `publish.yml`, enough granted at the workflow's level, a caller that sets no permissions or `tag-release.yml`'s call of `ci.yml`
+    - names the same jobs in workflows with CRLF line endings
   - `tools/adopt/Adoption.psm1`'s copies print the same notes
   - The update prints the badge line to add when `best_practices_project` is set and `README.md` lacks the badge
   - The update says to delete or leave out `SECURITY.md`'s "Releases are immutable" paragraph when a workflow runs on a `release` event or uploads release assets
