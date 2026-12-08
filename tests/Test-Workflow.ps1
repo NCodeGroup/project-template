@@ -1621,6 +1621,9 @@ Check 'workflow: the follow-up check judges each issue a Completes decision name
 $m = @(Get-MissingText ($issuePlanFiles + $triageFiles) ('| `follow-up` | by its type and text, as below |', 'names no kind either: such an issue takes its kind from its type and text the same way'))
 Check 'workflow: plan-issue and triage-issues take a follow-up''s kind from its type and text' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $triageFiles ('A `feedback` issue whose case a rule of the shipped text already handled at the version the issue names', 'its notes name the rule, quote it, and name the first release that shipped it'))
+Check 'workflow: triage-issues judges done a feedback issue whose case a shipped rule already handled, naming the rule and its first release' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
