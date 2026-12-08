@@ -1643,6 +1643,10 @@ Check 'workflow: run-feedback re-runs every failed head check once before it mak
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('but its replies declined or answered an NCode Review finding of severity `blocker` or `should-fix`', 'or that posted item 8''s `/review` request after replies that declined or answered a finding'))
 Check 'workflow: run-issues asks for a review after a check that pushes nothing but declines or answers a blocker or should-fix finding' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('When the pass pushed nothing but its replies declined or answered an NCode Review finding of severity `blocker` or `should-fix`', 'or that posted Each Pass item 5''s `/review` request'))
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'A check that pushes nothing but declines or answers an NCode Review finding of severity `blocker` or `should-fix` posts item 8''s `/review` request too')
+Check 'workflow: run-feedback and run-issues-all-in ask for a review after a pass or check that pushes nothing but declines a finding' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
