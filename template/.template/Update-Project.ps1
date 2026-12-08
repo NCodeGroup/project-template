@@ -789,7 +789,7 @@ function Get-CalledWorkflowPermissionNote {
         $caller = Get-WorkflowPermission $file.FullName
         foreach ($jobName in $caller.Jobs.Keys) {
             $job = $caller.Jobs[$jobName]
-            if ("$($job.Uses)" -notmatch '^\./\.github/workflows/([\w.-]+\.ya?ml)$') { continue }
+            if ("$($job.Uses)" -cnotmatch '^\./\.github/workflows/([A-Za-z0-9_.-]+\.ya?ml)\z') { continue }
             $calledName = $Matches[1]
             if ($file.Name -eq 'tag-release.yml' -and $calledName -eq 'ci.yml') { continue }
             $calledPath = Join-Path $file.DirectoryName $calledName

@@ -528,6 +528,7 @@ $calledPermissionNote = & {
         'workflow-level write-all' = @{ Files = @{ 'caller.yml' = "on: push`npermissions: write-all`njobs:`n  call:`n    uses: ./.github/workflows/called.yml`n"; 'called.yml' = $called }; Want = @() }
         'caller sets no permissions' = @{ Files = @{ 'caller.yml' = "on: push`njobs:`n  call:`n    uses: ./.github/workflows/called.yml`n"; 'called.yml' = $called }; Want = @() }
         'read granted where write is asked' = @{ Files = @{ 'caller.yml' = "on: push`njobs:`n  call:`n    permissions: { contents: read }`n    uses: './.github/workflows/called.yml' # reusable`n"; 'called.yml' = $called }; Want = @('  .github/workflows/caller.yml, job call: add contents: write, read-all for .github/workflows/called.yml') }
+        'uses path differs in case' = @{ Files = @{ 'caller.yml' = "on: push`njobs:`n  call:`n    permissions: { contents: read }`n    uses: ./.GitHub/workflows/called.yml`n"; 'called.yml' = $called }; Want = @() }
         'tag-release calls ci' = @{ Files = @{ 'tag-release.yml' = "jobs:`n  test:`n    permissions:`n      contents: read`n    uses: ./.github/workflows/ci.yml`n"; 'ci.yml' = "on:`n  workflow_call:`njobs:`n  codecov:`n    permissions:`n      id-token: write`n    runs-on: ubuntu-latest`n" }; Want = @('grants it only contents: read'); Not = @('refuses the whole run') }
     }
     Check 'called-permissions: the fixture drops the baseline job''s pull-requests: read' ($skipped.Length -lt $publish.Length)
