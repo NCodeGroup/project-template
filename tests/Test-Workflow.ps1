@@ -1762,6 +1762,9 @@ Check 'workflow: run-epic reads a release tagged under another version from its 
 $m = @(Get-MissingText $epicRunnerFiles ('else `the line''s runs` while its line doesn''t run only because runs on the default branch''s newest commit haven''t completed', 'never `the line''s runs`, which complete by themselves'))
 Check 'workflow: run-epic counts a line that only waits for runs in progress as no wait on a person' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $epicRunnerFiles ('whose `base.ref` is the default branch of `<story repo>`', 'else the merged one, the one merged last by its `merged_at` when several did, else the newest', 'the one merged last when several did, found as Stages finds a story'))
+Check 'workflow: run-epic takes a story pull request only from those into the default branch, the one merged last' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
