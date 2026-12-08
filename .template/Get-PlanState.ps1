@@ -159,9 +159,9 @@
     or, where Git keeps no reflog for it, whose pull request merged, so a new plan worktree that waits for its plan
     isn't finished; otherwise next names the open plans and analyses.
     protected is hook when protect is hook and Git runs .githooks/pre-push, host when GitHub requires pull
-    requests into the default branch, no when it does not, unknown when the host or its CLI cannot say, hook-off in
-    place of no, unknown and - when protect is hook and Git doesn't run .githooks/pre-push, and - without a default
-    branch.
+    requests into the default branch, no when it does not, unknown when the host or its CLI cannot say, and - without
+    a default branch; when protect is hook and Git doesn't run .githooks/pre-push, it is host when GitHub requires
+    pull requests and hook-off otherwise, whatever the default branch.
 
 .PARAMETER Path
     A folder inside the repository. Defaults to the current folder.

@@ -1779,7 +1779,7 @@ $m = @(Get-MissingText $decomposeFiles ('and for each one with a parent, whether
 Check 'workflow: decompose-issue moves a covered follow-up from another parent only when the approval of the split names the move' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $updateFollowUpFiles 'then the target is the project''s own version, `_commit` in `.copier-answers.yml`')
-Check 'workflow: plan-template-update targets the project version of its own for a plan that only changes answers' (-not $m) ($m -join '; ')
+Check 'workflow: plan-template-update targets the project''s own version for a plan that only changes answers' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $planFormatFiles 'A test can also look for a shorter piece of that text, which a search for the whole text misses')
 Check 'workflow: the plan format has the handoff check read each text the tests look for in a file a step edits' (-not $m) ($m -join '; ')
