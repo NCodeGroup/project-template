@@ -522,6 +522,7 @@ $calledPermissionNote = & {
     $provenance = Get-Content -LiteralPath (Join-Path $templateWorkflows 'release-provenance.yml') -Raw
     $skipped = $publish -replace '(?m)^      pull-requests: read\r?\n', ''
     $called = "on:`n  workflow_call:`npermissions:`n  contents: write`njobs:`n  a:`n    runs-on: ubuntu-latest`n  b:`n    permissions: read-all`n    runs-on: ubuntu-latest`n"
+    $writer = "on:`n  workflow_call:`njobs:`n  a:`n    permissions:`n      contents: write`n    runs-on: ubuntu-latest`n"
     $calledCases = [ordered]@{
         'publish without pull-requests read' = @{ Files = @{ 'publish.yml' = $skipped; 'raise-baseline.yml' = $raise; 'release-provenance.yml' = $provenance }; Want = @('  .github/workflows/publish.yml, job baseline: add pull-requests: read for .github/workflows/raise-baseline.yml', 'refuses the whole run'); Not = @('job provenance') }
         'the template''s own publish.yml' = @{ Files = @{ 'publish.yml' = $publish; 'raise-baseline.yml' = $raise; 'release-provenance.yml' = $provenance }; Want = @() }
@@ -529,6 +530,9 @@ $calledPermissionNote = & {
         'caller sets no permissions' = @{ Files = @{ 'caller.yml' = "on: push`njobs:`n  call:`n    uses: ./.github/workflows/called.yml`n"; 'called.yml' = $called }; Want = @() }
         'read granted where write is asked' = @{ Files = @{ 'caller.yml' = "on: push`njobs:`n  call:`n    permissions: { contents: read }`n    uses: './.github/workflows/called.yml' # reusable`n"; 'called.yml' = $called }; Want = @('  .github/workflows/caller.yml, job call: add contents: write, read-all for .github/workflows/called.yml') }
         'uses path differs in case' = @{ Files = @{ 'caller.yml' = "on: push`njobs:`n  call:`n    permissions: { contents: read }`n    uses: ./.GitHub/workflows/called.yml`n"; 'called.yml' = $called }; Want = @() }
+        'workflow-level read where write is asked' = @{ Files = @{ 'caller.yml' = "on: push`npermissions:`n  contents: read`njobs:`n  call:`n    uses: ./.github/workflows/writer.yml`n"; 'writer.yml' = $writer }; Want = @('  .github/workflows/caller.yml, job call: add contents: write for .github/workflows/writer.yml') }
+        'job grants less than its workflow' = @{ Files = @{ 'caller.yml' = "on: push`npermissions: write-all`njobs:`n  call:`n    permissions:`n      contents: read`n    uses: ./.github/workflows/writer.yml`n"; 'writer.yml' = $writer }; Want = @('  .github/workflows/caller.yml, job call: add contents: write for .github/workflows/writer.yml') }
+        'called workflow is missing' = @{ Files = @{ 'caller.yml' = "on: push`njobs:`n  call:`n    permissions:`n      contents: read`n    uses: ./.github/workflows/missing.yml`n" }; Want = @() }
         'tag-release calls ci' = @{ Files = @{ 'tag-release.yml' = "jobs:`n  test:`n    permissions:`n      contents: read`n    uses: ./.github/workflows/ci.yml`n"; 'ci.yml' = "on:`n  workflow_call:`njobs:`n  codecov:`n    permissions:`n      id-token: write`n    runs-on: ubuntu-latest`n" }; Want = @('grants it only contents: read'); Not = @('refuses the whole run') }
     }
     Check 'called-permissions: the fixture drops the baseline job''s pull-requests: read' ($skipped.Length -lt $publish.Length)
