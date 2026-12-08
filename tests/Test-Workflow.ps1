@@ -1660,6 +1660,9 @@ Check 'workflow: plan-bugfix has a test-first Done-when pass only while the new 
 $m = @(Get-MissingText $decomposeFiles ('is filed naming it by a placeholder, `#S<row>`', 'with each `#S<row>` replaced by that story''s reference'))
 Check 'workflow: decompose-issue files a body that names a later story with a placeholder and rewrites it once every story is filed' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $decomposeFiles 'When any story is filed in another repository, those runs would take only this repository''s stories, so give `/run-epic #<epic>`')
+Check 'workflow: decompose-issue names run-epic as the run that takes an epic whose stories land in another repository' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
