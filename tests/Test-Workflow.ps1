@@ -1663,6 +1663,9 @@ Check 'workflow: decompose-issue files a body that names a later story with a pl
 $m = @(Get-MissingText $decomposeFiles 'When any story is filed in another repository, those runs would take only this repository''s stories, so give `/run-epic #<epic>`')
 Check 'workflow: decompose-issue names run-epic as the run that takes an epic whose stories land in another repository' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $epicRunnerFiles ('When the epic''s `sub_issues_summary.total` is 0, it has no stories yet', '`/decompose-issue <epic ref>`, which splits it into stories'))
+Check 'workflow: run-epic runs nothing on an epic with no stories yet and names decompose-issue' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
