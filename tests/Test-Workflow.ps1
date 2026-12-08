@@ -1603,6 +1603,9 @@ Check 'workflow: a filter run of run-issues-all-in goes on to ship-plan once the
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Leave out an issue the request names whose work has already landed', 'post a comment on it that starts with `Autopilot:` and names that commit or pull request', 'An entry whose issues are all left out this way gets no worktree, plan or pull request.'))
 Check 'workflow: run-issues leaves out and closes an issue the request names whose work has already landed' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('but an issue whose work has already landed, which `run-issues`'' Start item 4 leaves out and closes as it says', 'the run ends once it has closed them, with no worktree, plan or pull request'))
+Check 'workflow: run-issues-all-in leaves out and closes a named issue whose work has already landed' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
