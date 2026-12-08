@@ -1775,6 +1775,9 @@ Check 'workflow: a Take step moves nothing back in a project already past the re
 $m = @(Get-MissingText $decomposeFiles ('My answer may approve only the first rows in filing order', 'never by a placeholder, which no story of this run would replace', 'each one filed marked with its reference, such as `(filed as #123)`', 'Leave alone a follow-up that only a row this run doesn''t file covers', 'pointing at it in the epic''s list of proposed stories'))
 Check 'workflow: decompose-issue files only the first rows approved and keeps the rest of the stories proposed in the epic' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $decomposeFiles ('and for each one with a parent, whether to move it under this epic', 'link it with `-F replace_parent=true` added to the sub-issue link', 'naming each one moved from another parent, with that parent'))
+Check 'workflow: decompose-issue moves a covered follow-up from another parent only when the approval of the split names the move' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
