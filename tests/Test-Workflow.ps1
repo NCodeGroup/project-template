@@ -1612,6 +1612,9 @@ Check 'workflow: the plan format searches the tests a second time for an old tex
 $m = @(Get-MissingText $planFormatFiles ('which its REST API enforces by refusing a longer one with HTTP 422 and `Body is too long (maximum is 65536 characters)`', 'and `.Length` counts UTF-16 code units, never fewer'))
 Check 'workflow: the plan format cites the comment limit GitHub''s REST API enforces and how .Length counts against it' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $planFormatFiles ('Completes: <open follow-up issues, and issues a `Completes #<number>` decision names, that the plan''s work completes', 'such as one a scheduled workflow keeps open until a dependency is taken, add the decision `- Completes #<number>: <what the plan does that completes it>`', 'judges each issue such a decision names against the branch''s diff, whatever its labels'))
+Check 'workflow: the plan format records an issue the plan completes that isn''t a follow-up in a Completes decision' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
