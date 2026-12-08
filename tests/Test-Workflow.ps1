@@ -1702,6 +1702,9 @@ $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Each head gets that one 
 $m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('Each head gets that one re-run before any failure on it is judged, a check run that failed again after a pass pushed a fix for it included', 'once that re-run fails too'))
 Check 'workflow: run-issues and run-feedback re-run a check that fails again after a fix once before they judge it' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $bugfixCopies ('test_regression - AssertionError: total ignores the discount', 'since pytest prints a bare', 'keeps pytest from cutting that line'))
+Check 'workflow: plan-bugfix has its test-first example match a message the regression test sets' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE

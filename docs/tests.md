@@ -511,7 +511,7 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `run-issues` and `run-feedback` re-run every failed head check once before they judge it, also one in a check the pull request adds, and ask NCode Review for a review after a check or pass that pushes nothing but declines a `blocker` or `should-fix` finding
   - **For:** Always
-- `orchestrate-plan` and `replan-step` run a Done-when command in a child PowerShell; the plan format says a variable it sets reaches no later command and lists work only a CI run can do under `## After the first CI run`, which `run-issues` turns into steps; `plan-bugfix` has a test-first Done-when pass only while the new test fails for its root cause
+- `orchestrate-plan` and `replan-step` run a Done-when command in a child PowerShell; the plan format says a variable it sets reaches no later command and lists work only a CI run can do under `## After the first CI run`, which `run-issues` turns into steps; `plan-bugfix` has a test-first Done-when pass only while the new test fails for its root cause, matching a message the test sets
   - **For:** Always
 - `decompose-issue` names a later story by placeholder and names `run-epic` for an epic whose stories land in another repository, `run-epic` runs nothing on an epic with no stories yet, and a filter run of `run-issues-all-in` stops right after planning when a step lists a protected path
   - **For:** Always
