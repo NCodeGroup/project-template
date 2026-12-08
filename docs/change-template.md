@@ -31,7 +31,7 @@ Edit the base files under `template/`.
   - `tests/Test-Template.ps1` fails an `_exclude` pattern that excludes anything without the answer.
 - A decision record of the template's goes in `template/docs/decisions/project-template/`, numbered as [ADR-0012](../template/docs/decisions/project-template/0012-the-templates-records-are-numbered-below-1000-a-projects-from-1000.md) says.
   - Its index row goes in a file of its own, `decision-index/<table>/<number>.md` ([ADR-0081](../template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md)).
-  - `<table>` is `every-project` for 0001–0099, and `dotnet`, `aspnet-core`, `libraries` or `nodejs` for a stack's or an option's record.
+  - `<table>` is `every-project` for 0001–0099 and 0900–0999, and `dotnet`, `aspnet-core`, `libraries` or `nodejs` for a stack's or an option's record, numbered 0100–0899.
   - The index's tables include those files in number order when Copier renders it, so never add a row to `README.md.jinja` itself.
   - A row that only some projects get holds its Jinja condition, as `decision-index/every-project/0027.md` does.
   - `tests/Test-DecisionIndex.ps1` fails a record without a row file, a row file without a record, and a row in another number's file or table.

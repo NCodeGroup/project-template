@@ -6,11 +6,11 @@
     Builds one small fixture project per case, runs the check on it and compares the exit code and the output. Also
     checks that every decision record the template ships in docs/decisions/project-template/ is numbered 0001-0999 and
     has a row file of its own, decision-index/<table>/<number>.md, holding its row alone, under every-project only when
-    numbered 0001-0099, and that the template's index includes each table's row files and lists no row of its own out
-    of number order. A fixture repository with the template's index and rows checks that two plans that each add a
-    record and its row file, one of them noting an amendment in another record's row file, merge one after the other
-    with no conflict, as git merge-tree, the merge GitHub runs, shows, and that neither changes the index. Fixture Git
-    repositories check that a record numbered below 1000 that is new since the merge base with origin/main, or with
+    numbered 0001-0099 or 0900-0999, and that the template's index includes each table's row files and lists no row of
+    its own out of number order. A fixture repository with the template's index and rows checks that two plans that each
+    add a record and its row file, one of them noting an amendment in another record's row file, merge one after the
+    other with no conflict, as git merge-tree, the merge GitHub runs, shows, and that neither changes the index. Fixture
+    Git repositories check that a record numbered below 1000 that is new since the merge base with origin/main, or with
     -Base, fails, that a renamed older one passes, and that the check is skipped, saying so, without a merge base or in
     a folder that isn't a repository's root. Prints PASS or FAIL per check and exits 1 on any failure. The checks take
     seconds.
@@ -94,14 +94,14 @@ function Get-IndexOrderProblem([string]$Text) {
         elseif ($line -cmatch '^\| \[([0-9]{4})\]\(') {
             $number = [int]$Matches[1]
             if ($number -lt $previous) { '{0}: {1:D4} after {2:D4}' -f $section, $number, $previous }
-            if ($section -ceq 'Every Project' -and ($number -lt 1 -or $number -gt 99)) { '{0}: {1:D4} is outside 0001-0099' -f $section, $number }
+            if ($section -ceq 'Every Project' -and ($number -lt 1 -or ($number -gt 99 -and $number -lt 900) -or $number -gt 999)) { '{0}: {1:D4} is outside 0001-0099 and 0900-0999' -f $section, $number }
             $previous = $number
         }
     }
 }
 # One line per problem with the row files under $Root, decision-index/<table>/<number>.md: a file not named so, one that
-# doesn't hold exactly one row, a row for another number, a number outside its table (every-project holds 0001-0099,
-# the other tables 0100-0999), a row with no record of its number, two files for one number, and a record of
+# doesn't hold exactly one row, a row for another number, a number outside its table (every-project holds 0001-0099 and
+# 0900-0999, the other tables 0100-0899), a row with no record of its number, two files for one number, and a record of
 # $Records with no row file.
 function Get-RowFileProblem([string]$Root, [object[]]$Records) {
     $seen = @{}
@@ -112,7 +112,7 @@ function Get-RowFileProblem([string]$Root, [object[]]$Records) {
         $rows = @([regex]::Matches([IO.File]::ReadAllText($file.FullName), '(?m)^(?:\{%[^%]*%\})?\| \[([0-9]{4})\]\(([0-9]{4})-[^)]+\.md\) \|'))
         if ($rows.Count -ne 1) { "${name}: holds $($rows.Count) rows, not one"; continue }
         if ([int]$rows[0].Groups[1].Value -ne $number -or [int]$rows[0].Groups[2].Value -ne $number) { "${name}: its row is another number's" }
-        if (($file.Directory.Name -eq 'every-project') -ne ($number -le 99)) { "${name}: its number belongs in another table" }
+        if (($file.Directory.Name -eq 'every-project') -ne ($number -le 99 -or ($number -ge 900 -and $number -le 999))) { "${name}: its number belongs in another table" }
         if (-not @($Records | Where-Object Number -EQ $number).Count) { "${name}: no record has its number" }
         if ($seen.ContainsKey($number)) { "${name}: $($seen[$number]) has its number too" } else { $seen[$number] = $name }
     }
@@ -306,12 +306,12 @@ $fixtureShared = (Get-SharedNumber $fixtureRecords) -join ';'
 Check 'template records: two records with one number are named' ($fixtureShared -eq '0100: 0100-b.md, 0100-c.md') "shared: $fixtureShared"
 
 $fixtureIndex = @(
-    '## Every Project', '', '| ADR | Decision |', '| --- | --- |', '| [0001](0001-a.md) | A |', '| [0153](0153-b.md) | B |',
-    "{%- if stack == 'dotnet' %}", '| [0002](0002-c.md) | C |', '{%- endif %}', '',
+    '## Every Project', '', '| ADR | Decision |', '| --- | --- |', '| [0001](0001-a.md) | A |', '| [0099](0099-i.md) | I |', '| [0153](0153-b.md) | B |', '| [0899](0899-j.md) | J |',
+    '| [0900](0900-f.md) | F |', '| [0999](0999-g.md) | G |', '| [1000](1000-h.md) | H |', "{%- if stack == 'dotnet' %}", '| [0002](0002-c.md) | C |', '{%- endif %}', '',
     '## Libraries', '', '| ADR | Decision |', '| --- | --- |', '| [0130](0130-d.md) | D |', '| [0135](0135-e.md) | E |'
 ) -join "`n"
 $fixtureOrder = (Get-IndexOrderProblem $fixtureIndex) -join '; '
-Check 'index order: a row below the one before it and an Every Project row above 0099 are named' ($fixtureOrder -eq 'Every Project: 0153 is outside 0001-0099; Every Project: 0002 after 0153') "problems: $fixtureOrder"
+Check 'index order: a row below the one before it and an Every Project row outside 0001-0099 and 0900-0999 are named' ($fixtureOrder -eq 'Every Project: 0153 is outside 0001-0099 and 0900-0999; Every Project: 0899 is outside 0001-0099 and 0900-0999; Every Project: 1000 is outside 0001-0099 and 0900-0999; Every Project: 0002 after 1000') "problems: $fixtureOrder"
 
 # Get-RowFileProblem names each kind of problem in a fixture folder of row files.
 $rowFixture = New-Fixture 'row-files' @{
@@ -319,12 +319,18 @@ $rowFixture = New-Fixture 'row-files' @{
     'every-project/0002.md' = "No row`n"
     'every-project/0150.md' = "| [0150](0150-e.md) | E |`n"
     'dotnet/0100.md'        = "| [0101](0101-x.md) | X |`n"
-    'dotnet/0900.md'        = "{% if stack == 'dotnet' %}| [0900](0900-z.md) | Z |{% endif %}`n"
+    'dotnet/0800.md'        = "{% if stack == 'dotnet' %}| [0800](0800-z.md) | Z |{% endif %}`n"
+    'every-project/0901.md' = "| [0901](0901-f.md) | F |`n"
+    'dotnet/0950.md'        = "| [0950](0950-g.md) | G |`n"
+    'every-project/0899.md' = "| [0899](0899-h.md) | H |`n"
+    'every-project/0900.md' = "| [0900](0900-i.md) | I |`n"
+    'every-project/0999.md' = "| [0999](0999-j.md) | J |`n"
+    'every-project/1000.md' = "| [1000](1000-k.md) | K |`n"
 }
-$rowRecords = @(@{ Number = 1; Record = '0001-a.md' }, @{ Number = 2; Record = '0002-b.md' }, @{ Number = 3; Record = '0003-c.md' }, @{ Number = 100; Record = '0100-d.md' }, @{ Number = 150; Record = '0150-e.md' }) | ForEach-Object { [pscustomobject]$_ }
+$rowRecords = @(@{ Number = 1; Record = '0001-a.md' }, @{ Number = 2; Record = '0002-b.md' }, @{ Number = 3; Record = '0003-c.md' }, @{ Number = 100; Record = '0100-d.md' }, @{ Number = 150; Record = '0150-e.md' }, @{ Number = 901; Record = '0901-f.md' }, @{ Number = 950; Record = '0950-g.md' }, @{ Number = 899; Record = '0899-h.md' }, @{ Number = 900; Record = '0900-i.md' }, @{ Number = 999; Record = '0999-j.md' }, @{ Number = 1000; Record = '1000-k.md' }) | ForEach-Object { [pscustomobject]$_ }
 $rowFound = (@(Get-RowFileProblem $rowFixture $rowRecords) | Sort-Object) -join '; '
-$rowWanted = (@('0002-b.md: no row file', '0003-c.md: no row file', 'dotnet/0100.md: its row is another number''s', 'dotnet/0900.md: no record has its number', 'every-project/0002.md: holds 0 rows, not one', 'every-project/0150.md: its number belongs in another table') | Sort-Object) -join '; '
-Check 'row files: a row for another number, a row in another table, a file with no row, a row with no record and a record with no row file are named' ($rowFound -ceq $rowWanted) "found: $rowFound"
+$rowWanted = (@('0002-b.md: no row file', '0003-c.md: no row file', 'dotnet/0100.md: its row is another number''s', 'dotnet/0800.md: no record has its number', 'dotnet/0950.md: its number belongs in another table', 'every-project/0002.md: holds 0 rows, not one', 'every-project/0150.md: its number belongs in another table', 'every-project/0899.md: its number belongs in another table', 'every-project/1000.md: its number belongs in another table') | Sort-Object) -join '; '
+Check 'row files: a row for another number, a row in another table, a file with no row, a row with no record and a record with no row file are named, and every-project takes 0900-0999 too' ($rowFound -ceq $rowWanted) "found: $rowFound"
 
 # The template's own records, in the folder every template update replaces.
 $templateFolder = Join-Path $repoRoot 'template\docs\decisions\project-template'
@@ -341,7 +347,7 @@ $unlinked = @($templateRecords | Where-Object { -not $rowText.Contains("($($_.Re
 Check "repository: the template's decision index links every template record" (($templateRecords.Count -gt 0) -and -not $unlinked) "records: $($templateRecords.Count); not linked: $($unlinked -join ', ')"
 
 $orderProblems = @(Get-IndexOrderProblem $templateIndex)
-Check "repository: the template's decision index lists each table in number order, and only 0001-0099 under Every Project" ($orderProblems.Count -eq 0) "problems: $($orderProblems -join '; ')"
+Check "repository: the template's decision index lists each table in number order, and only 0001-0099 and 0900-0999 under Every Project" ($orderProblems.Count -eq 0) "problems: $($orderProblems -join '; ')"
 
 $rowProblems = @(Get-RowFileProblem $rowRoot $templateRecords)
 Check 'repository: each row file in decision-index holds its record''s row alone, in its number''s table, one per template record' (($rowFiles.Count -gt 0) -and $rowProblems.Count -eq 0) "problems: $($rowProblems -join '; ')"

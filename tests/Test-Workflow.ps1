@@ -1588,6 +1588,42 @@ Check 'workflow: run-epic and triage-issues count an epic''s stand-in as an Epic
 $m = @(Get-MissingText $issuePlanFiles 'it carries the stand-in for an Epic that the project''s own instructions name, such as a `Feature` with the label `epic`: say to run decompose-issue')
 Check 'workflow: plan-issue refuses an epic''s stand-in as it refuses an Epic' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('re-run its workflow run''s failed jobs once, `gh api -X POST "repos/{owner}/{repo}/actions/runs/<run_id>/rerun-failed-jobs"`, with the job''s `run_id`, which rules out a transient failure, as Stop the Line item 2 does on the default branch', 'a timeout in a test the pull request doesn''t touch', 'already re-ran needs no request of its own', 'a request GitHub refuses because that run is already re-running hasn''t failed to start'))
+Check 'workflow: run-issues and run-feedback re-run a failed head check once before they stop on a failure outside the pull request''s changes' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When the review adds no fix step, the run pushes nothing that asks for a review', 'post the `/review` request item 7 gives, whatever the rounds, and note the time with `Get-Date`', 'or after item 3''s push or its `/review` request for a push this run didn''t make'))
+Check 'workflow: run-issues asks NCode Review for a review after a push someone else made when its review adds no fix step' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('## Fix Steps', 'but writing the step is planning, which runs on Opus, as ADR-0097', 'with `replan-step` and the arguments `<N>`', 'append a fix step as Fix Steps says, whose Change line starts', 'append a fix step as Fix Steps says, naming the comment''s URL in its Change line', 'and the alert''s path and line in its Escalation line'))
+Check 'workflow: run-issues judges each fix itself and has replan-step write its fix step on the planning model' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('goes on from this stop to `ship-plan`, as the rest of this command says, so the entry needs no `/continue-plan`', 'and goes on from there in this run once my answer in this session does, as change 4 says', 'except at change 4''s stop before `ship-plan`, which my answer in this session lifts'))
+Check 'workflow: a filter run of run-issues-all-in goes on to ship-plan once the maintainer authorizes protected paths in the session after its stop' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Leave out an issue the request names whose work has already landed', 'post a comment on it that starts with `Autopilot:` and names that commit or pull request', 'An entry whose issues are all left out this way gets no worktree, plan or pull request.'))
+Check 'workflow: run-issues leaves out and closes an issue the request names whose work has already landed' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('but an issue whose work has already landed, which `run-issues`'' Start item 4 leaves out and closes as it says', 'the run ends once it has closed them, with no worktree, plan or pull request'))
+Check 'workflow: run-issues-all-in leaves out and closes a named issue whose work has already landed' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles 'When the old text holds an apostrophe, search for it a second time with each `''` written twice')
+Check 'workflow: the plan format searches the tests a second time for an old text with each apostrophe written twice' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('which its REST API enforces by refusing a longer one with HTTP 422 and `Body is too long (maximum is 65536 characters)`', 'and `.Length` counts UTF-16 code units, never fewer'))
+Check 'workflow: the plan format cites the comment limit GitHub''s REST API enforces and how .Length counts against it' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('Completes: <open follow-up issues, and issues a `Completes #<number>` decision names, that the plan''s work completes', 'such as one a scheduled workflow keeps open until a dependency is taken, add the decision `- Completes #<number>: <what the plan does that completes it>`', 'judges each issue such a decision names against the branch''s diff, whatever its labels'))
+Check 'workflow: the plan format records an issue the plan completes that isn''t a follow-up in a Completes decision' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($followUpShipFiles + $feedbackFiles + $copilotFeedbackFiles) ('and which any plan writes for an open issue of this repository it completes that isn''t a follow-up', 'Judge too each issue of this repository such a decision names that the list doesn''t hold, whatever its labels and whenever it was created', 'list no labelled issue, and judge only the issues a `Completes #<number>` decision names'))
+Check 'workflow: the follow-up check judges each issue a Completes decision names, whatever its labels' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($issuePlanFiles + $triageFiles) ('| `follow-up` | by its type and text, as below |', 'names no kind either: such an issue takes its kind from its type and text the same way'))
+Check 'workflow: plan-issue and triage-issues take a follow-up''s kind from its type and text' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $triageFiles ('A `feedback` issue whose case a rule of the shipped text already handled at the version the issue names', 'its notes name the rule, quote it, and name the first release that shipped it'))
+Check 'workflow: triage-issues judges done a feedback issue whose case a shipped rule already handled, naming the rule and its first release' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE

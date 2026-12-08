@@ -495,6 +495,16 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `triage-issues` judges an issue done once every change it asks for has landed; Issue Links has a repository whose owner offers other issue types use the stand-ins its instructions name, and `run-epic`, `triage-issues` and `plan-issue` count an epic's stand-in as an Epic
   - **For:** Always
+- `run-issues` and `run-feedback` re-run a failed head check once before they stop on a failure outside the pull request's changes, and `run-issues` asks NCode Review for a review after a push someone else made when its review adds no fix step
+  - **For:** Always
+- `run-issues` judges each fix itself and has `replan-step` write its fix step on the planning model, and `run-issues` and `run-issues-all-in` leave out and close an issue the request names whose work has already landed
+  - **For:** Always
+- A filter run of `run-issues-all-in` goes on to `ship-plan` once the maintainer authorizes protected paths in the session after its stop
+  - **For:** Always
+- The plan format searches the tests a second time for an old text with each apostrophe written twice, cites the comment limit GitHub's REST API enforces, and records an issue the plan completes that isn't a follow-up in a `Completes` decision, which the follow-up check judges
+  - **For:** Always
+- `plan-issue` and `triage-issues` take a follow-up's kind from its type and text, and `triage-issues` judges done a feedback issue whose case a shipped rule already handled
+  - **For:** Always
 
 ## The Other Suites
 
@@ -921,7 +931,7 @@ The `test` check needs it, as it needs the suites.
   - Every template decision record, Jinja-named or not:
     - is numbered 0001–0999
     - has a number no other template record has
-    - is linked from a row file of its own, `decision-index/<table>/<number>.md`, which holds its row alone, under `every-project` only when numbered 0001–0099
+    - is linked from a row file of its own, `decision-index/<table>/<number>.md`, which holds its row alone, under `every-project` only when numbered 0001–0099 or 0900–0999
   - The template's index includes each table's row files, and lists no row of its own out of number order
   - Two plans that each add a record and its row file, one of them noting an amendment in a third record's row file, merge one after the other with no conflict, and neither changes the index
   - A fixture shows each of those checks failing
