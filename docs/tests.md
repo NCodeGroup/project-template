@@ -225,7 +225,7 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every render
 - The template rules name a template update's fold step as the other exception to a plan never editing the changelog, beside a pre-release project
   - **For:** Every render
-- The template rules record a re-plan made while the plan's pull request is open under its Decisions, and say a pre-release renumber also sets the version file
+- The template rules make the empty re-plan commit only when the state script exits 0 and reads no pull request, record any other re-plan under its Decisions, and say a pre-release renumber also sets the version file
   - **For:** Every render
 - The template rules quote every `gh api` path that holds `{owner}` and `{repo}`
   - **For:** Every render
