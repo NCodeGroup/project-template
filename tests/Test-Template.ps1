@@ -863,6 +863,8 @@ foreach ($case in $cases) {
     Check "${name}: the project rules have a pre-release plan with changelog.d write what it adds to its own entry file and edit an entry it reshapes or removes where that entry is" ($entryRuleMissing.Count -eq 0) ('missing: ' + ($entryRuleMissing -join ' | '))
     $foldRule = 'The other exception is a template update''s plan: when `.template/Publish-Release.ps1 -Fold -WhatIf` finds entries to fold, it runs `-Fold` as a step of its own, before the step that writes its own entry file'
     Check "${name}: the project rules name a template update's fold step as the other exception to never editing the changelog, beside a pre-release project" ($rulesText.Contains($foldRule)) $foldRule
+    $replanRule = 'or, while the plan''s pull request is open, as a line `- Re-plan step N: <title>` under the plan''s Decisions'
+    Check "${name}: the project rules record a re-plan made while the plan's pull request is open under its Decisions, never as an empty commit" ($rulesText.Contains($replanRule)) $replanRule
     $hasClaude = -not $case.Tools -or 'claude' -in $case.Tools
     $frontendRecord = @(Get-ChildItem -Path (Join-Path $dest 'docs\decisions\project-template\0095-*.md') -File -ErrorAction SilentlyContinue)
     $frontendText = if ($frontendRecord.Count -eq 1) { Get-Content -LiteralPath $frontendRecord[0].FullName -Raw } else { '' }
