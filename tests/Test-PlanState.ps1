@@ -256,6 +256,15 @@ Write-Text (Join-Path $repo 'AGENTS.md') $agentsText
 Check 'local: the Landing section''s merge is person or auto, person when the line is missing, the last line when there are two, and any other value prints as invalid' (-not $m) ($m -join '; ')
 $r = Test-State (Get-State $repo) @{ protected = 'hook-off' }
 Check 'protected: protect hook without the hook enabled, on another host, is hook-off, never unknown' $r.Ok $r.Detail
+# A clone with no origin has no default branch: under protect: hook with the hook off, protected is still hook-off.
+$noOrigin = Join-Path $Work 'no-origin'
+Push-Location $Work
+try { Invoke-Git init -q -b main $noOrigin }
+finally { Pop-Location }
+Add-Commit $noOrigin 'README.md' 'Add README'
+Write-Text (Join-Path $noOrigin 'AGENTS.md') "# Sample`n`n## Landing`n`n- protect: hook`n"
+$r = Test-State (Get-State $noOrigin -NoFetch) @{ host = 'none'; default = '-'; protected = 'hook-off' }
+Check 'protected: protect hook without the hook enabled and without a default branch is hook-off, never -' $r.Ok $r.Detail
 $r = Test-State (Get-State $repo) @{ reviewed = 'current'; next = 'ship-plan' }
 Check 'next: an empty commit after the review keeps it current' $r.Ok $r.Detail
 

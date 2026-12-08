@@ -161,7 +161,7 @@
     protected is hook when protect is hook and Git runs .githooks/pre-push, host when GitHub requires pull
     requests into the default branch, no when it does not, unknown when the host or its CLI cannot say, and - without
     a default branch; when protect is hook and Git doesn't run .githooks/pre-push, it is host when GitHub requires
-    pull requests and hook-off otherwise, whatever the default branch.
+    pull requests into the default branch and hook-off otherwise, a missing default branch included.
 
 .PARAMETER Path
     A folder inside the repository. Defaults to the current folder.
@@ -446,8 +446,8 @@ function Get-Protected([string]$HostName, [string]$Default, [string]$Protect) {
     if ($Protect -eq 'hook') {
         $h = (& git rev-parse --git-path hooks 2>$null | Out-String).Trim()
         if ($h -and ((((Split-Path -Leaf $h) -eq '.githooks') -and (Test-Path -LiteralPath "$h/pre-push")) -or [bool]('pre-push', 'pre-push.legacy' | Where-Object { Select-String -LiteralPath "$h/$_" -SimpleMatch '.githooks/pre-push' -Quiet -ErrorAction Ignore }))) { return 'hook' }
-        # Under protect: hook the hook is the protection, so with it off the answer is hook-off unless the host
-        # requires pull requests itself: never unknown or no, which would blame gh or the host for the hooks.
+        # Under protect: hook with Git not running the hook, the answer is host when the host requires pull requests
+        # and hook-off otherwise, never unknown or no, which would blame gh or the host.
         if ((Get-Protected $HostName $Default 'none') -eq 'host') { return 'host' }
         return 'hook-off'
     }

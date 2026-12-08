@@ -692,7 +692,7 @@ The `test` check needs it, as it needs the suites.
     - It prints `pre-release: yes` only while the key is `untracked` and neither a tag merged into `HEAD` nor the plan's `Release:` version is 1.0.0 or later, with the changelog backfill skipping its tags below 1.0.0
     - It reads whether the default branch takes changes only through pull requests from a GitHub ruleset or branch protection, through the stand-in
     - It reports `protected: unknown`, not `no`, when GitHub's rules can't be read or the call fails with anything but not found
-    - It reports `protected: hook-off` when the Landing section says `protect: hook` and Git doesn't run the hook, unless a GitHub rule requires pull requests, which it reports as `host`
+    - It reports `protected: hook-off` when the Landing section says `protect: hook` and Git doesn't run the hook, also in a clone with no default branch, unless a GitHub rule requires pull requests, which it reports as `host`
   - Branch and worktrees:
     - It counts commits ahead of and behind the default branch, and with `-NoFetch` leaves out commits pushed after the last fetch
     - It lists the other plan worktrees
