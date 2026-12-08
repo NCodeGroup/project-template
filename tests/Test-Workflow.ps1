@@ -1674,6 +1674,9 @@ $m = @(Get-MissingText ('template\.claude\commands\replan-step.md', 'template\.g
 $m += @(Get-MissingText ('template\.claude\commands\orchestrate-plan.md', 'template\.github\skills\orchestrate-plan\SKILL.md') 'because the step needs a decision beyond its authority, as `replan-step` item 4 says, make no commit and delegate nothing')
 Check 'workflow: replan-step leaves a step beyond its authority escalated with the route the project gives, and orchestrate-plan stops on it' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'with the route its Escalation line names, when it names one, as the decision left for me')
+Check 'workflow: run-issues stops an entry whose fix step replan-step left escalated, naming the route it gives' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
