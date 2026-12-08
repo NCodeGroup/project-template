@@ -1765,6 +1765,9 @@ Check 'workflow: run-epic counts a line that only waits for runs in progress as 
 $m = @(Get-MissingText $epicRunnerFiles ('whose `base.ref` is the default branch of `<story repo>`', 'else the merged one, the one merged last by its `merged_at` when several did, else the newest', 'the one merged last when several did, found as Stages finds a story'))
 Check 'workflow: run-epic takes a story pull request only from those into the default branch, the one merged last' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $epicRunnerFiles ('as its items 4 to 6 say under its repository''s `merge=auto` alone', 'I resume it by setting its `green` to that merge commit as well'))
+Check 'workflow: run-epic reverts for a failed merge commit run only under merge=auto, and names how a person resumes such a story' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
