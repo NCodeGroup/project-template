@@ -1790,6 +1790,17 @@ $m += @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilo
 $m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) 'and for `dirty` too when that `git merge-tree` command fails, as with Git older than 2.38')
 Check 'workflow: run-issues and run-feedback merge the default branch in through The Catch-Up Step when GitHub reports a conflict whose files Git couldn''t name' (-not $m) ($m -join '; ')
 
+# A protected:yes word in the request authorizes protected paths from the start in run-issues-all-in and run-epic, and never reaches a run-epic worker (ADR-0901).
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('and a `protected:yes` word, which authorizes edits to protected paths from the start, as change 4 says', 'so a filter never carries it to `triage-issues`', 'A `protected:yes` word in the request authorizes edits to protected paths from the start (ADR-0901', 'a run whose request holds it follows the rules of a run that names every issue by its number', '- Protected paths: authorized in the request, <the request''s words>.', 'unless the request holds `protected:yes`, to ask whether I authorize protected paths'))
+$m += @(Get-MissingText $allInFiles 'protected:yes to authorize edits to protected paths from the start, also with a filter')
+$m += @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('Take a `protected:yes` word out too, which authorizes edits to protected paths from the start for each story whose action this session takes', 'and the `protected:yes` word when the request had one, with these changes', 'a `protected:yes` word in this command''s request lifts them from the start, as its change 4 says for that word', 'When the request held `protected:yes`, say that it authorized protected paths for each story whose action this session took'))
+$m += @(Get-MissingText $epicRunFiles 'protected:yes to authorize edits to protected paths from the start for each story whose action this session takes')
+$m += @(Get-MissingText $epicCloudFiles 'nor a `protected:yes` word the request held')
+$m += @(Get-MissingText 'template\docs\decisions\project-template\0901-a-protected-yes-word-in-the-request-authorizes-protected-paths-from-the-start.md' ('- **Status:** Accepted', '- **Amends:** 0094, 0096'))
+$m += @(Get-MissingText 'template\docs\decisions\project-template\0094-a-maintainers-word-in-the-session-authorizes-protected-paths-in-a-filter-run.md' '- **Status:** Accepted (amended by 0096 and 0901)')
+$m += @(Get-MissingText 'template\docs\decisions\project-template\0096-a-regenerated-copy-counts-as-its-source-and-a-filter-run-stops-on-its-own-protected-paths.md' '- **Status:** Accepted (amended by 0901)')
+Check 'workflow: a protected:yes word in the request authorizes protected paths from the start in run-issues-all-in and run-epic, and never reaches a run-epic worker (ADR-0901)' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
