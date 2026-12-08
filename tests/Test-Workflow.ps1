@@ -1594,6 +1594,9 @@ Check 'workflow: run-issues and run-feedback re-run a failed head check once bef
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When the review adds no fix step, the run pushes nothing that asks for a review', 'post the `/review` request item 7 gives, whatever the rounds, and note the time with `Get-Date`', 'or after item 3''s push or its `/review` request for a push this run didn''t make'))
 Check 'workflow: run-issues asks NCode Review for a review after a push someone else made when its review adds no fix step' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('## Fix Steps', 'but writing the step is planning, which runs on Opus, as ADR-0097', 'with `replan-step` and the arguments `<N>`', 'append a fix step as Fix Steps says, whose Change line starts', 'append a fix step as Fix Steps says, naming the comment''s URL in its Change line', 'and the alert''s path and line in its Escalation line'))
+Check 'workflow: run-issues judges each fix itself and has replan-step write its fix step on the planning model' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
