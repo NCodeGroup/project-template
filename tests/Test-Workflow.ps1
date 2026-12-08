@@ -1600,6 +1600,9 @@ Check 'workflow: run-issues judges each fix itself and has replan-step write its
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('goes on from this stop to `ship-plan`, as the rest of this command says, so the entry needs no `/continue-plan`', 'and goes on from there in this run once my answer in this session does, as change 4 says', 'except at change 4''s stop before `ship-plan`, which my answer in this session lifts'))
 Check 'workflow: a filter run of run-issues-all-in goes on to ship-plan once the maintainer authorizes protected paths in the session after its stop' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Leave out an issue the request names whose work has already landed', 'post a comment on it that starts with `Autopilot:` and names that commit or pull request', 'An entry whose issues are all left out this way gets no worktree, plan or pull request.'))
+Check 'workflow: run-issues leaves out and closes an issue the request names whose work has already landed' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
