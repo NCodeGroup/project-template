@@ -1637,6 +1637,9 @@ Check 'workflow: run-feedback and run-epic turn each open step of a merged plan 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('and while the job''s `run_attempt` is 1, judge nothing yet, wherever the failure lies, also in a check the pull request itself adds or changes', 'Once its job''s `run_attempt` is above 1, append a fix step the same way'))
 Check 'workflow: run-issues re-runs every failed head check once before it judges it, also one in a check the pull request adds' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('A failed check run is no item yet while its job', 'wherever the failure lies, also in a check the pull request itself adds or changes'))
+Check 'workflow: run-feedback re-runs every failed head check once before it makes it an item, also one in a check the pull request adds' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
