@@ -1686,6 +1686,9 @@ Check 'workflow: Problems and Lessons files no problem a later template release 
 $m = @(Get-MissingText $followUpShipFiles 'With or without `pr-format`, the description also names, after the summary, each step whose `- Files:` line is `none`')
 Check 'workflow: ship-plan names in the description each plan step that made no commit' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'then the line naming each step that has no commit because it changed no file, as `ship-plan` item 6 says')
+Check 'workflow: run-issues keeps the line naming each step with no commit when it refreshes the description' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
