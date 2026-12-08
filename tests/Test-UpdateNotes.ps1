@@ -30,6 +30,7 @@
                 pull-requests: read that raise-baseline.yml asks for, and say nothing for the template's own
                 publish.yml, a caller whose workflow-level permissions grant enough, a caller that sets no permissions
                 or tag-release.yml's call of ci.yml, which ci-perms covers.
+                They read workflows with LF or CRLF line endings alike.
       gitversioning Get-GitVersioningWorkflowNote names each job of a workflow other than publish.yml that builds,
                 packs, tests without --no-build or pushes packages with an actions/checkout step without
                 fetch-depth: 0 or with a -p:Version argument when version.json exists, and says nothing for a checkout
@@ -525,10 +526,12 @@ $calledPermissionNote = & {
     $writer = "on:`n  workflow_call:`njobs:`n  a:`n    permissions:`n      contents: write`n    runs-on: ubuntu-latest`n"
     $calledCases = [ordered]@{
         'publish without pull-requests read' = @{ Files = @{ 'publish.yml' = $skipped; 'raise-baseline.yml' = $raise; 'release-provenance.yml' = $provenance }; Want = @('  .github/workflows/publish.yml, job baseline: add pull-requests: read for .github/workflows/raise-baseline.yml', 'refuses the whole run'); Not = @('job provenance') }
+        'publish without pull-requests read, CRLF' = @{ Files = @{ 'publish.yml' = ($skipped -replace '\r?\n', "`r`n"); 'raise-baseline.yml' = ($raise -replace '\r?\n', "`r`n"); 'release-provenance.yml' = ($provenance -replace '\r?\n', "`r`n") }; Want = @('  .github/workflows/publish.yml, job baseline: add pull-requests: read for .github/workflows/raise-baseline.yml', 'refuses the whole run'); Not = @('job provenance') }
         'the template''s own publish.yml' = @{ Files = @{ 'publish.yml' = $publish; 'raise-baseline.yml' = $raise; 'release-provenance.yml' = $provenance }; Want = @() }
         'workflow-level write-all' = @{ Files = @{ 'caller.yml' = "on: push`npermissions: write-all`njobs:`n  call:`n    uses: ./.github/workflows/called.yml`n"; 'called.yml' = $called }; Want = @() }
         'caller sets no permissions' = @{ Files = @{ 'caller.yml' = "on: push`njobs:`n  call:`n    uses: ./.github/workflows/called.yml`n"; 'called.yml' = $called }; Want = @() }
         'read granted where write is asked' = @{ Files = @{ 'caller.yml' = "on: push`njobs:`n  call:`n    permissions: { contents: read }`n    uses: './.github/workflows/called.yml' # reusable`n"; 'called.yml' = $called }; Want = @('  .github/workflows/caller.yml, job call: add contents: write, read-all for .github/workflows/called.yml') }
+        'read granted where write is asked, CRLF' = @{ Files = @{ 'caller.yml' = "on: push`r`njobs:`r`n  call:`r`n    permissions: { contents: read }`r`n    uses: './.github/workflows/called.yml' # reusable`r`n"; 'called.yml' = ($called -replace '\r?\n', "`r`n") }; Want = @('  .github/workflows/caller.yml, job call: add contents: write, read-all for .github/workflows/called.yml') }
         'uses path differs in case' = @{ Files = @{ 'caller.yml' = "on: push`njobs:`n  call:`n    permissions: { contents: read }`n    uses: ./.GitHub/workflows/called.yml`n"; 'called.yml' = $called }; Want = @() }
         'workflow-level read where write is asked' = @{ Files = @{ 'caller.yml' = "on: push`npermissions:`n  contents: read`njobs:`n  call:`n    uses: ./.github/workflows/writer.yml`n"; 'writer.yml' = $writer }; Want = @('  .github/workflows/caller.yml, job call: add contents: write for .github/workflows/writer.yml') }
         'job grants less than its workflow' = @{ Files = @{ 'caller.yml' = "on: push`npermissions: write-all`njobs:`n  call:`n    permissions:`n      contents: read`n    uses: ./.github/workflows/writer.yml`n"; 'writer.yml' = $writer }; Want = @('  .github/workflows/caller.yml, job call: add contents: write for .github/workflows/writer.yml') }
@@ -536,6 +539,7 @@ $calledPermissionNote = & {
         'tag-release calls ci' = @{ Files = @{ 'tag-release.yml' = "jobs:`n  test:`n    permissions:`n      contents: read`n    uses: ./.github/workflows/ci.yml`n"; 'ci.yml' = "on:`n  workflow_call:`njobs:`n  codecov:`n    permissions:`n      id-token: write`n    runs-on: ubuntu-latest`n" }; Want = @('grants it only contents: read'); Not = @('refuses the whole run') }
     }
     Check 'called-permissions: the fixture drops the baseline job''s pull-requests: read' ($skipped.Length -lt $publish.Length)
+    Check 'called-permissions: the CRLF fixtures end every line with CRLF' (-not @($calledCases.Keys | Where-Object { $_ -like '*, CRLF' } | ForEach-Object { $calledCases[$_].Files.Values } | Where-Object { $_ -match '(?<!\r)\n' -or -not $_.Contains("`r`n") }).Count)
     foreach ($name in $calledCases.Keys) {
         $case = $calledCases[$name]
         $workflows = Join-Path $Work "called-permissions-$($name -replace '\W+', '-')\.github\workflows"
