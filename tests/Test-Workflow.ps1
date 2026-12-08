@@ -1698,6 +1698,10 @@ Check 'workflow: the plan format lists work only a CI run can do under After the
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('The plan''s `## After the first CI run` section, when it has one, lists work only a CI run''s output can do', 'A check run whose job a line of the plan''s `## After the first CI run` section names doesn''t, while that line is there'))
 Check 'workflow: run-issues turns each After the first CI run line into a step and expects its job to fail on the first head' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Each head gets that one re-run before any failure on it is judged, a check run that failed again after a fix step for it included', 'and stops this entry only when that re-run fails too'))
+$m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('Each head gets that one re-run before any failure on it is judged, a check run that failed again after a pass pushed a fix for it included', 'once that re-run fails too'))
+Check 'workflow: run-issues and run-feedback re-run a check that fails again after a fix once before they judge it' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
