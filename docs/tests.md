@@ -521,6 +521,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `plan-template-update` reads the release notes of version-shaped tags only, those the pattern that picks the target keeps, so each tag is one segment of the path it reads
   - **For:** Always
+- A `protected:yes` word in the request authorizes protected paths from the start in `run-issues-all-in` and `run-epic`, and never reaches a `run-epic` worker (ADR-0901)
+  - **For:** Always
 
 ## The Other Suites
 
