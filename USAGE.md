@@ -325,7 +325,7 @@ A check that pushes nothing but declines or answers one of NCode Review's `block
 
 Once a check leaves every finding fixed, declined, answered, left as a follow-up or left for you, after the bot's review of the last push it asked for is in, and, where the ruleset requires an approval, once NCode Review's approver has approved the head, it comments that the pull request is ready to merge.
 
-Until that approval is in, each check names the findings that hold it back. Where GitHub refuses to read the branch rules and asks to upgrade, as for a private repository on GitHub Free, the default branch has no rules, so no approval holds the comment back. What comes after the comment still gets its fixes, and your own comments always do.
+Until that approval is in, each check names the findings that hold it back. Where GitHub refuses to read the branch rules with HTTP 403 and a message that contains `Upgrade to GitHub`, as for a private repository on GitHub Free, the default branch has no rules, so no approval holds the comment back. What comes after the comment still gets its fixes, and your own comments always do.
 
 A finding NCode Review lists only in its review summary, such as one not on a changed line, gets the same judgment and fix, and its answer is a top-level `Autopilot:` comment naming the summary and the finding, such as `F2`.
 

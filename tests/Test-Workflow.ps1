@@ -1843,7 +1843,7 @@ Check 'workflow: the plan format has the handoff check read each text the tests 
 $m = @(Get-MissingText $reviewCopies 'there is nothing to regenerate, so this check passes')
 Check 'workflow: review-plan-diff passes the generator check in a project that names no generator' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('means the default branch has no rules: they require no approval', 'Any other read that fails, or answers without the list it names, answers nothing'))
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('fails with `(HTTP 403)` and a message that contains `Upgrade to GitHub`', 'means the default branch has no rules: they require no approval', 'a 403 with any other message, such as a rate limit''s, is not that refusal', 'Any other read that fails, or answers without the list it names, answers nothing'))
 Check 'workflow: The Required Approval reads a branch-rules refusal that asks to upgrade as no rules, never as an approval not in yet' (-not $m) ($m -join '; ')
 
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
