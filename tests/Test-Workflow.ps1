@@ -1591,6 +1591,9 @@ Check 'workflow: plan-issue refuses an epic''s stand-in as it refuses an Epic' (
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('re-run its workflow run''s failed jobs once, `gh api -X POST "repos/{owner}/{repo}/actions/runs/<run_id>/rerun-failed-jobs"`, with the job''s `run_id`, which rules out a transient failure, as Stop the Line item 2 does on the default branch', 'a timeout in a test the pull request doesn''t touch'))
 Check 'workflow: run-issues and run-feedback re-run a failed head check once before they stop on a failure outside the pull request''s changes' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When the review adds no fix step, the run pushes nothing that asks for a review', 'post the `/review` request item 7 gives, whatever the rounds, and note the time with `Get-Date`', 'or after item 3''s push or its `/review` request for a push this run didn''t make'))
+Check 'workflow: run-issues asks NCode Review for a review after a push someone else made when its review adds no fix step' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
