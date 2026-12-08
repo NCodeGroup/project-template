@@ -1615,6 +1615,9 @@ Check 'workflow: the plan format cites the comment limit GitHub''s REST API enfo
 $m = @(Get-MissingText $planFormatFiles ('Completes: <open follow-up issues, and issues a `Completes #<number>` decision names, that the plan''s work completes', 'such as one a scheduled workflow keeps open until a dependency is taken, add the decision `- Completes #<number>: <what the plan does that completes it>`', 'judges each issue such a decision names against the branch''s diff, whatever its labels'))
 Check 'workflow: the plan format records an issue the plan completes that isn''t a follow-up in a Completes decision' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($followUpShipFiles + $feedbackFiles + $copilotFeedbackFiles) ('and which any plan writes for an open issue of this repository it completes that isn''t a follow-up', 'Judge too each issue of this repository such a decision names that the list doesn''t hold, whatever its labels and whenever it was created', 'list no labelled issue, and judge only the issues a `Completes #<number>` decision names'))
+Check 'workflow: the follow-up check judges each issue a Completes decision names, whatever its labels' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
