@@ -519,6 +519,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `replan-step` leaves a step beyond its authority escalated with the route the project gives, which `orchestrate-plan` and `run-issues` stop on; `triage-issues` names how to find what landed a done issue; Problems and Lessons files no problem a later template release fixed; `ship-plan` names each step with no commit; `plan-template-update` reads each version's release notes
   - **For:** Always
+- `plan-template-update` reads the release notes of version-shaped tags only, those the pattern that picks the target keeps, so each tag is one segment of the path it reads
+  - **For:** Always
 
 ## The Other Suites
 

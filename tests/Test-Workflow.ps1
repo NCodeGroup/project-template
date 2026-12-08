@@ -1711,6 +1711,9 @@ Check 'workflow: run-issues copies from a CI job''s log only output of the shape
 $m = @(Get-MissingText $planFormatFiles ('Name that shape so a reader can test any text against it', 'the coordinator copies from the log only output of that shape, nothing around it, and stops when the log holds none, or more than one'))
 Check 'workflow: the plan format has each After the first CI run line name the shape of the output to copy' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $updateFollowUpFiles ('tag --list --sort=version:refname | Where-Object { $_ -match ''^v?\d+(\.\d+){0,3}$'' }` lists after the project''s version', 'so each tag is one segment of the path; read no tag of another shape'))
+Check 'workflow: plan-template-update reads the release notes of version-shaped tags only' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
