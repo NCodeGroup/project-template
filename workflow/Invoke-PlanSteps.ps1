@@ -21,10 +21,12 @@
          and changes none still fails.
       4. Re-plan: with -Replan claude|copilot|local, the planner model runs the replan-step prompt on the
          [?] or [!] step, the result is recorded as an empty "Re-plan step N" commit, and the loop continues — up to
-         -MaxReplans per step. While Get-PlanState.ps1's pr line names the plan's pull request OPEN, no push to its
-         branch is forced, so an empty commit would reach the default branch when it merges: the re-plan is recorded
-         instead as the line "- Re-plan step N: <title>" at the end of the plan's ## Decisions, and a file the planner
-         changed is committed as "Plan step N: <title>". With -NoCommit no re-plan is recorded. With -Replan none
+         -MaxReplans per step. The empty commit is made only when Get-PlanState.ps1 exits 0 and its pr line is -, so the
+         branch has no pull request yet. For any other answer, an open, merged or closed pull request, unknown, no pr
+         line or a run that fails, the re-plan is recorded instead as the line "- Re-plan step N: <title>" at the end of
+         the plan's ## Decisions, and a file the planner changed is committed as "Plan step N: <title>": no push to an
+         open pull request's branch is forced, so an empty commit would reach the default branch when it merges, and
+         any other answer can't rule out an open one. With -NoCommit no re-plan is recorded. With -Replan none
          (default), the runner stops so you can re-plan by hand.
     Edits the executor makes to PLAN.md are discarded, except step markers and escalation notes the runner
     applies itself. The plan is a local working file: commits never include it. Logs: %TEMP%\plan-runs\<repo>\.
@@ -190,10 +192,11 @@ function Save-Commit([string]$Message, [switch]$AllowEmpty) {
     if ($LASTEXITCODE -ne 0) { throw "git commit failed (exit $LASTEXITCODE): $Message" }
 }
 
-# True while the state script's pr line names the plan's pull request OPEN; unknown, -, MERGED and CLOSED are not.
-function Test-RequestOpen {
+# True only when the state script exits 0 and its pr line is -: the branch has no pull request yet. An open, merged or
+# closed pull request, unknown, no pr line or a run that fails is not, since none of them rules out an open one.
+function Test-NoRequest {
     $state = @(& pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Get-PlanState.ps1') -Path $repo -NoFetch 2>$null)
-    [bool]@($state | Where-Object { $_ -match '^pr: \d+ OPEN\s*$' }).Count
+    $LASTEXITCODE -eq 0 -and [bool]@($state | Where-Object { $_ -match '^pr: -\s*$' }).Count
 }
 
 # Appends a line to the end of the plan's ## Decisions section, before the blank lines that close it.
@@ -211,17 +214,18 @@ function Add-DecisionLine([string]$Text, [string]$Line) {
     $lines -join $nl
 }
 
-# Records a re-plan. Before the plan's pull request opens: an empty "Re-plan step N" commit, which ship-plan drops
-# before the branch's first push, holding any file the planner changed. While it is open, no push to its branch is
-# forced, so an empty commit would reach the default branch when it merges: a line under the plan's Decisions instead,
-# which replan-step counts as such a commit, and a "Plan step N" commit only for a file the planner changed.
+# Records a re-plan. When the state script reads no pull request for the branch: an empty "Re-plan step N" commit,
+# which ship-plan drops before the branch's first push, holding any file the planner changed. Otherwise, since no push
+# to an open pull request's branch is forced and an empty commit would reach the default branch when it merges, a line
+# under the plan's Decisions instead, which replan-step counts as such a commit, and a "Plan step N" commit only for a
+# file the planner changed.
 function Save-Replan([int]$Number, [string]$Title) {
     if ($NoCommit) { return }
-    if (Test-RequestOpen) {
+    if (Test-NoRequest) { Save-Commit "Re-plan step ${Number}: $Title" -AllowEmpty }
+    else {
         Write-Plan (Add-DecisionLine (Read-Plan) "- Re-plan step ${Number}: $Title")
         Save-Commit "Plan step ${Number}: $Title"
     }
-    else { Save-Commit "Re-plan step ${Number}: $Title" -AllowEmpty }
 }
 
 # Runs one step through the executor; returns passed, escalated or failed.
