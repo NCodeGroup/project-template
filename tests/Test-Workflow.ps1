@@ -1787,6 +1787,9 @@ Check 'workflow: the plan format has the handoff check read each text the tests 
 $m = @(Get-MissingText $reviewCopies 'there is nothing to regenerate, so this check passes')
 Check 'workflow: review-plan-diff passes the generator check in a project that names no generator' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('means the default branch has no rules: they require no approval', 'Any other read that fails, or answers without the list it names, answers nothing'))
+Check 'workflow: The Required Approval reads a branch-rules refusal that asks to upgrade as no rules, never as an approval not in yet' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
