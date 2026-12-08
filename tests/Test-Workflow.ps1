@@ -1741,6 +1741,9 @@ Check 'workflow: orchestrate-plan records a re-plan under Decisions, never as an
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'add the line `- Re-plan step <N>: <title>` to the end of the plan''s `## Decisions`, and make no empty commit')
 Check 'workflow: run-issues records a fix step re-planned while the pull request is open under Decisions, never as an empty commit' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Leave out an issue the request names that is closed', 'and the run neither reopens it nor comments on it'))
+Check 'workflow: run-issues leaves out a named issue that is closed and makes no worktree for it' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
