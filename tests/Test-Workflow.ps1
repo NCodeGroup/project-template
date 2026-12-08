@@ -1692,7 +1692,7 @@ Check 'workflow: run-issues keeps the line naming each step with no commit when 
 $m = @(Get-MissingText $updateFollowUpFiles ('gh api "repos/<owner/repo>/releases/tags/<version>" --jq .body', 'An entry file in `changelog.d/` names no version'))
 Check 'workflow: plan-template-update reads each version''s release notes as the source of its changes' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText $planFormatFiles ('list the work under `## After the first CI run`, right before `## Follow-ups`', '- <the job''s name>: <the output to copy from its log, the file it goes in, and the check that fails until it is there; only when'))
+$m = @(Get-MissingText $planFormatFiles ('list the work under `## After the first CI run`, right before `## Follow-ups`', '- <the job''s name>: <the output to copy from its log and its exact shape, the file it goes in, and the check that fails until it is there; only when'))
 Check 'workflow: the plan format lists work only a CI run can do under After the first CI run' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('The plan''s `## After the first CI run` section, when it has one, lists work only a CI run''s output can do', 'A check run whose job a line of the plan''s `## After the first CI run` section names doesn''t, while that line is there'))
@@ -1707,6 +1707,9 @@ Check 'workflow: plan-bugfix has its test-first example match a message the regr
 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('when the file it names is a protected path and this run doesn''t let a fix step edit a protected path', 'Copy from the log only output of the exact shape the line names', 'and nothing outside it', 'or the log holds no output of that shape, or more than one'))
 Check 'workflow: run-issues copies from a CI job''s log only output of the shape the plan''s line names' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('Name that shape so a reader can test any text against it', 'the coordinator copies from the log only output of that shape, nothing around it, and stops when the log holds none, or more than one'))
+Check 'workflow: the plan format has each After the first CI run line name the shape of the output to copy' (-not $m) ($m -join '; ')
 
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })

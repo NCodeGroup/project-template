@@ -515,6 +515,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `decompose-issue` names a later story by placeholder and names `run-epic` for an epic whose stories land in another repository, `run-epic` runs nothing on an epic with no stories yet, and a filter run of `run-issues-all-in` stops right after planning when a step lists a protected path
   - **For:** Always
+- The plan format has each `## After the first CI run` line name the shape of the output to copy, and `run-issues` copies from the job's log only output of that shape, stopping when the log holds none or more than one
+  - **For:** Always
 - `replan-step` leaves a step beyond its authority escalated with the route the project gives, which `orchestrate-plan` and `run-issues` stop on; `triage-issues` names how to find what landed a done issue; Problems and Lessons files no problem a later template release fixed; `ship-plan` names each step with no commit; `plan-template-update` reads each version's release notes
   - **For:** Always
 
