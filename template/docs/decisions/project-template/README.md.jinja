@@ -15,7 +15,7 @@ never brings a number the project already uses
 
 | ADR | Decision |
 | --- | --- |
-{%- for n in range(1, 100) %}
+{%- for n in (range(1, 100) | list) + (range(900, 1000) | list) %}
 {%- set row %}{% include 'decision-index/every-project/%04d.md' % n ignore missing %}{% endset %}
 {%- if row | trim %}
 {{ row | trim }}
@@ -27,7 +27,7 @@ never brings a number the project already uses
 
 | ADR | Decision |
 | --- | --- |
-{%- for n in range(100, 1000) %}
+{%- for n in range(100, 900) %}
 {%- set row %}{% include 'decision-index/dotnet/%04d.md' % n ignore missing %}{% endset %}
 {%- if row | trim %}
 {{ row | trim }}
@@ -38,7 +38,7 @@ never brings a number the project already uses
 
 | ADR | Decision |
 | --- | --- |
-{%- for n in range(100, 1000) %}
+{%- for n in range(100, 900) %}
 {%- set row %}{% include 'decision-index/aspnet-core/%04d.md' % n ignore missing %}{% endset %}
 {%- if row | trim %}
 {{ row | trim }}
@@ -51,7 +51,7 @@ never brings a number the project already uses
 
 | ADR | Decision |
 | --- | --- |
-{%- for n in range(100, 1000) %}
+{%- for n in range(100, 900) %}
 {%- set row %}{% include 'decision-index/libraries/%04d.md' % n ignore missing %}{% endset %}
 {%- if row | trim %}
 {{ row | trim }}
@@ -64,7 +64,7 @@ never brings a number the project already uses
 
 | ADR | Decision |
 | --- | --- |
-{%- for n in range(100, 1000) %}
+{%- for n in range(100, 900) %}
 {%- set row %}{% include 'decision-index/nodejs/%04d.md' % n ignore missing %}{% endset %}
 {%- if row | trim %}
 {{ row | trim }}

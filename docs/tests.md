@@ -931,7 +931,7 @@ The `test` check needs it, as it needs the suites.
   - Every template decision record, Jinja-named or not:
     - is numbered 0001–0999
     - has a number no other template record has
-    - is linked from a row file of its own, `decision-index/<table>/<number>.md`, which holds its row alone, under `every-project` only when numbered 0001–0099
+    - is linked from a row file of its own, `decision-index/<table>/<number>.md`, which holds its row alone, under `every-project` only when numbered 0001–0099 or 0900–0999
   - The template's index includes each table's row files, and lists no row of its own out of number order
   - Two plans that each add a record and its row file, one of them noting an amendment in a third record's row file, merge one after the other with no conflict, and neither changes the index
   - A fixture shows each of those checks failing
