@@ -531,7 +531,9 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - A filter run of `run-issues-all-in` closes each issue triage judges done after filing the issues triage suggests for it, `run-issues-all-in` leaves out a named issue that is closed or not ready to plan and has `ship-plan` write the `Protected paths changed:` list, and `triage-issues` names `run-epic` for an epic already split
   - **For:** Always
-- `ship-plan` titles each follow-up by its work, ending on a whole word, and links none under an epic that leaves its work out; `orchestrate-plan`, `replan-step` and `run-issues` record a re-plan made while the pull request is open under Decisions; `run-issues` leaves out a closed issue, turns the hooks on for `protected: hook-off`, and says a pre-release renumber sets the version file
+- `ship-plan` titles each follow-up by its work, ending on a whole word, and links none under an epic that leaves its work out; `run-issues` leaves out a closed issue, turns the hooks on for `protected: hook-off`, and says a pre-release renumber sets the version file
+  - **For:** Always
+- `orchestrate-plan` and `run-issues` make the empty re-plan commit only when the state script exits 0 and reads no pull request, and `orchestrate-plan`, `replan-step` and `run-issues` record any other re-plan under Decisions
   - **For:** Always
 - `Invoke-PlanSteps.ps1` records a re-plan as an empty commit only when the state script exits 0 and reads no pull request, and otherwise as a line under the plan's Decisions, in a plan with LF or CRLF line endings, and then commits only a file the planner changed
   - **For:** Always
