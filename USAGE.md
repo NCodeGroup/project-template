@@ -407,10 +407,13 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - It files a `Record decisions` story first when the stories need decisions no record makes, reusing open sub-issues that already record them.
   - It shows the split and asks before it files anything.
   - Then it files each story with its type, as a sub-issue of the epic, with its "blocked by" links, through GitHub's REST API, so it works in a Claude Code cloud session too.
+  - A body that names a story filed after it names it by a placeholder until every story is filed, then gets the story's number.
+  - Its reply names the one run that takes the stories next: `/run-epic #12` when any story lands in another repository, else `/run-issues epic:#12`.
 - `/triage-issues epic:#12` lists the epic's open stories in that order.
   - It judges each against the Definition of Ready, names the open issue that blocks one, and reports a "Part of" or "Depends on" line without its link.
 - `/run-issues epic:#12` runs the ready ones and holds a story until the one it is blocked by has landed.
 - `/run-epic #12` takes an epic in this repository from open to closed, and `/run-epic <owner/repo>#12` one in another repository.
+  - On an epic with no stories yet, it asks nothing, posts nothing and names `/decompose-issue #12` as the one thing to run first.
   - It asks once how to run: one pass, or autopilot, which runs passes back to back in the same session until the epic closes or every story left waits on you ([ADR-0088](template/docs/decisions/project-template/0088-the-epic-runner-asks-once-whether-to-run-one-pass-or-run-on-autopilot.md)).
   - Between passes, autopilot sleeps about a minute while a story's pull request has a check run or a review pending, and up to five minutes while nothing moves ([ADR-0098](template/docs/decisions/project-template/0098-runs-watch-their-pull-requests-fix-what-blocks-them-and-run-independent-work-side-by-side.md)).
   - Add `mode:pass` or `mode:autopilot` to the request to answer up front, such as for a run nobody watches.
@@ -630,6 +633,7 @@ Every command and prompt the template ships, except `execute-step`, ends by look
 - That repository is public, so the issue describes the shipped text alone and names nothing of your project.
 - A lesson about your project that no change in the run held becomes a follow-up, where the `follow-ups` line sends them.
 - An open issue that already covers one gets a comment instead of a new issue.
+- A problem whose text the template's newest release already changed, while your project runs an older template, is filed nowhere: the report says that a template update handles it.
 - A subagent a run hands a stage to files nothing itself: it returns its items, and the run files them with its own.
 - The run files without asking and lists what it filed near the end of its reply; a run that went as its instructions say files nothing.
 - `template-feedback: none` in the Landing section turns the upstream issues off.
@@ -661,12 +665,13 @@ A plan is in its worktree, whichever tool wrote it: to continue it in the other 
 
 - A plan written in Claude Code:
   - From the main checkout, name its worktree: `/orchestrate-plan <name>`, or open its folder, `.claude/worktrees/<name>`.
-  - Copilot Chat: the Copilot Orchestrator agent, with Opus selected, and "Execute PLAN.md" — or the Copilot Implementer for one step.
+  - Copilot Chat: the Copilot Orchestrator agent, which runs on Sonnet, and "Execute PLAN.md" — or the Copilot Implementer for one step.
   - Copilot CLI: `/orchestrate-plan`
 - A plan written in Copilot:
   - Claude Code: `/orchestrate-plan <name>` from the main checkout, or `/orchestrate-plan` from a session in the worktree; `/execute-step` for one step.
   - With no plan worktree open, they work on a `PLAN.md` left at a checkout's root
 - A step that came back `[?]`: `/replan-step N` in either; then execute again in either
+  - A step whose decision the project routes to another planner or a person, such as a change to a decision record, stays `[?]`: `/replan-step` adds its analysis and that route to the step's Escalation line, and `/orchestrate-plan` stops for you.
 - A stopped `/address-feedback #42` run:
   - `/address-feedback #42` in the other, from the main checkout.
   - It finishes the run in its worktree, and moves a `feedback-<number>` branch an earlier Copilot version left into it first
