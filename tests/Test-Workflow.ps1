@@ -1683,6 +1683,9 @@ Check 'workflow: triage-issues names how to find the release or pull request tha
 $m = @(Get-MissingText ($followUpShipFiles + $issuePlanFiles) ('first check whether a later template release already changed the text it quotes', 'file nothing for the item: say in the report that a template update to that tag handles it'))
 Check 'workflow: Problems and Lessons files no problem a later template release already fixed' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $followUpShipFiles 'With or without `pr-format`, the description also names, after the summary, each step whose `- Files:` line is `none`')
+Check 'workflow: ship-plan names in the description each plan step that made no commit' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
