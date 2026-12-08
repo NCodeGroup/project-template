@@ -298,6 +298,10 @@ It fixes each that holds, replying `Autopilot: fixed in <commit>`, or `Autopilot
 
 It judges each finding, failed check and follow-up itself, and hands the writing of each fix step to `/replan-step` on Opus, which plans it as a step of the plan.
 
+A plan's `## After the first CI run` lines, work only a CI run's output can do, such as a baseline recorded on CI's runner, each become such a step once the pull request's first check runs are in, and that job's expected failure there gets no fix of its own.
+
+A fix step `/replan-step` leaves escalated, because the project routes its decision to another planner or a person, stops the run with that route as the decision left for you.
+
 It replies at most twice on each of the bot's threads.
 
 It never acts on a finding whose fix would change a file in any of these, whatever file the finding names:
@@ -315,6 +319,8 @@ It comments `/review` after each push of its first `max-review-rounds` rounds of
 A push that only merges the default branch in, such as a renumber or merge step's, counts as no round and always gets `/review`, because the ruleset's approval must be of the last push.
 
 A push someone else makes to the pull request's branch, such as with GitHub's Update branch button, counts as no round either: the run reviews its plan again, and comments `/review` even when that review adds no fix.
+
+A check that pushes nothing but declines or answers one of NCode Review's `blocker` or `should-fix` findings comments `/review` too, so the approver judges the head again with the replies; it counts as a round.
 
 Once a check leaves every finding fixed, declined, answered, left as a follow-up or left for you, after the bot's review of the last push it asked for is in, and, where the ruleset requires an approval, once NCode Review's approver has approved the head, it comments that the pull request is ready to merge.
 
@@ -363,7 +369,7 @@ Only the planning session posts; the executor never calls `gh`.
   - Each nit that holds in a review of its own plan, which gets a fix step like any other finding.
   - Protected paths too, when you name the issues by number rather than give a filter.
   - With a filter, protected paths too once you authorize them in the session: the run then fixes each finding it left for you, and names your word in the description, the recommendation and the report.
-  - With a filter, it stops before opening the pull request when its own plan changes a protected path, and asks whether you authorize protected paths; your yes in the same session lets it go on, and a `/run-epic` story's `Take` step is exempt and listed.
+  - With a filter, it stops right after planning, before any step runs, when a step of its plan lists a protected path, and before opening the pull request when its branch changes one, and asks whether you authorize protected paths; your yes in the same session lets it go on, and a `/run-epic` story's `Take` step is exempt and listed.
   - Every file the repository's own generator writes from a source that isn't protected counts as that source, wherever it writes it, such as a command, prompt or skill copy or the state script's copies under `.template/` ([ADR-0096](template/docs/decisions/project-template/0096-a-regenerated-copy-counts-as-its-source-and-a-filter-run-stops-on-its-own-protected-paths.md)).
   - It lists each protected path it changes in the pull request description, one bullet each, those it edited by hand before the copies it regenerated.
 - It asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own, and sets no limit on reviews or replies.
@@ -372,6 +378,7 @@ Only the planning session posts; the executor never calls `gh`.
   - It still judges, fixes and answers what comes after the recommendation, and runs `/ship-plan` and `/finish-plan` itself once the pull request merges.
   - When it ends with the pull request open, merge it, then run `/finish-plan issue-<number>`; `/run-feedback` takes a comment that comes after.
   - Under `/run-epic`, it ends at the recommendation, and a later pass finishes the pull request.
+  - When the pull request merges while a step of its plan is still open, such as an escalated fix step, it turns that step into a follow-up, which `/ship-plan` files, and finishes the plan; `/run-issues`, `/run-feedback` and `/run-epic` do the same.
 - Under `merge: auto`, it doesn't stop at the recommendation: it lands the pull request, as [Land a Plan](#land-a-plan) says, and runs `/finish-plan` itself.
 
 [ADR-0033](template/docs/decisions/project-template/0033-an-all-in-run-lifts-the-autopilots-limits-on-the-maintainers-word.md) records why.
@@ -459,6 +466,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - It fixes each that holds and replies at most twice on each of the bot's threads.
 - After the Landing section's `max-review-rounds` rounds it comments no further `/review` but still fixes and replies.
   - The exception is a push that only merges the default branch in, which counts as no round and always gets `/review`.
+  - A pass that pushes nothing but declines or answers a `blocker` or `should-fix` finding comments `/review` too, and counts as a round.
 - After a pass that leaves every item fixed, declined, answered or put to you, once the bot's review of the last push it asked for is in, it recommends the merge in an `Autopilot:` comment, and again only after a later round.
   - Before its first round, a pass that finds nothing to answer recommends the merge once the bot's review of the pull request's head commit is in, as its `Code review` check run shows, and recommends nothing while no review of that commit has arrived.
 - A finding on a protected path, such as a CI workflow, is listed in its start question with the change it proposes.
@@ -498,7 +506,7 @@ A pass that stops, such as on a question for you or a step that needs re-plannin
 
 ### Land a Plan
 
-Each finished step that changes a file is a commit, `Plan step N: <title>`, and each re-plan an empty one, `Re-plan step N: <title>`. A step that changes no file, such as a check step that runs the build, has the Files line `- Files: none`, so the scripted step runner, `workflow/Invoke-PlanSteps.ps1`, runs its Done-when too; it makes no commit, and the run's summary says so.
+Each finished step that changes a file is a commit, `Plan step N: <title>`, and each re-plan an empty one, `Re-plan step N: <title>`. A step that changes no file, such as a check step that runs the build, has the Files line `- Files: none`, so the scripted step runner, `workflow/Invoke-PlanSteps.ps1`, runs its Done-when too; it makes no commit, and the run's summary and the pull request say so.
 
 - `PLAN.md` is never committed, because it is gitignored.
 - When the review is clean, it records the commit it reviewed in `PLAN.md` and names `/ship-plan`.
@@ -526,7 +534,7 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
   A workflow whose `push` trigger takes that commit, by its branch and `paths` filters, and that has no run on it two hours after the commit reached the default branch stops the line too, never counting as passed: GitHub dropped the push event that starts it.
   They revert nothing and start no run for it; a person starts a run of it on the commit or lands a later one ([ADR-0080](template/docs/decisions/project-template/0080-a-push-workflow-that-doesnt-run-on-a-merge-commit-stops-the-line.md)).
 - Under either `merge` value, they also recommend no merge until every check run on the pull request's head has completed and none has failed; `/run-issues` and `/run-issues-all-in` give a failed one a fix step built from its job's log, and a check run on an older head needs nothing.
-  - A failure outside the pull request's changes, such as a timeout in a test it doesn't touch, first gets one re-run of its failed jobs; `/run-feedback` does the same.
+  - Every failed check run first gets one re-run of its failed jobs, also one in a check the pull request adds, which can fail on a runner unlike the one it was written on; only a failure that comes back is judged, and one outside the pull request's changes, such as a timeout in a test it doesn't touch, is left for you. `/run-feedback` does the same.
 - With `gate: <command>` it runs that command before it pushes and stops when it fails.
 - With `prelude: <command>`, such as `prelude: ./build/env.ps1`, it runs that command first in the gate's PowerShell, dot-sourced.
   - It puts tools such as Node installed through nvs on `PATH`, as the executors do before each Done-when command.
