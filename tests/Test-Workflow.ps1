@@ -1640,6 +1640,9 @@ Check 'workflow: run-issues re-runs every failed head check once before it judge
 $m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('A failed check run is no item yet while its job', 'wherever the failure lies, also in a check the pull request itself adds or changes'))
 Check 'workflow: run-feedback re-runs every failed head check once before it makes it an item, also one in a check the pull request adds' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('but its replies declined or answered an NCode Review finding of severity `blocker` or `should-fix`', 'or that posted item 8''s `/review` request after replies that declined or answered a finding'))
+Check 'workflow: run-issues asks for a review after a check that pushes nothing but declines or answers a blocker or should-fix finding' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
