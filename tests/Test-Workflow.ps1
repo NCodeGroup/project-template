@@ -1725,6 +1725,9 @@ $m = @(Get-MissingText $followUpShipFiles ('When the extra instructions say `pro
 $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'it gives the extra instructions `draft protected-paths`, never `draft` alone')
 Check 'workflow: ship-plan writes the Protected paths changed list when its extra instructions say protected-paths, which run-issues-all-in gives it' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $followUpShipFiles ('when its body says that the work a line describes is not in the epic', 'give that issue its type but link it under no epic'))
+Check 'workflow: ship-plan links no follow-up under an epic whose body leaves that work out' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
