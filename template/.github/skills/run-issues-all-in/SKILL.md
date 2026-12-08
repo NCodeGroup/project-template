@@ -1,6 +1,6 @@
 ---
 name: run-issues-all-in
-description: "Take every issue named into one plan and one draft pull request in one Copilot session — no questions, every follow-up and finding fixed in that pull request, protected paths included for named issues, a review after every push but the one that opens the pull request, no caps — recommend the merge once it is clean, then watch it until it merges or closes"
+description: "Take every issue named into one plan and one draft pull request in one Copilot session — no questions, every follow-up and finding fixed in that pull request, protected paths included for named issues or a filter run with protected:yes, a review after every push but the one that opens the pull request, no caps — recommend the merge once it is clean, then watch it until it merges or closes"
 ---
 This command coordinates: it hands the work to other commands and checks their results. Run it on Sonnet, the model ADR-0097 in `docs/decisions/project-template/` gives every stage but planning, because a session can't switch its own model. A Claude Code command and a VS Code prompt file start on the model their front matter names; in Copilot CLI, which runs a skill on the session's model, select Sonnet with `/model` before you run this command.
 
