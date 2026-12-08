@@ -1756,6 +1756,9 @@ Check 'workflow: the plan format says a pre-release renumber also sets version.j
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When it is `hook-off`, the Landing section says `protect: hook` but Git doesn''t run `.githooks/pre-push` in this clone', 'When it is still `hook-off`, say only that Git doesn''t run the hooks in this clone'))
 Check 'workflow: run-issues turns the hooks on when protected is hook-off, and blames neither gh nor the host for them' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $epicRunnerFiles ('the release was tagged under that version', 'or ends with ` has no tag`'))
+Check 'workflow: run-epic reads a release tagged under another version from its merge commit, and one never tagged waits on a person' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
