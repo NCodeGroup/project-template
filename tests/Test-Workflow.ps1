@@ -1618,6 +1618,9 @@ Check 'workflow: the plan format records an issue the plan completes that isn''t
 $m = @(Get-MissingText ($followUpShipFiles + $feedbackFiles + $copilotFeedbackFiles) ('and which any plan writes for an open issue of this repository it completes that isn''t a follow-up', 'Judge too each issue of this repository such a decision names that the list doesn''t hold, whatever its labels and whenever it was created', 'list no labelled issue, and judge only the issues a `Completes #<number>` decision names'))
 Check 'workflow: the follow-up check judges each issue a Completes decision names, whatever its labels' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($issuePlanFiles + $triageFiles) ('| `follow-up` | by its type and text, as below |', 'names no kind either: such an issue takes its kind from its type and text the same way'))
+Check 'workflow: plan-issue and triage-issues take a follow-up''s kind from its type and text' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
