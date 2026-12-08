@@ -529,6 +529,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `ship-plan` titles each follow-up by its work, ending on a whole word, and links none under an epic that leaves its work out; `orchestrate-plan`, `replan-step` and `run-issues` record a re-plan made while the pull request is open under Decisions; `run-issues` leaves out a closed issue, turns the hooks on for `protected: hook-off`, and says a pre-release renumber sets the version file
   - **For:** Always
+- `Invoke-PlanSteps.ps1` records a re-plan as an empty commit, or, while the plan's pull request is open, as a line under the plan's Decisions, and then commits only a file the planner changed
+  - **For:** Always
 - `run-epic` reads a release tagged under another version from its merge commit, waits on `the line's runs` without a person, takes the story pull request into the default branch merged last, reverts a failed merge commit only under `merge=auto`, and has a `Take` step move nothing back; `decompose-issue` files only approved first stories and moves a parented follow-up only when approved
   - **For:** Always
 - `plan-template-update` targets the project's own version for an answers-only plan, the plan format's handoff check reads shorter texts a test looks for, `review-plan-diff` passes its generator check where no generator is named, and The Required Approval reads a branch-rules refusal that asks to upgrade as no rules

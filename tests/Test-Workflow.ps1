@@ -929,6 +929,38 @@ try {
 }
 finally { Pop-Location }
 Check 'workflow: Invoke-PlanSteps commits step files, records a re-plan as an empty commit, and never commits the plan' ($subjects -eq 'Re-plan step 2: x|Plan step 1: x|Start' -and $tracked -eq 'a.txt,b.txt' -and $stepFiles -eq 'a.txt,b.txt' -and -not $replanFiles) "$subjects | $tracked | $stepFiles | $replanFiles"
+# While the plan's pull request is open, the runner records a re-plan under the plan's Decisions, never as an empty commit.
+$replanRepo = Join-Path $Work 'runner-replan'
+New-Item -ItemType Directory -Force $replanRepo | Out-Null
+$runnerFunctions = [Management.Automation.Language.Parser]::ParseFile((Join-Path $workflow 'Invoke-PlanSteps.ps1'), [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Read-Plan', 'Write-Plan', 'Add-DecisionLine', 'Save-Commit', 'Save-Replan' }, $true) | ForEach-Object { $_.Extent.Text }
+$replanError = ''
+Push-Location $replanRepo
+try {
+    Invoke-Git init -q -b main; Invoke-Git config user.name template-test; Invoke-Git config user.email template-test@example.invalid
+    Set-Content a.txt 'one'; Invoke-Git add a.txt; Invoke-Git commit -q -m 'Start'
+    Set-Content -LiteralPath PLAN.md -Value "# Plan: x`n`n## Decisions`n- First.`n`n## Steps`n" -NoNewline
+    Set-Content b.txt 'planner'
+    try {
+        & {
+            # The dot-sourced functions below read these five; each Test-RequestOpen stands in for the state script's pr line.
+            Set-Variable repo $replanRepo; Set-Variable planRel 'PLAN.md'; Set-Variable planPath (Join-Path $replanRepo 'PLAN.md'); Set-Variable NoCommit $false; Set-Variable utf8 (New-Object Text.UTF8Encoding $false)
+            . ([scriptblock]::Create($runnerFunctions -join "`n"))
+            function Test-RequestOpen { $true }
+            Save-Replan 2 'x'
+            Save-Replan 3 'y'
+            function Test-RequestOpen { $false }
+            Save-Replan 4 'z'
+        }
+    }
+    catch { $replanError = "$_" }
+    $replanSubjects = @(git log --format=%s) -join '|'
+    $replanStepFiles = @(git show --name-only --format= HEAD~1) -join ','
+    $replanHeadFiles = @(git show --name-only --format= HEAD) -join ','
+    $replanPlan = (Get-Content -Raw -LiteralPath (Join-Path $replanRepo 'PLAN.md')).Replace("`r`n", "`n")
+}
+finally { Pop-Location }
+$replanOk = -not $replanError -and $replanSubjects -eq 'Re-plan step 4: z|Plan step 2: x|Start' -and $replanStepFiles -eq 'b.txt' -and -not $replanHeadFiles -and $replanPlan.Contains("- First.`n- Re-plan step 2: x`n- Re-plan step 3: y`n`n## Steps") -and -not $replanPlan.Contains('step 4')
+Check 'workflow: Invoke-PlanSteps records a re-plan under the plan''s Decisions while its pull request is open, committing only a file the planner changed, and as an empty commit otherwise' $replanOk "$replanError | $replanSubjects | $replanStepFiles | $replanHeadFiles | $($replanPlan.Trim())"
 
 # The Landing section's prelude: every command that runs a gate or a Done-when command dot-sources it first, in the same PowerShell.
 $preludeRun = '$global:LASTEXITCODE = 0; try { . <prelude> } catch { $_; "prelude failed"; exit 2 }; if (-not $? -or $LASTEXITCODE) { "prelude failed"; exit 2 }; '
