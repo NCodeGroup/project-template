@@ -275,7 +275,7 @@ It does the same when the default branch takes a template update after the plan 
 
 It leaves out an issue whose files all lie in another repository, as its Repositories callout or body says, and names the `/plan-issue <owner/repo>#<number>` that plans it from a session in that repository.
 
-It leaves out an issue you name whose change has already landed on the default branch, and closes it with an `Autopilot:` comment naming the commit that landed it; `/run-issues-all-in` does the same.
+It leaves out an issue you name whose change has already landed on the default branch, and closes it with an `Autopilot:` comment naming the commit that landed it; `/run-issues-all-in` does the same. It leaves out an issue you name that is already closed too, naming the commit that closed it, and makes no worktree for it.
 
 It asks once, at the start.
 
@@ -324,7 +324,7 @@ A check that pushes nothing but declines or answers one of NCode Review's `block
 
 Once a check leaves every finding fixed, declined, answered, left as a follow-up or left for you, after the bot's review of the last push it asked for is in, and, where the ruleset requires an approval, once NCode Review's approver has approved the head, it comments that the pull request is ready to merge.
 
-Until that approval is in, each check names the findings that hold it back. What comes after the comment still gets its fixes, and your own comments always do.
+Until that approval is in, each check names the findings that hold it back. Where GitHub refuses to read the branch rules and asks to upgrade, as for a private repository on GitHub Free, the default branch has no rules, so no approval holds the comment back. What comes after the comment still gets its fixes, and your own comments always do.
 
 A finding NCode Review lists only in its review summary, such as one not on a changed line, gets the same judgment and fix, and its answer is a top-level `Autopilot:` comment naming the summary and the finding, such as `F2`.
 
@@ -348,6 +348,7 @@ It runs only when `AGENTS.md`'s Landing section says `integrate: pull-request` a
 
 - A host rule that requires them.
 - Or, where the host can't, such as a private repository on GitHub Free, `protect: hook` with Git running the template's `pre-push` hook, through `core.hooksPath` or the wrapper above.
+  - When Git doesn't run that hook in the clone, the state script prints `protected: hook-off`, and `/run-issues` turns the hooks on with `git config core.hooksPath .githooks` where it may, then checks again.
 
 An issue that needs a decision stops and keeps its worktree for `/continue-plan`. A group stops together.
 
@@ -363,6 +364,8 @@ Only the planning session posts; the executor never calls `gh`.
 
 - Every issue the request names, or every ready issue a filter finds, goes into one plan, one worktree and one draft pull request.
   - With a filter, `/triage-issues` lists and judges every issue that matches, not only the 20 most recently updated.
+  - With a filter, each issue `/triage-issues` judges done is closed, once the run has filed each new issue triage suggests for it.
+  - An issue you name that isn't ready to plan, such as one that waits on an outside event no issue records, is left out and named in the summary, so it doesn't stop the others.
 - It asks nothing.
 - It fixes every follow-up and every NCode Review finding that holds in that pull request:
   - Out of scope included.
@@ -371,7 +374,7 @@ Only the planning session posts; the executor never calls `gh`.
   - With a filter, protected paths too once you authorize them in the session: the run then fixes each finding it left for you, and names your word in the description, the recommendation and the report.
   - With a filter, it stops right after planning, before any step runs, when a step of its plan lists a protected path, and before opening the pull request when its branch changes one, and asks whether you authorize protected paths; your yes in the same session lets it go on, and a `/run-epic` story's `Take` step is exempt and listed.
   - Every file the repository's own generator writes from a source that isn't protected counts as that source, wherever it writes it, such as a command, prompt or skill copy or the state script's copies under `.template/` ([ADR-0096](template/docs/decisions/project-template/0096-a-regenerated-copy-counts-as-its-source-and-a-filter-run-stops-on-its-own-protected-paths.md)).
-  - It lists each protected path it changes in the pull request description, one bullet each, those it edited by hand before the copies it regenerated.
+  - It lists each protected path it changes in the pull request description, one bullet each, those it edited by hand before the copies it regenerated; `/ship-plan` writes that list when it opens the pull request, from the `protected-paths` word the run gives it.
 - It asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own, and sets no limit on reviews or replies.
   - It stops a loop only when two reviews in a row add fix steps while the commits between them changed nothing.
 - It recommends the merge once the pull request is clean, then watches it until it merges or closes, or 24 hours pass with nothing to answer; `wait:<hours>` changes that:
@@ -511,6 +514,8 @@ A pass that stops, such as on a question for you or a step that needs re-plannin
 
 Each finished step that changes a file is a commit, `Plan step N: <title>`, and each re-plan an empty one, `Re-plan step N: <title>`. A step that changes no file, such as a check step that runs the build, has the Files line `- Files: none`, so the scripted step runner, `workflow/Invoke-PlanSteps.ps1`, runs its Done-when too; it makes no commit, and the run's summary and the pull request say so.
 
+While the plan's pull request is open, a re-plan is recorded as a `- Re-plan step N: <title>` line under the plan's Decisions instead, since an empty commit pushed to an open pull request would reach the default branch.
+
 - `PLAN.md` is never committed, because it is gitignored.
 - When the review is clean, it records the commit it reviewed in `PLAN.md` and names `/ship-plan`.
 
@@ -564,9 +569,9 @@ A plan has a `Release:` line only when it changes something a release ships, suc
   - The plan names its version on the `Release:` line alone, never in its Decisions, so the move leaves no line naming the old version.
   - It adds a step that merges in the default branch and retitles the changelog section.
   - It lands once that step is executed and reviewed.
-  - Where the project keeps its entries in files, `/ship-plan` moves only the plan's `Release:` line, and the merge's release takes the next free version itself ([ADR-0081](template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md)).
+  - Where the project keeps its entries in files, `/ship-plan` moves the plan's `Release:` line, adding a step that sets `version.json` where the project has one, and the merge's release takes the next free version itself ([ADR-0081](template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md)).
 - In a pre-release project, whose `AGENTS.md` Landing section says `pre-release: untracked` and which has no version tag of 1.0.0 or later, the changelog's `## [Unreleased]` describes the product as it is and has no release section.
-  - `/ship-plan` moves only the plan's `Release:` line, and publishes the release from `## [Unreleased]`.
+  - `/ship-plan` moves the plan's `Release:` line, adding a step that sets `version.json` where the project has one, and publishes the release from `## [Unreleased]`.
   - That works while the plan's pull request is open too: the next `/ship-plan` after the review pushes the step to the pull request, which then merges with a merge commit or a squash, never by rebasing.
 
 When the default branch has changed files the plan also changed, so the pull request couldn't merge, it doesn't push.
