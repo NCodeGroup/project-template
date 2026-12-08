@@ -370,6 +370,8 @@ Only the planning session posts; the executor never calls `gh`.
   - Protected paths too, when you name the issues by number rather than give a filter.
   - With a filter, protected paths too once you authorize them in the session: the run then fixes each finding it left for you, and names your word in the description, the recommendation and the report.
   - With a filter, it stops right after planning, before any step runs, when a step of its plan lists a protected path, and before opening the pull request when its branch changes one, and asks whether you authorize protected paths; your yes in the same session lets it go on, and a `/run-epic` story's `Take` step is exempt and listed.
+    - Add `protected:yes` to the request to authorize protected paths up front: a filter run then fixes them as for issues named by number and never stops to ask ([ADR-0901](template/docs/decisions/project-template/0901-a-protected-yes-word-in-the-request-authorizes-protected-paths-from-the-start.md)).
+      - The plan, the description, the recommendation and the report then say that you authorized them in the request.
   - Every file the repository's own generator writes from a source that isn't protected counts as that source, wherever it writes it, such as a command, prompt or skill copy or the state script's copies under `.template/` ([ADR-0096](template/docs/decisions/project-template/0096-a-regenerated-copy-counts-as-its-source-and-a-filter-run-stops-on-its-own-protected-paths.md)).
   - It lists each protected path it changes in the pull request description, one bullet each, those it edited by hand before the copies it regenerated.
 - It asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own, and sets no limit on reviews or replies.
@@ -425,6 +427,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - It stops a story after five fix attempts, after 24 hours without a pull request, or when the story or the epic has the `autopilot: stop` label.
   - Each story's run stops at the merge recommendation; under `merge: auto` a later pass lands each clean story through its landing check, and under `merge: person` you merge it.
   - Every protected-path rule holds for each story; a message of yours that authorizes protected paths counts only in the session that takes the story's action, the pass's own or the story's child session.
+    - `protected:yes` in the request authorizes protected paths from the start for each story whose action the pass's own session takes; a story's child session still takes that only from a message of yours there.
   - A story a release unblocks starts with a step that takes it, moving a reference pinned by commit to the commit the release's tag names; a release run waiting for an environment's reviewer is named as the approval it awaits.
   - Run it again at any time, from any session: a pass that finds nothing changed changes nothing and posts nothing.
   - Once every story is Done, it posts the epic's retrospective, files the issues that record its lessons, each in the repository whose files it changes, and closes the epic: one Task in the epic's repository when every lesson belongs there, or else an Epic there with one Task per repository as its sub-issues.

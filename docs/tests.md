@@ -285,6 +285,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** A .NET library; every other .NET render, which doesn't say it
 - The template rules, and `CLAUDE.md` where the project has it, say a filter run of `/run-issues-all-in` changes protected paths once you authorize them in the session
   - **For:** Always
+- The template rules, and `CLAUDE.md` where the project has it, say a `protected:yes` word in the request authorizes protected paths from the start
+  - **For:** Always
 - The template rules, and `CLAUDE.md` where the project has it, say the runs watch each pull request until it merges or closes and run independent entries side by side
   - **For:** Always
 - The template rules and the C# conventions say `build/dod.ps1` checks the Markdown links as CI does when Node.js is on `PATH`
