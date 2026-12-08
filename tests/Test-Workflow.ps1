@@ -1654,6 +1654,9 @@ Check 'workflow: orchestrate-plan and replan-step run a Done-when command in a c
 $m = @(Get-MissingText $planFormatFiles 'so an environment variable it sets, such as one that has the tests fail on missing data or picks the test files to run, reaches no later command')
 Check 'workflow: the plan format says a variable a Done-when command sets reaches no later command' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $bugfixCopies ('never on any non-zero exit', 'it checks that the test is there and its file loads'))
+Check 'workflow: plan-bugfix has a test-first Done-when pass only while the new test fails for its root cause' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
