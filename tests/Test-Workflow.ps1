@@ -1666,6 +1666,10 @@ Check 'workflow: decompose-issue names run-epic as the run that takes an epic wh
 $m = @(Get-MissingText $epicRunnerFiles ('When the epic''s `sub_issues_summary.total` is 0, it has no stories yet', '`/decompose-issue <epic ref>`, which splits it into stories'))
 Check 'workflow: run-epic runs nothing on an epic with no stories yet and names decompose-issue' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('right after `plan-issue` returns and before any step runs, read the `- Files:` line of each step of `PLAN.md`', 'my next message in this session that authorizes them goes on from this stop to `orchestrate-plan`'))
+$m += @(Get-MissingText $epicRunnerFiles 'its stop right after `plan-issue` returns when a step''s `- Files:` line names a protected path')
+Check 'workflow: a filter run stops right after planning when a step of its plan lists a protected path' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
