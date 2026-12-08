@@ -1354,6 +1354,8 @@ The `test` check needs it, as it needs the suites.
   - The update:
     - says to add `workflow_call` to `ci.yml` when `tag-release.yml` calls it without one
     - names each job of `ci.yml`, or its top-level `permissions:`, that asks for more than the `contents: read` `tag-release.yml` grants, in a block or a flow mapping, and nothing for `contents: read`, a `none` scope or a step's `with:` input
+    - names each job that calls a workflow of its own repository and grants less than a job of that workflow asks for, such as a .NET library's `publish.yml` without the `pull-requests: read` that `raise-baseline.yml` asks for, and nothing for the template's own `publish.yml`, enough granted at the workflow's level, a caller that sets no permissions or `tag-release.yml`'s call of `ci.yml`
+    - names the same jobs in workflows with CRLF line endings
   - `tools/adopt/Adoption.psm1`'s copies print the same notes
   - The update prints the badge line to add when `best_practices_project` is set and `README.md` lacks the badge
   - The update says to delete or leave out `SECURITY.md`'s "Releases are immutable" paragraph when a workflow runs on a `release` event or uploads release assets
