@@ -1689,6 +1689,9 @@ Check 'workflow: ship-plan names in the description each plan step that made no 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'then the line naming each step that has no commit because it changed no file, as `ship-plan` item 6 says')
 Check 'workflow: run-issues keeps the line naming each step with no commit when it refreshes the description' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $updateFollowUpFiles ('gh api "repos/<owner/repo>/releases/tags/<version>" --jq .body', 'An entry file in `changelog.d/` names no version'))
+Check 'workflow: plan-template-update reads each version''s release notes as the source of its changes' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
