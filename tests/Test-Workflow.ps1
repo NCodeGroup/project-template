@@ -1624,6 +1624,9 @@ Check 'workflow: plan-issue and triage-issues take a follow-up''s kind from its 
 $m = @(Get-MissingText $triageFiles ('A `feedback` issue whose case a rule of the shipped text already handled at the version the issue names', 'its notes name the rule, quote it, and name the first release that shipped it'))
 Check 'workflow: triage-issues judges done a feedback issue whose case a shipped rule already handled, naming the rule and its first release' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('first settle each step of `PLAN.md` that isn''t marked `[x]`', 'the merged pull request can''t take its work any more', 'and delete the step''s heading and lines from `PLAN.md`'))
+Check 'workflow: run-issues turns each open step of a plan whose pull request merged into a follow-up before ship-plan' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
