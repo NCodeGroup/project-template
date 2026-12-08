@@ -223,7 +223,7 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every render
 - The template rules have a pre-release plan in a project with `changelog.d/` write what it adds to its own entry file and edit an entry it reshapes or removes where that entry is
   - **For:** Every render
-- The template rules name a template update's fold step as the one exception to a plan never editing the changelog
+- The template rules name a template update's fold step as the other exception to a plan never editing the changelog, beside a pre-release project
   - **For:** Every render
 - The template rules quote every `gh api` path that holds `{owner}` and `{repo}`
   - **For:** Every render
