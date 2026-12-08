@@ -938,7 +938,7 @@ Check 'workflow: ship-plan runs the prelude before the gate in the same PowerShe
 $m = @(Get-MissingText $doneWhenExecutors ('has a `- Prelude:` line', "$preludeRun<the Done-when command>", 'its output prints `prelude failed` on the line before `exit=2`'))
 $m += @(Get-MissingText ('template\.claude\commands\orchestrate-plan.md', 'template\.github\skills\orchestrate-plan\SKILL.md', 'template\.github\agents\copilot-orchestrator.agent.md', 'template\.github\agents\hybrid-orchestrator.agent.md') ("$preludeRun<the Done-when command>", 'When it exits 2 and the output''s last line, apart from any exit code your shell adds, is `prelude failed`, the check never ran: stop, show me the prelude''s error'))
 $preludeStop = 'When it exits 2 and the output''s last line, apart from any exit code your shell adds, is `prelude failed`, the '
-$m += @(Get-MissingText ('template\.claude\commands\replan-step.md', 'template\.github\prompts\replan-step.prompt.md', 'template\.github\skills\replan-step\SKILL.md') ('has a `- Prelude:` line, run its command first in the same PowerShell', "$preludeRun<the Done-when command>", "${preludeStop}check never ran, and the step isn't what failed: stop, show me the prelude's error"))
+$m += @(Get-MissingText ('template\.claude\commands\replan-step.md', 'template\.github\prompts\replan-step.prompt.md', 'template\.github\skills\replan-step\SKILL.md') ('has a `- Prelude:` line, run its command first in that child PowerShell', "$preludeRun<the Done-when command>", "${preludeStop}check never ran, and the step isn't what failed: stop, show me the prelude's error"))
 $m += @(Get-MissingText ('template\.claude\commands\review-plan-diff.md', 'template\.github\prompts\review-plan-diff.prompt.md', 'template\.github\skills\review-plan-diff\SKILL.md') ('after its `- Prelude:` command', "$preludeRun<the command>", "${preludeStop}command never ran: stop the review without adding steps or a ``Reviewed:`` line, show me the prelude's error"))
 Check 'workflow: executors and coordinators run the plan''s prelude before each Done-when command and stop when it fails' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.claude\commands\handoff-plan.md', 'template\.github\prompts\plan-issue.prompt.md', 'template\.github\skills\plan-bugfix\SKILL.md', 'template\.github\agents\copilot-planner.agent.md') ('sets `prelude` to a command, not `none`, put that command in Context for the executor as its `- Prelude:` line', 'never copy a `PATH` or tool-setup guard into a Done-when command', '- Prelude: `<the Landing section''s prelude command; only when it isn''t none>`'))
@@ -1623,6 +1623,96 @@ Check 'workflow: plan-issue and triage-issues take a follow-up''s kind from its 
 
 $m = @(Get-MissingText $triageFiles ('A `feedback` issue whose case a rule of the shipped text already handled at the version the issue names', 'its notes name the rule, quote it, and name the first release that shipped it'))
 Check 'workflow: triage-issues judges done a feedback issue whose case a shipped rule already handled, naming the rule and its first release' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('first settle each step of `PLAN.md` that isn''t marked `[x]`', 'the merged pull request can''t take its work any more', 'and delete the step''s heading and lines from `PLAN.md`'))
+Check 'workflow: run-issues turns each open step of a plan whose pull request merged into a follow-up before ship-plan' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'it first writes each step of `PLAN.md` not marked `[x]`, such as an escalated fix step, as a line of the plan''s `## Follow-ups` section, which `ship-plan` files, and deletes the step')
+Check 'workflow: run-issues-all-in turns each open step of a plan whose pull request merged before the recommendation into a follow-up' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) 'first write each step of its `PLAN.md` not marked `[x]`, such as an escalated fix step, as one bullet line of the plan''s `## Follow-ups` section')
+$m += @(Get-MissingText $epicRunnerFiles 'write each step of its plan not marked `[x]` as a line of its `## Follow-ups` section and delete the step, as that item says')
+Check 'workflow: run-feedback and run-epic turn each open step of a merged plan into a follow-up before ship-plan' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('and while the job''s `run_attempt` is 1, judge nothing yet, wherever the failure lies, also in a check the pull request itself adds or changes', 'Once its job''s `run_attempt` is above 1, append a fix step the same way'))
+Check 'workflow: run-issues re-runs every failed head check once before it judges it, also one in a check the pull request adds' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('A failed check run is no item yet while its job', 'wherever the failure lies, also in a check the pull request itself adds or changes'))
+Check 'workflow: run-feedback re-runs every failed head check once before it makes it an item, also one in a check the pull request adds' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('but its replies declined or answered an NCode Review finding of severity `blocker` or `should-fix`', 'or that posted item 8''s `/review` request after replies that declined or answered a finding'))
+Check 'workflow: run-issues asks for a review after a check that pushes nothing but declines or answers a blocker or should-fix finding' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('When the pass pushed nothing but its replies declined or answered an NCode Review finding of severity `blocker` or `should-fix`', 'or that posted Each Pass item 5''s `/review` request'))
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'A check that pushes nothing but declines or answers an NCode Review finding of severity `blocker` or `should-fix` posts item 8''s `/review` request too')
+Check 'workflow: run-feedback and run-issues-all-in ask for a review after a pass or check that pushes nothing but declines a finding' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ('template\.claude\commands\orchestrate-plan.md', 'template\.github\skills\orchestrate-plan\SKILL.md', 'template\.github\agents\copilot-orchestrator.agent.md', 'template\.github\agents\hybrid-orchestrator.agent.md') 'Run it in a child PowerShell that prints its exit code, as `execute-step` item 5 does')
+$m += @(Get-MissingText ('template\.claude\commands\replan-step.md', 'template\.github\prompts\replan-step.prompt.md', 'template\.github\skills\replan-step\SKILL.md') 'Run it in a child PowerShell that prints its exit code, as the executor does')
+Check 'workflow: orchestrate-plan and replan-step run a Done-when command in a child PowerShell, so a variable it sets reaches no later command' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles 'so an environment variable it sets, such as one that has the tests fail on missing data or picks the test files to run, reaches no later command')
+Check 'workflow: the plan format says a variable a Done-when command sets reaches no later command' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $bugfixCopies ('never on any non-zero exit', 'it checks that the test is there and its file loads'))
+Check 'workflow: plan-bugfix has a test-first Done-when pass only while the new test fails for its root cause' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $decomposeFiles ('is filed naming it by a placeholder, `#S<row>`', 'with each `#S<row>` replaced by that story''s reference'))
+Check 'workflow: decompose-issue files a body that names a later story with a placeholder and rewrites it once every story is filed' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $decomposeFiles 'When any story is filed in another repository, those runs would take only this repository''s stories, so give `/run-epic #<epic>`')
+Check 'workflow: decompose-issue names run-epic as the run that takes an epic whose stories land in another repository' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $epicRunnerFiles ('When the epic''s `sub_issues_summary.total` is 0, it has no stories yet', '`/decompose-issue <epic ref>`, which splits it into stories'))
+Check 'workflow: run-epic runs nothing on an epic with no stories yet and names decompose-issue' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('right after `plan-issue` returns and before any step runs, read the `- Files:` line of each step of `PLAN.md`', 'my next message in this session that authorizes them goes on from this stop to `orchestrate-plan`'))
+$m += @(Get-MissingText $epicRunnerFiles 'its stop right after `plan-issue` returns when a step''s `- Files:` line names a protected path')
+Check 'workflow: a filter run stops right after planning when a step of its plan lists a protected path' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ('template\.claude\commands\replan-step.md', 'template\.github\prompts\replan-step.prompt.md', 'template\.github\skills\replan-step\SKILL.md', '.claude\commands\replan-step.md') ('- Beyond this planner''s authority:', 'then skip items 5 to 7, posting no comment, and report the step as left for that route'))
+$m += @(Get-MissingText ('template\.claude\commands\orchestrate-plan.md', 'template\.github\skills\orchestrate-plan\SKILL.md') 'because the step needs a decision beyond its authority, as `replan-step` item 4 says, make no commit and delegate nothing')
+Check 'workflow: replan-step leaves a step beyond its authority escalated with the route the project gives, and orchestrate-plan stops on it' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'with the route its Escalation line names, when it names one, as the decision left for me')
+Check 'workflow: run-issues stops an entry whose fix step replan-step left escalated, naming the route it gives' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $triageFiles ('Find them for each `done` issue as for the `feedback` case below:', 'gh api "repos/{owner}/{repo}/commits/<commit>/pulls"'))
+Check 'workflow: triage-issues names how to find the release or pull request that landed a done issue' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($followUpShipFiles + $issuePlanFiles) ('first check whether a later template release already changed the text it quotes', 'file nothing for the item: say in the report that a template update to that tag handles it'))
+Check 'workflow: Problems and Lessons files no problem a later template release already fixed' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $followUpShipFiles 'With or without `pr-format`, the description also names, after the summary, each step whose `- Files:` line is `none`')
+Check 'workflow: ship-plan names in the description each plan step that made no commit' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'then the line naming each step that has no commit because it changed no file, as `ship-plan` item 6 says')
+Check 'workflow: run-issues keeps the line naming each step with no commit when it refreshes the description' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $updateFollowUpFiles ('gh api "repos/<owner/repo>/releases/tags/<version>" --jq .body', 'An entry file in `changelog.d/` names no version'))
+Check 'workflow: plan-template-update reads each version''s release notes as the source of its changes' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('list the work under `## After the first CI run`, right before `## Follow-ups`', '- <the job''s name>: <the output to copy from its log and its exact shape, the file it goes in, and the check that fails until it is there; only when'))
+Check 'workflow: the plan format lists work only a CI run can do under After the first CI run' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('The plan''s `## After the first CI run` section, when it has one, lists work only a CI run''s output can do', 'A check run whose job a line of the plan''s `## After the first CI run` section names doesn''t, while that line is there'))
+Check 'workflow: run-issues turns each After the first CI run line into a step and expects its job to fail on the first head' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Each head gets that one re-run before any failure on it is judged, a check run that failed again after a fix step for it included', 'and stops this entry only when that re-run fails too'))
+$m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('Each head gets that one re-run before any failure on it is judged, a check run that failed again after a pass pushed a fix for it included', 'once that re-run fails too'))
+Check 'workflow: run-issues and run-feedback re-run a check that fails again after a fix once before they judge it' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $bugfixCopies ('test_regression - AssertionError: total ignores the discount', 'since pytest prints a bare', 'keeps pytest from cutting that line'))
+Check 'workflow: plan-bugfix has its test-first example match a message the regression test sets' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('when the file it names is a protected path and this run doesn''t let a fix step edit a protected path', 'Copy from the log only output of the exact shape the line names', 'and nothing outside it', 'or the log holds no output of that shape, or more than one'))
+Check 'workflow: run-issues copies from a CI job''s log only output of the shape the plan''s line names' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('Name that shape so a reader can test any text against it', 'the coordinator copies from the log only output of that shape, nothing around it, and stops when the log holds none, or more than one'))
+Check 'workflow: the plan format has each After the first CI run line name the shape of the output to copy' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $updateFollowUpFiles ('tag --list --sort=version:refname | Where-Object { $_ -match ''^v?\d+(\.\d+){0,3}$'' }` lists after the project''s version', 'so each tag is one segment of the path; read no tag of another shape'))
+Check 'workflow: plan-template-update reads the release notes of version-shaped tags only' (-not $m) ($m -join '; ')
 
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
