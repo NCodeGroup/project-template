@@ -1714,6 +1714,10 @@ Check 'workflow: the plan format has each After the first CI run line name the s
 $m = @(Get-MissingText $updateFollowUpFiles ('tag --list --sort=version:refname | Where-Object { $_ -match ''^v?\d+(\.\d+){0,3}$'' }` lists after the project''s version', 'so each tag is one segment of the path; read no tag of another shape'))
 Check 'workflow: plan-template-update reads the release notes of version-shaped tags only' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('Each matching issue triage judges `done` is closed too', 'first file each new issue its notes suggest'))
+$m += @(Get-MissingText $triageFiles 'Triage files none of them: whoever closes the `done` issue files each one first')
+Check 'workflow: a filter run of run-issues-all-in closes each issue triage judges done, after filing the new issues triage suggests for it' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
