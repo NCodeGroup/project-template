@@ -1718,6 +1718,9 @@ $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('Each matching issue 
 $m += @(Get-MissingText $triageFiles 'Triage files none of them: whoever closes the `done` issue files each one first')
 Check 'workflow: a filter run of run-issues-all-in closes each issue triage judges done, after filing the new issues triage suggests for it' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('judge each issue the request names by number against the Definition of Ready', 'so one issue that isn''t ready doesn''t stop the others'))
+Check 'workflow: run-issues-all-in leaves out a named issue that is not ready to plan, so it does not end the run' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
