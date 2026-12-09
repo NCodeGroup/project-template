@@ -1851,6 +1851,10 @@ $m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('once item 5 h
 $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'posted after that round''s replies, as item 7 says')
 Check 'workflow: a run posts its /review request after the replies of the round it pushed, so the review reads each reply' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'the line `Release: <version>` with that line''s version, on a line of its own right before the first `Closes` line, as `ship-plan` item 6 places it')
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('after the summary, before the `Release:` and `Closes` lines', 'then a blank line before the `Release:` line when the description has one, as `ship-plan` item 6 places it, and otherwise before the `Closes` lines'))
+Check 'workflow: refreshing the pull request description keeps the Release: line right before the first Closes line' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
