@@ -297,6 +297,24 @@ export function formatReport({ from, to, files, rows }) {
 }
 
 /**
+ * The feedback issue for one kind of correction: the summary and the counts alone, never a word of a transcript.
+ * @param {ReturnType<typeof tally>[number]} row The command's row.
+ * @param {ReturnType<typeof tally>[number]['kinds'][number]} kind The kind that came back.
+ * @param {{ from: string, to: string }} window The dates the transcripts cover.
+ * @returns {{ title: string, body: string }} The title, `<command>: <summary>`, and the body.
+ */
+export function issueFor(row, kind, { from, to }) {
+  const summary = summaryOf(kind.key);
+  const body = [
+    `${capital(summary)}: \`tools/transcript-review.mjs\` counted ${times(kind.count, 'time')} in ${kind.runsWith} of ${times(row.runs, 'run')} of \`/${row.command}\` in one person's Claude Code transcripts, from ${from} to ${to}.`,
+    '',
+    "The summary is in the script's own words: the issue holds no transcript text, path or repository name, as ADR-0902 decision 11 says.",
+    '',
+  ].join('\n');
+  return { title: `${row.command}: ${summary}`, body };
+}
+
+/**
  * The names of the shipped commands, read from the clone the script runs from.
  * @param {string} folder The folder of the command files, .claude/commands beside this script by default.
  * @returns {string[]} The file names without .md, sorted.
@@ -311,6 +329,11 @@ export function shippedCommands(folder = join(dirname(fileURLToPath(import.meta.
 const USAGE = 'Usage: node tools/transcript-review.mjs [--dir <folder>] [--days <n>] [--file] [--repo <owner/name>]';
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._][A-Za-z0-9._-]*$/;
 const DAY_MS = 24 * 3600000;
+const OWN_PEOPLE = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+const PAGE_SIZE = 100;
+// A kind comes back when it shows in this many runs of its command, or more.
+export const COMES_BACK = 2;
+const whyFailed = (result) => (result.stderr ?? '').trim() || `gh exited with code ${result.code}`;
 
 /**
  * Runs the review and returns the exit code.
@@ -345,6 +368,10 @@ export async function main(argv, { gh, log, ask, home = homedir(), now = () => D
     log(USAGE);
     return 1;
   }
+  if (values.file && ask === undefined) {
+    log('--file asks before it files each issue, so run it in a terminal.');
+    return 1;
+  }
   const dir = values.dir ?? join(home, '.claude', 'projects');
   const since = now() - Number(days) * DAY_MS;
   let files = 0;
@@ -376,7 +403,88 @@ export async function main(argv, { gh, log, ask, home = homedir(), now = () => D
   const rows = tally(runs);
   const window = { from: new Date(since).toISOString().slice(0, 10), to: new Date(now()).toISOString().slice(0, 10) };
   log(formatReport({ ...window, files, rows }).trimEnd());
-  return 0;
+  if (!values.file) return 0;
+  return fileIssues(rows, window, { gh, log, ask, repo });
+}
+
+/**
+ * Offer each kind that came back as a feedback issue, and file or comment only what the person confirms.
+ * @param {ReturnType<typeof tally>} rows The rows `tally` returns.
+ * @param {{ from: string, to: string }} window The dates the transcripts cover.
+ * @param {object} deps The stand-ins: gh, log and ask, and the repository to file in.
+ * @returns {Promise<number>} 0 when nothing failed, 1 otherwise.
+ */
+export async function fileIssues(rows, window, { gh, log, ask, repo }) {
+  const back = rows.flatMap((row) => row.kinds.filter((kind) => kind.runsWith >= COMES_BACK).map((kind) => issueFor(row, kind, window)));
+  if (back.length === 0) {
+    log(`No kind of correction came back in ${COMES_BACK} runs or more: nothing to file.`);
+    return 0;
+  }
+  if (gh(['auth', 'status', '--hostname', 'github.com']).code !== 0) {
+    log("gh isn't signed in to github.com: run gh auth login.");
+    return 1;
+  }
+  const who = gh(['api', 'user', '--jq', '.login']);
+  const login = who.code === 0 ? who.stdout.trim() : undefined;
+  const open = [];
+  for (let page = 1; ; page += 1) {
+    const read = gh(['api', `repos/${repo}/issues?labels=feedback&state=open&per_page=${PAGE_SIZE}&page=${page}`]);
+    let items;
+    if (read.code === 0) {
+      try {
+        items = JSON.parse(read.stdout);
+      } catch {
+        items = undefined;
+      }
+    }
+    if (read.code !== 0 || !Array.isArray(items)) {
+      const reason = read.code !== 0 ? whyFailed(read) : 'the answer is not a list';
+      log(`Couldn't read ${repo}'s open feedback issues: ${reason}. Nothing was filed.`);
+      return 1;
+    }
+    open.push(...items.filter((item) => !item.pull_request && (OWN_PEOPLE.includes(item.author_association) || item.user?.login === login)));
+    if (items.length < PAGE_SIZE) break;
+  }
+  let failed = 0;
+  for (const issue of back) {
+    const known = open.find((item) => item.title === issue.title);
+    log(`\n${issue.title}\n\n${issue.body.trimEnd()}`);
+    const yes = await ask(known ? `Comment on ${repo}#${known.number}, which has this title? [y/N] ` : `File this as a feedback issue in ${repo}? [y/N] `);
+    if (!yes) continue;
+    const posted = known
+      ? gh(['api', `repos/${repo}/issues/${known.number}/comments`, '--input', '-'], JSON.stringify({ body: issue.body }))
+      : gh(['api', `repos/${repo}/issues`, '--input', '-'], JSON.stringify({ title: issue.title, body: issue.body, labels: ['feedback'], type: 'Task' }));
+    if (posted.code !== 0) {
+      failed += 1;
+      log(`Couldn't ${known ? 'comment' : 'file'} "${issue.title}": ${whyFailed(posted)}`);
+      continue;
+    }
+    let url;
+    try {
+      url = JSON.parse(posted.stdout)?.html_url;
+    } catch {
+      url = undefined;
+    }
+    log(`${known ? 'Commented' : 'Filed'}: ${url ?? issue.title}`);
+  }
+  return failed === 0 ? 0 : 1;
+}
+
+/**
+ * Ask a question on the terminal.
+ * It opens a readline interface on the standard input and output, returns whether the trimmed, lowercased answer is
+ * y or yes, and closes the interface in a finally.
+ * @param {string} question The question to ask.
+ * @returns {Promise<boolean>} Whether the person said yes.
+ */
+async function askTerminal(question) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = (await rl.question(question)).trim().toLowerCase();
+    return answer === 'y' || answer === 'yes';
+  } finally {
+    rl.close();
+  }
 }
 
 // How long one gh call may take before it is stopped and fails.
@@ -399,5 +507,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   process.exitCode = await main(process.argv.slice(2), {
     gh: (args, input) => runGh(args, input),
     log: (line) => console.log(line),
+    ask: process.stdin.isTTY ? askTerminal : undefined,
   });
 }

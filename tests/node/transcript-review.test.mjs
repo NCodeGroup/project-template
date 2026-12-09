@@ -147,3 +147,35 @@ test('a bad --days and a bad --repo stop with the usage', async () => {
   assert.equal((await run(['--days', '0'])).code, 1);
   assert.equal((await run(['--repo', '../x'])).code, 1);
 });
+
+const filing = [
+  [/^auth status/, {}],
+  [/^api user/, 'me'],
+  [/issues\?labels=feedback&state=open/, [{ number: 5, title: 'plan-issue: people interrupt its runs', author_association: 'MEMBER' }]],
+  [/^api repos\/Org\/repo\/issues(\/5\/comments)? --input -/, { html_url: 'https://github.com/Org/repo/issues/9' }],
+];
+
+test('--file offers each kind that came back, comments on an open issue of the same title, and files only what the person confirms', async () => {
+  const { code, calls, asked } = await run(['--file', '--repo', 'Org/repo'], { routes: filing, answers: [true, true, false] });
+  assert.equal(code, 0);
+  assert.equal(asked.length, 5);
+  assert.match(asked[0], /Comment on Org\/repo#5/);
+  const posts = calls.filter((call) => call.input !== undefined);
+  assert.deepEqual(posts.map((call) => call.args[1]), ['repos/Org/repo/issues/5/comments', 'repos/Org/repo/issues']);
+  const filed = JSON.parse(posts[1].input);
+  assert.deepEqual([filed.labels, filed.type], [['feedback'], 'Task']);
+  for (const post of posts) assert.ok(!post.input.includes(SECRET) && !post.input.includes('/home/fixture'), post.input);
+});
+
+test('--file stops on a failed read of the open feedback issues and files nothing', async () => {
+  const { code, out, calls } = await run(['--file', '--repo', 'Org/repo'], { routes: filing.filter(([pattern]) => !/labels/.test(pattern.source)), answers: [true] });
+  assert.equal(code, 1);
+  assert.match(out, /Couldn't read Org\/repo's open feedback issues: no route\. Nothing was filed\./);
+  assert.equal(calls.filter((call) => call.input !== undefined).length, 0);
+});
+
+test('--file without a terminal to ask on stops before it reads anything', async () => {
+  const lines = [];
+  assert.equal(await review.main(['--file'], { gh: () => ({ code: 0 }), log: (line) => lines.push(line), commands: () => COMMANDS }), 1);
+  assert.match(lines.join('\n'), /run it in a terminal/);
+});
