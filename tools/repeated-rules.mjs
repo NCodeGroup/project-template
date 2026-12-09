@@ -229,3 +229,63 @@ export function proposalOf(group, files, privateRepos) {
 export function markerKeys(body) {
   return [...String(body ?? '').matchAll(/<!-- repeated-rules: ([0-9a-f ]+) -->/g)].flatMap((match) => match[1].split(' ').filter(Boolean));
 }
+
+/** A read that failed, which stops the tool before it prints or files anything. */
+export class ReadError extends Error {}
+
+/**
+ * A repository's rule lines added since its last template update, as { repo, private, base, lines }, each line
+ * { repo, path, text, key }; base is undefined, and lines empty, when no commit changed .copier-answers.yml. get(path)
+ * answers { body }, { missing: true } for HTTP 404, or { why }. A repository whose visibility isn't false is private.
+ * A failed read throws a ReadError; a file or folder that is missing reads as empty.
+ */
+export function readRepository(repo, get, files) {
+  const must = (path) => {
+    const read = get(path);
+    if (read.why !== undefined || read.missing) throw new ReadError(`Couldn't read ${path}: ${read.why ?? 'HTTP 404'}`);
+    return read.body;
+  };
+  const info = must(`repos/${repo}`);
+  if (typeof info?.default_branch !== 'string' || info.default_branch === '') throw new ReadError(`Couldn't read repos/${repo}: the answer has no default branch`);
+  const branch = encodeURIComponent(info.default_branch);
+  const isPrivate = info.private !== false;
+  const commitsPath = `repos/${repo}/commits?path=.copier-answers.yml&sha=${branch}&per_page=1`;
+  const commits = must(commitsPath);
+  if (!Array.isArray(commits)) throw new ReadError(`Couldn't read ${commitsPath}: the answer is not a list`);
+  const base = commits[0]?.sha;
+  if (typeof base !== 'string') return { repo, private: isPrivate, base: undefined, lines: [] };
+  const optional = (path) => {
+    const read = get(path);
+    if (read.missing) return undefined;
+    if (read.why !== undefined) throw new ReadError(`Couldn't read ${path}: ${read.why}`);
+    return read.body;
+  };
+  const text = (path, ref) => {
+    const at = `repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${ref}`;
+    const body = optional(at);
+    if (body === undefined) return '';
+    if (body?.encoding !== 'base64' || typeof body.content !== 'string') throw new ReadError(`Couldn't read ${at}: the contents API sent no base64 text`);
+    return Buffer.from(body.content, 'base64').toString('utf8');
+  };
+  const paths = ['AGENTS.md'];
+  for (const folder of RULE_FOLDERS) {
+    const at = `repos/${repo}/contents/${folder}?ref=${branch}`;
+    const entries = optional(at);
+    if (entries === undefined) continue;
+    if (!Array.isArray(entries)) throw new ReadError(`Couldn't read ${at}: the answer is not a list`);
+    for (const entry of entries) {
+      const path = `${folder}/${entry?.name}`;
+      if (entry?.type === 'file' && /\.md$/.test(path) && !files.has(path)) paths.push(path);
+    }
+  }
+  const seen = new Set();
+  const lines = [];
+  for (const path of paths) {
+    for (const line of addedLines(text(path, base), text(path, branch))) {
+      if (seen.has(normalize(line))) continue;
+      seen.add(normalize(line));
+      lines.push({ repo, path, text: line, key: lineKey(repo, path, line) });
+    }
+  }
+  return { repo, private: isPrivate, base, lines };
+}

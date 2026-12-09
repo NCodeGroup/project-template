@@ -136,3 +136,67 @@ test('proposalOf names a new template file when the rule files that state it poi
   assert.ok(proposal.title.startsWith('style.instructions.md: '), proposal.title);
   assert.ok(proposal.body.includes('`template/.github/instructions/style.instructions.md`, a new file, with a `template/.claude/rules/style.md` that points to it'), proposal.body);
 });
+
+// A stand-in gh: records every call and its input, answers auth from routes.auth, and each api call from routes, keyed
+// by the path without per_page and page. A list is served page by page; { fail } fails as gh does; a path routes
+// doesn't name fails with HTTP 404.
+function stand(routes = {}) {
+  const calls = [];
+  const lines = [];
+  const gh = (args, input) => {
+    calls.push({ args, input });
+    if (args[0] === 'auth') return routes.auth ?? { code: 0, stdout: '', stderr: '' };
+    const [path, query = ''] = args[1].split('?');
+    const params = query.split('&').filter(Boolean);
+    const param = (name) => params.find((pair) => pair.startsWith(`${name}=`))?.slice(name.length + 1);
+    const kept = params.filter((pair) => !/^(page|per_page)=/.test(pair));
+    const answer = routes[kept.length > 0 ? `${path}?${kept.join('&')}` : path];
+    if (answer === undefined) return { code: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' };
+    if (answer.fail) return { code: 1, stdout: '', stderr: answer.fail };
+    const page = Number(param('page') ?? 1);
+    const size = Number(param('per_page') ?? 30);
+    const body = Array.isArray(answer) ? answer.slice((page - 1) * size, page * size) : answer;
+    return { code: 0, stdout: JSON.stringify(body), stderr: '' };
+  };
+  return { gh, calls, lines, log: (text) => lines.push(text), files };
+}
+const content = (text) => ({ encoding: 'base64', content: Buffer.from(text).toString('base64') });
+const AGENTS_BASE = '# Agents\n\n- Keep each pull request to one issue and one plan.\n';
+// Two fixture repositories made from the template: Org/alpha adds the formatter rule to AGENTS.md, with a rule of its
+// own and a line the template already states; Org/beta adds it in other words in a new rule file, and edits a rule
+// file the template renders, which is left out.
+const routes = (extra = {}) => ({
+  'repos/Org/alpha': { default_branch: 'main', private: false },
+  'repos/Org/alpha/commits?path=.copier-answers.yml&sha=main': [{ sha: 'a1a1a1a1a1a1' }],
+  'repos/Org/alpha/contents/AGENTS.md?ref=a1a1a1a1a1a1': content(AGENTS_BASE),
+  'repos/Org/alpha/contents/AGENTS.md?ref=main': content(`${AGENTS_BASE}- ${FORMAT_ALPHA}\n- ${NAMING}\n- Run the tests before you push a branch to the remote.\n`),
+  'repos/Org/beta': { default_branch: 'trunk', private: false },
+  'repos/Org/beta/commits?path=.copier-answers.yml&sha=trunk': [{ sha: 'b2b2b2b2b2b2' }],
+  'repos/Org/beta/contents/AGENTS.md?ref=b2b2b2b2b2b2': content(AGENTS_BASE),
+  'repos/Org/beta/contents/AGENTS.md?ref=trunk': content(AGENTS_BASE),
+  'repos/Org/beta/contents/.claude/rules?ref=trunk': [{ type: 'file', name: 'style.md' }, { type: 'file', name: 'csharp.md' }, { type: 'dir', name: 'more' }],
+  'repos/Org/beta/contents/.claude/rules/style.md?ref=trunk': content(`---\npaths:\n  - "**/*"\n---\n\n# Style\n\n${FORMAT_BETA}\n\n\`\`\`\nnpm run format\n\`\`\`\n`),
+  'repos/Org/beta/contents/.claude/rules/csharp.md?ref=trunk': content(`${NAMING}\n`),
+  'repos/Org/template/issues?labels=feedback&state=all': [],
+  'repos/Org/template/issues': { html_url: 'https://github.com/Org/template/issues/9' },
+  user: { login: 'runner' },
+  ...extra,
+});
+const ARGS = ['--repo', 'Org/alpha', '--repo', 'Org/beta', '--feedback-repo', 'Org/template'];
+const posts = (s) => s.calls.filter((call) => call.args.includes('--input'));
+
+test('readRepository reads the lines added since the last template update, outside the files the template renders', () => {
+  const s = stand(routes());
+  const get = (path) => {
+    const result = s.gh(['api', path]);
+    if (result.code !== 0) return /\(HTTP 404\)/.test(result.stderr) ? { missing: true } : { why: result.stderr };
+    return { body: JSON.parse(result.stdout) };
+  };
+  const beta = rules.readRepository('Org/beta', get, files);
+  assert.deepEqual({ ...beta, lines: beta.lines.map((item) => [item.path, item.text]) }, { repo: 'Org/beta', private: false, base: 'b2b2b2b2b2b2', lines: [['.claude/rules/style.md', FORMAT_BETA]] });
+  assert.ok(!s.calls.some((call) => call.args[1].includes('csharp.md')), 'a rendered rule file is never read');
+  assert.equal(rules.readRepository('Org/alpha', get, files).lines.length, 3);
+  const none = stand(routes({ 'repos/Org/alpha/commits?path=.copier-answers.yml&sha=main': [] }));
+  const noneGet = (path) => ({ body: JSON.parse(none.gh(['api', path]).stdout) });
+  assert.deepEqual(rules.readRepository('Org/alpha', noneGet, files), { repo: 'Org/alpha', private: false, base: undefined, lines: [] });
+});
