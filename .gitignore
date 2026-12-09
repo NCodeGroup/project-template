@@ -11,3 +11,6 @@ ANALYSIS.md
 
 # The template tests' Node.js packages, which tests/Test-Template.ps1 installs with pnpm install --frozen-lockfile
 /tests/node/node_modules/
+
+# The Claude Code version the Evals workflow installs, with pnpm install --frozen-lockfile in tests/claude-code
+/tests/claude-code/node_modules/

@@ -342,6 +342,68 @@ $workflow = Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.github/workflow
 $on = [regex]::Match($workflow, '(?ms)^on:\r?\n(.*?)^\S').Groups[1].Value
 Check 'workflow: evals.yml runs only on workflow_dispatch' ($on -match '(?m)^  workflow_dispatch:' -and $on -notmatch '(?m)^  (push|pull_request|pull_request_target|schedule|merge_group|workflow_run|issue_comment):') $on
 Check 'workflow: evals.yml runs the harness in the evals environment, the one step that gets ANTHROPIC_API_KEY' ($workflow -match '(?m)^    environment: evals\r?$' -and [regex]::Matches($workflow, 'secrets\.').Count -eq 1 -and $workflow.Contains('ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}') -and $workflow.Contains('run: ./tests/evals/Invoke-Evals.ps1 -Fixture $env:FIXTURES -MaxBudgetUsd ([double]$env:BUDGET_USD)')) ''
+# The workflow installs Claude Code with pnpm from tests/claude-code, whose package.json pins it exactly and whose pin
+# Dependabot's npm entry for /tests/claude-code moves (ADR-0202), never with npm install --global. Test-ClaudeCodePin
+# takes the folder, so the cases below run the same check on copies of tests/claude-code that each break one condition.
+$otherLockNames = @('package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'bun.lock', 'bun.lockb')
+function Test-ClaudeCodePin([string]$Folder, [string]$Dependabot) {
+    $packagePath = Join-Path $Folder 'package.json'
+    $package = if (Test-Path -LiteralPath $packagePath) { Get-Content -Raw -LiteralPath $packagePath | ConvertFrom-Json -AsHashtable } else { @{} }
+    $names = @(foreach ($group in 'dependencies', 'devDependencies', 'optionalDependencies') { if ($package[$group]) { $package[$group].Keys } })
+    $pin = if ($package['dependencies']) { "$($package['dependencies']['@anthropic-ai/claude-code'])" } else { '' }
+    $lockPath = Join-Path $Folder 'pnpm-lock.yaml'
+    $lock = if (Test-Path -LiteralPath $lockPath) { Get-Content -Raw -LiteralPath $lockPath } else { '' }
+    $workspacePath = Join-Path $Folder 'pnpm-workspace.yaml'
+    $workspace = if (Test-Path -LiteralPath $workspacePath) { Get-Content -Raw -LiteralPath $workspacePath } else { '' }
+    $otherLocks = @($otherLockNames | Where-Object { Test-Path -LiteralPath (Join-Path $Folder $_) })
+    $pinText = [regex]::Escape($pin)
+    $pass = ($names -join ',') -eq '@anthropic-ai/claude-code' -and $pin -cmatch '^[0-9]+\.[0-9]+\.[0-9]+\z' -and "$($package['packageManager'])" -cmatch '^pnpm@[0-9]+\.[0-9]+\.[0-9]+\z' -and $lock -match "(?m)^      '@anthropic-ai/claude-code':\r?\n        specifier: $pinText\r?\n        version: $pinText\r?$" -and -not $otherLocks -and $workspace -match '(?m)^minimumReleaseAge: 4320\r?$' -and $workspace -match '(?m)^strictDepBuilds: true\r?$' -and $workspace -match '(?m)^allowBuilds:\r?\n(?:  #.*\r?\n)*  ''@anthropic-ai/claude-code'': true\r?$' -and [regex]::Matches($workspace, '(?m)^  [^\s#]').Count -eq 1 -and $Dependabot -match '(?m)^  - package-ecosystem: npm\r?\n    directory: /tests/claude-code\r?$'
+    [pscustomobject]@{ Pass = $pass; Pin = $pin; Detail = "pin: $pin | packageManager: $($package['packageManager']) | other lock files: $($otherLocks -join ', ')" }
+}
+$claudeFolder = Join-Path $repoRoot 'tests/claude-code'
+$dependabot = Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.github/dependabot.yml')
+$claudeCheck = Test-ClaudeCodePin $claudeFolder $dependabot
+Check 'workflow: tests/claude-code pins Claude Code exactly with pnpm, its lock file locks that pin, only its build script is allowed, and Dependabot''s npm entry for /tests/claude-code keeps it current' $claudeCheck.Pass $claudeCheck.Detail
+$pin = $claudeCheck.Pin
+$claudeEntry = "'@anthropic-ai/claude-code': true"
+$brokenCopies = @(
+    @{ Name = 'range-pin'; File = 'package.json'; Find = """@anthropic-ai/claude-code"": ""$pin"""; Replace = """@anthropic-ai/claude-code"": ""^$pin""" }
+    @{ Name = 'lock-specifier'; File = 'pnpm-lock.yaml'; Find = "specifier: $pin"; Replace = "specifier: ^$pin" }
+    @{ Name = 'build-not-allowed'; File = 'pnpm-workspace.yaml'; Find = $claudeEntry; Replace = "'@anthropic-ai/claude-code': false" }
+    @{ Name = 'other-build'; File = 'pnpm-workspace.yaml'; Find = $claudeEntry; Replace = "$claudeEntry`n  esbuild: true" }
+    @{ Name = 'other-quoted-build'; File = 'pnpm-workspace.yaml'; Find = $claudeEntry; Replace = "$claudeEntry`n  'sharp': true" }
+    foreach ($name in $otherLockNames) { @{ Name = "stray-$name"; Lock = $name } }
+)
+function New-ClaudeCodeCopy([string]$Name) {
+    $copy = Join-Path $Work "claude-code/$Name"
+    New-Item -ItemType Directory -Force $copy | Out-Null
+    foreach ($file in 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') { Copy-Item -LiteralPath (Join-Path $claudeFolder $file) -Destination $copy }
+    $copy
+}
+$intact = Test-ClaudeCodePin (New-ClaudeCodeCopy 'intact') $dependabot
+$claudeMissed = @(foreach ($case in $brokenCopies) {
+        $copy = New-ClaudeCodeCopy $case.Name
+        if ($case.Lock) { Write-Text (Join-Path $copy $case.Lock) '' }
+        else {
+            $path = Join-Path $copy $case.File
+            $text = Get-Content -Raw -LiteralPath $path
+            Write-Text $path $text.Replace($case.Find, $case.Replace)
+        }
+        if ((Test-ClaudeCodePin $copy $dependabot).Pass) { $case.Name }
+    })
+Check 'workflow: the tests/claude-code check passes on an intact copy and fails on a range pin, a lock file that locks another specifier, a build script that isn''t allowed, a second allowed build script, and a stray npm, yarn or bun lock file of each name' ($intact.Pass -and $brokenCopies.Count -eq 10 -and $claudeMissed.Count -eq 0) "intact: $($intact.Detail) | passed though broken: $($claudeMissed -join ', ')"
+# A global npm install is npm install, i or add with -g or --global, wherever the flag stands on its line.
+$globalNpmInstall = '\bnpm\s+(install|i|add)\b[^\r\n]*\s(-g|--global)\b'
+$globalInstalls = @('npm i -g pnpm', 'npm install -g pnpm', 'npm add -g pnpm', 'npm install --global pnpm', 'npm install pnpm --global')
+$localInstalls = @('npm install pnpm', 'npm ci', 'pnpm install --frozen-lockfile --dir tests/claude-code', 'pnpm add -g pnpm')
+$globalMissed = @($globalInstalls | Where-Object { $_ -notmatch $globalNpmInstall })
+$localCaught = @($localInstalls | Where-Object { $_ -match $globalNpmInstall })
+Check 'workflow: the ban on a global npm install catches npm i, install and add with -g or --global, wherever the flag stands, and no other install' ($globalMissed.Count -eq 0 -and $localCaught.Count -eq 0) "missed: $($globalMissed -join ', ') | caught: $($localCaught -join ', ')"
+$setupNodeAt = $workflow.IndexOf('uses: actions/setup-node@')
+$pnpmSetupAt = $workflow.IndexOf('uses: pnpm/action-setup@')
+$pnpmInstallAt = $workflow.IndexOf('pnpm install --frozen-lockfile --dir tests/claude-code')
+$harnessAt = $workflow.IndexOf('run: ./tests/evals/Invoke-Evals.ps1')
+Check 'workflow: evals.yml installs the Claude Code tests/claude-code pins, with a pinned pnpm/action-setup that reads its package.json and pnpm install --frozen-lockfile, puts it on PATH, and runs no npm install --global' ($workflow -match '(?m)^      - uses: pnpm/action-setup@[0-9a-f]{40} # v\d+\.\d+\.\d+\r?\n        with:\r?\n          package_json_file: "tests/claude-code/package\.json"\r?$' -and $workflow.Contains('Add-Content -LiteralPath $env:GITHUB_PATH -Value (Join-Path $env:GITHUB_WORKSPACE ''tests/claude-code/node_modules/.bin'')') -and $setupNodeAt -ge 0 -and $setupNodeAt -lt $pnpmSetupAt -and $pnpmSetupAt -lt $pnpmInstallAt -and $pnpmInstallAt -lt $harnessAt -and $workflow -notmatch $globalNpmInstall -and -not $workflow.Contains('@anthropic-ai/claude-code@')) ''
 
 # A run that finds no eval.json fails: a copy of the harness, whose own folder holds no fixture.
 $emptyTests = Join-Path $Work 'empty/tests'

@@ -45,8 +45,16 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".node-version"
+      # Installs the pnpm version tests/claude-code/package.json names (ADR-0202).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: "tests/claude-code/package.json"
+      # Installs the Claude Code version tests/claude-code/package.json pins exactly, which Dependabot's npm entry for
+      # /tests/claude-code moves, and puts its claude command on PATH for the steps after this one.
       - name: Install Claude Code
-        run: npm install --global @anthropic-ai/claude-code@2.1.337
+        run: |
+          pnpm install --frozen-lockfile --dir tests/claude-code
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value (Join-Path $env:GITHUB_WORKSPACE 'tests/claude-code/node_modules/.bin')
       - name: Set a Git identity for the fixtures' commits
         run: |
           git config --global user.name "template-evals"

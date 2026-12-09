@@ -1,0 +1,9 @@
+{
+  "name": "project-template-claude-code",
+  "private": true,
+  "description": "The Claude Code version .github/workflows/evals.yml runs the evals with, installed with pnpm (ADR-0202) at the exact version that Dependabot's npm entry for /tests/claude-code moves.",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.337"
+  },
+  "packageManager": "pnpm@11.29.0"
+}
