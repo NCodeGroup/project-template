@@ -2000,6 +2000,10 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
 }
 Check 'workflow: the command scorecard, tools/command-scorecard.mjs, passes every node --test case' $scorecardOk $(if ($scorecardOk) { '' } else { $scorecardOutput })
 
+# ship-plan names each re-planned step in the pull request description, from the Re-plan step commits it drops and the Decisions lines (ADR-0902 decision 8).
+$m = @(Get-MissingText $shipFiles ('add the line `- Re-plan step <N>: <the rest of the subject>` to the end of the plan''s `## Decisions`', 'the line `Re-planned steps: <N>, <N>.`, such as `Re-planned steps: 2, 5.`', 'whose empty `Re-plan step` commits never land (ADR-0902 decision 8'))
+Check 'workflow: ship-plan names each re-planned step on a Re-planned steps: line of the pull request description' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
