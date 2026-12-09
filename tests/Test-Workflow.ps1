@@ -1991,6 +1991,15 @@ $m += @(Get-MissingText 'template\docs\decisions\project-template\0094-a-maintai
 $m += @(Get-MissingText 'template\docs\decisions\project-template\0096-a-regenerated-copy-counts-as-its-source-and-a-filter-run-stops-on-its-own-protected-paths.md' '- **Status:** Accepted (amended by 0901)')
 Check 'workflow: a protected:yes word in the request authorizes protected paths from the start in run-issues-all-in and run-epic, and never reaches a run-epic worker (ADR-0901)' (-not $m) ($m -join '; ')
 
+# The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
+$scorecardOk = $false
+$scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
+if (Get-Command node -ErrorAction SilentlyContinue) {
+    $scorecardOutput = & node --test (Join-Path $repoRoot 'tests/node/command-scorecard.test.mjs') 2>&1 | Out-String
+    $scorecardOk = -not $LASTEXITCODE
+}
+Check 'workflow: the command scorecard, tools/command-scorecard.mjs, passes every node --test case' $scorecardOk $(if ($scorecardOk) { '' } else { $scorecardOutput })
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
