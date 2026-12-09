@@ -224,3 +224,53 @@ test('--file stops on a failed read of the signed-in login and files nothing', a
   assert.match(out, /Couldn't read the login gh is signed in with: no route\. Nothing was filed\./);
   assert.equal(calls.filter((call) => call.args.join(' ').includes('labels=feedback') || call.input !== undefined).length, 0);
 });
+
+test('--file stops when gh is not signed in, before it reads anything', async () => {
+  const { code, out, calls } = await run(['--file', '--repo', 'Org/repo'], { routes: filing.filter(([pattern]) => !/auth/.test(pattern.source)), answers: [true] });
+  assert.equal(code, 1);
+  assert.match(out, /gh isn't signed in to github\.com: run gh auth login\./);
+  assert.deepEqual(calls.map((call) => call.args.join(' ')), ['auth status --hostname github.com']);
+});
+
+test('--file stops on an answer of the open feedback issues that is not a list, and files nothing', async () => {
+  const routes = [filing[0], filing[1], [/issues\?labels=feedback&state=open/, { message: 'not a list' }], filing[3]];
+  const { code, out, calls } = await run(['--file', '--repo', 'Org/repo'], { routes, answers: [true] });
+  assert.equal(code, 1);
+  assert.match(out, /Couldn't read Org\/repo's open feedback issues: the answer is not a list\. Nothing was filed\./);
+  assert.equal(calls.filter((call) => call.input !== undefined).length, 0);
+});
+
+test('--file reads the open feedback issues page by page until a page holds fewer than 100', async () => {
+  const others = Array.from({ length: 100 }, (_, index) => ({ number: 100 + index, title: `other ${index}`, author_association: 'NONE' }));
+  const routes = [filing[0], filing[1], [/&page=1$/, others], [/&page=2$/, [{ number: 5, title: 'plan-issue: people interrupt its runs', author_association: 'OWNER' }]], filing[3]];
+  const { code, calls, asked } = await run(['--file', '--repo', 'Org/repo'], { routes, answers: [true] });
+  assert.equal(code, 0);
+  assert.deepEqual(calls.map((call) => call.args[1]).filter((path) => path.includes('labels=feedback')).map((path) => path.slice(-6)), ['page=1', 'page=2']);
+  assert.match(asked[0], /Comment on Org\/repo#5/);
+});
+
+test('--file counts a failed comment and a failed issue, goes on to the next, and exits with 1', async () => {
+  const { code, out, asked } = await run(['--file', '--repo', 'Org/repo'], { routes: filing.slice(0, 3), answers: [true, true] });
+  assert.equal(code, 1);
+  assert.equal(asked.length, 5);
+  assert.match(out, /Couldn't comment "plan-issue: people interrupt its runs": no route/);
+  assert.match(out, /Couldn't file "plan-issue: people tell its runs a result is wrong": no route/);
+});
+
+test('--file with no kind that came back says so and calls no gh', async () => {
+  const lines = [];
+  const calls = [];
+  const rows = [{ command: 'plan-issue', runs: 1, corrections: 1, kinds: [{ key: 'interrupt', count: 1, runsWith: 1 }] }];
+  const gh = (args) => (calls.push(args), { code: 0, stdout: '[]', stderr: '' });
+  const code = await review.fileIssues(rows, { from: '2026-11-09', to: '2026-12-09' }, { gh, log: (line) => lines.push(line), ask: async () => true, repo: 'Org/repo' });
+  assert.equal(code, 0);
+  assert.match(lines.join('\n'), /No kind of correction came back in 2 runs or more: nothing to file\./);
+  assert.equal(calls.length, 0);
+});
+
+test('a transcripts folder it cannot read stops the review and names the folder', async () => {
+  const { code, out } = await run(['--dir', join(tmpdir(), 'transcript-review-no-such-folder')]);
+  assert.equal(code, 1);
+  assert.match(out, /Can't read the transcripts in .*transcript-review-no-such-folder: ENOENT/);
+  assert.doesNotMatch(out, /Corrections in your/);
+});
