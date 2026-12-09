@@ -149,6 +149,7 @@
 - `tests/Test-Evals.ps1`: Test the evals' graders, fixtures and harness against a stand-in for `claude`
 - `tests/Test-SignOff.ps1`: Test the sign-off check an open repository gets, `template/.template/check-sign-off.mjs`
 - `tests/Test-ClaimReplies.ps1`: Test the claim reply an open repository can turn on, `template/.template/answer-claim.mjs`
+- `tests/Test-MergeHotspots.ps1`: Test the merge hotspot report every project gets, `template/.template/find-merge-hotspots.mjs`
 - `tests/Test-CodeQLAlerts.ps1`: Test the check that fails on a CodeQL alert ADR-0077 doesn't accept, `tests/node/codeql-alerts.mjs`
 - `tests/Test-KanbanBoard.ps1`: Test the Kanban board tool, `tools/kanban-board.mjs`
 - `tests/Test-OutsideContributions.ps1`: Test the outside contributions report, `tools/outside-contributions.mjs`
@@ -199,7 +200,7 @@
   - Runs `tests/Test-NuGetLogistics.ps1`, `tests/Test-UpdateBaseline.ps1`, `tests/Test-ReproducibleBuild.ps1`, `tests/Test-CSharpierWrapper.ps1`, `tests/Test-WorktreeBuildScripts.ps1`, `tests/Test-GitVersioningReference.ps1`, `tests/Test-ChangelogHeadings.ps1`, `tests/Test-PlanStateConcurrency.ps1`, `tests/Test-DecisionIndex.ps1` and `tests/Test-EnsurePwsh.ps1`.
   - Runs `tests/Test-EnsureTools.ps1`, `tests/Test-PublishRelease.ps1`, `tests/Test-ChangelogEntries.ps1`, `tests/Test-Workflow.ps1`, `tests/Test-PublishImage.ps1`, `tests/Test-PublishChart.ps1` and `tests/Test-ScorecardAlerts.ps1`.
   - Runs `tests/Test-AdoptionChecklist.ps1`, `tests/Test-NewProjectRemote.ps1`, `tests/Test-AgentRunner.ps1`, `tests/Test-Evals.ps1`, `tests/Test-WindowsFileNames.ps1`, `tests/Test-BestPracticesCriteria.ps1`, `tests/Test-UpdateWindowsCheckout.ps1` and `tests/Test-BrandIcon.ps1`.
-  - Runs `tests/Test-UpdateNotes.ps1`, `tests/Test-Coverage.ps1`, `tests/Test-FileHeaders.ps1`, `tests/Test-Readme.ps1`, `tests/Test-DotnetVersionProse.ps1`, `tests/Test-KanbanBoard.ps1`, `tests/Test-SignOff.ps1`, `tests/Test-OutsideContributions.ps1`, `tests/Test-ClaimReplies.ps1`, `tests/Test-CodeQLAlerts.ps1` and `tests/Test-Markdown.ps1`.
+  - Runs `tests/Test-UpdateNotes.ps1`, `tests/Test-Coverage.ps1`, `tests/Test-FileHeaders.ps1`, `tests/Test-Readme.ps1`, `tests/Test-DotnetVersionProse.ps1`, `tests/Test-KanbanBoard.ps1`, `tests/Test-SignOff.ps1`, `tests/Test-OutsideContributions.ps1`, `tests/Test-ClaimReplies.ps1`, `tests/Test-MergeHotspots.ps1`, `tests/Test-CodeQLAlerts.ps1` and `tests/Test-Markdown.ps1`.
   - Runs `tests/Test-MergeGate.ps1`.
   - Sets up the end-to-end fixtures:
     - With `tests/e2e/Test-RunIssues.ps1 -SetupOnly`, also with `-Scenario max-rounds`, `-Scenario review-with-footer`, `-Scenario push-branch`, `-Scenario fix-now` and `-Scenario blocked-board`.

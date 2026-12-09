@@ -49,6 +49,7 @@ A plan that adds a check describes it on its suite's page, at its place in that 
 - [`tests/Test-LicenseWarning.ps1`](tests/Test-LicenseWarning.md)
 - [`tests/Test-Markdown.ps1`](tests/Test-Markdown.md)
 - [`tests/Test-MergeGate.ps1`](tests/Test-MergeGate.md)
+- [`tests/Test-MergeHotspots.ps1`](tests/Test-MergeHotspots.md)
 - [`tests/Test-NewProjectRemote.ps1`](tests/Test-NewProjectRemote.md)
 - [`tests/Test-NodeSetup.ps1`](tests/Test-NodeSetup.md)
 - [`tests/Test-NuGetLogistics.ps1`](tests/Test-NuGetLogistics.md)
