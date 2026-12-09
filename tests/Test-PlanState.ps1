@@ -816,6 +816,14 @@ try {
     $r = Test-State (Get-State $gh.Repo) @{ unfiled = '0'; next = 'finish-plan' }
     Check 'follow-ups: follow-ups that name another repository and are filed or tracked there let a merged plan finish' $r.Ok $r.Detail
 
+    Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + "`n## Follow-ups`n`n- Wrapped gap: change x in y.ps1,`n  because z. $dash filed as #15`n- Wrapped tracked gap: change u,`n  because v. $dash next $dash already tracked as #16`n")
+    $r = Test-State (Get-State $gh.Repo) @{ unfiled = '0'; next = 'finish-plan' }
+    Check 'follow-ups: a follow-up wrapped across indented lines and marked at the end of its last line lets a merged plan finish' $r.Ok $r.Detail
+
+    Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + "`n## Follow-ups`n`n- Wrapped gap: change x in y.ps1,`n  because z.`n- Filed gap: a. $dash filed as #12`n")
+    $r = Test-State (Get-State $gh.Repo) @{ unfiled = '1'; next = 'ship-plan' }
+    Check 'follow-ups: a follow-up wrapped across indented lines without a mark still counts as unfiled' $r.Ok $r.Detail
+
     Write-Text (Join-Path $gh.Repo 'PLAN.md') ($base + "`n## Follow-ups`n`n- ``owner/other``: Other gap: h.`n")
     $r = Test-State (Get-State $gh.Repo) @{ unfiled = '1'; next = 'ship-plan' }
     Check 'follow-ups: a follow-up that names another repository and is not filed yet goes back to ship-plan' $r.Ok $r.Detail
