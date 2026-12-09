@@ -89,10 +89,10 @@ export function groupByCause(issues) {
 export function groupByCommand(issues) {
   const commands = new Map();
   for (const issue of issues) {
-  for (const name of subjectsOf(issue.title).names) {
-    if (!commands.has(name)) commands.set(name, []);
-    commands.get(name).push(issue);
-  }
+    for (const name of subjectsOf(issue.title).names) {
+      if (!commands.has(name)) commands.set(name, []);
+      commands.get(name).push(issue);
+    }
   }
   const groups = [...commands].map(([name, members]) => ({ name, count: members.length, causes: groupByCause(members) }));
   return groups.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
@@ -117,17 +117,17 @@ export function fixRelease(issue, releases) {
 export function findRegressions(groups, releases) {
   const found = new Map();
   for (const group of groups) {
-  for (const cause of group.causes) {
-    for (const earlier of cause) {
-      const release = fixRelease(earlier, releases);
-      if (!release) continue;
-      for (const issue of cause) {
-        if (issue === earlier || Date.parse(issue.created_at) <= Date.parse(release.published_at)) continue;
-        const known = found.get(issue.number);
-        if (!known || Date.parse(release.published_at) > Date.parse(known.release.published_at)) found.set(issue.number, { issue, earlier, release });
+    for (const cause of group.causes) {
+      for (const earlier of cause) {
+        const release = fixRelease(earlier, releases);
+        if (!release) continue;
+        for (const issue of cause) {
+          if (issue === earlier || Date.parse(issue.created_at) <= Date.parse(release.published_at)) continue;
+          const known = found.get(issue.number);
+          if (!known || Date.parse(release.published_at) > Date.parse(known.release.published_at)) found.set(issue.number, { issue, earlier, release });
+        }
       }
     }
-  }
   }
   return [...found.values()].sort((a, b) => b.issue.number - a.issue.number);
 }
@@ -136,15 +136,15 @@ export function findRegressions(groups, releases) {
 export function findDuplicates(groups) {
   const pairs = new Map();
   for (const group of groups) {
-  for (const cause of group.causes) {
-    for (let i = 0; i < cause.length; i += 1) {
-      for (let j = i + 1; j < cause.length; j += 1) {
-        const [a, b] = [cause[i], cause[j]];
-        const score = similarity(problemWords(subjectsOf(a.title).problem), problemWords(subjectsOf(b.title).problem));
-        if (score >= DUPLICATE_THRESHOLD) pairs.set(`${a.number}-${b.number}`, [a, b]);
+    for (const cause of group.causes) {
+      for (let i = 0; i < cause.length; i += 1) {
+        for (let j = i + 1; j < cause.length; j += 1) {
+          const [a, b] = [cause[i], cause[j]];
+          const score = similarity(problemWords(subjectsOf(a.title).problem), problemWords(subjectsOf(b.title).problem));
+          if (score >= DUPLICATE_THRESHOLD) pairs.set(`${a.number}-${b.number}`, [a, b]);
+        }
       }
     }
-  }
   }
   return [...pairs.values()];
 }
