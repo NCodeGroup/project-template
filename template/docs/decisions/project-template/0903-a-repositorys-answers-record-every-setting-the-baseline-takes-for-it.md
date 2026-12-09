@@ -8,14 +8,14 @@
 
 [ADR-0068](0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md) makes a
 repository's `.copier-answers.yml`, the Landing section of its `AGENTS.md` and its workflows its manifest, so
-`tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>` needs no other argument. Two settings still came only from the
-command line. A project whose own workflows add checks a pull request must pass, such as a reference test on two
-operating systems or a benchmark gate, could name them only with `-RequireChecks`, which replaces every check the
-answers imply, so its maintainer named the template's checks again, from memory, on every run. A ruleset recreated
-from scratch lost those checks, and `.template/Test-MergeGate.ps1` didn't count them as part of the gate
-([ADR-0064](0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)). A
-project whose releases get files after they are published, in a way the baseline doesn't find in its workflows, kept
-mutable releases only while each run passed `-SkipImmutableReleases`
+`tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>` needs no other argument. Two settings have no answer, so they
+come only from the command line. A project whose own workflows add checks a pull request must pass, such as a reference
+test on two operating systems or a benchmark gate, can name them only with `-RequireChecks`, which replaces every check
+the answers imply, so its maintainer names the template's checks again, from memory, on every run. A ruleset recreated
+from scratch loses those checks, and `.template/Test-MergeGate.ps1` doesn't count them as part of the gate
+([ADR-0064](0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)). A project
+whose releases get files after they are published, in a way the baseline doesn't find in its workflows, keeps mutable
+releases only while each run passes `-SkipImmutableReleases`
 ([ADR-0028](0028-github-releases-are-immutable-and-their-tags-signed.md)).
 
 ## Decision
@@ -44,9 +44,9 @@ mutable releases only while each run passed `-SkipImmutableReleases`
    imply, `-RequireChecks auto` reads the latest merged pull request, and `-SkipImmutableReleases` leaves every
    repository of the run mutable. The answers are the normal path.
 
-This amends ADR-0068 decision 3, whose checks came from the template's jobs and the `e2e_check` answer alone, so
-`-RequireChecks` was the only way to name others; ADR-0064 decision 1, whose required checks were the ones the stack
-needs; and ADR-0028, whose `-SkipImmutableReleases` was the only way to keep a repository's releases mutable without a
+This amends ADR-0068 decision 3, whose checks come from the template's jobs and the `e2e_check` answer alone, so
+`-RequireChecks` is the only way to name others; ADR-0064 decision 1, whose required checks are the ones the stack
+needs; and ADR-0028, whose `-SkipImmutableReleases` is the only way to keep a repository's releases mutable without a
 workflow the baseline finds.
 
 ## Options considered
