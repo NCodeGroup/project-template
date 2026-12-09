@@ -377,7 +377,10 @@ else {
 }
 
 Add-RulesetPart 'merge queue' ([bool]@($rules | Where-Object type -eq 'merge_queue').Count)
-Add-RulesetPart 'required checks on an up-to-date branch' ([bool]@(Get-RuleParameters 'required_status_checks' | Where-Object { $_.strict_required_status_checks_policy -eq $true }).Count) 'run tools/Set-RepositoryBaseline.ps1 with -RequireChecks'
+# A merge queue that merges one pull request at a time tests each on the default branch as it merges, so it stands in
+# for the up-to-date requirement (the template's ADR-0904).
+$oneAtATime = [bool]@(Get-RuleParameters 'merge_queue' | Where-Object { [int]$_.max_entries_to_merge -eq 1 }).Count
+Add-RulesetPart 'required checks on an up-to-date branch' ($oneAtATime -or [bool]@(Get-RuleParameters 'required_status_checks' | Where-Object { $_.strict_required_status_checks_policy -eq $true }).Count) 'run tools/Set-RepositoryBaseline.ps1 with -RequireChecks'
 
 # Part 10: the jobs the template renders, each required from GitHub Actions (the template's ADR-0064).
 $answers = Get-RepositoryFile '.copier-answers.yml'
