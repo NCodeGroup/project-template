@@ -2004,6 +2004,10 @@ Check 'workflow: the command scorecard, tools/command-scorecard.mjs, passes ever
 $m = @(Get-MissingText $shipFiles ('add the line `- Re-plan step <N>: <the rest of the subject>` to the end of the plan''s `## Decisions`', 'the line `Re-planned steps: <N>, <N>.`, such as `Re-planned steps: 2, 5.`', 'whose empty `Re-plan step` commits never land (ADR-0902 decision 8'))
 Check 'workflow: ship-plan names each re-planned step on a Re-planned steps: line of the pull request description' (-not $m) ($m -join '; ')
 
+# run-issues keeps the Re-planned steps: line when it rewrites the pull request description (ADR-0902 decision 8).
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'then the `Re-planned steps:` line, when lines of the plan''s `## Decisions` start with `- Re-plan step <N>:`, as `ship-plan` item 6 writes it')
+Check 'workflow: run-issues keeps the Re-planned steps: line when it rewrites the pull request description' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
