@@ -49,6 +49,8 @@ Private [Copier](https://copier.readthedocs.io/) template for new repositories s
   - [kanban-board.mjs](docs/kanban-board.md)
 - [Report Outside Contributions](#report-outside-contributions)
   - [outside-contributions.mjs](docs/outside-contributions.md)
+- [Score Command Runs](#score-command-runs)
+  - [command-scorecard.mjs](docs/command-scorecard.md)
 - [Digest Feedback Issues](#digest-feedback-issues)
   - [feedback-digest.mjs](docs/feedback-digest.md)
 - [Update a Project](#update-a-project)
@@ -194,6 +196,12 @@ An instruction override is the project's word against the template's, so say it 
 `tools/outside-contributions.mjs` reports, for each repository whose `contributions` answer is `open`, how outside contributors' pull requests fared over the last 90 days, so a maintainer can tell whether the policy is working.
 
 **Reference:** [outside-contributions.mjs](docs/outside-contributions.md): how to run it and what each line reports.
+
+## Score Command Runs
+
+`tools/command-scorecard.mjs` counts what the shipped commands' runs leave on GitHub across the repositories you name, by command and by template version, so you can see whether a template release made a command's runs better or worse.
+
+**Reference:** [command-scorecard.mjs](docs/command-scorecard.md): how to run it, where its figures go and what it counts.
 
 ## Digest Feedback Issues
 
