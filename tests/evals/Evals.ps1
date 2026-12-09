@@ -254,12 +254,17 @@ function Test-EvalSetup($Fixture, $Project) {
 
     if ("$($Fixture.Arguments)" -match '#(\d+)') {
         $number = $Matches[1]
+        # Only stdout is parsed: stderr, such as a warning, goes to a file of its own that only a failure reports.
+        $errFile = Join-Path $Project.Folder 'gh-issue-view-stderr.txt'
         $served = Use-FixtureEnvironment $Project.Folder $Project.Bin {
-            @(& gh issue view $number --json title 2>&1 | ForEach-Object { "$_" }) -join "`n"
+            @(& gh issue view $number --json title 2> $errFile | ForEach-Object { "$_" }) -join "`n"
         }
         $title = try { ($served | ConvertFrom-Json).title } catch { $null }
         if ($title) { New-EvalResult 'issue' $true "gh serves issue #$number, $title" }
-        else { New-EvalResult 'issue' $false "gh issue view $number gave: $served" }
+        else {
+            $errors = if (Test-Path -LiteralPath $errFile) { "$(Get-Content -Raw -LiteralPath $errFile)".Trim() } else { '' }
+            New-EvalResult 'issue' $false "gh issue view $number printed: $served$(if ($errors) { "; on stderr: $errors" })"
+        }
     }
 
     if ($Fixture.Plan) {
@@ -348,12 +353,16 @@ function Invoke-EvalJudge($Fixture, $Project, [string]$Claude, [double]$BudgetUs
     } catch {
         return [pscustomobject]@{ Scores = @(); CostUsd = 0.0; Note = "no judge: $($_.Exception.Message)" }
     }
-    Set-Content -LiteralPath (Join-Path $folder 'judge.json') -Value $run.Output
+    $judgeFile = Join-Path $folder 'judge.json'
+    Set-Content -LiteralPath $judgeFile -Value $run.Output
     $json = try { $run.Output | ConvertFrom-Json } catch { $null }
-    if (-not $json) { return [pscustomobject]@{ Scores = @(); CostUsd = 0.0; Note = 'the judge printed no JSON' } }
+    # A judge that ran may have spent money: a cost its output doesn't give is unknown, $null, never 0.
+    $cost = if ($json -and $null -ne $json.total_cost_usd) { [double]$json.total_cost_usd } else { $null }
+    if ($null -eq $cost) { Write-Warning "The judge's cost is unknown: $judgeFile has no total_cost_usd." }
+    if (-not $json) { return [pscustomobject]@{ Scores = @(); CostUsd = $cost; Note = 'the judge printed no JSON' } }
     $ids = @($Fixture.Rubric | ForEach-Object { $_.id })
     $scores = @(@($json.structured_output.scores) | Where-Object { $_ -and $_.id -in $ids } |
         ForEach-Object { [pscustomobject]@{ Id = $_.id; Score = [int]$_.score; Reason = $_.reason } })
     $note = if ($scores.Count -lt $ids.Count) { "the judge scored $($scores.Count) of $($ids.Count) criteria" } else { '' }
-    [pscustomobject]@{ Scores = $scores; CostUsd = [double]$json.total_cost_usd; Note = $note }
+    [pscustomobject]@{ Scores = $scores; CostUsd = $cost; Note = $note }
 }

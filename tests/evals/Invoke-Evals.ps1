@@ -58,6 +58,7 @@ Set-Variable -Name failures -Value ([Collections.Generic.List[string]]::new())
 . (Join-Path $PSScriptRoot '../e2e/Fixture.ps1')
 . (Join-Path $PSScriptRoot 'Evals.ps1')
 $fixtures = @(Get-EvalFixture $PSScriptRoot $Fixture)
+if (-not $fixtures.Count) { "Evals: FAILED (no fixture: no eval.json under $PSScriptRoot)"; exit 1 }
 $TemplateRoot = (Resolve-Path -LiteralPath $TemplateRoot).Path
 if (Test-Path -LiteralPath $Work) { Remove-Item -LiteralPath $Work -Recurse -Force }
 New-Item -ItemType Directory -Force $Work | Out-Null
@@ -97,8 +98,14 @@ foreach ($f in $fixtures) {
         $result.JudgeModel = 'opus'
         $result.Scores = @($judge.Scores)
         $result.JudgeNote = $judge.Note
-        $result.CostUsd += $judge.CostUsd
-        $spent += $judge.CostUsd
+        if ($null -eq $judge.CostUsd) {
+            # An unknown cost may be all the budget the judge was given: count it as spent, so no later call overruns it.
+            $result.JudgeNote = (@($judge.Note, 'its cost is unknown, so the run counts the budget left as spent') | Where-Object { $_ }) -join '; '
+            $spent = $MaxBudgetUsd
+        } else {
+            $result.CostUsd += $judge.CostUsd
+            $spent += $judge.CostUsd
+        }
     }
 }
 

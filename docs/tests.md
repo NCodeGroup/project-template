@@ -1339,6 +1339,10 @@ The `test` check needs it, as it needs the suites.
     - skips the fixtures left once the run's budget is spent
     - passes an `/execute-step` run that makes the step's change and fails one that also changes a file the step doesn't list
     - has an Opus judge score the rubric through `--json-schema` once every grader passes, and reports its scores and cost
+        - fails a fixture whose `claude` session fails, without calling the judge
+    - fails a run that finds no `eval.json`, rather than passing it
+  - The judge scores nothing and says why when its CLI isn't found or it prints no JSON, and says how many criteria it scored when it scores fewer than the rubric holds
+  - A Copilot run's cost is its AI credits in US dollars
   - `.github/workflows/evals.yml` runs only on `workflow_dispatch`, in the `evals` environment, and only its harness step gets `ANTHROPIC_API_KEY`
   - **For:** Always
 - `tests/Test-BrandIcon.ps1`: `node vendor-brand.mjs --check` passes, so `template/NCodeGroup.png` and `vendor-brand.mjs` hold the SHA-256 `brand.lock.json` pins for the NCodeGroup/brand release it names, and the check fails, naming the icon, once a copy of it is removed or holds something else
@@ -1704,7 +1708,7 @@ Every end-to-end test takes `-Tool copilot` to run its prompts in the Copilot CL
 - A fixture passes when every grader passes. The judge's scores are reported, and pass or fail nothing.
 - Each call gets the budget the run has left, of `-MaxBudgetUsd`, 20 US dollars by default. No call starts once the budget is spent, and the fixtures left are reported as skipped.
 - It writes `report.json` and `report.md` in `-Work`: each fixture's graders, the judge's scores, the model each stage ran on and the cost. Under GitHub Actions it adds `report.md` to the run's summary.
-- It exits 1 when a fixture fails or is skipped.
+- It exits 1 when a fixture fails or is skipped, or when it finds no fixture.
 - `-Fixture` takes the fixtures as `<command>/<case>`, one per value or joined by commas, or `all`, the default.
 - `-SetupOnly` builds each fixture and checks it without a model: its command is installed, its `AGENTS.md` says `template-feedback: none`, the stand-in serves its issue, and its known plan's Done-when command fails before a run.
 - `-Tool copilot` runs the commands in the Copilot CLI instead, in a person's run. The judge still runs in Claude Code.

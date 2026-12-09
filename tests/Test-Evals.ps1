@@ -139,7 +139,8 @@ $out = @(& pwsh -NoProfile -File $evals -Fixture plan-issue/none -SetupOnly -Wor
 Check 'harness: a fixture name that matches none stops the run' ($LASTEXITCODE -ne 0 -and ($out -join "`n").Contains('No eval fixture is named plan-issue/none')) ($out -join "`n")
 
 # A run, with a stand-in for claude that writes the plan a test names in EVAL_TEST_PLAN and posts its snapshot: the
-# harness passes the command, its stage's model and the budget left, and grades what the run left.
+# harness passes the command, its stage's model and the budget left, and grades what the run left. EVAL_TEST_CLAUDE=fail
+# fails a command's session, and EVAL_TEST_JUDGE picks what the judge prints: text, partial, nocost, or by default every score.
 $standInDir = Join-Path $Work 'stand-in'
 New-Item -ItemType Directory -Force $standInDir | Out-Null
 $standIn = Join-Path $standInDir 'claude.ps1'
@@ -148,8 +149,18 @@ Write-Text $standIn @'
 Add-Content -LiteralPath (Join-Path $PSScriptRoot 'claude-calls.jsonl') -Value (ConvertTo-Json -Compress -InputObject @{ args = @($args); cwd = (Get-Location).Path })
 $prompt = "$($args[[array]::IndexOf(@($args), '-p') + 1])"
 if ($prompt.StartsWith('You grade')) {
-    '{"session_id":"judge-session-1","total_cost_usd":0.1,"structured_output":{"scores":[{"id":"scope","score":4,"reason":"Only the discount."},{"id":"test-first","score":5,"reason":"The check comes first."},{"id":"step-size","score":4,"reason":"Small steps."},{"id":"invented-paths","score":5,"reason":"Every path exists."}]}}'
+    $scores = '[{"id":"scope","score":4,"reason":"Only the discount."},{"id":"test-first","score":5,"reason":"The check comes first."},{"id":"step-size","score":4,"reason":"Small steps."},{"id":"invented-paths","score":5,"reason":"Every path exists."}]'
+    switch ($env:EVAL_TEST_JUDGE) {
+        'text' { 'The judge has nothing to say.' }
+        'partial' { '{"session_id":"judge-session-1","total_cost_usd":0.1,"structured_output":{"scores":[{"id":"scope","score":4,"reason":"Only the discount."}]}}' }
+        'nocost' { '{"session_id":"judge-session-1","structured_output":{"scores":' + $scores + '}}' }
+        default { '{"session_id":"judge-session-1","total_cost_usd":0.1,"structured_output":{"scores":' + $scores + '}}' }
+    }
     exit 0
+}
+if ($env:EVAL_TEST_CLAUDE -eq 'fail') {
+    'API Error: the session stopped.'
+    exit 1
 }
 if ($prompt -match '^/plan-issue #(\d+)') {
     $name = "issue-$($Matches[1])"
@@ -237,6 +248,54 @@ $workflow = Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.github/workflow
 $on = [regex]::Match($workflow, '(?ms)^on:\r?\n(.*?)^\S').Groups[1].Value
 Check 'workflow: evals.yml runs only on workflow_dispatch' ($on -match '(?m)^  workflow_dispatch:' -and $on -notmatch '(?m)^  (push|pull_request|pull_request_target|schedule|merge_group|workflow_run|issue_comment):') $on
 Check 'workflow: evals.yml runs the harness in the evals environment, the one step that gets ANTHROPIC_API_KEY' ($workflow -match '(?m)^    environment: evals\r?$' -and [regex]::Matches($workflow, 'secrets\.').Count -eq 1 -and $workflow.Contains('ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}') -and $workflow.Contains('run: ./tests/evals/Invoke-Evals.ps1 -Fixture $env:FIXTURES -MaxBudgetUsd ([double]$env:BUDGET_USD)')) ''
+
+# A run that finds no eval.json fails: a copy of the harness, whose own folder holds no fixture.
+$emptyTests = Join-Path $Work 'empty/tests'
+New-Item -ItemType Directory -Force (Join-Path $emptyTests 'evals'), (Join-Path $emptyTests 'e2e') | Out-Null
+Copy-Item -LiteralPath $evals, (Join-Path $PSScriptRoot 'evals/Evals.ps1') -Destination (Join-Path $emptyTests 'evals')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'e2e/Fixture.ps1'), (Join-Path $PSScriptRoot 'e2e/Agent.ps1') -Destination (Join-Path $emptyTests 'e2e')
+$out = @(& pwsh -NoProfile -File (Join-Path $emptyTests 'evals/Invoke-Evals.ps1') -TemplateRoot $repoRoot -Work (Join-Path $Work 'empty-work') 2>&1) -join "`n"
+$code = $LASTEXITCODE
+Check 'harness: a run that finds no eval.json fails rather than passing' ($code -eq 1 -and $out.Contains('Evals: FAILED (no fixture: no eval.json under') -and -not $out.Contains('Evals: PASSED')) $out
+
+# A claude session that fails fails the fixture, and no judge is called.
+$env:EVAL_TEST_CLAUDE = 'fail'
+$run = Invoke-Run 'run-fail' @('-Fixture', 'plan-issue/bugfix', '-MaxBudgetUsd', '5')
+$env:EVAL_TEST_CLAUDE = $null
+$r = $run.Fixtures[0]
+$session = @($r.Graders | Where-Object Name -EQ 'session')[0]
+Check 'harness: a claude session that fails, printing no JSON, fails the session grader and the fixture, and no judge is called' ($run.ExitCode -eq 1 -and $r.Status -eq 'fail' -and -not $session.Pass -and @(Read-Call).Count -eq 1 -and $r.CostUsd -eq 0) $run.Output
+
+# The judge's failure branches, called directly with a stand-in fixture and the scratch repository's plan.
+$judgeFixture = [pscustomobject]@{
+    Command = 'plan-issue'; Arguments = '#1'; Issues = $null; Plan = $null
+    Rubric = @([pscustomobject]@{ id = 'scope'; criterion = 'Only what the issue asks.' }, [pscustomobject]@{ id = 'step-size'; criterion = 'Small steps.' })
+}
+$judgeProject = [pscustomobject]@{ Folder = Join-Path $Work 'judge-unit'; App = $repo }
+$j = Invoke-EvalJudge $judgeFixture $judgeProject (Join-Path $Work 'no-such-claude.ps1') 1 1
+Check 'judge: a judge whose CLI isn''t found scores nothing, costs nothing and says why' (@($j.Scores).Count -eq 0 -and $j.CostUsd -eq 0 -and $j.Note.StartsWith('no judge: Claude Code CLI not found')) ($j | ConvertTo-Json -Compress -Depth 4)
+$env:EVAL_TEST_JUDGE = 'text'
+$j = Invoke-EvalJudge $judgeFixture $judgeProject $standIn 1 1
+Check 'judge: a judge that prints no JSON scores nothing and says so' (@($j.Scores).Count -eq 0 -and $j.Note -eq 'the judge printed no JSON') ($j | ConvertTo-Json -Compress -Depth 4)
+$env:EVAL_TEST_JUDGE = 'partial'
+$j = Invoke-EvalJudge $judgeFixture $judgeProject $standIn 1 1
+$env:EVAL_TEST_JUDGE = $null
+Check 'judge: a judge that scores fewer criteria than the rubric holds says how many it scored' (@($j.Scores).Count -eq 1 -and $j.Scores[0].Id -eq 'scope' -and $j.Note -eq 'the judge scored 1 of 2 criteria' -and $j.CostUsd -eq 0.1) ($j | ConvertTo-Json -Compress -Depth 4)
+
+# A Copilot run's cost is its AI credits in US dollars.
+$copilotAgent = [pscustomobject]@{ Tool = 'copilot'; CostUsd = 0.0; Credits = @{ a = 100 } }
+Check 'cost: a Copilot run''s cost is its AI credits at $CopilotCreditsPerUsd to the dollar' ((Get-EvalAgentCost $copilotAgent) -eq 100 / $CopilotCreditsPerUsd) "$(Get-EvalAgentCost $copilotAgent)"
+
+# A judge whose output gives no cost has an unknown cost, which the harness counts as the whole budget left.
+$env:EVAL_TEST_JUDGE = 'nocost'
+$judgeOut = @(Invoke-EvalJudge $judgeFixture $judgeProject $standIn 1 1 3>&1)
+$j = @($judgeOut | Where-Object { $_ -isnot [Management.Automation.WarningRecord] })[0]
+$warning = "$(@($judgeOut | Where-Object { $_ -is [Management.Automation.WarningRecord] })[0])"
+Check 'judge: a judge whose output has no total_cost_usd has an unknown cost, with a warning that names its judge.json' (@($j.Scores).Count -eq 2 -and $null -eq $j.CostUsd -and $warning.Contains('judge.json has no total_cost_usd')) "$($j | ConvertTo-Json -Compress -Depth 4) $warning"
+$run = Invoke-Run 'run-judge-nocost' @('-Fixture', 'plan-issue/bugfix,plan-issue/feature', '-MaxBudgetUsd', '5')
+$env:EVAL_TEST_JUDGE = $null
+$spentUsd = (Get-Content -Raw -LiteralPath (Join-Path $run.Work 'report.json') | ConvertFrom-Json).spentUsd
+Check 'harness: a judge whose cost is unknown counts as spending the budget left, so the fixtures after it are skipped' ($run.ExitCode -eq 1 -and @(Read-Call).Count -eq 2 -and $run.Fixtures[0].Status -eq 'pass' -and $run.Fixtures[0].JudgeNote.Contains('its cost is unknown') -and $run.Fixtures[1].Status.StartsWith('skipped') -and $spentUsd -eq 5) $run.Output
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Evals: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
