@@ -1,4 +1,4 @@
-An issue whose work needs a repository other than its own names each one at the top of its body, so whoever takes it up has them before starting: a Claude Code cloud session reaches only the repositories attached to it, and a session on a PC only the clones beside this one. A repository counts when the work changes files there, files or edits issues there, reads code there it can't do without, or waits on an issue there. Write it as a callout that opens the body, before any `Blocked by` callout and before a `Part of` line, with one repository per line:
+An issue whose work needs a repository other than its own names each one at the top of its body, so whoever takes it up has them before starting: a Claude Code cloud session reaches only the repositories attached to it, and a session on a PC only the clones beside this one. A repository counts when the work changes files there, files or edits issues there, reads code there it can't do without, or waits on an issue there. Write it as a callout that opens the body, before any `Blocked by` callout and before a `Part of` line, with one repository per list line, never several names on one line:
 
 ```markdown
 > [!NOTE]
