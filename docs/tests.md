@@ -1340,7 +1340,7 @@ The `test` check needs it, as it needs the suites.
     - skips the fixtures left once the run's budget is spent
     - passes an `/execute-step` run that makes the step's change and fails one that also changes a file the step doesn't list
     - has an Opus judge score the rubric through `--json-schema` once every grader passes, and reports its scores and cost
-        - fails a fixture whose `claude` session fails, without calling the judge
+    - fails a fixture whose `claude` session fails, without calling the judge
     - fails a run that finds no `eval.json`, rather than passing it
     - counts a judge whose cost it can't read as spending the budget left, so the fixtures after it are skipped
   - The judge scores nothing and says why when its CLI isn't found or it prints no JSON, and says how many criteria it scored when it scores fewer than the rubric holds
