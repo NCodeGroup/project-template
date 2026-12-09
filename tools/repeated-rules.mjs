@@ -44,7 +44,9 @@ export function normalize(line) {
 
 /**
  * The lines of a Markdown instruction file that state a rule, without their list or quote markers. Front matter,
- * fenced code, headings, HTML comments, table rows and lines of fewer than MIN_WORDS words are left out.
+ * fenced code, headings, HTML comments, table rows and lines of fewer than MIN_WORDS words are left out. A fence closes
+ * only on a run of its own character at least as long as the one that opened it, with nothing but whitespace after
+ * it, as CommonMark has it.
  */
 export function ruleLines(text) {
   const lines = String(text ?? '').split(/\r?\n/);
@@ -57,20 +59,26 @@ export function ruleLines(text) {
   let fence;
   for (; index < lines.length; index += 1) {
     const line = lines[index];
-    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
-    if (marker !== undefined) {
-      if (fence === undefined) fence = marker[0];
-      else if (marker[0] === fence) fence = undefined;
+    const run = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence !== undefined) {
+      if (run !== null && run[1][0] === fence[0] && run[1].length >= fence.length && run[2].trim() === '') fence = undefined;
       continue;
     }
-    if (fence !== undefined || /^\s*(#|<!--|\|)/.test(line)) continue;
+    if (run !== null) {
+      fence = run[1];
+      continue;
+    }
+    if (/^\s*(#|<!--|\|)/.test(line)) continue;
     const rule = line.replace(/^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+)?/, '').trim();
     if ((rule.match(/[A-Za-z]{2,}/g) ?? []).length >= MIN_WORDS) rules.push(rule);
   }
   return rules;
 }
 
-/** A word's stem: without an -ing, -ed or -s ending, then a final e, then a doubled final consonant, keeping 3 letters. */
+/**
+ * A word's stem: without an -ing, -ed or -s ending, then a final e, then a doubled final consonant, keeping 3
+ * letters.
+ */
 export function stem(word) {
   let stemmed = word;
   const ending = ['ing', 'ed', 's'].find((suffix) => stemmed.endsWith(suffix) && stemmed.length - suffix.length >= 3);
@@ -151,7 +159,10 @@ export function addedLines(before, after) {
   return added;
 }
 
-/** The key an issue's marker gives a line: a hash of its repository, path and text, so the marker quotes none of them. */
+/**
+ * The key an issue's marker gives a line: a hash of its repository, path and text, so the marker quotes none of
+ * them.
+ */
 export function lineKey(repo, path, line) {
   return createHash('sha256').update(`${repo.toLowerCase()}\n${path}\n${normalize(line)}`).digest('hex').slice(0, 16);
 }
@@ -291,6 +302,9 @@ export function readRepository(repo, get, files) {
 }
 
 const USAGE = 'Usage: node tools/repeated-rules.mjs --repo <owner/name> --repo <owner/name> ... [--feedback-repo <owner/name>] [--file]';
+// REPO is copied from tools/command-scorecard.mjs, whyFailed from tools/feedback-digest.mjs, and GH_TIMEOUT_MS and
+// runGh from feedback-digest.mjs, command-scorecard.mjs, outside-contributions.mjs and kanban-board.mjs: a fix to one
+// belongs in its twins.
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._][A-Za-z0-9._-]*$/;
 const OWN_PEOPLE = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 const PAGE_SIZE = 100;

@@ -312,3 +312,25 @@ test('runGh passes the input to gh and turns a timeout into a failure', () => {
   assert.equal(ok.code, 0);
   assert.equal(rules.runGh(['api', 'user'], undefined, () => ({ error: { code: 'ETIMEDOUT' } })).code, 1);
 });
+
+test('ruleLines closes a fence only on a run of its own character at least as long, with nothing after it', () => {
+  const text = [
+    '````markdown',
+    '```',
+    'Inside the outer fence, this sample line is never a rule.',
+    '```',
+    '````',
+    'After the outer fence, this line states a real rule.',
+    '```',
+    '```js',
+    'Inside the second fence, this line is never a rule either.',
+    '``` ',
+    'After the second fence, this line states another rule.',
+  ].join('\n');
+  assert.deepEqual(ruleLines(text), ['After the outer fence, this line states a real rule.', 'After the second fence, this line states another rule.']);
+});
+
+test('ruleLines keeps a line of exactly MIN_WORDS words of two letters or more, and drops a line of one fewer', () => {
+  assert.equal(rules.MIN_WORDS, 5);
+  assert.deepEqual(ruleLines('- Run a test on b push.\n- Run a test on every b push.\n'), ['Run a test on every b push.']);
+});
