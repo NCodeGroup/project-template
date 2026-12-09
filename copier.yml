@@ -495,6 +495,20 @@ e2e_check:
   when: "{{ e2e_check | default('') | string | length > 0 }}"
   validator: "{% if e2e_check and (e2e_check != (e2e_check | trim) or (e2e_check | regex_replace('^[A-Za-z0-9][A-Za-z0-9 ()._/-]*$', ''))) %}The check's name, of letters, digits, spaces, (, ), ., _, / and -, such as End-to-end tests{% endif %}"
 
+# Not asked when the project is created; recorded only while set, as e2e_check is. Each records a setting of the repository that tools/Set-RepositoryBaseline.ps1 reads from the default branch's answers, so -Repo alone applies it (the template's ADR-0903). required_checks names the checks of the project's own workflows that the merge gate requires, beyond the jobs the template renders and the e2e_check answer's check, each required once a workflow on the default branch that runs on pull_request defines its job. mutable_releases keeps the repository's GitHub releases mutable, as -SkipImmutableReleases does for one run, and leaves SECURITY.md's "Releases are immutable" paragraph out.
+required_checks:
+  type: str
+  help: "The checks the project's own workflows report on pull_request and merge_group that the merge gate requires, beyond the jobs the template renders, separated by commas, such as Reference tests (ubuntu-latest), Benchmark gate, or blank for none"
+  default: ""
+  when: "{{ required_checks | default('') | string | length > 0 }}"
+  validator: "{% set checks = required_checks.split(',') | map('trim') | list %}{% set ns = namespace(bad=false) %}{% for check in checks %}{% if not check or (check | regex_replace('^[A-Za-z0-9][A-Za-z0-9 ()._/-]*$', '')) %}{% set ns.bad = true %}{% endif %}{% endfor %}{% if required_checks and ns.bad %}A check's name of letters, digits, spaces, (, ), ., _, / and -, such as Benchmark gate, or several separated by commas{% elif required_checks and checks | unique(case_sensitive=true) | list | length != checks | length %}Each check once{% endif %}"
+
+mutable_releases:
+  type: bool
+  help: "Keep this repository's GitHub releases mutable, for one whose releases get files after they are published in a way tools/Set-RepositoryBaseline.ps1 doesn't find in its workflows?"
+  default: false
+  when: "{{ mutable_releases | default(false) }}"
+
 file_headers:
   type: bool
   help: "Fail CI on a source file that doesn't start with the copyright line and the SPDX license line? Existing projects stay as they are until they answer yes"

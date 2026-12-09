@@ -93,9 +93,10 @@
                 no condition that skips the Analyze jobs, unless GitHub says the repository is public, and nothing
                 for the template's codeql.yml, a public repository or without codeql.yml.
       immutable Get-ImmutableReleaseNote says to delete or leave out SECURITY.md's "Releases are immutable" paragraph
-                when a workflow runs on a release event or uploads release assets, and nothing otherwise, such as
-                for an upload named only in a comment line or a workflow that attaches files to a draft release
-                before it publishes it.
+                when a workflow runs on a release event or uploads release assets, or .copier-answers.yml answers
+                mutable_releases: true, and nothing otherwise, such as for an upload named only in a comment line, a
+                workflow that attaches files to a draft release before it publishes it, or answers without
+                mutable_releases; the answer gives the note without a .github/workflows folder.
       github-repository Get-GitHubRepository in Update-Project.ps1 and tools\adopt\Adoption.psm1's copy give the same
                 Owner/Name for the same addresses, https with or without credentials or .git, scp-style SSH and ssh://, and
                 nothing for another host, a host in other letter case, a name with a space, a deeper path or a second line;
@@ -1353,7 +1354,7 @@ $codeqlVisibilityNote
 $immutableNote = & {
     $updateScript = Join-Path $repoRoot 'template\.template\Update-Project.ps1'
     $ast = [Management.Automation.Language.Parser]::ParseFile($updateScript, [ref]$null, [ref]$null)
-    foreach ($fnName in 'Get-WorkflowEvents', 'Test-ReleaseAssetWorkflow', 'Get-ImmutableReleaseNote') {
+    foreach ($fnName in 'Get-Answer', 'Get-WorkflowEvents', 'Test-ReleaseAssetWorkflow', 'Get-ImmutableReleaseNote') {
         $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
         . ([scriptblock]::Create($fn.Extent.Text))
     }
@@ -1367,14 +1368,24 @@ $immutableNote = & {
         'no paragraph'                   = @{ Security = "# Security`n"; File = 'publish.yml'; Workflow = $releaseEvent; Offered = $false; Want = @() }
         'paragraph, upload in a comment' = @{ Security = $paragraph; File = 'notes.yml'; Workflow = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      # gh release upload runs in attach.yml`n      - run: echo hi`n"; Offered = $false; Want = @() }
         'paragraph, draft-then-publish workflow' = @{ Security = $paragraph; File = 'publish.yml'; Workflow = $draftPublish; Offered = $false; Want = @() }
+        'paragraph, mutable_releases answer' = @{ Security = $paragraph; File = 'ci.yml'; Workflow = "on:`n  push:`njobs:`n  build:`n    runs-on: x`n"; Answers = "stack: python`nmutable_releases: true`n"; Offered = $false; Want = @('SECURITY.md says releases are immutable, but the mutable_releases answer in .copier-answers.yml is true, so', 'ADR-0028 and ADR-0903', 'Delete the paragraph') }
+        'paragraph, release workflow and mutable_releases answer' = @{ Security = $paragraph; File = 'publish.yml'; Workflow = $releaseEvent; Answers = "mutable_releases: true`n"; Offered = $false; Want = @('.github/workflows/publish.yml run on a release event or upload release assets, which an immutable release refuses once it is published, and the mutable_releases answer in .copier-answers.yml is true', 'Delete the paragraph') }
+        'no paragraph, mutable_releases answer' = @{ Security = "# Security`n"; File = 'ci.yml'; Workflow = "on:`n  push:`n"; Answers = "mutable_releases: true`n"; Offered = $false; Want = @() }
+        'paragraph, answers without mutable_releases' = @{ Security = $paragraph; File = 'ci.yml'; Workflow = "on:`n  push:`n"; Answers = "stack: python`n"; Offered = $false; Want = @() }
+        'paragraph, mutable_releases answer, no workflows folder' = @{ Security = $paragraph; Answers = "mutable_releases: true`n"; Offered = $false; Want = @('SECURITY.md says releases are immutable, but the mutable_releases answer in .copier-answers.yml is true, so', 'Delete the paragraph') }
+        'paragraph, no workflows folder' = @{ Security = $paragraph; Offered = $false; Want = @() }
     }
     foreach ($name in $immutableCases.Keys) {
         $case = $immutableCases[$name]
         $folder = Join-Path $Work "immutable-$($name -replace '\W+', '-')"
         $workflows = Join-Path $folder '.github/workflows'
-        $null = New-Item -ItemType Directory -Path $workflows -Force
+        $null = New-Item -ItemType Directory -Path $folder -Force
         [IO.File]::WriteAllText((Join-Path $folder 'SECURITY.md'), $case.Security)
-        [IO.File]::WriteAllText((Join-Path $workflows $case.File), $case.Workflow)
+        if ($case.File) {
+            $null = New-Item -ItemType Directory -Path $workflows -Force
+            [IO.File]::WriteAllText((Join-Path $workflows $case.File), $case.Workflow)
+        }
+        if ($case.Answers) { [IO.File]::WriteAllText((Join-Path $folder '.copier-answers.yml'), $case.Answers) }
         Push-Location $folder
         try { $note = (Get-ImmutableReleaseNote $case.Offered) -join "`n" }
         finally { Pop-Location }

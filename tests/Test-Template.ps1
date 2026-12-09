@@ -297,6 +297,9 @@ $cases = @(
     @{ Name = 'python-public-packages-alone'; Stack = 'python'; Data = @{ public_packages = 'true' }; Refused = 'Holds the releases of the images and charts' }
     @{ Name = 'python-release-workflow-no-dockerfile'; Stack = 'python'; Data = @{ container_release_workflows = '.github/workflows/a.yml' }; Refused = 'Starts workflows only after' }
     @{ Name = 'python-bad-e2e-check'; Stack = 'python'; Data = @{ e2e_check = 'e2e, smoke' }; Refused = "The check's name" }
+    @{ Name = 'python-repository-answers'; Stack = 'python'; Data = @{ required_checks = 'Reference tests (ubuntu-latest), Benchmark gate'; mutable_releases = 'true' } }
+    @{ Name = 'python-bad-required-checks'; Stack = 'python'; Data = @{ required_checks = 'Benchmark gate,' }; Refused = "A check's name" }
+    @{ Name = 'python-required-checks-twice'; Stack = 'python'; Data = @{ required_checks = 'Benchmark gate, Benchmark gate' }; Refused = 'Each check once' }
     @{ Name = 'dotnet-author-comment'; Stack = 'dotnet'; Data = @{ author_name = 'C# Tools; Inc.' } }
 )
 if ($Only) {
@@ -1356,13 +1359,14 @@ foreach ($case in $cases) {
     $chartPath = Join-Path $dest '.github\workflows\helm-chart.yml'
     Check "${name}: container-image.yml exactly where container_dockerfile names a Dockerfile, and helm-chart.yml exactly where helm_chart names a chart" ((Test-Path -LiteralPath $imagePath) -eq $imageWanted -and (Test-Path -LiteralPath $chartPath) -eq $chartWanted)
     $deployAnswers = Get-Content -LiteralPath (Join-Path $dest '.copier-answers.yml') -Raw
-    $answerMisses = @(foreach ($key in 'container_dockerfile', 'container_image', 'container_platforms', 'container_release_workflows', 'helm_chart', 'public_packages', 'e2e_check') {
+    $answerMisses = @(foreach ($key in 'container_dockerfile', 'container_image', 'container_platforms', 'container_release_workflows', 'helm_chart', 'public_packages', 'e2e_check', 'required_checks', 'mutable_releases') {
         if ($case.Data -and $case.Data.$key) {
             if ($deployAnswers -notmatch ('(?m)^' + $key + ': ' + [regex]::Escape($case.Data.$key) + '\r?$')) { $key }
         }
         elseif ($deployAnswers -match ('(?m)^' + $key + ':')) { $key }
     })
-    Check "${name}: .copier-answers.yml records container_dockerfile, container_image, container_platforms, container_release_workflows, helm_chart, public_packages and e2e_check only where they are set" (-not $answerMisses) ($answerMisses -join ', ')
+    Check "${name}: .copier-answers.yml records container_dockerfile, container_image, container_platforms, container_release_workflows, helm_chart, public_packages, e2e_check, required_checks and mutable_releases only where they are set" (-not $answerMisses) ($answerMisses -join ', ')
+    Check "${name}: SECURITY.md leaves out the immutable-releases paragraph where the mutable_releases answer is set" (-not ($case.Data -and $case.Data.mutable_releases) -or -not $securityText.Contains('Releases are immutable')) $securityText
     if ($imageWanted) {
         $imageText = Get-Content -LiteralPath $imagePath -Raw
         $imageUses = [regex]::Matches($imageText, '(?m)^\s+(?:- )?uses: (\S+)@(\S+)[ \t]*(#[^\r\n]*)?\r?$')
