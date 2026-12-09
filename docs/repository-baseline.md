@@ -24,19 +24,24 @@ A repository's manifest is what it already has on its default branch: `.copier-a
   - The protect hook.
   - The approvals, from `code-review.yml`.
   - The CodeQL and release-asset workflows.
+  - Whether releases stay mutable, from the `mutable_releases` answer.
 - **What GitHub decides live:** the repository's visibility, its writers, the approver secret and the plan.
   - The derived checks are the same for a public and a private repository.
   - What differs by visibility: a private repository on GitHub Free gets no rulesets, and the pre-push hook protects it ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
   - Only a public repository gets secret scanning and push protection, CodeQL, Scorecard and the `pull_request_target` event policy.
 - **The required checks, without `-RequireChecks`:** a repository with a `.copier-answers.yml` gets them in three parts.
-  - First, the checks its answers imply: the list `.template/Test-MergeGate.ps1` checks, which is `build-and-test`, `Markdown checks` and `Dependency review`, plus `reproducible-build` for a .NET library, `Container image`, `Helm chart` and the `e2e_check` answer's check.
+  - First, the checks its answers imply: the list `.template/Test-MergeGate.ps1` checks, which is `build-and-test`, `Markdown checks` and `Dependency review`, plus `reproducible-build` for a .NET library, `Container image`, `Helm chart`, the `e2e_check` answer's check and each check the `required_checks` answer names, once.
     - `Check sign-off` is left out, since the contribution policy adds it.
     - Each check counts once a workflow on the default branch that runs on `pull_request` defines its job.
   - Second, a check "Protect main" already requires stays while another app, or none, reports it, or a workflow on the default branch names it.
     - A GitHub Actions check no workflow names is dropped, since it never reports and blocks every merge.
   - Third, where that leaves none, the GitHub Actions jobs that passed on the latest merged pull request, leaving out a job whose workflow filters `pull_request` by paths.
   - A file it can't read leaves the checks as they are, and a repository without `.copier-answers.yml` keeps its checks.
-- **Overrides:** `-RequireChecks '<names>'` names the checks, and `-RequireChecks auto` reads the latest merged pull request, as Required Checks says.
+- **The repository's own settings:** every setting the script takes for one repository is an answer in its `.copier-answers.yml`, so `-Repo` alone applies it ([ADR-0903](../template/docs/decisions/project-template/0903-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
+  - `required_checks` names the checks of its own workflows that the merge gate requires, as Required Checks says.
+  - `mutable_releases` keeps its releases mutable, as Immutable Releases says.
+  - The merge value stays in the Landing section of `AGENTS.md`, which the script reads; `-Merge auto` sets up the gate for one run before that line says `auto`.
+- **Overrides, for one run:** `-RequireChecks '<names>'` names every check, the template's too, `-RequireChecks auto` reads the latest merged pull request, as Required Checks says, and `-SkipImmutableReleases` leaves releases mutable.
 
 ## When It Runs
 
@@ -109,7 +114,12 @@ The script requires no approval, except where NCode Review's approver is set up,
 ### Required Checks
 
 - Without `-RequireChecks`, a repository with a `.copier-answers.yml` gets the checks [the manifest](#the-manifest) implies, and each run keeps them current.
-- `-RequireChecks` overrides that: it names the CI jobs a pull request must pass as required status checks.
+- A project whose own workflows run checks the merge gate needs names them in its `required_checks` answer, so every run requires them with `-Repo` alone ([ADR-0903](../template/docs/decisions/project-template/0903-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
+  - It records them once, such as with `.\.template\Update-Project.ps1 -Data @{ required_checks = 'Reference tests (ubuntu-latest), Benchmark gate' }`.
+  - Each is required once a workflow on the default branch that runs on `pull_request` defines its job, and is listed as waiting until then.
+  - Name jobs that also run on `merge_group`: a check that never reports in the merge queue blocks every merge under `merge: auto`.
+    - Under `merge: auto`, or where "Protect main" keeps a merge queue, the script prints a notice naming each required check whose job no workflow on the default branch that runs on `merge_group` defines, and still requires it.
+- `-RequireChecks` overrides that for one run: it names every CI job a pull request must pass as required status checks, the template's too.
 - It requires them on a branch that is up to date with the default branch.
 - Name only jobs that run on pull requests with `-RequireChecks`, because a job that runs on a release or a schedule never reports on a pull request, and requiring it would block every merge.
 - **`-RequireChecks auto`:** it names the jobs for you, from the latest merged pull request, and leaves out a job whose workflow filters `pull_request` by `paths` or `paths-ignore`.
@@ -194,6 +204,9 @@ The script also turns on immutable releases where they are off, after which GitH
 - It does not leave them off for a workflow that attaches files with `gh release upload` only to a draft it made with `gh release create --draft` and publishes after with `gh release edit --draft=false`, as NCodeGroup/brand's `publish.yml` does.
 - It leaves them off where it can't read a workflow file.
 - It leaves them off with `-SkipImmutableReleases`.
+- It leaves them off where the default branch's `.copier-answers.yml` answers `mutable_releases: true`, the repository's own record of the same choice, or where it can't read that file ([ADR-0903](../template/docs/decisions/project-template/0903-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
+  - Where they are already on beside that answer, it prints a notice with the `gh api -X DELETE` command that turns them off.
+  - `.template/Update-Project.ps1` and `Adopt-Project.ps1` then say to delete `SECURITY.md`'s "Releases are immutable" paragraph, which a project's own `SECURITY.md` keeps.
 - Where such a workflow is the reason, the line names the files, and `.template/Update-Project.ps1` then says to delete `SECURITY.md`'s "Releases are immutable" paragraph.
   - `Adopt-Project.ps1` prints the same note.
 - Where they are already on and such a workflow exists, it prints a notice with the `gh api -X DELETE` command that turns them off, because it never loosens a setting ([ADR-0028](../template/docs/decisions/project-template/0028-github-releases-are-immutable-and-their-tags-signed.md)).
@@ -236,6 +249,7 @@ Under `merge: person`, the default, the baseline changes nothing for the gate. A
   - `Container image` where the `container_dockerfile` answer names one or more Dockerfiles: `.github/workflows/container-image.yml` builds each image for each platform, runs its own check and scans it with Grype, and its one `Container image` job fails when any image doesn't build or has a vulnerability of high severity or above that has a fix.
   - `Helm chart` where the `helm_chart` answer names a chart: `.github/workflows/helm-chart.yml` lints it and runs `helm install --dry-run=server` on a `kind` cluster.
   - The check the `e2e_check` answer names, for an end-to-end suite: the template renders no job for it, so the project's own workflow runs the suite on `pull_request` and `merge_group` under that job name.
+  - Each check the `required_checks` answer names, for the project's own workflows, once: the template renders no job for them either, so the project's workflows run them on `pull_request` and `merge_group` under those job names.
   - Without a `.copier-answers.yml` the stack is unknown, so the part is `not readable`.
   - CodeQL counts through the code-scanning rule in a public repository and is `not required` in a private one, which runs no CodeQL ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
   - The script adds a required check only once its job is on the default branch, since a check that never reports blocks every merge: `-RequireChecks` overrides, and a `missing` line prints the command.

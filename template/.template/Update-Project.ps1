@@ -153,9 +153,10 @@
     A project without a default_branch answer gets the branch origin/HEAD names, recorded only when it isn't main, so
     the workflows run on it and a library's README badges read it (the template's ADR-0060).
     When SECURITY.md, or the template's change to it that the update shows, says releases are immutable and a workflow
-    in .github/workflows runs on a release event or uploads release assets, whose releases the template's
-    tools/Set-RepositoryBaseline.ps1 leaves mutable, it says to delete or leave out that paragraph, also when the
-    project is already up to date (the template's ADR-0028).
+    in .github/workflows runs on a release event or uploads release assets, or .copier-answers.yml answers
+    mutable_releases: true, whose releases the template's tools/Set-RepositoryBaseline.ps1 leaves mutable, it says to
+    delete or leave out that paragraph, also when the project is already up to date (the template's ADR-0028 and
+    ADR-0903).
     With NCode Review, when .github/workflows/code-review.yml pins NCodeGroup/code-review before v1.5.0, passes no
     approve: true or passes approve: true without approver-private-key, or AGENTS.md's Landing section doesn't say
     draft: yes, it says what to change, to store the approver's key with tools/Enable-CodeReview.ps1
@@ -671,15 +672,17 @@ function Test-ReleaseAssetWorkflow([string]$Text) {
 
 # SECURITY.md's Verify a Release section says releases are immutable, which the template's
 # tools/Set-RepositoryBaseline.ps1 leaves off where a workflow runs on a release event or uploads release assets
-# (ADR-0028).
+# (ADR-0028), or where the project's .copier-answers.yml answers mutable_releases: true (ADR-0903).
 # The template's Adopt-Project.ps1 has a copy of this function; tests/Test-UpdateNotes.ps1 keeps the copies equal.
 function Get-ImmutableReleaseNote([bool]$Offered) {
     $says = (Test-Path -LiteralPath SECURITY.md) -and (Get-Content -LiteralPath SECURITY.md -Raw) -match '(?m)^Releases are immutable'
-    if (-not ($says -or $Offered) -or -not (Test-Path -LiteralPath .github/workflows)) { return }
-    $files = @(Get-ChildItem -LiteralPath .github/workflows -File | Where-Object { $_.Name -match '\.ya?ml$' -and (Test-ReleaseAssetWorkflow (Get-Content -LiteralPath $_.FullName -Raw)) } | ForEach-Object { ".github/workflows/$($_.Name)" })
-    if (-not $files) { return }
+    if (-not ($says -or $Offered)) { return }
+    $files = @(if (Test-Path -LiteralPath .github/workflows) { Get-ChildItem -LiteralPath .github/workflows -File | Where-Object { $_.Name -match '\.ya?ml$' -and (Test-ReleaseAssetWorkflow (Get-Content -LiteralPath $_.FullName -Raw)) } | ForEach-Object { ".github/workflows/$($_.Name)" } })
+    $mutable = (Test-Path -LiteralPath .copier-answers.yml) -and (Get-Answer 'mutable_releases') -eq 'true'
+    if (-not ($files.Count -or $mutable)) { return }
+    $why = @(if ($files.Count) { "$($files -join ', ') run on a release event or upload release assets, which an immutable release refuses once it is published" }; if ($mutable) { 'the mutable_releases answer in .copier-answers.yml is true' }) -join ', and '
     ''
-    "$(if ($says) { 'SECURITY.md says' } else { 'The template''s change to SECURITY.md above says' }) releases are immutable, but $($files -join ', ') run on a release event or upload release assets, which an immutable release refuses once it is published, so the template's tools/Set-RepositoryBaseline.ps1 leaves this repository's releases mutable (the template's ADR-0028, in docs/decisions/project-template/). $(if ($says) { 'Delete' } else { 'Leave out' }) the paragraph of its Verify a Release section that starts `"Releases are immutable`"."
+    "$(if ($says) { 'SECURITY.md says' } else { 'The template''s change to SECURITY.md above says' }) releases are immutable, but $why, so the template's tools/Set-RepositoryBaseline.ps1 leaves this repository's releases mutable (the template's ADR-0028$(if ($mutable) { ' and ADR-0903' }), in docs/decisions/project-template/). $(if ($says) { 'Delete' } else { 'Leave out' }) the paragraph of its Verify a Release section that starts `"Releases are immutable`"."
 }
 
 # tag-release.yml grants ci.yml only contents: read (ADR-0026). GitHub checks every job of a called workflow against
