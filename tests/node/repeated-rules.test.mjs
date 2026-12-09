@@ -301,3 +301,14 @@ test('a failed post returns 1 and names the reason, or the exit code when gh pri
     assert.ok(s.lines.some((text) => text.startsWith('Couldn\'t file "project-template.instructions.md: ') && text.endsWith(`in Org/template: ${reason}`)), s.lines.join('\n'));
   }
 });
+
+test('runGh passes the input to gh and turns a timeout into a failure', () => {
+  let seen;
+  const ok = rules.runGh(['api', 'user'], 'in', (command, args, options) => {
+    seen = { command, args, input: options.input };
+    return { status: 0, stdout: '{}', stderr: '' };
+  });
+  assert.deepEqual(seen, { command: 'gh', args: ['api', 'user'], input: 'in' });
+  assert.equal(ok.code, 0);
+  assert.equal(rules.runGh(['api', 'user'], undefined, () => ({ error: { code: 'ETIMEDOUT' } })).code, 1);
+});

@@ -404,3 +404,23 @@ export async function main(argv, { gh, log, files }) {
   }
   return 0;
 }
+
+// How long one gh call may take before it is stopped and fails.
+const GH_TIMEOUT_MS = 120000;
+
+/**
+ * Runs gh with the argument array through spawn (spawnSync, or a stand-in in the tests), with input on its standard
+ * input, and returns { code, stdout, stderr }. A call that can't start, times out or is stopped by a signal fails.
+ */
+export function runGh(args, input, spawn = spawnSync) {
+  const result = spawn('gh', args, { encoding: 'utf8', input, timeout: GH_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 });
+  const stdout = result.stdout ?? '';
+  if (result.error?.code === 'ETIMEDOUT') return { code: 1, stdout, stderr: `gh timed out after ${GH_TIMEOUT_MS / 1000} s` };
+  if (result.error) return { code: 1, stdout, stderr: result.error.message };
+  if (result.signal) return { code: 1, stdout, stderr: `gh was stopped by ${result.signal}` };
+  return { code: result.status ?? 1, stdout, stderr: result.stderr ?? '' };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = await main(process.argv.slice(2), { gh: (args, input) => runGh(args, input), log: (line) => console.log(line) });
+}
