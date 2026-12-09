@@ -168,12 +168,14 @@
 - `tests/e2e/Agent.ps1`: The headless runner the end-to-end tests share: Claude Code or the Copilot CLI behind one interface, and where each tool's run works and its commands are installed
 - `tests/e2e/gh.ps1`: The `gh` stand-in the end-to-end tests put on PATH
 - `tests/requirements.txt`: The exact versions of the Python programs the tests run: the Copier CI installs, and the pre-commit that `tests/Test-GitHooks.ps1` runs through uvx; Dependabot moves them in a pull request
+- `tests/command-size-budgets.json`: The size budget, in characters, of each command, prompt, skill and agent `tools/Update-Template.ps1` renders under `template/`, which `tests/node/command-size.mjs` holds each to; a change that grows one past it raises its budget here and says why under its plan's Decisions (ADR-0902 decision 12)
 - `tests/node/`: The Node.js checks `tests/Test-Template.ps1` runs
   - `check-yaml.mjs`, which parses every rendered YAML file.
   - `pwsh-steps.mjs`, which lists the steps that run under `pwsh` for the PowerShell parse check.
   - `check-exclude.mjs`, which renders `copier.yml`'s `_exclude` patterns without answers.
   - `check-devcontainer.mjs`, which fails when a step of a render's `copilot-setup-steps.yml` has no counterpart in its dev container's setup.
   - `comment-width.mjs`, which finds the comment lines past 120 columns in a render and wraps them in the template's sources, with its `node --test` cases in `comment-width.test.mjs`.
+  - `command-size.mjs`, which fails on a rendered command, prompt, skill or agent past its budget in `tests/command-size-budgets.json` and reports the ten largest, and whose `write` adds a budget for each new file, with its `node --test` cases in `command-size.test.mjs`.
   - `feedback-digest.test.mjs`, the `node --test` cases of `tools/feedback-digest.mjs`, which drive it with seeded issues and a stand-in `gh`.
   - `markdown.mjs`, which `tests/Test-Markdown.ps1` runs:
     - Checks the table rows, long lines and relative links of `README.md`, `USAGE.md`, `CONTRIBUTING.md` and the `docs/` pages.
