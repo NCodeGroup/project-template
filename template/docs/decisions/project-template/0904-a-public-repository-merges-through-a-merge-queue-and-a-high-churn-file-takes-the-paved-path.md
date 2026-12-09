@@ -71,7 +71,7 @@ nothing finds the files that conflict before they cost a merge.
 2. **The queue comes only where it can merge.** The baseline adds it only when it can read the required checks and a
    workflow on the default branch that runs on `merge_group` defines each one's job. Otherwise it adds none, keeps the
    up-to-date requirement, and prints a notice that names each such check and the fix: `merge_group` in its workflow's
-   `on:` key. A repository whose plan refuses the rule gets the rest of its ruleset and a notice saying so.
+   `on:` key. A private repository gets none, since GitHub offers no queue there on NCodeGroup's plan.
 3. **The queue replaces the up-to-date requirement.** In the write that adds the queue, and on a run that finds one in
    "Protect main", the baseline turns `strict_required_status_checks_policy` off. Where "Protect main" has no queue, it
    turns that requirement on. GitHub then never reports a pull request `behind` where a queue is on, so no run merges
@@ -85,10 +85,12 @@ nothing finds the files that conflict before they cost a merge.
    puts a clean pull request in the queue
    ([ADR-0065](0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md)), and the queue stays a
    part of the gate that must be present (ADR-0064).
-5. **The rollout is phased, readers first.** The template version that makes `Test-MergeGate.ps1` accept the queue in
-   place of the up-to-date requirement reaches the projects before the baseline adds a queue to any of them. The
-   baseline then adds one to NCodeGroup/project-template, whose first queued merge that carries a `Release:` line is
-   checked for its own tag and release, and after that to every public repository with `-All`. Taking the `merge_queue`
+5. **The rollout is phased, readers first.** The baseline adds a queue to a `merge: person` repository, and turns the
+   up-to-date requirement off in any repository, only where the repository's `.template/Test-MergeGate.ps1`, or
+   `template/.template/Test-MergeGate.ps1` in the template's own repository, names this record: that version of the
+   gate counts the queue in place of the requirement. A `merge: auto` repository gets its queue as ADR-0064 gives it,
+   since its gate requires one. NCodeGroup/project-template takes the queue first, and its first queued merge that
+   carries a `Release:` line is checked for its own tag and release before a run with `-All`. Taking the `merge_queue`
    rule out of "Protect main" restores the up-to-date gate, since the baseline's next run turns the requirement on
    again.
 6. **A high-churn file takes the paved path.** A file is high-churn when many merges into the default branch change it
