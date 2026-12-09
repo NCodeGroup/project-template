@@ -353,10 +353,19 @@ $claudeLockPath = Join-Path $claudeFolder 'pnpm-lock.yaml'
 $claudeLock = if (Test-Path -LiteralPath $claudeLockPath) { Get-Content -Raw -LiteralPath $claudeLockPath } else { '' }
 $claudeWorkspacePath = Join-Path $claudeFolder 'pnpm-workspace.yaml'
 $claudeWorkspace = if (Test-Path -LiteralPath $claudeWorkspacePath) { Get-Content -Raw -LiteralPath $claudeWorkspacePath } else { '' }
-$claudeOtherLocks = @('package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'bun.lock', 'bun.lockb' | Where-Object { Test-Path -LiteralPath (Join-Path $claudeFolder $_) })
+$otherLockNames = @('package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'bun.lock', 'bun.lockb')
+$claudeOtherLocks = @($otherLockNames | Where-Object { Test-Path -LiteralPath (Join-Path $claudeFolder $_) })
 $pinText = [regex]::Escape($claudePin)
 $dependabot = Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.github/dependabot.yml')
 Check 'workflow: tests/claude-code pins Claude Code exactly with pnpm, its lock file locks that pin, only its build script is allowed, and Dependabot''s npm entry for /tests/claude-code keeps it current' (($claudeNames -join ',') -eq '@anthropic-ai/claude-code' -and $claudePin -cmatch '^[0-9]+\.[0-9]+\.[0-9]+\z' -and "$($claudePackage['packageManager'])" -cmatch '^pnpm@[0-9]+\.[0-9]+\.[0-9]+\z' -and $claudeLock -match "(?m)^      '@anthropic-ai/claude-code':\r?\n        specifier: $pinText\r?\n        version: $pinText\r?$" -and -not $claudeOtherLocks -and $claudeWorkspace -match '(?m)^minimumReleaseAge: 4320\r?$' -and $claudeWorkspace -match '(?m)^strictDepBuilds: true\r?$' -and $claudeWorkspace -match '(?m)^allowBuilds:\r?\n(?:  #.*\r?\n)*  ''@anthropic-ai/claude-code'': true\r?$' -and [regex]::Matches($claudeWorkspace, '(?m)^  ''').Count -eq 1 -and $dependabot -match '(?m)^  - package-ecosystem: npm\r?\n    directory: /tests/claude-code\r?$') "pin: $claudePin | packageManager: $($claudePackage['packageManager']) | other lock files: $($claudeOtherLocks -join ', ')"
+$strayFolder = Join-Path $Work 'stray-locks'
+$strayMissed = @(foreach ($name in $otherLockNames) {
+    New-Item -ItemType Directory -Path $strayFolder -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $strayFolder $name) -Value ''
+    if (@($otherLockNames | Where-Object { Test-Path -LiteralPath (Join-Path $strayFolder $_) }).Count -ne 1) { $name }
+    Remove-Item -LiteralPath (Join-Path $strayFolder $name)
+})
+Check 'workflow: a stray npm, yarn or bun lock file in tests/claude-code is found, whichever it is' ($strayMissed.Count -eq 0 -and $otherLockNames[0] -eq 'package-lock.json') "missed: $($strayMissed -join ', ')"
 $setupNodeAt = $workflow.IndexOf('uses: actions/setup-node@')
 $pnpmSetupAt = $workflow.IndexOf('uses: pnpm/action-setup@')
 $pnpmInstallAt = $workflow.IndexOf('pnpm install --frozen-lockfile --dir tests/claude-code')
