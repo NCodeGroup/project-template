@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+/**
+ * Digest a repository's feedback issues (ADR-0092), so patterns show: which commands draw the most, which causes keep
+ * coming back, and which fixes didn't hold.
+ *
+ *     node tools/feedback-digest.mjs --repo <owner/name> [--days <n>] [--comment <issue number>]
+ *
+ * It reads the issues labelled feedback that were opened in the last --days days (180 by default), open and closed,
+ * and keeps only those the project's own people wrote: an OWNER, MEMBER or COLLABORATOR association, or the login gh
+ * is signed in as. It groups them by the command or file each title names before its first ": ", and within a
+ * command by likely cause: two issues share one when the words of their titles' problem parts overlap enough. It
+ * links likely duplicates, and flags each issue filed after the release that shipped the fix for an earlier issue of
+ * the same likely cause, the first release published once that issue was closed as completed. It prints the digest
+ * as Markdown, the fixes that didn't hold first, and with --comment posts it as a comment on that issue of --repo.
+ *
+ * It reads through gh api with the documented REST endpoints, and a failed read stops it: a read that fails is never
+ * an empty list. It needs gh signed in to github.com and Node.js alone, the release .node-version names: no packages.
+ */
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+// The group of an issue whose title names no command or file before its first ": ".
+export const NO_COMMAND = '(no command named)';
+// The share of words two titles' problem parts must have in common to share a likely cause, or to be likely duplicates.
+export const CAUSE_THRESHOLD = 0.3;
+export const DUPLICATE_THRESHOLD = 0.5;
+// Words of four letters or more that most titles hold, which say nothing about a cause.
+const STOP_WORDS = new Set([
+  'about', 'after', 'also', 'before', 'been', 'case', 'does', 'each', 'from', 'have', 'into', 'its', 'more', 'never',
+  'only', 'rule', 'says', 'silent', 'than', 'that', 'their', 'them', 'then', 'there', 'they', 'this', 'what', 'when',
+  'where', 'which', 'while', 'with', 'without',
+]);
+
+/**
+ * The commands or files a feedback issue's title names, and its problem part: a title shaped "<name>: <problem>", or
+ * "<name>, <name>: <problem>", names each; any other title names none, and its whole text is the problem.
+ */
+export function subjectsOf(title) {
+  const match = /^([^:]{1,60}):\s+(\S[\s\S]*)$/.exec(title ?? '');
+  const names = match ? match[1].split(',').map((name) => name.trim()).filter(Boolean) : [];
+  return names.length > 0 ? { names, problem: match[2] } : { names: [NO_COMMAND], problem: title ?? '' };
+}
+
+/** The set of words of four characters or more in a text, lowercased, without the stop words. */
+export function problemWords(text) {
+  const words = (text ?? '').toLowerCase().match(/[a-z0-9][a-z0-9.-]{3,}/g) ?? [];
+  return new Set(words.map((word) => word.replace(/[.-]+$/, '')).filter((word) => word.length >= 4 && !STOP_WORDS.has(word)));
+}
+
+/** The share of two word sets' words that both hold (Jaccard), 0 when both are empty. */
+export function similarity(a, b) {
+  let shared = 0;
+  for (const word of a) if (b.has(word)) shared += 1;
+  const all = a.size + b.size - shared;
+  return all === 0 ? 0 : shared / all;
+}
+
+/**
+ * The issues of one command split by likely cause: two issues share one when their titles' problem words reach
+ * CAUSE_THRESHOLD, and so does each issue linked to either through such pairs. The causes come largest first, then by
+ * their oldest issue; each cause's issues come oldest first.
+ */
+export function groupByCause(issues) {
+  const words = issues.map((issue) => problemWords(subjectsOf(issue.title).problem));
+  const parent = issues.map((_, index) => index);
+  const root = (index) => (parent[index] === index ? index : (parent[index] = root(parent[index])));
+  for (let i = 0; i < issues.length; i += 1) {
+    for (let j = i + 1; j < issues.length; j += 1) {
+      if (similarity(words[i], words[j]) >= CAUSE_THRESHOLD) parent[root(j)] = root(i);
+    }
+  }
+  const causes = new Map();
+  issues.forEach((issue, index) => {
+    const key = root(index);
+    if (!causes.has(key)) causes.set(key, []);
+    causes.get(key).push(issue);
+  });
+  const sorted = [...causes.values()].map((cause) => cause.sort((a, b) => a.number - b.number));
+  return sorted.sort((a, b) => b.length - a.length || a[0].number - b[0].number);
+}
