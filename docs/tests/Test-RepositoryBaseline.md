@@ -109,6 +109,7 @@
   - The merge gate:
     - It adds a merge queue that merges one pull request at a time with a merge commit, when it patches, rewrites or creates "Protect main", to a `merge: auto` repository once each required check runs on `merge_group`, and to a public `merge: person` one only once its `.template/Test-MergeGate.ps1` names ADR-0904, and says why where it adds none
     - Beside a queue such a gate counts it drops the up-to-date requirement, it sets a queue that squashes or merges groups to merge one pull request at a time, and it brings the requirement back where there is no queue (ADR-0904)
+    - It gives a notice for a ruleset of the owner's in a public repository that has no merge queue, or whose merge queue doesn't merge one pull request at a time with a merge commit, and changes nothing there (ADR-0904)
     - With `-Merge auto` and `-Repo` it adds the merge queue and checks the gate as under `merge: auto` whatever `AGENTS.md` says, which `-WhatIf` shows without a write, and refuses `-Merge` without `-Repo`
     - Once the gate check finds every part present, it starts `merge-gate.yml` where a `merge-gate` issue is open, which `-WhatIf` shows, and reports a refused start or an issue list it can't read as a notice without failing the run
   - Narrowed runs:

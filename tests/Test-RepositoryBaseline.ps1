@@ -954,6 +954,8 @@ $repos = @{
     mgAutoReader = New-GateRepo -Reader
     mgGroupQueue = New-GateRepo -Rulesets @(& { $set = New-GateRuleset -NoQueue; $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'SQUASH'; max_entries_to_merge = 5; min_entries_to_merge = 1 } }; $set })
     mgLoose = New-GateRepo -Merge '' -Rulesets @(& { $set = New-GateRuleset -NoQueue; @($set.rules | Where-Object type -eq 'required_status_checks')[0].parameters.strict_required_status_checks_policy = $false; $set })
+    mgOwnerPerson = New-GateRepo -Merge '' -Rulesets @(New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review')
+    mgOwnerSquash = New-GateRepo -Rulesets @(& { $set = New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review'; $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'SQUASH'; max_entries_to_merge = 5; min_entries_to_merge = 1 } }; $set })
     # The temporary private fork GitHub made for a Buffers security advisory, private with fork false, as GitHub answers it,
     # beside its parent; a public lookalike, and a private one without a parent repository.
     Buffers = New-Repo
@@ -2535,6 +2537,10 @@ try {
     Check 'merge queue: a rewrite of a public merge: person repository''s ruleset whose gate counts the queue adds one and drops the up-to-date requirement' ($r.ExitCode -eq 0 -and $queue.Count -eq 1 -and $queue[0].parameters.max_entries_to_merge -eq 1 -and $status.Count -eq 1 -and $status[0].parameters.strict_required_status_checks_policy -eq $false) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfNoGroup', '-Merge', 'auto')
     Check 'merge queue: a required check that reports in no merge queue keeps a merge: auto repository from getting one, and the run names it' ($r.ExitCode -eq 0 -and (Get-ProtectBody $r) -and -not @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue').Count -and $r.Output.Contains('mfNoGroup: merge queue: not added (these required checks report in no merge queue, since no GitHub Actions workflow on main that defines or names them has merge_group in its on: key: Reference tests (ubuntu-latest)')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgOwnerPerson')
+    Check 'merge queue: a public merge: person repository whose own ruleset has no merge queue gets a notice and no change' ($r.ExitCode -eq 0 -and $r.Output.Contains("mgOwnerPerson: notice: 'Main rules' has no merge queue, which every public repository gets") -and -not (Get-ProtectBody $r)) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgOwnerSquash')
+    Check 'merge queue: a merge queue of the owner''s that squashes groups gets a notice and no change' ($r.ExitCode -eq 0 -and $r.Output.Contains("mgOwnerSquash: notice: the merge queue of 'Main rules' doesn't merge one pull request at a time with a merge commit") -and -not (Get-ProtectBody $r)) "$($r.Changes -join '|') $($r.Output)"
     $dispatch = 'actions/workflows/merge-gate.yml/dispatches'
     $r = Invoke-Baseline @('-Repo', 'mgCompleteIssue')
     $started = @($r.Bodies | Where-Object { $_.path -eq "repos/NCodeGroup/mgCompleteIssue/$dispatch" -and $_.body.ref -eq 'main' })
