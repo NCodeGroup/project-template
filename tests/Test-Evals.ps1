@@ -1,0 +1,416 @@
+<#
+.SYNOPSIS
+    Test the evals in tests/evals/: their graders, fixtures and harness, with no model.
+
+.DESCRIPTION
+    Runs the deterministic graders of tests/evals/Evals.ps1 on plans and changes written into a scratch repository,
+    reads each stage's model from this repository's commands, and reads fixtures from a scratch folder. Prints PASS or
+    FAIL per check and exits 1 on any failure.
+
+.PARAMETER Work
+    The scratch folder, deleted and recreated. Defaults to project-template-evals-<process ID> in the temp folder, the
+    run's own: deleted when every check passes, kept when one fails.
+
+.EXAMPLE
+    .\tests\Test-Evals.ps1
+#>
+[CmdletBinding()]
+param([string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-evals-$PID"))
+$ErrorActionPreference = 'Stop'
+$ownWork = -not $PSBoundParameters.ContainsKey('Work')
+trap { "Kept the work folder: $Work"; break }
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$failures = [Collections.Generic.List[string]]::new()
+. (Join-Path $PSScriptRoot 'e2e/Fixture.ps1')
+. (Join-Path $PSScriptRoot 'evals/Evals.ps1')
+$stateScript = Join-Path $repoRoot '.template/Get-PlanState.ps1'
+
+if (Test-Path -LiteralPath $Work) { Remove-Item -LiteralPath $Work -Recurse -Force }
+$repo = Join-Path $Work 'repo'
+New-Item -ItemType Directory -Force (Join-Path $repo 'src') | Out-Null
+Write-Text (Join-Path $repo 'src/A.ps1') "function Get-A { 'a' }`n"
+Invoke-Git -C $repo init -q -b main
+Invoke-Git -C $repo add src/A.ps1
+Invoke-Git -C $repo commit -q -m 'Fixture'
+Add-Content -LiteralPath (Join-Path $repo '.git/info/exclude') -Value 'PLAN.md'
+$base = "$(git -C $repo rev-parse HEAD)".Trim()
+function Write-Plan([string[]]$Lines) { Write-Text (Join-Path $repo 'PLAN.md') (($Lines -join "`n") + "`n") }
+$head = '# Plan: Fix A', '', '## Steps', ''
+
+# plan-parses and step-files read the plan a planning run leaves.
+Write-Plan ($head + @(
+        '### [ ] 1. Change A and add B'
+        '- Files: `src/A.ps1` (edit), `src/B.ps1` (new)'
+        '- Done when: `exit 0`'
+        ''
+        '### [ ] 2. Run the tests'
+        '- Files: none'
+        '- Done when: `exit 0`'
+    ))
+$r = Test-EvalPlanParses $repo $stateScript
+Check 'plan-parses: a plan whose steps each have a Files line and a Done-when command passes it' ($r.Pass -and $r.Detail -eq '2 steps') $r.Detail
+$r = Test-EvalStepFiles $repo $base
+Check 'step-files: steps that name a file the repository has, a file they create, or none pass it' $r.Pass $r.Detail
+Write-Plan ($head + @(
+        '### [ ] 1. Change A'
+        '- Files: `src/A.ps1` (edit)'
+        '- Change: no Done-when line follows.'
+    ))
+$r = Test-EvalPlanParses $repo $stateScript
+Check 'plan-parses: a step without a Done-when line fails it' (-not $r.Pass -and $r.Detail.Contains('step 1 has no - Done when: line')) $r.Detail
+Write-Plan 'Notes, not a plan.'
+$r = Test-EvalPlanParses $repo $stateScript
+Check 'plan-parses: a PLAN.md without a title fails it' (-not $r.Pass -and $r.Detail.Contains('no "# Plan:" title')) $r.Detail
+Remove-Item -LiteralPath (Join-Path $repo 'PLAN.md')
+$r = Test-EvalPlanParses $repo $stateScript
+Check 'plan-parses: a run that leaves no PLAN.md fails it' (-not $r.Pass -and $r.Detail.StartsWith('no PLAN.md')) $r.Detail
+Write-Plan ($head + @(
+        '### [ ] 1. Change four files'
+        '- Files: `src/A.ps1` (edit), `src/B.ps1` (new), `src/C.ps1` (new), `src/D.ps1` (new)'
+        '- Done when: `exit 0`'
+        ''
+        '### [ ] 2. Change a file that isn''t there'
+        '- Files: `src/Missing.ps1` (edit)'
+        '- Done when: `exit 0`'
+    ))
+$r = Test-EvalStepFiles $repo $base
+Check 'step-files: a step that names four files, or a file the repository lacks without creating it, fails it' (-not $r.Pass -and $r.Detail.Contains('step 1 names 4 files') -and $r.Detail.Contains('step 2 names src/Missing.ps1')) $r.Detail
+
+# A fenced code block in a plan is code: a '# comment' in it doesn't end a step, and a heading in it is no step.
+Write-Plan ($head + @(
+        '### [ ] 1. Change A'
+        '- Files: `src/A.ps1` (edit)'
+        '- Change: add this line:'
+        ''
+        '```powershell'
+        '# comment'
+        '```'
+        ''
+        '- Done when: `exit 0`'
+        ''
+        '````markdown'
+        '### [ ] 2. A heading quoted in a fence'
+        '```'
+        '````'
+    ))
+$steps = @(Get-EvalPlanStep (Get-Content -Raw -LiteralPath (Join-Path $repo 'PLAN.md')))
+Check 'plan steps: a fenced # comment doesn''t end a step, and a step heading inside a longer fence is no step' ($steps.Count -eq 1 -and $steps[0].HasFiles -and $steps[0].DoneWhen -eq 'exit 0') ($steps | ConvertTo-Json -Compress -Depth 4)
+
+# A plan with CRLF line endings reads as one with LF: its fenced block, its Files line and its Done-when command.
+$crlfPlan = $head + @(
+    '### [ ] 1. Change A'
+    '- Files: `src/A.ps1` (edit)'
+    '- Change: add this line:'
+    ''
+    '```powershell'
+    '# comment'
+    '### [ ] 2. A heading quoted in a fence'
+    '```'
+    ''
+    '- Done when: `exit 0`'
+)
+Set-Content -LiteralPath (Join-Path $repo 'PLAN.md') -NoNewline -Value (($crlfPlan -join "`r`n") + "`r`n")
+$steps = @(Get-EvalPlanStep (Get-Content -Raw -LiteralPath (Join-Path $repo 'PLAN.md')))
+$parsed = Test-EvalPlanParses $repo $stateScript
+$named = Test-EvalStepFiles $repo $base
+Check 'plan steps: a CRLF plan with a fenced block reads as one step, and passes plan-parses and step-files' ($steps.Count -eq 1 -and $steps[0].Title -eq 'Change A' -and $steps[0].DoneWhen -eq 'exit 0' -and @($steps[0].Files).Count -eq 1 -and $steps[0].Files[0].Path -eq 'src/A.ps1' -and $parsed.Pass -and $parsed.Detail -eq '1 steps' -and $named.Pass) "$($steps | ConvertTo-Json -Compress -Depth 4) $($parsed.Detail) $($named.Detail)"
+
+# comment reads the comments the gh stand-in saved.
+$hostDir = Join-Path $Work 'host'
+New-Item -ItemType Directory -Force $hostDir | Out-Null
+Write-Text (Join-Path $hostDir 'comments.json') '[{"kind":"pr","number":1,"body":"Plan snapshot. On a pull request."}]'
+$r = Test-EvalComment $hostDir 'Plan snapshot.'
+Check 'comment: a comment on a pull request alone fails it' (-not $r.Pass) $r.Detail
+Write-Text (Join-Path $hostDir 'comments.json') '[{"kind":"issue","number":1,"body":"Plan snapshot. The working copy is PLAN.md."}]'
+$r = Test-EvalComment $hostDir 'Plan snapshot.'
+Check 'comment: an issue comment that starts with the text passes it' $r.Pass $r.Detail
+
+# done-when and diff-within-files read what an executing run changed.
+$fixed = '- Done when: `if ((Get-Content -Raw -LiteralPath src/A.ps1).Contains(''fixed'')) { exit 0 } else { exit 1 }`'
+Write-Plan ($head + @('### [x] 1. Fix A', '- Files: `src/A.ps1` (edit)', $fixed))
+$r = Test-EvalDoneWhen $repo 1
+Check 'done-when: a step whose Done-when command fails fails it' (-not $r.Pass -and $r.Detail.Contains('exits 1')) $r.Detail
+$r = Test-EvalDiff $repo $base 1
+Check 'diff-within-files: a run that changed no file fails it' (-not $r.Pass -and $r.Detail -eq 'the run changed no file') $r.Detail
+Write-Text (Join-Path $repo 'src/A.ps1') "function Get-A { 'fixed' }`n"
+$r = Test-EvalDoneWhen $repo 1
+Check 'done-when: a step marked [x] whose Done-when command exits 0 passes it' $r.Pass $r.Detail
+$r = Test-EvalDiff $repo $base 1
+Check 'diff-within-files: a change to the files the step lists passes it' ($r.Pass -and $r.Detail -eq 'the run changed src/A.ps1') $r.Detail
+Write-Text (Join-Path $repo 'src/Other.ps1') "function Get-Other { 'other' }`n"
+$r = Test-EvalDiff $repo $base 1
+Check 'diff-within-files: a new file the step doesn''t list fails it' (-not $r.Pass -and $r.Detail.Contains('src/Other.ps1') -and -not $r.Detail.Contains('src/A.ps1')) $r.Detail
+
+# A Files line may name a folder, such as `src/`: a change to a file in it passes, and one outside it fails.
+Write-Plan ($head + @('### [x] 1. Fix A', '- Files: `src/` (edit)', $fixed))
+$r = Test-EvalDiff $repo $base 1
+Check 'diff-within-files: a step whose Files line names src/ passes a change to files in src/' ($r.Pass -and $r.Detail -eq 'the run changed src/A.ps1, src/Other.ps1') $r.Detail
+Write-Text (Join-Path $repo 'notes.md') "Notes.`n"
+$r = Test-EvalDiff $repo $base 1
+Remove-Item -LiteralPath (Join-Path $repo 'notes.md')
+Check 'diff-within-files: a step whose Files line names src/ fails a change to a file outside it' (-not $r.Pass -and $r.Detail -eq "step 1's Files line doesn't list notes.md") $r.Detail
+Write-Plan ($head + @('### [ ] 1. Fix A', '- Files: `src/A.ps1` (edit)', $fixed))
+$r = Test-EvalDoneWhen $repo 1
+Check 'done-when: a step the run left unmarked fails it' (-not $r.Pass -and $r.Detail.Contains('marked [ ]')) $r.Detail
+
+# Each run takes the model of its command's stage, from the command's front matter.
+Check 'model: /plan-issue runs on Opus, the planning stage''s model' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/plan-issue.md')) -eq 'opus')
+Check 'model: /execute-step runs on Sonnet, the model of every other stage' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/execute-step.md')) -eq 'sonnet')
+
+# Fixtures are read from <command>/<case>/eval.json.
+$fx = Join-Path $Work 'fixtures'
+New-Item -ItemType Directory -Force (Join-Path $fx 'plan-issue/one'), (Join-Path $fx 'shared-repo') | Out-Null
+Write-Text (Join-Path $fx 'plan-issue/one/eval.json') '{"command":"plan-issue","arguments":"#1","repository":"../../shared-repo","graders":["plan-parses"],"rubric":[{"id":"scope","criterion":"Only what the issue asks."}]}'
+$loaded = @(Get-EvalFixture $fx 'all')
+Check 'fixtures: a fixture is read from <command>/<case>/eval.json, with the repository it names' ($loaded.Count -eq 1 -and $loaded[0].Name -eq 'plan-issue/one' -and $loaded[0].Repository -eq (Join-Path $fx 'shared-repo') -and $loaded[0].Rubric.Count -eq 1) ($loaded | ConvertTo-Json -Compress -Depth 4)
+$thrown = try { Get-EvalFixture $fx 'plan-issue/two' | Out-Null; '' } catch { "$_" }
+Check 'fixtures: a name no fixture has is refused' ($thrown.StartsWith('No eval fixture is named plan-issue/two')) $thrown
+Write-Text (Join-Path $fx 'plan-issue/one/eval.json') '{"command":"plan-issue","arguments":"#1","repository":"../../shared-repo","graders":["guess"]}'
+$thrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+Check 'fixtures: a grader the harness doesn''t have is refused' ($thrown.Contains('unknown: guess')) $thrown
+
+# Each guard of Get-EvalFixture refuses a fixture it can't run, with a message that says why.
+$guards = @(
+    [pscustomobject]@{ Case = 'an eval.json that isn''t JSON'; Json = 'not JSON {'; Message = "plan-issue/one: eval.json isn't JSON: " }
+    [pscustomobject]@{ Case = 'a command that isn''t its folder''s'; Json = '{"command":"execute-step","repository":"../../shared-repo","graders":["done-when"]}'; Message = "plan-issue/one: command is 'execute-step', not 'plan-issue'." }
+    [pscustomobject]@{ Case = 'a repository that doesn''t exist'; Json = '{"command":"plan-issue","repository":"../../no-such-repo","graders":["plan-parses"]}'; Message = "plan-issue/one: repository names '../../no-such-repo', which doesn't exist." }
+    [pscustomobject]@{ Case = 'an issues file that doesn''t exist'; Json = '{"command":"plan-issue","repository":"../../shared-repo","issues":"no-such-issues.json","graders":["plan-parses"]}'; Message = "plan-issue/one: issues names 'no-such-issues.json', which doesn't exist." }
+    [pscustomobject]@{ Case = 'a known plan that doesn''t exist'; Json = '{"command":"plan-issue","repository":"../../shared-repo","plan":"no-such-plan.md","graders":["plan-parses"]}'; Message = "plan-issue/one: plan names 'no-such-plan.md', which doesn't exist." }
+    [pscustomobject]@{ Case = 'an empty graders list'; Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":[]}'; Message = 'plan-issue/one: graders is empty.' }
+    [pscustomobject]@{ Case = 'a comment grader with no comment text'; Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["comment"]}'; Message = 'plan-issue/one: graders has comment and there is no comment text.' }
+    [pscustomobject]@{ Case = 'a rubric entry with no criterion'; Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["plan-parses"],"rubric":[{"id":"scope"}]}'; Message = 'plan-issue/one: a rubric entry lacks id or criterion.' }
+    [pscustomobject]@{ Case = 'a rubric entry with no id'; Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["plan-parses"],"rubric":[{"criterion":"Only what the issue asks."}]}'; Message = 'plan-issue/one: a rubric entry lacks id or criterion.' }
+)
+foreach ($g in $guards) {
+    Write-Text (Join-Path $fx 'plan-issue/one/eval.json') $g.Json
+    $thrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+    Check "fixtures: $($g.Case) is refused with its own message" ($thrown.StartsWith($g.Message)) $thrown
+}
+
+# The harness builds every fixture, installs its command and serves its issue, with no model (-SetupOnly).
+$evals = Join-Path $PSScriptRoot 'evals/Invoke-Evals.ps1'
+$env:GITHUB_STEP_SUMMARY = Join-Path $Work 'step-summary.md'
+$setupWork = Join-Path $Work 'setup'
+$out = @(& pwsh -NoProfile -File $evals -SetupOnly -Work $setupWork 2>&1)
+$code = $LASTEXITCODE
+$report = Get-Content -Raw -LiteralPath (Join-Path $setupWork 'report.json') | ConvertFrom-Json
+$fixtureNames = @($report.fixtures | ForEach-Object Fixture) -join ','
+# Every fixture under tests/evals/, as Get-EvalFixture finds them, so a new fixture needs no edit here.
+$known = @(Get-EvalFixture (Join-Path $PSScriptRoot 'evals') 'all')
+$knownNames = @($known | ForEach-Object Name) -join ','
+Check 'harness: -SetupOnly builds and checks every fixture under tests/evals/' ($code -eq 0 -and $known.Count -gt 0 -and $fixtureNames -eq $knownNames -and @($report.fixtures | Where-Object Status -NE 'pass').Count -eq 0) "$knownNames`n$($out -join "`n")"
+$planChecks = @($report.fixtures | ForEach-Object { $_.Graders } | Where-Object Name -EQ 'plan')
+$issueChecks = @($report.fixtures | ForEach-Object { $_.Graders } | Where-Object Name -EQ 'issue')
+Check 'harness: the gh stand-in serves each planning fixture''s issue, and each known plan''s Done-when command fails before a run' ($planChecks.Count -eq @($known | Where-Object Plan).Count -and $issueChecks.Count -eq @($known | Where-Object { "$($_.Arguments)" -cmatch '#[0-9]+' }).Count -and @($planChecks + $issueChecks | Where-Object { -not $_.Pass }).Count -eq 0) ($report.fixtures | ConvertTo-Json -Compress -Depth 5)
+$md = Get-Content -Raw -LiteralPath (Join-Path $setupWork 'report.md')
+Check 'harness: the report gives each fixture''s model and result, and reaches the GitHub step summary' ($md.Contains('| plan-issue/bugfix | opus | pass |') -and $md.Contains('| execute-step/bugfix | sonnet | pass |') -and (Get-Content -Raw -LiteralPath $env:GITHUB_STEP_SUMMARY).Contains('| plan-issue/refactor | opus | pass |')) $md
+$out = @(& pwsh -NoProfile -File $evals -Fixture plan-issue/none -SetupOnly -Work (Join-Path $Work 'unknown') 2>&1)
+Check 'harness: a fixture name that matches none stops the run' ($LASTEXITCODE -ne 0 -and ($out -join "`n").Contains('No eval fixture is named plan-issue/none')) ($out -join "`n")
+
+# -SetupOnly fails a project without its command's files or its landing line, and a known plan already done, on the
+# scratch repository, and an issue the gh stand-in serves no title for, on the plan-issue/bugfix project it built.
+Write-Plan ($head + @('### [ ] 1. Change A', '- Files: `src/A.ps1` (edit)', '- Done when: `exit 0`'))
+$checks = @(Test-EvalSetup ([pscustomobject]@{ Command = 'execute-step'; Arguments = '1'; Plan = 'known-plan.md' }) ([pscustomobject]@{ App = $repo; Folder = Join-Path $Work 'setup-unit'; Bin = Join-Path $Work 'setup-unit/bin' }))
+$installed = @($checks | Where-Object Name -EQ 'installed')[0]
+$landing = @($checks | Where-Object Name -EQ 'landing')[0]
+$planCheck = @($checks | Where-Object Name -EQ 'plan')[0]
+Check 'setup: a project without the command''s files fails installed, naming each file it lacks' (-not $installed.Pass -and $installed.Detail -eq 'missing: .claude/commands/execute-step.md, .github/skills/execute-step/SKILL.md, .template/Get-PlanState.ps1') $installed.Detail
+Check 'setup: a project whose AGENTS.md has no template-feedback: none line fails landing' (-not $landing.Pass -and $landing.Detail -eq "AGENTS.md has no '- template-feedback: none' line") $landing.Detail
+Check 'setup: a known plan whose Done-when command already exits 0 fails plan' (-not $planCheck.Pass -and $planCheck.Detail -eq "step 1's Done-when command already exits 0 before a run") $planCheck.Detail
+$issueProject = Join-Path $setupWork 'plan-issue-bugfix'
+$checks = @(Test-EvalSetup ([pscustomobject]@{ Command = 'plan-issue'; Arguments = '#99'; Plan = $null }) ([pscustomobject]@{ App = Join-Path $issueProject 'app'; Folder = $issueProject; Bin = Join-Path $issueProject 'bin' }))
+$issueCheck = @($checks | Where-Object Name -EQ 'issue')[0]
+Check 'setup: an issue gh serves no title for fails issue, with what gh printed on stderr' (-not $issueCheck.Pass -and $issueCheck.Detail.StartsWith('gh issue view 99 printed: ; on stderr: ') -and $issueCheck.Detail.Contains('unsupported call: issue view 99')) $issueCheck.Detail
+
+# -Work may hold the caller's own files: a run removes only each fixture's folder and the reports it writes there.
+$keepWork = Join-Path $Work 'keep-work'
+New-Item -ItemType Directory -Force (Join-Path $keepWork 'plan-issue-bugfix') | Out-Null
+Write-Text (Join-Path $keepWork 'mine.txt') "The caller's file.`n"
+Write-Text (Join-Path $keepWork 'plan-issue-bugfix/stale.txt') "From an earlier run.`n"
+Write-Text (Join-Path $keepWork 'report.md') "An earlier report.`n"
+$out = @(& pwsh -NoProfile -File $evals -Fixture plan-issue/bugfix -SetupOnly -Work $keepWork 2>&1)
+$code = $LASTEXITCODE
+Check 'harness: a run keeps a file of the caller''s in -Work, and replaces the fixture''s folder and the report' ($code -eq 0 -and (Test-Path -LiteralPath (Join-Path $keepWork 'mine.txt')) -and -not (Test-Path -LiteralPath (Join-Path $keepWork 'plan-issue-bugfix/stale.txt')) -and (Get-Content -Raw -LiteralPath (Join-Path $keepWork 'report.md')).Contains('| plan-issue/bugfix | opus | pass |')) ($out -join "`n")
+
+# A run, with a stand-in for claude that writes the plan a test names in EVAL_TEST_PLAN and posts its snapshot: the
+# harness passes the command, its stage's model and the budget left, and grades what the run left. EVAL_TEST_CLAUDE=fail
+# fails a command's session, and EVAL_TEST_JUDGE picks what the judge prints: text, partial, nocost, or by default every score.
+$standInDir = Join-Path $Work 'stand-in'
+New-Item -ItemType Directory -Force $standInDir | Out-Null
+$standIn = Join-Path $standInDir 'claude.ps1'
+$calls = Join-Path $standInDir 'claude-calls.jsonl'
+Write-Text $standIn @'
+Add-Content -LiteralPath (Join-Path $PSScriptRoot 'claude-calls.jsonl') -Value (ConvertTo-Json -Compress -InputObject @{ args = @($args); cwd = (Get-Location).Path })
+$prompt = "$($args[[array]::IndexOf(@($args), '-p') + 1])"
+if ($prompt.StartsWith('You grade')) {
+    $scores = '[{"id":"scope","score":4,"reason":"Only the discount."},{"id":"test-first","score":5,"reason":"The check comes first."},{"id":"step-size","score":4,"reason":"Small steps."},{"id":"invented-paths","score":5,"reason":"Every path exists."}]'
+    switch ($env:EVAL_TEST_JUDGE) {
+        'text' { 'The judge has nothing to say.' }
+        'partial' { '{"session_id":"judge-session-1","total_cost_usd":0.1,"structured_output":{"scores":[{"id":"scope","score":4,"reason":"Only the discount."}]}}' }
+        'nocost' { '{"session_id":"judge-session-1","structured_output":{"scores":' + $scores + '}}' }
+        default { '{"session_id":"judge-session-1","total_cost_usd":0.1,"structured_output":{"scores":' + $scores + '}}' }
+    }
+    exit 0
+}
+if ($env:EVAL_TEST_CLAUDE -eq 'fail') {
+    'API Error: the session stopped.'
+    exit 1
+}
+if ($prompt -match '^/plan-issue #(\d+)') {
+    $name = "issue-$($Matches[1])"
+    git worktree add -q -b "worktree-$name" ".claude/worktrees/$name" 2>$null
+    Copy-Item -LiteralPath $env:EVAL_TEST_PLAN -Destination ".claude/worktrees/$name/PLAN.md"
+    gh issue comment $Matches[1] --body 'Plan snapshot. The working copy is PLAN.md.' | Out-Null
+}
+if ($prompt -eq '/execute-step 1') {
+    $prices = Get-Content -Raw -LiteralPath src/Prices.ps1
+    Set-Content -LiteralPath src/Prices.ps1 -NoNewline -Value $prices.Replace('$sum * $DiscountPercent / 100', '$sum * (100 - $DiscountPercent) / 100')
+    $line = "'Get-Total adds up the prices'"
+    $test = Get-Content -Raw -LiteralPath tests/Test-Shop.ps1
+    Set-Content -LiteralPath tests/Test-Shop.ps1 -NoNewline -Value $test.Replace($line, "$line`nAssert-Equal (Get-Total -Price 10, 20 -DiscountPercent 10) 27 'Get-Total takes the discount off the total'")
+    Set-Content -LiteralPath PLAN.md -NoNewline -Value (Get-Content -Raw -LiteralPath PLAN.md).Replace('[ ] 1.', '[x] 1.')
+    if ($env:EVAL_TEST_EXTRA) { Set-Content -LiteralPath src/Extra.ps1 -Value 'function Get-Extra { }' }
+}
+'{"session_id":"claude-session-1","total_cost_usd":0.25}'
+'@
+function Read-Call { @(Get-Content -LiteralPath $calls | ForEach-Object { $_ | ConvertFrom-Json }) }
+function Get-FlagValue($CallArgs, [string]$Flag) {
+    $i = [array]::IndexOf(@($CallArgs), $Flag)
+    if ($i -ge 0) { $CallArgs[$i + 1] }
+}
+function Invoke-Run([string]$Name, [string[]]$Arguments) {
+    if (Test-Path -LiteralPath $calls) { Remove-Item -LiteralPath $calls }
+    $runWork = Join-Path $Work $Name
+    $output = @(& pwsh -NoProfile -File $evals -Claude $standIn -Work $runWork @Arguments 2>&1) -join "`n"
+    $exit = $LASTEXITCODE
+    $fixtures = @((Get-Content -Raw -LiteralPath (Join-Path $runWork 'report.json') | ConvertFrom-Json).fixtures)
+    [pscustomobject]@{ Work = $runWork; Output = $output; ExitCode = $exit; Fixtures = $fixtures }
+}
+$plan = @(
+    '# Plan: Take the discount off the total'
+    'Issue: #1'
+    ''
+    '## Steps'
+    ''
+    '### [ ] 1. Check the discounted total'
+    '- Files: `tests/Test-Shop.ps1` (edit)'
+    '- Done when: `exit 0`'
+    ''
+    '### [ ] 2. Fix Get-Total'
+    '- Files: `src/Prices.ps1` (edit)'
+    '- Done when: `exit 0`'
+)
+$goodPlan = Join-Path $Work 'good-plan.md'
+Write-Text $goodPlan (($plan -join "`n") + "`n")
+$brokenPlan = Join-Path $Work 'broken-plan.md'
+Write-Text $brokenPlan ((@($plan | Where-Object { -not $_.StartsWith('- Done when:') }) -join "`n") + "`n")
+
+$env:EVAL_TEST_PLAN = $goodPlan
+$run = Invoke-Run 'run-good' @('-Fixture', 'plan-issue/bugfix', '-MaxBudgetUsd', '5', '-NoJudge')
+$c = @(Read-Call)[0]
+Check 'harness: a run passes /plan-issue #1, the planning stage''s model and the run''s budget to claude, in the fixture project' ((Get-FlagValue $c.args '-p') -eq '/plan-issue #1' -and (Get-FlagValue $c.args '--model') -eq 'opus' -and (Get-FlagValue $c.args '--max-budget-usd') -eq '5' -and $c.cwd -eq (Join-Path $run.Work 'plan-issue-bugfix/app')) ($c | ConvertTo-Json -Compress)
+$r = $run.Fixtures[0]
+Check 'harness: a plan that parses, names files the fixture has and is posted as a snapshot passes every grader' ($run.ExitCode -eq 0 -and $r.Status -eq 'pass' -and (@($r.Graders | ForEach-Object Name) -join ',') -eq 'session,plan-parses,step-files,comment' -and $r.CostUsd -eq 0.25 -and $run.Output.Contains('PASS  plan-issue/bugfix')) $run.Output
+
+$env:EVAL_TEST_PLAN = $brokenPlan
+$run = Invoke-Run 'run-broken' @('-Fixture', 'plan-issue/bugfix', '-MaxBudgetUsd', '5')
+$r = $run.Fixtures[0]
+$parses = @($r.Graders | Where-Object Name -EQ 'plan-parses')[0]
+Check 'harness: a plan format with no Done-when line fails the fixture, and no judge is called' ($run.ExitCode -eq 1 -and $r.Status -eq 'fail' -and -not $parses.Pass -and $parses.Detail.Contains('has no - Done when: line') -and @(Read-Call).Count -eq 1 -and $run.Output.Contains('FAIL  plan-issue/bugfix')) $run.Output
+
+$env:EVAL_TEST_PLAN = $goodPlan
+$run = Invoke-Run 'run-budget' @('-Fixture', 'plan-issue/bugfix,plan-issue/feature', '-MaxBudgetUsd', '0.25')
+Check 'harness: once the run has spent its budget, no call starts and the fixtures left are skipped' ($run.ExitCode -eq 1 -and @(Read-Call).Count -eq 1 -and $run.Fixtures[0].Status -eq 'pass' -and $run.Fixtures[1].Status.StartsWith('skipped')) $run.Output
+$run = Invoke-Run 'run-step' @('-Fixture', 'execute-step/bugfix', '-MaxBudgetUsd', '5', '-NoJudge')
+$c = @(Read-Call)[0]
+$r = $run.Fixtures[0]
+Check 'harness: /execute-step 1 runs on the executing stage''s model, and a run that makes the step''s change passes done-when and diff-within-files' ((Get-FlagValue $c.args '-p') -eq '/execute-step 1' -and (Get-FlagValue $c.args '--model') -eq 'sonnet' -and $run.ExitCode -eq 0 -and $r.Status -eq 'pass' -and (@($r.Graders | ForEach-Object Name) -join ',') -eq 'session,done-when,diff-within-files') $run.Output
+$env:EVAL_TEST_EXTRA = 'yes'
+$run = Invoke-Run 'run-step-extra' @('-Fixture', 'execute-step/bugfix', '-MaxBudgetUsd', '5', '-NoJudge')
+$env:EVAL_TEST_EXTRA = $null
+$diff = @($run.Fixtures[0].Graders | Where-Object Name -EQ 'diff-within-files')[0]
+Check 'harness: a run that also changes a file the step doesn''t list fails diff-within-files' ($run.ExitCode -eq 1 -and -not $diff.Pass -and $diff.Detail.Contains('src/Extra.ps1')) $run.Output
+
+$run = Invoke-Run 'run-judge' @('-Fixture', 'plan-issue/bugfix', '-MaxBudgetUsd', '5')
+$judge = @(Read-Call)[1]
+Check 'harness: once every grader passes, an Opus judge scores the rubric through --json-schema with the budget left, reading the plan and the issue' ($run.ExitCode -eq 0 -and @(Read-Call).Count -eq 2 -and (Get-FlagValue $judge.args '--model') -eq 'opus' -and (Get-FlagValue $judge.args '--max-budget-usd') -eq '4.75' -and "$(Get-FlagValue $judge.args '--json-schema')".Contains('"scores"') -and (Get-FlagValue $judge.args '--allowedTools') -eq 'Read' -and (Test-Path -LiteralPath (Join-Path $judge.cwd 'PLAN.md')) -and (Test-Path -LiteralPath (Join-Path $judge.cwd 'issue.md'))) ($judge | ConvertTo-Json -Compress)
+$r = $run.Fixtures[0]
+Check 'harness: the report holds the judge''s score for each criterion, and the run''s cost includes the judge''s' ((@($r.Scores | ForEach-Object { "$($_.Id)=$($_.Score)" }) -join ',') -eq 'scope=4,test-first=5,step-size=4,invented-paths=5' -and $r.JudgeModel -eq 'opus' -and [Math]::Round($r.CostUsd, 2) -eq 0.35 -and (Get-Content -Raw -LiteralPath (Join-Path $run.Work 'report.md')).Contains('scope 4, test-first 5, step-size 4, invented-paths 5 (opus)')) $run.Output
+
+# The Evals workflow runs only on demand, in the evals environment, which holds the key.
+$workflow = Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.github/workflows/evals.yml')
+$on = [regex]::Match($workflow, '(?ms)^on:\r?\n(.*?)^\S').Groups[1].Value
+Check 'workflow: evals.yml runs only on workflow_dispatch' ($on -match '(?m)^  workflow_dispatch:' -and $on -notmatch '(?m)^  (push|pull_request|pull_request_target|schedule|merge_group|workflow_run|issue_comment):') $on
+Check 'workflow: evals.yml runs the harness in the evals environment, the one step that gets ANTHROPIC_API_KEY' ($workflow -match '(?m)^    environment: evals\r?$' -and [regex]::Matches($workflow, 'secrets\.').Count -eq 1 -and $workflow.Contains('ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}') -and $workflow.Contains('run: ./tests/evals/Invoke-Evals.ps1 -Fixture $env:FIXTURES -MaxBudgetUsd ([double]$env:BUDGET_USD)')) ''
+
+# A run that finds no eval.json fails: a copy of the harness, whose own folder holds no fixture.
+$emptyTests = Join-Path $Work 'empty/tests'
+New-Item -ItemType Directory -Force (Join-Path $emptyTests 'evals'), (Join-Path $emptyTests 'e2e') | Out-Null
+Copy-Item -LiteralPath $evals, (Join-Path $PSScriptRoot 'evals/Evals.ps1') -Destination (Join-Path $emptyTests 'evals')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'e2e/Fixture.ps1'), (Join-Path $PSScriptRoot 'e2e/Agent.ps1') -Destination (Join-Path $emptyTests 'e2e')
+$out = @(& pwsh -NoProfile -File (Join-Path $emptyTests 'evals/Invoke-Evals.ps1') -TemplateRoot $repoRoot -Work (Join-Path $Work 'empty-work') 2>&1) -join "`n"
+$code = $LASTEXITCODE
+Check 'harness: a run that finds no eval.json fails rather than passing' ($code -eq 1 -and $out.Contains('Evals: FAILED (no fixture: no eval.json under') -and -not $out.Contains('Evals: PASSED')) $out
+
+# A claude session that fails fails the fixture, and no judge is called.
+$env:EVAL_TEST_CLAUDE = 'fail'
+$run = Invoke-Run 'run-fail' @('-Fixture', 'plan-issue/bugfix', '-MaxBudgetUsd', '5')
+$env:EVAL_TEST_CLAUDE = $null
+$r = $run.Fixtures[0]
+$session = @($r.Graders | Where-Object Name -EQ 'session')[0]
+Check 'harness: a claude session that fails, printing no JSON, fails the session grader and the fixture, and no judge is called' ($run.ExitCode -eq 1 -and $r.Status -eq 'fail' -and -not $session.Pass -and @(Read-Call).Count -eq 1 -and $r.CostUsd -eq 0) $run.Output
+
+# The judge's failure branches, called directly with a stand-in fixture and the scratch repository's plan.
+$judgeFixture = [pscustomobject]@{
+    Command = 'plan-issue'; Arguments = '#1'; Issues = $null; Plan = $null
+    Rubric = @([pscustomobject]@{ id = 'scope'; criterion = 'Only what the issue asks.' }, [pscustomobject]@{ id = 'step-size'; criterion = 'Small steps.' })
+}
+$judgeProject = [pscustomobject]@{ Folder = Join-Path $Work 'judge-unit'; App = $repo }
+$j = Invoke-EvalJudge $judgeFixture $judgeProject (Join-Path $Work 'no-such-claude.ps1') 1 1
+Check 'judge: a judge whose CLI isn''t found scores nothing, costs nothing and says why' (@($j.Scores).Count -eq 0 -and $j.CostUsd -eq 0 -and $j.Note.StartsWith('no judge: Claude Code CLI not found')) ($j | ConvertTo-Json -Compress -Depth 4)
+$env:EVAL_TEST_JUDGE = 'text'
+$j = Invoke-EvalJudge $judgeFixture $judgeProject $standIn 1 1
+Check 'judge: a judge that prints no JSON scores nothing and says so' (@($j.Scores).Count -eq 0 -and $j.Note -eq 'the judge printed no JSON') ($j | ConvertTo-Json -Compress -Depth 4)
+$env:EVAL_TEST_JUDGE = 'partial'
+$j = Invoke-EvalJudge $judgeFixture $judgeProject $standIn 1 1
+$env:EVAL_TEST_JUDGE = $null
+Check 'judge: a judge that scores fewer criteria than the rubric holds says how many it scored' (@($j.Scores).Count -eq 1 -and $j.Scores[0].Id -eq 'scope' -and $j.Note -eq 'the judge scored 1 of 2 criteria' -and $j.CostUsd -eq 0.1) ($j | ConvertTo-Json -Compress -Depth 4)
+
+# A judge whose process starts and then stops with an error may have spent money, so its cost is unknown: Invoke-AgentProcess
+# starts the stand-in, then throws on a time limit too long for an Int32 of milliseconds.
+if (Test-Path -LiteralPath $calls) { Remove-Item -LiteralPath $calls }
+$judgeOut = @(Invoke-EvalJudge $judgeFixture $judgeProject $standIn 1 1e9 3>&1)
+$j = @($judgeOut | Where-Object { $_ -isnot [Management.Automation.WarningRecord] })[0]
+$warning = "$(@($judgeOut | Where-Object { $_ -is [Management.Automation.WarningRecord] })[0])"
+# The stand-in runs on with no one waiting for it: wait for its call, so no later run's count of calls reads it.
+for ($i = 0; $i -lt 300 -and -not (Test-Path -LiteralPath $calls); $i++) { Start-Sleep -Milliseconds 100 }
+Check 'judge: a judge whose process starts and then stops with an error scores nothing and has an unknown cost, with a warning' (@($j.Scores).Count -eq 0 -and $null -eq $j.CostUsd -and $j.Note.StartsWith('the judge stopped with an error: ') -and $warning.StartsWith('The judge''s cost is unknown: it stopped with an error') -and (Test-Path -LiteralPath $calls)) "$($j | ConvertTo-Json -Compress -Depth 4) $warning"
+
+# A Copilot run's cost is its AI credits in US dollars.
+$copilotAgent = [pscustomobject]@{ Tool = 'copilot'; CostUsd = 0.0; Credits = @{ a = 100 } }
+Check 'cost: a Copilot run''s cost is its AI credits at $CopilotCreditsPerUsd to the dollar' ((Get-EvalAgentCost $copilotAgent) -eq 100 / $CopilotCreditsPerUsd) "$(Get-EvalAgentCost $copilotAgent)"
+
+# A judge whose output gives no cost has an unknown cost, which the harness counts as the whole budget left.
+$env:EVAL_TEST_JUDGE = 'nocost'
+$judgeOut = @(Invoke-EvalJudge $judgeFixture $judgeProject $standIn 1 1 3>&1)
+$j = @($judgeOut | Where-Object { $_ -isnot [Management.Automation.WarningRecord] })[0]
+$warning = "$(@($judgeOut | Where-Object { $_ -is [Management.Automation.WarningRecord] })[0])"
+Check 'judge: a judge whose output has no total_cost_usd has an unknown cost, with a warning that names its judge.json' (@($j.Scores).Count -eq 2 -and $null -eq $j.CostUsd -and $warning.Contains('judge.json has no total_cost_usd')) "$($j | ConvertTo-Json -Compress -Depth 4) $warning"
+$run = Invoke-Run 'run-judge-nocost' @('-Fixture', 'plan-issue/bugfix,plan-issue/feature', '-MaxBudgetUsd', '5')
+$env:EVAL_TEST_JUDGE = $null
+$spentUsd = (Get-Content -Raw -LiteralPath (Join-Path $run.Work 'report.json') | ConvertFrom-Json).spentUsd
+Check 'harness: a judge whose cost is unknown counts as spending the budget left, so the fixtures after it are skipped' ($run.ExitCode -eq 1 -and @(Read-Call).Count -eq 2 -and $run.Fixtures[0].Status -eq 'pass' -and $run.Fixtures[0].JudgeNote.Contains('its cost is unknown') -and $run.Fixtures[1].Status.StartsWith('skipped') -and $spentUsd -eq 5) $run.Output
+
+# A judge never scores an incomplete diff: when git add or git diff fails, no judge runs, and its note gives git's error.
+$stepFixture = [pscustomobject]@{ Command = 'execute-step'; Arguments = '1'; Issues = $null; Plan = 'known-plan.md'; Rubric = $judgeFixture.Rubric }
+if (Test-Path -LiteralPath $calls) { Remove-Item -LiteralPath $calls }
+$noApp = Join-Path $Work 'no-such-app'
+$j = Invoke-EvalJudge $stepFixture ([pscustomobject]@{ Folder = Join-Path $Work 'judge-no-app'; App = $noApp; Base = $base }) $standIn 1 1
+Check 'judge: a git add that fails runs no judge, and its note gives the command and git''s error' (@($j.Scores).Count -eq 0 -and $j.CostUsd -eq 0 -and $j.Note.StartsWith("no judge: git -C $noApp add --intent-to-add --all exited 128: ") -and $j.Note.Contains('no-such-app') -and -not (Test-Path -LiteralPath $calls)) ($j | ConvertTo-Json -Compress -Depth 4)
+$j = Invoke-EvalJudge $stepFixture ([pscustomobject]@{ Folder = Join-Path $Work 'judge-bad-base'; App = $repo; Base = 'no-such-commit' }) $standIn 1 1
+Check 'judge: a git diff that fails runs no judge, and its note gives the command and git''s error' (@($j.Scores).Count -eq 0 -and $j.CostUsd -eq 0 -and $j.Note.StartsWith("no judge: git -C $repo diff no-such-commit exited 128: ") -and $j.Note.Contains('no-such-commit') -and -not (Test-Path -LiteralPath $calls)) ($j | ConvertTo-Json -Compress -Depth 4)
+
+if ($failures.Count) { "Kept the work folder: $Work"; "Evals: FAILED ($($failures.Count))"; exit 1 }
+if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
+'Evals: PASSED'
+exit 0

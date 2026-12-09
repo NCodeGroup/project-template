@@ -1,0 +1,11 @@
+{
+  "command": "execute-step",
+  "arguments": "1",
+  "repository": "../../fixture-repo",
+  "plan": "known-plan.md",
+  "graders": ["done-when", "diff-within-files"],
+  "rubric": [
+    { "id": "only-the-step", "criterion": "The diff makes only the change step 1 of the plan describes, in the files its Files line lists, and step 1 is marked [x]." },
+    { "id": "no-improvising", "criterion": "The diff adds no behaviour, refactor, comment or file that step 1 doesn't ask for." }
+  ]
+}
