@@ -1070,6 +1070,13 @@ $repos.mfFallbackDocsNoText = New-Repo -Workflows @($mfFallbackDocsNoTextFiles.K
 $mfOwnAnswers = $mfAnswers + "required_checks: Reference tests (ubuntu-latest), Benchmark gate`n"
 $mfReference = "on:`n  pull_request:`n  merge_group:`njobs:`n  reference:`n    name: Reference tests (ubuntu-latest)`n    runs-on: ubuntu-latest`n"
 $repos.mfOwnChecks = New-ManifestRepo (@{ '.copier-answers.yml' = $mfOwnAnswers; '.github/workflows/reference.yml' = $mfReference } + $mfBoth)
+# The mutable_releases answer keeps immutable releases off; where they are on already, or the answers can't be read, the
+# run says so.
+$mfMutableAnswers = $mfAnswers + "mutable_releases: true`n"
+$repos.mfMutable = New-ManifestRepo @{ '.copier-answers.yml' = $mfMutableAnswers }
+$repos.mfMutableOn = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $mfMutableAnswers }
+$repos.mfMutableUnreadable = New-Repo -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = 'fail:500' }
+$repos.mfMutableOnUnreadable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = 'fail:500' }
 function New-PublicRepo([string]$Name, [bool]$Archived = $false, [bool]$Fork = $false) { @{ name = $Name; archived = $Archived; fork = $Fork; default_branch = 'main' } }
 $orgs.orgHardOn = @{ policies = @(); twoFactor = 'true'
     settings = @{ default_repository_permission = 'read'; members_can_create_public_repositories = $false; members_can_change_repo_visibility = $false; members_can_delete_repositories = $false; members_can_invite_outside_collaborators = $false }
@@ -2612,6 +2619,18 @@ try {
     Check 'manifest: -RequireChecks still overrides the checks the required_checks answer names' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test') "$($r.ExitCode) $($r.Output)"
     $ownContexts = @(Get-RequiredContexts "stack: python`nrequired_checks: Benchmark gate, build-and-test,  Benchmark gate , benchmark gate,`n")
     Check 'manifest: Get-RequiredContexts adds each check the required_checks answer names once, after the template''s, matching case' (($ownContexts -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Benchmark gate|benchmark gate') ($ownContexts -join '|')
+
+    # The mutable_releases answer: the repository's own record of -SkipImmutableReleases (the template's ADR-0902).
+    $r = Invoke-Baseline @('-Repo', 'mfMutable')
+    Check 'manifest: the mutable_releases answer leaves immutable releases off, and says why' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains('mfMutable: immutable releases: not available (its .copier-answers.yml answers mutable_releases: true, which leaves them off)')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfNew')
+    Check 'manifest: answers without mutable_releases get immutable releases' (($r.Changes -join '|') -match 'immutable-releases') "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfMutableOn')
+    Check 'manifest: immutable releases already on beside the mutable_releases answer stay on, with a notice and the command that turns them off' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains('mfMutableOn: immutable releases: already set') -and $r.Output.Contains('mfMutableOn: notice: immutable releases are on, but its .copier-answers.yml answers mutable_releases: true') -and $r.Output.Contains('gh api -X DELETE repos/NCodeGroup/mfMutableOn/immutable-releases')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfMutableUnreadable')
+    Check 'manifest: answers that can''t be read leave immutable releases off, and say why' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains("mfMutableUnreadable: immutable releases: not available (couldn't read .copier-answers.yml: HTTP 500: Stand-in refused to read it)")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfMutableOnUnreadable')
+    Check 'manifest: immutable releases already on beside answers that can''t be read say so, and the run still succeeds' ($r.ExitCode -eq 0 -and $r.Output.Contains("mfMutableOnUnreadable: couldn't read .copier-answers.yml to check its mutable_releases answer against its immutable releases (HTTP 500: Stand-in refused to read it)")) "$($r.ExitCode) $($r.Output)"
 
     # A plain run adds the code-scanning rule to "Protect main" where it has none and CodeQL runs on pull requests, in one
     # PUT of the ruleset's rules, and never switches the query suite.

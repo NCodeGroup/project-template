@@ -43,7 +43,8 @@
         actions/upload-release-asset, softprops/action-gh-release or uploadReleaseAsset), such as
         release-provenance.yml, since an immutable release refuses a file attached after it is published, but not one
         that attaches files with gh release upload only to a draft it made with gh release create --draft and publishes
-        after with gh release edit --draft=false, or where a workflow can't be read; the line names the files;
+        after with gh release edit --draft=false, or where a workflow can't be read, or where the default branch's
+        .copier-answers.yml answers mutable_releases: true or can't be read; the line names the files;
       - sets the repository's fork pull request approval policy to first_time_contributors_new_to_github, so only
         contributors who are new to GitHub need approval. The stricter all_external_contributors policy is left as it
         is. Projects with self-hosted runners or pull_request workflows that use secrets must keep that stricter policy
@@ -215,7 +216,10 @@
 
     -SkipImmutableReleases leaves immutable releases off in every repository it runs on, and says so; one already on
     stays on, since the script never loosens a setting. Where they are already on and a workflow runs on a release
-    event or uploads release assets, it prints a notice with the command that turns them off.
+    event or uploads release assets, it prints a notice with the command that turns them off. A repository records the
+    same choice for itself with the mutable_releases answer in its .copier-answers.yml, which every run reads, so -Repo
+    alone applies it (the template's ADR-0902); where its releases are already immutable, the run prints a notice with
+    the command that turns them off.
 
     -OrganizationPolicy, with -Owner alone, first sets the organization's fork pull request approval policy and its
     default workflow token to read-only with GitHub Actions not allowed to approve pull requests, where either is off
@@ -280,7 +284,8 @@ param(
     # code-review workflows of every repository, instead of each repository's own. Only with -Owner; an organization
     # owner runs it, with the admin:org scope, on GitHub Team or above.
     [switch]$OrganizationPolicy,
-    # Leaves immutable releases off in each repository, for one whose releases get files after they are published.
+    # Leaves immutable releases off in each repository, for one whose releases get files after they are published. A
+    # repository records the same with its mutable_releases answer instead, which every run reads.
     [switch]$SkipImmutableReleases,
     # Checks and sets up the merge gate as merge: auto, whatever the default branch's AGENTS.md says, so a repository
     # completes the gate before the pull request that says merge: auto lands. Only with -Repo.
@@ -1491,6 +1496,21 @@ function Get-ForkApprovalState($Response, [switch]$Strict) {
     "couldn't read it: the answer has no approval_policy"
 }
 
+# The mutable_releases answer in the default branch's .copier-answers.yml, which keeps the repository's releases mutable
+# as -SkipImmutableReleases does for one run (the template's ADR-0902). Mutable is $true only for the answer true, as
+# Copier writes it, and $false without the file or the answer; Why is why the file couldn't be read, and $null when it
+# was read or isn't there.
+function Read-MutableReleases([string]$Name, $Info) {
+    $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/.copier-answers.yml?ref=$($Info.default_branch)"
+    if ($read.Status -eq 404) { return [pscustomobject]@{ Mutable = $false; Why = $null } }
+    if ($read.Status -ne 200) { return [pscustomobject]@{ Mutable = $false; Why = Get-FailureReason $read } }
+    $text = Get-ContentText $read.Body
+    if ($null -eq $text) { return [pscustomobject]@{ Mutable = $false; Why = 'the contents API sent no base64 UTF-8 text' } }
+    $line = [regex]::Match($text, '(?m)^mutable_releases:[ \t]*([^\r\n]*?)[ \t]*\r?$')
+    $value = if ($line.Success) { ($line.Groups[1].Value -replace '\s+#.*$', '').Trim().Trim('"', "'") } else { '' }
+    [pscustomobject]@{ Mutable = $value -ceq 'true'; Why = $null }
+}
+
 # Sets one security setting where Get-SettingState read it as off, and prints the outcome on one line. A refusal is
 # reported, not thrown: each setting stands on its own, so the next one is still tried.
 function Set-SecuritySetting {
@@ -1561,8 +1581,19 @@ function Set-SecuritySettings([string]$Name, $Info, [string]$Policy = '') {
         if ($found.Why) { $state = $found.Why }
         elseif ($found.Files.Count) { $state = "these workflows run on a release event or upload release assets, which an immutable release refuses once it is published: $($found.Files -join ', ')" }
     }
+    # The repository's own mutable_releases answer leaves them off, as -SkipImmutableReleases does for one run (the
+    # template's ADR-0902).
+    $mutable = if ($state -is [bool]) { Read-MutableReleases $Name $Info } else { $null }
+    if ($state -is [bool] -and -not $state) {
+        if ($mutable.Why) { $state = "couldn't read .copier-answers.yml: $($mutable.Why)" }
+        elseif ($mutable.Mutable) { $state = 'its .copier-answers.yml answers mutable_releases: true, which leaves them off' }
+    }
     Set-SecuritySetting $Name 'immutable releases' $state PUT "$base/immutable-releases"
-    if ($state -is [bool] -and $state) { Write-ImmutableReleaseNotice $Name $Info.default_branch }
+    if ($state -is [bool] -and $state) {
+        Write-ImmutableReleaseNotice $Name $Info.default_branch
+        if ($mutable.Why) { Write-Host "${Name}: couldn't read .copier-answers.yml to check its mutable_releases answer against its immutable releases ($($mutable.Why))" }
+        elseif ($mutable.Mutable) { Write-Host "${Name}: notice: immutable releases are on, but its .copier-answers.yml answers mutable_releases: true. This script never loosens a setting; to turn them off, run: gh api -X DELETE repos/$Owner/$Name/immutable-releases" }
+    }
 }
 
 # "Allow auto-merge", which the template's code-review-auto-merge.yml needs to have a Dependabot bump of NCode Review
