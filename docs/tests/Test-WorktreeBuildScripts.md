@@ -1,0 +1,20 @@
+# `tests/Test-WorktreeBuildScripts.ps1`
+
+> Part of [The Template's Tests](../tests.md).
+
+- `tests/Test-WorktreeBuildScripts.ps1`: `build/dod.ps1` and `build/Update-PublicApi.ps1`, offline, with stand-ins for `dotnet`, `pwsh` and `node`
+  - Run from a plan's worktree under `.claude/worktrees/`:
+    - `dod.ps1` finds the test project and runs the Coverage stage
+    - `dod.ps1` runs `.template/check-markdown.mjs` in its Markdown stage before the build, fails there on a broken link, and skips the stage, saying so, without Node.js on `PATH`
+    - `Update-PublicApi.ps1` records the packable project
+  - Run in a repository whose own `.claude`, `bin`, `obj` and `artifacts` folders hold projects:
+    - `dod.ps1` skips the test projects in all four
+    - `dod.ps1` skips the Markdown stage, saying so, outside a Git working tree
+    - `dod.ps1 -Fast` runs the Markdown stage too
+    - `dod.ps1` takes Node.js from `.template/Use-Node.ps1` when it isn't on `PATH`, and fails at the Markdown stage when that script throws
+    - `Update-PublicApi.ps1` skips the projects in `.claude`, `bin` and `obj`
+  - With two packable projects, one referencing the other:
+    - `Update-PublicApi.ps1` lists each RS0017 symbol only under the project whose build reported it, and names the project whose errors stopped the other's build
+  - When a stand-in `dotnet format` rewrites `PublicAPI.Unshipped.txt` without the lines it held, as for an extension block's earlier members:
+    - `Update-PublicApi.ps1` keeps every line the file held and counts only the new one
+  - **For:** Always

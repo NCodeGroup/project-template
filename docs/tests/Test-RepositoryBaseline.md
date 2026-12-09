@@ -1,0 +1,118 @@
+# `tests/Test-RepositoryBaseline.ps1`
+
+> Part of [The Template's Tests](../tests.md).
+
+- `tests/Test-RepositoryBaseline.ps1`: `tools/Set-RepositoryBaseline.ps1`, on a stand-in for `gh` that records the calls of a `-WhatIf` run too
+  - `-WhatIf`:
+    - With `-WhatIf` it changes nothing
+  - The "Protect main" ruleset:
+    - It gives a repository with no ruleset a "Protect main" ruleset on its default branch with no deletion, no force push, a pull request with no approvals and merge-commit and rebase merges only, no bypass, and delete-branch-on-merge
+    - It adds the required checks `-RequireChecks` names, passed as one comma-separated string
+  - With `-RequireChecks auto`:
+    - It requires the GitHub Actions checks that passed on the latest merged pull request, found on any page of closed pull requests, reading every page of its check runs and workflow runs
+    - It leaves out `Code review`, CodeQL and its Analyze jobs, push-only jobs, jobs no workflow run accounts for, other apps' checks and skipped, neutral, failed or unfinished ones
+    - It lists them and a command that names them, quoted so it parses, curly quotes too, with `-WhatIf`
+    - It says in every run that they come from one pull request
+    - It gives each repository its own checks with `-All`, and skips a repository with no merged pull request or no check to require
+  - The manifest (section 15), the required checks a repository's `.copier-answers.yml` and workflows imply ([ADR-0068](../../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)):
+    - `-Repo <owner>/<name>` reads that owner's repository, and a different `-Owner` or a letter outside ASCII stops the run
+    - `Test-JobDefined` reads a job's id or name in a workflow that runs on `pull_request`, and not a step's name, a renamed job's id, a matrix job's id or a push-only workflow, with LF or CRLF line endings
+    - A new "Protect main" requires the checks the answers imply whose jobs are on the default branch
+    - `-WhatIf` sends nothing and shows the checks it would require
+    - `-RequireChecks` overrides the checks the manifest implies
+    - A check whose job no workflow defines yet waits and is listed
+    - An up-to-date ruleset is left alone
+    - A rewrite adds the missing checks and keeps another app's check
+    - A workflow or `.copier-answers.yml` it can't read, or a required checks rule without parameters, keeps the required checks as they are, and the line says why
+    - A GitHub Actions check no workflow names is dropped, a matrix check whose job is named is kept, and a check with no app is kept
+    - `Test-CheckMentioned` finds a reusable workflow's `caller / callee` check and a job name built with a `${{ }}` expression
+    - With no job from the manifest, it requires the passing jobs of the latest merged pull request, without `Check sign-off` or a job whose workflow filters `pull_request` by paths
+    - `-RequireChecks auto` leaves out a path-filtered job too, and one whose workflow it can't read, saying why
+    - With no merged pull request it requires no check
+    - A plain run adds the code-scanning rule to a "Protect main" without one where CodeQL runs on pull requests, in one PUT of its rules, switching no suite, and adds none where CodeQL runs on none or its default setup can't be read
+    - `Test-PullRequestPathFilter` reads a `paths` or `paths-ignore` filter on `pull_request` in a block, a flow mapping and quoted keys, and none on `push`, `pull_request_target` or a flow sequence, counts a flow mapping that goes on past the `on:` line as filtered, with LF or CRLF line endings
+    - A repository without `.copier-answers.yml` prints nothing new
+    - Each check the `required_checks` answer names is required once a workflow defines its job, and listed as waiting until then; `-RequireChecks` still overrides it, `Get-RequiredContexts` adds each entry once, matching case, and a CRLF answers file gives the same checks as an LF one
+    - Under `merge: auto`, or beside a merge queue "Protect main" keeps, a required check whose job only a workflow without `merge_group` defines gets a notice that names it and stays required; one whose workflow runs on `merge_group`, or a `merge: person` run without a merge queue, gets none
+    - The `mutable_releases` answer leaves immutable releases off and says why, in a CRLF answers file too, answers without it get them, and answers it can't read leave them off and say why
+    - Where immutable releases are on already, the answer gets a notice with the command that turns them off, and answers it can't read get a line that says so
+  - Existing rulesets and required rules:
+    - It leaves alone the ruleset of a repository whose default branch already requires pull requests or that already has the ruleset, except that it turns on that ruleset's conversation resolution where it is off, sending only its rules, also with -WhatIf and a reported refusal
+    - It updates the ruleset it made when `-RequireChecks` is given
+    - It requires every conversation resolved and the required checks to pass on an up-to-date branch
+  - CodeQL and code scanning:
+    - It adds the CodeQL code-scanning rule (warnings and above, security alerts of any severity) and the extended query suite where CodeQL's default setup is configured and analyzes a language, which the summary names, even one that names no suite, and reports the repository as failed, with nothing else changed, when the switch is refused
+    - It keeps the rule on an update and leaves it out elsewhere, saying why and switching no suite where the setup is configured with no language, word for word as NCodeGroup/docs and NCodeGroup/brand answered on 2026-11-16, or its answer lists none, also with `-WhatIf`
+    - It leaves a ruleset's own code-scanning rule and thresholds as they are and never switches that repository's suite
+    - It prints a notice with the command to switch it by hand where the default setup runs another suite, also with `-WhatIf`
+    - It prints, where the setup is configured but analyzes no language and the rule requires CodeQL, a warning that every pull request stays blocked, naming both fixes, also with `-RequireChecks`, with `-WhatIf` and beside a ruleset of the owner's
+    - It prints no warning for a rule that requires another tool alone or a setup that isn't configured
+    - It reports a setup it can't read without failing the run, also beside a ruleset of the owner's
+  - Release tags:
+    - It gives every repository it doesn't skip, one whose branch ruleset it leaves alone too, a "Protect release tags" ruleset on `v*` tags with no deletion, no update and no bypass, which `-WhatIf` shows, unless it has one of that name, whatever its state, or an active tag ruleset that refuses both already
+  - Repository settings:
+    - It turns on the read-only workflow token with Actions not approving pull requests, `.github/workflows/raise-baseline.yml` or not, secret scanning, its push protection, Dependabot alerts, Dependabot security updates and private vulnerability reporting, in that order, each with the call and body the API takes and only where it is off
+    - It reports each as set, already set, would set or not available
+    - It leaves secret scanning out of a repository that isn't public
+    - It reports a setting the API won't read or refuses without failing the run
+    - It sets the fork pull request workflow approval policy to `first_time_contributors_new_to_github` with a PUT of that policy alone where it is `first_time_contributors`, which `-WhatIf` shows without a write, each with the notice to keep `all_external_contributors`
+    - It leaves that stricter policy and the raised one alone without the notice
+    - It reports an unknown, unreadable or refused policy and leaves it as it is without failing the run
+    - It allows auto-merge, with a PATCH that changes nothing else, only where it is off, on a repository whose branch ruleset it leaves alone too
+    - It reports an answer without the setting, as GitHub gives someone who can't change it, or a refusal without failing the run
+    - On a private repository on GitHub Free it reports auto-merge as not available and off and sends no PATCH for it, also with `-WhatIf`, and reports the merge gate as unenforceable, with a notice to set `merge: person` where `AGENTS.md` says `merge: auto`
+  - The Actions event policy for the code-review workflows:
+    - It gives a public repository with either code-review workflow, last, an active Actions event policy for those two files alone that allows `pull_request_target`, `issue_comment` and every other event their top-level `on:` keys name, read from the files' base64 content in each form `on:` takes, which `-WhatIf` shows
+    - It does so unless it isn't public, has neither file, or has an active policy, its own or its organization's, that allows each of those events already
+    - It updates a policy of that name in place, with a PUT that keeps its other events, when it isn't active, misses an event or doesn't cover both files, and says why, also with `-WhatIf` and a reported refusal
+    - It leaves one that does its job alone
+    - It reads a policy by its id when the list leaves its rules out
+    - It reports a file or policy it can't read, or a refusal, without failing the run, and an organization read that fails other than with HTTP 403 or 404 in the policy's line
+  - With `-OrganizationPolicy`:
+    - It posts the same policy, on every repository, to the organization alone
+    - It prints it with `-WhatIf`
+    - It updates one of that name in place, keeping its other events, when it isn't active, misses an event or doesn't cover both files on every repository, says why, also with `-WhatIf` and when refused
+    - It leaves alone one that does or one that already allows both events on every repository
+    - It sets the organization's default workflow token to read-only with Actions not approving pull requests
+    - It raises its fork pull request approval policy the same way, with the same notice, leaving a stricter, unknown or unreadable one as it is
+    - It exits 1 when it can't read the policies or is refused, or the token setting or the fork approval policy fails, saying for a refusal that asks to upgrade the organization's plan that it needs GitHub Team or above and to run it per repository, and otherwise naming the `admin:org` scope
+  - Also with `-OrganizationPolicy`, code security configurations and hardening:
+    - It names each organization code security configuration that enables CodeQL's default setup without allowing advanced setup, and reports a refused read, writing nothing
+    - Then it reports each hardening control on, off and not readable
+    - It lists the apps, outside collaborators and blocked users, reading every page of each list and reporting an answer of the wrong shape as not readable
+    - It names each public repository, archived ones and forks aside, without a contribution policy, a `SECURITY.md`, its own or the organization's, or the baseline's pull request rule, or with one it can't read, writing nothing and leaving the exit code
+  - `-All` and parameters:
+    - It skips archived repositories and forks with `-All`
+    - It rejects missing and conflicting parameters
+  - Immutable releases:
+    - It turns on immutable releases, except in a repository with `release-provenance.yml` or a workflow that runs on a `release` event or uploads release assets, read from a listing of `.github/workflows`, or one it can't read, or with `-SkipImmutableReleases`, which it reports
+    - It turns them on where only a job is named `release`
+    - It prints a notice with the command that turns them off where they are already on and a workflow runs on a `release` event or uploads release assets
+  - CodeQL workflows:
+    - It gives a repository whose default branch has a workflow that runs CodeQL on pull requests the code-scanning rule and turns its default setup off before it writes the ruleset, failing the repository with nothing changed when GitHub refuses
+    - It reports the turn-off as set, already set, would set or not available where it leaves the ruleset alone
+    - It ignores a CodeQL workflow that runs only on push
+    - It leaves out `CodeQL languages` with `-RequireChecks auto`
+  - Contribution policy:
+    - It reads the contribution policy from `.copier-answers.yml`, or from the `contribution-policy` property without one
+    - It mirrors an answer into the property where it differs
+    - It sets the interaction limit on every run for `maintainers` and prints its expiry
+    - It sets fork approval for every outside contributor for `maintainers` and `curated`
+    - It keeps ADR-0039's approval and the limit for `open`
+    - It enforces a repository with no answer, an unknown or mis-cased answer, no answers file and no known property, or a user's repository without an answers file as `maintainers`, with the limit and strict fork approval, its property unwritten, with the reason, even where the property says `open` beside an answers file without the answer
+    - It leaves one with an unreadable answers file or an unreadable property with its property and limit as they are, and ADR-0039's approval, with the reason
+    - With `-WhatIf` it reads the limit and says already set where it is in place, would set for none, another limit or the organization's, and not available for an answer that isn't JSON or a read that fails
+    - It says a user's repository has no property to set
+    - It reads a CRLF answers file
+    - It prints the step for each setting with no REST API that the policy asks for, in a `-WhatIf` run too, `maintainers`' for a repository without a policy, with no sign-off, none for one whose policy can't be read and no issue creation step with the issues off
+    - With `-OrganizationPolicy` it creates or rewrites the organization's property and fails the run when it can't
+  - The merge gate:
+    - With `-Merge auto` and `-Repo` it adds the merge queue and checks the gate as under `merge: auto` whatever `AGENTS.md` says, which `-WhatIf` shows without a write, and refuses `-Merge` without `-Repo`
+    - Once the gate check finds every part present, it starts `merge-gate.yml` where a `merge-gate` issue is open, which `-WhatIf` shows, and reports a refused start or an issue list it can't read as a notice without failing the run
+  - Narrowed runs:
+    - With `-ManifestOnly` it runs only section 15, the manifest checks, in seconds
+    - With `-CodeQLWorkflowOnly`, it runs only those checks
+    - With `-ForkApprovalOnly`, it runs only the fork approval policy checks
+    - With `-ContributionPolicyOnly` it runs only the contribution policy checks, in seconds
+    - With `-RealRunOnly` it runs only the checks built from the answers a real `-All` run met: an empty property or rulesets list read as one, an advisory's temporary fork left alone, and a workflow that attaches files to a draft release before publishing it given immutable releases
+  - **For:** Always

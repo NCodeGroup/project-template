@@ -1,0 +1,14 @@
+# `tests/Test-MergeGate.ps1`
+
+> Part of [The Template's Tests](../tests.md).
+
+- `tests/Test-MergeGate.ps1`: `.template/Test-MergeGate.ps1`, on a stand-in for `gh` that serves one repository's settings, files, rulesets and issues
+  - It names each part of the gate that is missing, not readable or not required, and prints the summary and exits with the code for it
+  - It handles `merge: person`, an invalid value and an unenforceable gate
+  - It requires `Markdown checks` and `Dependency review` everywhere, and `Container image`, `Helm chart`, the `e2e_check` check and each check the `required_checks` answer names, once, where the answers name them, and the same checks from a CRLF answers file as from an LF one
+  - `Get-RequiredContexts` is the same text in `Test-MergeGate.ps1` and `Set-RepositoryBaseline.ps1`
+  - Under `release: none`, answers that name a Dockerfile make it warn that no release publishes the images and name `- release: tag+release`, with the exit code unchanged; answers that name a Helm chart make it warn the same for the charts and name `publish-chart.yml`; answers it can't read make it warn that it can't say; under `release: tag+release` it warns nothing
+  - `-Landing` refuses every missing part, an open `merge-gate` issue and anything it can't read
+  - `-KeepIssue` opens, updates and closes the issue, and leaves it as it is, exiting 1, when a part its token should read can't be read
+  - `-Merge auto` checks the gate as `merge: auto` without reading `AGENTS.md`, and is refused with `-Landing` or `-KeepIssue` or any other value
+  - **For:** Always

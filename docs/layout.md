@@ -11,7 +11,8 @@
 - `docs/planning.md`: How to set up private planning: the planning repository, the `planning` line in each product repository's Landing section, the Claude GitHub App, moving an epic there, the organization Project, and decomposing and running an epic from it
 - `docs/files.md`: Every file a project gets, by owner (template-owned, merged and project-owned), and what each one does
 - `docs/questions.md`: The questions Copier asks, each one's default and what it affects, and each stack's default build and test commands
-- `docs/tests.md`: What each test suite checks, and how the end-to-end tests run
+- `docs/tests.md`: The index of the test suites' pages, and how the suites run
+- `docs/tests/`: What each test suite checks, one page per suite, and how the end-to-end tests and the evals run
 - `docs/new-project.md`: `New-Project.ps1`: its parameters, what it runs, and notes for public and .NET projects
 - `docs/adopt-project.md`: `Adopt-Project.ps1`: its parameters, what it refuses, how it works out each answer and treats each file, and what it leaves to you
 - `docs/repository-baseline.md`: `Set-RepositoryBaseline.ps1`: each ruleset and setting, when the script changes or leaves it, and its organization mode
