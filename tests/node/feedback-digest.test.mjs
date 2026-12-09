@@ -100,10 +100,11 @@ test('a digest with nothing to list says none under each heading', () => {
   assert.ok(text.includes("login couldn't be read"), text);
 });
 
+// The path main reads the feedback issues from, as the stand-in's routes key it.
+const ISSUES = 'repos/Org/repo/issues?labels=feedback&state=all&sort=created&direction=desc';
 // A stand-in gh: records every call and its input, answers auth from routes.auth, and each api call from routes, keyed
 // by the path without per_page and page. A list is served page by page; { fail } fails as gh does; a path routes
 // doesn't name fails with HTTP 404.
-const ISSUES = 'repos/Org/repo/issues?labels=feedback&state=all&sort=created&direction=desc';
 function stand(routes = {}) {
   const calls = [];
   const lines = [];

@@ -135,12 +135,18 @@ export function findRegressions(groups, releases) {
 /** The likely duplicates: each pair of one cause whose titles' problem words reach DUPLICATE_THRESHOLD, once each. */
 export function findDuplicates(groups) {
   const pairs = new Map();
+  // Each issue's problem words, built once per issue, though it is compared with every other issue of its cause.
+  const words = new Map();
+  const wordsOf = (issue) => {
+    if (!words.has(issue)) words.set(issue, problemWords(subjectsOf(issue.title).problem));
+    return words.get(issue);
+  };
   for (const group of groups) {
     for (const cause of group.causes) {
       for (let i = 0; i < cause.length; i += 1) {
         for (let j = i + 1; j < cause.length; j += 1) {
           const [a, b] = [cause[i], cause[j]];
-          const score = similarity(problemWords(subjectsOf(a.title).problem), problemWords(subjectsOf(b.title).problem));
+          const score = similarity(wordsOf(a), wordsOf(b));
           if (score >= DUPLICATE_THRESHOLD) pairs.set(`${a.number}-${b.number}`, [a, b]);
         }
       }
