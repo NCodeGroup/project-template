@@ -1858,6 +1858,10 @@ Check 'workflow: refreshing the pull request description keeps the Release: line
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('whose `- Change:` line itself starts with `Follow-up: <its short title>.`, before any sub-bullet of its Change', 'starting its - Change: line itself, before any sub-bullet, with Follow-up: and its short title'))
 Check 'workflow: a fix step for a follow-up starts its - Change: line itself with Follow-up:, before any sub-bullet' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'add `Except: <its short title>, which Decisions brings in.` to the end of each line of the plan''s `## Out of scope` that the fix goes against')
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'adds `Except: <its short title>, which Decisions brings in.` to the end of the Out of scope line it goes against')
+Check 'workflow: a fix brought in against Out of scope adds its exception to the line it goes against' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
