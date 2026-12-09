@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+/**
+ * Propose for the template the rules two or more repositories added locally (ADR-0902), so every project gets a rule
+ * that several projects each found they needed.
+ *
+ *     node tools/repeated-rules.mjs --repo <owner/name> --repo <owner/name> ... [--feedback-repo <owner/name>] [--file]
+ *
+ * For each repository --repo names, it reads through gh api, on the person's own sign-in (ADR-0902 decision 9), the
+ * lines added since the repository's last template update, the newest commit that changed .copier-answers.yml, to
+ * AGENTS.md and to the files of .claude/rules/ and .github/instructions/ that the template doesn't render. It keeps
+ * the lines that state a rule, leaves out each one that a line of the template's own instruction files already states,
+ * and groups the lines whose words overlap enough. For each group found in two or more repositories, it names the
+ * template file the rule belongs in and prints a feedback issue for it; with --file it files each one in
+ * --feedback-repo, NCodeGroup/project-template by default, unless an issue there already proposes one of its lines. An
+ * issue names and quotes only public repositories: a private one is counted, never named or quoted (ADR-0057).
+ *
+ * A read that fails stops it with exit code 1, naming the read, before it prints or files anything: a failed read is
+ * never an empty file. It needs gh signed in to github.com and Node.js alone, the release .node-version names: no
+ * packages.
+ */
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+// The share of words two lines must have in common to state the same rule.
+export const RULE_THRESHOLD = 0.4;
+// The fewest words of two letters or more a line needs to state a rule.
+export const MIN_WORDS = 5;
+// Words that most rules hold, which say nothing about what a rule asks.
+const STOP_WORDS = new Set([
+  'about', 'after', 'all', 'also', 'and', 'any', 'are', 'before', 'but', 'can', 'does', 'each', 'every', 'for', 'from',
+  'has', 'have', 'into', 'its', 'not', 'only', 'than', 'that', 'the', 'their', 'them', 'then', 'there', 'they', 'this',
+  'was', 'what', 'when', 'where', 'which', 'while', 'with', 'you', 'your',
+]);
+
+/** A line's text as lines are compared across files: lowercased, its whitespace collapsed. */
+export function normalize(line) {
+  return String(line ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The lines of a Markdown instruction file that state a rule, without their list or quote markers. Front matter,
+ * fenced code, headings, HTML comments, table rows and lines of fewer than MIN_WORDS words are left out.
+ */
+export function ruleLines(text) {
+  const lines = String(text ?? '').split(/\r?\n/);
+  const rules = [];
+  let index = 0;
+  if (lines[0]?.trim() === '---') {
+    const end = lines.findIndex((line, at) => at > 0 && line.trim() === '---');
+    index = end === -1 ? lines.length : end + 1;
+  }
+  let fence;
+  for (; index < lines.length; index += 1) {
+    const line = lines[index];
+    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    if (marker !== undefined) {
+      if (fence === undefined) fence = marker[0];
+      else if (marker[0] === fence) fence = undefined;
+      continue;
+    }
+    if (fence !== undefined || /^\s*(#|<!--|\|)/.test(line)) continue;
+    const rule = line.replace(/^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+)?/, '').trim();
+    if ((rule.match(/[A-Za-z]{2,}/g) ?? []).length >= MIN_WORDS) rules.push(rule);
+  }
+  return rules;
+}
+
+/** A word's stem: without an -ing, -ed or -s ending, then a final e, then a doubled final consonant, keeping 3 letters. */
+export function stem(word) {
+  let stemmed = word;
+  const ending = ['ing', 'ed', 's'].find((suffix) => stemmed.endsWith(suffix) && stemmed.length - suffix.length >= 3);
+  if (ending) stemmed = stemmed.slice(0, -ending.length);
+  if (stemmed.length > 3 && stemmed.endsWith('e')) stemmed = stemmed.slice(0, -1);
+  if (stemmed.length > 3 && /([b-df-hj-np-tv-z])\1$/.test(stemmed)) stemmed = stemmed.slice(0, -1);
+  return stemmed;
+}
+
+/** The set of a line's words of three characters or more, lowercased, without the stop words, each word stemmed. */
+export function ruleWords(line) {
+  const words = String(line ?? '').toLowerCase().match(/[a-z0-9][a-z0-9_./-]*[a-z0-9]/g) ?? [];
+  const kept = words.filter((word) => word.length >= 3 && /[a-z]/.test(word) && !STOP_WORDS.has(word));
+  return new Set(kept.map((word) => (/^[a-z]+$/.test(word) ? stem(word) : word)));
+}
+
+/** The share of two word sets' words that both hold (Jaccard), 0 when both are empty. */
+export function similarity(a, b) {
+  let shared = 0;
+  for (const word of a) if (b.has(word)) shared += 1;
+  const all = a.size + b.size - shared;
+  return all === 0 ? 0 : shared / all;
+}
