@@ -265,3 +265,139 @@ export function summaryOf(key) {
   const category = CATEGORIES.find(([name]) => `${CORRECTION}:${name}` === key);
   return category ? category[2] : 'people correct its runs';
 }
+
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+const times = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/**
+ * Format the report of the corrections counted.
+ * @param {{ from: string, to: string, files: number, rows: ReturnType<typeof tally> }} report The window, the number
+ *   of transcripts read and the rows `tally` returns.
+ * @returns {string} The Markdown report, ending in a newline.
+ */
+export function formatReport({ from, to, files, rows }) {
+  const runs = rows.reduce((sum, row) => sum + row.runs, 0);
+  const lines = [
+    '## Corrections in your Claude Code transcripts',
+    '',
+    `${times(files, 'transcript')} changed from ${from} to ${to}, holding ${times(runs, 'run')} of the shipped commands.`,
+    '',
+  ];
+  if (rows.length === 0) {
+    lines.push('- none');
+  }
+  for (const { command, runs: commandRuns, corrections, kinds } of rows) {
+    const counted = corrections === 0 ? 'no corrections' : times(corrections, 'correction');
+    lines.push(`- **${command}**: ${times(commandRuns, 'run')}, ${counted}`);
+    for (const { key, count, runsWith } of kinds) {
+      lines.push(`  - ${capital(summaryOf(key))}: ${times(count, 'time')} in ${times(runsWith, 'run')}`);
+    }
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+/**
+ * The names of the shipped commands, read from the clone the script runs from.
+ * @param {string} folder The folder of the command files, .claude/commands beside this script by default.
+ * @returns {string[]} The file names without .md, sorted.
+ */
+export function shippedCommands(folder = join(dirname(fileURLToPath(import.meta.url)), '..', '.claude', 'commands')) {
+  return readdirSync(folder)
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => name.slice(0, -3))
+    .sort();
+}
+
+const USAGE = 'Usage: node tools/transcript-review.mjs [--dir <folder>] [--days <n>] [--file] [--repo <owner/name>]';
+const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._][A-Za-z0-9._-]*$/;
+const DAY_MS = 24 * 3600000;
+
+/**
+ * Runs the review and returns the exit code.
+ * @param {string[]} argv The arguments after the script's name.
+ * @param {object} deps The stand-ins: gh and log, ask for --file, the home folder, the clock and the command list.
+ * @returns {Promise<number>} 0 when it ran, 1 when it stopped.
+ */
+export async function main(argv, { gh, log, ask, home = homedir(), now = () => Date.now(), commands = shippedCommands }) {
+  let values;
+  try {
+    ({ values } = parseArgs({
+      args: argv,
+      options: {
+        dir: { type: 'string' },
+        days: { type: 'string', default: '30' },
+        file: { type: 'boolean', default: false },
+        repo: { type: 'string', default: 'NCodeGroup/project-template' },
+        help: { type: 'boolean', default: false },
+      },
+    }));
+  } catch (error) {
+    log(error.message);
+    log(USAGE);
+    return 1;
+  }
+  if (values.help) {
+    log(USAGE);
+    return 0;
+  }
+  const { days, repo } = values;
+  if (!(/^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 3650) || !REPO.test(repo)) {
+    log(USAGE);
+    return 1;
+  }
+  const dir = values.dir ?? join(home, '.claude', 'projects');
+  const since = now() - Number(days) * DAY_MS;
+  let files = 0;
+  const runs = [];
+  try {
+    const shipped = commands();
+    for (const folder of readdirSync(dir, { withFileTypes: true })) {
+      if (!folder.isDirectory()) {
+        continue;
+      }
+      const names = readdirSync(join(dir, folder.name)).filter((name) => name.endsWith('.jsonl')).sort();
+      for (const name of names) {
+        const path = join(dir, folder.name, name);
+        if (statSync(path).mtimeMs < since) {
+          continue;
+        }
+        files += 1;
+        runs.push(...findRuns(readTranscript(readFileSync(path, 'utf8'), path), shipped));
+      }
+    }
+  } catch (error) {
+    if (error instanceof TranscriptError) {
+      log(`Can't read ${error.message}: Claude Code's transcript format is internal, so the review stops rather than guess.`);
+    } else {
+      log(`Can't read the transcripts in ${dir}: ${error.message}`);
+    }
+    return 1;
+  }
+  const rows = tally(runs);
+  const window = { from: new Date(since).toISOString().slice(0, 10), to: new Date(now()).toISOString().slice(0, 10) };
+  log(formatReport({ ...window, files, rows }).trimEnd());
+  return 0;
+}
+
+// How long one gh call may take before it is stopped and fails.
+const GH_TIMEOUT_MS = 120000;
+
+/**
+ * Runs gh with the argument array through spawn (spawnSync, or a stand-in in the tests), with input on its standard
+ * input, and returns { code, stdout, stderr }. A call that can't start, times out or is stopped by a signal fails.
+ */
+export function runGh(args, input, spawn = spawnSync) {
+  const result = spawn('gh', args, { encoding: 'utf8', input, timeout: GH_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 });
+  const stdout = result.stdout ?? '';
+  if (result.error?.code === 'ETIMEDOUT') return { code: 1, stdout, stderr: `gh timed out after ${GH_TIMEOUT_MS / 1000} s` };
+  if (result.error) return { code: 1, stdout, stderr: result.error.message };
+  if (result.signal) return { code: 1, stdout, stderr: `gh was stopped by ${result.signal}` };
+  return { code: result.status ?? 1, stdout, stderr: result.stderr ?? '' };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = await main(process.argv.slice(2), {
+    gh: (args, input) => runGh(args, input),
+    log: (line) => console.log(line),
+  });
+}

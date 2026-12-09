@@ -87,3 +87,63 @@ test('the tally counts each kind by command, with the runs it came back in', () 
   assert.equal(review.summaryOf('denied:other'), 'people deny its calls to other tools');
   assert.equal(review.summaryOf('interrupt'), 'people interrupt its runs');
 });
+
+const NOW = Date.parse('2026-12-09T12:00:00Z');
+// A home folder with the seeded session twice, a file older than the window and a file that isn't a transcript.
+function seedHome(extra = []) {
+  const home = mkdtempSync(join(tmpdir(), 'transcript-review-'));
+  const project = join(home, '.claude', 'projects', `-home-fixture-${SECRET}`);
+  mkdirSync(project, { recursive: true });
+  writeFileSync(join(project, 'one.jsonl'), jsonl(seeded));
+  writeFileSync(join(project, 'two.jsonl'), jsonl([...seeded, ...extra]));
+  writeFileSync(join(project, 'old.jsonl'), jsonl(seeded));
+  utimesSync(join(project, 'old.jsonl'), new Date(NOW - 40 * 86400000), new Date(NOW - 40 * 86400000));
+  writeFileSync(join(project, 'notes.txt'), SECRET);
+  for (const name of ['one.jsonl', 'two.jsonl']) utimesSync(join(project, name), new Date(NOW - 86400000), new Date(NOW - 86400000));
+  return home;
+}
+// A stand-in gh: answers each call from the routes, records it, and fails a call no route answers.
+function standIn(routes) {
+  const calls = [];
+  const gh = (args, input) => {
+    calls.push({ args, input });
+    const route = routes.find(([pattern]) => pattern.test(args.join(' ')));
+    return route ? { code: 0, stdout: JSON.stringify(route[1]), stderr: '' } : { code: 1, stdout: '', stderr: 'no route' };
+  };
+  return { gh, calls };
+}
+const run = async (argv, { routes = [], answers = [], extra = [] } = {}) => {
+  const home = seedHome(extra);
+  const lines = [];
+  const { gh, calls } = standIn(routes);
+  const asked = [];
+  const ask = async (question) => (asked.push(question), answers.shift() ?? false);
+  try {
+    const code = await review.main(argv, { gh, log: (line) => lines.push(line), ask, home, now: () => NOW, commands: () => COMMANDS });
+    return { code, out: lines.join('\n'), calls, asked };
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+};
+
+test('the report counts each seeded correction under its command, from the transcripts in the window only', async () => {
+  const { code, out, calls } = await run([]);
+  assert.equal(code, 0);
+  assert.match(out, /2 transcripts changed from 2026-11-09 to 2026-12-09, holding 6 runs of the shipped commands/);
+  assert.match(out, /- \*\*plan-issue\*\*: 4 runs, 10 corrections\n {2}- People interrupt its runs: 4 times in 4 runs/);
+  assert.match(out, /- \*\*ship-plan\*\*: 2 runs, 2 corrections\n {2}- People point its runs to another way: 2 times in 2 runs/);
+  assert.ok(!out.includes(SECRET), out);
+  assert.equal(calls.length, 0);
+});
+
+test('an entry it cannot read stops the review with its file and line, and prints no report', async () => {
+  const { code, out } = await run([], { extra: [{ type: 'assistant', message: {} }, { type: 'user', message: { content: 'x' } }] });
+  assert.equal(code, 1);
+  assert.match(out, /two\.jsonl:21: the assistant entry has no readable message/);
+  assert.doesNotMatch(out, /Corrections in your/);
+});
+
+test('a bad --days and a bad --repo stop with the usage', async () => {
+  assert.equal((await run(['--days', '0'])).code, 1);
+  assert.equal((await run(['--repo', '../x'])).code, 1);
+});
