@@ -1,7 +1,8 @@
 // Keeps each rendered command, prompt, skill and agent within its size budget, as ADR-0902 decision 12 says. A file's
 // size is its character count, as a JavaScript string's length counts it; its budget is kept in one file,
-// tests/command-size-budgets.json, and check fails on a file past its budget, one with no budget, and a budget for a
-// file that isn't rendered, and reports the ten largest files.
+// tests/command-size-budgets.json, and check fails on a file past its budget, one with no budget, a budget for a file
+// that isn't rendered, a root with no rendered file and a budget file whose comment isn't the one write writes, and
+// reports the ten largest files.
 //   node tests/node/command-size.mjs check [--root <folder>] [--budgets <file>]
 //   node tests/node/command-size.mjs write [--root <folder>] [--budgets <file>]
 // <folder> defaults to template/, the copies tools/Update-Template.ps1 renders, and <file> to the budget file. write
@@ -75,16 +76,21 @@ export function largest(sizes, budgets, count = 10) {
     .map(({ path, size }) => ({ path, size, budget: budgets[path] }));
 }
 
-/** Reads the budgets of the budget file; throws when it can't be read or holds no valid "budgets" object. */
-export function readBudgets(file) {
-  const { budgets } = JSON.parse(readFileSync(file, 'utf8'));
+/** Reads the budget file's comment and budgets; throws when it can't be read or holds no valid "budgets" object. */
+export function readBudgetFile(file) {
+  const { comment, budgets } = JSON.parse(readFileSync(file, 'utf8'));
   if (budgets === null || typeof budgets !== 'object' || Array.isArray(budgets)) {
     throw new Error('it has no "budgets" object');
   }
   for (const [path, value] of Object.entries(budgets)) {
     if (!(Number.isInteger(value) && value >= 0)) throw new Error(`the budget of ${path} isn't a whole number`);
   }
-  return budgets;
+  return { comment, budgets };
+}
+
+/** Reads the budgets of the budget file; throws as readBudgetFile does. */
+export function readBudgets(file) {
+  return readBudgetFile(file).budgets;
 }
 
 /** Writes the budget file: adds each file without a budget at its size, drops each stale budget, keeps the rest. */
@@ -102,9 +108,10 @@ export function writeBudgets(file, sizes, budgets) {
 }
 
 function check(root, file, shown, log) {
+  let comment;
   let budgets;
   try {
-    budgets = readBudgets(file);
+    ({ comment, budgets } = readBudgetFile(file));
   } catch (error) {
     log(`FAIL ${shown}: can't read the budgets: ${error.message}`);
     return 1;
@@ -114,7 +121,12 @@ function check(root, file, shown, log) {
   for (const { path, size, budget } of over) log(`FAIL ${path}: ${size} characters, past its budget of ${budget}`);
   for (const { path, size } of missing) log(`FAIL ${path}: ${size} characters, and no budget`);
   for (const path of stale) log(`FAIL ${path}: has a budget, but no such rendered file`);
-  const failed = over.length + missing.length + stale.length > 0;
+  const commentOk = comment === COMMENT;
+  if (!commentOk) {
+    log(`FAIL ${shown}: its comment isn't the one node tests/node/command-size.mjs write writes, which restores it`);
+  }
+  if (sizes.length === 0) log(`FAIL ${root}: no rendered command, prompt, skill or agent under it`);
+  const failed = !commentOk || sizes.length === 0 || over.length + missing.length + stale.length > 0;
   if (failed) {
     log(
       `Shorten each file past its budget, or raise its budget in ${shown} and say why under the plan's Decisions ` +

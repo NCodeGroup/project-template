@@ -119,8 +119,59 @@ test('check fails on a new file without a budget, a stale budget and a budget fi
   assert.match(run(['check', '--root', root, '--budgets', budgets]).out, /isn't a whole number/);
 });
 
-test('main prints its usage and exits 2 without a command or with an unknown option', () => {
+test('main prints its usage and exits 2 without a command, with an unknown one or with an unknown option', () => {
   assert.equal(run([]).code, 2);
+  const unknown = run(['frob']);
+  assert.equal(unknown.code, 2);
+  assert.match(unknown.out, /^Usage: node tests\/node\/command-size\.mjs check\|write/);
   assert.equal(run(['check', '--nope', 'x']).code, 2);
   assert.equal(run(['check', '--root']).code, 2);
+});
+
+test('write leaves a budget file it cannot read unchanged and says nothing was written', (t) => {
+  const root = fixture(rendered);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const budgets = join(root, 'budgets.json');
+  for (const text of ['{ not json', JSON.stringify({ budgets: { '.claude/commands/plan-issue.md': 1.5 } })]) {
+    writeFileSync(budgets, text);
+    const { code, out } = run(['write', '--root', root, '--budgets', budgets]);
+    assert.equal(code, 1, out);
+    assert.match(out, /can't read the budgets, so nothing was written/);
+    assert.equal(readFileSync(budgets, 'utf8'), text);
+  }
+});
+
+test('readBudgets throws on a budget file without a "budgets" object', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'command-size-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const budgets = join(root, 'budgets.json');
+  for (const text of ['{}', '{ "budgets": null }', '{ "budgets": [] }']) {
+    writeFileSync(budgets, text);
+    assert.throws(() => readBudgets(budgets), /it has no "budgets" object/);
+  }
+});
+
+test('check fails when its root holds no rendered file, rather than passing with nothing measured', (t) => {
+  const root = fixture({ 'README.md': 'x' });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const budgets = join(root, 'budgets.json');
+  assert.equal(run(['write', '--root', root, '--budgets', budgets]).code, 0);
+  const { code, out } = run(['check', '--root', root, '--budgets', budgets]);
+  assert.equal(code, 1, out);
+  assert.match(out, /FAIL .+: no rendered command, prompt, skill or agent under it/);
+  assert.doesNotMatch(out, /PASS/);
+});
+
+test('check fails when the budget file\'s comment is not the one write writes, and write restores it', (t) => {
+  const root = fixture(rendered);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const budgets = join(root, 'budgets.json');
+  assert.equal(run(['write', '--root', root, '--budgets', budgets]).code, 0);
+  const kept = JSON.parse(readFileSync(budgets, 'utf8'));
+  writeFileSync(budgets, JSON.stringify({ ...kept, comment: 'Edited by hand.' }));
+  const { code, out } = run(['check', '--root', root, '--budgets', budgets]);
+  assert.equal(code, 1, out);
+  assert.match(out, /FAIL .+budgets\.json: its comment isn't the one node tests\/node\/command-size\.mjs write writes/);
+  assert.equal(run(['write', '--root', root, '--budgets', budgets]).code, 0);
+  assert.equal(run(['check', '--root', root, '--budgets', budgets]).code, 0);
 });

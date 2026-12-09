@@ -266,7 +266,7 @@ The `test` check needs it, as it needs the suites.
 - Generated workflow files, under `template/` and at the repository root, match a fresh run of `workflow\Install-HybridWorkflow.ps1`
   - **For:** Always, including CI
 - Each rendered command, prompt, skill and agent under `template/` stays within its size budget in `tests/command-size-budgets.json`, its size being its character count, as `tests/node/command-size.mjs check` measures it once its `node --test` cases pass ([ADR-0902](../template/docs/decisions/project-template/0902-the-shipped-commands-improve-through-measured-changes-to-their-text.md) decision 12)
-  - It fails on a file past its budget, a file with no budget and a budget whose file isn't rendered, naming each, and prints the ten largest files with their budgets
+  - It fails on a file past its budget, a file with no budget, a budget whose file isn't rendered, no rendered file at all and a budget file whose `comment` isn't the one `write` writes, naming each, and prints the ten largest files with their budgets
   - A change that grows a file past its budget raises that budget in the same step and says why under its plan's Decisions; `node tests/node/command-size.mjs write` adds a budget for each new file and drops each stale one
   - **For:** Always, including CI
 - Every rendered `.gitignore` ignores `.claude/worktrees/`
