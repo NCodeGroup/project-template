@@ -51,6 +51,8 @@ Private [Copier](https://copier.readthedocs.io/) template for new repositories s
   - [outside-contributions.mjs](docs/outside-contributions.md)
 - [Score Command Runs](#score-command-runs)
   - [command-scorecard.mjs](docs/command-scorecard.md)
+- [Review Your Transcripts](#review-your-transcripts)
+  - [transcript-review.mjs](docs/transcript-review.md)
 - [Digest Feedback Issues](#digest-feedback-issues)
   - [feedback-digest.mjs](docs/feedback-digest.md)
 - [Propose Repeated Rules](#propose-repeated-rules)
@@ -204,6 +206,12 @@ An instruction override is the project's word against the template's, so say it 
 `tools/command-scorecard.mjs` counts what the shipped commands' runs leave on GitHub across the repositories you name, by command and by template version, so you can see whether a template release made a command's runs better or worse.
 
 **Reference:** [command-scorecard.mjs](docs/command-scorecard.md): how to run it, where its figures go and what it counts.
+
+## Review Your Transcripts
+
+`tools/transcript-review.mjs` counts, on your own machine and only when you run it, the corrections you made during the shipped commands' runs in your own Claude Code transcripts, and can file the kinds that come back as `feedback` issues that hold its command, summary, counts and dates alone.
+
+**Reference:** [transcript-review.mjs](docs/transcript-review.md): how to run it, what it counts and what it never sends.
 
 ## Digest Feedback Issues
 
