@@ -1480,7 +1480,7 @@ $m = @(Get-MissingText $orchestrateCopies ('Then read the step''s diff against i
 Check 'workflow: orchestrate-plan reads each step diff against its Change and re-plans an edit the Change does not ask for' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $orchestrateCopies 'item 7 gives on each issue that item names')
-$m += @(Get-MissingText $replanCopies ('on each issue that the `- Issue:` line of each step it changed, added or removed names', 'when such a step has no `- Issue:` line or the re-plan changed the Goal or Out of scope'))
+$m += @(Get-MissingText $replanCopies ('on each issue that the `- Issue:` line of each step it changed, added or removed names', 'when such a step has no `- Issue:` line or the re-plan changed what the plan does or leaves out'))
 Check 'workflow: a re-plan comments only on the issues the steps it changed serve, or on every issue when it changes the plan as a whole' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $planFormatFiles ('So are files that build or test only together', 'the step''s own Done-when is then that check'))
@@ -1861,6 +1861,9 @@ Check 'workflow: a fix step for a follow-up starts its - Change: line itself wit
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'add `Except: <its short title>, which Decisions brings in.` to the end of each line of the plan''s `## Out of scope` that the fix goes against')
 $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'adds `Except: <its short title>, which Decisions brings in.` to the end of the Out of scope line it goes against')
 Check 'workflow: a fix brought in against Out of scope adds its exception to the line it goes against' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $replanCopies ('A change that only keeps a list in Out of scope current', 'changes no scope boundary: it comments only on the issues the changed steps'' `- Issue:` lines name'))
+Check 'workflow: a re-plan that only keeps a list in Out of scope current comments only on the issues of its steps' (-not $m) ($m -join '; ')
 
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
