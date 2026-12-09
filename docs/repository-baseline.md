@@ -118,6 +118,7 @@ The script requires no approval, except where NCode Review's approver is set up,
   - It records them once, such as with `.\.template\Update-Project.ps1 -Data @{ required_checks = 'Reference tests (ubuntu-latest), Benchmark gate' }`.
   - Each is required once a workflow on the default branch that runs on `pull_request` defines its job, and is listed as waiting until then.
   - Name jobs that also run on `merge_group`: a check that never reports in the merge queue blocks every merge under `merge: auto`.
+    - Under `merge: auto`, or where "Protect main" keeps a merge queue, the script prints a notice naming each required check whose job no workflow on the default branch that runs on `merge_group` defines, and still requires it.
 - `-RequireChecks` overrides that for one run: it names every CI job a pull request must pass as required status checks, the template's too.
 - It requires them on a branch that is up to date with the default branch.
 - Name only jobs that run on pull requests with `-RequireChecks`, because a job that runs on a release or a schedule never reports on a pull request, and requiring it would block every merge.

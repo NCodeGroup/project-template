@@ -181,7 +181,10 @@
     names stays an override for one run, which names every check, the template's too.
 
     Name only jobs that run on pull requests. A job that runs on a release or a schedule never reports on a pull
-    request, so requiring it would block every merge.
+    request, so requiring it would block every merge. Under merge: auto, or where "Protect main" keeps a merge queue,
+    name jobs that run on merge_group too: the run prints a notice that names each required check whose job no
+    workflow on the default branch that runs on merge_group defines, since it never reports in the merge queue and
+    blocks every merge, and still requires it (the template's ADR-0064).
 
     -RequireChecks auto names them for you, for each repository: it reads the check runs on the head commit of the
     latest pull request merged into the default branch and requires the GitHub Actions jobs that a pull_request event
@@ -849,6 +852,12 @@ function Set-BranchRuleset {
             if ($manifest.Removed.Count) { $line += "; removed, since no workflow on $Branch names it: $($manifest.Removed -join ', ')" }
             if ($manifest.Waiting.Count) { $line += "; not yet, since no workflow on $Branch that runs on pull_request defines its job: $($manifest.Waiting -join ', ')" }
             Write-Host $line
+            # Under merge: auto, or beside a merge queue "Protect main" keeps, the run names each required check that
+            # never reports in the merge queue, since it blocks every merge through it; it stays required (ADR-0064).
+            $queued = $MergeQueue -or ($own -and @($own.rules.type) -contains 'merge_queue')
+            if ($queued -and $manifest.NoMergeGroup.Count) {
+                Write-Host "${Name}: notice: no workflow on $Branch that defines its job runs on merge_group, so each of these required checks never reports in the merge queue and blocks every merge: $($manifest.NoMergeGroup -join ', '). Add merge_group to the on: key of its workflow; the baseline still requires it (the template's ADR-0064)"
+            }
         }
     }
     # With no check from the manifest, the jobs that passed on the latest merged pull request stand in, minus the sign-off
@@ -1350,6 +1359,7 @@ function Test-CheckMentioned([string[]]$Texts, [string]$Context) {
 # the answers imply (Get-RequiredContexts, minus the sign-off check) that a workflow on $Branch defines; Added is the
 # checks it adds, Removed those it drops, Waiting those whose job no workflow defines yet, and Changed whether Required
 # differs from what $Own requires. Why, when it isn't $null, says why Required is what $Own requires and nothing changes.
+# NoMergeGroup lists the checks of Required whose job only workflows that don't run on merge_group define.
 function Get-ManifestChecks([string]$Name, [string]$Branch, $Own) {
     $answers = Invoke-HostApi gh "repos/$Owner/$Name/contents/.copier-answers.yml?ref=$Branch"
     if ($answers.Status -eq 404) { return $null }
@@ -1360,7 +1370,7 @@ function Get-ManifestChecks([string]$Name, [string]$Branch, $Own) {
         if ($null -ne $_.integration_id) { $entry.integration_id = $_.integration_id }
         $entry
     })
-    $keep = { param($why) [pscustomobject]@{ Required = $kept; Changed = $false; Added = @(); Removed = @(); Waiting = @(); Why = $why } }
+    $keep = { param($why) [pscustomobject]@{ Required = $kept; Changed = $false; Added = @(); Removed = @(); Waiting = @(); NoMergeGroup = @(); Why = $why } }
     if ($answers.Status -ne 200) { return & $keep "couldn't read .copier-answers.yml: $(Get-FailureReason $answers)" }
     $text = Get-ContentText $answers.Body
     if ($null -eq $text) { return & $keep "couldn't read .copier-answers.yml: the contents API sent no base64 UTF-8 text" }
@@ -1387,7 +1397,14 @@ function Get-ManifestChecks([string]$Name, [string]$Branch, $Own) {
         $required += @{ context = $context; integration_id = $actionsAppId }
         $added += $context
     }
-    [pscustomobject]@{ Required = $required; Changed = [bool]($added.Count -or $removed.Count); Added = $added; Removed = $removed; Waiting = $waiting; Why = $null }
+    # A required check whose job only workflows without merge_group in their on: key define never reports in a merge
+    # queue, so it blocks every merge through one (ADR-0064); a check no workflow defines isn't judged.
+    $noGroup = @($required | ForEach-Object { $_.context } | Where-Object {
+            $context = $_
+            $defining = @($texts | Where-Object { Test-JobDefined $_ $context })
+            $defining.Count -and -not @($defining | Where-Object { (Get-WorkflowEvents $_) -contains 'merge_group' }).Count
+        })
+    [pscustomobject]@{ Required = $required; Changed = [bool]($added.Count -or $removed.Count); Added = $added; Removed = $removed; Waiting = $waiting; NoMergeGroup = $noGroup; Why = $null }
 }
 
 # The workflow files of a repository's default branch that run on a release event or upload release assets, which an

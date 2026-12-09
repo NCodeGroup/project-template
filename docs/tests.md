@@ -1132,6 +1132,7 @@ The `test` check needs it, as it needs the suites.
     - `Test-PullRequestPathFilter` reads a `paths` or `paths-ignore` filter on `pull_request` in a block, a flow mapping and quoted keys, and none on `push`, `pull_request_target` or a flow sequence, counts a flow mapping that goes on past the `on:` line as filtered, with LF or CRLF line endings
     - A repository without `.copier-answers.yml` prints nothing new
     - Each check the `required_checks` answer names is required once a workflow defines its job, and listed as waiting until then; `-RequireChecks` still overrides it, and `Get-RequiredContexts` adds each entry once, matching case
+    - Under `merge: auto`, or beside a merge queue "Protect main" keeps, a required check whose job only a workflow without `merge_group` defines gets a notice that names it and stays required; one whose workflow runs on `merge_group`, or a `merge: person` run without a merge queue, gets none
     - The `mutable_releases` answer leaves immutable releases off and says why, answers without it get them, and answers it can't read leave them off and say why
     - Where immutable releases are on already, the answer gets a notice with the command that turns them off, and answers it can't read get a line that says so
   - Existing rulesets and required rules:

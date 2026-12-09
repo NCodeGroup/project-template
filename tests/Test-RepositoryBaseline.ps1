@@ -1077,6 +1077,15 @@ $repos.mfMutable = New-ManifestRepo @{ '.copier-answers.yml' = $mfMutableAnswers
 $repos.mfMutableOn = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $mfMutableAnswers }
 $repos.mfMutableUnreadable = New-Repo -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = 'fail:500' }
 $repos.mfMutableOnUnreadable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = 'fail:500' }
+# The required_checks answer names Reference tests (ubuntu-latest), whose job reference.yml defines on pull_request
+# alone in mfNoGroup and in mfNoGroupQueued, whose "Protect main" keeps a merge queue, and on merge_group too in
+# mfGroup; ci.yml and the template's dependency-review.yml run on merge_group.
+$mfNoGroupFiles = @{ '.copier-answers.yml' = $mfAnswers + "required_checks: Reference tests (ubuntu-latest)`n"; '.github/workflows/ci.yml' = $mfCi.Replace("  pull_request:`n", "  pull_request:`n  merge_group:`n"); '.github/workflows/dependency-review.yml' = $mfReview; '.github/workflows/reference.yml' = $mfReference.Replace("  merge_group:`n", '') }
+$repos.mfNoGroup = New-ManifestRepo $mfNoGroupFiles
+$repos.mfNoGroupQueued = New-ManifestRepo $mfNoGroupFiles @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning, merge_queue -Checks 'build-and-test', 'Markdown checks', 'Dependency review', 'Reference tests (ubuntu-latest)')
+$mfGroupFiles = $mfNoGroupFiles.Clone()
+$mfGroupFiles['.github/workflows/reference.yml'] = $mfReference
+$repos.mfGroup = New-ManifestRepo $mfGroupFiles
 function New-PublicRepo([string]$Name, [bool]$Archived = $false, [bool]$Fork = $false) { @{ name = $Name; archived = $Archived; fork = $Fork; default_branch = 'main' } }
 $orgs.orgHardOn = @{ policies = @(); twoFactor = 'true'
     settings = @{ default_repository_permission = 'read'; members_can_create_public_repositories = $false; members_can_change_repo_visibility = $false; members_can_delete_repositories = $false; members_can_invite_outside_collaborators = $false }
@@ -2619,6 +2628,16 @@ try {
     Check 'manifest: -RequireChecks still overrides the checks the required_checks answer names' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test') "$($r.ExitCode) $($r.Output)"
     $ownContexts = @(Get-RequiredContexts "stack: python`nrequired_checks: Benchmark gate, build-and-test,  Benchmark gate , benchmark gate,`n")
     Check 'manifest: Get-RequiredContexts adds each check the required_checks answer names once, after the template''s, matching case' (($ownContexts -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Benchmark gate|benchmark gate') ($ownContexts -join '|')
+    # A required check whose job only a workflow without merge_group defines never reports in the merge queue (the
+    # template's ADR-0064): the run names it under merge: auto or beside a kept merge queue, and still requires it.
+    $noGroupNotice = 'notice: no workflow on main that defines its job runs on merge_group, so each of these required checks never reports in the merge queue and blocks every merge: Reference tests (ubuntu-latest).'
+    $r = Invoke-Baseline @('-Repo', 'mfNoGroup', '-Merge', 'auto')
+    Check 'manifest: under merge: auto a required check whose workflow doesn''t run on merge_group gets a notice that names it alone, and stays required' ($r.ExitCode -eq 0 -and $r.Output.Contains("mfNoGroup: $noGroupNotice") -and $r.Output.Contains('mfNoGroup: required checks from its .copier-answers.yml: build-and-test, Markdown checks, Dependency review, Reference tests (ubuntu-latest)')) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfNoGroupQueued')
+    Check 'manifest: beside a merge queue Protect main keeps, a required check whose workflow doesn''t run on merge_group gets the notice' ($r.ExitCode -eq 0 -and $r.Output.Contains("mfNoGroupQueued: $noGroupNotice")) "$($r.ExitCode) $($r.Output)"
+    $r1 = Invoke-Baseline @('-Repo', 'mfNoGroup')
+    $r2 = Invoke-Baseline @('-Repo', 'mfGroup', '-Merge', 'auto')
+    Check 'manifest: merge: person without a merge queue, or a workflow that runs on merge_group, gets no merge_group notice' ($r1.ExitCode -eq 0 -and $r2.ExitCode -eq 0 -and $r2.Output.Contains('mfGroup: required checks from its .copier-answers.yml:') -and -not $r1.Output.Contains('runs on merge_group') -and -not $r2.Output.Contains('runs on merge_group')) "$($r1.Output) $($r2.Output)"
 
     # The mutable_releases answer: the repository's own record of -SkipImmutableReleases (the template's ADR-0902).
     $r = Invoke-Baseline @('-Repo', 'mfMutable')
