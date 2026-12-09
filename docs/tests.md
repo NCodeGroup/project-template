@@ -555,6 +555,10 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - The plan format lets a port step give its code and dry-runs each Done-when in a child PowerShell, the changelog thanks no bot, `orchestrate-plan` re-plans no step whose check passes twice for it, `review-plan-diff` and `ship-plan` keep `Reviewed:` on the head the review read, and `triage-issues` dates a rule by its earliest wording
   - **For:** Always
+- `ship-plan` names each re-planned step on a `Re-planned steps:` line of the pull request description, adding a `- Re-plan step <N>:` Decisions line for each `Re-plan step` commit it drops, `run-issues` keeps that line when it refreshes the description, and `run-feedback` adds to it the steps each pass re-planned (ADR-0902)
+  - **For:** Always
+- The command scorecard, `tools/command-scorecard.mjs`, passes every case of `node --test tests/node/command-scorecard.test.mjs`, which drives it with a stand-in `gh`: it counts each plan pull request's signals by command and template version, keeps only what the project's own people wrote, and stops on a failed read, printing and writing no figure
+  - **For:** Always
 
 ## The Other Suites
 
