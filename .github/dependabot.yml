@@ -1,11 +1,11 @@
 # Keeps this repository's own CI inputs current: the actions in its workflow, the Python programs its tests run, pinned
 # in tests/requirements.txt, the Node.js packages its tests use, pinned in tests/node/package.json, and the Claude Code
 # version the Evals workflow installs, pinned in tests/claude-code/package.json. The actions entry also reads the
-# workflows under template/, so one pull request moves a pin in both copies of .github/workflows/code-review.yml, which
-# tests/Test-Template.ps1 requires to be identical; a project's own Dependabot moves the pins in its copies: an update
-# merges a merged file's pin, and keeps a template-owned file's pin that is newer than the template's. Like every
-# project's, each entry waits three days before it offers a new version (cooldown) and gives security updates a group
-# of their own.
+# workflows under template/, so the two copies of .github/workflows/code-review.yml, which tests/Test-Template.ps1
+# requires to be identical, can be bumped together (that Dependabot makes one pull request of them is unconfirmed); a
+# project's own Dependabot moves the pins in its copies: an update merges a merged file's pin, and keeps a
+# template-owned file's pin that is newer than the template's. Like every project's, each entry waits three days before
+# it offers a new version (cooldown) and gives security updates a group of their own.
 version: 2
 updates:
   - package-ecosystem: github-actions

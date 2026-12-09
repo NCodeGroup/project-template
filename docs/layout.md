@@ -214,7 +214,7 @@
   - A final `test` job, the check the ruleset requires, passes only when all of them and the `workflows` jobs pass.
   - A newer push to a pull request cancels the older run.
 - `.github/workflows/evals.yml`: Runs the evals on demand, for a branch and the fixtures and budget its inputs name, in the `evals` environment, whose reviewers approve each run and which holds `ANTHROPIC_API_KEY`, and keeps the report as the run's summary and artifact
-- `.github/dependabot.yml`: Dependabot for the actions in the workflows here and under `template/` (one pull request moves both copies of `code-review.yml`), the pins in `tests/requirements.txt` and the packages in `tests/node/package.json`, each waiting three days before it offers a new version and giving security updates a pull request of their own
+- `.github/dependabot.yml`: Dependabot for the actions in the workflows here and under `template/` (read together so both copies of `code-review.yml` can be bumped at once), the pins in `tests/requirements.txt` and the packages in `tests/node/package.json`, each waiting three days before it offers a new version and giving security updates a pull request of their own
 - `PSScriptAnalyzerSettings.psd1`: The PSScriptAnalyzer rules this repository's scripts leave out, each with its reason
 - `LICENSE`: The MIT license this repository is published under; projects made from it don't get it and choose their own
 - `CONTRIBUTING.md`, `SECURITY.md`: How issues and pull requests reach this repository, and how to report a vulnerability privately; projects don't get them either
