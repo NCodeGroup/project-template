@@ -78,6 +78,19 @@ foreach ($f in $fixtures) {
         $result.Status = if (@($result.Graders | Where-Object { -not $_.Pass }).Count) { 'fail' } else { 'pass' }
         continue
     }
+    $left = $MaxBudgetUsd - $spent
+    if ($left -le 0) { $result.Status = 'skipped: the run''s budget is spent'; continue }
+    $agent = New-Agent -Tool $Tool -Claude $Claude -Copilot $Copilot -Model $result.Model -MaxBudgetUsd $left -TimeoutMinutes $TimeoutMinutes -App $project.App -Work (Join-Path $project.Folder 'agent')
+    $graders = [Collections.Generic.List[object]]::new()
+    Use-FixtureEnvironment $project.Folder $project.Bin {
+        $log = @(Invoke-Agent $agent -Prompt "/$($f.Command) $($f.Arguments)" -Index 1)
+        $graders.Add((New-EvalResult 'session' ([bool]$agent.SessionId) ($log -join ' ')))
+        foreach ($g in $f.Graders) { $graders.Add((Invoke-EvalGrader $g $f $project)) }
+    }
+    $result.CostUsd = Get-EvalAgentCost $agent
+    $spent += $result.CostUsd
+    $result.Graders = @($graders)
+    $result.Status = if (@($graders | Where-Object { -not $_.Pass }).Count) { 'fail' } else { 'pass' }
 }
 
 Write-EvalReport $results $Work $Tool $MaxBudgetUsd $spent

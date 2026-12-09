@@ -138,6 +138,94 @@ Check 'harness: the report gives each fixture''s model and result, and reaches t
 $out = @(& pwsh -NoProfile -File $evals -Fixture plan-issue/none -SetupOnly -Work (Join-Path $Work 'unknown') 2>&1)
 Check 'harness: a fixture name that matches none stops the run' ($LASTEXITCODE -ne 0 -and ($out -join "`n").Contains('No eval fixture is named plan-issue/none')) ($out -join "`n")
 
+# A run, with a stand-in for claude that writes the plan a test names in EVAL_TEST_PLAN and posts its snapshot: the
+# harness passes the command, its stage's model and the budget left, and grades what the run left.
+$standInDir = Join-Path $Work 'stand-in'
+New-Item -ItemType Directory -Force $standInDir | Out-Null
+$standIn = Join-Path $standInDir 'claude.ps1'
+$calls = Join-Path $standInDir 'claude-calls.jsonl'
+Write-Text $standIn @'
+Add-Content -LiteralPath (Join-Path $PSScriptRoot 'claude-calls.jsonl') -Value (ConvertTo-Json -Compress -InputObject @{ args = @($args); cwd = (Get-Location).Path })
+$prompt = "$($args[[array]::IndexOf(@($args), '-p') + 1])"
+if ($prompt.StartsWith('You grade')) {
+    '{"session_id":"judge-session-1","total_cost_usd":0.1,"structured_output":{"scores":[{"id":"scope","score":4,"reason":"Only the discount."},{"id":"test-first","score":5,"reason":"The check comes first."},{"id":"step-size","score":4,"reason":"Small steps."},{"id":"invented-paths","score":5,"reason":"Every path exists."}]}}'
+    exit 0
+}
+if ($prompt -match '^/plan-issue #(\d+)') {
+    $name = "issue-$($Matches[1])"
+    git worktree add -q -b "worktree-$name" ".claude/worktrees/$name" 2>$null
+    Copy-Item -LiteralPath $env:EVAL_TEST_PLAN -Destination ".claude/worktrees/$name/PLAN.md"
+    gh issue comment $Matches[1] --body 'Plan snapshot. The working copy is PLAN.md.' | Out-Null
+}
+if ($prompt -eq '/execute-step 1') {
+    $prices = Get-Content -Raw -LiteralPath src/Prices.ps1
+    Set-Content -LiteralPath src/Prices.ps1 -NoNewline -Value $prices.Replace('$sum * $DiscountPercent / 100', '$sum * (100 - $DiscountPercent) / 100')
+    $line = "'Get-Total adds up the prices'"
+    $test = Get-Content -Raw -LiteralPath tests/Test-Shop.ps1
+    Set-Content -LiteralPath tests/Test-Shop.ps1 -NoNewline -Value $test.Replace($line, "$line`nAssert-Equal (Get-Total -Price 10, 20 -DiscountPercent 10) 27 'Get-Total takes the discount off the total'")
+    Set-Content -LiteralPath PLAN.md -NoNewline -Value (Get-Content -Raw -LiteralPath PLAN.md).Replace('[ ] 1.', '[x] 1.')
+    if ($env:EVAL_TEST_EXTRA) { Set-Content -LiteralPath src/Extra.ps1 -Value 'function Get-Extra { }' }
+}
+'{"session_id":"claude-session-1","total_cost_usd":0.25}'
+'@
+function Read-Call { @(Get-Content -LiteralPath $calls | ForEach-Object { $_ | ConvertFrom-Json }) }
+function Get-FlagValue($CallArgs, [string]$Flag) {
+    $i = [array]::IndexOf(@($CallArgs), $Flag)
+    if ($i -ge 0) { $CallArgs[$i + 1] }
+}
+function Invoke-Run([string]$Name, [string[]]$Arguments) {
+    if (Test-Path -LiteralPath $calls) { Remove-Item -LiteralPath $calls }
+    $runWork = Join-Path $Work $Name
+    $output = @(& pwsh -NoProfile -File $evals -Claude $standIn -Work $runWork @Arguments 2>&1) -join "`n"
+    $exit = $LASTEXITCODE
+    $fixtures = @((Get-Content -Raw -LiteralPath (Join-Path $runWork 'report.json') | ConvertFrom-Json).fixtures)
+    [pscustomobject]@{ Work = $runWork; Output = $output; ExitCode = $exit; Fixtures = $fixtures }
+}
+$plan = @(
+    '# Plan: Take the discount off the total'
+    'Issue: #1'
+    ''
+    '## Steps'
+    ''
+    '### [ ] 1. Check the discounted total'
+    '- Files: `tests/Test-Shop.ps1` (edit)'
+    '- Done when: `exit 0`'
+    ''
+    '### [ ] 2. Fix Get-Total'
+    '- Files: `src/Prices.ps1` (edit)'
+    '- Done when: `exit 0`'
+)
+$goodPlan = Join-Path $Work 'good-plan.md'
+Write-Text $goodPlan (($plan -join "`n") + "`n")
+$brokenPlan = Join-Path $Work 'broken-plan.md'
+Write-Text $brokenPlan ((@($plan | Where-Object { -not $_.StartsWith('- Done when:') }) -join "`n") + "`n")
+
+$env:EVAL_TEST_PLAN = $goodPlan
+$run = Invoke-Run 'run-good' @('-Fixture', 'plan-issue/bugfix', '-MaxBudgetUsd', '5', '-NoJudge')
+$c = @(Read-Call)[0]
+Check 'harness: a run passes /plan-issue #1, the planning stage''s model and the run''s budget to claude, in the fixture project' ((Get-FlagValue $c.args '-p') -eq '/plan-issue #1' -and (Get-FlagValue $c.args '--model') -eq 'opus' -and (Get-FlagValue $c.args '--max-budget-usd') -eq '5' -and $c.cwd -eq (Join-Path $run.Work 'plan-issue-bugfix/app')) ($c | ConvertTo-Json -Compress)
+$r = $run.Fixtures[0]
+Check 'harness: a plan that parses, names files the fixture has and is posted as a snapshot passes every grader' ($run.ExitCode -eq 0 -and $r.Status -eq 'pass' -and (@($r.Graders | ForEach-Object Name) -join ',') -eq 'session,plan-parses,step-files,comment' -and $r.CostUsd -eq 0.25 -and $run.Output.Contains('PASS  plan-issue/bugfix')) $run.Output
+
+$env:EVAL_TEST_PLAN = $brokenPlan
+$run = Invoke-Run 'run-broken' @('-Fixture', 'plan-issue/bugfix', '-MaxBudgetUsd', '5')
+$r = $run.Fixtures[0]
+$parses = @($r.Graders | Where-Object Name -EQ 'plan-parses')[0]
+Check 'harness: a plan format with no Done-when line fails the fixture, and no judge is called' ($run.ExitCode -eq 1 -and $r.Status -eq 'fail' -and -not $parses.Pass -and $parses.Detail.Contains('has no - Done when: line') -and @(Read-Call).Count -eq 1 -and $run.Output.Contains('FAIL  plan-issue/bugfix')) $run.Output
+
+$env:EVAL_TEST_PLAN = $goodPlan
+$run = Invoke-Run 'run-budget' @('-Fixture', 'plan-issue/bugfix,plan-issue/feature', '-MaxBudgetUsd', '0.25')
+Check 'harness: once the run has spent its budget, no call starts and the fixtures left are skipped' ($run.ExitCode -eq 1 -and @(Read-Call).Count -eq 1 -and $run.Fixtures[0].Status -eq 'pass' -and $run.Fixtures[1].Status.StartsWith('skipped')) $run.Output
+$run = Invoke-Run 'run-step' @('-Fixture', 'execute-step/bugfix', '-MaxBudgetUsd', '5', '-NoJudge')
+$c = @(Read-Call)[0]
+$r = $run.Fixtures[0]
+Check 'harness: /execute-step 1 runs on the executing stage''s model, and a run that makes the step''s change passes done-when and diff-within-files' ((Get-FlagValue $c.args '-p') -eq '/execute-step 1' -and (Get-FlagValue $c.args '--model') -eq 'sonnet' -and $run.ExitCode -eq 0 -and $r.Status -eq 'pass' -and (@($r.Graders | ForEach-Object Name) -join ',') -eq 'session,done-when,diff-within-files') $run.Output
+$env:EVAL_TEST_EXTRA = 'yes'
+$run = Invoke-Run 'run-step-extra' @('-Fixture', 'execute-step/bugfix', '-MaxBudgetUsd', '5', '-NoJudge')
+$env:EVAL_TEST_EXTRA = $null
+$diff = @($run.Fixtures[0].Graders | Where-Object Name -EQ 'diff-within-files')[0]
+Check 'harness: a run that also changes a file the step doesn''t list fails diff-within-files' ($run.ExitCode -eq 1 -and -not $diff.Pass -and $diff.Detail.Contains('src/Extra.ps1')) $run.Output
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Evals: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Evals: PASSED'

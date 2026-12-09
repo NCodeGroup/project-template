@@ -297,3 +297,20 @@ function Write-EvalReport($Results, [string]$Folder, [string]$Tool, [double]$Bud
     Set-Content -LiteralPath (Join-Path $Folder 'report.md') -Value $text -NoNewline
     if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $text -NoNewline }
 }
+
+function Invoke-EvalGrader([string]$Name, $Fixture, $Project) {
+    $planFolder = Find-EvalPlanFolder $Project.App
+    $step = Get-EvalStepNumber $Fixture
+    switch ($Name) {
+        'plan-parses' { Test-EvalPlanParses $planFolder (Join-Path $Project.App '.template/Get-PlanState.ps1') }
+        'step-files' { Test-EvalStepFiles $planFolder $Project.Base }
+        'comment' { Test-EvalComment $Project.HostDir $Fixture.Comment }
+        'done-when' { Test-EvalDoneWhen $planFolder $step }
+        'diff-within-files' { Test-EvalDiff $planFolder $Project.Base $step }
+    }
+}
+
+function Get-EvalAgentCost($Agent) {
+    if ($Agent.Tool -ne 'copilot') { return [double]$Agent.CostUsd }
+    [double](($Agent.Credits.Values | Measure-Object -Sum).Sum) / $CopilotCreditsPerUsd
+}
