@@ -21,6 +21,20 @@
  * signed in to github.com and Node.js alone, the release .node-version names: no packages.
  */
 
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+const USAGE = 'Usage: node tools/command-scorecard.mjs --repo <owner/name> ... [--days <n>] [--feedback-repo <owner/name>] [--out <file>]';
+const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._][A-Za-z0-9._-]*$/;
+const PAGE_SIZE = 100;
+const DEFAULT_DAYS = 90;
+const MAX_DAYS = 365;
+const DAY_MS = 24 * 3600000;
+
 /** The author associations that mark the project's own people. */
 export const MAINTAINERS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 
@@ -209,4 +223,185 @@ export function renderScorecard({ repos, days, since, until, feedbackRepo, pulls
     (stop) => `- ${pull.repo}#${pull.number}, ${pull.version}, ${stop.command}: ${stop.reason}`));
   lines.push(...(stops.length > 0 ? stops : ['None.']));
   return lines;
+}
+
+class ReadError extends Error {}
+
+export async function main(argv, { gh, log, now = () => Date.now(), write = (path, text) => writeFileSync(resolve(path), text) }) {
+  let values;
+  try {
+    ({ values } = parseArgs({
+      args: argv,
+      options: {
+        repo: { type: 'string', multiple: true, default: [] },
+        days: { type: 'string', default: String(DEFAULT_DAYS) },
+        'feedback-repo': { type: 'string', default: 'NCodeGroup/project-template' },
+        out: { type: 'string' },
+        help: { type: 'boolean', default: false },
+      },
+    }));
+  } catch (error) {
+    log(error.message);
+    log(USAGE);
+    return 1;
+  }
+  if (values.help) {
+    log(USAGE);
+    return 0;
+  }
+  const days = values.days;
+  const repos = values.repo;
+  const feedbackRepo = values['feedback-repo'];
+  const out = values.out;
+  const invalid =
+    repos.length === 0 ||
+    repos.some((name) => !REPO.test(name)) ||
+    !REPO.test(feedbackRepo) ||
+    out === '' ||
+    !(/^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= MAX_DAYS);
+  if (invalid) {
+    log(USAGE);
+    return 1;
+  }
+
+  if (gh(['auth', 'status', '--hostname', 'github.com']).code !== 0) {
+    log("gh isn't signed in to github.com: run gh auth login.");
+    return 1;
+  }
+
+  // One GET through gh api --include, which prints the response's status line and headers before its body, a failed
+  // response's too: { status: 200, body } with the parsed JSON, or { status, why } when the request failed, with the
+  // status from that line (0 when gh sent no request), or when the answer isn't JSON.
+  const get = (path) => {
+    const result = gh(['api', '--include', path]);
+    const stdout = result.stdout ?? '';
+    const status = Number(/^HTTP\/[\d.]+ (\d{3})/.exec(stdout)?.[1] ?? 0);
+    const end = /\r?\n\r?\n/.exec(stdout);
+    const body = end ? stdout.slice(end.index + end[0].length) : '';
+    if (result.code !== 0 || status !== 200) {
+      const detail = (result.stderr ?? '').trim() || (status ? `HTTP ${status}` : `gh exited with code ${result.code}`);
+      return { status, why: detail };
+    }
+    try {
+      return { status, body: JSON.parse(body) };
+    } catch {
+      return { status, why: 'an answer that is not JSON' };
+    }
+  };
+
+  // The answer's body, or a ReadError that names the read.
+  const must = (path) => {
+    const read = get(path);
+    if (read.why) throw new ReadError(`Couldn't read ${path}: ${read.why}`);
+    return read.body;
+  };
+
+  // Every item of a list, read PAGE_SIZE at a time until a short page. Reading stops early once stop is true of a
+  // page's last item, for a list sorted so that the rest are out of range.
+  const readAll = (path, stop = () => false) => {
+    const items = [];
+    for (let page = 1; ; page += 1) {
+      const pagePath = `${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE_SIZE}&page=${page}`;
+      const body = must(pagePath);
+      if (!Array.isArray(body)) throw new ReadError(`Couldn't read ${pagePath}: the answer is not a list`);
+      items.push(...body);
+      if (body.length < PAGE_SIZE || (body.length > 0 && stop(body.at(-1)))) return items;
+    }
+  };
+
+  const until = now();
+  const since = until - Number(days) * DAY_MS;
+  const releases = new Map();
+
+  const readPlanPulls = (repo, login) => {
+    const records = [];
+    const listed = readAll(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc`, (pull) => Date.parse(pull.updated_at) < since);
+    const kept = listed
+      .filter((pull) => pull.merged_at && Date.parse(pull.merged_at) >= since && isOwn(pull, login) &&
+        String(pull.head?.repo?.full_name ?? '').toLowerCase() === repo.toLowerCase())
+      .sort((a, b) => a.number - b.number);
+    for (const pull of kept) {
+      const closed = closingIssues(pull.body, repo).map((number) => ({ number, comments: readAll(`repos/${repo}/issues/${number}/comments`) }));
+      if (!closed.some(({ comments }) => comments.some((comment) => isOwn(comment, login) && String(comment.body ?? '').startsWith('Plan snapshot.')))) continue;
+      const subjects = readAll(`repos/${repo}/pulls/${pull.number}/commits`).map((commit) => String(commit.commit?.message ?? '').split(/\r?\n/)[0]);
+      const issueComments = readAll(`repos/${repo}/issues/${pull.number}/comments`);
+      const reviewComments = readAll(`repos/${repo}/pulls/${pull.number}/comments`);
+      const reviews = readAll(`repos/${repo}/pulls/${pull.number}/reviews`);
+      const stops = [
+        ...issueComments.filter((comment) => isOwn(comment, login)).map((comment) => stopOf(comment.body)),
+        ...reviewComments.filter((comment) => isOwn(comment, login)).map((comment) => stopOf(comment.body)),
+        ...closed.flatMap(({ comments }) => comments.filter((comment) => isOwn(comment, login))
+          .map((comment) => stopOf(comment.body)).filter((stop) => stop?.command === 'run-epic')),
+      ].filter((stop) => stop !== undefined);
+      records.push({
+        repo,
+        number: pull.number,
+        version: versionAt(repo, pull),
+        replanned: replannedSteps(pull.body, subjects).length,
+        findings: countFindings(reviewComments, reviews),
+        rounds: issueComments.filter((comment) => isOwn(comment, login) && isReviewRequest(comment.body)).length,
+        stops,
+      });
+    }
+    return records;
+  };
+
+  // The template version at the merge: _commit in .copier-answers.yml, else the newest release before the merge.
+  const versionAt = (repo, pull) => {
+    const path = `repos/${repo}/contents/.copier-answers.yml?ref=${pull.merge_commit_sha}`;
+    const read = get(path);
+    if (read.status === 404) {
+      if (!releases.has(repo)) releases.set(repo, readAll(`repos/${repo}/releases`));
+      const merged = Date.parse(pull.merged_at);
+      const newest = releases.get(repo)
+        .filter((release) => !release.draft && !release.prerelease && release.published_at && Date.parse(release.published_at) < merged)
+        .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))[0];
+      return newest?.tag_name ?? 'unknown';
+    }
+    if (read.why) throw new ReadError(`Couldn't read ${path}: ${read.why}`);
+    if (read.body?.encoding !== 'base64' || typeof read.body.content !== 'string') {
+      throw new ReadError(`Couldn't read ${path}: the contents API sent no base64 text`);
+    }
+    return answersVersion(Buffer.from(read.body.content, 'base64').toString('utf8')) ?? 'unknown';
+  };
+
+  let pulls;
+  let feedback;
+  try {
+    const login = must('user')?.login;
+    if (typeof login !== 'string' || login === '') throw new ReadError("Couldn't read user: the answer has no login");
+    pulls = repos.flatMap((repo) => readPlanPulls(repo, login));
+    feedback = readAll(`repos/${feedbackRepo}/issues?state=all&labels=feedback&sort=created&direction=desc`, (item) => Date.parse(item.created_at) < since)
+      .filter((item) => !item.pull_request && Date.parse(item.created_at) >= since && isOwn(item, login))
+      .map((item) => ({ command: feedbackCommand(item.title), version: bodyVersion(item.body) }));
+  } catch (error) {
+    if (!(error instanceof ReadError)) throw error;
+    log(error.message);
+    log('Stopped: a read failed, so no figure is printed or written.');
+    return 1;
+  }
+
+  const lines = renderScorecard({ repos, days, since, until, feedbackRepo, pulls, feedback });
+  for (const line of lines) log(line);
+  if (out !== undefined) write(out, `${lines.join('\n')}\n`);
+  return 0;
+}
+
+const GH_TIMEOUT_MS = 120000;
+
+/**
+ * Runs gh with the argument array through spawn (spawnSync, or a stand-in in the tests), and returns { code, stdout,
+ * stderr }. A call that can't start, times out or is stopped by a signal fails with code 1.
+ */
+export function runGh(args, spawn = spawnSync) {
+  const result = spawn('gh', args, { encoding: 'utf8', timeout: GH_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 });
+  const stdout = result.stdout ?? '';
+  if (result.error?.code === 'ETIMEDOUT') return { code: 1, stdout, stderr: `gh timed out after ${GH_TIMEOUT_MS / 1000} s` };
+  if (result.error) return { code: 1, stdout, stderr: result.error.message };
+  if (result.signal) return { code: 1, stdout, stderr: `gh was stopped by ${result.signal}` };
+  return { code: result.status ?? 1, stdout, stderr: result.stderr ?? '' };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = await main(process.argv.slice(2), { gh: (args) => runGh(args), log: (line) => console.log(line) });
 }

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   answersVersion, bodyVersion, closingIssues, compareVersions, countFindings, feedbackCommand, isOwn, isReviewRequest,
-  renderScorecard, replannedSteps, stopOf,
+  main, renderScorecard, replannedSteps, runGh, stopOf,
 } from '../../tools/command-scorecard.mjs';
 
 const bot = { login: 'ncode-review[bot]', type: 'Bot' };
@@ -125,4 +125,170 @@ test('renderScorecard writes None. for an empty table and no stops', () => {
   const lines = renderScorecard({ repos: ['Org/a'], days: 30, since: 0, until: 0, feedbackRepo: 'Org/t', pulls: [], feedback: [] });
   assert.equal(lines.filter((line) => line === 'None.').length, 3);
   assert.ok(!lines.some((line) => line.startsWith('|')));
+});
+
+const NOW = Date.parse('2026-12-09T00:00:00Z');
+const base64 = (text) => Buffer.from(text, 'utf8').toString('base64');
+
+// A stand-in gh: records every call, answers auth from routes.auth, and each api --include call from routes, keyed by
+// the path without per_page and page, with the status line and headers gh prints before the body, a failure's too. A
+// list is served page by page; { status, stderr } fails as gh does; a path routes doesn't name answers 404.
+const response = (status, body) => `HTTP/2.0 ${status} ${status === 200 ? 'OK' : 'Error'}\r\nContent-Type: application/json\r\n\r\n${body}`;
+function stand(routes = {}) {
+  const calls = [];
+  const lines = [];
+  const writes = [];
+  const gh = (args) => {
+    calls.push(args);
+    if (args[0] === 'auth') return routes.auth ?? { code: 0, stdout: '', stderr: '' };
+    assert.equal(args[1], '--include');
+    const [path, query = ''] = args[2].split('?');
+    const params = query.split('&').filter(Boolean);
+    const param = (name) => params.find((pair) => pair.startsWith(`${name}=`))?.slice(name.length + 1);
+    const page = Number(param('page') ?? 1);
+    const size = Number(param('per_page') ?? 30);
+    const kept = params.filter((pair) => !/^(page|per_page)=/.test(pair));
+    const key = decodeURIComponent(kept.length > 0 ? `${path}?${kept.join('&')}` : path);
+    const answer = routes[key] ?? { status: 404, stderr: 'gh: Not Found (HTTP 404)' };
+    if (answer.status) return { code: 1, stdout: response(answer.status, JSON.stringify({ message: 'Error' })), stderr: answer.stderr ?? '' };
+    const body = Array.isArray(answer) ? answer.slice((page - 1) * size, page * size) : answer;
+    return { code: 0, stdout: response(200, JSON.stringify(body)), stderr: '' };
+  };
+  return { gh, calls, lines, writes, log: (line) => lines.push(line), now: () => NOW, write: (path, text) => writes.push({ path, text }) };
+}
+const apiPaths = (calls) => calls.filter((call) => call[0] === 'api').map((call) => call[2]);
+
+const own = (login = 'owner') => ({ author_association: 'MEMBER', user: { login, type: 'User' } });
+const outsider = { author_association: 'CONTRIBUTOR', user: { login: 'visitor', type: 'User' } };
+const mergedPull = (repo, number, body, extra = {}) => ({
+  number, body, ...own(), merged_at: '2026-11-25T12:00:00Z', updated_at: '2026-11-26T12:00:00Z', merge_commit_sha: `sha${number}`,
+  head: { repo: { full_name: repo } }, ...extra,
+});
+const snapshot = (extra = {}) => ({ ...own(), body: 'Plan snapshot. The working copy is `PLAN.md`.\n\n<details>', ...extra });
+
+// Two repositories: Org/lib takes its version from its answers file, Org/template from its releases.
+function scenario() {
+  return {
+    user: { login: 'me' },
+    'repos/Org/lib/pulls?state=closed&sort=updated&direction=desc': [
+      mergedPull('Org/lib', 10, 'Adds a guard.\n\nRe-planned steps: 2, 4.\n\nCloses #3'),
+      mergedPull('Org/lib', 11, 'Closes #5'),
+      mergedPull('Org/lib', 12, 'Closes #3', { head: { repo: { full_name: 'visitor/lib' } } }),
+      mergedPull('Org/lib', 13, 'Closes #3', { merged_at: null }),
+      mergedPull('Org/lib', 14, 'Closes #3', { author_association: 'NONE', user: { login: 'visitor' } }),
+      mergedPull('Org/lib', 9, 'Closes #3', { merged_at: '2026-09-01T00:00:00Z', updated_at: '2026-09-01T00:00:00Z' }),
+    ],
+    'repos/Org/lib/issues/3/comments': [
+      snapshot(),
+      { ...own(), body: 'Autopilot: run-epic result for Org/lib#3 at 2026-12-01T10:00:00Z: planned, stopped.' },
+      { ...outsider, body: 'Autopilot: run-epic result for Org/lib#3 at 2026-12-02T10:00:00Z: stopped.' },
+    ],
+    'repos/Org/lib/issues/5/comments': [snapshot(outsider)],
+    'repos/Org/lib/pulls/10/commits': [{ commit: { message: 'Plan step 1: Add it\n\nBody' } }, { commit: { message: 'Re-plan step 2: Fix it' } }],
+    'repos/Org/lib/issues/10/comments': [
+      { ...own(), body: '/review' },
+      { ...own('me'), author_association: 'NONE', body: '/review\n\n---\nfooter' },
+      { ...outsider, body: '/review' },
+      { ...own(), body: 'Autopilot: notice: the default branch is broken' },
+      { ...outsider, body: 'Autopilot: notice: not ours' },
+    ],
+    'repos/Org/lib/pulls/10/comments': [
+      { user: bot, body: '<!-- ncode-review:finding id=f1 fp=a severity=blocker -->' },
+      { user: bot, body: '<!-- ncode-review:finding id=f2 fp=b severity=nit -->' },
+      { ...own(), body: 'Autopilot: left for you: build/x.ps1' },
+    ],
+    'repos/Org/lib/pulls/10/reviews': [{ id: 70, user: bot, body: 'Not on a changed line:\n- **F3 Should fix: Name** in `a.md:1`' }],
+    'repos/Org/lib/contents/.copier-answers.yml?ref=sha10': { encoding: 'base64', content: base64('_commit: v0.9.0-2-gabc\n') },
+    'repos/Org/template/pulls?state=closed&sort=updated&direction=desc': [mergedPull('Org/template', 20, 'Closes #19')],
+    'repos/Org/template/issues/19/comments': [snapshot({ author_association: 'NONE', user: { login: 'me' } })],
+    'repos/Org/template/pulls/20/commits': [],
+    'repos/Org/template/issues/20/comments': [],
+    'repos/Org/template/pulls/20/comments': [],
+    'repos/Org/template/pulls/20/reviews': [],
+    'repos/Org/template/releases': [
+      { tag_name: 'v0.10.0', draft: false, prerelease: false, published_at: '2026-11-30T00:00:00Z' },
+      { tag_name: 'v0.9.5', draft: true, prerelease: false, published_at: null },
+      { tag_name: 'v0.9.0', draft: false, prerelease: false, published_at: '2026-11-20T00:00:00Z' },
+      { tag_name: 'v0.8.0', draft: false, prerelease: false, published_at: '2026-10-01T00:00:00Z' },
+    ],
+    'repos/Org/template/issues?state=all&labels=feedback&sort=created&direction=desc': [
+      { ...own(), title: 'ship-plan: the summary skips a step', body: 'Template version: v0.9.0', created_at: '2026-11-28T00:00:00Z' },
+      { ...outsider, title: 'plan-issue: not ours', body: 'v0.9.0', created_at: '2026-11-27T00:00:00Z' },
+      { ...own(), title: 'ship-plan: a pull request', body: 'v0.9.0', created_at: '2026-11-26T00:00:00Z', pull_request: {} },
+      { ...own(), title: 'ship-plan: too old', body: 'v0.8.0', created_at: '2026-08-01T00:00:00Z' },
+    ],
+  };
+}
+
+test('--help returns 0, makes no call and logs the usage', async () => {
+  const s = stand();
+  assert.equal(await main(['--help'], s), 0);
+  assert.equal(s.calls.length, 0);
+  assert.ok(s.lines.some((line) => line.includes('--feedback-repo')));
+});
+
+test('no --repo, a bad repository name, --days out of range or an empty --out returns 1 with no call', async () => {
+  for (const argv of [[], ['--repo', 'nameonly'], ['--repo', 'Org/..'], ['--repo', 'Org/a', '--days', '0'], ['--repo', 'Org/a', '--days', '366'], ['--repo', 'Org/a', '--days', 'x'], ['--repo', 'Org/a', '--feedback-repo', 'bad'], ['--repo', 'Org/a', '--out', ''], ['--repo', 'Org/a', '--owner', 'Org']]) {
+    const s = stand();
+    assert.equal(await main(argv, s), 1, argv.join(' '));
+    assert.equal(s.calls.length, 0, argv.join(' '));
+  }
+});
+
+test('gh not signed in returns 1 and says to sign in', async () => {
+  const s = stand({ auth: { code: 1, stdout: '', stderr: 'not logged in' } });
+  assert.equal(await main(['--repo', 'Org/lib'], s), 1);
+  assert.ok(s.lines.some((line) => line.includes('gh auth login')));
+});
+
+test('main counts each plan pull request\'s signals by command and template version and writes the same text to --out', async () => {
+  const s = stand(scenario());
+  assert.equal(await main(['--repo', 'Org/lib', '--repo', 'Org/template', '--feedback-repo', 'Org/template', '--out', 'out.md'], s), 0);
+  for (const row of [
+    '| plan-issue | re-planned steps | v0.9.0 | 2 | 2 | 1.00 | - |',
+    '| review-plan-diff | review findings | v0.9.0 | 2 | 3 | 1.50 | - |',
+    '| address-feedback | rounds | v0.9.0 | 2 | 2 | 1.00 | - |',
+    '| address-feedback | stops | v0.9.0 | 2 | 1 | 0.50 | - |',
+    '| run-feedback | stops | v0.9.0 | 2 | 1 | 0.50 | - |',
+    '| run-epic | stops | v0.9.0 | 2 | 1 | 0.50 | - |',
+    '| ship-plan | feedback issues | v0.9.0 | 2 | 1 | 0.50 | - |',
+    '| Org/lib#10 | v0.9.0 | 2 | 3 | 2 | 3 |',
+    '| Org/template#20 | v0.9.0 | 0 | 0 | 0 | 0 |',
+    '- Org/lib#10, v0.9.0, run-feedback: notice: the default branch is broken',
+    '- Org/lib#10, v0.9.0, address-feedback: left for you: build/x.ps1',
+    '- Org/lib#10, v0.9.0, run-epic: run-epic result for Org/lib#3 at 2026-12-01T10:00:00Z: planned, stopped.',
+  ]) assert.ok(s.lines.includes(row), row);
+  assert.equal(s.lines.filter((line) => /^\| Org\//.test(line)).length, 2);
+  assert.ok(!s.lines.some((line) => line.startsWith('| plan-issue | feedback issues')));
+  assert.deepEqual(s.writes, [{ path: 'out.md', text: `${s.lines.join('\n')}\n` }]);
+  // Only plan pull requests get their own lists read, and only the open period's pages.
+  const paths = apiPaths(s.calls);
+  for (const number of [9, 11, 12, 13, 14]) assert.ok(!paths.some((path) => path.includes(`/pulls/${number}/`) || path.includes(`/issues/${number}/`)), String(number));
+});
+
+test('a failed read stops main with exit code 1, names the read and prints and writes no figure', async () => {
+  for (const key of ['user', 'repos/Org/lib/pulls/10/commits', 'repos/Org/lib/issues/3/comments', 'repos/Org/lib/contents/.copier-answers.yml?ref=sha10', 'repos/Org/template/releases', 'repos/Org/template/issues?state=all&labels=feedback&sort=created&direction=desc']) {
+    const routes = scenario();
+    routes[key] = { status: key.includes('copier') ? 403 : 500, stderr: 'gh: Server Error (HTTP 500)' };
+    const s = stand(routes);
+    assert.equal(await main(['--repo', 'Org/lib', '--repo', 'Org/template', '--feedback-repo', 'Org/template', '--out', 'out.md'], s), 1, key);
+    assert.ok(s.lines.some((line) => line.startsWith(`Couldn't read ${key}`) && line.endsWith('gh: Server Error (HTTP 500)')), key);
+    assert.ok(!s.lines.includes('# Command scorecard'), key);
+    assert.deepEqual(s.writes, [], key);
+  }
+});
+
+test('a list answer that is not a list stops main as a failed read', async () => {
+  const routes = scenario();
+  routes['repos/Org/lib/pulls/10/reviews'] = { message: 'odd' };
+  const s = stand(routes);
+  assert.equal(await main(['--repo', 'Org/lib'], s), 1);
+  assert.ok(s.lines.includes("Couldn't read repos/Org/lib/pulls/10/reviews?per_page=100&page=1: the answer is not a list"));
+});
+
+test('runGh fails a call that times out, can\'t start or is stopped', () => {
+  assert.equal(runGh(['x'], () => ({ error: { code: 'ETIMEDOUT' }, stdout: '' })).stderr, 'gh timed out after 120 s');
+  assert.equal(runGh(['x'], () => ({ error: { message: 'spawn gh ENOENT' } })).code, 1);
+  assert.equal(runGh(['x'], () => ({ signal: 'SIGTERM', stdout: '' })).stderr, 'gh was stopped by SIGTERM');
+  assert.deepEqual(runGh(['x'], () => ({ status: 0, stdout: 'ok', stderr: '' })), { code: 0, stdout: 'ok', stderr: '' });
 });
