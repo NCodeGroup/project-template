@@ -342,6 +342,26 @@ $workflow = Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.github/workflow
 $on = [regex]::Match($workflow, '(?ms)^on:\r?\n(.*?)^\S').Groups[1].Value
 Check 'workflow: evals.yml runs only on workflow_dispatch' ($on -match '(?m)^  workflow_dispatch:' -and $on -notmatch '(?m)^  (push|pull_request|pull_request_target|schedule|merge_group|workflow_run|issue_comment):') $on
 Check 'workflow: evals.yml runs the harness in the evals environment, the one step that gets ANTHROPIC_API_KEY' ($workflow -match '(?m)^    environment: evals\r?$' -and [regex]::Matches($workflow, 'secrets\.').Count -eq 1 -and $workflow.Contains('ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}') -and $workflow.Contains('run: ./tests/evals/Invoke-Evals.ps1 -Fixture $env:FIXTURES -MaxBudgetUsd ([double]$env:BUDGET_USD)')) ''
+# The workflow installs Claude Code with pnpm from tests/claude-code, whose package.json pins it exactly and whose pin
+# Dependabot's npm entry for /tests/claude-code moves (ADR-0202), never with npm install --global.
+$claudeFolder = Join-Path $repoRoot 'tests/claude-code'
+$claudePackagePath = Join-Path $claudeFolder 'package.json'
+$claudePackage = if (Test-Path -LiteralPath $claudePackagePath) { Get-Content -Raw -LiteralPath $claudePackagePath | ConvertFrom-Json -AsHashtable } else { @{} }
+$claudeNames = @(foreach ($group in 'dependencies', 'devDependencies', 'optionalDependencies') { if ($claudePackage[$group]) { $claudePackage[$group].Keys } })
+$claudePin = if ($claudePackage['dependencies']) { "$($claudePackage['dependencies']['@anthropic-ai/claude-code'])" } else { '' }
+$claudeLockPath = Join-Path $claudeFolder 'pnpm-lock.yaml'
+$claudeLock = if (Test-Path -LiteralPath $claudeLockPath) { Get-Content -Raw -LiteralPath $claudeLockPath } else { '' }
+$claudeWorkspacePath = Join-Path $claudeFolder 'pnpm-workspace.yaml'
+$claudeWorkspace = if (Test-Path -LiteralPath $claudeWorkspacePath) { Get-Content -Raw -LiteralPath $claudeWorkspacePath } else { '' }
+$claudeOtherLocks = @('package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'bun.lock', 'bun.lockb' | Where-Object { Test-Path -LiteralPath (Join-Path $claudeFolder $_) })
+$pinText = [regex]::Escape($claudePin)
+$dependabot = Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.github/dependabot.yml')
+Check 'workflow: tests/claude-code pins Claude Code exactly with pnpm, its lock file locks that pin, only its build script is allowed, and Dependabot''s npm entry for /tests/claude-code keeps it current' (($claudeNames -join ',') -eq '@anthropic-ai/claude-code' -and $claudePin -cmatch '^[0-9]+\.[0-9]+\.[0-9]+\z' -and "$($claudePackage['packageManager'])" -cmatch '^pnpm@[0-9]+\.[0-9]+\.[0-9]+\z' -and $claudeLock -match "(?m)^      '@anthropic-ai/claude-code':\r?\n        specifier: $pinText\r?\n        version: $pinText\r?$" -and -not $claudeOtherLocks -and $claudeWorkspace -match '(?m)^minimumReleaseAge: 4320\r?$' -and $claudeWorkspace -match '(?m)^strictDepBuilds: true\r?$' -and $claudeWorkspace -match '(?m)^allowBuilds:\r?\n(?:  #.*\r?\n)*  ''@anthropic-ai/claude-code'': true\r?$' -and [regex]::Matches($claudeWorkspace, '(?m)^  ''').Count -eq 1 -and $dependabot -match '(?m)^  - package-ecosystem: npm\r?\n    directory: /tests/claude-code\r?$') "pin: $claudePin | packageManager: $($claudePackage['packageManager']) | other lock files: $($claudeOtherLocks -join ', ')"
+$setupNodeAt = $workflow.IndexOf('uses: actions/setup-node@')
+$pnpmSetupAt = $workflow.IndexOf('uses: pnpm/action-setup@')
+$pnpmInstallAt = $workflow.IndexOf('pnpm install --frozen-lockfile --dir tests/claude-code')
+$harnessAt = $workflow.IndexOf('run: ./tests/evals/Invoke-Evals.ps1')
+Check 'workflow: evals.yml installs the Claude Code tests/claude-code pins, with a pinned pnpm/action-setup that reads its package.json and pnpm install --frozen-lockfile, puts it on PATH, and runs no npm install --global' ($workflow -match '(?m)^      - uses: pnpm/action-setup@[0-9a-f]{40} # v\d+\.\d+\.\d+\r?\n        with:\r?\n          package_json_file: "tests/claude-code/package\.json"\r?$' -and $workflow.Contains('Add-Content -LiteralPath $env:GITHUB_PATH -Value (Join-Path $env:GITHUB_WORKSPACE ''tests/claude-code/node_modules/.bin'')') -and $setupNodeAt -ge 0 -and $setupNodeAt -lt $pnpmSetupAt -and $pnpmSetupAt -lt $pnpmInstallAt -and $pnpmInstallAt -lt $harnessAt -and -not $workflow.Contains('npm install --global') -and -not $workflow.Contains('@anthropic-ai/claude-code@')) ''
 
 # A run that finds no eval.json fails: a copy of the harness, whose own folder holds no fixture.
 $emptyTests = Join-Path $Work 'empty/tests'
