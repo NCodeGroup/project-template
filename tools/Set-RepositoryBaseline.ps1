@@ -59,8 +59,11 @@
         turns it on, and still waits for what the ruleset requires and merges only as it allows. Under merge: auto in
         the default branch's AGENTS.md, it does so only once template/.template/Test-MergeGate.ps1 finds every other
         part of the merge gate present (the template's ADR-0064);
-      - under merge: auto, adds a merge queue that merges with a merge commit to its "Protect main" ruleset, keeps one it
-        finds under either value, and prints a notice for a ruleset of the owner's without one.
+      - adds a merge queue that merges one pull request at a time with a merge commit to its "Protect main" ruleset:
+        under merge: auto once each check it requires runs on merge_group, and in a public merge: person repository once
+        its .template/Test-MergeGate.ps1 names ADR-0904 too. It keeps a queue it finds under either value, sets it to
+        merge that way, turns the up-to-date requirement off beside a queue such a gate counts and on where there is none,
+        and prints a notice for a ruleset of the owner's without one (the template's ADR-0904).
         With -Merge auto and -Repo it does this, and checks the gate and turns on allow auto-merge as under merge: auto,
         whatever AGENTS.md says, so a repository completes its gate before the pull request that says merge: auto
         lands; -WhatIf shows each part. Once the gate check finds every part present, it starts
