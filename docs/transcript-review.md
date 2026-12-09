@@ -11,7 +11,7 @@ A person corrects a command's run as it goes: they interrupt it, deny a tool cal
 The script runs on Node.js with no packages, from a clone of the template, and only when you run it.
 
 - Run `node tools/transcript-review.mjs` to print the report of the last 30 days.
-- Add `--days <n>` for another window, up to 3650 days. Claude Code keeps a transcript for 30 days unless its `cleanupPeriodDays` setting says otherwise.
+- Add `--days <n>` for another window, up to 3650 days. Claude Code deletes old transcripts as its `cleanupPeriodDays` setting says, so a longer window finds only the transcripts it kept.
 - Add `--dir <folder>` to read the transcripts in another folder than `~/.claude/projects`.
 - Add `--file` to offer each kind of correction that came back as a `feedback` issue in `NCodeGroup/project-template`, or in the repository `--repo <owner/name>` names. It needs `gh` signed in and a terminal: it shows each issue's title and text, and files it only when you answer `y`.
 
@@ -33,13 +33,13 @@ A message's kind is a guess from its words: one that says not to do something, o
 ## What It Never Sends
 
 - Nothing leaves your machine unless you run it with `--file` and answer `y`.
-- An issue `--file` files holds the command's name, the kind's summary and the counts alone: never a transcript's text, a path, a branch or a repository name.
+- An issue `--file` files holds the command's name, the kind's summary, its counts and the dates of the window it read, in a fixed sentence: never a transcript's text, a path, a branch or a repository name.
 - A kind comes back when it shows in two runs of its command or more; `--file` offers no other.
 - When an open `feedback` issue that the project's own people filed has the same title, `--file` offers a comment on it instead, as ADR-0092 decision 4 says.
 
 ## Limits
 
-- Claude Code calls its transcript format internal. An entry the script can't read stops it with the file and line, rather than a guess, and it prints no report. A last line Claude Code is still writing is skipped.
+- Claude Code calls its transcript format internal. An entry the script can't read, or a line that isn't UTF-8, stops it with the file and line, rather than a guess, and it prints no report. A last line Claude Code is still writing is skipped.
 - A denied tool call is one whose result starts with the text Claude Code writes when you deny it. A tool other than Claude Code's own, such as an MCP server's, counts as another tool, so its name never reaches an issue.
 - A failed read of the open `feedback` issues stops `--file` before it files anything.
 - It reads Claude Code's transcripts alone, never Copilot's, and isn't meant for a cloud session.
