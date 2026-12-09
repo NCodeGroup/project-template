@@ -179,3 +179,53 @@ export function groupRules(lines) {
   const repoCount = (group) => new Set(group.map((line) => line.repo.toLowerCase())).size;
   return [...groups.values()].filter((group) => repoCount(group) >= 2).sort((a, b) => repoCount(b) - repoCount(a));
 }
+
+/**
+ * The feedback issue that proposes a group's rule, as { title, body, keys }. Its template file is the one most of its
+ * lines' files point to, GENERAL_RULES on a tie. It names and quotes only the repositories privateRepos, a Set of
+ * lowercased names, doesn't hold: it counts each private one, never naming or quoting it.
+ */
+export function proposalOf(group, files, privateRepos) {
+  const counts = new Map();
+  for (const line of group) counts.set(targetOf(line.path), (counts.get(targetOf(line.path)) ?? 0) + 1);
+  const most = Math.max(...counts.values());
+  const tied = [...counts].filter(([, count]) => count === most).map(([target]) => target).sort();
+  const target = tied.includes(GENERAL_RULES) ? GENERAL_RULES : tied[0];
+  const name = target.split('/').at(-1);
+  const source = files.get(target)?.source;
+  const repos = [...new Map(group.map((line) => [line.repo.toLowerCase(), line.repo])).values()];
+  const open = repos.filter((repo) => !privateRepos.has(repo.toLowerCase()));
+  const hidden = repos.length - open.length;
+  const shown = group.filter((line) => !privateRepos.has(line.repo.toLowerCase()));
+  const words = (shown[0]?.text.toLowerCase().match(/[a-z][a-z0-9_.-]*[a-z0-9]/g) ?? [])
+    .filter((word) => word.length >= 4 && !STOP_WORDS.has(word)).slice(0, 6);
+  const title = `${name}: propose a rule ${repos.length} repositories added locally${words.length > 0 ? ` (${words.join(', ')})` : ''}`;
+  const file = source !== undefined
+    ? `\`${source}\``
+    : `\`template/${target}\`, a new file, with a \`template/.claude/rules/${name.replace(/\.instructions\.md$/, '.md')}\` that points to it, as \`csharp.md\` does`;
+  const others = hidden === 0 ? '' : `${open.length > 0 ? ', and ' : ''}${hidden} private ${hidden === 1 ? 'repository' : 'repositories'}, not named here`;
+  const body = [
+    `${repos.length} repositories each added a rule to their own instruction files since their last template update, and their lines state the same rule, as \`tools/repeated-rules.mjs\` judged it from their words. A rule in the template reaches every project.`,
+    '',
+    `- **Template file:** ${file}`,
+    `- **Repositories:** ${open.map((repo) => `\`${repo}\``).join(', ')}${others}`,
+    '',
+    '## What the public repositories added',
+    '',
+    ...(shown.length === 0
+      ? ['Every repository that added it is private, so nothing is quoted here: read the rule in each one.']
+      : shown.map((line) => `- \`${line.repo}\`, \`${line.path}\`: ${line.text}`)),
+    '',
+    '## What to do',
+    '',
+    "Write the rule into the template file in the template's own words, or close this issue as not planned when it is one project's choice. This issue quotes nothing from a private repository (ADR-0902, ADR-0057).",
+    '',
+    `<!-- repeated-rules: ${group.map((line) => line.key).join(' ')} -->`,
+  ];
+  return { title, body: `${body.join('\n')}\n`, keys: group.map((line) => line.key) };
+}
+
+/** The line keys that the repeated-rules markers of an issue's body name. */
+export function markerKeys(body) {
+  return [...String(body ?? '').matchAll(/<!-- repeated-rules: ([0-9a-f ]+) -->/g)].flatMap((match) => match[1].split(' ').filter(Boolean));
+}

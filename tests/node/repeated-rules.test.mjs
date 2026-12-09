@@ -106,3 +106,33 @@ test('lines exactly at RULE_THRESHOLD state one rule, and lines just under it do
   assert.equal(joined('alpha bravo charlie delta echo foxtrot golf', 'alpha bravo charlie delta hotel india juliet'), 1);
   assert.equal(joined('alpha bravo charlie delta echo foxtrot golf', 'alpha bravo charlie hotel india juliet kilo'), 0);
 });
+
+test('proposalOf names both public repositories, the template file and each line, with a marker of their keys', () => {
+  const group = [line('Org/alpha', 'AGENTS.md', FORMAT_ALPHA), line('Org/beta', '.claude/rules/style.md', FORMAT_BETA)];
+  const proposal = rules.proposalOf(group, files, new Set());
+  assert.equal(proposal.title, 'project-template.instructions.md: propose a rule 2 repositories added locally (formatter, commit, diff, holds, whitespace, noise)');
+  assert.ok(proposal.body.includes('- **Template file:** `template/.github/instructions/project-template.instructions.md.jinja`'), proposal.body);
+  assert.ok(proposal.body.includes('- **Repositories:** `Org/alpha`, `Org/beta`\n'), proposal.body);
+  assert.ok(proposal.body.includes(`- \`Org/beta\`, \`.claude/rules/style.md\`: ${FORMAT_BETA}`), proposal.body);
+  assert.deepEqual(rules.markerKeys(proposal.body), proposal.keys);
+  assert.deepEqual(proposal.keys, group.map((item) => item.key));
+});
+
+test('proposalOf counts a private repository without naming or quoting it', () => {
+  const group = [line('Org/alpha', 'AGENTS.md', FORMAT_ALPHA), line('Org/beta', '.claude/rules/style.md', FORMAT_BETA)];
+  const proposal = rules.proposalOf(group, files, new Set(['org/beta']));
+  const text = `${proposal.title}\n${proposal.body}`;
+  assert.ok(proposal.body.includes('- **Repositories:** `Org/alpha`, and 1 private repository, not named here'), proposal.body);
+  assert.ok(!/beta|carry|style\.md/i.test(text), text);
+  const hidden = rules.proposalOf(group, files, new Set(['org/alpha', 'org/beta']));
+  assert.equal(hidden.title, 'project-template.instructions.md: propose a rule 2 repositories added locally');
+  assert.ok(hidden.body.includes('- **Repositories:** 2 private repositories, not named here'), hidden.body);
+  assert.ok(!/alpha|beta|formatter/i.test(`${hidden.title}\n${hidden.body}`), hidden.body);
+});
+
+test('proposalOf names a new template file when the rule files that state it point to one the template lacks', () => {
+  const group = [line('Org/alpha', '.claude/rules/style.md', FORMAT_ALPHA), line('Org/beta', '.github/instructions/style.instructions.md', FORMAT_BETA)];
+  const proposal = rules.proposalOf(group, files, new Set());
+  assert.ok(proposal.title.startsWith('style.instructions.md: '), proposal.title);
+  assert.ok(proposal.body.includes('`template/.github/instructions/style.instructions.md`, a new file, with a `template/.claude/rules/style.md` that points to it'), proposal.body);
+});
