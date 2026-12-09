@@ -1646,7 +1646,7 @@ Check 'workflow: run-issues and run-feedback re-run a failed head check once bef
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When the review adds no fix step, the run pushes nothing that asks for a review', 'post the `/review` request item 7 gives, whatever the rounds, and note the time with `Get-Date`', 'or after item 3''s push or its `/review` request for a push this run didn''t make'))
 Check 'workflow: run-issues asks NCode Review for a review after a push someone else made when its review adds no fix step' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('## Fix Steps', 'but writing the step is planning, which runs on Opus, as ADR-0097', 'with `replan-step` and the arguments `<N>`', 'append a fix step as Fix Steps says, whose Change line starts', 'append a fix step as Fix Steps says, naming the comment''s URL in its Change line', 'and the alert''s path and line in its Escalation line'))
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('## Fix Steps', 'but writing the step is planning, which runs on Opus, as ADR-0097', 'with `replan-step` and the arguments `<N>`', 'append a fix step as Fix Steps says, whose `- Change:` line itself starts', 'append a fix step as Fix Steps says, naming the comment''s URL in its Change line', 'and the alert''s path and line in its Escalation line'))
 Check 'workflow: run-issues judges each fix itself and has replan-step write its fix step on the planning model' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('goes on from this stop to `ship-plan`, as the rest of this command says, so the entry needs no `/continue-plan`', 'and goes on from there in this run once my answer in this session does, as change 4 says', 'except at change 4''s stop before `ship-plan`, which my answer in this session lifts'))
@@ -1854,6 +1854,9 @@ Check 'workflow: a run posts its /review request after the replies of the round 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'the line `Release: <version>` with that line''s version, on a line of its own right before the first `Closes` line, as `ship-plan` item 6 places it')
 $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('after the summary, before the `Release:` and `Closes` lines', 'then a blank line before the `Release:` line when the description has one, as `ship-plan` item 6 places it, and otherwise before the `Closes` lines'))
 Check 'workflow: refreshing the pull request description keeps the Release: line right before the first Closes line' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('whose `- Change:` line itself starts with `Follow-up: <its short title>.`, before any sub-bullet of its Change', 'starting its - Change: line itself, before any sub-bullet, with Follow-up: and its short title'))
+Check 'workflow: a fix step for a follow-up starts its - Change: line itself with Follow-up:, before any sub-bullet' (-not $m) ($m -join '; ')
 
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
