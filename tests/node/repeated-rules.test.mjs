@@ -334,3 +334,21 @@ test('ruleLines keeps a line of exactly MIN_WORDS words of two letters or more, 
   assert.equal(rules.MIN_WORDS, 5);
   assert.deepEqual(ruleLines('- Run a test on b push.\n- Run a test on every b push.\n'), ['Run a test on every b push.']);
 });
+
+test('proposalOf takes the template file from public lines alone, so a private file name reaches no issue', () => {
+  const secret = '.claude/rules/acme-billing.md';
+  const group = [line('Org/alpha', 'AGENTS.md', FORMAT_ALPHA), line('Org/beta', secret, FORMAT_BETA), line('Org/gamma', secret, NAMING)];
+  const leaks = (proposal) => /acme|billing/i.test(`${proposal.title}\n${proposal.body}`);
+  const proposal = rules.proposalOf(group, files, new Set(['org/beta', 'org/gamma']));
+  assert.ok(proposal.title.startsWith('project-template.instructions.md: '), proposal.title);
+  assert.ok(!leaks(proposal), proposal.body);
+  assert.deepEqual(rules.markerKeys(proposal.body), proposal.keys);
+  const hidden = rules.proposalOf(group, files, new Set(['org/alpha', 'org/beta', 'org/gamma']));
+  assert.ok(hidden.title.startsWith('project-template.instructions.md: '), hidden.title);
+  assert.ok(hidden.body.includes('- **Template file:** `template/.github/instructions/project-template.instructions.md.jinja`'), hidden.body);
+  assert.ok(!leaks(hidden), hidden.body);
+  const style = [line('Org/alpha', '.claude/rules/style.md', FORMAT_ALPHA), ...group.slice(1)];
+  const mixed = rules.proposalOf(style, files, new Set(['org/beta', 'org/gamma']));
+  assert.ok(mixed.title.startsWith('style.instructions.md: '), mixed.title);
+  assert.ok(!leaks(mixed), mixed.body);
+});

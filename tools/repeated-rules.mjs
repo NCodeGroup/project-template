@@ -192,22 +192,23 @@ export function groupRules(lines) {
 }
 
 /**
- * The feedback issue that proposes a group's rule, as { title, body, keys }. Its template file is the one most of its
- * lines' files point to, GENERAL_RULES on a tie. It names and quotes only the repositories privateRepos, a Set of
- * lowercased names, doesn't hold: it counts each private one, never naming or quoting it.
+ * The feedback issue that proposes a group's rule, as { title, body, keys }. It names and quotes only the repositories
+ * privateRepos, a Set of lowercased names, doesn't hold: it counts each private one, never naming or quoting it. Its
+ * template file is the one most of the public repositories' lines' files point to, GENERAL_RULES on a tie or when
+ * every repository is private, so a private repository's file name never reaches the issue.
  */
 export function proposalOf(group, files, privateRepos) {
+  const shown = group.filter((line) => !privateRepos.has(line.repo.toLowerCase()));
   const counts = new Map();
-  for (const line of group) counts.set(targetOf(line.path), (counts.get(targetOf(line.path)) ?? 0) + 1);
-  const most = Math.max(...counts.values());
+  for (const line of shown) counts.set(targetOf(line.path), (counts.get(targetOf(line.path)) ?? 0) + 1);
+  const most = Math.max(0, ...counts.values());
   const tied = [...counts].filter(([, count]) => count === most).map(([target]) => target).sort();
-  const target = tied.includes(GENERAL_RULES) ? GENERAL_RULES : tied[0];
+  const target = tied.length === 0 || tied.includes(GENERAL_RULES) ? GENERAL_RULES : tied[0];
   const name = target.split('/').at(-1);
   const source = files.get(target)?.source;
   const repos = [...new Map(group.map((line) => [line.repo.toLowerCase(), line.repo])).values()];
   const open = repos.filter((repo) => !privateRepos.has(repo.toLowerCase()));
   const hidden = repos.length - open.length;
-  const shown = group.filter((line) => !privateRepos.has(line.repo.toLowerCase()));
   const words = (shown[0]?.text.toLowerCase().match(/[a-z][a-z0-9_.-]*[a-z0-9]/g) ?? [])
     .filter((word) => word.length >= 4 && !STOP_WORDS.has(word)).slice(0, 6);
   const title = `${name}: propose a rule ${repos.length} repositories added locally${words.length > 0 ? ` (${words.join(', ')})` : ''}`;
