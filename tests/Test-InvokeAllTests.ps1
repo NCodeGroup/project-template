@@ -15,7 +15,9 @@
     line, kept with its path printed when the suite stops with an error, and that every such suite that builds a
     template snapshot keeps Copier's mirrors in its work folder, not the user's cache. Also checks that
     tests/Measure-Suites.ps1 times a suite, prints the median of -Repeat runs, and fails the run for a suite that
-    fails, is missing or is slower than -MaxSeconds, and passes -SkipDotnetBuild to a suite that takes it. Also runs
+    fails, is missing or is slower than -MaxSeconds, and passes -SkipDotnetBuild to a suite that takes it, and that
+    tests/Measure-SuiteParts.ps1 runs a suite's parts at once, counts each part's PASS lines and fails a part that
+    fails or is slower than -MaxSeconds, and a total other than -ExpectedPass. Also runs
     tests/node/ci-timing.test.mjs, the cases of the script that times a CI run's jobs. Needs Node.js. Prints PASS
     or FAIL per check and exits 1 on any failure.
 
@@ -52,6 +54,12 @@ function Invoke-Runner([string]$Folder, [string[]]$RunnerArgs = @(), [switch]$De
 function Invoke-Measure([string[]]$MeasureArgs) {
     $lines = [Collections.Generic.List[string]]::new()
     & $pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Measure-Suites.ps1') -Path $measure @MeasureArgs 2>&1 | ForEach-Object { $lines.Add("$_") }
+    [pscustomobject]@{ Lines = $lines.ToArray(); ExitCode = $LASTEXITCODE; Text = ($lines -join "`n") }
+}
+
+function Invoke-MeasureParts([string[]]$MeasureArgs) {
+    $lines = [Collections.Generic.List[string]]::new()
+    & $pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Measure-SuiteParts.ps1') -Path $partsFixture -Suite Test-Parts.ps1 @MeasureArgs 2>&1 | ForEach-Object { $lines.Add("$_") }
     [pscustomobject]@{ Lines = $lines.ToArray(); ExitCode = $LASTEXITCODE; Text = ($lines -join "`n") }
 }
 
@@ -92,6 +100,9 @@ New-Fixture $measure @{
     'Test-Broken.ps1' = "exit 1`n"
     'Test-Dotnet.ps1' = "param([switch]`$SkipDotnetBuild) if (`$SkipDotnetBuild) { exit 0 } else { exit 1 }`n"
 }
+# A suite with parts: each name in -Part, which may be several comma-separated, prints two PASS lines, and "bad" fails.
+$partsFixture = Join-Path $Work 'parts'
+New-Fixture $partsFixture @{ 'Test-Parts.ps1' = "param([string]`$Part)`n`$names = `$Part -split ','`nforeach (`$n in `$names) { 1..2 | ForEach-Object { `"PASS  `$n `$_`" } }`nif (`$names -contains 'bad') { 'FAIL  bad'; exit 1 }`nexit 0`n" }
 $copierFixture = Join-Path $Work 'copier'
 New-Fixture $copierFixture @{ 'Test-Cache.ps1' = "`"cache: `$env:COPIER_CACHE_DIR`"; exit 0`n" }
 # Two copies of one suite record when they ran: each marks itself ready and waits up to 5 s for the other's mark, so they
@@ -269,6 +280,15 @@ $r = Invoke-Measure @('-Name', 'Test-Missing.ps1')
 Check 'measure: a suite that is not there fails the run' (($r.ExitCode -eq 1) -and (@($r.Lines -match '^FAIL  Test-Missing\.ps1  not found in ').Count -eq 1)) $r.Text
 $r = Invoke-Measure @('-Name', 'Test-Dotnet.ps1', '-SkipDotnetBuild')
 Check 'measure: -SkipDotnetBuild reaches a suite that takes it' ($r.ExitCode -eq 0) $r.Text
+
+$r = Invoke-MeasureParts @('-Groups', 'a;b,c', '-ExpectedPass', '6')
+Check 'parts: runs each group, counts its PASS lines and passes when the total is the expected one' (($r.ExitCode -eq 0) -and (@($r.Lines -match '^PASS  a  \d+\.\ds  2 PASS$').Count -eq 1) -and (@($r.Lines -match '^PASS  b,c  \d+\.\ds  4 PASS$').Count -eq 1) -and (@($r.Lines -match '^Total: 6 PASS, wall \d+\.\ds$').Count -eq 1) -and ($r.Lines[-1] -eq 'Measure: PASSED')) $r.Text
+$r = Invoke-MeasureParts @('-Groups', 'a;bad')
+Check 'parts: a group that fails fails the run with its exit code' (($r.ExitCode -eq 1) -and (@($r.Lines -match '^FAIL  bad  \d+\.\ds  exit 1  2 PASS$').Count -eq 1)) $r.Text
+$r = Invoke-MeasureParts @('-Groups', 'a', '-ExpectedPass', '3')
+Check 'parts: a total other than -ExpectedPass fails the run' (($r.ExitCode -eq 1) -and (@($r.Lines -match '^FAIL  the groups print 2 PASS lines, not 3$').Count -eq 1)) $r.Text
+$r = Invoke-MeasureParts @('-Groups', 'a', '-MaxSeconds', '0.001')
+Check 'parts: a group slower than -MaxSeconds is SLOW and fails the run' (($r.ExitCode -eq 1) -and (@($r.Lines -match '^SLOW  a  ').Count -eq 1)) $r.Text
 
 # A suite that stops with an error keeps its folder and says where, through the trap line every suite has.
 $crash = Join-Path $Work 'crash'
