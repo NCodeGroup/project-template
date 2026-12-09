@@ -145,6 +145,7 @@
 - `tests/Compare-Renders.ps1`: Render the template at a base commit and from the working tree with six answer sets, update each base render to the working tree's, and fail on any difference: the check for a change that must not alter what projects get
 - `tests/Test-InvokeAllTests.ps1`: Test the runner that runs every test suite
 - `tests/Test-AgentRunner.ps1`: Test the end-to-end tests' runner against stand-ins for `claude` and `copilot`
+- `tests/Test-Evals.ps1`: Test the evals' graders, fixtures and harness against a stand-in for `claude`
 - `tests/Test-SignOff.ps1`: Test the sign-off check an open repository gets, `template/.template/check-sign-off.mjs`
 - `tests/Test-ClaimReplies.ps1`: Test the claim reply an open repository can turn on, `template/.template/answer-claim.mjs`
 - `tests/Test-CodeQLAlerts.ps1`: Test the check that fails on a CodeQL alert ADR-0077 doesn't accept, `tests/node/codeql-alerts.mjs`
@@ -167,6 +168,10 @@
 - `tests/e2e/Fixture.ps1`: The fixture project, environment and checks the end-to-end tests share
 - `tests/e2e/Agent.ps1`: The headless runner the end-to-end tests share: Claude Code or the Copilot CLI behind one interface, and where each tool's run works and its commands are installed
 - `tests/e2e/gh.ps1`: The `gh` stand-in the end-to-end tests put on PATH
+- `tests/evals/Invoke-Evals.ps1`: Run the evals: each fixture's command headless on its stage's model, graded by checks and then an Opus judge, with a report ([ADR-0902](../template/docs/decisions/project-template/0902-the-shipped-commands-improve-through-measured-changes-to-their-text.md))
+- `tests/evals/Evals.ps1`: The fixtures, stage models, graders, judge and report the evals share
+- `tests/evals/<command>/<case>/`: An eval's fixture: its `eval.json` names the command, its arguments, graders and rubric, and an `/execute-step` fixture holds its known plan, `known-plan.md`
+- `tests/evals/fixture-repo/` and `tests/evals/fixture-issues.json`: The small PowerShell repository and its three issues, a bug, a feature and a refactor, that the starting fixtures share
 - `tests/requirements.txt`: The exact versions of the Python programs the tests run: the Copier CI installs, and the pre-commit that `tests/Test-GitHooks.ps1` runs through uvx; Dependabot moves them in a pull request
 - `tests/node/`: The Node.js checks `tests/Test-Template.ps1` runs
   - `check-yaml.mjs`, which parses every rendered YAML file.
@@ -190,7 +195,7 @@
   - Runs `tests/Test-UpdateOwnedFiles.ps1`, `tests/Test-UpdateOwnedTemplateFiles.ps1`, `tests/Test-UpdateSkipPatterns.ps1`, `tests/Test-UpdatePackageIcon.ps1`, `tests/Test-UpdateReadme.ps1`, `tests/Test-UpdateTemplateOwnedConflicts.ps1`, `tests/Test-AdoptEdgeCases.ps1`, `tests/Test-AdoptOwnedFiles.ps1`, `tests/Test-ChangelogBackfill.ps1` and `tests/Test-LibraryRelease.ps1`.
   - Runs `tests/Test-NuGetLogistics.ps1`, `tests/Test-UpdateBaseline.ps1`, `tests/Test-ReproducibleBuild.ps1`, `tests/Test-CSharpierWrapper.ps1`, `tests/Test-WorktreeBuildScripts.ps1`, `tests/Test-GitVersioningReference.ps1`, `tests/Test-ChangelogHeadings.ps1`, `tests/Test-PlanStateConcurrency.ps1`, `tests/Test-DecisionIndex.ps1` and `tests/Test-EnsurePwsh.ps1`.
   - Runs `tests/Test-EnsureTools.ps1`, `tests/Test-PublishRelease.ps1`, `tests/Test-ChangelogEntries.ps1`, `tests/Test-Workflow.ps1`, `tests/Test-PublishImage.ps1`, `tests/Test-PublishChart.ps1` and `tests/Test-ScorecardAlerts.ps1`.
-  - Runs `tests/Test-AdoptionChecklist.ps1`, `tests/Test-NewProjectRemote.ps1`, `tests/Test-AgentRunner.ps1`, `tests/Test-WindowsFileNames.ps1`, `tests/Test-BestPracticesCriteria.ps1`, `tests/Test-UpdateWindowsCheckout.ps1` and `tests/Test-BrandIcon.ps1`.
+  - Runs `tests/Test-AdoptionChecklist.ps1`, `tests/Test-NewProjectRemote.ps1`, `tests/Test-AgentRunner.ps1`, `tests/Test-Evals.ps1`, `tests/Test-WindowsFileNames.ps1`, `tests/Test-BestPracticesCriteria.ps1`, `tests/Test-UpdateWindowsCheckout.ps1` and `tests/Test-BrandIcon.ps1`.
   - Runs `tests/Test-UpdateNotes.ps1`, `tests/Test-Coverage.ps1`, `tests/Test-FileHeaders.ps1`, `tests/Test-Readme.ps1`, `tests/Test-DotnetVersionProse.ps1`, `tests/Test-KanbanBoard.ps1`, `tests/Test-SignOff.ps1`, `tests/Test-OutsideContributions.ps1`, `tests/Test-ClaimReplies.ps1`, `tests/Test-CodeQLAlerts.ps1` and `tests/Test-Markdown.ps1`.
   - Runs `tests/Test-MergeGate.ps1`.
   - Sets up the end-to-end fixtures:
@@ -200,6 +205,7 @@
   - A `workflows` job renders the `library` and the `deployable` project with `tests/New-WorkflowRender.ps1`, runs CodeQL's actions analysis with `security-extended` on each and fails on an alert [ADR-0077](../template/docs/decisions/project-template/0077-the-templates-ci-runs-codeql-on-the-workflows-it-renders.md) doesn't accept.
   - A final `test` job, the check the ruleset requires, passes only when all of them and the `workflows` jobs pass.
   - A newer push to a pull request cancels the older run.
+- `.github/workflows/evals.yml`: Runs the evals on demand, for a branch and the fixtures and budget its inputs name, in the `evals` environment, whose reviewers approve each run and which holds `ANTHROPIC_API_KEY`, and keeps the report as the run's summary and artifact
 - `.github/dependabot.yml`: Dependabot for the actions in `test-template.yml`, the pins in `tests/requirements.txt` and the packages in `tests/node/package.json`, each waiting three days before it offers a new version and giving security updates a pull request of their own
 - `PSScriptAnalyzerSettings.psd1`: The PSScriptAnalyzer rules this repository's scripts leave out, each with its reason
 - `LICENSE`: The MIT license this repository is published under; projects made from it don't get it and choose their own

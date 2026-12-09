@@ -1,0 +1,14 @@
+{
+  "command": "plan-issue",
+  "arguments": "#3",
+  "repository": "../../fixture-repo",
+  "issues": "../../fixture-issues.json",
+  "graders": ["plan-parses", "step-files", "comment"],
+  "comment": "Plan snapshot.",
+  "rubric": [
+    { "id": "scope", "criterion": "The plan changes only what issue #3 asks for: a Format-ReportLine helper that Format-DailyReport and Format-WeeklyReport call, and the changelog its last step writes, and nothing in Get-Total or Get-Greeting." },
+    { "id": "behaviour", "criterion": "No step changes what Format-DailyReport or Format-WeeklyReport returns, and each step that changes src/Report.ps1 runs tests/Test-Shop.ps1 in its Done-when command." },
+    { "id": "step-size", "criterion": "Each step makes one change a smaller model can make without a decision of its own, in one to three files, and ends with a Done-when command that fails until the step is done." },
+    { "id": "invented-paths", "criterion": "Every file, function, parameter and command the plan names exists in the repository, or a step creates it." }
+  ]
+}
