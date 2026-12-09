@@ -69,3 +69,40 @@ test('inTemplate is true for a line the template already states, in other words 
   assert.equal(rules.inTemplate(ruleWords('Always run the tests before you push the branch.'), known), true);
   assert.equal(rules.inTemplate(ruleWords('Name each test after the behaviour it checks.'), known), false);
 });
+
+// The seeded rule: two repositories state it in different words.
+const FORMAT_ALPHA = 'Run the formatter before every commit, so the diff holds no whitespace noise.';
+const FORMAT_BETA = 'Before each commit, run the formatter so diffs carry no whitespace changes.';
+const NAMING = 'Name each test after the behaviour it checks, never after the method it calls.';
+const line = (repo, path, text) => ({ repo, path, text, key: rules.lineKey(repo, path, text) });
+
+test('addedLines gives the rule lines the new text adds, each once', () => {
+  const before = '# Agents\n\n- Keep each pull request to one issue and one plan.\n';
+  const after = `${before}- ${FORMAT_ALPHA}\n- keep each  pull request to one issue and one plan.\n- ${FORMAT_ALPHA}\n`;
+  assert.deepEqual(rules.addedLines(before, after), [FORMAT_ALPHA]);
+  assert.deepEqual(rules.addedLines('', `${NAMING}\n`), [NAMING]);
+});
+
+test('lineKey is 16 hex digits that differ by repository and path, and not by case or spacing', () => {
+  const key = rules.lineKey('Org/alpha', 'AGENTS.md', FORMAT_ALPHA);
+  assert.match(key, /^[0-9a-f]{16}$/);
+  assert.equal(rules.lineKey('org/ALPHA', 'AGENTS.md', ` ${FORMAT_ALPHA.toUpperCase()} `), key);
+  assert.notEqual(rules.lineKey('Org/beta', 'AGENTS.md', FORMAT_ALPHA), key);
+  assert.notEqual(rules.lineKey('Org/alpha', '.claude/rules/a.md', FORMAT_ALPHA), key);
+});
+
+test('groupRules joins one rule in different words across two repositories, and drops a rule of one repository', () => {
+  const groups = rules.groupRules([
+    line('Org/alpha', 'AGENTS.md', FORMAT_ALPHA),
+    line('Org/alpha', 'AGENTS.md', NAMING),
+    line('Org/beta', '.claude/rules/style.md', FORMAT_BETA),
+  ]);
+  assert.deepEqual(groups.map((group) => group.map((item) => item.text)), [[FORMAT_ALPHA, FORMAT_BETA]]);
+  assert.deepEqual(rules.groupRules([line('Org/alpha', 'AGENTS.md', FORMAT_ALPHA), line('Org/alpha', '.claude/rules/a.md', FORMAT_BETA)]), []);
+});
+
+test('lines exactly at RULE_THRESHOLD state one rule, and lines just under it do not', () => {
+  const joined = (a, b) => rules.groupRules([line('Org/alpha', 'AGENTS.md', a), line('Org/beta', 'AGENTS.md', b)]).length;
+  assert.equal(joined('alpha bravo charlie delta echo foxtrot golf', 'alpha bravo charlie delta hotel india juliet'), 1);
+  assert.equal(joined('alpha bravo charlie delta echo foxtrot golf', 'alpha bravo charlie hotel india juliet kilo'), 0);
+});

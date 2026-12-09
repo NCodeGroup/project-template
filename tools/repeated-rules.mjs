@@ -137,3 +137,45 @@ export function templateRules(files) {
 export function inTemplate(words, rules) {
   return rules.some((rule) => similarity(words, rule) >= RULE_THRESHOLD);
 }
+
+/** The rule lines of after that before doesn't hold, compared normalized, each once, in order. */
+export function addedLines(before, after) {
+  const known = new Set(ruleLines(before).map(normalize));
+  const added = [];
+  for (const line of ruleLines(after)) {
+    const key = normalize(line);
+    if (known.has(key)) continue;
+    known.add(key);
+    added.push(line);
+  }
+  return added;
+}
+
+/** The key an issue's marker gives a line: a hash of its repository, path and text, so the marker quotes none of them. */
+export function lineKey(repo, path, line) {
+  return createHash('sha256').update(`${repo.toLowerCase()}\n${path}\n${normalize(line)}`).digest('hex').slice(0, 16);
+}
+
+/**
+ * The rules found in two or more repositories. Lines whose words reach RULE_THRESHOLD join one group, and so does each
+ * line linked to either through such pairs. Each group keeps its lines in the order given; the groups come with the
+ * most repositories first, then in the order of their first line.
+ */
+export function groupRules(lines) {
+  const words = lines.map((line) => ruleWords(line.text));
+  const parent = lines.map((_, index) => index);
+  const root = (index) => (parent[index] === index ? index : (parent[index] = root(parent[index])));
+  for (let i = 0; i < lines.length; i += 1) {
+    for (let j = i + 1; j < lines.length; j += 1) {
+      if (similarity(words[i], words[j]) >= RULE_THRESHOLD) parent[root(j)] = root(i);
+    }
+  }
+  const groups = new Map();
+  lines.forEach((line, index) => {
+    const key = root(index);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(line);
+  });
+  const repoCount = (group) => new Set(group.map((line) => line.repo.toLowerCase())).size;
+  return [...groups.values()].filter((group) => repoCount(group) >= 2).sort((a, b) => repoCount(b) - repoCount(a));
+}
