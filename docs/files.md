@@ -282,6 +282,9 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - `-KeepIssue` opens, updates or closes the one `merge-gate` issue, for `merge-gate.yml`
   - `-WithoutAutoMerge` leaves out the "Allow auto-merge" part, for `tools/Set-RepositoryBaseline.ps1`, which turns it on once every other part is present ([The Merge Gate](repository-baseline.md#the-merge-gate))
 - `.template/check-markdown.mjs`: Checks that every relative link and heading anchor in the Markdown files Git tracks or would add, outside any `vendor/` folder, points to something that exists, skipping code and links with a scheme; CI's `Markdown checks` job runs it
+- `.template/find-merge-hotspots.mjs`: Lists the files the merges into the default branch change most, and the files that merges of the default branch into a branch conflicted in
+  - It takes `--merges <n>`, 100 by default, and `--branch <ref>`, and needs Git 2.36 or later
+  - `/audit-conventions` runs it to find a file that needs the paved path for high-churn files ([ADR-0904](../template/docs/decisions/project-template/0904-a-public-repository-merges-through-a-merge-queue-and-a-high-churn-file-takes-the-paved-path.md))
 
 Which generated files a project gets follows `workflow_tools`. A command, prompt file, skill or agent the project adds under a name the template doesn't use is the project's.
 
