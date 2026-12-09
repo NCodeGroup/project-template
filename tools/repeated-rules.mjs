@@ -245,6 +245,9 @@ export function markerKeys(body) {
 /** A read that failed, which stops the tool before it prints or files anything. */
 export class ReadError extends Error {}
 
+// Decodes a file's bytes as UTF-8 and throws on a byte that isn't, so a file that isn't UTF-8 text fails its read.
+const UTF8 = new TextDecoder('utf-8', { fatal: true });
+
 /**
  * A repository's rule lines added since its last template update, as { repo, private, base, lines }, each line
  * { repo, path, text, key }; base is undefined, and lines empty, when no commit changed .copier-answers.yml. get(path)
@@ -277,7 +280,11 @@ export function readRepository(repo, get, files) {
     const body = optional(at);
     if (body === undefined) return '';
     if (body?.encoding !== 'base64' || typeof body.content !== 'string') throw new ReadError(`Couldn't read ${at}: the contents API sent no base64 text`);
-    return Buffer.from(body.content, 'base64').toString('utf8');
+    try {
+      return UTF8.decode(Buffer.from(body.content, 'base64'));
+    } catch {
+      throw new ReadError(`Couldn't read ${at}: the file is not UTF-8 text`);
+    }
   };
   const paths = ['AGENTS.md'];
   for (const folder of RULE_FOLDERS) {
@@ -354,7 +361,13 @@ export async function main(argv, { gh, log, files }) {
   try {
     read = repos.map((repo) => readRepository(repo, get, template));
     groups = groupRules(read.flatMap((state) => state.lines).filter((line) => !inTemplate(ruleWords(line.text), known)));
-    const login = groups.length > 0 ? get('user').body?.login : undefined;
+    let login;
+    if (groups.length > 0) {
+      const user = get('user');
+      if (user.why !== undefined || user.missing) throw new ReadError(`Couldn't read user: ${user.why ?? 'HTTP 404'}`);
+      if (typeof user.body?.login !== 'string' || user.body.login === '') throw new ReadError("Couldn't read user: the answer has no login");
+      login = user.body.login;
+    }
     for (let page = 1; groups.length > 0; page += 1) {
       const at = `repos/${feedbackRepo}/issues?labels=feedback&state=all&per_page=${PAGE_SIZE}&page=${page}`;
       const answer = get(at);

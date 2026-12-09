@@ -352,3 +352,43 @@ test('proposalOf takes the template file from public lines alone, so a private f
   assert.ok(mixed.title.startsWith('style.instructions.md: '), mixed.title);
   assert.ok(!leaks(mixed), mixed.body);
 });
+
+test('each failure guard stops it with exit 1 and the read named, and prints or files nothing else', async () => {
+  const issues = 'repos/Org/template/issues?labels=feedback&state=all';
+  const notUtf8 = { encoding: 'base64', content: Buffer.from([0x52, 0xff, 0x0a]).toString('base64') };
+  const cases = [
+    [{ 'repos/Org/alpha': { private: false } }, "Couldn't read repos/Org/alpha: the answer has no default branch"],
+    [{ 'repos/Org/alpha/commits?path=.copier-answers.yml&sha=main': { sha: 'a1' } }, "Couldn't read repos/Org/alpha/commits?path=.copier-answers.yml&sha=main&per_page=1: the answer is not a list"],
+    [{ 'repos/Org/alpha/contents/AGENTS.md?ref=main': { encoding: 'utf8', content: 'x' } }, "Couldn't read repos/Org/alpha/contents/AGENTS.md?ref=main: the contents API sent no base64 text"],
+    [{ 'repos/Org/alpha/contents/AGENTS.md?ref=main': notUtf8 }, "Couldn't read repos/Org/alpha/contents/AGENTS.md?ref=main: the file is not UTF-8 text"],
+    [{ 'repos/Org/beta/contents/.claude/rules?ref=trunk': { name: 'style.md' } }, "Couldn't read repos/Org/beta/contents/.claude/rules?ref=trunk: the answer is not a list"],
+    [{ [issues]: { message: 'x' } }, `Couldn't read ${issues}&per_page=100&page=1: the answer is not a list`],
+    [{ [issues]: undefined }, `Couldn't read ${issues}&per_page=100&page=1: HTTP 404`],
+    [{ user: { fail: 'gh: Server Error (HTTP 502)' } }, "Couldn't read user: gh: Server Error (HTTP 502)"],
+    [{ user: undefined }, "Couldn't read user: HTTP 404"],
+    [{ user: {} }, "Couldn't read user: the answer has no login"],
+  ];
+  for (const [extra, message] of cases) {
+    const s = stand(routes(extra));
+    assert.equal(await rules.main([...ARGS, '--file'], s), 1, message);
+    assert.deepEqual(s.lines, [message, 'Stopped: a read failed, so nothing is printed or filed.']);
+    assert.equal(posts(s).length, 0, message);
+  }
+});
+
+test('gh signed out stops it with exit 1 before any read', async () => {
+  const s = stand(routes({ auth: { code: 1, stdout: '', stderr: 'You are not logged into any GitHub hosts.' } }));
+  assert.equal(await rules.main([...ARGS, '--file'], s), 1);
+  assert.deepEqual(s.lines, ["gh isn't signed in to github.com: run gh auth login."]);
+  assert.equal(s.calls.length, 1);
+});
+
+test('a gh call that cannot start or is stopped by a signal fails its read through runGh', async () => {
+  for (const [spawned, reason] of [[{ error: { message: 'spawn gh ENOENT' } }, 'spawn gh ENOENT'], [{ signal: 'SIGTERM', stdout: '' }, 'gh was stopped by SIGTERM']]) {
+    assert.deepEqual(rules.runGh(['api', 'user'], undefined, () => spawned), { code: 1, stdout: '', stderr: reason });
+    const s = stand(routes());
+    const gh = (args, input) => (args[0] === 'auth' ? s.gh(args, input) : rules.runGh(args, input, () => spawned));
+    assert.equal(await rules.main([...ARGS, '--file'], { ...s, gh }), 1, reason);
+    assert.deepEqual(s.lines, [`Couldn't read repos/Org/alpha: ${reason}`, 'Stopped: a read failed, so nothing is printed or filed.']);
+  }
+});
