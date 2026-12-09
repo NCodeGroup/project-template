@@ -173,6 +173,12 @@
     -RequireChecks auto would. A file it can't read leaves the checks as they are, and the line says why. A repository
     without .copier-answers.yml keeps its checks unless -RequireChecks names them (the template's ADR-0068).
 
+    The checks .copier-answers.yml implies are the jobs the template renders, the check the e2e_check answer names,
+    and each check the required_checks answer names, once: the jobs of the repository's own workflows that its merge
+    gate requires, which the repository records once, with .template/Update-Project.ps1 -Data @{ required_checks =
+    '<check>, <check>' }, so -Repo alone requires them on every run (the template's ADR-0902). -RequireChecks with
+    names stays an override for one run, which names every check, the template's too.
+
     Name only jobs that run on pull requests. A job that runs on a release or a schedule never reports on a pull
     request, so requiring it would block every merge.
 
@@ -267,7 +273,8 @@ param(
     # Overrides the checks the manifest implies: the names of the jobs a pull request must pass, as the checks list shows
     # them, separated by commas (pwsh -File passes one value for a parameter, so a list has to arrive as one string).
     # Only with -Repo. Or auto, alone, which reads them from each repository's latest merged pull request, and works
-    # with -All too.
+    # with -All too. A repository records its own workflows' checks in its required_checks answer instead, which every
+    # run reads.
     [string[]]$RequireChecks = @(),
     # Sets the organization's default workflow token, fork pull request approval policy and Actions event policy for the
     # code-review workflows of every repository, instead of each repository's own. Only with -Owner; an organization

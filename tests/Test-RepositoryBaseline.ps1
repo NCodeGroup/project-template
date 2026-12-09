@@ -1066,6 +1066,10 @@ $mfFallbackDocsNoTextFiles = @{ '.copier-answers.yml' = $mfAnswers; '.github/wor
 $repos.mfFallbackDocsNoText = New-Repo -Workflows @($mfFallbackDocsNoTextFiles.Keys) -WorkflowText $mfFallbackDocsNoTextFiles -Pulls @(New-Pull 9 'abc' '2026-11-01T00:00:00Z') `
     -CheckRuns @{ abc = @((New-CheckRun 1 'Compile' -Suite 1), (New-CheckRun 2 'Docs' -Suite 7), (New-CheckRun 3 'Check sign-off' -Suite 1)) } `
     -WorkflowRuns @{ abc = @(@{ check_suite_id = 1; name = 'Build'; event = 'pull_request'; path = '.github/workflows/build.yml' }, @{ check_suite_id = 7; name = 'Docs'; event = 'pull_request'; path = '.github/workflows/docs.yml' }) }
+# The required_checks answer names a check whose job reference.yml defines on pull_request, and one no workflow defines yet.
+$mfOwnAnswers = $mfAnswers + "required_checks: Reference tests (ubuntu-latest), Benchmark gate`n"
+$mfReference = "on:`n  pull_request:`n  merge_group:`njobs:`n  reference:`n    name: Reference tests (ubuntu-latest)`n    runs-on: ubuntu-latest`n"
+$repos.mfOwnChecks = New-ManifestRepo (@{ '.copier-answers.yml' = $mfOwnAnswers; '.github/workflows/reference.yml' = $mfReference } + $mfBoth)
 function New-PublicRepo([string]$Name, [bool]$Archived = $false, [bool]$Fork = $false) { @{ name = $Name; archived = $Archived; fork = $Fork; default_branch = 'main' } }
 $orgs.orgHardOn = @{ policies = @(); twoFactor = 'true'
     settings = @{ default_repository_permission = 'read'; members_can_create_public_repositories = $false; members_can_change_repo_visibility = $false; members_can_delete_repositories = $false; members_can_invite_outside_collaborators = $false }
@@ -2514,7 +2518,7 @@ try {
 
     # Get-WorkflowEvents and Test-JobDefined are read from the script with the AST, as in section 8.
     $scriptAst = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null)
-    foreach ($fnName in 'Get-WorkflowEvents', 'Test-JobDefined', 'Test-CheckMentioned', 'Test-PullRequestPathFilter') {
+    foreach ($fnName in 'Get-WorkflowEvents', 'Test-JobDefined', 'Test-CheckMentioned', 'Test-PullRequestPathFilter', 'Get-RequiredContexts') {
         $fn = $scriptAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
         if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
     }
@@ -2601,6 +2605,13 @@ try {
     }
     $r = Invoke-Baseline @('-Repo', 'fresh')
     Check 'manifest: a repository with no .copier-answers.yml reads no manifest' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('required checks from')) "$($r.ExitCode) $($r.Output)"
+    # The required_checks answer: the checks of the repository's own workflows (the template's ADR-0902).
+    $r = Invoke-Baseline @('-Repo', 'mfOwnChecks')
+    Check 'manifest: each check the required_checks answer names is required once a workflow defines its job, and listed as waiting until then' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Reference tests (ubuntu-latest)' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: Benchmark gate')) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfOwnChecks', '-RequireChecks', 'build-and-test')
+    Check 'manifest: -RequireChecks still overrides the checks the required_checks answer names' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test') "$($r.ExitCode) $($r.Output)"
+    $ownContexts = @(Get-RequiredContexts "stack: python`nrequired_checks: Benchmark gate, build-and-test,  Benchmark gate , benchmark gate,`n")
+    Check 'manifest: Get-RequiredContexts adds each check the required_checks answer names once, after the template''s, matching case' (($ownContexts -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Benchmark gate|benchmark gate') ($ownContexts -join '|')
 
     # A plain run adds the code-scanning rule to "Protect main" where it has none and CodeQL runs on pull requests, in one
     # PUT of the ruleset's rules, and never switches the query suite.
