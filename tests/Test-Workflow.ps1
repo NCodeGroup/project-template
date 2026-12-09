@@ -2008,6 +2008,10 @@ Check 'workflow: ship-plan names each re-planned step on a Re-planned steps: lin
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'then the `Re-planned steps:` line, when lines of the plan''s `## Decisions` start with `- Re-plan step <N>:`, as `ship-plan` item 6 writes it')
 Check 'workflow: run-issues keeps the Re-planned steps: line when it rewrites the pull request description' (-not $m) ($m -join '; ')
 
+# run-feedback names each step a pass re-planned on the Re-planned steps: line of the description it saves (ADR-0902 decision 8).
+$m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('except that Push below adds `Closes` and `Partly completes` lines and keeps a `Re-planned steps:` line in the pull request''s description', 'lines Push adds and keep the `Re-planned steps:` line it writes', 'When lines of the `## Decisions` of the run''s `PLAN.md` start with `- Re-plan step <N>:`, the description also names those steps on its `Re-planned steps:` line', 'so the command scorecard counts the steps re-planned while the pull request is open (ADR-0902 decision 8'))
+Check 'workflow: run-feedback names each step a pass re-planned on the Re-planned steps: line of the pull request description it saves' (-not $m) ($m -join '; ')
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
