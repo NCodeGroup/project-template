@@ -1846,6 +1846,11 @@ Check 'workflow: review-plan-diff passes the generator check in a project that n
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('fails with `(HTTP 403)` and a message that contains `Upgrade to GitHub`', 'means the default branch has no rules: they require no approval', 'a 403 with any other message, such as a rate limit''s, is not that refusal', 'Any other read that fails, or answers without the list it names, answers nothing'))
 Check 'workflow: The Required Approval reads a branch-rules refusal that asks to upgrade as no rules, never as an approval not in yet' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('once item 8 has posted this round''s replies', 'post the `/review` request after every reply, never between the push and the replies', 'post item 7''s `/review` request, when item 7 says to post one, only now, after every reply above'))
+$m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('once item 5 has posted the pass''s replies', 'post item 4''s `/review` request, when item 4 says to post one, only now, after every reply'))
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'posted after that round''s replies, as item 7 says')
+Check 'workflow: a run posts its /review request after the replies of the round it pushed, so the review reads each reply' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
