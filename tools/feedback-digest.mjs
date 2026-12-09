@@ -179,3 +179,106 @@ export function formatDigest({ repo, from, to, kept, left, loginKnown, groups, r
   }
   return `${lines.join('\n')}\n`;
 }
+
+const USAGE = 'Usage: node tools/feedback-digest.mjs --repo <owner/name> [--days <n>] [--comment <issue number>]';
+const OWN_PEOPLE = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+const PAGE_SIZE = 100;
+const DAY_MS = 24 * 3600000;
+const MAX_COMMENT = 65000;
+
+export async function main(argv, { gh, log, now = () => Date.now() }) {
+  let values;
+  try {
+    ({ values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, days: { type: 'string', default: '180' }, comment: { type: 'string' }, help: { type: 'boolean', default: false } } }));
+  } catch (error) {
+    log(error.message);
+    log(USAGE);
+    return 1;
+  }
+  if (values.help) {
+    log(USAGE);
+    return 0;
+  }
+  const { repo, days, comment } = values;
+  const invalid =
+    !/^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._][A-Za-z0-9._-]*$/.test(repo ?? '') ||
+    !(/^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 3650) ||
+    (comment !== undefined && !/^[1-9]\d*$/.test(comment));
+  if (invalid) {
+    log(USAGE);
+    return 1;
+  }
+  if (gh(['auth', 'status', '--hostname', 'github.com']).code !== 0) {
+    log("gh isn't signed in to github.com: run gh auth login.");
+    return 1;
+  }
+
+  // One GET through gh api: { body } with the parsed JSON, or { why } when the call failed or the answer isn't JSON.
+  const get = (path) => {
+    const result = gh(['api', path]);
+    if (result.code !== 0) return { why: (result.stderr ?? '').trim() || `gh exited with code ${result.code}` };
+    try {
+      return { body: JSON.parse(result.stdout) };
+    } catch {
+      return { why: 'an answer that is not JSON' };
+    }
+  };
+  // Every item of a list, PAGE_SIZE at a time until a short page, or until stop is true of a page's last item.
+  const readAll = (path, stop = () => false) => {
+    const items = [];
+    for (let page = 1; ; page += 1) {
+      const read = get(`${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE_SIZE}&page=${page}`);
+      if (read.why) return { why: read.why };
+      if (!Array.isArray(read.body)) return { why: 'the answer is not a list' };
+      items.push(...read.body);
+      if (read.body.length < PAGE_SIZE || (read.body.length > 0 && stop(read.body.at(-1)))) return { items };
+    }
+  };
+
+  const since = now() - Number(days) * DAY_MS;
+  const listed = readAll(`repos/${repo}/issues?labels=feedback&state=all&sort=created&direction=desc`, (issue) => Date.parse(issue?.created_at) < since);
+  if (listed.why) {
+    log(`Couldn't read ${repo}'s feedback issues: ${listed.why}`);
+    return 1;
+  }
+  const releases = readAll(`repos/${repo}/releases`);
+  if (releases.why) {
+    log(`Couldn't read ${repo}'s releases: ${releases.why}`);
+    return 1;
+  }
+  const user = get('user');
+  const login = user.why ? undefined : user.body?.login;
+  const opened = listed.items.filter((issue) => !issue?.pull_request && Date.parse(issue?.created_at) >= since);
+  const own = opened.filter((issue) => OWN_PEOPLE.includes(issue.author_association) || (login !== undefined && issue.user?.login === login));
+  const groups = groupByCommand(own);
+  const digest = formatDigest({
+    repo,
+    from: new Date(since).toISOString().slice(0, 10),
+    to: new Date(now()).toISOString().slice(0, 10),
+    kept: own.length,
+    left: opened.length - own.length,
+    loginKnown: login !== undefined,
+    groups,
+    regressions: findRegressions(groups, releases.items),
+    duplicates: findDuplicates(groups),
+  });
+  log(digest.trimEnd());
+  if (comment === undefined) return 0;
+  if (digest.length > MAX_COMMENT) {
+    log(`The digest is ${digest.length} characters, over the ${MAX_COMMENT} a comment holds: run it with a smaller --days.`);
+    return 1;
+  }
+  const posted = gh(['api', `repos/${repo}/issues/${comment}/comments`, '--input', '-'], JSON.stringify({ body: digest }));
+  if (posted.code !== 0) {
+    log(`Couldn't post the digest on ${repo}#${comment}: ${(posted.stderr ?? '').trim() || `gh exited with code ${posted.code}`}`);
+    return 1;
+  }
+  let url;
+  try {
+    url = JSON.parse(posted.stdout)?.html_url;
+  } catch {
+    url = undefined;
+  }
+  log(`Posted the digest: ${url ?? `on ${repo}#${comment}`}`);
+  return 0;
+}

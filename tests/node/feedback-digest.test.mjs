@@ -99,3 +99,87 @@ test('a digest with nothing to list says none under each heading', () => {
   assert.equal(text.split('\n').filter((line) => line === '- none').length, 3);
   assert.ok(text.includes("login couldn't be read"), text);
 });
+
+// A stand-in gh: records every call and its input, answers auth from routes.auth, and each api call from routes, keyed
+// by the path without per_page and page. A list is served page by page; { fail } fails as gh does; a path routes
+// doesn't name fails with HTTP 404.
+const ISSUES = 'repos/Org/repo/issues?labels=feedback&state=all&sort=created&direction=desc';
+function stand(routes = {}) {
+  const calls = [];
+  const lines = [];
+  const gh = (args, input) => {
+    calls.push({ args, input });
+    if (args[0] === 'auth') return routes.auth ?? { code: 0, stdout: '', stderr: '' };
+    const [path, query = ''] = args[1].split('?');
+    const params = query.split('&').filter(Boolean);
+    const param = (name) => params.find((pair) => pair.startsWith(`${name}=`))?.slice(name.length + 1);
+    const kept = params.filter((pair) => !/^(page|per_page)=/.test(pair));
+    const answer = routes[kept.length > 0 ? `${path}?${kept.join('&')}` : path];
+    if (answer === undefined) return { code: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' };
+    if (answer.fail) return { code: 1, stdout: '', stderr: answer.fail };
+    const page = Number(param('page') ?? 1);
+    const size = Number(param('per_page') ?? 30);
+    const body = Array.isArray(answer) ? answer.slice((page - 1) * size, page * size) : answer;
+    return { code: 0, stdout: JSON.stringify(body), stderr: '' };
+  };
+  return { gh, calls, lines, log: (line) => lines.push(line), now: () => Date.parse('2026-11-01T00:00:00Z') };
+}
+const routes = (extra = {}) => ({
+  [ISSUES]: [
+    ...seeded,
+    issue(14, 'ship-plan: an outsider asks for a change', { author_association: 'NONE', user: { login: 'outsider' } }),
+    issue(15, 'ship-plan: the run login filed this', { author_association: 'NONE', user: { login: 'runner' } }),
+    issue(16, 'a pull request', { pull_request: {} }),
+    issue(9, 'ship-plan: opened before the window', { created_at: '2025-01-01T00:00:00Z' }),
+  ],
+  'repos/Org/repo/releases': releases,
+  user: { login: 'runner' },
+  ...extra,
+});
+
+test('a bad argument returns 1 with no call, and --help returns 0', async () => {
+  for (const argv of [[], ['--repo', 'nameonly'], ['--repo', 'Org/..'], ['--repo', 'Org/repo', '--days', '0'], ['--repo', 'Org/repo', '--comment', 'x'], ['--bogus']]) {
+    const s = stand();
+    assert.equal(await digest.main(argv, s), 1, argv.join(' '));
+    assert.equal(s.calls.length, 0, argv.join(' '));
+  }
+  assert.equal(await digest.main(['--help'], stand()), 0);
+});
+
+test('it keeps the issues the own people or the run login wrote, in the window, pull requests aside', async () => {
+  const s = stand(routes());
+  assert.equal(await digest.main(['--repo', 'Org/repo'], s), 0);
+  const text = s.lines.join('\n');
+  assert.ok(text.includes('5 kept, 1 left out'), text);
+  assert.ok(text.includes('[#15]') && !text.includes('[#14]') && !text.includes('[#16]') && !text.includes('[#9]'), text);
+  assert.ok(text.includes('shipped the fix for [#10]'), text);
+  assert.ok(!s.calls.some((call) => call.args.includes('--input')), 'no comment without --comment');
+});
+
+test('a failed read of the issues or the releases stops it with the reason and no digest', async () => {
+  for (const [path, what] of [[ISSUES, 'feedback issues'], ['repos/Org/repo/releases', 'releases']]) {
+    const s = stand(routes({ [path]: { fail: 'gh: Server Error (HTTP 502)' } }));
+    assert.equal(await digest.main(['--repo', 'Org/repo'], s), 1, what);
+    assert.ok(s.lines.some((line) => line === `Couldn't read Org/repo's ${what}: gh: Server Error (HTTP 502)`), s.lines.join('\n'));
+    assert.ok(!s.lines.some((line) => line.includes('Feedback digest')), what);
+  }
+});
+
+test('a failed read of the login keeps only the own people, and says so', async () => {
+  const s = stand(routes({ user: { fail: 'gh: Forbidden (HTTP 403)' } }));
+  assert.equal(await digest.main(['--repo', 'Org/repo'], s), 0);
+  const text = s.lines.join('\n');
+  assert.ok(text.includes('4 kept, 2 left out') && text.includes("login couldn't be read"), text);
+});
+
+test('--comment posts the digest on that issue and prints its URL, and a failed post returns 1', async () => {
+  const s = stand(routes({ 'repos/Org/repo/issues/7/comments': { html_url: 'https://github.com/Org/repo/issues/7#issuecomment-1' } }));
+  assert.equal(await digest.main(['--repo', 'Org/repo', '--comment', '7'], s), 0);
+  const post = s.calls.find((call) => call.args[1] === 'repos/Org/repo/issues/7/comments');
+  assert.deepEqual(post.args.slice(2), ['--input', '-']);
+  assert.ok(JSON.parse(post.input).body.startsWith('## Feedback digest: Org/repo'));
+  assert.ok(s.lines.includes('Posted the digest: https://github.com/Org/repo/issues/7#issuecomment-1'), s.lines.join('\n'));
+  const failed = stand(routes());
+  assert.equal(await digest.main(['--repo', 'Org/repo', '--comment', '7'], failed), 1);
+  assert.ok(failed.lines.some((line) => line.startsWith("Couldn't post the digest on Org/repo#7")), failed.lines.join('\n'));
+});
