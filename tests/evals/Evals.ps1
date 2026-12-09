@@ -1,0 +1,189 @@
+<#
+.SYNOPSIS
+    The fixtures, the stage models and the deterministic graders of the evals that tests/evals/Invoke-Evals.ps1 runs.
+
+.DESCRIPTION
+    Dot-source it after tests/e2e/Fixture.ps1. ADR-0902 decisions 2 to 5 say what it holds. Each Test-Eval* grader
+    returns one New-EvalResult: its Name, whether it passed, and a Detail.
+#>
+$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files'
+
+function New-EvalResult([string]$Name, [bool]$Pass, [string]$Detail) {
+    [pscustomobject]@{ Name = $Name; Pass = $Pass; Detail = $Detail }
+}
+
+function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
+    $Root = (Resolve-Path -LiteralPath $Root).Path
+    $fixtures = @()
+    foreach ($commandDir in (Get-ChildItem -LiteralPath $Root -Directory | Sort-Object Name)) {
+        foreach ($caseDir in (Get-ChildItem -LiteralPath $commandDir.FullName -Directory | Sort-Object Name)) {
+            $file = Join-Path $caseDir.FullName 'eval.json'
+            if (-not (Test-Path -LiteralPath $file)) { continue }
+            $id = "$($commandDir.Name)/$($caseDir.Name)"
+            try { $json = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json } catch { throw "${id}: eval.json isn't JSON: $_" }
+            if ($json.command -ne $commandDir.Name) { throw "${id}: command is '$($json.command)', not '$($commandDir.Name)'." }
+            $paths = @{}
+            foreach ($key in 'repository', 'issues', 'plan') {
+                $value = $json.$key
+                if (-not $value -and $key -eq 'repository') { $value = 'repo' }
+                if ($value) {
+                    $full = [IO.Path]::GetFullPath((Join-Path $caseDir.FullName $value))
+                    if (-not (Test-Path -LiteralPath $full)) { throw "${id}: $key names '$value', which doesn't exist." }
+                    $paths[$key] = $full
+                } else { $paths[$key] = $null }
+            }
+            $graders = @($json.graders | Where-Object { $_ })
+            if (-not $graders) { throw "${id}: graders is empty." }
+            $unknown = @($graders | Where-Object { $_ -notin $EvalGraders })
+            if ($unknown) { throw "${id}: graders names one the harness doesn't have; unknown: $($unknown -join ', ')" }
+            if ('comment' -in $graders -and -not $json.comment) { throw "${id}: graders has comment and there is no comment text." }
+            $rubric = @($json.rubric | Where-Object { $_ })
+            foreach ($entry in $rubric) {
+                if (-not $entry.id -or -not $entry.criterion) { throw "${id}: a rubric entry lacks id or criterion." }
+            }
+            $fixtures += [pscustomobject]@{
+                Name = $id; Folder = $caseDir.FullName; Command = $json.command; Arguments = $json.arguments
+                Repository = $paths['repository']; Issues = $paths['issues']; Plan = $paths['plan']
+                Graders = $graders; Comment = $json.comment; Rubric = $rubric
+            }
+        }
+    }
+    $wanted = @($Name | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if (-not $wanted -or 'all' -in $wanted) { return $fixtures }
+    foreach ($want in $wanted) {
+        $match = $fixtures | Where-Object { $_.Name -eq $want } | Select-Object -First 1
+        if (-not $match) { throw "No eval fixture is named $want; the fixtures are $(($fixtures.Name) -join ', ')." }
+        $match
+    }
+}
+
+function Get-EvalModel([string]$CommandFile) {
+    $lines = @(Get-Content -LiteralPath $CommandFile)
+    $dashes = @(for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -eq '---') { $i } })
+    if ($dashes.Count -ge 2) {
+        $front = $lines[($dashes[0] + 1)..($dashes[1] - 1)]
+        if ($front | Where-Object { $_ -match '^model:\s*opus\s*$' }) { return 'opus' }
+    }
+    'sonnet'
+}
+
+function Get-EvalPlanStep([string]$Text) {
+    $lines = $Text -split "`r?`n"
+    $steps = @()
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^### \[([ xX!?])\] (\d+)\. (.+?)\s*$') {
+            $s = [pscustomobject]@{
+                Number = [int]$Matches[2]; Marker = $Matches[1].ToLower(); Title = $Matches[3]
+                HasFiles = $false; NamesNoFile = $false; Files = @(); DoneWhen = $null
+            }
+            $body = @($lines[$i])
+            for ($j = $i + 1; $j -lt $lines.Count -and $lines[$j] -notmatch '^#{1,3} '; $j++) { $body += $lines[$j] }
+            $dw = $body | Where-Object { $_ -match '^\s*-\s*Done when:\s*`(.+)`\s*$' } | Select-Object -First 1
+            if ($dw -and $dw -match '`(.+)`') { $s.DoneWhen = $Matches[1] }
+            $filesLine = $body | Where-Object { $_ -match '^\s*-\s*Files:' } | Select-Object -First 1
+            if ($filesLine) {
+                $s.HasFiles = $true
+                $s.NamesNoFile = $filesLine -match '^\s*-\s*Files:\s*none\b'
+                $s.Files = @([regex]::Matches($filesLine, '`([^`]+)`(?:\s*\(([^)]*)\))?') | ForEach-Object {
+                        [pscustomobject]@{ Path = $_.Groups[1].Value; Kind = $_.Groups[2].Value.ToLower() }
+                    })
+            }
+            $steps += $s
+        }
+    }
+    $steps
+}
+
+function Test-EvalPathListed([string]$Path, [string[]]$Listed) {
+    foreach ($entry in $Listed) {
+        if ($Path -eq $entry -or ($entry.EndsWith('/') -and $Path.StartsWith($entry))) { return $true }
+    }
+    $false
+}
+
+function Test-EvalPlanParses([string]$Folder, [string]$StateScript) {
+    $name = 'plan-parses'
+    $planFile = Join-Path $Folder 'PLAN.md'
+    if (-not (Test-Path -LiteralPath $planFile)) { return New-EvalResult $name $false "no PLAN.md in $Folder" }
+    $state = @{}
+    foreach ($line in (& pwsh -NoProfile -File $StateScript -Path $Folder -NoFetch)) {
+        if ("$line" -match '^([\w-]+):\s*(.*)$') { $state[$Matches[1]] = $Matches[2] }
+    }
+    $problems = @()
+    if (-not $state.ContainsKey('plan') -or $state['plan'] -eq '-') { $problems += 'Get-PlanState.ps1 reads no "# Plan:" title' }
+    if (-not $state.ContainsKey('steps') -or $state['steps'] -notmatch '^0/([1-9]\d*) open=\1 escalated=- failed=-$') {
+        $problems += "Get-PlanState.ps1 reads steps: $($state['steps'])"
+    }
+    $steps = @(Get-EvalPlanStep (Get-Content -LiteralPath $planFile -Raw))
+    foreach ($s in $steps) {
+        if (-not $s.HasFiles) { $problems += "step $($s.Number) has no - Files: line" }
+        if (-not $s.DoneWhen) { $problems += "step $($s.Number) has no - Done when: line with a command in backticks" }
+    }
+    if ($problems) { return New-EvalResult $name $false ($problems -join '; ') }
+    New-EvalResult $name $true "$($steps.Count) steps"
+}
+
+function Test-EvalStepFiles([string]$Folder, [string]$Base) {
+    $name = 'step-files'
+    $planFile = Join-Path $Folder 'PLAN.md'
+    if (-not (Test-Path -LiteralPath $planFile)) { return New-EvalResult $name $false "no PLAN.md in $Folder" }
+    $listed = @(git -C $Folder ls-tree -r --name-only $Base)
+    $problems = @()
+    foreach ($s in (Get-EvalPlanStep (Get-Content -LiteralPath $planFile -Raw))) {
+        if ($s.NamesNoFile) { continue }
+        $count = @($s.Files).Count
+        if ($count -lt 1 -or $count -gt 3) { $problems += "step $($s.Number) names $count files" }
+        foreach ($f in $s.Files) {
+            $exists = if ($f.Path.EndsWith('/')) { [bool]($listed | Where-Object { $_.StartsWith($f.Path) }) } else { $f.Path -in $listed }
+            if (-not $exists -and $f.Kind -notmatch '\bnew\b') {
+                $problems += "step $($s.Number) names $($f.Path), which the repository doesn't have and the step doesn't create"
+            }
+        }
+    }
+    if ($problems) { return New-EvalResult $name $false ($problems -join '; ') }
+    New-EvalResult $name $true 'each step names one to three files that exist or that it creates'
+}
+
+function Test-EvalComment([string]$HostDir, [string]$StartsWith) {
+    $name = 'comment'
+    $file = Join-Path $HostDir 'comments.json'
+    $comments = if (Test-Path -LiteralPath $file) { @(Get-Content -LiteralPath $file -Raw | ConvertFrom-Json) } else { @() }
+    $found = $comments | Where-Object { $_.kind -eq 'issue' -and "$($_.body)".StartsWith($StartsWith) } | Select-Object -First 1
+    if ($found) { return New-EvalResult $name $true "an issue comment starts with $StartsWith" }
+    New-EvalResult $name $false "no issue comment starts with $StartsWith"
+}
+
+function Get-EvalStep([string]$Folder, [int]$Step) {
+    $planFile = Join-Path $Folder 'PLAN.md'
+    if (-not (Test-Path -LiteralPath $planFile)) { return $null }
+    Get-EvalPlanStep (Get-Content -LiteralPath $planFile -Raw) | Where-Object { $_.Number -eq $Step } | Select-Object -First 1
+}
+
+function Test-EvalDoneWhen([string]$Folder, [int]$Step) {
+    $name = 'done-when'
+    $s = Get-EvalStep $Folder $Step
+    if (-not $s) { return New-EvalResult $name $false "PLAN.md in $Folder has no step $Step" }
+    if ($s.Marker -ne 'x') { return New-EvalResult $name $false "step $Step is marked [$($s.Marker)], not [x]" }
+    if (-not $s.DoneWhen) { return New-EvalResult $name $false "step $Step has no Done-when command" }
+    Push-Location -LiteralPath $Folder
+    try {
+        $out = @(& pwsh -NoProfile -NonInteractive -Command $s.DoneWhen 2>&1 | ForEach-Object { "$_" })
+        $code = $LASTEXITCODE
+    } finally { Pop-Location }
+    if ($code -eq 0) { return New-EvalResult $name $true "step $Step's Done-when command exits 0" }
+    $tail = (@($out | Where-Object { $_.Trim() }) | Select-Object -Last 3) -join ' '
+    New-EvalResult $name $false "step $Step's Done-when command exits ${code}: $tail"
+}
+
+function Test-EvalDiff([string]$Folder, [string]$Base, [int]$Step) {
+    $name = 'diff-within-files'
+    $s = Get-EvalStep $Folder $Step
+    if (-not $s) { return New-EvalResult $name $false "PLAN.md in $Folder has no step $Step" }
+    $changed = @(@(git -C $Folder diff --name-only $Base) + @(git -C $Folder ls-files --others --exclude-standard) |
+            Where-Object { $_ -and $_ -ne 'PLAN.md' } | Sort-Object -Unique)
+    $paths = @($s.Files | ForEach-Object { $_.Path })
+    $outside = @($changed | Where-Object { -not (Test-EvalPathListed $_ $paths) })
+    if ($outside) { return New-EvalResult $name $false "step $Step's Files line doesn't list $($outside -join ', ')" }
+    if (-not $changed -and -not $s.NamesNoFile) { return New-EvalResult $name $false 'the run changed no file' }
+    New-EvalResult $name $true "the run changed $($changed -join ', ')"
+}

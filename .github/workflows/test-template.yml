@@ -165,6 +165,8 @@ jobs:
             run: ./tests/Test-NewProjectRemote.ps1
           - name: Test the end-to-end tests' model runner
             run: ./tests/Test-AgentRunner.ps1
+          - name: Test the evals' graders, fixtures and harness
+            run: ./tests/Test-Evals.ps1
           - name: Check that Windows can check out every path
             run: ./tests/Test-WindowsFileNames.ps1
           - name: Check the Best Practices criteria map against the badge's criteria
