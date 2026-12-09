@@ -23,7 +23,8 @@ jobs:
   suite:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The longest suite, the repository baseline script's, takes 11 to 13 minutes; 15 left too little room on a slow runner.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
