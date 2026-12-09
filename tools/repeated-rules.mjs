@@ -289,3 +289,118 @@ export function readRepository(repo, get, files) {
   }
   return { repo, private: isPrivate, base, lines };
 }
+
+const USAGE = 'Usage: node tools/repeated-rules.mjs --repo <owner/name> --repo <owner/name> ... [--feedback-repo <owner/name>] [--file]';
+const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._][A-Za-z0-9._-]*$/;
+const OWN_PEOPLE = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+const PAGE_SIZE = 100;
+// Why a gh call failed: its error output, or its exit code when it printed none.
+const whyFailed = (result) => (result.stderr ?? '').trim() || `gh exited with code ${result.code}`;
+
+export async function main(argv, { gh, log, files }) {
+  let values;
+  try {
+    ({ values } = parseArgs({ args: argv, options: { repo: { type: 'string', multiple: true, default: [] }, 'feedback-repo': { type: 'string', default: 'NCodeGroup/project-template' }, file: { type: 'boolean', default: false }, help: { type: 'boolean', default: false } } }));
+  } catch (error) {
+    log(error.message);
+    log(USAGE);
+    return 1;
+  }
+  if (values.help) {
+    log(USAGE);
+    return 0;
+  }
+  const repos = values.repo;
+  const feedbackRepo = values['feedback-repo'];
+  const distinct = new Set(repos.map((repo) => repo.toLowerCase())).size === repos.length;
+  if (repos.length < 2 || !distinct || !repos.every((repo) => REPO.test(repo)) || !REPO.test(feedbackRepo)) {
+    log(USAGE);
+    return 1;
+  }
+  if (gh(['auth', 'status', '--hostname', 'github.com']).code !== 0) {
+    log("gh isn't signed in to github.com: run gh auth login.");
+    return 1;
+  }
+  // One GET through gh api: { body } with the parsed JSON, { missing: true } for HTTP 404, or { why }.
+  const get = (path) => {
+    const result = gh(['api', path]);
+    if (result.code !== 0) return /\(HTTP 404\)/.test(result.stderr ?? '') ? { missing: true } : { why: whyFailed(result) };
+    try {
+      return { body: JSON.parse(result.stdout) };
+    } catch {
+      return { why: 'an answer that is not JSON' };
+    }
+  };
+  const template = files ?? templateFiles();
+  const known = templateRules(template);
+  let read;
+  let groups;
+  const proposed = new Map();
+  try {
+    read = repos.map((repo) => readRepository(repo, get, template));
+    groups = groupRules(read.flatMap((state) => state.lines).filter((line) => !inTemplate(ruleWords(line.text), known)));
+    const login = groups.length > 0 ? get('user').body?.login : undefined;
+    for (let page = 1; groups.length > 0; page += 1) {
+      const at = `repos/${feedbackRepo}/issues?labels=feedback&state=all&per_page=${PAGE_SIZE}&page=${page}`;
+      const answer = get(at);
+      if (answer.why !== undefined || answer.missing) throw new ReadError(`Couldn't read ${at}: ${answer.why ?? 'HTTP 404'}`);
+      if (!Array.isArray(answer.body)) throw new ReadError(`Couldn't read ${at}: the answer is not a list`);
+      for (const issue of answer.body) {
+        const own = OWN_PEOPLE.includes(issue?.author_association) || (login !== undefined && issue?.user?.login === login);
+        if (!own || issue?.pull_request) continue;
+        for (const key of markerKeys(issue.body)) if (!proposed.has(key)) proposed.set(key, issue.html_url);
+      }
+      if (answer.body.length < PAGE_SIZE) break;
+    }
+  } catch (error) {
+    if (!(error instanceof ReadError)) throw error;
+    log(error.message);
+    log('Stopped: a read failed, so nothing is printed or filed.');
+    return 1;
+  }
+  const privateRepos = new Set(read.filter((state) => state.private).map((state) => state.repo.toLowerCase()));
+  log('# Repeated rules');
+  log('');
+  for (const state of read) {
+    log(state.base === undefined
+      ? `- ${state.repo}: no commit changed .copier-answers.yml, so there is no template update to read from`
+      : `- ${state.repo}: ${state.lines.length} rule lines added since ${state.base.slice(0, 7)}, its last template update`);
+  }
+  if (groups.length === 0) {
+    log('');
+    log('No rule was added in two or more repositories.');
+  }
+  const fresh = [];
+  for (const group of groups) {
+    const proposal = proposalOf(group, template, privateRepos);
+    const earlier = proposal.keys.map((key) => proposed.get(key)).find((url) => url !== undefined);
+    log('');
+    if (earlier !== undefined) {
+      log(`Already proposed in ${earlier}: ${proposal.title}`);
+      continue;
+    }
+    log(`## ${proposal.title}`);
+    log('');
+    log(proposal.body.trimEnd());
+    fresh.push(proposal);
+  }
+  if (!values.file) return 0;
+  for (const proposal of fresh) {
+    const issue = { title: proposal.title, body: proposal.body, labels: ['feedback'] };
+    const path = `repos/${feedbackRepo}/issues`;
+    let filed = gh(['api', path, '--input', '-'], JSON.stringify({ ...issue, type: 'Task' }));
+    if (filed.code !== 0 && /\btype\b/i.test(filed.stderr ?? '')) filed = gh(['api', path, '--input', '-'], JSON.stringify(issue));
+    if (filed.code !== 0) {
+      log(`Couldn't file "${proposal.title}" in ${feedbackRepo}: ${whyFailed(filed)}`);
+      return 1;
+    }
+    let url;
+    try {
+      url = JSON.parse(filed.stdout)?.html_url;
+    } catch {
+      url = undefined;
+    }
+    log(`Filed: ${url ?? `${proposal.title} in ${feedbackRepo}`}`);
+  }
+  return 0;
+}

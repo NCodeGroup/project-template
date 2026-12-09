@@ -200,3 +200,104 @@ test('readRepository reads the lines added since the last template update, outsi
   const noneGet = (path) => ({ body: JSON.parse(none.gh(['api', path]).stdout) });
   assert.deepEqual(rules.readRepository('Org/alpha', noneGet, files), { repo: 'Org/alpha', private: false, base: undefined, lines: [] });
 });
+
+test('two repositories that add one rule in different words file one issue naming both and the template file', async () => {
+  const s = stand(routes());
+  assert.equal(await rules.main([...ARGS, '--file'], s), 0);
+  const filed = posts(s);
+  assert.equal(filed.length, 1, s.lines.join('\n'));
+  assert.equal(filed[0].args[1], 'repos/Org/template/issues');
+  const issue = JSON.parse(filed[0].input);
+  assert.deepEqual(issue.labels, ['feedback']);
+  assert.equal(issue.type, 'Task');
+  assert.ok(issue.body.includes('`Org/alpha`, `Org/beta`') && issue.body.includes('template/.github/instructions/project-template.instructions.md.jinja'), issue.body);
+  assert.ok(!issue.body.includes(NAMING) && !issue.body.includes('push a branch'), issue.body);
+  assert.ok(s.lines.includes('Filed: https://github.com/Org/template/issues/9'), s.lines.join('\n'));
+});
+
+test('a rule found in one repository files nothing', async () => {
+  const s = stand(routes({ 'repos/Org/beta/contents/.claude/rules?ref=trunk': [] }));
+  assert.equal(await rules.main([...ARGS, '--file'], s), 0);
+  assert.equal(posts(s).length, 0);
+  assert.ok(s.lines.includes('No rule was added in two or more repositories.'), s.lines.join('\n'));
+});
+
+test('without --file it prints the issue and files nothing', async () => {
+  const s = stand(routes());
+  assert.equal(await rules.main(ARGS, s), 0);
+  assert.equal(posts(s).length, 0);
+  assert.ok(s.lines.includes('- Org/beta: 1 rule lines added since b2b2b2b, its last template update'), s.lines.join('\n'));
+  assert.ok(s.lines.some((text) => text.startsWith('## project-template.instructions.md: propose a rule 2 repositories')), s.lines.join('\n'));
+});
+
+test('a private repository is counted in the issue, never named or quoted', async () => {
+  const s = stand(routes({ 'repos/Org/beta': { default_branch: 'trunk', private: true } }));
+  assert.equal(await rules.main([...ARGS, '--file'], s), 0);
+  const issue = JSON.parse(posts(s)[0].input);
+  assert.ok(issue.body.includes('`Org/alpha`, and 1 private repository, not named here'), issue.body);
+  assert.ok(!/beta|carry|style\.md/i.test(`${issue.title}\n${issue.body}`), issue.body);
+});
+
+test('a line an own issue already proposes files nothing, and an outsider\'s marker does not count', async () => {
+  const key = rules.lineKey('Org/alpha', 'AGENTS.md', FORMAT_ALPHA);
+  const marked = (extra) => ({ number: 5, html_url: 'https://github.com/Org/template/issues/5', body: `x\n<!-- repeated-rules: ${key} -->\n`, ...extra });
+  const own = stand(routes({ 'repos/Org/template/issues?labels=feedback&state=all': [marked({ author_association: 'NONE', user: { login: 'runner' } })] }));
+  assert.equal(await rules.main([...ARGS, '--file'], own), 0);
+  assert.equal(posts(own).length, 0);
+  assert.ok(own.lines.some((text) => text.startsWith('Already proposed in https://github.com/Org/template/issues/5: ')), own.lines.join('\n'));
+  const outsider = stand(routes({ 'repos/Org/template/issues?labels=feedback&state=all': [marked({ author_association: 'NONE', user: { login: 'someone' } })] }));
+  assert.equal(await rules.main([...ARGS, '--file'], outsider), 0);
+  assert.equal(posts(outsider).length, 1);
+});
+
+test('a failed read stops it with the read named, and prints or files nothing', async () => {
+  for (const path of ['repos/Org/beta', 'repos/Org/alpha/contents/AGENTS.md?ref=main', 'repos/Org/template/issues?labels=feedback&state=all']) {
+    const s = stand(routes({ [path]: { fail: 'gh: Server Error (HTTP 502)' } }));
+    assert.equal(await rules.main([...ARGS, '--file'], s), 1, path);
+    assert.ok(s.lines.some((text) => text.startsWith("Couldn't read ") && text.endsWith(': gh: Server Error (HTTP 502)')), s.lines.join('\n'));
+    assert.ok(!s.lines.includes('# Repeated rules') && posts(s).length === 0, path);
+  }
+});
+
+test('a feedback repository without issue types gets the issue without its type', async () => {
+  const s = stand(routes());
+  let tries = 0;
+  const gh = (args, input) => {
+    if (!args.includes('--input')) return s.gh(args, input);
+    s.calls.push({ args, input });
+    tries += 1;
+    return tries === 1 ? { code: 1, stdout: '', stderr: 'gh: Validation Failed: type is not valid (HTTP 422)' } : { code: 0, stdout: '{"html_url":"u"}', stderr: '' };
+  };
+  assert.equal(await rules.main([...ARGS, '--file'], { ...s, gh }), 0);
+  assert.equal(JSON.parse(posts(s)[1].input).type, undefined);
+  assert.ok(s.lines.includes('Filed: u'), s.lines.join('\n'));
+});
+
+test('a bad argument returns 1 with no call, and --help returns 0', async () => {
+  for (const argv of [[], ['--repo', 'Org/alpha'], ['--repo', 'Org/alpha', '--repo', 'org/ALPHA'], ['--repo', 'Org/alpha', '--repo', 'Org/..'], [...ARGS, '--feedback-repo', 'x'], ['--bogus']]) {
+    const s = stand(routes());
+    assert.equal(await rules.main(argv, s), 1, argv.join(' '));
+    assert.equal(s.calls.length, 0, argv.join(' '));
+  }
+  assert.equal(await rules.main(['--help'], stand()), 0);
+});
+
+test('it reads the feedback issues past the first page for the lines already proposed', async () => {
+  const key = rules.lineKey('Org/beta', '.claude/rules/style.md', FORMAT_BETA);
+  const many = Array.from({ length: 150 }, (_, i) => ({ number: i + 1, html_url: `https://github.com/Org/template/issues/${i + 1}`, author_association: 'MEMBER', user: { login: 'm' }, body: i === 149 ? `<!-- repeated-rules: ${key} -->` : 'none' }));
+  const s = stand(routes({ 'repos/Org/template/issues?labels=feedback&state=all': many }));
+  assert.equal(await rules.main([...ARGS, '--file'], s), 0);
+  assert.equal(posts(s).length, 0);
+  assert.ok(s.lines.some((text) => text.startsWith('Already proposed in https://github.com/Org/template/issues/150: ')), s.lines.join('\n'));
+  const pages = s.calls.filter((call) => call.args[1].startsWith('repos/Org/template/issues?')).map((call) => /[?&]page=(\d+)/.exec(call.args[1])[1]);
+  assert.deepEqual(pages, ['1', '2']);
+});
+
+test('a failed post returns 1 and names the reason, or the exit code when gh printed none', async () => {
+  for (const [answer, reason] of [[{ code: 1, stdout: '', stderr: 'gh: Forbidden (HTTP 403)' }, 'gh: Forbidden (HTTP 403)'], [{ code: 4, stdout: '' }, 'gh exited with code 4']]) {
+    const s = stand(routes());
+    const gh = (args, input) => (args.includes('--input') ? answer : s.gh(args, input));
+    assert.equal(await rules.main([...ARGS, '--file'], { ...s, gh }), 1);
+    assert.ok(s.lines.some((text) => text.startsWith('Couldn\'t file "project-template.instructions.md: ') && text.endsWith(`in Org/template: ${reason}`)), s.lines.join('\n'));
+  }
+});
