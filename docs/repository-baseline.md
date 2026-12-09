@@ -206,6 +206,7 @@ The script also turns on immutable releases where they are off, after which GitH
 - It leaves them off with `-SkipImmutableReleases`.
 - It leaves them off where the default branch's `.copier-answers.yml` answers `mutable_releases: true`, the repository's own record of the same choice, or where it can't read that file ([ADR-0902](../template/docs/decisions/project-template/0902-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
   - Where they are already on beside that answer, it prints a notice with the `gh api -X DELETE` command that turns them off.
+  - `.template/Update-Project.ps1` and `Adopt-Project.ps1` then say to delete `SECURITY.md`'s "Releases are immutable" paragraph, which a project's own `SECURITY.md` keeps.
 - Where such a workflow is the reason, the line names the files, and `.template/Update-Project.ps1` then says to delete `SECURITY.md`'s "Releases are immutable" paragraph.
   - `Adopt-Project.ps1` prints the same note.
 - Where they are already on and such a workflow exists, it prints a notice with the `gh api -X DELETE` command that turns them off, because it never loosens a setting ([ADR-0028](../template/docs/decisions/project-template/0028-github-releases-are-immutable-and-their-tags-signed.md)).
