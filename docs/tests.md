@@ -138,6 +138,8 @@ The `test` check needs it, as it needs the suites.
     - Copier refuses a platform no runner hosts, as in `python-bad-platform`, a platform twice and platforms without a Dockerfile, as in `python-platform-twice` and `python-platform-no-dockerfile`
     - Copier refuses a release workflow outside `.github/workflows/`, one named `publish-image.yml`, `container-image.yml` or `publish-chart.yml`, one twice and release workflows without a Dockerfile, as in `python-bad-release-workflow`, `python-release-workflow-image`, `python-release-workflow-chart`, `python-release-workflow-twice` and `python-release-workflow-no-dockerfile`
     - Copier refuses an empty entry in the `helm_chart` answer and a chart folder twice, as in `python-chart-empty-entry` and `python-chart-twice`
+  - `.copier-answers.yml` records `required_checks` and `mutable_releases` only where they are set, as in `python-repository-answers`, whose `SECURITY.md` leaves out the immutable-releases paragraph
+    - Copier refuses an empty entry in the `required_checks` answer and a check twice, as in `python-bad-required-checks` and `python-required-checks-twice`
   - `.github/workflows/publish-image.yml` only where `container_dockerfile` is set and `AGENTS.md`'s release line isn't `none`
     - In `python-image-check-only`, which sets `container_dockerfile` and `release_policy: none`, the render has `container-image.yml` and the rules' Container image bullet but no `publish-image.yml` and no "Verify an Image" in `SECURITY.md`
     - It has seven jobs: `check` and `build` with `contents: read`, `publish` with `packages: write`, `attest` and `sign` with attestations, id-token and packages write and contents read, `record` with `contents: write` and `dispatch` with `actions: write`; `build` and `attest` run once for each image and platform `check` names, and `publish` and `sign` once for each image
@@ -1033,7 +1035,7 @@ The `test` check needs it, as it needs the suites.
 - `tests/Test-MergeGate.ps1`: `.template/Test-MergeGate.ps1`, on a stand-in for `gh` that serves one repository's settings, files, rulesets and issues
   - It names each part of the gate that is missing, not readable or not required, and prints the summary and exits with the code for it
   - It handles `merge: person`, an invalid value and an unenforceable gate
-  - It requires `Markdown checks` and `Dependency review` everywhere, and `Container image`, `Helm chart` and the `e2e_check` check where the answers name them
+  - It requires `Markdown checks` and `Dependency review` everywhere, and `Container image`, `Helm chart`, the `e2e_check` check and each check the `required_checks` answer names, once, where the answers name them, and the same checks from a CRLF answers file as from an LF one
   - `Get-RequiredContexts` is the same text in `Test-MergeGate.ps1` and `Set-RepositoryBaseline.ps1`
   - Under `release: none`, answers that name a Dockerfile make it warn that no release publishes the images and name `- release: tag+release`, with the exit code unchanged; answers that name a Helm chart make it warn the same for the charts and name `publish-chart.yml`; answers it can't read make it warn that it can't say; under `release: tag+release` it warns nothing
   - `-Landing` refuses every missing part, an open `merge-gate` issue and anything it can't read
@@ -1142,6 +1144,10 @@ The `test` check needs it, as it needs the suites.
     - A plain run adds the code-scanning rule to a "Protect main" without one where CodeQL runs on pull requests, in one PUT of its rules, switching no suite, and adds none where CodeQL runs on none or its default setup can't be read
     - `Test-PullRequestPathFilter` reads a `paths` or `paths-ignore` filter on `pull_request` in a block, a flow mapping and quoted keys, and none on `push`, `pull_request_target` or a flow sequence, counts a flow mapping that goes on past the `on:` line as filtered, with LF or CRLF line endings
     - A repository without `.copier-answers.yml` prints nothing new
+    - Each check the `required_checks` answer names is required once a workflow defines its job, and listed as waiting until then; `-RequireChecks` still overrides it, `Get-RequiredContexts` adds each entry once, matching case, and a CRLF answers file gives the same checks as an LF one
+    - Under `merge: auto`, or beside a merge queue "Protect main" keeps, a required check whose job only a workflow without `merge_group` defines gets a notice that names it and stays required; one whose workflow runs on `merge_group`, or a `merge: person` run without a merge queue, gets none
+    - The `mutable_releases` answer leaves immutable releases off and says why, in a CRLF answers file too, answers without it get them, and answers it can't read leave them off and say why
+    - Where immutable releases are on already, the answer gets a notice with the command that turns them off, and answers it can't read get a line that says so
   - Existing rulesets and required rules:
     - It leaves alone the ruleset of a repository whose default branch already requires pull requests or that already has the ruleset, except that it turns on that ruleset's conversation resolution where it is off, sending only its rules, also with -WhatIf and a reported refusal
     - It updates the ruleset it made when `-RequireChecks` is given
@@ -1388,7 +1394,7 @@ The `test` check needs it, as it needs the suites.
     - names the same jobs in workflows with CRLF line endings
   - `tools/adopt/Adoption.psm1`'s copies print the same notes
   - The update prints the badge line to add when `best_practices_project` is set and `README.md` lacks the badge
-  - The update says to delete or leave out `SECURITY.md`'s "Releases are immutable" paragraph when a workflow runs on a `release` event or uploads release assets
+  - The update says to delete or leave out `SECURITY.md`'s "Releases are immutable" paragraph when a workflow runs on a `release` event or uploads release assets, or `.copier-answers.yml` answers `mutable_releases: true`, also without a `.github/workflows` folder, and nothing for answers without it
     - with copies of `Get-WorkflowEvents` and `Test-ReleaseAssetWorkflow` that match the baseline script's
     - with copies of those, `Get-ImmutableReleaseNote` and `Get-PublisherDispatchNote` in `Adopt-Project.ps1` that match the update's
   - The `publish.yml` warning of the update and of adoption holds only without a `workflow_dispatch` trigger, in a block or a flow sequence
