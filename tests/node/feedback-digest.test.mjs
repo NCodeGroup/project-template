@@ -40,3 +40,39 @@ test('issues whose problem words overlap share a likely cause, the largest cause
   const causes = groupByCause(issues);
   assert.deepEqual(causes.map((cause) => cause.map((item) => item.number)), [[2, 3], [1]]);
 });
+
+// A seeded recurrence: #10 closed as completed, v1.1.0 shipped its fix, and #12, of the same cause, was opened after it.
+const releases = [
+  { tag_name: 'v1.2.0', published_at: '2026-10-20T00:00:00Z', draft: false },
+  { tag_name: 'v1.1.0', published_at: '2026-10-05T00:00:00Z', draft: false },
+  { tag_name: 'v1.1.1', published_at: '2026-10-03T00:00:00Z', draft: true },
+];
+const seeded = [
+  issue(10, 'ship-plan: the tag check reads the version before a renumber', { state: 'closed', state_reason: 'completed', closed_at: '2026-10-02T00:00:00Z', created_at: '2026-10-01T00:00:00Z' }),
+  issue(11, 'ship-plan: the tag check reads the version before a renumber moves it', { created_at: '2026-10-04T00:00:00Z' }),
+  issue(12, 'ship-plan: the release names an old version after a renumber', { created_at: '2026-10-10T00:00:00Z' }),
+  issue(13, 'run-issues, ship-plan: a follow-up is filed twice', { created_at: '2026-10-11T00:00:00Z' }),
+];
+
+test('issues group by each command their titles name, the command with the most first', () => {
+  const groups = digest.groupByCommand(seeded);
+  assert.deepEqual(groups.map((group) => [group.name, group.count]), [['ship-plan', 4], ['run-issues', 1]]);
+  assert.deepEqual(groups[0].causes.map((cause) => cause.map((item) => item.number)), [[10, 11, 12], [13]]);
+});
+
+test('the fix shipped in the first release, drafts aside, published once the issue closed as completed', () => {
+  assert.equal(digest.fixRelease(seeded[0], releases).tag_name, 'v1.1.0');
+  assert.equal(digest.fixRelease(seeded[1], releases), undefined);
+  assert.equal(digest.fixRelease({ ...seeded[0], state_reason: 'not_planned' }, releases), undefined);
+  assert.equal(digest.fixRelease({ ...seeded[0], closed_at: '2026-11-01T00:00:00Z' }, releases), undefined);
+});
+
+test('an issue of the same cause opened after the release that shipped the fix is flagged, and one opened before is not', () => {
+  const regressions = digest.findRegressions(digest.groupByCommand(seeded), releases);
+  assert.deepEqual(regressions.map((found) => [found.issue.number, found.earlier.number, found.release.tag_name]), [[12, 10, 'v1.1.0']]);
+});
+
+test('two issues of one cause whose problem words mostly match are likely duplicates', () => {
+  const duplicates = digest.findDuplicates(digest.groupByCommand(seeded));
+  assert.deepEqual(duplicates.map((pair) => pair.map((item) => item.number)), [[10, 11]]);
+});

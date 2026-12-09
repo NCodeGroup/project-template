@@ -81,3 +81,70 @@ export function groupByCause(issues) {
   const sorted = [...causes.values()].map((cause) => cause.sort((a, b) => a.number - b.number));
   return sorted.sort((a, b) => b.length - a.length || a[0].number - b[0].number);
 }
+
+/**
+ * The issues grouped by each command or file their titles name, an issue naming two in both: [{ name, causes }],
+ * the command with the most issues first, then by name.
+ */
+export function groupByCommand(issues) {
+  const commands = new Map();
+  for (const issue of issues) {
+  for (const name of subjectsOf(issue.title).names) {
+    if (!commands.has(name)) commands.set(name, []);
+    commands.get(name).push(issue);
+  }
+  }
+  const groups = [...commands].map(([name, members]) => ({ name, count: members.length, causes: groupByCause(members) }));
+  return groups.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+/**
+ * The release that shipped the fix for an issue: the first release, drafts aside, published at or after the time the
+ * issue was closed as completed. Undefined for an open issue, one closed as not planned, or one no release followed.
+ */
+export function fixRelease(issue, releases) {
+  if (issue.state !== 'closed' || issue.state_reason !== 'completed' || !issue.closed_at) return undefined;
+  const closed = Date.parse(issue.closed_at);
+  const after = releases.filter((release) => !release.draft && Date.parse(release.published_at) >= closed);
+  return after.sort((a, b) => Date.parse(a.published_at) - Date.parse(b.published_at))[0];
+}
+
+/**
+ * The fixes that didn't hold: each issue opened after the release that shipped the fix for an earlier issue of the
+ * same likely cause, as { issue, earlier, release }, naming the earlier issue whose fix shipped last. Each issue comes
+ * once, the newest first.
+ */
+export function findRegressions(groups, releases) {
+  const found = new Map();
+  for (const group of groups) {
+  for (const cause of group.causes) {
+    for (const earlier of cause) {
+      const release = fixRelease(earlier, releases);
+      if (!release) continue;
+      for (const issue of cause) {
+        if (issue === earlier || Date.parse(issue.created_at) <= Date.parse(release.published_at)) continue;
+        const known = found.get(issue.number);
+        if (!known || Date.parse(release.published_at) > Date.parse(known.release.published_at)) found.set(issue.number, { issue, earlier, release });
+      }
+    }
+  }
+  }
+  return [...found.values()].sort((a, b) => b.issue.number - a.issue.number);
+}
+
+/** The likely duplicates: each pair of one cause whose titles' problem words reach DUPLICATE_THRESHOLD, once each. */
+export function findDuplicates(groups) {
+  const pairs = new Map();
+  for (const group of groups) {
+  for (const cause of group.causes) {
+    for (let i = 0; i < cause.length; i += 1) {
+      for (let j = i + 1; j < cause.length; j += 1) {
+        const [a, b] = [cause[i], cause[j]];
+        const score = similarity(problemWords(subjectsOf(a.title).problem), problemWords(subjectsOf(b.title).problem));
+        if (score >= DUPLICATE_THRESHOLD) pairs.set(`${a.number}-${b.number}`, [a, b]);
+      }
+    }
+  }
+  }
+  return [...pairs.values()];
+}
