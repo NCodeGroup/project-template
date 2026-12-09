@@ -34,7 +34,8 @@ A plan pull request is a merged pull request from the repository's own branch, b
 - **`address-feedback`, rounds:** the `/review` requests that end each round of `/address-feedback`.
 - **Stops:** `Autopilot: this needs a decision from the maintainer:` and `Autopilot: left for you` count for `address-feedback`, `Autopilot: notice:` for `run-feedback`, and a `run-epic` result that says `stopped`, on the closed issue, for `run-epic`.
 - **Feedback issues:** each `feedback` issue filed in the period, for the command its title names and the first version its body gives.
-- A step's `[?]` escalation leaves nothing on GitHub, so it counts through the re-plan that answers it.
+- **Escalations:** a step's `[?]` escalation is no signal of its own. It is a mark in the plan's local `PLAN.md` and leaves nothing on GitHub, so it counts only through the re-plan that answers it, as one of `plan-issue`'s re-planned steps; an escalation no re-plan answers is not counted.
+- **Commands that ran:** the script reads no count of each command's runs. It infers which commands ran from the signals: the `Plan snapshot.` comment marks the planning run behind each plan pull request, each signal counts against the command it names, and each figure is divided by the plan pull requests merged at its version, not by the runs of its command.
 
 ## What It Prints
 
