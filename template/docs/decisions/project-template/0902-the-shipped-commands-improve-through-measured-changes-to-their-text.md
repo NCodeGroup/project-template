@@ -84,7 +84,9 @@ The options below meet these constraints:
    filed against each command, and the steps each plan re-planned. `/ship-plan`'s pull request description names those
    steps, from the plan's `Re-plan step N` commits and its `- Re-plan step N:` Decisions lines, since the commits don't
    land: a line in a text the run already writes, not new logging. Each signal counts against the command it names and
-   the template version that `.copier-answers.yml`'s `_commit` names at the commit it belongs to.
+   the template version that `.copier-answers.yml`'s `_commit` names at the commit it belongs to. A step's `[?]`
+   escalation is no signal of its own: it is a mark in the plan's local `PLAN.md` and leaves nothing on GitHub, as
+   Context says, so the scorecard counts the re-plan that answers it.
 9. **A person runs the scorecard.** It reads NCodeGroup's repositories with the `gh` sign-in of the person who runs it,
    so it stores no credential and reads only what that person can read.
 10. **The scorecard's figures go to the planning repository.** It writes every repository's figures to the private
