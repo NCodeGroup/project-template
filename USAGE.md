@@ -355,7 +355,7 @@ An issue that needs a decision stops and keeps its worktree for `/continue-plan`
 
 The plan records it on an `Issue:` line under its title and posts itself to each issue as one collapsed comment, so each issue keeps a snapshot, with `gh`.
 
-A re-plan that changes the Decisions or adds or removes steps posts a short follow-up on the issues those steps serve, or on every issue of the plan when it changes the Goal or Out of scope.
+A re-plan that changes the Decisions or adds or removes steps posts a short follow-up on the issues those steps serve, or on every issue of the plan when it changes what the plan does or leaves out, such as its Goal; a change that only keeps a list in Out of scope current comments on the changed steps' issues alone.
 
 When you ask for the push, the pull request description gets a short summary of the plan and `Closes #42`. `/run-issues` writes it again after each review round that adds fix steps, so it describes the plan that lands, keeping the `Release:` line the release workflow reads when the pull request merges.
 
@@ -415,6 +415,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - You may approve only its first stories: the rest stay proposed in the epic's body, for a later run to file.
   - A follow-up a story covers that already sits under another epic moves under this one only when you approve that move.
   - Then it files each story with its type, as a sub-issue of the epic, with its "blocked by" links, through GitHub's REST API, so it works in a Claude Code cloud session too.
+  - An open issue a new story blocks without covering it, such as one that names a placeholder blocker, gets its "blocked by" link to that story, and its callout, `Depends on` section and title name it.
   - A body that names a story filed after it names it by a placeholder until every story is filed, then gets the story's number.
   - Its reply names the one run that takes the stories next: `/run-epic #12` when any story lands in another repository, else `/run-issues epic:#12`.
 - `/triage-issues epic:#12` lists the epic's open stories in that order.
@@ -529,7 +530,7 @@ A re-plan is an empty commit only when the state script exits 0 and reads no pul
 For any other answer, a pull request that is open, merged or closed, `unknown`, or a state script that fails, a re-plan is recorded as a `- Re-plan step N: <title>` line under the plan's Decisions instead, since an empty commit pushed to an open pull request would reach the default branch, and no other answer rules one out.
 
 - `PLAN.md` is never committed, because it is gitignored.
-- When the review is clean, it records the commit it reviewed in `PLAN.md` and names `/ship-plan`.
+- When the review is clean and nothing was committed or changed while it read the work, it records the commit it reviewed in `PLAN.md` and names `/ship-plan`, which moves that line to the new head when it drops the plan's empty commits.
 
 That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 
@@ -690,6 +691,7 @@ A plan is in its worktree, whichever tool wrote it: to continue it in the other 
   - Claude Code: `/orchestrate-plan <name>` from the main checkout, or `/orchestrate-plan` from a session in the worktree; `/execute-step` for one step.
   - With no plan worktree open, they work on a `PLAN.md` left at a checkout's root
 - A step that came back `[?]`: `/replan-step N` in either; then execute again in either
+  - A step escalated only because its check failed once, whose check then passes twice when `/orchestrate-plan` runs it, is marked done with no re-plan, and the failure becomes a follow-up.
   - A step whose decision the project routes to another planner or a person, such as a change to a decision record, stays `[?]`: `/replan-step` adds its analysis and that route to the step's Escalation line, and `/orchestrate-plan` stops for you.
 - A stopped `/address-feedback #42` run:
   - `/address-feedback #42` in the other, from the main checkout.
