@@ -41,3 +41,31 @@ test('similarity is the share of words both sets hold, and 0 for two empty sets'
   assert.equal(similarity(new Set(['a1b2', 'c3d4']), new Set(['a1b2', 'e5f6'])), 1 / 3);
   assert.equal(similarity(new Set(), new Set()), 0);
 });
+
+// A stand-in for the template's own files, which main and readRepository take in place of templateFiles().
+const files = new Map([
+  ['AGENTS.md', { source: 'template/AGENTS.md.jinja', text: '# Agents\n\nRun the tests before you push a branch to the remote.\n' }],
+  [rules.GENERAL_RULES, { source: 'template/.github/instructions/project-template.instructions.md.jinja', text: 'Plan each change before you write code, and verify every step.\n' }],
+  ['.claude/rules/csharp.md', { source: 'template/.claude/rules/csharp.md', text: '# C#\n' }],
+]);
+
+test('templateFiles reads the template folder by the path each file renders to', () => {
+  const real = rules.templateFiles();
+  assert.equal(real.get('AGENTS.md').source, 'template/AGENTS.md.jinja');
+  assert.equal(real.get(rules.GENERAL_RULES).source, 'template/.github/instructions/project-template.instructions.md.jinja');
+  assert.equal(real.get('.claude/rules/csharp.md').source, 'template/.claude/rules/csharp.md');
+  assert.ok(real.get('AGENTS.md').text.length > 0);
+});
+
+test('targetOf points a rule file at its instructions file, and AGENTS.md at the general rules', () => {
+  assert.equal(rules.targetOf('AGENTS.md'), rules.GENERAL_RULES);
+  assert.equal(rules.targetOf('.claude/rules/style.md'), '.github/instructions/style.instructions.md');
+  assert.equal(rules.targetOf('.github/instructions/style.instructions.md'), '.github/instructions/style.instructions.md');
+  assert.equal(rules.targetOf('.github/instructions/style.md'), '.github/instructions/style.instructions.md');
+});
+
+test('inTemplate is true for a line the template already states, in other words too', () => {
+  const known = rules.templateRules(files);
+  assert.equal(rules.inTemplate(ruleWords('Always run the tests before you push the branch.'), known), true);
+  assert.equal(rules.inTemplate(ruleWords('Name each test after the behaviour it checks.'), known), false);
+});

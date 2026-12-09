@@ -94,3 +94,46 @@ export function similarity(a, b) {
   const all = a.size + b.size - shared;
   return all === 0 ? 0 : shared / all;
 }
+
+// The folders whose instruction files a repository adds rules to, beside AGENTS.md.
+export const RULE_FOLDERS = ['.claude/rules', '.github/instructions'];
+// The template file every project's general rules come from, which each template update replaces in every project.
+export const GENERAL_RULES = '.github/instructions/project-template.instructions.md';
+// The template's folder, beside this tool's.
+const TEMPLATE_ROOT = fileURLToPath(new URL('../template/', import.meta.url));
+
+/**
+ * The template's own instruction files, AGENTS.md and each file of RULE_FOLDERS, as a Map from the path each renders
+ * to, without its .jinja suffix, to { source, text }, where source is its path in this repository.
+ */
+export function templateFiles(root = TEMPLATE_ROOT) {
+  const files = new Map();
+  const add = (path) => files.set(path.replace(/\.jinja$/, ''), { source: `template/${path}`, text: readFileSync(join(root, path), 'utf8') });
+  add('AGENTS.md.jinja');
+  for (const folder of RULE_FOLDERS) {
+    for (const entry of readdirSync(join(root, folder), { withFileTypes: true })) {
+      if (entry.isFile()) add(`${folder}/${entry.name}`);
+    }
+  }
+  return files;
+}
+
+/**
+ * The template file, as the path it renders to, that a rule from a repository's file belongs in: a rule file's own
+ * name under .github/instructions/, or GENERAL_RULES for AGENTS.md, since the template never updates a project's
+ * AGENTS.md.
+ */
+export function targetOf(path) {
+  const name = /^\.claude\/rules\/([^/]+)\.md$/.exec(path)?.[1] ?? /^\.github\/instructions\/([^/]+?)(?:\.instructions)?\.md$/.exec(path)?.[1];
+  return name === undefined ? GENERAL_RULES : `.github/instructions/${name}.instructions.md`;
+}
+
+/** The word sets of every rule line of the template's own files, which inTemplate compares a line with. */
+export function templateRules(files) {
+  return [...files.values()].flatMap(({ text }) => ruleLines(text).map(ruleWords));
+}
+
+/** True when a line's words reach RULE_THRESHOLD with a rule line of the template's own files. */
+export function inTemplate(words, rules) {
+  return rules.some((rule) => similarity(words, rule) >= RULE_THRESHOLD);
+}
