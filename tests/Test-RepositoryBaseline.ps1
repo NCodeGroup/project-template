@@ -1066,6 +1066,28 @@ $mfFallbackDocsNoTextFiles = @{ '.copier-answers.yml' = $mfAnswers; '.github/wor
 $repos.mfFallbackDocsNoText = New-Repo -Workflows @($mfFallbackDocsNoTextFiles.Keys) -WorkflowText $mfFallbackDocsNoTextFiles -Pulls @(New-Pull 9 'abc' '2026-11-01T00:00:00Z') `
     -CheckRuns @{ abc = @((New-CheckRun 1 'Compile' -Suite 1), (New-CheckRun 2 'Docs' -Suite 7), (New-CheckRun 3 'Check sign-off' -Suite 1)) } `
     -WorkflowRuns @{ abc = @(@{ check_suite_id = 1; name = 'Build'; event = 'pull_request'; path = '.github/workflows/build.yml' }, @{ check_suite_id = 7; name = 'Docs'; event = 'pull_request'; path = '.github/workflows/docs.yml' }) }
+# The required_checks answer names a check whose job reference.yml defines on pull_request, and one no workflow defines yet.
+$mfOwnAnswers = $mfAnswers + "required_checks: Reference tests (ubuntu-latest), Benchmark gate`n"
+$mfReference = "on:`n  pull_request:`n  merge_group:`njobs:`n  reference:`n    name: Reference tests (ubuntu-latest)`n    runs-on: ubuntu-latest`n"
+$repos.mfOwnChecks = New-ManifestRepo (@{ '.copier-answers.yml' = $mfOwnAnswers; '.github/workflows/reference.yml' = $mfReference } + $mfBoth)
+$repos.mfOwnChecksCrlf = New-ManifestRepo (@{ '.copier-answers.yml' = $mfOwnAnswers.Replace("`n", "`r`n"); '.github/workflows/reference.yml' = $mfReference } + $mfBoth)
+# The mutable_releases answer keeps immutable releases off; where they are on already, or the answers can't be read, the
+# run says so.
+$mfMutableAnswers = $mfAnswers + "mutable_releases: true`n"
+$repos.mfMutable = New-ManifestRepo @{ '.copier-answers.yml' = $mfMutableAnswers }
+$repos.mfMutableCrlf = New-ManifestRepo @{ '.copier-answers.yml' = $mfMutableAnswers.Replace("`n", "`r`n") }
+$repos.mfMutableOn = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $mfMutableAnswers }
+$repos.mfMutableUnreadable = New-Repo -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = 'fail:500' }
+$repos.mfMutableOnUnreadable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = 'fail:500' }
+# The required_checks answer names Reference tests (ubuntu-latest), whose job reference.yml defines on pull_request
+# alone in mfNoGroup and in mfNoGroupQueued, whose "Protect main" keeps a merge queue, and on merge_group too in
+# mfGroup; ci.yml and the template's dependency-review.yml run on merge_group.
+$mfNoGroupFiles = @{ '.copier-answers.yml' = $mfAnswers + "required_checks: Reference tests (ubuntu-latest)`n"; '.github/workflows/ci.yml' = $mfCi.Replace("  pull_request:`n", "  pull_request:`n  merge_group:`n"); '.github/workflows/dependency-review.yml' = $mfReview; '.github/workflows/reference.yml' = $mfReference.Replace("  merge_group:`n", '') }
+$repos.mfNoGroup = New-ManifestRepo $mfNoGroupFiles
+$repos.mfNoGroupQueued = New-ManifestRepo $mfNoGroupFiles @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning, merge_queue -Checks 'build-and-test', 'Markdown checks', 'Dependency review', 'Reference tests (ubuntu-latest)')
+$mfGroupFiles = $mfNoGroupFiles.Clone()
+$mfGroupFiles['.github/workflows/reference.yml'] = $mfReference
+$repos.mfGroup = New-ManifestRepo $mfGroupFiles
 function New-PublicRepo([string]$Name, [bool]$Archived = $false, [bool]$Fork = $false) { @{ name = $Name; archived = $Archived; fork = $Fork; default_branch = 'main' } }
 $orgs.orgHardOn = @{ policies = @(); twoFactor = 'true'
     settings = @{ default_repository_permission = 'read'; members_can_create_public_repositories = $false; members_can_change_repo_visibility = $false; members_can_delete_repositories = $false; members_can_invite_outside_collaborators = $false }
@@ -2514,7 +2536,7 @@ try {
 
     # Get-WorkflowEvents and Test-JobDefined are read from the script with the AST, as in section 8.
     $scriptAst = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null)
-    foreach ($fnName in 'Get-WorkflowEvents', 'Test-JobDefined', 'Test-CheckMentioned', 'Test-PullRequestPathFilter') {
+    foreach ($fnName in 'Get-WorkflowEvents', 'Test-JobDefined', 'Test-CheckMentioned', 'Test-PullRequestPathFilter', 'Get-RequiredContexts') {
         $fn = $scriptAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
         if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
     }
@@ -2601,6 +2623,39 @@ try {
     }
     $r = Invoke-Baseline @('-Repo', 'fresh')
     Check 'manifest: a repository with no .copier-answers.yml reads no manifest' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('required checks from')) "$($r.ExitCode) $($r.Output)"
+    # The required_checks answer: the checks of the repository's own workflows (the template's ADR-0903).
+    $r = Invoke-Baseline @('-Repo', 'mfOwnChecks')
+    Check 'manifest: each check the required_checks answer names is required once a workflow defines its job, and listed as waiting until then' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Reference tests (ubuntu-latest)' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: Benchmark gate')) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfOwnChecks', '-RequireChecks', 'build-and-test')
+    Check 'manifest: -RequireChecks still overrides the checks the required_checks answer names' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test') "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfOwnChecksCrlf')
+    Check 'manifest: a CRLF answers file gives the checks the required_checks answer names, as an LF one does' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Reference tests (ubuntu-latest)' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: Benchmark gate')) "$($r.ExitCode) $($r.Output)"
+    $ownContexts = @(Get-RequiredContexts "stack: python`nrequired_checks: Benchmark gate, build-and-test,  Benchmark gate , benchmark gate,`n")
+    Check 'manifest: Get-RequiredContexts adds each check the required_checks answer names once, after the template''s, matching case' (($ownContexts -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Benchmark gate|benchmark gate') ($ownContexts -join '|')
+    # A required check whose job only a workflow without merge_group defines never reports in the merge queue (the
+    # template's ADR-0064): the run names it under merge: auto or beside a kept merge queue, and still requires it.
+    $noGroupNotice = 'notice: no workflow on main that defines its job runs on merge_group, so each of these required checks never reports in the merge queue and blocks every merge: Reference tests (ubuntu-latest).'
+    $r = Invoke-Baseline @('-Repo', 'mfNoGroup', '-Merge', 'auto')
+    Check 'manifest: under merge: auto a required check whose workflow doesn''t run on merge_group gets a notice that names it alone, and stays required' ($r.ExitCode -eq 0 -and $r.Output.Contains("mfNoGroup: $noGroupNotice") -and $r.Output.Contains('mfNoGroup: required checks from its .copier-answers.yml: build-and-test, Markdown checks, Dependency review, Reference tests (ubuntu-latest)')) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfNoGroupQueued')
+    Check 'manifest: beside a merge queue Protect main keeps, a required check whose workflow doesn''t run on merge_group gets the notice' ($r.ExitCode -eq 0 -and $r.Output.Contains("mfNoGroupQueued: $noGroupNotice")) "$($r.ExitCode) $($r.Output)"
+    $r1 = Invoke-Baseline @('-Repo', 'mfNoGroup')
+    $r2 = Invoke-Baseline @('-Repo', 'mfGroup', '-Merge', 'auto')
+    Check 'manifest: merge: person without a merge queue, or a workflow that runs on merge_group, gets no merge_group notice' ($r1.ExitCode -eq 0 -and $r2.ExitCode -eq 0 -and $r2.Output.Contains('mfGroup: required checks from its .copier-answers.yml:') -and -not $r1.Output.Contains('runs on merge_group') -and -not $r2.Output.Contains('runs on merge_group')) "$($r1.Output) $($r2.Output)"
+
+    # The mutable_releases answer: the repository's own record of -SkipImmutableReleases (the template's ADR-0903).
+    $r = Invoke-Baseline @('-Repo', 'mfMutable')
+    Check 'manifest: the mutable_releases answer leaves immutable releases off, and says why' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains('mfMutable: immutable releases: not available (its .copier-answers.yml answers mutable_releases: true, which leaves them off)')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfMutableCrlf')
+    Check 'manifest: a CRLF answers file''s mutable_releases answer leaves immutable releases off, as an LF one does' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains('mfMutableCrlf: immutable releases: not available (its .copier-answers.yml answers mutable_releases: true, which leaves them off)')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfNew')
+    Check 'manifest: answers without mutable_releases get immutable releases' (($r.Changes -join '|') -match 'immutable-releases') "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfMutableOn')
+    Check 'manifest: immutable releases already on beside the mutable_releases answer stay on, with a notice and the command that turns them off' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains('mfMutableOn: immutable releases: already set') -and $r.Output.Contains('mfMutableOn: notice: immutable releases are on, but its .copier-answers.yml answers mutable_releases: true') -and $r.Output.Contains('gh api -X DELETE repos/NCodeGroup/mfMutableOn/immutable-releases')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfMutableUnreadable')
+    Check 'manifest: answers that can''t be read leave immutable releases off, and say why' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains("mfMutableUnreadable: immutable releases: not available (couldn't read .copier-answers.yml: HTTP 500: Stand-in refused to read it)")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfMutableOnUnreadable')
+    Check 'manifest: immutable releases already on beside answers that can''t be read say so, and the run still succeeds' ($r.ExitCode -eq 0 -and $r.Output.Contains("mfMutableOnUnreadable: couldn't read .copier-answers.yml to check its mutable_releases answer against its immutable releases (HTTP 500: Stand-in refused to read it)")) "$($r.ExitCode) $($r.Output)"
 
     # A plain run adds the code-scanning rule to "Protect main" where it has none and CodeQL runs on pull requests, in one
     # PUT of the ruleset's rules, and never switches the query suite.

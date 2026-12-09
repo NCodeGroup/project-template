@@ -43,7 +43,8 @@
         actions/upload-release-asset, softprops/action-gh-release or uploadReleaseAsset), such as
         release-provenance.yml, since an immutable release refuses a file attached after it is published, but not one
         that attaches files with gh release upload only to a draft it made with gh release create --draft and publishes
-        after with gh release edit --draft=false, or where a workflow can't be read; the line names the files;
+        after with gh release edit --draft=false, or where a workflow can't be read, or where the default branch's
+        .copier-answers.yml answers mutable_releases: true or can't be read; the line names the files;
       - sets the repository's fork pull request approval policy to first_time_contributors_new_to_github, so only
         contributors who are new to GitHub need approval. The stricter all_external_contributors policy is left as it
         is. Projects with self-hosted runners or pull_request workflows that use secrets must keep that stricter policy
@@ -173,8 +174,17 @@
     -RequireChecks auto would. A file it can't read leaves the checks as they are, and the line says why. A repository
     without .copier-answers.yml keeps its checks unless -RequireChecks names them (the template's ADR-0068).
 
+    The checks .copier-answers.yml implies are the jobs the template renders, the check the e2e_check answer names,
+    and each check the required_checks answer names, once: the jobs of the repository's own workflows that its merge
+    gate requires, which the repository records once, with .template/Update-Project.ps1 -Data @{ required_checks =
+    '<check>, <check>' }, so -Repo alone requires them on every run (the template's ADR-0903). -RequireChecks with
+    names stays an override for one run, which names every check, the template's too.
+
     Name only jobs that run on pull requests. A job that runs on a release or a schedule never reports on a pull
-    request, so requiring it would block every merge.
+    request, so requiring it would block every merge. Under merge: auto, or where "Protect main" keeps a merge queue,
+    name jobs that run on merge_group too: the run prints a notice that names each required check whose job no
+    workflow on the default branch that runs on merge_group defines, since it never reports in the merge queue and
+    blocks every merge, and still requires it (the template's ADR-0064).
 
     -RequireChecks auto names them for you, for each repository: it reads the check runs on the head commit of the
     latest pull request merged into the default branch and requires the GitHub Actions jobs that a pull_request event
@@ -209,7 +219,10 @@
 
     -SkipImmutableReleases leaves immutable releases off in every repository it runs on, and says so; one already on
     stays on, since the script never loosens a setting. Where they are already on and a workflow runs on a release
-    event or uploads release assets, it prints a notice with the command that turns them off.
+    event or uploads release assets, it prints a notice with the command that turns them off. A repository records the
+    same choice for itself with the mutable_releases answer in its .copier-answers.yml, which every run reads, so -Repo
+    alone applies it (the template's ADR-0903); where its releases are already immutable, the run prints a notice with
+    the command that turns them off.
 
     -OrganizationPolicy, with -Owner alone, first sets the organization's fork pull request approval policy and its
     default workflow token to read-only with GitHub Actions not allowed to approve pull requests, where either is off
@@ -267,13 +280,15 @@ param(
     # Overrides the checks the manifest implies: the names of the jobs a pull request must pass, as the checks list shows
     # them, separated by commas (pwsh -File passes one value for a parameter, so a list has to arrive as one string).
     # Only with -Repo. Or auto, alone, which reads them from each repository's latest merged pull request, and works
-    # with -All too.
+    # with -All too. A repository records its own workflows' checks in its required_checks answer instead, which every
+    # run reads.
     [string[]]$RequireChecks = @(),
     # Sets the organization's default workflow token, fork pull request approval policy and Actions event policy for the
     # code-review workflows of every repository, instead of each repository's own. Only with -Owner; an organization
     # owner runs it, with the admin:org scope, on GitHub Team or above.
     [switch]$OrganizationPolicy,
-    # Leaves immutable releases off in each repository, for one whose releases get files after they are published.
+    # Leaves immutable releases off in each repository, for one whose releases get files after they are published. A
+    # repository records the same with its mutable_releases answer instead, which every run reads.
     [switch]$SkipImmutableReleases,
     # Checks and sets up the merge gate as merge: auto, whatever the default branch's AGENTS.md says, so a repository
     # completes the gate before the pull request that says merge: auto lands. Only with -Repo.
@@ -587,7 +602,10 @@ function Read-MergeKey([string]$Name, $Info) {
     [pscustomobject]@{ Value = $value; Why = $null }
 }
 
-# The checks the repository's .copier-answers.yml implies: the jobs the template renders for it and the check its e2e_check answer names. template/.template/Test-MergeGate.ps1 has the same function; tests/Test-MergeGate.ps1 checks the two are the same text.
+# The checks the repository's .copier-answers.yml implies: the jobs the template renders for it, the check its
+# e2e_check answer names and, once each, the checks its required_checks answer names (the template's ADR-0903).
+# template/.template/Test-MergeGate.ps1 has the same function; tests/Test-MergeGate.ps1 checks the two are the same
+# text.
 function Get-RequiredContexts([string]$AnswersText) {
     function Read-Answer([string]$Key) {
         $line = [regex]::Match($AnswersText, "(?m)^${Key}:[ \t]*([^\r\n]*?)[ \t]*\r?$")
@@ -600,6 +618,9 @@ function Get-RequiredContexts([string]$AnswersText) {
     if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
     $e2e = Read-Answer 'e2e_check'
     if ($e2e) { $contexts += $e2e }
+    foreach ($check in @("$(Read-Answer 'required_checks')" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+        if ($contexts -cnotcontains $check) { $contexts += $check }
+    }
     $contexts
 }
 
@@ -831,6 +852,12 @@ function Set-BranchRuleset {
             if ($manifest.Removed.Count) { $line += "; removed, since no workflow on $Branch names it: $($manifest.Removed -join ', ')" }
             if ($manifest.Waiting.Count) { $line += "; not yet, since no workflow on $Branch that runs on pull_request defines its job: $($manifest.Waiting -join ', ')" }
             Write-Host $line
+            # Under merge: auto, or beside a merge queue "Protect main" keeps, the run names each required check that
+            # never reports in the merge queue, since it blocks every merge through it; it stays required (ADR-0064).
+            $queued = $MergeQueue -or ($own -and @($own.rules.type) -contains 'merge_queue')
+            if ($queued -and $manifest.NoMergeGroup.Count) {
+                Write-Host "${Name}: notice: no workflow on $Branch that defines its job runs on merge_group, so each of these required checks never reports in the merge queue and blocks every merge: $($manifest.NoMergeGroup -join ', '). Add merge_group to the on: key of its workflow; the baseline still requires it (the template's ADR-0064)"
+            }
         }
     }
     # With no check from the manifest, the jobs that passed on the latest merged pull request stand in, minus the sign-off
@@ -1332,6 +1359,7 @@ function Test-CheckMentioned([string[]]$Texts, [string]$Context) {
 # the answers imply (Get-RequiredContexts, minus the sign-off check) that a workflow on $Branch defines; Added is the
 # checks it adds, Removed those it drops, Waiting those whose job no workflow defines yet, and Changed whether Required
 # differs from what $Own requires. Why, when it isn't $null, says why Required is what $Own requires and nothing changes.
+# NoMergeGroup lists the checks of Required whose job only workflows that don't run on merge_group define.
 function Get-ManifestChecks([string]$Name, [string]$Branch, $Own) {
     $answers = Invoke-HostApi gh "repos/$Owner/$Name/contents/.copier-answers.yml?ref=$Branch"
     if ($answers.Status -eq 404) { return $null }
@@ -1342,7 +1370,7 @@ function Get-ManifestChecks([string]$Name, [string]$Branch, $Own) {
         if ($null -ne $_.integration_id) { $entry.integration_id = $_.integration_id }
         $entry
     })
-    $keep = { param($why) [pscustomobject]@{ Required = $kept; Changed = $false; Added = @(); Removed = @(); Waiting = @(); Why = $why } }
+    $keep = { param($why) [pscustomobject]@{ Required = $kept; Changed = $false; Added = @(); Removed = @(); Waiting = @(); NoMergeGroup = @(); Why = $why } }
     if ($answers.Status -ne 200) { return & $keep "couldn't read .copier-answers.yml: $(Get-FailureReason $answers)" }
     $text = Get-ContentText $answers.Body
     if ($null -eq $text) { return & $keep "couldn't read .copier-answers.yml: the contents API sent no base64 UTF-8 text" }
@@ -1369,7 +1397,14 @@ function Get-ManifestChecks([string]$Name, [string]$Branch, $Own) {
         $required += @{ context = $context; integration_id = $actionsAppId }
         $added += $context
     }
-    [pscustomobject]@{ Required = $required; Changed = [bool]($added.Count -or $removed.Count); Added = $added; Removed = $removed; Waiting = $waiting; Why = $null }
+    # A required check whose job only workflows without merge_group in their on: key define never reports in a merge
+    # queue, so it blocks every merge through one (ADR-0064); a check no workflow defines isn't judged.
+    $noGroup = @($required | ForEach-Object { $_.context } | Where-Object {
+            $context = $_
+            $defining = @($texts | Where-Object { Test-JobDefined $_ $context })
+            $defining.Count -and -not @($defining | Where-Object { (Get-WorkflowEvents $_) -contains 'merge_group' }).Count
+        })
+    [pscustomobject]@{ Required = $required; Changed = [bool]($added.Count -or $removed.Count); Added = $added; Removed = $removed; Waiting = $waiting; NoMergeGroup = $noGroup; Why = $null }
 }
 
 # The workflow files of a repository's default branch that run on a release event or upload release assets, which an
@@ -1481,6 +1516,21 @@ function Get-ForkApprovalState($Response, [switch]$Strict) {
     "couldn't read it: the answer has no approval_policy"
 }
 
+# The mutable_releases answer in the default branch's .copier-answers.yml, which keeps the repository's releases mutable
+# as -SkipImmutableReleases does for one run (the template's ADR-0903). Mutable is $true only for the answer true, as
+# Copier writes it, and $false without the file or the answer; Why is why the file couldn't be read, and $null when it
+# was read or isn't there.
+function Read-MutableReleases([string]$Name, $Info) {
+    $read = Invoke-HostApi gh "repos/$Owner/$Name/contents/.copier-answers.yml?ref=$($Info.default_branch)"
+    if ($read.Status -eq 404) { return [pscustomobject]@{ Mutable = $false; Why = $null } }
+    if ($read.Status -ne 200) { return [pscustomobject]@{ Mutable = $false; Why = Get-FailureReason $read } }
+    $text = Get-ContentText $read.Body
+    if ($null -eq $text) { return [pscustomobject]@{ Mutable = $false; Why = 'the contents API sent no base64 UTF-8 text' } }
+    $line = [regex]::Match($text, '(?m)^mutable_releases:[ \t]*([^\r\n]*?)[ \t]*\r?$')
+    $value = if ($line.Success) { ($line.Groups[1].Value -replace '\s+#.*$', '').Trim().Trim('"', "'") } else { '' }
+    [pscustomobject]@{ Mutable = $value -ceq 'true'; Why = $null }
+}
+
 # Sets one security setting where Get-SettingState read it as off, and prints the outcome on one line. A refusal is
 # reported, not thrown: each setting stands on its own, so the next one is still tried.
 function Set-SecuritySetting {
@@ -1551,8 +1601,19 @@ function Set-SecuritySettings([string]$Name, $Info, [string]$Policy = '') {
         if ($found.Why) { $state = $found.Why }
         elseif ($found.Files.Count) { $state = "these workflows run on a release event or upload release assets, which an immutable release refuses once it is published: $($found.Files -join ', ')" }
     }
+    # The repository's own mutable_releases answer leaves them off, as -SkipImmutableReleases does for one run (the
+    # template's ADR-0903).
+    $mutable = if ($state -is [bool]) { Read-MutableReleases $Name $Info } else { $null }
+    if ($state -is [bool] -and -not $state) {
+        if ($mutable.Why) { $state = "couldn't read .copier-answers.yml: $($mutable.Why)" }
+        elseif ($mutable.Mutable) { $state = 'its .copier-answers.yml answers mutable_releases: true, which leaves them off' }
+    }
     Set-SecuritySetting $Name 'immutable releases' $state PUT "$base/immutable-releases"
-    if ($state -is [bool] -and $state) { Write-ImmutableReleaseNotice $Name $Info.default_branch }
+    if ($state -is [bool] -and $state) {
+        Write-ImmutableReleaseNotice $Name $Info.default_branch
+        if ($mutable.Why) { Write-Host "${Name}: couldn't read .copier-answers.yml to check its mutable_releases answer against its immutable releases ($($mutable.Why))" }
+        elseif ($mutable.Mutable) { Write-Host "${Name}: notice: immutable releases are on, but its .copier-answers.yml answers mutable_releases: true. This script never loosens a setting; to turn them off, run: gh api -X DELETE repos/$Owner/$Name/immutable-releases" }
+    }
 }
 
 # "Allow auto-merge", which the template's code-review-auto-merge.yml needs to have a Dependabot bump of NCode Review
