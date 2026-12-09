@@ -14,7 +14,8 @@
         of a plan stays on the branch, when CodeQL's default setup is configured for the repository and analyzes at
         least one language a code-scanning rule that blocks a pull request whose CodeQL results add an alert at warning
         level or above or a security alert of any severity, and the required status checks the repository's manifest
-        implies, or that -RequireChecks names, which must pass on a branch that is up to date with the default branch. A
+        implies, or that -RequireChecks names, which must pass on a branch that is up to date with the default branch,
+        except beside a merge queue that tests each pull request as it merges (the template's ADR-0904). A
         setup that GitHub reports as configured with no language, as an organization's security configuration can leave
         a new repository, runs CodeQL on no pull request, so the rule would block every merge: it counts as not
         configured, and the script says why and that a later run adds the rule once the repository's settings give
