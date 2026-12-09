@@ -32,8 +32,8 @@ Its output names each repository it read, private ones too, so keep it on your m
 - **Already in the template:** a line that shares 40% of its words with a line of the template's own `AGENTS.md`, `.claude/rules/` or `.github/instructions/` files is left out.
 - **The template file:** `template/.github/instructions/<name>.instructions.md` for a rule from a rule file named `<name>`, which can be a new file.
 - **A rule from `AGENTS.md`:** `template/.github/instructions/project-template.instructions.md.jinja`, since the template never updates a project's `AGENTS.md`.
-- **Mixed files:** where the lines' files point to different template files, the one most of them point to wins, and the general rules on a tie.
-- **The issue:** titled `<template file's name>: propose a rule <n> repositories added locally`, it names the template file and the public repositories, and quotes the public repositories' lines.
+- **Mixed files:** where the public repositories' lines point to different template files, the one most of them point to wins, and the general rules on a tie or when every repository is private. A private repository's files never pick the template file, so no issue holds their names.
+- **The issue:** titled `<template file's name>: propose a rule <n> repositories added locally (<word>, <word>, ...)`, it names the template file and the public repositories, and quotes their lines. The words in brackets are up to six of four letters or more, without the commonest words, from the first public repository's line; a rule only private repositories added has none.
 - **Private repositories:** a private repository is counted, never named or quoted, as [ADR-0057](../template/docs/decisions/project-template/0057-planning-is-private-and-execution-is-public.md) says.
 - **No second issue:** a hidden marker holds a hash of each line, so a later run files no second issue for a line one already proposes.
 
@@ -42,5 +42,5 @@ Its output names each repository it read, private ones too, so keep it on your m
 - A rule is a guess from the lines' words. Two lines that state one rule in very different words go unmatched, and two that share words can state different rules, so a person judges each issue.
 - A line edited since the update counts as added, and so does a line moved from one file to another.
 - A file in a subfolder of `.claude/rules/` or `.github/instructions/` isn't read. A rendered rule file that a project made its own with `project_owned_files` is still left out.
-- A failed read stops the script with the reason: it never prints or files a partial result.
+- A failed read stops the script with the reason: it never prints or files a partial result. A file that isn't UTF-8 text, and an answer with no login when it reads who `gh` is signed in as, are failed reads too.
 - It changes nothing but the issues `--file` files. Writing a rule into the template is a plan's work.
