@@ -76,3 +76,26 @@ test('two issues of one cause whose problem words mostly match are likely duplic
   const duplicates = digest.findDuplicates(digest.groupByCommand(seeded));
   assert.deepEqual(duplicates.map((pair) => pair.map((item) => item.number)), [[10, 11]]);
 });
+
+test('the digest lists the fixes that did not hold first, then the duplicates, then each command with its issue links', () => {
+  const groups = digest.groupByCommand(seeded);
+  const text = digest.formatDigest({
+    repo: 'Org/repo', from: '2026-05-01', to: '2026-11-01', kept: 4, left: 1, loginKnown: true, groups,
+    regressions: digest.findRegressions(groups, releases), duplicates: digest.findDuplicates(groups),
+  });
+  const held = text.indexOf("### Fixes that didn't hold");
+  const twins = text.indexOf('### Likely duplicates');
+  const commands = text.indexOf('### By command');
+  assert.ok(held > 0 && held < twins && twins < commands, text);
+  assert.ok(text.includes('opened after v1.1.0 (2026-10-05) shipped the fix for [#10](https://github.com/Org/repo/issues/10)'), text);
+  assert.ok(text.includes('- **ship-plan**: 4'), text);
+  assert.ok(text.includes('  - Likely one cause, 3 issues: [#10](https://github.com/Org/repo/issues/10)'), text);
+  assert.ok(text.includes('  - [#13](https://github.com/Org/repo/issues/13) run-issues, ship-plan: a follow-up is filed twice (open)'), text);
+  assert.ok(text.includes('4 kept, 1 left out'), text);
+});
+
+test('a digest with nothing to list says none under each heading', () => {
+  const text = digest.formatDigest({ repo: 'Org/repo', from: 'a', to: 'b', kept: 0, left: 0, loginKnown: false, groups: [], regressions: [], duplicates: [] });
+  assert.equal(text.split('\n').filter((line) => line === '- none').length, 3);
+  assert.ok(text.includes("login couldn't be read"), text);
+});

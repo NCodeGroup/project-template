@@ -148,3 +148,34 @@ export function findDuplicates(groups) {
   }
   return [...pairs.values()];
 }
+
+const link = (issue) => `[#${issue.number}](${issue.html_url})`;
+const item = (issue) => `${link(issue)} ${(issue.title ?? '').replace(/\s+/g, ' ').trim()} (${issue.state})`;
+
+/**
+ * The digest as Markdown: the window and the issues kept, the fixes that didn't hold first, then the likely
+ * duplicates, then each command with its likely causes, a cause of two or more issues named as one.
+ */
+export function formatDigest({ repo, from, to, kept, left, loginKnown, groups, regressions, duplicates }) {
+  const lines = [`## Feedback digest: ${repo}`, ''];
+  lines.push(`The \`feedback\` issues opened from ${from} to ${to}: ${kept} kept, ${left} left out because neither the project's own people nor this run's login wrote them.`);
+  if (!loginKnown) lines.push('', "The run's login couldn't be read, so only issues by an owner, member or collaborator are kept.");
+  lines.push('', '### Fixes that didn\'t hold', '');
+  if (regressions.length === 0) lines.push('- none');
+  for (const { issue, earlier, release } of regressions) {
+    lines.push(`- ${item(issue)}, opened after ${release.tag_name} (${release.published_at.slice(0, 10)}) shipped the fix for ${link(earlier)}, of the same likely cause`);
+  }
+  lines.push('', '### Likely duplicates', '');
+  if (duplicates.length === 0) lines.push('- none');
+  for (const [a, b] of duplicates) lines.push(`- ${item(a)} and ${item(b)}`);
+  lines.push('', '### By command', '');
+  if (groups.length === 0) lines.push('- none');
+  for (const group of groups) {
+    lines.push(`- **${group.name}**: ${group.count}`);
+    for (const cause of group.causes) {
+      if (cause.length === 1) lines.push(`  - ${item(cause[0])}`);
+      else lines.push(`  - Likely one cause, ${cause.length} issues: ${cause.map(item).join('; ')}`);
+    }
+  }
+  return `${lines.join('\n')}\n`;
+}
