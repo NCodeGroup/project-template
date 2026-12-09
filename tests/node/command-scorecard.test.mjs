@@ -132,7 +132,8 @@ const base64 = (text) => Buffer.from(text, 'utf8').toString('base64');
 
 // A stand-in gh: records every call, answers auth from routes.auth, and each api --include call from routes, keyed by
 // the path without per_page and page, with the status line and headers gh prints before the body, a failure's too. A
-// list is served page by page; { status, stderr } fails as gh does; a path routes doesn't name answers 404.
+// list is served page by page, and a key `<path> page <n>` answers that page alone; { status, stderr } fails as gh
+// does; { raw } answers 200 with that text as the body, JSON or not; a path routes doesn't name answers 404.
 const response = (status, body) => `HTTP/2.0 ${status} ${status === 200 ? 'OK' : 'Error'}\r\nContent-Type: application/json\r\n\r\n${body}`;
 function stand(routes = {}) {
   const calls = [];
@@ -149,8 +150,9 @@ function stand(routes = {}) {
     const size = Number(param('per_page') ?? 30);
     const kept = params.filter((pair) => !/^(page|per_page)=/.test(pair));
     const key = decodeURIComponent(kept.length > 0 ? `${path}?${kept.join('&')}` : path);
-    const answer = routes[key] ?? { status: 404, stderr: 'gh: Not Found (HTTP 404)' };
+    const answer = routes[`${key} page ${page}`] ?? routes[key] ?? { status: 404, stderr: 'gh: Not Found (HTTP 404)' };
     if (answer.status) return { code: 1, stdout: response(answer.status, JSON.stringify({ message: 'Error' })), stderr: answer.stderr ?? '' };
+    if (typeof answer.raw === 'string') return { code: 0, stdout: response(200, answer.raw), stderr: '' };
     const body = Array.isArray(answer) ? answer.slice((page - 1) * size, page * size) : answer;
     return { code: 0, stdout: response(200, JSON.stringify(body)), stderr: '' };
   };
@@ -291,4 +293,92 @@ test('runGh fails a call that times out, can\'t start or is stopped', () => {
   assert.equal(runGh(['x'], () => ({ error: { message: 'spawn gh ENOENT' } })).code, 1);
   assert.equal(runGh(['x'], () => ({ signal: 'SIGTERM', stdout: '' })).stderr, 'gh was stopped by SIGTERM');
   assert.deepEqual(runGh(['x'], () => ({ status: 0, stdout: 'ok', stderr: '' })), { code: 0, stdout: 'ok', stderr: '' });
+});
+
+test('stopOf keeps a reason of 120 characters whole and cuts a longer one to 117 characters and three dots', () => {
+  const whole = `notice: ${'x'.repeat(112)}`;
+  assert.equal(whole.length, 120);
+  assert.equal(stopOf(`Autopilot: ${whole}`).reason, whole);
+  assert.equal(stopOf(`Autopilot: notice: ${'x'.repeat(113)}`).reason, `notice: ${'x'.repeat(109)}...`);
+});
+
+test('--days 1 and --days 365, the ends of its range, are accepted and set the period', async () => {
+  for (const [days, from] of [['1', '2026-12-08'], ['365', '2025-12-09']]) {
+    const s = stand({
+      user: { login: 'me' },
+      'repos/Org/lib/pulls?state=closed&sort=updated&direction=desc': [],
+      'repos/Org/lib/issues?state=all&labels=feedback&sort=created&direction=desc': [],
+    });
+    assert.equal(await main(['--repo', 'Org/lib', '--feedback-repo', 'Org/lib', '--days', days], s), 0, days);
+    assert.ok(s.lines.includes(`Plan pull requests merged from ${from} to 2026-12-09, ${days} days, in Org/lib; feedback issues filed in Org/lib in the same days.`), days);
+  }
+});
+
+test('an answer that is not JSON, a contents answer without base64 text or a user answer without a login stops main as a failed read', async () => {
+  for (const [key, answer, message] of [
+    ['user', { raw: '<!DOCTYPE html><html><body>Sign in</body></html>' }, "Couldn't read user: an answer that is not JSON"],
+    ['repos/Org/lib/pulls/10/commits', { raw: '' }, "Couldn't read repos/Org/lib/pulls/10/commits?per_page=100&page=1: an answer that is not JSON"],
+    ['repos/Org/lib/contents/.copier-answers.yml?ref=sha10', { encoding: 'none', content: '_commit: v0.9.0\n' }, "Couldn't read repos/Org/lib/contents/.copier-answers.yml?ref=sha10: the contents API sent no base64 text"],
+    ['user', {}, "Couldn't read user: the answer has no login"],
+  ]) {
+    const routes = scenario();
+    routes[key] = answer;
+    const s = stand(routes);
+    assert.equal(await main(['--repo', 'Org/lib', '--repo', 'Org/template', '--feedback-repo', 'Org/template', '--out', 'out.md'], s), 1, message);
+    assert.ok(s.lines.includes(message), message);
+    assert.ok(s.lines.includes('Stopped: a read failed, so no figure is printed or written.'), message);
+    assert.ok(!s.lines.some((line) => line.startsWith('#') || line.startsWith('|')), message);
+    assert.deepEqual(s.writes, [], message);
+  }
+});
+
+const PULLS = 'repos/Org/lib/pulls?state=closed&sort=updated&direction=desc';
+const FEEDBACK = 'repos/Org/template/issues?state=all&labels=feedback&sort=created&direction=desc';
+
+// The scenario with its pull requests and feedback issues on page 2: behind a full page of in-period items that count
+// for nothing, and followed by out-of-period items that fill page 2 and spill onto page 3.
+function pagedScenario() {
+  const routes = scenario();
+  const fill = (count, make) => Array.from({ length: count }, (_, i) => make(i));
+  const pulls = [
+    ...fill(100, (i) => mergedPull('Org/lib', 1000 + i, 'Closes #3', { merged_at: null, updated_at: '2026-12-01T00:00:00Z' })),
+    ...routes[PULLS],
+  ];
+  pulls.push(...fill(210 - pulls.length, (i) => mergedPull('Org/lib', 2000 + i, 'Closes #3', { merged_at: null, updated_at: '2026-08-01T00:00:00Z' })));
+  const feedback = [
+    ...fill(100, (i) => ({ ...outsider, title: `plan-issue: not ours ${i}`, body: 'v0.9.0', created_at: '2026-11-29T00:00:00Z' })),
+    ...routes[FEEDBACK],
+  ];
+  feedback.push(...fill(210 - feedback.length, (i) => ({ ...own(), title: `ship-plan: too old ${i}`, body: 'v0.8.0', created_at: '2026-08-01T00:00:00Z' })));
+  routes[PULLS] = pulls;
+  routes[FEEDBACK] = feedback;
+  return routes;
+}
+
+test('main counts what page 2 of the pull requests and feedback issues holds and stops at the page that reaches back before the period', async () => {
+  const s = stand(pagedScenario());
+  assert.equal(await main(['--repo', 'Org/lib', '--repo', 'Org/template', '--feedback-repo', 'Org/template'], s), 0);
+  for (const row of [
+    '| Org/lib#10 | v0.9.0 | 2 | 3 | 2 | 3 |',
+    '| plan-issue | re-planned steps | v0.9.0 | 2 | 2 | 1.00 | - |',
+    '| ship-plan | feedback issues | v0.9.0 | 2 | 1 | 0.50 | - |',
+  ]) assert.ok(s.lines.includes(row), row);
+  assert.ok(!s.lines.some((line) => line.startsWith('| plan-issue | feedback issues')));
+  const paths = apiPaths(s.calls);
+  for (const list of [PULLS, FEEDBACK]) {
+    assert.ok(paths.includes(`${list}&per_page=100&page=2`), list);
+    assert.ok(!paths.includes(`${list}&per_page=100&page=3`), list);
+  }
+});
+
+test('a failed read of page 2 of the pull requests or feedback issues stops main with exit code 1 and prints and writes no figure', async () => {
+  for (const list of [PULLS, FEEDBACK]) {
+    const routes = pagedScenario();
+    routes[`${list} page 2`] = { status: 500, stderr: 'gh: Server Error (HTTP 500)' };
+    const s = stand(routes);
+    assert.equal(await main(['--repo', 'Org/lib', '--repo', 'Org/template', '--feedback-repo', 'Org/template', '--out', 'out.md'], s), 1, list);
+    assert.ok(s.lines.includes(`Couldn't read ${list}&per_page=100&page=2: gh: Server Error (HTTP 500)`), list);
+    assert.ok(!s.lines.includes('# Command scorecard'), list);
+    assert.deepEqual(s.writes, [], list);
+  }
 });
