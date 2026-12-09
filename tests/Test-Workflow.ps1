@@ -1901,6 +1901,9 @@ Check 'workflow: triage-issues checks the earlier wordings of a rule before it n
 $m = @(Get-MissingText $replanCopies 'When `git log` fails, such as for want of an `origin/<default>` ref, that count is unknown, never none')
 Check 'workflow: replan-step stops and asks when its count of the Re-plan step commits fails, never counting none' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $decomposeFiles 'When a read of such an issue or of its blockers fails, or a write to it, stop and say which issue and which call failed')
+Check 'workflow: decompose-issue stops and names the call when a read or write on an issue a story blocks fails, never reading it as no blockers' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
