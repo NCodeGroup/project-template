@@ -147,8 +147,9 @@
     build/Update-PublicApi.ps1 -Release, which leaves each file holding only #nullable enable, so /ship-plan stops
     before it lands a plan whose count isn't 0. Before 1.0, a library's rules let the whole public API stay in
     PublicAPI.Unshipped.txt, and the plan that releases 1.0.0 moves it.
-    unfiled counts the lines of PLAN.md's ## Follow-ups section, up to the next ## heading, that start with "- " or "* "
-    and don't end with a mark /ship-plan appends: an em dash, then "filed as #<number>" or "already tracked as
+    unfiled counts the follow-ups of PLAN.md's ## Follow-ups section, up to the next ## heading: each line that starts
+    with "- " or "* ", read with the indented lines that follow it, whose last line doesn't end with a mark /ship-plan
+    appends: an em dash, then "filed as #<number>" or "already tracked as
     #<number>", either with <owner/repo> before the #, or "dropped". A line that says only None or Nothing doesn't
     count. It is 0 without the section and - without a plan. next is ship-plan rather than finish-plan for a landed plan
     while unfiled is above 0 and the Landing section's follow-ups isn't none, so /ship-plan files them.
@@ -317,12 +318,17 @@ function Get-UnshippedApi([string]$Folder, [string]$Release) {
     "$count"
 }
 
-# The number of follow-ups in a plan's ## Follow-ups section that /ship-plan has not filed, tracked or dropped.
+# The number of follow-ups in a plan's ## Follow-ups section that /ship-plan has not filed, tracked or dropped. A
+# follow-up is a line that starts with "- " or "* " and the indented lines that follow it, so its mark is read at the
+# end of its last line, where /ship-plan appends it.
 function Get-UnfiledFollowUps([string[]]$Lines) {
-    $count = 0; $inSection = $false
-    foreach ($line in $Lines) {
+    $count = 0; $inSection = $false; $last = $null
+    foreach ($line in @($Lines) + '## ') {
+        if ($null -ne $last -and "$line" -match '^\s+\S') { $last = "$line"; continue }
+        if ($null -ne $last -and $last -notmatch '\s\u2014\s(?:(?:filed as|already tracked as)\s+\S*#\d+|dropped)\s*$') { $count++ }
+        $last = $null
         if ("$line" -match '^## ') { $inSection = ("$line" -match '^## Follow-ups\s*$'); continue }
-        if ($inSection -and "$line" -match '^[-*] \S' -and "$line" -notmatch '^[-*] (?:none|nothing)\.?\s*$' -and "$line" -notmatch '\s\u2014\s(?:(?:filed as|already tracked as)\s+\S*#\d+|dropped)\s*$') { $count++ }
+        if ($inSection -and "$line" -match '^[-*] \S' -and "$line" -notmatch '^[-*] (?:none|nothing)\.?\s*$') { $last = "$line" }
     }
     $count
 }
