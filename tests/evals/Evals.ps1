@@ -314,3 +314,46 @@ function Get-EvalAgentCost($Agent) {
     if ($Agent.Tool -ne 'copilot') { return [double]$Agent.CostUsd }
     [double](($Agent.Credits.Values | Measure-Object -Sum).Sum) / $CopilotCreditsPerUsd
 }
+
+$EvalJudgeSchema = '{"type":"object","properties":{"scores":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"score":{"type":"integer","minimum":1,"maximum":5},"reason":{"type":"string"}},"required":["id","score","reason"]}}},"required":["scores"]}'
+
+function Invoke-EvalJudge($Fixture, $Project, [string]$Claude, [double]$BudgetUsd, [double]$TimeoutMinutes) {
+    $folder = Join-Path $Project.Folder 'judge'
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    $files = @()
+    $planFile = Join-Path (Find-EvalPlanFolder $Project.App) 'PLAN.md'
+    if (Test-Path -LiteralPath $planFile) {
+        Copy-Item -LiteralPath $planFile -Destination (Join-Path $folder 'PLAN.md')
+        $files += 'PLAN.md, the plan the run wrote or followed'
+    }
+    if ($Fixture.Issues -and "$($Fixture.Arguments)" -match '#(\d+)') {
+        $issues = Get-Content -Raw -LiteralPath $Fixture.Issues | ConvertFrom-Json -AsHashtable
+        $issue = $issues["$($Matches[1])"]
+        if ($issue) {
+            Write-Text (Join-Path $folder 'issue.md') "# $($issue.title)`n`n$($issue.body)`n"
+            $files += 'issue.md, the issue the run planned'
+        }
+    }
+    if ($Fixture.Plan) {
+        git -C $Project.App add --intent-to-add --all 2>$null
+        $diff = @(git -C $Project.App diff $Project.Base) -join "`n"
+        Write-Text (Join-Path $folder 'diff.txt') "$diff`n"
+        $files += 'diff.txt, what the run changed'
+    }
+    $prompt = "You grade one run of /$($Fixture.Command) $($Fixture.Arguments) against a rubric. Read the files in this folder: $($files -join '; '). Score each criterion below from 1, it fails the criterion, to 5, it meets it fully, with one sentence that says why. Score every criterion once, by its id. Change no file."
+    $prompt += "`n`n" + ((@($Fixture.Rubric) | ForEach-Object { "- $($_.id): $($_.criterion)" }) -join "`n")
+    try {
+        $agent = New-Agent -Tool claude -Claude $Claude -Model opus -MaxBudgetUsd $BudgetUsd -TimeoutMinutes $TimeoutMinutes -App $folder -Work $folder
+        $run = Invoke-AgentProcess $agent @('-p', $prompt, '--output-format', 'json', '--json-schema', $EvalJudgeSchema, '--model', 'opus', '--max-budget-usd', "$BudgetUsd", '--strict-mcp-config', '--allowedTools', 'Read')
+    } catch {
+        return [pscustomobject]@{ Scores = @(); CostUsd = 0.0; Note = "no judge: $($_.Exception.Message)" }
+    }
+    Set-Content -LiteralPath (Join-Path $folder 'judge.json') -Value $run.Output
+    $json = try { $run.Output | ConvertFrom-Json } catch { $null }
+    if (-not $json) { return [pscustomobject]@{ Scores = @(); CostUsd = 0.0; Note = 'the judge printed no JSON' } }
+    $ids = @($Fixture.Rubric | ForEach-Object { $_.id })
+    $scores = @(@($json.structured_output.scores) | Where-Object { $_ -and $_.id -in $ids } |
+        ForEach-Object { [pscustomobject]@{ Id = $_.id; Score = [int]$_.score; Reason = $_.reason } })
+    $note = if ($scores.Count -lt $ids.Count) { "the judge scored $($scores.Count) of $($ids.Count) criteria" } else { '' }
+    [pscustomobject]@{ Scores = $scores; CostUsd = [double]$json.total_cost_usd; Note = $note }
+}

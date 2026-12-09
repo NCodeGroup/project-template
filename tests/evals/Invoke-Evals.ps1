@@ -91,6 +91,15 @@ foreach ($f in $fixtures) {
     $spent += $result.CostUsd
     $result.Graders = @($graders)
     $result.Status = if (@($graders | Where-Object { -not $_.Pass }).Count) { 'fail' } else { 'pass' }
+    $left = $MaxBudgetUsd - $spent
+    if ($result.Status -eq 'pass' -and $f.Rubric.Count -and -not $NoJudge -and $left -gt 0) {
+        $judge = Invoke-EvalJudge $f $project $Claude $left $TimeoutMinutes
+        $result.JudgeModel = 'opus'
+        $result.Scores = @($judge.Scores)
+        $result.JudgeNote = $judge.Note
+        $result.CostUsd += $judge.CostUsd
+        $spent += $judge.CostUsd
+    }
 }
 
 Write-EvalReport $results $Work $Tool $MaxBudgetUsd $spent

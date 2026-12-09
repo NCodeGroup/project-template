@@ -226,6 +226,12 @@ $env:EVAL_TEST_EXTRA = $null
 $diff = @($run.Fixtures[0].Graders | Where-Object Name -EQ 'diff-within-files')[0]
 Check 'harness: a run that also changes a file the step doesn''t list fails diff-within-files' ($run.ExitCode -eq 1 -and -not $diff.Pass -and $diff.Detail.Contains('src/Extra.ps1')) $run.Output
 
+$run = Invoke-Run 'run-judge' @('-Fixture', 'plan-issue/bugfix', '-MaxBudgetUsd', '5')
+$judge = @(Read-Call)[1]
+Check 'harness: once every grader passes, an Opus judge scores the rubric through --json-schema with the budget left, reading the plan and the issue' ($run.ExitCode -eq 0 -and @(Read-Call).Count -eq 2 -and (Get-FlagValue $judge.args '--model') -eq 'opus' -and (Get-FlagValue $judge.args '--max-budget-usd') -eq '4.75' -and "$(Get-FlagValue $judge.args '--json-schema')".Contains('"scores"') -and (Get-FlagValue $judge.args '--allowedTools') -eq 'Read' -and (Test-Path -LiteralPath (Join-Path $judge.cwd 'PLAN.md')) -and (Test-Path -LiteralPath (Join-Path $judge.cwd 'issue.md'))) ($judge | ConvertTo-Json -Compress)
+$r = $run.Fixtures[0]
+Check 'harness: the report holds the judge''s score for each criterion, and the run''s cost includes the judge''s' ((@($r.Scores | ForEach-Object { "$($_.Id)=$($_.Score)" }) -join ',') -eq 'scope=4,test-first=5,step-size=4,invented-paths=5' -and $r.JudgeModel -eq 'opus' -and [Math]::Round($r.CostUsd, 2) -eq 0.35 -and (Get-Content -Raw -LiteralPath (Join-Path $run.Work 'report.md')).Contains('scope 4, test-first 5, step-size 4, invented-paths 5 (opus)')) $run.Output
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Evals: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Evals: PASSED'
