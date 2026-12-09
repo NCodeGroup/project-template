@@ -61,3 +61,29 @@ test('a command entry names its command without the slash or a namespace', () =>
   assert.equal(review.commandOf('<command-name>/project:ship-plan</command-name>'), 'ship-plan');
   assert.equal(review.commandOf('plan-issue'), undefined);
 });
+
+test('an approval is no correction, and a correction takes the first category its words match', () => {
+  for (const text of ['yes', 'OK.', ' go ahead! ', 'yes, all', '']) assert.equal(review.classifyMessage(text), undefined, text);
+  assert.equal(review.classifyMessage("Don't push yet"), 'not-wanted');
+  assert.equal(review.classifyMessage('That result is wrong'), 'wrong');
+  assert.equal(review.classifyMessage('Use the other file instead'), 'redirect');
+  assert.equal(review.classifyMessage('The second issue first'), 'other');
+});
+
+test('each run of a shipped command counts its interrupts, denials and correcting messages, and nothing outside a run', () => {
+  const runs = review.findRuns(review.readTranscript(jsonl(seeded), 'seeded.jsonl'), COMMANDS);
+  assert.deepEqual(runs, [
+    { command: 'plan-issue', keys: ['denied:Bash', 'correction:wrong', 'interrupt'] },
+    { command: 'plan-issue', keys: ['denied:other', 'interrupt'] },
+    { command: 'ship-plan', keys: ['correction:redirect'] },
+  ]);
+});
+
+test('the tally counts each kind by command, with the runs it came back in', () => {
+  const rows = review.tally(review.findRuns(review.readTranscript(jsonl(seeded), 'seeded.jsonl'), COMMANDS));
+  assert.deepEqual(rows.map((row) => [row.command, row.runs, row.corrections]), [['plan-issue', 2, 5], ['ship-plan', 1, 1]]);
+  assert.deepEqual(rows[0].kinds[0], { key: 'interrupt', count: 2, runsWith: 2 });
+  assert.equal(review.summaryOf('denied:Bash'), 'people deny its Bash calls');
+  assert.equal(review.summaryOf('denied:other'), 'people deny its calls to other tools');
+  assert.equal(review.summaryOf('interrupt'), 'people interrupt its runs');
+});
