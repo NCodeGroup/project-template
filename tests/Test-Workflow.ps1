@@ -1865,6 +1865,9 @@ Check 'workflow: a fix brought in against Out of scope adds its exception to the
 $m = @(Get-MissingText $replanCopies ('A change that only keeps a list in Out of scope current', 'changes no scope boundary: it comments only on the issues the changed steps'' `- Issue:` lines name'))
 Check 'workflow: a re-plan that only keeps a list in Out of scope current comments only on the issues of its steps' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $replanCopies ('counting only the commits the plan''s branch added since it left the default branch', 'as `git log --format=%s "origin/<default>..HEAD"` lists them'))
+Check 'workflow: replan-step counts only the Re-plan step commits the plan branch added toward its limit of two' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
