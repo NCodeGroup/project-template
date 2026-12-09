@@ -241,3 +241,57 @@ test('--days takes 1 to 3650, and refuses 3651 with no call', async () => {
   assert.equal(await digest.main(['--repo', 'Org/repo', '--days', '3651'], s), 1);
   assert.equal(s.calls.length, 0);
 });
+
+test('a digest of exactly 65000 characters is posted, and one a character longer is not', async () => {
+  const sized = (length) => routes({ [ISSUES]: [issue(20, `pad: ${'x'.repeat(length)}`)], 'repos/Org/repo/issues/7/comments': { html_url: 'u' } });
+  const probe = stand(sized(1000));
+  assert.equal(await digest.main(['--repo', 'Org/repo'], probe), 0);
+  const length = 1000 + 65000 - (probe.lines[0].length + 1);
+  const fits = stand(sized(length));
+  assert.equal(await digest.main(['--repo', 'Org/repo', '--comment', '7'], fits), 0);
+  assert.equal(JSON.parse(fits.calls.find((call) => call.args.includes('--input')).input).body.length, 65000);
+  const over = stand(sized(length + 1));
+  assert.equal(await digest.main(['--repo', 'Org/repo', '--comment', '7'], over), 1);
+  assert.ok(over.lines.includes('The digest is 65001 characters, over the 65000 a comment holds: run it with a smaller --days.'), over.lines.at(-1));
+  assert.ok(!over.calls.some((call) => call.args.includes('--input')), 'no post');
+});
+
+test('gh not signed in returns 1 with the sign-in message and no api call', async () => {
+  const s = stand(routes({ auth: { code: 1, stdout: '', stderr: 'not logged in' } }));
+  assert.equal(await digest.main(['--repo', 'Org/repo'], s), 1);
+  assert.deepEqual(s.lines, ["gh isn't signed in to github.com: run gh auth login."]);
+  assert.ok(!s.calls.some((call) => call.args[0] === 'api'), 'no api call');
+});
+
+test('of two fixes of one cause, a later issue names the release that shipped last', () => {
+  const issues = [
+    issue(30, 'ship-plan: the tag check reads the stale version again', { state: 'closed', state_reason: 'completed', closed_at: '2026-10-12T00:00:00Z', created_at: '2026-10-06T00:00:00Z' }),
+    issue(31, 'ship-plan: the tag check reads the stale version', { state: 'closed', state_reason: 'completed', closed_at: '2026-10-02T00:00:00Z', created_at: '2026-10-01T00:00:00Z' }),
+    issue(32, 'ship-plan: the tag check reads the stale version once more', { created_at: '2026-10-25T00:00:00Z' }),
+  ];
+  const regressions = digest.findRegressions(digest.groupByCommand(issues), releases);
+  assert.deepEqual(regressions.map((found) => [found.issue.number, found.earlier.number, found.release.tag_name]), [[32, 30, 'v1.2.0'], [30, 31, 'v1.1.0']]);
+});
+
+test('runGh turns a gh that cannot start, or one a signal stops, into a failure', () => {
+  const missing = digest.runGh(['api', 'user'], undefined, () => ({ error: Object.assign(new Error('spawn gh ENOENT'), { code: 'ENOENT' }) }));
+  assert.deepEqual(missing, { code: 1, stdout: '', stderr: 'spawn gh ENOENT' });
+  const stopped = digest.runGh(['api', 'user'], undefined, () => ({ status: null, signal: 'SIGTERM', stdout: 'part', stderr: '' }));
+  assert.deepEqual(stopped, { code: 1, stdout: 'part', stderr: 'gh was stopped by SIGTERM' });
+});
+
+test('a post whose answer is not JSON still returns 0 and names the issue', async () => {
+  const s = stand(routes());
+  const gh = (args, input) => (args.includes('--input') ? { code: 0, stdout: 'not json', stderr: '' } : s.gh(args, input));
+  assert.equal(await digest.main(['--repo', 'Org/repo', '--comment', '7'], { ...s, gh }), 0);
+  assert.ok(s.lines.includes('Posted the digest: on Org/repo#7'), s.lines.join('\n'));
+});
+
+test('word sets exactly at CAUSE_THRESHOLD share a cause, and exactly at DUPLICATE_THRESHOLD are duplicates', () => {
+  const causes = (a, b) => digest.groupByCause([issue(1, `x: ${a}`), issue(2, `x: ${b}`)]).length;
+  assert.equal(causes('alpha bravo charlie delta echo foxtrot golf', 'alpha bravo charlie hotel india juliet'), 1);
+  assert.equal(causes('alpha bravo charlie delta echo foxtrot golf', 'alpha bravo charlie hotel india juliet kilo'), 2);
+  const pairs = (a, b) => digest.findDuplicates(digest.groupByCommand([issue(1, `x: ${a}`), issue(2, `x: ${b}`)])).length;
+  assert.equal(pairs('alpha bravo charlie', 'alpha bravo delta'), 1);
+  assert.equal(pairs('alpha bravo charlie', 'alpha bravo delta echo'), 0);
+});
