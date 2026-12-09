@@ -453,6 +453,11 @@ try {
     $s = New-GateState; $s.files['.copier-answers.yml'] = $ownAnswers; Set-GateState $s
     $r = Invoke-Gate
     Check 'checks: each check the required_checks answer names is a required check, missing until a ruleset requires it, and one the template renders is listed once' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: required check Reference tests (ubuntu-latest): missing') -and (Test-Line $r 'merge gate: required check Benchmark gate: missing') -and @($r.Lines | Where-Object { $_.StartsWith('merge gate: required check build-and-test:') }).Count -eq 1) $r.Output
+    $lfChecks = @($r.Lines | Where-Object { $_.StartsWith('merge gate: required check ') })
+    $s = New-GateState; $s.files['.copier-answers.yml'] = $ownAnswers.Replace("`n", "`r`n"); Set-GateState $s
+    $r = Invoke-Gate
+    $crlfChecks = @($r.Lines | Where-Object { $_.StartsWith('merge gate: required check ') })
+    Check 'checks: a CRLF answers file names the same required checks as an LF one, the required_checks answer''s too' ($r.ExitCode -eq 1 -and $lfChecks.Count -gt 0 -and ($crlfChecks -join '|') -ceq ($lfChecks -join '|')) $r.Output
     $s = New-GateState; $s.files['.copier-answers.yml'] = $ownAnswers
     $ownChecks = (Get-Rule $s 'required_status_checks').parameters
     $ownChecks.required_status_checks = @($ownChecks.required_status_checks) + @(@{ context = 'Reference tests (ubuntu-latest)'; integration_id = 15368 }, @{ context = 'Benchmark gate'; integration_id = 15368 }); Set-GateState $s

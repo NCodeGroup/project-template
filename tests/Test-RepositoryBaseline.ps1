@@ -1070,10 +1070,12 @@ $repos.mfFallbackDocsNoText = New-Repo -Workflows @($mfFallbackDocsNoTextFiles.K
 $mfOwnAnswers = $mfAnswers + "required_checks: Reference tests (ubuntu-latest), Benchmark gate`n"
 $mfReference = "on:`n  pull_request:`n  merge_group:`njobs:`n  reference:`n    name: Reference tests (ubuntu-latest)`n    runs-on: ubuntu-latest`n"
 $repos.mfOwnChecks = New-ManifestRepo (@{ '.copier-answers.yml' = $mfOwnAnswers; '.github/workflows/reference.yml' = $mfReference } + $mfBoth)
+$repos.mfOwnChecksCrlf = New-ManifestRepo (@{ '.copier-answers.yml' = $mfOwnAnswers.Replace("`n", "`r`n"); '.github/workflows/reference.yml' = $mfReference } + $mfBoth)
 # The mutable_releases answer keeps immutable releases off; where they are on already, or the answers can't be read, the
 # run says so.
 $mfMutableAnswers = $mfAnswers + "mutable_releases: true`n"
 $repos.mfMutable = New-ManifestRepo @{ '.copier-answers.yml' = $mfMutableAnswers }
+$repos.mfMutableCrlf = New-ManifestRepo @{ '.copier-answers.yml' = $mfMutableAnswers.Replace("`n", "`r`n") }
 $repos.mfMutableOn = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $mfMutableAnswers }
 $repos.mfMutableUnreadable = New-Repo -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = 'fail:500' }
 $repos.mfMutableOnUnreadable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = 'fail:500' }
@@ -2626,6 +2628,8 @@ try {
     Check 'manifest: each check the required_checks answer names is required once a workflow defines its job, and listed as waiting until then' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Reference tests (ubuntu-latest)' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: Benchmark gate')) "$($r.ExitCode) $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfOwnChecks', '-RequireChecks', 'build-and-test')
     Check 'manifest: -RequireChecks still overrides the checks the required_checks answer names' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test') "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfOwnChecksCrlf')
+    Check 'manifest: a CRLF answers file gives the checks the required_checks answer names, as an LF one does' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Reference tests (ubuntu-latest)' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: Benchmark gate')) "$($r.ExitCode) $($r.Output)"
     $ownContexts = @(Get-RequiredContexts "stack: python`nrequired_checks: Benchmark gate, build-and-test,  Benchmark gate , benchmark gate,`n")
     Check 'manifest: Get-RequiredContexts adds each check the required_checks answer names once, after the template''s, matching case' (($ownContexts -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Benchmark gate|benchmark gate') ($ownContexts -join '|')
     # A required check whose job only a workflow without merge_group defines never reports in the merge queue (the
@@ -2642,6 +2646,8 @@ try {
     # The mutable_releases answer: the repository's own record of -SkipImmutableReleases (the template's ADR-0903).
     $r = Invoke-Baseline @('-Repo', 'mfMutable')
     Check 'manifest: the mutable_releases answer leaves immutable releases off, and says why' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains('mfMutable: immutable releases: not available (its .copier-answers.yml answers mutable_releases: true, which leaves them off)')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfMutableCrlf')
+    Check 'manifest: a CRLF answers file''s mutable_releases answer leaves immutable releases off, as an LF one does' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains('mfMutableCrlf: immutable releases: not available (its .copier-answers.yml answers mutable_releases: true, which leaves them off)')) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfNew')
     Check 'manifest: answers without mutable_releases get immutable releases' (($r.Changes -join '|') -match 'immutable-releases') "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfMutableOn')

@@ -1033,7 +1033,7 @@ The `test` check needs it, as it needs the suites.
 - `tests/Test-MergeGate.ps1`: `.template/Test-MergeGate.ps1`, on a stand-in for `gh` that serves one repository's settings, files, rulesets and issues
   - It names each part of the gate that is missing, not readable or not required, and prints the summary and exits with the code for it
   - It handles `merge: person`, an invalid value and an unenforceable gate
-  - It requires `Markdown checks` and `Dependency review` everywhere, and `Container image`, `Helm chart`, the `e2e_check` check and each check the `required_checks` answer names, once, where the answers name them
+  - It requires `Markdown checks` and `Dependency review` everywhere, and `Container image`, `Helm chart`, the `e2e_check` check and each check the `required_checks` answer names, once, where the answers name them, and the same checks from a CRLF answers file as from an LF one
   - `Get-RequiredContexts` is the same text in `Test-MergeGate.ps1` and `Set-RepositoryBaseline.ps1`
   - Under `release: none`, answers that name a Dockerfile make it warn that no release publishes the images and name `- release: tag+release`, with the exit code unchanged; answers that name a Helm chart make it warn the same for the charts and name `publish-chart.yml`; answers it can't read make it warn that it can't say; under `release: tag+release` it warns nothing
   - `-Landing` refuses every missing part, an open `merge-gate` issue and anything it can't read
@@ -1142,9 +1142,9 @@ The `test` check needs it, as it needs the suites.
     - A plain run adds the code-scanning rule to a "Protect main" without one where CodeQL runs on pull requests, in one PUT of its rules, switching no suite, and adds none where CodeQL runs on none or its default setup can't be read
     - `Test-PullRequestPathFilter` reads a `paths` or `paths-ignore` filter on `pull_request` in a block, a flow mapping and quoted keys, and none on `push`, `pull_request_target` or a flow sequence, counts a flow mapping that goes on past the `on:` line as filtered, with LF or CRLF line endings
     - A repository without `.copier-answers.yml` prints nothing new
-    - Each check the `required_checks` answer names is required once a workflow defines its job, and listed as waiting until then; `-RequireChecks` still overrides it, and `Get-RequiredContexts` adds each entry once, matching case
+    - Each check the `required_checks` answer names is required once a workflow defines its job, and listed as waiting until then; `-RequireChecks` still overrides it, `Get-RequiredContexts` adds each entry once, matching case, and a CRLF answers file gives the same checks as an LF one
     - Under `merge: auto`, or beside a merge queue "Protect main" keeps, a required check whose job only a workflow without `merge_group` defines gets a notice that names it and stays required; one whose workflow runs on `merge_group`, or a `merge: person` run without a merge queue, gets none
-    - The `mutable_releases` answer leaves immutable releases off and says why, answers without it get them, and answers it can't read leave them off and say why
+    - The `mutable_releases` answer leaves immutable releases off and says why, in a CRLF answers file too, answers without it get them, and answers it can't read leave them off and say why
     - Where immutable releases are on already, the answer gets a notice with the command that turns them off, and answers it can't read get a line that says so
   - Existing rulesets and required rules:
     - It leaves alone the ruleset of a repository whose default branch already requires pull requests or that already has the ruleset, except that it turns on that ruleset's conversation resolution where it is off, sending only its rules, also with -WhatIf and a reported refusal
