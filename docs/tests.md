@@ -1335,11 +1335,12 @@ The `test` check needs it, as it needs the suites.
     - `step-files`: each step names one to three files that the fixture has or that the step creates, or `none`
     - `comment`: an issue comment starts with the fixture's text, such as `Plan snapshot.`
     - `done-when`: the step is marked `[x]` and its Done-when command exits 0
-    - `diff-within-files`: the run changed only the files the step's `- Files:` line lists
-  - A plan's steps are read outside its fenced code blocks: a `# comment` in a fence doesn't end a step, and a step heading quoted in one is no step
+    - `diff-within-files`: the run changed only the files the step's `- Files:` line lists, or files in a folder it names, such as `src/`
+  - A plan's steps are read outside its fenced code blocks: a `# comment` in a fence doesn't end a step, and a step heading quoted in one is no step, and a plan with CRLF line endings reads as one with LF
   - `/plan-issue` runs on Opus and `/execute-step` on Sonnet, as their front matter gives their stages
-  - A fixture is read from `tests/evals/<command>/<case>/eval.json`, and an unknown fixture or grader is refused
+  - A fixture is read from `tests/evals/<command>/<case>/eval.json`, and an unknown fixture or grader is refused, as is an `eval.json` that isn't JSON, names another command or a path that doesn't exist, has no graders, has the `comment` grader with no text, or has a rubric entry without its `id` or `criterion`, each with a message that says which
   - `-SetupOnly` builds every fixture `Get-EvalFixture` finds under `tests/evals/`, serves its issue through the `gh` stand-in and checks that its known plan's Done-when command fails before a run
+  - `-SetupOnly` fails a project that lacks its command's files or the `template-feedback: none` line, an issue the `gh` stand-in serves no title for, giving what `gh` printed on stderr, and a known plan whose Done-when command already exits 0
   - With a stand-in for `claude`, the harness:
     - passes the command, its stage's model and the budget left, in the fixture's project
     - passes a good plan and fails a plan with no Done-when line, without calling the judge
@@ -1349,8 +1350,10 @@ The `test` check needs it, as it needs the suites.
     - fails a fixture whose `claude` session fails, without calling the judge
     - fails a run that finds no `eval.json`, rather than passing it
     - counts a judge whose cost it can't read as spending the budget left, so the fixtures after it are skipped
+    - keeps a file of the caller's in `-Work`, and replaces only each fixture's folder and the reports
   - The judge scores nothing and says why when its CLI isn't found or it prints no JSON, and says how many criteria it scored when it scores fewer than the rubric holds
   - A judge whose output has no `total_cost_usd` has an unknown cost, with a warning that names its `judge.json`
+  - No judge runs when `git add --intent-to-add` or `git diff` fails, and its note gives the command and git's error; a judge that stops with an error once its CLI is found has an unknown cost, with a warning
   - A Copilot run's cost is its AI credits in US dollars
   - `.github/workflows/evals.yml` runs only on `workflow_dispatch`, in the `evals` environment, and only its harness step gets `ANTHROPIC_API_KEY`
   - **For:** Always
@@ -1714,9 +1717,10 @@ Every end-to-end test takes `-Tool copilot` to run its prompts in the Copilot CL
   - installs this checkout's commands into it with `workflow/Install-HybridWorkflow.ps1`, as a repository that installs the workflow gets them, or another checkout's with `-TemplateRoot`
   - runs `/<command> <arguments>` once in headless Claude Code, on the model the command's front matter gives its stage: Opus for `/plan-issue` and the other planning commands, Sonnet for `/execute-step` and every other stage
   - grades the run with the fixture's graders, then, when they all pass, has an Opus judge, `claude -p` with `--json-schema`, score it from 1 to 5 on each criterion of the fixture's rubric
-- A fixture passes when every grader passes. The judge's scores are reported, and pass or fail nothing.
+- A fixture passes when every grader passes. The judge's scores are reported, and pass or fail nothing. No judge runs when git can't give it the run's whole diff: the report's note gives the git command and its error.
 - Each call gets the budget the run has left, of `-MaxBudgetUsd`, 20 US dollars by default. No call starts once the budget is spent, and the fixtures left are reported as skipped. A judge whose `judge.json` gives no `total_cost_usd` has an unknown cost, which counts as all the budget left.
 - It writes `report.json` and `report.md` in `-Work`: each fixture's graders, the judge's scores, the model each stage ran on and the cost. Under GitHub Actions it adds `report.md` to the run's summary.
+- `-Work` may hold files of your own: a run removes from it only each fixture's folder, `<command>-<case>`, and the two reports, and writes them again.
 - It exits 1 when a fixture fails or is skipped, or when it finds no fixture.
 - `-Fixture` takes the fixtures as `<command>/<case>`, one per value or joined by commas, or `all`, the default.
 - `-SetupOnly` builds each fixture and checks it without a model: its command is installed, its `AGENTS.md` says `template-feedback: none`, the stand-in serves its issue, and its known plan's Done-when command fails before a run.
