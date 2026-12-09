@@ -49,6 +49,8 @@ Private [Copier](https://copier.readthedocs.io/) template for new repositories s
   - [kanban-board.mjs](docs/kanban-board.md)
 - [Report Outside Contributions](#report-outside-contributions)
   - [outside-contributions.mjs](docs/outside-contributions.md)
+- [Digest Feedback Issues](#digest-feedback-issues)
+  - [feedback-digest.mjs](docs/feedback-digest.md)
 - [Update a Project](#update-a-project)
   - [Update-Project.ps1](docs/update-project.md)
 - [Commit Attribution](#commit-attribution)
@@ -192,6 +194,12 @@ An instruction override is the project's word against the template's, so say it 
 `tools/outside-contributions.mjs` reports, for each repository whose `contributions` answer is `open`, how outside contributors' pull requests fared over the last 90 days, so a maintainer can tell whether the policy is working.
 
 **Reference:** [outside-contributions.mjs](docs/outside-contributions.md): how to run it and what each line reports.
+
+## Digest Feedback Issues
+
+`tools/feedback-digest.mjs` groups this repository's `feedback` issues by the command each names and by likely cause, and lists first each fix that didn't hold, so a cause that keeps coming back shows.
+
+**Reference:** [feedback-digest.mjs](docs/feedback-digest.md): how to run it and what the digest lists.
 
 ## Update a Project
 
