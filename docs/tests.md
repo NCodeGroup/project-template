@@ -1381,7 +1381,7 @@ The `test` check needs it, as it needs the suites.
     - names the same jobs in workflows with CRLF line endings
   - `tools/adopt/Adoption.psm1`'s copies print the same notes
   - The update prints the badge line to add when `best_practices_project` is set and `README.md` lacks the badge
-  - The update says to delete or leave out `SECURITY.md`'s "Releases are immutable" paragraph when a workflow runs on a `release` event or uploads release assets, or `.copier-answers.yml` answers `mutable_releases: true`, and nothing for answers without it
+  - The update says to delete or leave out `SECURITY.md`'s "Releases are immutable" paragraph when a workflow runs on a `release` event or uploads release assets, or `.copier-answers.yml` answers `mutable_releases: true`, also without a `.github/workflows` folder, and nothing for answers without it
     - with copies of `Get-WorkflowEvents` and `Test-ReleaseAssetWorkflow` that match the baseline script's
     - with copies of those, `Get-ImmutableReleaseNote` and `Get-PublisherDispatchNote` in `Adopt-Project.ps1` that match the update's
   - The `publish.yml` warning of the update and of adoption holds only without a `workflow_dispatch` trigger, in a block or a flow sequence

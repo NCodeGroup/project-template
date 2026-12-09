@@ -96,7 +96,7 @@
                 when a workflow runs on a release event or uploads release assets, or .copier-answers.yml answers
                 mutable_releases: true, and nothing otherwise, such as for an upload named only in a comment line, a
                 workflow that attaches files to a draft release before it publishes it, or answers without
-                mutable_releases.
+                mutable_releases; the answer gives the note without a .github/workflows folder.
       github-repository Get-GitHubRepository in Update-Project.ps1 and tools\adopt\Adoption.psm1's copy give the same
                 Owner/Name for the same addresses, https with or without credentials or .git, scp-style SSH and ssh://, and
                 nothing for another host, a host in other letter case, a name with a space, a deeper path or a second line;
@@ -1372,14 +1372,19 @@ $immutableNote = & {
         'paragraph, release workflow and mutable_releases answer' = @{ Security = $paragraph; File = 'publish.yml'; Workflow = $releaseEvent; Answers = "mutable_releases: true`n"; Offered = $false; Want = @('.github/workflows/publish.yml run on a release event or upload release assets, which an immutable release refuses once it is published, and the mutable_releases answer in .copier-answers.yml is true', 'Delete the paragraph') }
         'no paragraph, mutable_releases answer' = @{ Security = "# Security`n"; File = 'ci.yml'; Workflow = "on:`n  push:`n"; Answers = "mutable_releases: true`n"; Offered = $false; Want = @() }
         'paragraph, answers without mutable_releases' = @{ Security = $paragraph; File = 'ci.yml'; Workflow = "on:`n  push:`n"; Answers = "stack: python`n"; Offered = $false; Want = @() }
+        'paragraph, mutable_releases answer, no workflows folder' = @{ Security = $paragraph; Answers = "mutable_releases: true`n"; Offered = $false; Want = @('SECURITY.md says releases are immutable, but the mutable_releases answer in .copier-answers.yml is true, so', 'Delete the paragraph') }
+        'paragraph, no workflows folder' = @{ Security = $paragraph; Offered = $false; Want = @() }
     }
     foreach ($name in $immutableCases.Keys) {
         $case = $immutableCases[$name]
         $folder = Join-Path $Work "immutable-$($name -replace '\W+', '-')"
         $workflows = Join-Path $folder '.github/workflows'
-        $null = New-Item -ItemType Directory -Path $workflows -Force
+        $null = New-Item -ItemType Directory -Path $folder -Force
         [IO.File]::WriteAllText((Join-Path $folder 'SECURITY.md'), $case.Security)
-        [IO.File]::WriteAllText((Join-Path $workflows $case.File), $case.Workflow)
+        if ($case.File) {
+            $null = New-Item -ItemType Directory -Path $workflows -Force
+            [IO.File]::WriteAllText((Join-Path $workflows $case.File), $case.Workflow)
+        }
         if ($case.Answers) { [IO.File]::WriteAllText((Join-Path $folder '.copier-answers.yml'), $case.Answers) }
         Push-Location $folder
         try { $note = (Get-ImmutableReleaseNote $case.Offered) -join "`n" }
