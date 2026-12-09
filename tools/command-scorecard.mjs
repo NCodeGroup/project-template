@@ -134,3 +134,79 @@ export function compareVersions(a, b) {
   }
   return 0;
 }
+
+const stopsOf = (command) => (pull) => pull.stops.filter((stop) => stop.command === command).length;
+
+/** Each signal, the command it counts against, and how it counts one plan pull request. */
+const SIGNALS = [
+  ['plan-issue', 're-planned steps', (pull) => pull.replanned],
+  ['review-plan-diff', 'review findings', (pull) => pull.findings],
+  ['address-feedback', 'rounds', (pull) => pull.rounds],
+  ['address-feedback', 'stops', stopsOf('address-feedback')],
+  ['run-feedback', 'stops', stopsOf('run-feedback')],
+  ['run-epic', 'stops', stopsOf('run-epic')],
+];
+
+const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+/** The scorecard as Markdown lines: each signal by template version, then the pull requests and the stops. */
+export function renderScorecard({ repos, days, since, until, feedbackRepo, pulls, feedback }) {
+  const lines = [
+    '# Command scorecard',
+    '',
+    `Plan pull requests merged from ${day(since)} to ${day(until)}, ${days} days, in ${repos.join(', ')}; `
+      + `feedback issues filed in ${feedbackRepo} in the same days.`,
+    '',
+    '## By command and template version',
+    '',
+  ];
+  const versions = [...new Set([...pulls, ...feedback].map((item) => item.version))].sort(compareVersions);
+  const feedbackCommands = [...new Set(feedback.map((item) => item.command))];
+  const signals = [...SIGNALS, ...feedbackCommands.map((command) => [command, 'feedback issues'])]
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
+  if (versions.length === 0) {
+    lines.push('None.');
+  } else {
+    lines.push(
+      '| Command | Signal | Template version | Plan pull requests | Count | Per plan pull request | Change |',
+      '| --- | --- | --- | --- | --- | --- | --- |',
+    );
+    for (const [command, signal, count] of signals) {
+      let before;
+      for (const version of versions) {
+        const atVersion = pulls.filter((pull) => pull.version === version);
+        const prs = atVersion.length;
+        const total = signal === 'feedback issues'
+          ? feedback.filter((item) => item.command === command && item.version === version).length
+          : atVersion.reduce((sum, pull) => sum + count(pull), 0);
+        if (prs === 0 && total === 0) continue;
+        const rate = prs > 0 ? total / prs : undefined;
+        const per = rate === undefined ? '-' : rate.toFixed(2);
+        let change = '-';
+        if (rate !== undefined && before !== undefined) {
+          change = `${rate - before < 0 ? '-' : '+'}${Math.abs(rate - before).toFixed(2)}`;
+        }
+        lines.push(`| ${command} | ${signal} | ${version} | ${prs} | ${total} | ${per} | ${change} |`);
+        if (rate !== undefined) before = rate;
+      }
+    }
+  }
+  lines.push('', '## Plan pull requests', '');
+  if (pulls.length === 0) {
+    lines.push('None.');
+  } else {
+    lines.push(
+      '| Pull request | Template version | Re-planned steps | Review findings | Rounds | Stops |',
+      '| --- | --- | --- | --- | --- | --- |',
+    );
+    for (const pull of pulls) {
+      lines.push(`| ${pull.repo}#${pull.number} | ${pull.version} | ${pull.replanned} | ${pull.findings} `
+        + `| ${pull.rounds} | ${pull.stops.length} |`);
+    }
+  }
+  lines.push('', '## Stops', '');
+  const stops = pulls.flatMap((pull) => pull.stops.map(
+    (stop) => `- ${pull.repo}#${pull.number}, ${pull.version}, ${stop.command}: ${stop.reason}`));
+  lines.push(...(stops.length > 0 ? stops : ['None.']));
+  return lines;
+}

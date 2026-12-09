@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   answersVersion, bodyVersion, closingIssues, compareVersions, countFindings, feedbackCommand, isOwn, isReviewRequest,
-  replannedSteps, stopOf,
+  renderScorecard, replannedSteps, stopOf,
 } from '../../tools/command-scorecard.mjs';
 
 const bot = { login: 'ncode-review[bot]', type: 'Bot' };
@@ -78,4 +78,51 @@ test('isOwn keeps owners, members, collaborators and the run\'s own login', () =
   assert.equal(isOwn({ author_association: 'MEMBER', user: { login: 'a' } }, 'me'), true);
   assert.equal(isOwn({ author_association: 'NONE', user: { login: 'me' } }, 'me'), true);
   assert.equal(isOwn({ author_association: 'CONTRIBUTOR', user: { login: 'b' } }, 'me'), false);
+});
+
+test('renderScorecard gives each command and signal a row per version, with its rate and change, then the pull requests and stops', () => {
+  const pull = (repo, number, version, replanned, findings, rounds, stops = []) => ({ repo, number, version, replanned, findings, rounds, stops });
+  const lines = renderScorecard({
+    repos: ['Org/a', 'Org/b'],
+    days: 90,
+    since: Date.parse('2026-09-10T00:00:00Z'),
+    until: Date.parse('2026-12-09T00:00:00Z'),
+    feedbackRepo: 'Org/template',
+    pulls: [
+      pull('Org/a', 4, 'v0.10.0', 1, 2, 1, [{ command: 'run-feedback', reason: 'notice: the default branch is broken' }]),
+      pull('Org/a', 7, 'v0.9.0', 2, 4, 0),
+      pull('Org/b', 2, 'v0.9.0', 0, 1, 2, [{ command: 'address-feedback', reason: 'left for you: build/x.ps1' }]),
+      pull('Org/b', 5, 'v0.12.0', 3, 0, 0),
+    ],
+    feedback: [{ command: 'ship-plan', version: 'v0.9.0' }, { command: 'ship-plan', version: 'v0.11.0' }],
+});
+  const text = lines.join('\n');
+  assert.ok(text.startsWith('# Command scorecard\n\nPlan pull requests merged from 2026-09-10 to 2026-12-09, 90 days, in Org/a, Org/b; feedback issues filed in Org/template in the same days.\n\n## By command and template version\n'));
+  for (const row of [
+    '| plan-issue | re-planned steps | v0.9.0 | 2 | 2 | 1.00 | - |',
+    '| plan-issue | re-planned steps | v0.10.0 | 1 | 1 | 1.00 | +0.00 |',
+    '| plan-issue | re-planned steps | v0.12.0 | 1 | 3 | 3.00 | +2.00 |',
+    '| ship-plan | feedback issues | v0.10.0 | 1 | 0 | 0.00 | -0.50 |',
+    '| review-plan-diff | review findings | v0.10.0 | 1 | 2 | 2.00 | -0.50 |',
+    '| address-feedback | rounds | v0.10.0 | 1 | 1 | 1.00 | +0.00 |',
+    '| address-feedback | stops | v0.9.0 | 2 | 1 | 0.50 | - |',
+    '| run-feedback | stops | v0.10.0 | 1 | 1 | 1.00 | +1.00 |',
+    '| ship-plan | feedback issues | v0.9.0 | 2 | 1 | 0.50 | - |',
+    '| ship-plan | feedback issues | v0.11.0 | 0 | 1 | - | - |',
+    '| Org/a#4 | v0.10.0 | 1 | 2 | 1 | 1 |',
+    '| Org/b#2 | v0.9.0 | 0 | 1 | 2 | 1 |',
+    '- Org/a#4, v0.10.0, run-feedback: notice: the default branch is broken',
+    '- Org/b#2, v0.9.0, address-feedback: left for you: build/x.ps1',
+  ]) assert.ok(lines.includes(row), row);
+  const commands = lines.filter((line) => /^\| [a-z][a-z-]* \| /.test(line)).map((line) => line.split(' | ')[0].slice(2));
+  assert.deepEqual([...new Set(commands)], ['address-feedback', 'plan-issue', 'review-plan-diff', 'run-epic', 'run-feedback', 'ship-plan']);
+  // A version with no plan pull request gets a row only where its count isn't 0.
+  assert.ok(!lines.some((line) => line.startsWith('| plan-issue | re-planned steps | v0.11.0 |')));
+  assert.equal(lines.filter((line) => line.startsWith('| address-feedback | rounds |')).length, 3);
+});
+
+test('renderScorecard writes None. for an empty table and no stops', () => {
+  const lines = renderScorecard({ repos: ['Org/a'], days: 30, since: 0, until: 0, feedbackRepo: 'Org/t', pulls: [], feedback: [] });
+  assert.equal(lines.filter((line) => line === 'None.').length, 3);
+  assert.ok(!lines.some((line) => line.startsWith('|')));
 });
