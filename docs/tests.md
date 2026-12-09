@@ -1330,7 +1330,7 @@ The `test` check needs it, as it needs the suites.
     - `comment`: an issue comment starts with the fixture's text, such as `Plan snapshot.`
     - `done-when`: the step is marked `[x]` and its Done-when command exits 0
     - `diff-within-files`: the run changed only the files the step's `- Files:` line lists
-      - A plan's steps are read outside its fenced code blocks: a `# comment` in a fence doesn't end a step, and a step heading quoted in one is no step
+  - A plan's steps are read outside its fenced code blocks: a `# comment` in a fence doesn't end a step, and a step heading quoted in one is no step
   - `/plan-issue` runs on Opus and `/execute-step` on Sonnet, as their front matter gives their stages
   - A fixture is read from `tests/evals/<command>/<case>/eval.json`, and an unknown fixture or grader is refused
   - `-SetupOnly` builds every fixture `Get-EvalFixture` finds under `tests/evals/`, serves its issue through the `gh` stand-in and checks that its known plan's Done-when command fails before a run
