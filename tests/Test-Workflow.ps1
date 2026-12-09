@@ -1872,6 +1872,9 @@ $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When the failure is in t
 $m += @(Get-MissingText $stopFiles 'A failure the pull request causes whose fix lies only in another repository gets no fix step here')
 Check 'workflow: a failed check whose fix lies only in another repository stops the entry and names the issues it waits on' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $stopFiles ('A failed run is superseded, and leaves the list too, when a later run of the same workflow on the same commit completed with `success`', 'the same `path` and a higher `run_number`'))
+Check 'workflow: Stop the Line leaves out a failed run that a later run of the same workflow passed on the same commit' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
