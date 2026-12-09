@@ -203,6 +203,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every rendered file
 - No comment line past 120 columns, apart from one that is a single unbreakable token, as `tests/node/comment-width.mjs` finds them, after its `node --test` cases pass
   - **For:** Every rendered file
+- Every `node --test` case of `tests/node/feedback-digest.test.mjs` passes, which drive `tools/feedback-digest.mjs` with seeded issues and a stand-in `gh`: it groups `feedback` issues by command and likely cause, flags a seeded fix that didn't hold, keeps only the issues the project's own people or the run's login wrote, stops on a failed read, and posts with `--comment`
+  - **For:** Always
 - Every `shell: pwsh` `run:` block of a workflow or action parses as PowerShell (`${{ }}` expressions set aside), in each render and in this repository's own `.github` workflows
   - **For:** Every rendered file, and this repository
 - No line that joins two list items, such as `remains.- Secrets`

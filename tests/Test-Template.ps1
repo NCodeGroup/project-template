@@ -544,6 +544,9 @@ $wideNamed = @(Get-WideLine $wideFixture)
 Check 'wrap check: it names a long line with spaces and a long .editorconfig comment, and neither a long unbreakable link nor a long setting' (($wideNamed -join ', ') -ceq 'docs/README.md:1 (129 columns), .editorconfig:1 (131 columns)') ($wideNamed -join ', ')
 $commentOutput = node --test "$repoRoot/tests/node/comment-width.test.mjs" 2>&1 | Out-String
 Check 'tests/node/comment-width.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $commentOutput.Trim()
+# tools/feedback-digest.mjs has no suite of its own, since each suite needs a CI entry, so this suite runs its cases.
+$digestOutput = node --test "$repoRoot/tests/node/feedback-digest.test.mjs" 2>&1 | Out-String
+Check 'tools/feedback-digest.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $digestOutput.Trim()
 $copierCommand = @(if (Get-Command copier -ErrorAction SilentlyContinue) { 'copier' } elseif (Get-Command uvx -ErrorAction SilentlyContinue) { 'uvx', '--from', 'copier', 'copier' } else { throw 'Copier not found. Install it with: uv tool install copier' })
 # Render every case at once, then check each: the renders don't depend on each other, and each takes seconds.
 $renders = @($cases | ForEach-Object -ThrottleLimit ([Environment]::ProcessorCount) -Parallel {
