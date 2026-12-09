@@ -1891,6 +1891,10 @@ Check 'workflow: a changelog entry thanks no bot, whatever its author associatio
 $m = @(Get-MissingText $orchestrateCopies ('when the step is escalated only because its Done-when failed in the subagent''s run', 'run it once more the same way', 'the failure was intermittent, not the step''s'))
 Check 'workflow: orchestrate-plan marks an escalated step done, with no re-plan, when its Done-when passes twice for the coordinator' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $reviewCopies ('Note `<reviewed>`, the commit `git rev-parse HEAD` prints', 'when `git rev-parse HEAD` still prints `<reviewed>`', 'work that changes only a commit, such as text a commit message lacks, gets no fix step'))
+$m += @(Get-MissingText $followUpShipFiles 'set the plan''s `Reviewed:` line to `Reviewed: <the commit git rev-parse HEAD then prints>`')
+Check 'workflow: review-plan-diff records Reviewed: only for the unchanged head it read, and ship-plan moves the line after its rebase' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
