@@ -1364,6 +1364,7 @@ The `test` check needs it, as it needs the suites.
   - No judge runs when `git add --intent-to-add` or `git diff` fails, and its note gives the command and git's error; a judge that stops with an error once its CLI is found has an unknown cost, with a warning
   - A Copilot run's cost is its AI credits in US dollars
   - `.github/workflows/evals.yml` runs only on `workflow_dispatch`, in the `evals` environment, and only its harness step gets `ANTHROPIC_API_KEY`
+  - `.github/workflows/evals.yml` installs Claude Code with `pnpm install --frozen-lockfile` from `tests/claude-code`, never with `npm install --global`: its `package.json` pins Claude Code exactly, its `pnpm-lock.yaml` locks that pin, its `pnpm-workspace.yaml` allows only Claude Code's build script, and Dependabot's `npm` entry for `/tests/claude-code` keeps the pin current
   - **For:** Always
 - `tests/Test-BrandIcon.ps1`: `node vendor-brand.mjs --check` passes, so `template/NCodeGroup.png` and `vendor-brand.mjs` hold the SHA-256 `brand.lock.json` pins for the NCodeGroup/brand release it names, and the check fails, naming the icon, once a copy of it is removed or holds something else
   - **For:** Always
@@ -1742,7 +1743,8 @@ In GitHub, run the Evals workflow, `.github/workflows/evals.yml`, from the Actio
 
 - It runs only on `workflow_dispatch`: no pull request runs it on its own.
 - Its job runs in the `evals` environment, whose required reviewers approve each run and which holds `ANTHROPIC_API_KEY` as its secret.
-- `tests/Test-Evals.ps1` checks these two guards as text in `evals.yml`, by design: the workflow holds no logic to test, only its trigger, its environment and its one secret.
+- It installs the Claude Code version `tests/claude-code/package.json` pins exactly, with pnpm from `tests/claude-code/pnpm-lock.yaml`, and Dependabot's `npm` entry for `/tests/claude-code` offers each newer version once it is three days old. A run by hand uses the `claude` you have installed.
+- `tests/Test-Evals.ps1` checks these guards and that install as text in `evals.yml`, by design: the workflow holds no logic to test, only its trigger, its environment, its one secret and how it installs Claude Code.
 - The run's summary shows `report.md`, and its `evals-report` artifact keeps both reports.
 - A plan that changes a shipped command's text runs that command's fixtures on its branch before its pull request merges.
 
