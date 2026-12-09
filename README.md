@@ -207,7 +207,7 @@ An instruction override is the project's word against the template's, so say it 
 
 ## Review Your Transcripts
 
-`tools/transcript-review.mjs` counts, on your own machine and only when you run it, the corrections you made during the shipped commands' runs in your own Claude Code transcripts, and can file the kinds that come back as `feedback` issues that hold its summaries alone.
+`tools/transcript-review.mjs` counts, on your own machine and only when you run it, the corrections you made during the shipped commands' runs in your own Claude Code transcripts, and can file the kinds that come back as `feedback` issues that hold its command, summary, counts and dates alone.
 
 **Reference:** [transcript-review.mjs](docs/transcript-review.md): how to run it, what it counts and what it never sends.
 
