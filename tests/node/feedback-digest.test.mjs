@@ -194,3 +194,50 @@ test('runGh passes the input to gh and turns a timeout into a failure', () => {
   assert.equal(ok.code, 0);
   assert.equal(digest.runGh(['api', 'user'], undefined, () => ({ error: { code: 'ETIMEDOUT' } })).code, 1);
 });
+
+// 250 feedback issues over three pages, newest first, one a day back from the stand-in's now: #2000 a day old, #1751
+// 250 days old.
+const DAY = 24 * 3600000;
+const paged = Array.from({ length: 250 }, (_, i) => issue(2000 - i, `paging: item${2000 - i}`, { created_at: new Date(Date.parse('2026-11-01T00:00:00Z') - (i + 1) * DAY).toISOString() }));
+const pagesOf = (s, path) => s.calls.filter((call) => call.args[0] === 'api' && call.args[1].startsWith(`${path}?`)).map((call) => /[?&]page=(\d+)/.exec(call.args[1])[1]);
+
+test('it reads the issues page by page until a page ends past the window, and keeps only those in it', async () => {
+  const s = stand(routes({ [ISSUES]: paged }));
+  assert.equal(await digest.main(['--repo', 'Org/repo', '--days', '220'], s), 0);
+  const text = s.lines.join('\n');
+  assert.ok(text.includes('220 kept, 0 left out'), text);
+  assert.ok(text.includes('[#1850]') && text.includes('[#1781]') && !text.includes('[#1780]'), text);
+  assert.deepEqual(pagesOf(s, 'repos/Org/repo/issues'), ['1', '2', '3']);
+  const short = stand(routes({ [ISSUES]: paged }));
+  assert.equal(await digest.main(['--repo', 'Org/repo', '--days', '30'], short), 0);
+  assert.ok(short.lines.join('\n').includes('30 kept, 0 left out'), short.lines.join('\n'));
+  assert.deepEqual(pagesOf(short, 'repos/Org/repo/issues'), ['1']);
+});
+
+test('it reads the releases past the first page', async () => {
+  const many = Array.from({ length: 149 }, (_, i) => ({ tag_name: `v0.${i}.0`, published_at: '2025-06-01T00:00:00Z', draft: false }));
+  many.push({ tag_name: 'v9.9.9', published_at: '2026-10-05T00:00:00Z', draft: false });
+  const s = stand(routes({ 'repos/Org/repo/releases': many }));
+  assert.equal(await digest.main(['--repo', 'Org/repo'], s), 0);
+  assert.ok(s.lines.join('\n').includes('opened after v9.9.9 (2026-10-05) shipped the fix for [#10]'), s.lines.join('\n'));
+  assert.deepEqual(pagesOf(s, 'repos/Org/repo/releases'), ['1', '2']);
+});
+
+test('an issues answer that is not a list, or not JSON, stops it with the reason and no digest', async () => {
+  const list = stand(routes({ [ISSUES]: { message: 'not a list' } }));
+  assert.equal(await digest.main(['--repo', 'Org/repo'], list), 1);
+  assert.ok(list.lines.includes("Couldn't read Org/repo's feedback issues: the answer is not a list"), list.lines.join('\n'));
+  assert.ok(!list.lines.some((line) => line.includes('Feedback digest')), list.lines.join('\n'));
+  const text = stand(routes());
+  const gh = (args, input) => (args[0] === 'api' && args[1].startsWith(`${ISSUES}&`) ? { code: 0, stdout: '<html>', stderr: '' } : text.gh(args, input));
+  assert.equal(await digest.main(['--repo', 'Org/repo'], { ...text, gh }), 1);
+  assert.ok(text.lines.includes("Couldn't read Org/repo's feedback issues: an answer that is not JSON"), text.lines.join('\n'));
+  assert.ok(!text.lines.some((line) => line.includes('Feedback digest')), text.lines.join('\n'));
+});
+
+test('--days takes 1 to 3650, and refuses 3651 with no call', async () => {
+  for (const days of ['1', '3650']) assert.equal(await digest.main(['--repo', 'Org/repo', '--days', days], stand(routes())), 0, days);
+  const s = stand(routes());
+  assert.equal(await digest.main(['--repo', 'Org/repo', '--days', '3651'], s), 1);
+  assert.equal(s.calls.length, 0);
+});
