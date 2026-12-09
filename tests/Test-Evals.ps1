@@ -121,6 +121,23 @@ Write-Text (Join-Path $fx 'plan-issue/one/eval.json') '{"command":"plan-issue","
 $thrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
 Check 'fixtures: a grader the harness doesn''t have is refused' ($thrown.Contains('unknown: guess')) $thrown
 
+# The harness builds every fixture, installs its command and serves its issue, with no model (-SetupOnly).
+$evals = Join-Path $PSScriptRoot 'evals/Invoke-Evals.ps1'
+$env:GITHUB_STEP_SUMMARY = Join-Path $Work 'step-summary.md'
+$setupWork = Join-Path $Work 'setup'
+$out = @(& pwsh -NoProfile -File $evals -SetupOnly -Work $setupWork 2>&1)
+$code = $LASTEXITCODE
+$report = Get-Content -Raw -LiteralPath (Join-Path $setupWork 'report.json') | ConvertFrom-Json
+$fixtureNames = @($report.fixtures | ForEach-Object Fixture) -join ','
+Check 'harness: -SetupOnly builds and checks every fixture' ($code -eq 0 -and $fixtureNames -eq 'execute-step/bugfix,execute-step/feature,execute-step/refactor,plan-issue/bugfix,plan-issue/feature,plan-issue/refactor' -and @($report.fixtures | Where-Object Status -NE 'pass').Count -eq 0) ($out -join "`n")
+$planChecks = @($report.fixtures | ForEach-Object { $_.Graders } | Where-Object Name -EQ 'plan')
+$issueChecks = @($report.fixtures | ForEach-Object { $_.Graders } | Where-Object Name -EQ 'issue')
+Check 'harness: the gh stand-in serves each planning fixture''s issue, and each known plan''s Done-when command fails before a run' ($planChecks.Count -eq 3 -and $issueChecks.Count -eq 3 -and @($planChecks + $issueChecks | Where-Object { -not $_.Pass }).Count -eq 0) ($report.fixtures | ConvertTo-Json -Compress -Depth 5)
+$md = Get-Content -Raw -LiteralPath (Join-Path $setupWork 'report.md')
+Check 'harness: the report gives each fixture''s model and result, and reaches the GitHub step summary' ($md.Contains('| plan-issue/bugfix | opus | pass |') -and $md.Contains('| execute-step/bugfix | sonnet | pass |') -and (Get-Content -Raw -LiteralPath $env:GITHUB_STEP_SUMMARY).Contains('| plan-issue/refactor | opus | pass |')) $md
+$out = @(& pwsh -NoProfile -File $evals -Fixture plan-issue/none -SetupOnly -Work (Join-Path $Work 'unknown') 2>&1)
+Check 'harness: a fixture name that matches none stops the run' ($LASTEXITCODE -ne 0 -and ($out -join "`n").Contains('No eval fixture is named plan-issue/none')) ($out -join "`n")
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Evals: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Evals: PASSED'

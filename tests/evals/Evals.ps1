@@ -8,6 +8,9 @@
 #>
 $EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files'
 
+# The AGENTS.md a fixture's project gets when its repository has none: no run files a problem in the template's repository.
+$EvalAgents = "# Agent Instructions`n`nREADME.md says what this repository is and how to test it.`n`n## Landing`n`n- release: none`n- follow-ups: none`n- template-feedback: none`n"
+
 function New-EvalResult([string]$Name, [bool]$Pass, [string]$Detail) {
     [pscustomobject]@{ Name = $Name; Pass = $Pass; Detail = $Detail }
 }
@@ -186,4 +189,111 @@ function Test-EvalDiff([string]$Folder, [string]$Base, [int]$Step) {
     if ($outside) { return New-EvalResult $name $false "step $Step's Files line doesn't list $($outside -join ', ')" }
     if (-not $changed -and -not $s.NamesNoFile) { return New-EvalResult $name $false 'the run changed no file' }
     New-EvalResult $name $true "the run changed $($changed -join ', ')"
+}
+
+function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
+    $app = Join-Path $Folder 'app'
+    $origin = Join-Path $Folder 'github.com/fixture/app.git'
+    $bin = Join-Path $Folder 'bin'
+    $hostDir = Join-Path $bin 'host'
+    New-Item -ItemType Directory -Force $app, $hostDir, (Join-Path $Folder 'gh-config') | Out-Null
+    Get-ChildItem -LiteralPath $Fixture.Repository -Force | Copy-Item -Destination $app -Recurse -Force
+    if (-not (Test-Path -LiteralPath (Join-Path $app 'AGENTS.md'))) { Write-Text (Join-Path $app 'AGENTS.md') $EvalAgents }
+    Invoke-Git -C $app init -q -b main
+    & (Join-Path $TemplateRoot 'workflow/Install-HybridWorkflow.ps1') -Repo $app -Target Claude, CopilotCli | Out-Null
+    Invoke-Git -C $app add -A
+    Invoke-Git -C $app commit -q -m 'Fixture'
+    Invoke-Git init -q --bare -b main $origin
+    Invoke-Git --git-dir=$origin fetch -q $app main:main
+    Invoke-Git -C $app remote add origin $origin
+    Invoke-Git -C $app fetch -q origin
+    Invoke-Git -C $app branch -q --set-upstream-to origin/main main
+    Invoke-Git -C $app remote set-head origin main
+    Copy-StandIn gh $bin
+    Write-Text (Join-Path $bin 'gh.cmd') "@pwsh -NoProfile -File ""%~dp0gh.ps1"" %*`r`n"
+    Write-Text (Join-Path $bin 'gh') "#!/usr/bin/env sh`nexec pwsh -NoProfile -File ""`$(dirname ""`$0"")/gh.ps1"" ""`$@""`n"
+    if (-not $IsWindows) { chmod +x (Join-Path $bin 'gh') }
+    Write-Text (Join-Path $hostDir 'origin.txt') $origin
+    Write-Text (Join-Path $hostDir 'main.txt') "$(git --git-dir=$origin rev-parse main)".Trim()
+    Write-Text (Join-Path $hostDir 'issues.json') $(if ($Fixture.Issues) { Get-Content -Raw -LiteralPath $Fixture.Issues } else { '{}' })
+    Write-Text (Join-Path $hostDir 'prs.json') '[]'
+    Write-Text (Join-Path $hostDir 'comments.json') '[]'
+    if ($Fixture.Plan) {
+        Copy-Item -LiteralPath $Fixture.Plan -Destination (Join-Path $app 'PLAN.md')
+        Add-Content -LiteralPath (Join-Path $app '.git/info/exclude') -Value 'PLAN.md'
+    }
+    [pscustomobject]@{ Folder = $Folder; App = $app; Bin = $bin; HostDir = $hostDir; Base = "$(git -C $app rev-parse HEAD)".Trim() }
+}
+
+function Get-EvalStepNumber($Fixture) {
+    if ("$($Fixture.Arguments)" -match '^\s*(\d+)\s*$') { return [int]$Matches[1] }
+    1
+}
+
+function Find-EvalPlanFolder([string]$App) {
+    $root = Join-Path $App '.claude/worktrees'
+    if (Test-Path -LiteralPath $root) {
+        $found = Get-ChildItem -LiteralPath $root -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'PLAN.md') } |
+            Select-Object -First 1
+        if ($found) { return $found.FullName }
+    }
+    $App
+}
+
+function Test-EvalSetup($Fixture, $Project) {
+    $app = $Project.App
+    $command = $Fixture.Command
+    $needed = @(".claude/commands/$command.md", ".github/skills/$command/SKILL.md", '.template/Get-PlanState.ps1')
+    $missing = @($needed | Where-Object { -not (Test-Path -LiteralPath (Join-Path $app $_)) })
+    if ($missing) { New-EvalResult 'installed' $false "missing: $($missing -join ', ')" }
+    else { New-EvalResult 'installed' $true "/$command and Get-PlanState.ps1 are installed" }
+
+    $agents = Join-Path $app 'AGENTS.md'
+    $landing = (Test-Path -LiteralPath $agents) -and ((Get-Content -Raw -LiteralPath $agents) -match '(?m)^- template-feedback: none\r?$')
+    New-EvalResult 'landing' $landing $(if ($landing) { 'AGENTS.md says template-feedback: none' } else { "AGENTS.md has no '- template-feedback: none' line" })
+
+    if ("$($Fixture.Arguments)" -match '#(\d+)') {
+        $number = $Matches[1]
+        $served = Use-FixtureEnvironment $Project.Folder $Project.Bin {
+            @(& gh issue view $number --json title 2>&1 | ForEach-Object { "$_" }) -join "`n"
+        }
+        $title = try { ($served | ConvertFrom-Json).title } catch { $null }
+        if ($title) { New-EvalResult 'issue' $true "gh serves issue #$number, $title" }
+        else { New-EvalResult 'issue' $false "gh issue view $number gave: $served" }
+    }
+
+    if ($Fixture.Plan) {
+        $s = Get-EvalStep $app (Get-EvalStepNumber $Fixture)
+        if (-not $s -or -not $s.DoneWhen) {
+            New-EvalResult 'plan' $false 'the known plan has no such step with a Done-when command'
+        } else {
+            Push-Location -LiteralPath $app
+            try {
+                pwsh -NoProfile -NonInteractive -Command $s.DoneWhen *> $null
+                $code = $LASTEXITCODE
+            } finally { Pop-Location }
+            if ($code -ne 0) { New-EvalResult 'plan' $true "step $($s.Number)'s Done-when command exits $code before a run" }
+            else { New-EvalResult 'plan' $false "step $($s.Number)'s Done-when command already exits 0 before a run" }
+        }
+    }
+}
+
+function Write-EvalReport($Results, [string]$Folder, [string]$Tool, [double]$BudgetUsd, [double]$SpentUsd) {
+    $report = [ordered]@{ tool = $Tool; budgetUsd = $BudgetUsd; spentUsd = [math]::Round($SpentUsd, 4); fixtures = @($Results) }
+    Set-Content -LiteralPath (Join-Path $Folder 'report.json') -Value ($report | ConvertTo-Json -Depth 6)
+    $lines = @('# Evals', '', "Tool: $Tool. Budget: $BudgetUsd USD. Spent: $([math]::Round($SpentUsd, 2)) USD.", '',
+        '| Fixture | Model | Result | Graders | Judge | Cost (USD) |', '|---|---|---|---|---|---|')
+    $failed = @()
+    foreach ($r in $Results) {
+        $graders = (@($r.Graders) | ForEach-Object { "$($_.Name) $(if ($_.Pass) { 'pass' } else { 'fail' })" }) -join ', '
+        $scores = @($r.Scores)
+        $judge = if ($scores.Count) { "$((@($scores) | ForEach-Object { "$($_.Id) $($_.Score)" }) -join ', ') ($($r.JudgeModel))" }
+        elseif ($r.JudgeNote) { $r.JudgeNote } else { '-' }
+        $lines += "| $($r.Fixture) | $($r.Model) | $($r.Status) | $graders | $judge | $([math]::Round($r.CostUsd, 2)) |"
+        foreach ($g in @($r.Graders)) { if (-not $g.Pass) { $failed += "- $($r.Fixture), $($g.Name): $($g.Detail)" } }
+    }
+    if ($failed) { $lines += '', 'Failed graders:', ''; $lines += $failed }
+    $text = ($lines -join "`n") + "`n"
+    Set-Content -LiteralPath (Join-Path $Folder 'report.md') -Value $text -NoNewline
+    if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $text -NoNewline }
 }

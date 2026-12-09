@@ -1,0 +1,92 @@
+<#
+.SYNOPSIS
+    Run the evals in tests/evals/: each fixture's command headless on its stage's model, graded, with a report.
+
+.DESCRIPTION
+    For each fixture -Fixture names, builds its repository under -Work with a local origin and the gh stand-in
+    serving its issues, installs -TemplateRoot's commands into it as workflow/Install-HybridWorkflow.ps1 does, runs
+    /<command> <arguments> once, headless, on the model the command's front matter gives its stage, and grades the run:
+    the fixture's graders first, then, when they all pass, an Opus judge on its rubric. Each call gets the budget the run
+    has left. Writes report.json and report.md to -Work, and report.md to the GitHub step summary when there is one.
+    Exits 1 when a fixture fails or isn't run. ADR-0902 says why; docs/tests.md says how to run it and add a fixture.
+
+.PARAMETER Fixture
+    The fixtures to run, each as <command>/<case>, one per value or joined by commas, or all, the default.
+
+.PARAMETER Tool
+    claude, the default, runs each command in headless Claude Code; copilot runs it in the Copilot CLI. The judge
+    always runs in Claude Code.
+
+.PARAMETER MaxBudgetUsd
+    The most the whole run may spend, in US dollars. Defaults to 20.
+
+.PARAMETER TimeoutMinutes
+    The longest each call may run, in minutes. Defaults to 30.
+
+.PARAMETER TemplateRoot
+    The checkout whose commands the fixtures get. Defaults to this repository's working tree.
+
+.PARAMETER Work
+    The scratch folder, deleted and recreated, which keeps each fixture's project and the report.
+
+.PARAMETER NoJudge
+    Run no judge.
+
+.PARAMETER SetupOnly
+    Build and check each fixture without a model: its command is installed, its AGENTS.md says template-feedback: none,
+    the gh stand-in serves its issue, and its known plan's Done-when command fails before a run.
+
+.EXAMPLE
+    .\tests\evals\Invoke-Evals.ps1 -Fixture plan-issue/bugfix -MaxBudgetUsd 5
+#>
+[CmdletBinding()]
+param(
+    [string[]]$Fixture = @('all'),
+    [ValidateSet('claude', 'copilot')][string]$Tool = 'claude',
+    [string]$Claude = 'claude',
+    [string]$Copilot = 'copilot',
+    [double]$MaxBudgetUsd = 20,
+    [double]$TimeoutMinutes = 30,
+    [string]$TemplateRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
+    [string]$Work = (Join-Path ([IO.Path]::GetTempPath()) 'project-template-evals'),
+    [switch]$NoJudge,
+    [switch]$SetupOnly
+)
+$ErrorActionPreference = 'Stop'
+# The runner's Check adds each failed check's name to $failures; the session grader reports a run's own.
+Set-Variable -Name failures -Value ([Collections.Generic.List[string]]::new())
+. (Join-Path $PSScriptRoot '../e2e/Fixture.ps1')
+. (Join-Path $PSScriptRoot 'Evals.ps1')
+$fixtures = @(Get-EvalFixture $PSScriptRoot $Fixture)
+$TemplateRoot = (Resolve-Path -LiteralPath $TemplateRoot).Path
+if (Test-Path -LiteralPath $Work) { Remove-Item -LiteralPath $Work -Recurse -Force }
+New-Item -ItemType Directory -Force $Work | Out-Null
+$Work = (Resolve-Path -LiteralPath $Work).Path
+
+$spent = 0.0
+$results = [Collections.Generic.List[object]]::new()
+foreach ($f in $fixtures) {
+    $project = New-EvalProject $f $TemplateRoot (Join-Path $Work $f.Name.Replace('/', '-'))
+    $result = [pscustomobject]@{
+        Fixture = $f.Name; Command = $f.Command; Arguments = $f.Arguments; Tool = $Tool
+        Model = Get-EvalModel (Join-Path $project.App ".claude/commands/$($f.Command).md")
+        Status = ''; CostUsd = 0.0; Graders = @(); JudgeModel = ''; Scores = @(); JudgeNote = ''
+    }
+    $results.Add($result)
+    if ($SetupOnly) {
+        $result.Graders = @(Test-EvalSetup $f $project)
+        $result.Status = if (@($result.Graders | Where-Object { -not $_.Pass }).Count) { 'fail' } else { 'pass' }
+        continue
+    }
+}
+
+Write-EvalReport $results $Work $Tool $MaxBudgetUsd $spent
+foreach ($r in $results) {
+    if ($r.Status -eq 'pass') { "PASS  $($r.Fixture)" }
+    else { "FAIL  $($r.Fixture)  $($r.Status): $((@($r.Graders) | Where-Object { -not $_.Pass } | ForEach-Object Name) -join ', ')" }
+}
+"Report: $(Join-Path $Work 'report.md')"
+$bad = @($results | Where-Object Status -NE 'pass')
+if ($bad.Count) { "Evals: FAILED ($($bad.Count))"; exit 1 }
+'Evals: PASSED'
+exit 0
