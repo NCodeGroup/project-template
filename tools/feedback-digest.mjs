@@ -191,6 +191,8 @@ const OWN_PEOPLE = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 const PAGE_SIZE = 100;
 const DAY_MS = 24 * 3600000;
 const MAX_COMMENT = 65000;
+// Why a gh call failed: its error output, or its exit code when it printed none.
+const whyFailed = (result) => (result.stderr ?? '').trim() || `gh exited with code ${result.code}`;
 
 export async function main(argv, { gh, log, now = () => Date.now() }) {
   let values;
@@ -222,7 +224,7 @@ export async function main(argv, { gh, log, now = () => Date.now() }) {
   // One GET through gh api: { body } with the parsed JSON, or { why } when the call failed or the answer isn't JSON.
   const get = (path) => {
     const result = gh(['api', path]);
-    if (result.code !== 0) return { why: (result.stderr ?? '').trim() || `gh exited with code ${result.code}` };
+    if (result.code !== 0) return { why: whyFailed(result) };
     try {
       return { body: JSON.parse(result.stdout) };
     } catch {
@@ -276,7 +278,7 @@ export async function main(argv, { gh, log, now = () => Date.now() }) {
   }
   const posted = gh(['api', `repos/${repo}/issues/${comment}/comments`, '--input', '-'], JSON.stringify({ body: digest }));
   if (posted.code !== 0) {
-    log(`Couldn't post the digest on ${repo}#${comment}: ${(posted.stderr ?? '').trim() || `gh exited with code ${posted.code}`}`);
+    log(`Couldn't post the digest on ${repo}#${comment}: ${whyFailed(posted)}`);
     return 1;
   }
   let url;

@@ -296,3 +296,13 @@ test('word sets exactly at CAUSE_THRESHOLD share a cause, and exactly at DUPLICA
   assert.equal(pairs('alpha bravo charlie', 'alpha bravo delta'), 1);
   assert.equal(pairs('alpha bravo charlie', 'alpha bravo delta echo'), 0);
 });
+
+test('a failed gh call that prints no error names its exit code, for a read and for the post', async () => {
+  const read = stand(routes({ 'repos/Org/repo/releases': { fail: ' \n' } }));
+  assert.equal(await digest.main(['--repo', 'Org/repo'], read), 1);
+  assert.ok(read.lines.includes("Couldn't read Org/repo's releases: gh exited with code 1"), read.lines.join('\n'));
+  const s = stand(routes());
+  const gh = (args, input) => (args.includes('--input') ? { code: 4, stdout: '' } : s.gh(args, input));
+  assert.equal(await digest.main(['--repo', 'Org/repo', '--comment', '7'], { ...s, gh }), 1);
+  assert.ok(s.lines.includes("Couldn't post the digest on Org/repo#7: gh exited with code 4"), s.lines.join('\n'));
+});
