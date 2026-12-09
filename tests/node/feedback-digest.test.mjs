@@ -183,3 +183,14 @@ test('--comment posts the digest on that issue and prints its URL, and a failed 
   assert.equal(await digest.main(['--repo', 'Org/repo', '--comment', '7'], failed), 1);
   assert.ok(failed.lines.some((line) => line.startsWith("Couldn't post the digest on Org/repo#7")), failed.lines.join('\n'));
 });
+
+test('runGh passes the input to gh and turns a timeout into a failure', () => {
+  let seen;
+  const ok = digest.runGh(['api', 'user'], 'in', (command, args, options) => {
+    seen = { command, args, input: options.input };
+    return { status: 0, stdout: '{}', stderr: '' };
+  });
+  assert.deepEqual(seen, { command: 'gh', args: ['api', 'user'], input: 'in' });
+  assert.equal(ok.code, 0);
+  assert.equal(digest.runGh(['api', 'user'], undefined, () => ({ error: { code: 'ETIMEDOUT' } })).code, 1);
+});
