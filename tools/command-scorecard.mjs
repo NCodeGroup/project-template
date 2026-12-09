@@ -34,6 +34,7 @@ const PAGE_SIZE = 100;
 const DEFAULT_DAYS = 90;
 const MAX_DAYS = 365;
 const DAY_MS = 24 * 3600000;
+const MAX_REASON = 120;
 
 /** The author associations that mark the project's own people. */
 export const MAINTAINERS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
@@ -56,10 +57,33 @@ export function answersVersion(text) {
   return value === '' ? undefined : value.split('-')[0];
 }
 
-/** The issue numbers of this repository that the description's Closes, Fixes or Resolves lines name, each once. */
+/**
+ * A text's lines outside its fenced code blocks. A fence opens on a line that starts, after up to three spaces, with a
+ * run of three or more backticks or tildes, and closes on a line that holds only a run of the same character at least
+ * as long; a fence left open runs to the text's end.
+ */
+function unfencedLines(text) {
+  const lines = [];
+  let fence;
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const run = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence === undefined) {
+      if (run === undefined) lines.push(line);
+      else fence = run;
+    } else if (run !== undefined && run[0] === fence[0] && run.length >= fence.length && line.trim() === run) {
+      fence = undefined;
+    }
+  }
+  return lines;
+}
+
+/**
+ * The issue numbers of this repository that the description's Closes, Fixes or Resolves lines name, each once; a line
+ * inside a fenced code block names none.
+ */
 export function closingIssues(body, repo) {
   const numbers = [];
-  for (const line of String(body ?? '').split(/\r?\n/)) {
+  for (const line of unfencedLines(body)) {
     const match = /^(?:closes|fixes|resolves) ([A-Za-z0-9._/-]*)#(\d+)\b/i.exec(line.trim());
     if (!match) continue;
     if (match[1] !== '' && match[1].toLowerCase() !== String(repo).toLowerCase()) continue;
@@ -69,10 +93,13 @@ export function closingIssues(body, repo) {
   return numbers;
 }
 
-/** The re-planned steps are the union of the description's `Re-planned steps:` line and the `Re-plan step <N>` commits. */
+/**
+ * The re-planned steps are the union of the description's `Re-planned steps:` line and the `Re-plan step <N>` commits;
+ * a line inside a fenced code block is no such line.
+ */
 export function replannedSteps(body, subjects) {
   const steps = new Set();
-  const line = /^Re-planned steps: (\d+(?:, \d+)*)\.?[ \t]*\r?$/m.exec(String(body ?? ''));
+  const line = unfencedLines(body).map((text) => /^Re-planned steps: (\d+(?:, \d+)*)\.?[ \t]*$/.exec(text)).find(Boolean);
   if (line) for (const number of line[1].split(', ')) steps.add(Number(number));
   for (const subject of subjects ?? []) {
     const match = /^Re-plan step (\d+)\b/.exec(String(subject));
@@ -117,7 +144,7 @@ export function stopOf(body) {
   }
   if (command === undefined) return undefined;
   let reason = first.replace(/^Autopilot: /, '');
-  if (reason.length > 120) reason = `${reason.slice(0, 117)}...`;
+  if (reason.length > MAX_REASON) reason = `${reason.slice(0, MAX_REASON - 3)}...`;
   return { command, reason };
 }
 
@@ -388,13 +415,14 @@ export async function main(argv, { gh, log, now = () => Date.now(), write = (pat
 }
 
 const GH_TIMEOUT_MS = 120000;
+const GH_MAX_BUFFER = 64 * 1024 * 1024;
 
 /**
  * Runs gh with the argument array through spawn (spawnSync, or a stand-in in the tests), and returns { code, stdout,
  * stderr }. A call that can't start, times out or is stopped by a signal fails with code 1.
  */
 export function runGh(args, spawn = spawnSync) {
-  const result = spawn('gh', args, { encoding: 'utf8', timeout: GH_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 });
+  const result = spawn('gh', args, { encoding: 'utf8', timeout: GH_TIMEOUT_MS, maxBuffer: GH_MAX_BUFFER });
   const stdout = result.stdout ?? '';
   if (result.error?.code === 'ETIMEDOUT') return { code: 1, stdout, stderr: `gh timed out after ${GH_TIMEOUT_MS / 1000} s` };
   if (result.error) return { code: 1, stdout, stderr: result.error.message };

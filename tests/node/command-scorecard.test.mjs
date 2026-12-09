@@ -382,3 +382,15 @@ test('a failed read of page 2 of the pull requests or feedback issues stops main
     assert.deepEqual(s.writes, [], list);
   }
 });
+
+test('closingIssues and replannedSteps skip the lines inside a fenced code block, LF or CRLF', () => {
+  const body = [
+    'Summary.', '', '```text', 'Closes #8', 'Re-planned steps: 9.', '```', '',
+    '~~~~', 'Fixes #6', '~~~', 'Re-planned steps: 7.', '~~~~', '',
+    'Re-planned steps: 3.', 'Closes #4', '````', 'Resolves #5', '```', 'Re-planned steps: 1.',
+  ];
+  for (const eol of ['\n', '\r\n']) {
+    assert.deepEqual(closingIssues(body.join(eol), 'Org/lib'), [4], JSON.stringify(eol));
+    assert.deepEqual(replannedSteps(body.join(eol), ['Re-plan step 2: B']), [2, 3], JSON.stringify(eol));
+  }
+});
