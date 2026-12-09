@@ -1868,6 +1868,10 @@ Check 'workflow: a re-plan that only keeps a list in Out of scope current commen
 $m = @(Get-MissingText $replanCopies ('counting only the commits the plan''s branch added since it left the default branch', 'as `git log --format=%s "origin/<default>..HEAD"` lists them'))
 Check 'workflow: replan-step counts only the Re-plan step commits the plan branch added toward its limit of two' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When the failure is in the pull request''s changes but no change in this repository can fix it', 'saying that the entry''s issue is to be linked as blocked by each of them', 'while its draft pull request stays open for when they land'))
+$m += @(Get-MissingText $stopFiles 'A failure the pull request causes whose fix lies only in another repository gets no fix step here')
+Check 'workflow: a failed check whose fix lies only in another repository stops the entry and names the issues it waits on' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
