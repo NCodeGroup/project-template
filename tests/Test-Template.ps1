@@ -547,6 +547,9 @@ Check 'tests/node/comment-width.mjs: every node --test case passes' ($LASTEXITCO
 # tools/feedback-digest.mjs has no suite of its own, since each suite needs a CI entry, so this suite runs its cases.
 $digestOutput = node --test "$repoRoot/tests/node/feedback-digest.test.mjs" 2>&1 | Out-String
 Check 'tools/feedback-digest.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $digestOutput.Trim()
+# tools/repeated-rules.mjs has no suite of its own either, so this suite runs its cases.
+$repeatedOutput = node --test "$repoRoot/tests/node/repeated-rules.test.mjs" 2>&1 | Out-String
+Check 'tools/repeated-rules.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $repeatedOutput.Trim()
 $copierCommand = @(if (Get-Command copier -ErrorAction SilentlyContinue) { 'copier' } elseif (Get-Command uvx -ErrorAction SilentlyContinue) { 'uvx', '--from', 'copier', 'copier' } else { throw 'Copier not found. Install it with: uv tool install copier' })
 # Render every case at once, then check each: the renders don't depend on each other, and each takes seconds.
 $renders = @($cases | ForEach-Object -ThrottleLimit ([Environment]::ProcessorCount) -Parallel {
