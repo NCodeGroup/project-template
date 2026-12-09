@@ -230,7 +230,7 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - **For:** Always
 - Every `tests/Test-*.ps1` script has a `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, so CI runs it
   - **For:** Always
-- `docs/tests.md` names every `tests/Test-*.ps1` script, and `docs/layout.md` gives each its own ``- `tests/<name>`:`` item, so every suite is described
+- `docs/tests.md` links a page in `docs/tests/` that exists for every `tests/Test-*.ps1` script, and `docs/layout.md` gives each its own ``- `tests/<name>`:`` item, so every suite is described — after the same check names, on a fixture, a script with no layout item, one whose page is missing and one `docs/tests.md` links to no page
   - **For:** Always
 - `tests/Test-Markdown.ps1` passes, run in a child PowerShell whatever `-Only` names, so `README.md`, `USAGE.md`, `CONTRIBUTING.md` and every page in `docs/` keep every table row to 300 characters, every other line outside code to 400 and every relative link resolving before CI's Markdown job runs — after the same call fails on a fixture whose `README.md` has a 401-character line, naming that line
   - **For:** Always

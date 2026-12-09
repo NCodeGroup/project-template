@@ -39,7 +39,7 @@
   - Existing rulesets and required rules:
     - It leaves alone the ruleset of a repository whose default branch already requires pull requests or that already has the ruleset, except that it turns on that ruleset's conversation resolution where it is off, sending only its rules, also with -WhatIf and a reported refusal
     - It updates the ruleset it made when `-RequireChecks` is given
-    - It requires every conversation resolved and the required checks to pass on an up-to-date branch
+    - It requires every conversation resolved and the required checks to pass on an up-to-date branch, unless a merge queue that its gate counts stands in for that requirement (ADR-0904)
   - CodeQL and code scanning:
     - It adds the CodeQL code-scanning rule (warnings and above, security alerts of any severity) and the extended query suite where CodeQL's default setup is configured and analyzes a language, which the summary names, even one that names no suite, and reports the repository as failed, with nothing else changed, when the switch is refused
     - It keeps the rule on an update and leaves it out elsewhere, saying why and switching no suite where the setup is configured with no language, word for word as NCodeGroup/docs and NCodeGroup/brand answered on 2026-11-16, or its answer lists none, also with `-WhatIf`
