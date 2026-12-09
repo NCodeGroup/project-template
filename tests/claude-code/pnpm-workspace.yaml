@@ -1,4 +1,5 @@
-# pnpm's settings for tests/claude-code, the same as tests/node/pnpm-workspace.yaml's (ADR-0202).
+# pnpm's settings for tests/claude-code, which match tests/node/pnpm-workspace.yaml's except for the one allowBuilds
+# entry, for Claude Code (ADR-0202).
 # A version installs only once it is three days old, the cooldown Dependabot waits (ADR-0009), in minutes.
 minimumReleaseAge: 4320
 # An install fails on a dependency build script that no allowBuilds entry allows (ADR-0202).
