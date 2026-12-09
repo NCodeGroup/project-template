@@ -149,10 +149,10 @@
     PublicAPI.Unshipped.txt, and the plan that releases 1.0.0 moves it.
     unfiled counts the follow-ups of PLAN.md's ## Follow-ups section, up to the next ## heading: each line that starts
     with "- " or "* ", read with the indented lines that follow it, whose last line doesn't end with a mark /ship-plan
-    appends: an em dash, then "filed as #<number>" or "already tracked as
-    #<number>", either with <owner/repo> before the #, or "dropped". A line that says only None or Nothing doesn't
-    count. It is 0 without the section and - without a plan. next is ship-plan rather than finish-plan for a landed plan
-    while unfiled is above 0 and the Landing section's follow-ups isn't none, so /ship-plan files them.
+    appends: an em dash, then "filed as #<number>" or "already tracked as #<number>", either with <owner/repo> before
+    the #, or "dropped". A line that says only None or Nothing doesn't count. It is 0 without the section and - without
+    a plan. next is ship-plan rather than finish-plan for a landed plan while unfiled is above 0 and the Landing
+    section's follow-ups isn't none, so /ship-plan files them.
     analyses names the other worktrees under .claude/worktrees/ that hold no PLAN.md but an ANALYSIS.md, or whose newest
     commit's subject starts with "Record decision: ", as <name>=<title> sorted by name and joined by "; ", or -. The
     title is ANALYSIS.md's first # heading without an "Analysis:" prefix, else the subject after "Record decision: ".
