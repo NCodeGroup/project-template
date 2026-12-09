@@ -1898,6 +1898,9 @@ Check 'workflow: review-plan-diff records Reviewed: only for the unchanged head 
 $m = @(Get-MissingText $triageFiles ('That search finds when the rule''s current words first appeared in that file, not when the rule first shipped', 'name the earliest release that held the rule'))
 Check 'workflow: triage-issues checks the earlier wordings of a rule before it names the first release that shipped it' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $replanCopies 'When `git log` fails, such as for want of an `origin/<default>` ref, that count is unknown, never none')
+Check 'workflow: replan-step stops and asks when its count of the Re-plan step commits fails, never counting none' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
