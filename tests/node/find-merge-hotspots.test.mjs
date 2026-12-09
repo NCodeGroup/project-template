@@ -4,9 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, linkSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { conflictedFiles, findHotspots, rankHotspots } from '../../template/.template/find-merge-hotspots.mjs';
 
@@ -75,6 +75,38 @@ test('the script prints the table for the last --merges merges and exits 0', () 
     assert.ok(run.stdout.startsWith('2 merges into HEAD read; 2 merges of it into a branch, 1 with conflicts.\n'), run.stdout);
     assert.ok(run.stdout.includes('\n| `list.md` | 1 | 1 |\n| `other.md` | 1 | 0 |\n'), run.stdout);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the script reads the branch --branch names, not the one checked out, and exits 2 for --branch without a value', () => {
+  const dir = repository();
+  try {
+    execFileSync('git', ['switch', '-q', 'first'], { cwd: dir, env, stdio: 'ignore' });
+    const run = spawnSync(process.execPath, [script, '--branch', 'main'], { cwd: dir, env, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    assert.ok(run.stdout.startsWith('3 merges into main read; 2 merges of it into a branch, 1 with conflicts.\n'), run.stdout);
+    assert.ok(run.stdout.includes('\n| `list.md` | 2 | 1 |\n| `other.md` | 1 | 0 |\n'), run.stdout);
+    const bare = spawnSync(process.execPath, [script, '--branch'], { cwd: dir, env, encoding: 'utf8' });
+    assert.equal(bare.status, 2);
+    assert.match(bare.stderr, /^Usage: /);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the script exits 1 naming Git 2.36, with no table, where git is older', () => {
+  const bin = mkdtempSync(join(tmpdir(), 'merge-hotspots-git-'));
+  try {
+    // The stand-in git is a link to, or a copy of, this node; the module NODE_OPTIONS preloads answers git version as
+    // Git 2.35 does in a process named git, and leaves node itself alone.
+    const standIn = join(bin, process.platform === 'win32' ? 'git.exe' : 'git');
+    try { linkSync(process.execPath, standIn); } catch { copyFileSync(process.execPath, standIn); }
+    const old = join(bin, 'old-git.cjs');
+    writeFileSync(old, "if (/^git(\\.exe)?$/i.test(require('node:path').basename(process.execPath))) { process.stdout.write('git version 2.35.0\\n'); process.exit(0); }\n");
+    const pathKey = Object.keys(env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
+    const options = { ...env, [pathKey]: `${bin}${delimiter}${env[pathKey] ?? ''}`, NODE_OPTIONS: `--require "${old.replaceAll('\\', '/')}"` };
+    const run = spawnSync(process.execPath, [script], { cwd: bin, env: options, encoding: 'utf8' });
+    assert.equal(run.status, 1, run.stderr);
+    assert.equal(run.stderr, 'find-merge-hotspots: git 2.36 or later is needed, for --remerge-diff\n');
+    assert.equal(run.stdout, '');
+  } finally { rmSync(bin, { recursive: true, force: true, maxRetries: 5 }); }
 });
 
 test('the script exits 2 for an argument it does not take, and 1 with the error and no table where git fails', () => {
