@@ -1895,6 +1895,9 @@ $m = @(Get-MissingText $reviewCopies ('Note `<reviewed>`, the commit `git rev-pa
 $m += @(Get-MissingText $followUpShipFiles 'set the plan''s `Reviewed:` line to `Reviewed: <the commit git rev-parse HEAD then prints>`')
 Check 'workflow: review-plan-diff records Reviewed: only for the unchanged head it read, and ship-plan moves the line after its rebase' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $triageFiles ('That search finds when the rule''s current words first appeared in that file, not when the rule first shipped', 'name the earliest release that held the rule'))
+Check 'workflow: triage-issues checks the earlier wordings of a rule before it names the first release that shipped it' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
