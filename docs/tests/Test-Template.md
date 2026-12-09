@@ -188,7 +188,11 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - **For:** Every rendered file
 - No comment line past 120 columns, apart from one that is a single unbreakable token, as `tests/node/comment-width.mjs` finds them, after its `node --test` cases pass
   - **For:** Every rendered file
+- Every `node --test` case of `tests/node/transcript-review.test.mjs` passes, which drive `tools/transcript-review.mjs` with seeded transcripts and a stand-in `gh`: it counts each seeded correction under its command, stops at an entry it can't read, offers only the kinds that came back, files or comments only on the person's yes, stops on a failed read, and files no transcript text, path or branch
+  - **For:** Always
 - Every `node --test` case of `tests/node/feedback-digest.test.mjs` passes, which drive `tools/feedback-digest.mjs` with seeded issues and a stand-in `gh`: it groups `feedback` issues by command and likely cause, flags a seeded fix that didn't hold, keeps only the issues the project's own people or the run's login wrote, stops on a failed read, and posts with `--comment`
+  - **For:** Always
+- Every `node --test` case of `tests/node/repeated-rules.test.mjs` passes, which drive `tools/repeated-rules.mjs` with two fixture repositories and a stand-in `gh`: a rule both add in other words files one issue naming both and the template file, one repository's rule files nothing, a private repository is never named or quoted, and a failed read stops it
   - **For:** Always
 - Every `shell: pwsh` `run:` block of a workflow or action parses as PowerShell (`${{ }}` expressions set aside), in each render and in this repository's own `.github` workflows
   - **For:** Every rendered file, and this repository

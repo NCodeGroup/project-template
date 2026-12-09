@@ -29,4 +29,5 @@
   - No judge runs when `git add --intent-to-add` or `git diff` fails, and its note gives the command and git's error; a judge that stops with an error once its CLI is found has an unknown cost, with a warning
   - A Copilot run's cost is its AI credits in US dollars
   - `.github/workflows/evals.yml` runs only on `workflow_dispatch`, in the `evals` environment, and only its harness step gets `ANTHROPIC_API_KEY`
+  - `.github/workflows/evals.yml` installs Claude Code with `pnpm install --frozen-lockfile` from `tests/claude-code`, never with `npm install --global`: its `package.json` pins Claude Code exactly, its `pnpm-lock.yaml` locks that pin, its `pnpm-workspace.yaml` allows only Claude Code's build script, and Dependabot's `npm` entry for `/tests/claude-code` keeps the pin current
   - **For:** Always

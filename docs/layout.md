@@ -19,7 +19,9 @@
 - `docs/kanban-board.md`: `kanban-board.mjs`: how to run it, what it sets, and the steps GitHub's API leaves to you
 - `docs/outside-contributions.md`: `outside-contributions.mjs`: how to run it and what each line reports
 - `docs/command-scorecard.md`: `command-scorecard.mjs`: how to run it, where its figures go and what it counts
+- `docs/transcript-review.md`: `transcript-review.mjs`: how to run it, what it counts and what it never sends
 - `docs/feedback-digest.md`: `feedback-digest.mjs`: how to run it and what the digest lists
+- `docs/repeated-rules.md`: `repeated-rules.mjs`: how to run it, what it reads and what it proposes
 - `docs/update-project.md`: `Update-Project.ps1`: its parameters, what happens to each file, the warnings it prints, and how to plan an update with `/plan-template-update`
 - `docs/stay-current.md`: Keep a Project Current: what keeps each kind of pin current, the pins inside the template, and the NCode Review bump that merges itself
 - `docs/change-template.md`: How to Change the Template: the rules each step follows
@@ -41,7 +43,9 @@
 - `tools/Get-AdoptionChecklist.ps1`: Audit an adopted repository by `-Path` to its clone: run every row of [docs/adopt.md](../docs/adopt.md#8-checklist)'s Checklist through the clone, `gh` and the baseline and Scorecard scripts' `-WhatIf` runs, and print each as done, not done, unreadable or does not apply, changing nothing
 - `tools/outside-contributions.mjs`: Report, for each repository whose `contributions` answer is `open`, the outside contributors' pull requests of the last 90 days or `--days <n>`: opened, merged, closed without merging and open, the median time to a maintainer's first response, the authors with two or more merged, and the open good first issues with their age; read-only, through `gh`
 - `tools/command-scorecard.mjs`: Score the shipped commands' runs in the repositories `--repo` names, over the last 90 days or `--days <n>`, by command and template version: each plan pull request's re-planned steps, NCode Review findings, `/address-feedback` rounds and `Autopilot:` stops, and the `feedback` issues filed; read-only, through `gh`, and a failed read stops it
+- `tools/transcript-review.mjs`: Count the interrupts, denied tool calls and correcting messages in the person's own Claude Code transcripts of the last 30 days or `--days <n>`, by shipped command and kind, on their own machine and only when they run it; `--file` offers each kind that came back as a `feedback` issue that holds its command, summary, counts and dates alone, filed only on their yes
 - `tools/feedback-digest.mjs`: Digest a repository's `feedback` issues of the last 180 days or `--days <n>`: grouped by the command each title names and by likely cause, with the likely duplicates and, first, each fix that didn't hold; read-only through `gh`, but for the comment `--comment <issue number>` posts
+- `tools/repeated-rules.mjs`: Propose for the template, as `feedback` issues, the rules two or more of the repositories `--repo` names each added to their own `AGENTS.md`, `.claude/rules/` or `.github/instructions/` since their last template update; read-only through `gh`, but for the issues `--file` files, which name and quote no private repository
 - `brand.lock.json`, `vendor-brand.mjs`: The NCodeGroup/brand release `template/NCodeGroup.png` comes from, the NCode `{N}` mark on the blue NuGet tile, and the script that release ships to vendor and check it
   - `node vendor-brand.mjs --check` checks both files against the lock offline.
   - `node vendor-brand.mjs --update <version>` takes a newer release once `gh attestation verify` proves its archive was built by that repository.
@@ -183,7 +187,9 @@
   - `check-devcontainer.mjs`, which fails when a step of a render's `copilot-setup-steps.yml` has no counterpart in its dev container's setup.
   - `comment-width.mjs`, which finds the comment lines past 120 columns in a render and wraps them in the template's sources, with its `node --test` cases in `comment-width.test.mjs`.
   - `command-size.mjs`, which fails on a rendered command, prompt, skill or agent past its budget in `tests/command-size-budgets.json` and reports the ten largest, and whose `write` adds a budget for each new file, with its `node --test` cases in `command-size.test.mjs`.
+  - `transcript-review.test.mjs`, the `node --test` cases of `tools/transcript-review.mjs`, which drive it with seeded transcripts and a stand-in `gh`.
   - `feedback-digest.test.mjs`, the `node --test` cases of `tools/feedback-digest.mjs`, which drive it with seeded issues and a stand-in `gh`.
+  - `repeated-rules.test.mjs`, the `node --test` cases of `tools/repeated-rules.mjs`, which drive it with two fixture repositories and a stand-in `gh`.
   - `markdown.mjs`, which `tests/Test-Markdown.ps1` runs:
     - Checks the table rows, long lines and relative links of `README.md`, `USAGE.md`, `CONTRIBUTING.md` and the `docs/` pages.
     - Rewrites a table as a list.
