@@ -306,6 +306,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - Every generated command, prompt and skill but `execute-step`, and the planner, reviewer and orchestrator agents, hold `workflow/templates/_template-feedback.md` once, and the executor's never; no generated file keeps `{{STATE_SCRIPT}}`; `New-PlanPrompt.ps1` appends the section to every prompt but `execute-step` (ADR-0092)
   - **For:** Always
+- `workflow/templates/_template-feedback.md` has a `Bug` it files say whether a fixture could reproduce it (ADR-0902)
+  - **For:** Always
 - The installer writes the template version to `.template-version` at the repository root; `template/` and this repository's root have no installer-written copy
   - **For:** Always
 - Every executor — the Copilot Implementer, the `execute-step` prompt, and the Copilot CLI and Claude Code `plan-executor` agents — runs on Claude Sonnet 5.5

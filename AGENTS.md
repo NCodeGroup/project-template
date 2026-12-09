@@ -16,6 +16,7 @@ This repository's own tooling follows the rule it gives every project, [ADR-0021
 - Each read a command makes says what happens when it fails, and a failed read answers nothing: never an empty list, a missing file, a default or a decision.
 - A comment, test name or test description states the rule it holds to, never the issue or pull request that added it, which a reader of the code can't see.
 - A change that moves a value or a rule first searches the repository for every other place that states it, such as a check, a tool, a test or a page in `docs/`, with `git grep`, and changes each one in the same plan: the minimum PowerShell version `tools/Get-AdoptionChecklist.ps1` keeps has to move when `docs/adopt.md`'s does, and a setting a command reads for each repository it works in comes from that repository, never from one repository for all of them.
+- A plan that changes the text of a command, prompt, skill or agent the template ships names under its Decisions the evidence that the change helped, as [ADR-0902](template/docs/decisions/project-template/0902-the-shipped-commands-improve-through-measured-changes-to-their-text.md) says: an eval in `tests/evals/` that fails before the change and passes after it, or a scorecard signal that moves. A plan that fixes a `feedback` `Bug` in one adds the fixture that reproduces it. Where no eval or fixture can do that, or `tests/evals/` has no harness yet, its Decisions say why.
 
 ## Tests
 
