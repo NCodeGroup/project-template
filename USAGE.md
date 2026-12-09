@@ -315,7 +315,7 @@ It judges those too, lists those that hold for you, and replies `Autopilot: left
 
 A finding that holds but asks for behavior the issue doesn't ask for, because the default branch already behaves that way or the plan puts it out of scope, gets no fix: it replies `Autopilot: left as a follow-up` and adds it to the plan's follow-ups.
 
-It comments `/review` after each push of its first `max-review-rounds` rounds of review feedback, the Landing section's value, 3 by default, and after those rounds asks for no further review but still fixes and replies.
+It comments `/review` after each push of its first `max-review-rounds` rounds of review feedback, the Landing section's value, 3 by default, and after those rounds asks for no further review but still fixes and replies. It comments only once it has replied on each thread of the round, so the review reads every reply, such as one that declines a finding.
 
 A push that only merges the default branch in, such as a renumber or merge step's, counts as no round and always gets `/review`, because the ruleset's approval must be of the last push.
 
@@ -355,9 +355,9 @@ An issue that needs a decision stops and keeps its worktree for `/continue-plan`
 
 The plan records it on an `Issue:` line under its title and posts itself to each issue as one collapsed comment, so each issue keeps a snapshot, with `gh`.
 
-A re-plan that changes the Decisions or adds or removes steps posts a short follow-up on the issues those steps serve, or on every issue of the plan when it changes the Goal or Out of scope.
+A re-plan that changes the Decisions or adds or removes steps posts a short follow-up on the issues those steps serve, or on every issue of the plan when it changes what the plan does or leaves out, such as its Goal; a change that only keeps a list in Out of scope current comments on the changed steps' issues alone.
 
-When you ask for the push, the pull request description gets a short summary of the plan and `Closes #42`. `/run-issues` writes it again after each review round that adds fix steps, so it describes the plan that lands.
+When you ask for the push, the pull request description gets a short summary of the plan and `Closes #42`. `/run-issues` writes it again after each review round that adds fix steps, so it describes the plan that lands, keeping the `Release:` line the release workflow reads when the pull request merges.
 
 Only the planning session posts; the executor never calls `gh`.
 
@@ -415,6 +415,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - You may approve only its first stories: the rest stay proposed in the epic's body, for a later run to file.
   - A follow-up a story covers that already sits under another epic moves under this one only when you approve that move.
   - Then it files each story with its type, as a sub-issue of the epic, with its "blocked by" links, through GitHub's REST API, so it works in a Claude Code cloud session too.
+  - An open issue a new story blocks without covering it, such as one that names a placeholder blocker, gets its "blocked by" link to that story, and its callout, `Depends on` section and title name it.
   - A body that names a story filed after it names it by a placeholder until every story is filed, then gets the story's number.
   - Its reply names the one run that takes the stories next: `/run-epic #12` when any story lands in another repository, else `/run-issues epic:#12`.
 - `/triage-issues epic:#12` lists the epic's open stories in that order.
@@ -474,7 +475,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 
 - `/run-feedback #42` repeats that pass until the pull request merges or closes, about every minute while a check run or a review is pending and up to every five minutes while nothing moves.
   - Besides the comments, each pass fixes a conflict, a branch the default branch's rules require to be up to date, failing checks and code scanning alerts on the pull request's changes, and names a secret scanning alert on its commits for you.
-- After each push, when the project runs NCode Review, it comments `/review`, because NCode Review reviews again only when someone who can write to the repository asks, and waits up to an hour for that review.
+- After each push and the replies that go with it, when the project runs NCode Review, it comments `/review`, because NCode Review reviews again only when someone who can write to the repository asks, and waits up to an hour for that review.
   - NCode Review reads the command from the comment's first line and sets aside everything from a `---` line on.
   - So the run leaves the comment as it posted it, with whatever footer the session's tooling appends, such as a Claude Code cloud session's or another agent's.
 - It judges every one of the bot's findings, whatever its severity, nits included.
@@ -529,7 +530,7 @@ A re-plan is an empty commit only when the state script exits 0 and reads no pul
 For any other answer, a pull request that is open, merged or closed, `unknown`, or a state script that fails, a re-plan is recorded as a `- Re-plan step N: <title>` line under the plan's Decisions instead, since an empty commit pushed to an open pull request would reach the default branch, and no other answer rules one out.
 
 - `PLAN.md` is never committed, because it is gitignored.
-- When the review is clean, it records the commit it reviewed in `PLAN.md` and names `/ship-plan`.
+- When the review is clean and nothing was committed or changed while it read the work, it records the commit it reviewed in `PLAN.md` and names `/ship-plan`, which moves that line to the new head when it drops the plan's empty commits.
 
 That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 
@@ -551,10 +552,12 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
   They re-run it once, comment once on the pull request whose recommendation they hold back, and recommend it once every run on that commit has passed.
   A Dependabot update job, a run whose `path` starts with `dynamic/dependabot/`, doesn't count: they name a failed one in their report instead ([ADR-0069](template/docs/decisions/project-template/0069-a-dependabot-update-job-doesnt-stop-the-line.md)).
   A run GitHub files under that commit for an issue, a pull request or a discussion, such as the review workflow's run for a comment, doesn't count either: it builds, tests and releases nothing of the commit.
+  A failed run counts no more once a later run of the same workflow on the same commit has passed, such as one a person started there.
   A workflow whose `push` trigger takes that commit, by its branch and `paths` filters, and that has no run on it two hours after the commit reached the default branch stops the line too, never counting as passed: GitHub dropped the push event that starts it.
   They revert nothing and start no run for it; a person starts a run of it on the commit or lands a later one ([ADR-0080](template/docs/decisions/project-template/0080-a-push-workflow-that-doesnt-run-on-a-merge-commit-stops-the-line.md)).
 - Under either `merge` value, they also recommend no merge until every check run on the pull request's head has completed and none has failed; `/run-issues` and `/run-issues-all-in` give a failed one a fix step built from its job's log, and a check run on an older head needs nothing.
   - Every failed check run first gets one re-run of its failed jobs, also one in a check the pull request adds, which can fail on a runner unlike the one it was written on; only a failure that comes back is judged, and one outside the pull request's changes, such as a timeout in a test it doesn't touch, is left for you. `/run-feedback` does the same.
+  - A failure the pull request causes that only a change in another repository can fix, such as names it removes that another repository's code still reads, gets no fix step: the run stops the issue, naming that repository and the issues the fix needs there, to link as its blockers, and its draft pull request stays open until they land.
 - With `gate: <command>` it runs that command before it pushes and stops when it fails.
 - With `prelude: <command>`, such as `prelude: ./build/env.ps1`, it runs that command first in the gate's PowerShell, dot-sourced.
   - It puts tools such as Node installed through nvs on `PATH`, as the executors do before each Done-when command.
@@ -688,6 +691,7 @@ A plan is in its worktree, whichever tool wrote it: to continue it in the other 
   - Claude Code: `/orchestrate-plan <name>` from the main checkout, or `/orchestrate-plan` from a session in the worktree; `/execute-step` for one step.
   - With no plan worktree open, they work on a `PLAN.md` left at a checkout's root
 - A step that came back `[?]`: `/replan-step N` in either; then execute again in either
+  - A step escalated only because its check failed once, whose check then passes twice when `/orchestrate-plan` runs it, is marked done with no re-plan, and the failure becomes a follow-up.
   - A step whose decision the project routes to another planner or a person, such as a change to a decision record, stays `[?]`: `/replan-step` adds its analysis and that route to the step's Escalation line, and `/orchestrate-plan` stops for you.
 - A stopped `/address-feedback #42` run:
   - `/address-feedback #42` in the other, from the main checkout.

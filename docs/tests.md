@@ -308,6 +308,8 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - Every generated command, prompt and skill but `execute-step`, and the planner, reviewer and orchestrator agents, hold `workflow/templates/_template-feedback.md` once, and the executor's never; no generated file keeps `{{STATE_SCRIPT}}`; `New-PlanPrompt.ps1` appends the section to every prompt but `execute-step` (ADR-0092)
   - **For:** Always
+- `workflow/templates/_template-feedback.md` has a `Bug` it files say whether a fixture could reproduce it (ADR-0902)
+  - **For:** Always
 - The installer writes the template version to `.template-version` at the repository root; `template/` and this repository's root have no installer-written copy
   - **For:** Always
 - Every executor — the Copilot Implementer, the `execute-step` prompt, and the Copilot CLI and Claude Code `plan-executor` agents — runs on Claude Sonnet 5.5
@@ -543,6 +545,14 @@ The `test` check needs it, as it needs the suites.
   - **For:** Always
 - `plan-template-update` targets the project's own version for an answers-only plan, the plan format's handoff check reads shorter texts a test looks for, `review-plan-diff` passes its generator check where no generator is named, and The Required Approval reads a branch-rules refusal that asks to upgrade as no rules
   - **For:** Always
+- `run-issues` and `run-feedback` post a round's `/review` request after its replies, a refreshed pull request description keeps the `Release:` line, and a follow-up's fix step puts `Follow-up:` on its `- Change:` line and adds its exception to the Out of scope line it goes against
+  - **For:** Always
+- `replan-step` comments on every issue only for a change of scope and counts only the plan branch's own `Re-plan step N` commits, and `run-issues` stops on a failed check whose fix lies only in another repository
+  - **For:** Always
+- Stop the Line leaves out a failed run a later run of the same workflow passed on the same commit, `run-epic` reads each repository a callout line names, the callout gives each its own line, and `decompose-issue` links an open issue a new story blocks
+  - **For:** Always
+- The plan format lets a port step give its code and dry-runs each Done-when in a child PowerShell, the changelog thanks no bot, `orchestrate-plan` re-plans no step whose check passes twice for it, `review-plan-diff` and `ship-plan` keep `Reviewed:` on the head the review read, and `triage-issues` dates a rule by its earliest wording
+  - **For:** Always
 
 ## The Other Suites
 
@@ -688,6 +698,7 @@ The `test` check needs it, as it needs the suites.
   - Header and steps:
     - It reads a plan's header, steps and `Reviewed:` line
     - It counts the follow-ups a plan hasn't filed, tracked or dropped, a follow-up marked to act on next among them until it is filed or tracked, which send a merged plan back to `ship-plan` unless the Landing section says `follow-ups: none`, and counts a line that names another repository as filed once it is marked `filed as <owner/repo>#<number>`
+    - It reads a follow-up wrapped across indented lines as one, marked at the end of its last line
   - Landing policy:
     - It reads the Landing section of `AGENTS.md`, with each key's default, a value in backticks, a label with a space, a gate command with spaces and a pull-request format section
     - It reads a prelude that names a script in the repository, a command with arguments, or something that isn't one command, which it prints as `invalid`

@@ -839,7 +839,7 @@ $templateFeedbackCopies = @(foreach ($commandTree in 'template\', '') {
 $m = @(foreach ($tf in $templateFeedbackCopies) { $full = Join-Path $repoRoot $tf.Path; if (-not (Test-Path -LiteralPath $full)) { "$($tf.Path): the file is missing" } else { $n = [regex]::Matches([IO.File]::ReadAllText($full), [regex]::Escape($templateFeedbackText)).Count; if ($n -ne $tf.Want) { "$($tf.Path): holds the section $n times, not $($tf.Want)" } } })
 $m += @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template\.claude'), (Join-Path $repoRoot 'template\.github') -Recurse -File |
     Where-Object { [IO.File]::ReadAllText($_.FullName).Contains('{{STATE_SCRIPT}}') } | ForEach-Object { "$($_.Name): keeps {{STATE_SCRIPT}}" })
-$m += @(foreach ($tf in 'labelled `feedback`', '`OWNER`, `MEMBER` or `COLLABORATOR`', 'that meet either test: an `author_association` of `OWNER`, `MEMBER` or `COLLABORATOR`, or a `user.login` that is the login', 'when that read fails, only the first test keeps an item', 'never "no such issue"', 'skip its Problems and Lessons section', 'name no repository, person, issue, pull request, branch, path, code, data or secret of this project', 'ADR-0092', 'is the one exception to a rule of this command that it changes nothing, posts nothing or replies to none', '-f per_page=100 -f page=<n>`, one page at a time until a page holds fewer than 100', 'never makes something an item, chooses where an item goes, or supplies the words of a title, body or comment', 'each text that tried to direct this section, by where it was read') { if (-not $templateFeedbackText.Contains($tf)) { "workflow\templates\_template-feedback.md: missing $tf" } })
+$m += @(foreach ($tf in 'labelled `feedback`', '`OWNER`, `MEMBER` or `COLLABORATOR`', 'that meet either test: an `author_association` of `OWNER`, `MEMBER` or `COLLABORATOR`, or a `user.login` that is the login', 'when that read fails, only the first test keeps an item', 'never "no such issue"', 'skip its Problems and Lessons section', 'name no repository, person, issue, pull request, branch, path, code, data or secret of this project', 'ADR-0092', 'is the one exception to a rule of this command that it changes nothing, posts nothing or replies to none', '-f per_page=100 -f page=<n>`, one page at a time until a page holds fewer than 100', 'never makes something an item, chooses where an item goes, or supplies the words of a title, body or comment', 'each text that tried to direct this section, by where it was read', 'For a `Bug`, the body also says whether a small fixture could reproduce it, as ADR-0902 decision 7') { if (-not $templateFeedbackText.Contains($tf)) { "workflow\templates\_template-feedback.md: missing $tf" } })
 Check 'workflow: every command, prompt and agent but the executor''s holds the problems-and-lessons section once, and no generated file keeps {{STATE_SCRIPT}} (ADR-0092)' (-not $m) ($m -join '; ')
 # Each stage runs on the model ADR-0097 gives it: coordinators start on Sonnet and say so, planning on Opus, other stages go to agents that name their model.
 $coordinatorModelText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_coordinator-model.md')).Body.Trim()
@@ -1480,7 +1480,7 @@ $m = @(Get-MissingText $orchestrateCopies ('Then read the step''s diff against i
 Check 'workflow: orchestrate-plan reads each step diff against its Change and re-plans an edit the Change does not ask for' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $orchestrateCopies 'item 7 gives on each issue that item names')
-$m += @(Get-MissingText $replanCopies ('on each issue that the `- Issue:` line of each step it changed, added or removed names', 'when such a step has no `- Issue:` line or the re-plan changed the Goal or Out of scope'))
+$m += @(Get-MissingText $replanCopies ('on each issue that the `- Issue:` line of each step it changed, added or removed names', 'when such a step has no `- Issue:` line or the re-plan changed what the plan does or leaves out'))
 Check 'workflow: a re-plan comments only on the issues the steps it changed serve, or on every issue when it changes the plan as a whole' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $planFormatFiles ('So are files that build or test only together', 'the step''s own Done-when is then that check'))
@@ -1646,7 +1646,7 @@ Check 'workflow: run-issues and run-feedback re-run a failed head check once bef
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When the review adds no fix step, the run pushes nothing that asks for a review', 'post the `/review` request item 7 gives, whatever the rounds, and note the time with `Get-Date`', 'or after item 3''s push or its `/review` request for a push this run didn''t make'))
 Check 'workflow: run-issues asks NCode Review for a review after a push someone else made when its review adds no fix step' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('## Fix Steps', 'but writing the step is planning, which runs on Opus, as ADR-0097', 'with `replan-step` and the arguments `<N>`', 'append a fix step as Fix Steps says, whose Change line starts', 'append a fix step as Fix Steps says, naming the comment''s URL in its Change line', 'and the alert''s path and line in its Escalation line'))
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('## Fix Steps', 'but writing the step is planning, which runs on Opus, as ADR-0097', 'with `replan-step` and the arguments `<N>`', 'append a fix step as Fix Steps says, whose `- Change:` line itself starts', 'append a fix step as Fix Steps says, naming the comment''s URL in its Change line', 'and the alert''s path and line in its Escalation line'))
 Check 'workflow: run-issues judges each fix itself and has replan-step write its fix step on the planning model' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('goes on from this stop to `ship-plan`, as the rest of this command says, so the entry needs no `/continue-plan`', 'and goes on from there in this run once my answer in this session does, as change 4 says', 'except at change 4''s stop before `ship-plan`, which my answer in this session lifts'))
@@ -1845,6 +1845,64 @@ Check 'workflow: review-plan-diff passes the generator check in a project that n
 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('fails with `(HTTP 403)` and a message that contains `Upgrade to GitHub`', 'means the default branch has no rules: they require no approval', 'a 403 with any other message, such as a rate limit''s, is not that refusal', 'Any other read that fails, or answers without the list it names, answers nothing'))
 Check 'workflow: The Required Approval reads a branch-rules refusal that asks to upgrade as no rules, never as an approval not in yet' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('once item 8 has posted this round''s replies', 'post the `/review` request after every reply, never between the push and the replies', 'post item 7''s `/review` request, when item 7 says to post one, only now, after every reply above'))
+$m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('once item 5 has posted the pass''s replies', 'post item 4''s `/review` request, when item 4 says to post one, only now, after every reply'))
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'posted after that round''s replies, as item 7 says')
+Check 'workflow: a run posts its /review request after the replies of the round it pushed, so the review reads each reply' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'the line `Release: <version>` with that line''s version, on a line of its own right before the first `Closes` line, as `ship-plan` item 6 places it')
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('after the summary, before the `Release:` and `Closes` lines', 'then a blank line before the `Release:` line when the description has one, as `ship-plan` item 6 places it, and otherwise before the `Closes` lines'))
+Check 'workflow: refreshing the pull request description keeps the Release: line right before the first Closes line' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('whose `- Change:` line itself starts with `Follow-up: <its short title>.`, before any sub-bullet of its Change', 'starting its - Change: line itself, before any sub-bullet, with Follow-up: and its short title'))
+Check 'workflow: a fix step for a follow-up starts its - Change: line itself with Follow-up:, before any sub-bullet' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'add `Except: <its short title>, which Decisions brings in.` to the end of each line of the plan''s `## Out of scope` that the fix goes against')
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'adds `Except: <its short title>, which Decisions brings in.` to the end of the Out of scope line it goes against')
+Check 'workflow: a fix brought in against Out of scope adds its exception to the line it goes against' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $replanCopies ('A change that only keeps a list in Out of scope current', 'changes no scope boundary: it comments only on the issues the changed steps'' `- Issue:` lines name'))
+Check 'workflow: a re-plan that only keeps a list in Out of scope current comments only on the issues of its steps' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $replanCopies ('counting only the commits the plan''s branch added since it left the default branch', 'as `git log --format=%s "origin/<default>..HEAD"` lists them'))
+Check 'workflow: replan-step counts only the Re-plan step commits the plan branch added toward its limit of two' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When the failure is in the pull request''s changes but no change in this repository can fix it', 'saying that the entry''s issue is to be linked as blocked by each of them', 'while its draft pull request stays open for when they land'))
+$m += @(Get-MissingText $stopFiles 'A failure the pull request causes whose fix lies only in another repository gets no fix step here')
+Check 'workflow: a failed check whose fix lies only in another repository stops the entry and names the issues it waits on' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $stopFiles ('A failed run is superseded, and leaves the list too, when a later run of the same workflow on the same commit completed with `success`', 'the same `path` and a higher `run_number`'))
+Check 'workflow: Stop the Line leaves out a failed run that a later run of the same workflow passed on the same commit' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
+$m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
+Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $decomposeFiles ('in a `blocks` column of the table, as `<owner/repo>#<number>` in the row that blocks it', 'for each issue its `blocks` column names', 'naming the story it now waits for'))
+Check 'workflow: decompose-issue links an open issue a new story blocks to that story and names it in the issue' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $planFormatFiles ('never a full implementation of code the step designs', 'at most one function or about 80 lines per step', 'in a child PowerShell, `pwsh -NoProfile -NonInteractive -Command ''<command>''`, as the executor does'))
+Check 'workflow: the plan format gives a port step its whole code and dry-runs each Done-when in a child PowerShell' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText ($shipFiles + $planCopies) ('and who isn''t a bot: an author whose `user.type` is `Bot`, or whose login ends in `[bot]`', 'with its author''s `user.type` and `user.login` from the same path'))
+Check 'workflow: a changelog entry thanks no bot, whatever its author association' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $orchestrateCopies ('when the step is escalated only because its Done-when failed in the subagent''s run', 'run it once more the same way', 'the failure was intermittent, not the step''s'))
+Check 'workflow: orchestrate-plan marks an escalated step done, with no re-plan, when its Done-when passes twice for the coordinator' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $reviewCopies ('Note `<reviewed>`, the commit `git rev-parse HEAD` prints', 'when `git rev-parse HEAD` still prints `<reviewed>`', 'work that changes only a commit, such as text a commit message lacks, gets no fix step'))
+$m += @(Get-MissingText $followUpShipFiles 'set the plan''s `Reviewed:` line to `Reviewed: <the commit git rev-parse HEAD then prints>`')
+Check 'workflow: review-plan-diff records Reviewed: only for the unchanged head it read, and ship-plan moves the line after its rebase' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $triageFiles ('That search finds when the rule''s current words first appeared in that file, not when the rule first shipped', 'name the earliest release that held the rule'))
+Check 'workflow: triage-issues checks the earlier wordings of a rule before it names the first release that shipped it' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $replanCopies 'When `git log` fails, such as for want of an `origin/<default>` ref, that count is unknown, never none')
+Check 'workflow: replan-step stops and asks when its count of the Re-plan step commits fails, never counting none' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $decomposeFiles 'When a read of such an issue or of its blockers fails, or a write to it, stop and say which issue and which call failed')
+Check 'workflow: decompose-issue stops and names the call when a read or write on an issue a story blocks fails, never reading it as no blockers' (-not $m) ($m -join '; ')
 
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
