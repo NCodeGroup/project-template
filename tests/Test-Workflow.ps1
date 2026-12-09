@@ -1879,6 +1879,9 @@ $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line bef
 $m += @(Get-MissingText $dependentRootFiles 'with one repository per list line, never several names on one line')
 Check 'workflow: run-epic reads each repository a Repositories callout line names, and the callout gives each its own line' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $decomposeFiles ('in a `blocks` column of the table, as `<owner/repo>#<number>` in the row that blocks it', 'for each issue its `blocks` column names', 'naming the story it now waits for'))
+Check 'workflow: decompose-issue links an open issue a new story blocks to that story and names it in the issue' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
