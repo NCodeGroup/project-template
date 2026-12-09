@@ -27,7 +27,8 @@
     The checkout whose commands the fixtures get. Defaults to this repository's working tree.
 
 .PARAMETER Work
-    The scratch folder, deleted and recreated, which keeps each fixture's project and the report.
+    The scratch folder, created when missing, which keeps each fixture's project and the report. A run removes from it
+    only what a run writes there: each fixture's folder, named <command>-<case>, and report.json and report.md.
 
 .PARAMETER NoJudge
     Run no judge.
@@ -60,9 +61,13 @@ Set-Variable -Name failures -Value ([Collections.Generic.List[string]]::new())
 $fixtures = @(Get-EvalFixture $PSScriptRoot $Fixture)
 if (-not $fixtures.Count) { "Evals: FAILED (no fixture: no eval.json under $PSScriptRoot)"; exit 1 }
 $TemplateRoot = (Resolve-Path -LiteralPath $TemplateRoot).Path
-if (Test-Path -LiteralPath $Work) { Remove-Item -LiteralPath $Work -Recurse -Force }
 New-Item -ItemType Directory -Force $Work | Out-Null
 $Work = (Resolve-Path -LiteralPath $Work).Path
+# -Work may hold the caller's own files: remove only what a run writes there, each fixture's folder and the two reports.
+foreach ($old in @(@($fixtures | ForEach-Object { $_.Name.Replace('/', '-') }) + @('report.json', 'report.md'))) {
+    $path = Join-Path $Work $old
+    if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
+}
 
 $spent = 0.0
 $results = [Collections.Generic.List[object]]::new()

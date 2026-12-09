@@ -271,8 +271,9 @@ function Test-EvalSetup($Fixture, $Project) {
         $number = $Matches[1]
         # Only stdout is parsed: stderr, such as a warning, goes to a file of its own that only a failure reports.
         $errFile = Join-Path $Project.Folder 'gh-issue-view-stderr.txt'
+        # gh runs in a pwsh of its own: the stand-in, a .ps1 run in this process, writes its stderr past the redirection.
         $served = Use-FixtureEnvironment $Project.Folder $Project.Bin {
-            @(& gh issue view $number --json title 2> $errFile | ForEach-Object { "$_" }) -join "`n"
+            @(& pwsh -NoProfile -Command "gh issue view $number --json title" 2> $errFile | ForEach-Object { "$_" }) -join "`n"
         }
         $title = try { ($served | ConvertFrom-Json).title } catch { $null }
         if ($title) { New-EvalResult 'issue' $true "gh serves issue #$number, $title" }
@@ -355,9 +356,19 @@ function Invoke-EvalJudge($Fixture, $Project, [string]$Claude, [double]$BudgetUs
         }
     }
     if ($Fixture.Plan) {
-        # Intent-to-add puts each untracked file the run created in the diff below, as a new file.
-        git -C $Project.App add --intent-to-add --all 2>$null
-        $diff = @(git -C $Project.App diff $Project.Base) -join "`n"
+        # Intent-to-add puts each untracked file the run created in the diff below, as a new file. A judge never scores an
+        # incomplete diff: when either git command fails, no judge runs, and its note gives the command and git's error.
+        $gitOut = @(git -C $Project.App add --intent-to-add --all 2>&1 | ForEach-Object { "$_" })
+        $code = $LASTEXITCODE
+        if ($code) {
+            return [pscustomobject]@{ Scores = @(); CostUsd = 0.0; Note = "no judge: git -C $($Project.App) add --intent-to-add --all exited ${code}: $(($gitOut -join ' ').Trim())" }
+        }
+        $diffErrors = Join-Path $folder 'git-diff-stderr.txt'
+        $diff = @(git -C $Project.App diff $Project.Base 2> $diffErrors) -join "`n"
+        $code = $LASTEXITCODE
+        if ($code) {
+            return [pscustomobject]@{ Scores = @(); CostUsd = 0.0; Note = "no judge: git -C $($Project.App) diff $($Project.Base) exited ${code}: $("$(Get-Content -Raw -LiteralPath $diffErrors)".Trim())" }
+        }
         Write-Text (Join-Path $folder 'diff.txt') "$diff`n"
         $files += 'diff.txt, what the run changed'
     }
@@ -365,9 +376,16 @@ function Invoke-EvalJudge($Fixture, $Project, [string]$Claude, [double]$BudgetUs
     $prompt += "`n`n" + ((@($Fixture.Rubric) | ForEach-Object { "- $($_.id): $($_.criterion)" }) -join "`n")
     try {
         $agent = New-Agent -Tool claude -Claude $Claude -Model opus -MaxBudgetUsd $BudgetUsd -TimeoutMinutes $TimeoutMinutes -App $folder -Work $folder
+    } catch {
+        # New-Agent starts no process, such as when the CLI isn't found: the judge cost nothing.
+        return [pscustomobject]@{ Scores = @(); CostUsd = 0.0; Note = "no judge: $($_.Exception.Message)" }
+    }
+    try {
         $run = Invoke-AgentProcess $agent @('-p', $prompt, '--output-format', 'json', '--json-schema', $EvalJudgeSchema, '--model', 'opus', '--max-budget-usd', "$BudgetUsd", '--strict-mcp-config', '--allowedTools', 'Read')
     } catch {
-        return [pscustomobject]@{ Scores = @(); CostUsd = 0.0; Note = "no judge: $($_.Exception.Message)" }
+        # The judge's process may have started, and spent money, before the error: its cost is unknown, $null, never 0.
+        Write-Warning "The judge's cost is unknown: it stopped with an error: $($_.Exception.Message)"
+        return [pscustomobject]@{ Scores = @(); CostUsd = $null; Note = "the judge stopped with an error: $($_.Exception.Message)" }
     }
     $judgeFile = Join-Path $folder 'judge.json'
     Set-Content -LiteralPath $judgeFile -Value $run.Output

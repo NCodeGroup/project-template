@@ -20,9 +20,11 @@ on:
         default: "20"
         type: string
 
+# Read-only is enough: the job only checks out the branch, and the summary and artifact use the runner's own token.
 permissions:
   contents: read
 
+# A second run on the same ref waits rather than cancelling the first: a cancelled run would waste what it has spent.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
