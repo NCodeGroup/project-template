@@ -172,7 +172,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 - **Where:** a clone of NCodeGroup/project-template.
 - **Do:** Run `.\tools\Set-RepositoryBaseline.ps1 -Repo <owner>/<name> -WhatIf`, then run it without `-WhatIf`. It reads the default branch's `.copier-answers.yml` and workflows and requires the checks they imply; a repository with its own CI gets the checks of its latest merged pull request. The script sets:
   - the required checks follow [ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md): a rerun adds the ones a template update brought
-    - the checks of the repository's own workflows come from its `required_checks` answer, recorded once with `.\.template\Update-Project.ps1 -Data @{ required_checks = '<check>, <check>' }`, so the command needs no `-RequireChecks` ([ADR-0902](../template/docs/decisions/project-template/0902-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md))
+    - the checks of the repository's own workflows come from its `required_checks` answer, recorded once with `.\.template\Update-Project.ps1 -Data @{ required_checks = '<check>, <check>' }`, so the command needs no `-RequireChecks` ([ADR-0903](../template/docs/decisions/project-template/0903-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md))
   - the "Protect main" ruleset: no deletion, no force push, a pull request with every conversation resolved, stale approvals dismissed on push, merge commit or rebase only, the required checks on an up-to-date branch, the code-scanning rule where CodeQL analyzes a language (see [2.3](#23-codeqls-languages)), and the approval that [2.2](#22-when-an-approval-is-required) describes
   - the "Protect release tags" ruleset on `v*`: no deletion, no update
   - delete branch on merge
@@ -344,7 +344,7 @@ A .NET library on GitHub, or a project with `.github/workflows/publish-image.yml
     - where a default-branch workflow runs on a `release` event or uploads release assets after a release is published
       - A workflow that attaches files to a draft it publishes after doesn't count, as NCodeGroup/brand's `publish.yml` does.
     - with `-SkipImmutableReleases`, for one run
-    - where the repository's `.copier-answers.yml` answers `mutable_releases: true`, recorded once with `.\.template\Update-Project.ps1 -Data @{ mutable_releases = $true }` ([ADR-0902](../template/docs/decisions/project-template/0902-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md))
+    - where the repository's `.copier-answers.yml` answers `mutable_releases: true`, recorded once with `.\.template\Update-Project.ps1 -Data @{ mutable_releases = $true }` ([ADR-0903](../template/docs/decisions/project-template/0903-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md))
   - A .NET library's `publish.yml` and `release-provenance.yml` do, so its releases stay mutable.
     - Whether releases are immutable depends on what a project attaches after publishing.
     - The template doesn't draft a library's release to make it immutable ([ADR-0028](../template/docs/decisions/project-template/0028-github-releases-are-immutable-and-their-tags-signed.md)).

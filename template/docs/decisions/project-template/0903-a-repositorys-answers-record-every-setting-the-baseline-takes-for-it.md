@@ -1,4 +1,4 @@
-# 0902. A repository's answers record every setting the baseline takes for it
+# 0903. A repository's answers record every setting the baseline takes for it
 
 - **Status:** Accepted
 - **Date:** 2026-12-09

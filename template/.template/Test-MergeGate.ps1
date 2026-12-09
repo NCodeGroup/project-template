@@ -337,7 +337,7 @@ function Add-RulesetPart([string]$Name, [bool]$Present, [string]$Fix = 'tools/Se
     else { Add-Part $Name 'missing' "no active ruleset on $branch has it; $Fix" }
 }
 # The jobs the template renders for the repository, the end-to-end check its e2e_check answer names and, once each, the
-# checks its required_checks answer names, from its .copier-answers.yml (the template's ADR-0064 and ADR-0902).
+# checks its required_checks answer names, from its .copier-answers.yml (the template's ADR-0064 and ADR-0903).
 function Get-RequiredContexts([string]$AnswersText) {
     function Read-Answer([string]$Key) {
         $line = [regex]::Match($AnswersText, "(?m)^${Key}:[ \t]*([^\r\n]*?)[ \t]*\r?$")

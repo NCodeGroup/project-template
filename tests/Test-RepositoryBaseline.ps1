@@ -2621,7 +2621,7 @@ try {
     }
     $r = Invoke-Baseline @('-Repo', 'fresh')
     Check 'manifest: a repository with no .copier-answers.yml reads no manifest' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('required checks from')) "$($r.ExitCode) $($r.Output)"
-    # The required_checks answer: the checks of the repository's own workflows (the template's ADR-0902).
+    # The required_checks answer: the checks of the repository's own workflows (the template's ADR-0903).
     $r = Invoke-Baseline @('-Repo', 'mfOwnChecks')
     Check 'manifest: each check the required_checks answer names is required once a workflow defines its job, and listed as waiting until then' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Reference tests (ubuntu-latest)' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: Benchmark gate')) "$($r.ExitCode) $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfOwnChecks', '-RequireChecks', 'build-and-test')
@@ -2639,7 +2639,7 @@ try {
     $r2 = Invoke-Baseline @('-Repo', 'mfGroup', '-Merge', 'auto')
     Check 'manifest: merge: person without a merge queue, or a workflow that runs on merge_group, gets no merge_group notice' ($r1.ExitCode -eq 0 -and $r2.ExitCode -eq 0 -and $r2.Output.Contains('mfGroup: required checks from its .copier-answers.yml:') -and -not $r1.Output.Contains('runs on merge_group') -and -not $r2.Output.Contains('runs on merge_group')) "$($r1.Output) $($r2.Output)"
 
-    # The mutable_releases answer: the repository's own record of -SkipImmutableReleases (the template's ADR-0902).
+    # The mutable_releases answer: the repository's own record of -SkipImmutableReleases (the template's ADR-0903).
     $r = Invoke-Baseline @('-Repo', 'mfMutable')
     Check 'manifest: the mutable_releases answer leaves immutable releases off, and says why' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains('mfMutable: immutable releases: not available (its .copier-answers.yml answers mutable_releases: true, which leaves them off)')) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfNew')

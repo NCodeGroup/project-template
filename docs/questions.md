@@ -198,11 +198,11 @@ Project-owned files take the answers once, when the project is created; template
 - `required_checks`
   - **Default:** Blank; not asked, set with `.\.template\Update-Project.ps1 -Data @{ required_checks = 'Reference tests (ubuntu-latest), Benchmark gate' }` or `New-Project.ps1 -Data`, and recorded only while it is set
   - **Affects:** The checks the merge gate requires beyond the jobs the template renders: the names of jobs in the project's own workflows that run on `pull_request` and `merge_group`, separated by commas ([The Merge Gate](repository-baseline.md#the-merge-gate))
-    - `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>` requires each once a workflow on the default branch defines its job, with no `-RequireChecks`, and `.template/Test-MergeGate.ps1` counts each as part of the gate ([ADR-0902](../template/docs/decisions/project-template/0902-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
+    - `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>` requires each once a workflow on the default branch defines its job, with no `-RequireChecks`, and `.template/Test-MergeGate.ps1` counts each as part of the gate ([ADR-0903](../template/docs/decisions/project-template/0903-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
     - Copier refuses an empty entry, a character other than letters, digits, spaces, `(`, `)`, `.`, `_`, `/` and `-`, and a check named twice.
 - `mutable_releases`
   - **Default:** No; not asked, set with `.\.template\Update-Project.ps1 -Data @{ mutable_releases = $true }` or `New-Project.ps1 -Data`, and recorded only while it is set
-  - **Affects:** `tools/Set-RepositoryBaseline.ps1` leaves the repository's GitHub releases mutable, as `-SkipImmutableReleases` does for one run ([Immutable Releases](repository-baseline.md#immutable-releases), [ADR-0902](../template/docs/decisions/project-template/0902-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md))
+  - **Affects:** `tools/Set-RepositoryBaseline.ps1` leaves the repository's GitHub releases mutable, as `-SkipImmutableReleases` does for one run ([Immutable Releases](repository-baseline.md#immutable-releases), [ADR-0903](../template/docs/decisions/project-template/0903-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md))
     - It is for a project whose releases get files after they are published in a way the baseline doesn't find in its workflows.
     - A project created with it gets a `SECURITY.md` without the paragraph that says releases are immutable; a project's own `SECURITY.md` keeps its text, so delete that paragraph there.
 - `best_practices_project`

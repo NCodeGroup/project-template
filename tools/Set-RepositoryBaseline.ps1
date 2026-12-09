@@ -177,7 +177,7 @@
     The checks .copier-answers.yml implies are the jobs the template renders, the check the e2e_check answer names,
     and each check the required_checks answer names, once: the jobs of the repository's own workflows that its merge
     gate requires, which the repository records once, with .template/Update-Project.ps1 -Data @{ required_checks =
-    '<check>, <check>' }, so -Repo alone requires them on every run (the template's ADR-0902). -RequireChecks with
+    '<check>, <check>' }, so -Repo alone requires them on every run (the template's ADR-0903). -RequireChecks with
     names stays an override for one run, which names every check, the template's too.
 
     Name only jobs that run on pull requests. A job that runs on a release or a schedule never reports on a pull
@@ -221,7 +221,7 @@
     stays on, since the script never loosens a setting. Where they are already on and a workflow runs on a release
     event or uploads release assets, it prints a notice with the command that turns them off. A repository records the
     same choice for itself with the mutable_releases answer in its .copier-answers.yml, which every run reads, so -Repo
-    alone applies it (the template's ADR-0902); where its releases are already immutable, the run prints a notice with
+    alone applies it (the template's ADR-0903); where its releases are already immutable, the run prints a notice with
     the command that turns them off.
 
     -OrganizationPolicy, with -Owner alone, first sets the organization's fork pull request approval policy and its
@@ -603,7 +603,7 @@ function Read-MergeKey([string]$Name, $Info) {
 }
 
 # The checks the repository's .copier-answers.yml implies: the jobs the template renders for it, the check its
-# e2e_check answer names and, once each, the checks its required_checks answer names (the template's ADR-0902).
+# e2e_check answer names and, once each, the checks its required_checks answer names (the template's ADR-0903).
 # template/.template/Test-MergeGate.ps1 has the same function; tests/Test-MergeGate.ps1 checks the two are the same
 # text.
 function Get-RequiredContexts([string]$AnswersText) {
@@ -1517,7 +1517,7 @@ function Get-ForkApprovalState($Response, [switch]$Strict) {
 }
 
 # The mutable_releases answer in the default branch's .copier-answers.yml, which keeps the repository's releases mutable
-# as -SkipImmutableReleases does for one run (the template's ADR-0902). Mutable is $true only for the answer true, as
+# as -SkipImmutableReleases does for one run (the template's ADR-0903). Mutable is $true only for the answer true, as
 # Copier writes it, and $false without the file or the answer; Why is why the file couldn't be read, and $null when it
 # was read or isn't there.
 function Read-MutableReleases([string]$Name, $Info) {
@@ -1602,7 +1602,7 @@ function Set-SecuritySettings([string]$Name, $Info, [string]$Policy = '') {
         elseif ($found.Files.Count) { $state = "these workflows run on a release event or upload release assets, which an immutable release refuses once it is published: $($found.Files -join ', ')" }
     }
     # The repository's own mutable_releases answer leaves them off, as -SkipImmutableReleases does for one run (the
-    # template's ADR-0902).
+    # template's ADR-0903).
     $mutable = if ($state -is [bool]) { Read-MutableReleases $Name $Info } else { $null }
     if ($state -is [bool] -and -not $state) {
         if ($mutable.Why) { $state = "couldn't read .copier-answers.yml: $($mutable.Why)" }

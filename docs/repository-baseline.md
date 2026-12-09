@@ -37,7 +37,7 @@ A repository's manifest is what it already has on its default branch: `.copier-a
     - A GitHub Actions check no workflow names is dropped, since it never reports and blocks every merge.
   - Third, where that leaves none, the GitHub Actions jobs that passed on the latest merged pull request, leaving out a job whose workflow filters `pull_request` by paths.
   - A file it can't read leaves the checks as they are, and a repository without `.copier-answers.yml` keeps its checks.
-- **The repository's own settings:** every setting the script takes for one repository is an answer in its `.copier-answers.yml`, so `-Repo` alone applies it ([ADR-0902](../template/docs/decisions/project-template/0902-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
+- **The repository's own settings:** every setting the script takes for one repository is an answer in its `.copier-answers.yml`, so `-Repo` alone applies it ([ADR-0903](../template/docs/decisions/project-template/0903-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
   - `required_checks` names the checks of its own workflows that the merge gate requires, as Required Checks says.
   - `mutable_releases` keeps its releases mutable, as Immutable Releases says.
   - The merge value stays in the Landing section of `AGENTS.md`, which the script reads; `-Merge auto` sets up the gate for one run before that line says `auto`.
@@ -114,7 +114,7 @@ The script requires no approval, except where NCode Review's approver is set up,
 ### Required Checks
 
 - Without `-RequireChecks`, a repository with a `.copier-answers.yml` gets the checks [the manifest](#the-manifest) implies, and each run keeps them current.
-- A project whose own workflows run checks the merge gate needs names them in its `required_checks` answer, so every run requires them with `-Repo` alone ([ADR-0902](../template/docs/decisions/project-template/0902-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
+- A project whose own workflows run checks the merge gate needs names them in its `required_checks` answer, so every run requires them with `-Repo` alone ([ADR-0903](../template/docs/decisions/project-template/0903-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
   - It records them once, such as with `.\.template\Update-Project.ps1 -Data @{ required_checks = 'Reference tests (ubuntu-latest), Benchmark gate' }`.
   - Each is required once a workflow on the default branch that runs on `pull_request` defines its job, and is listed as waiting until then.
   - Name jobs that also run on `merge_group`: a check that never reports in the merge queue blocks every merge under `merge: auto`.
@@ -204,7 +204,7 @@ The script also turns on immutable releases where they are off, after which GitH
 - It does not leave them off for a workflow that attaches files with `gh release upload` only to a draft it made with `gh release create --draft` and publishes after with `gh release edit --draft=false`, as NCodeGroup/brand's `publish.yml` does.
 - It leaves them off where it can't read a workflow file.
 - It leaves them off with `-SkipImmutableReleases`.
-- It leaves them off where the default branch's `.copier-answers.yml` answers `mutable_releases: true`, the repository's own record of the same choice, or where it can't read that file ([ADR-0902](../template/docs/decisions/project-template/0902-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
+- It leaves them off where the default branch's `.copier-answers.yml` answers `mutable_releases: true`, the repository's own record of the same choice, or where it can't read that file ([ADR-0903](../template/docs/decisions/project-template/0903-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
   - Where they are already on beside that answer, it prints a notice with the `gh api -X DELETE` command that turns them off.
   - `.template/Update-Project.ps1` and `Adopt-Project.ps1` then say to delete `SECURITY.md`'s "Releases are immutable" paragraph, which a project's own `SECURITY.md` keeps.
 - Where such a workflow is the reason, the line names the files, and `.template/Update-Project.ps1` then says to delete `SECURITY.md`'s "Releases are immutable" paragraph.

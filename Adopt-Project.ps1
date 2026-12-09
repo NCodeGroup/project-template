@@ -58,7 +58,7 @@
     When the SECURITY.md the adoption leaves says releases are immutable and a workflow in .github/workflows runs on a
     release event or uploads release assets, or -Data answers mutable_releases true, it prints the note
     .\.template\Update-Project.ps1 prints: delete that paragraph, since the template's tools/Set-RepositoryBaseline.ps1
-    leaves such a repository's releases mutable (ADR-0028, ADR-0902).
+    leaves such a repository's releases mutable (ADR-0028, ADR-0903).
 
     It answers license blank, never copier.yml's Apache-2.0 default, when it works out no license and -Data gives none, so it never chooses a license for existing code (ADR-0024). With no LICENSE or COPYING file at the root, it prints the warning .\.template\Update-Project.ps1 prints: for a blank answer with the command that adds Apache-2.0, for any other answer but Proprietary saying to add that license's text (ADR-0054).
 
@@ -174,7 +174,7 @@ function Test-ReleaseAssetWorkflow([string]$Text) {
 
 # SECURITY.md's Verify a Release section says releases are immutable, which the template's
 # tools/Set-RepositoryBaseline.ps1 leaves off where a workflow runs on a release event or uploads release assets
-# (ADR-0028), or where the project's .copier-answers.yml answers mutable_releases: true (ADR-0902).
+# (ADR-0028), or where the project's .copier-answers.yml answers mutable_releases: true (ADR-0903).
 # A copy of .template/Update-Project.ps1's; tests/Test-UpdateNotes.ps1 keeps the copies equal.
 function Get-ImmutableReleaseNote([bool]$Offered) {
     $says = (Test-Path -LiteralPath SECURITY.md) -and (Get-Content -LiteralPath SECURITY.md -Raw) -match '(?m)^Releases are immutable'
@@ -184,7 +184,7 @@ function Get-ImmutableReleaseNote([bool]$Offered) {
     if (-not ($files.Count -or $mutable)) { return }
     $why = @(if ($files.Count) { "$($files -join ', ') run on a release event or upload release assets, which an immutable release refuses once it is published" }; if ($mutable) { 'the mutable_releases answer in .copier-answers.yml is true' }) -join ', and '
     ''
-    "$(if ($says) { 'SECURITY.md says' } else { 'The template''s change to SECURITY.md above says' }) releases are immutable, but $why, so the template's tools/Set-RepositoryBaseline.ps1 leaves this repository's releases mutable (the template's ADR-0028$(if ($mutable) { ' and ADR-0902' }), in docs/decisions/project-template/). $(if ($says) { 'Delete' } else { 'Leave out' }) the paragraph of its Verify a Release section that starts `"Releases are immutable`"."
+    "$(if ($says) { 'SECURITY.md says' } else { 'The template''s change to SECURITY.md above says' }) releases are immutable, but $why, so the template's tools/Set-RepositoryBaseline.ps1 leaves this repository's releases mutable (the template's ADR-0028$(if ($mutable) { ' and ADR-0903' }), in docs/decisions/project-template/). $(if ($says) { 'Delete' } else { 'Leave out' }) the paragraph of its Verify a Release section that starts `"Releases are immutable`"."
 }
 
 # A library whose own workflows publish its packages (the nuget_publisher answer), with release: tag+release: tag-release.yml starts each through workflow_dispatch once it publishes a release, so one without that trigger ships no packages (the template's ADR-0137).
@@ -590,7 +590,7 @@ try {
     # tests/Test-UpdateNotes.ps1 runs both copies through the same cases.
     Get-GitVersioningWorkflowNote
     # SECURITY.md's "Releases are immutable" paragraph, where a workflow or the mutable_releases answer keeps releases
-    # mutable (ADR-0028, ADR-0902). The note is .template/Update-Project.ps1's, word for word.
+    # mutable (ADR-0028, ADR-0903). The note is .template/Update-Project.ps1's, word for word.
     Get-ImmutableReleaseNote $false
     # No license (ADR-0024): the warnings are .template/Update-Project.ps1's, word for word; tests/Test-LicenseWarning.ps1 keeps them equal.
     if (-not (Get-ChildItem -LiteralPath $project -File | Where-Object Name -Match '^(LICEN[CS]E|COPYING)(\.\w+)?$')) {
