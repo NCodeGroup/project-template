@@ -842,8 +842,9 @@ function Set-BranchRuleset {
         foreach ($full in $others) { Write-Host "${Name}: left alone ('$($full.name)' already requires pull requests)"; Enable-ThreadResolution $Name $full; if ($SoleWriter) { Write-SoleWriterNotice $Name $full }
             $ownerQueue = @($full.rules | Where-Object type -eq 'merge_queue')[0]
             if (($MergeQueue -or $Public) -and -not $ownerQueue) {
-                $needs = if ($MergeQueue) { 'the merge gate of a merge: auto repository needs' } else { "every public repository gets (the template's ADR-0904)" }
-                Write-Host "${Name}: notice: '$($full.name)' has no merge queue, which $needs; the baseline changes no ruleset but its own, so add one in that ruleset's settings, merging with a merge commit, one pull request at a time (the template's ADR-0064)"
+                $needs = if ($MergeQueue) { 'the merge gate of a merge: auto repository needs' } else { 'every public repository gets' }
+                $records = if ($MergeQueue) { 'ADR-0064 and ADR-0904' } else { 'ADR-0904' }
+                Write-Host "${Name}: notice: '$($full.name)' has no merge queue, which $needs; the baseline changes no ruleset but its own, so add one in that ruleset's settings, merging with a merge commit, one pull request at a time (the template's $records)"
             }
             elseif ($ownerQueue.parameters -and ($ownerQueue.parameters.merge_method -ne 'MERGE' -or [int]$ownerQueue.parameters.max_entries_to_merge -ne 1)) {
                 Write-Host "${Name}: notice: the merge queue of '$($full.name)' doesn't merge one pull request at a time with a merge commit, so a merge isn't a push and a release of its own; the baseline changes no ruleset but its own, so set it in that ruleset's settings (the template's ADR-0904)"
