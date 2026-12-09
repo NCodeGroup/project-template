@@ -1885,6 +1885,9 @@ Check 'workflow: decompose-issue links an open issue a new story blocks to that 
 $m = @(Get-MissingText $planFormatFiles ('never a full implementation of code the step designs', 'at most one function or about 80 lines per step', 'in a child PowerShell, `pwsh -NoProfile -NonInteractive -Command ''<command>''`, as the executor does'))
 Check 'workflow: the plan format gives a port step its whole code and dry-runs each Done-when in a child PowerShell' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText ($shipFiles + $planCopies) ('and who isn''t a bot: an author whose `user.type` is `Bot`, or whose login ends in `[bot]`', 'with its author''s `user.type` and `user.login` from the same path'))
+Check 'workflow: a changelog entry thanks no bot, whatever its author association' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
