@@ -1888,6 +1888,9 @@ Check 'workflow: the plan format gives a port step its whole code and dry-runs e
 $m = @(Get-MissingText ($shipFiles + $planCopies) ('and who isn''t a bot: an author whose `user.type` is `Bot`, or whose login ends in `[bot]`', 'with its author''s `user.type` and `user.login` from the same path'))
 Check 'workflow: a changelog entry thanks no bot, whatever its author association' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $orchestrateCopies ('when the step is escalated only because its Done-when failed in the subagent''s run', 'run it once more the same way', 'the failure was intermittent, not the step''s'))
+Check 'workflow: orchestrate-plan marks an escalated step done, with no re-plan, when its Done-when passes twice for the coordinator' (-not $m) ($m -join '; ')
+
 $stray = Join-Path ([IO.Path]::GetTempPath()) ('stray-work-' + [guid]::NewGuid())
 $o = @(pwsh -NoProfile -File (Join-Path $repoRoot 'tests\Test-Template.ps1') -Only node, $stray 2>&1 | ForEach-Object { "$_" })
 $code = $LASTEXITCODE
