@@ -11,9 +11,10 @@
     "merge gate: <part>: <state>", with " (<detail>)" when there is one. The parts, in order: pull requests required,
     force pushes refused, deletion refused, stale approvals dismissed on push, every conversation resolved, one
     approval, of the last push, no bypass actor, merge queue, required checks on an up-to-date branch, one required
-    check per job the template renders and for the check the e2e_check answer names, code scanning by CodeQL, the review
-    bot's approver, secret scanning, secret scanning push protection and allow auto-merge. Each part is present,
-    missing, not readable (the token can't see it) or not required (a private repository runs no CodeQL).
+    check per job the template renders, for the check the e2e_check answer names and for each check the required_checks
+    answer names, code scanning by CodeQL, the review bot's approver, secret scanning, secret scanning push protection
+    and allow auto-merge. Each part is present, missing, not readable (the token can't see it) or not required (a
+    private repository runs no CodeQL).
 
     The last line is the summary: "merge gate: complete", "merge gate: incomplete (<n> missing: <parts>[; <m> not
     readable: <parts>])", "merge gate: unreadable (<why>)", "merge gate: unenforceable (<why>)" for a repository whose
@@ -335,8 +336,8 @@ function Add-RulesetPart([string]$Name, [bool]$Present, [string]$Fix = 'tools/Se
     elseif ($Present) { Add-Part $Name 'present' }
     else { Add-Part $Name 'missing' "no active ruleset on $branch has it; $Fix" }
 }
-# The jobs the template renders for the repository, and the end-to-end check its e2e_check answer names, from its
-# .copier-answers.yml (the template's ADR-0064).
+# The jobs the template renders for the repository, the end-to-end check its e2e_check answer names and, once each, the
+# checks its required_checks answer names, from its .copier-answers.yml (the template's ADR-0064 and ADR-0902).
 function Get-RequiredContexts([string]$AnswersText) {
     function Read-Answer([string]$Key) {
         $line = [regex]::Match($AnswersText, "(?m)^${Key}:[ \t]*([^\r\n]*?)[ \t]*\r?$")
@@ -349,6 +350,9 @@ function Get-RequiredContexts([string]$AnswersText) {
     if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
     $e2e = Read-Answer 'e2e_check'
     if ($e2e) { $contexts += $e2e }
+    foreach ($check in @("$(Read-Answer 'required_checks')" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+        if ($contexts -cnotcontains $check) { $contexts += $check }
+    }
     $contexts
 }
 function Get-RuleParameters([string]$Type) { @($rules | Where-Object { $_.type -eq $Type } | ForEach-Object { $_.parameters }) }

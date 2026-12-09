@@ -587,7 +587,7 @@ function Read-MergeKey([string]$Name, $Info) {
     [pscustomobject]@{ Value = $value; Why = $null }
 }
 
-# The checks the repository's .copier-answers.yml implies: the jobs the template renders for it and the check its e2e_check answer names. template/.template/Test-MergeGate.ps1 has the same function; tests/Test-MergeGate.ps1 checks the two are the same text.
+# The checks the repository's .copier-answers.yml implies: the jobs the template renders for it, the check its e2e_check answer names and, once each, the checks its required_checks answer names (the template's ADR-0902). template/.template/Test-MergeGate.ps1 has the same function; tests/Test-MergeGate.ps1 checks the two are the same text.
 function Get-RequiredContexts([string]$AnswersText) {
     function Read-Answer([string]$Key) {
         $line = [regex]::Match($AnswersText, "(?m)^${Key}:[ \t]*([^\r\n]*?)[ \t]*\r?$")
@@ -600,6 +600,9 @@ function Get-RequiredContexts([string]$AnswersText) {
     if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
     $e2e = Read-Answer 'e2e_check'
     if ($e2e) { $contexts += $e2e }
+    foreach ($check in @("$(Read-Answer 'required_checks')" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+        if ($contexts -cnotcontains $check) { $contexts += $check }
+    }
     $contexts
 }
 
