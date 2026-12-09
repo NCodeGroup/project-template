@@ -13,13 +13,14 @@
  * back in two runs or more as a feedback issue in --repo, NCodeGroup/project-template by default, filing it only
  * once the person says yes, or commenting on the open feedback issue of the same title (ADR-0092 decision 4).
  *
- * Nothing leaves the machine but what --file posts, and that holds the summary and the counts alone: never a
- * transcript's text, a path, a branch or a repository name. Claude Code calls the transcript format internal, so an
- * entry the script can't read stops it with the file and line, rather than a guess. It needs Node.js alone, the
- * release .node-version names, and gh signed in to github.com only for --file: no packages.
+ * Nothing leaves the machine but what --file posts, and that holds the command's name, the summary, the counts and
+ * the dates read alone: never a transcript's text, a path, a branch or a repository name. Claude Code calls the
+ * transcript format internal, so an entry the script can't read, or a line that isn't UTF-8, stops it with the file
+ * and line, rather than a guess. It needs Node.js alone, the release .node-version names, and gh signed in to
+ * github.com only for --file: no packages.
  */
 import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
@@ -54,6 +55,36 @@ const CATEGORIES = [
 
 /** An entry in a transcript that the script can't read. */
 export class TranscriptError extends Error {}
+
+// Decodes a transcript's bytes, failing on bytes that aren't UTF-8 rather than replacing them.
+const UTF8 = new TextDecoder('utf-8', { fatal: true });
+
+/**
+ * Decode a transcript's bytes as strict UTF-8, line by line, so a line that isn't UTF-8 stops the review at its line.
+ * @param {Uint8Array} bytes The bytes of a <session>.jsonl file.
+ * @param {string} file The file's name, for the message of a line that isn't UTF-8.
+ * @returns {string} The text, with a last line that isn't UTF-8 yet, the line Claude Code is still writing, left empty.
+ */
+export function decodeTranscript(bytes, file) {
+  const lines = [];
+  let start = 0;
+  for (;;) {
+    const end = bytes.indexOf(0x0a, start);
+    const last = end === -1;
+    try {
+      lines.push(UTF8.decode(bytes.subarray(start, last ? bytes.length : end)));
+    } catch {
+      if (!last) {
+        throw new TranscriptError(`${file}:${lines.length + 1}: not UTF-8 text`);
+      }
+      lines.push('');
+    }
+    if (last) {
+      return lines.join('\n');
+    }
+    start = end + 1;
+  }
+}
 
 /**
  * Read a transcript's text into its entries.
@@ -297,7 +328,7 @@ export function formatReport({ from, to, files, rows }) {
 }
 
 /**
- * The feedback issue for one kind of correction: the summary and the counts alone, never a word of a transcript.
+ * The feedback issue for one kind of correction: its command, summary, counts and dates, never a transcript's word.
  * @param {ReturnType<typeof tally>[number]} row The command's row.
  * @param {ReturnType<typeof tally>[number]['kinds'][number]} kind The kind that came back.
  * @param {{ from: string, to: string }} window The dates the transcripts cover.
@@ -326,7 +357,25 @@ export function shippedCommands(folder = join(dirname(fileURLToPath(import.meta.
     .sort();
 }
 
+/**
+ * Read a transcript's bytes when it changed since a time, its date and its bytes from one open file, so the file can't
+ * change between the check and the read.
+ * @param {string} path The transcript's path.
+ * @param {number} since The time, in milliseconds since the epoch, before which a transcript is left out.
+ * @returns {Buffer | undefined} The bytes, or undefined when the transcript changed before since.
+ */
+function readRecent(path, since) {
+  const fd = openSync(path, 'r');
+  try {
+    return fstatSync(fd).mtimeMs < since ? undefined : readFileSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 const USAGE = 'Usage: node tools/transcript-review.mjs [--dir <folder>] [--days <n>] [--file] [--repo <owner/name>]';
+// REPO, OWN_PEOPLE, whyFailed, GH_TIMEOUT_MS and runGh have twins in tools/feedback-digest.mjs,
+// tools/command-scorecard.mjs, tools/outside-contributions.mjs and tools/kanban-board.mjs: change them together.
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._][A-Za-z0-9._-]*$/;
 const DAY_MS = 24 * 3600000;
 const OWN_PEOPLE = ['OWNER', 'MEMBER', 'COLLABORATOR'];
@@ -376,8 +425,14 @@ export async function main(argv, { gh, log, ask, home = homedir(), now = () => D
   const since = now() - Number(days) * DAY_MS;
   let files = 0;
   const runs = [];
+  let shipped;
   try {
-    const shipped = commands();
+    shipped = commands();
+  } catch (error) {
+    log(`Can't read the shipped commands in .claude/commands: ${error.message}`);
+    return 1;
+  }
+  try {
     for (const folder of readdirSync(dir, { withFileTypes: true })) {
       if (!folder.isDirectory()) {
         continue;
@@ -385,11 +440,12 @@ export async function main(argv, { gh, log, ask, home = homedir(), now = () => D
       const names = readdirSync(join(dir, folder.name)).filter((name) => name.endsWith('.jsonl')).sort();
       for (const name of names) {
         const path = join(dir, folder.name, name);
-        if (statSync(path).mtimeMs < since) {
+        const bytes = readRecent(path, since);
+        if (bytes === undefined) {
           continue;
         }
         files += 1;
-        runs.push(...findRuns(readTranscript(readFileSync(path, 'utf8'), path), shipped));
+        runs.push(...findRuns(readTranscript(decodeTranscript(bytes, path), path), shipped));
       }
     }
   } catch (error) {
@@ -425,7 +481,11 @@ export async function fileIssues(rows, window, { gh, log, ask, repo }) {
     return 1;
   }
   const who = gh(['api', 'user', '--jq', '.login']);
-  const login = who.code === 0 ? who.stdout.trim() : undefined;
+  if (who.code !== 0) {
+    log(`Couldn't read the login gh is signed in with: ${whyFailed(who)}. Nothing was filed.`);
+    return 1;
+  }
+  const login = who.stdout.trim();
   const open = [];
   for (let page = 1; ; page += 1) {
     const read = gh(['api', `repos/${repo}/issues?labels=feedback&state=open&per_page=${PAGE_SIZE}&page=${page}`]);

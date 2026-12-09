@@ -179,3 +179,48 @@ test('--file without a terminal to ask on stops before it reads anything', async
   assert.equal(await review.main(['--file'], { gh: () => ({ code: 0 }), log: (line) => lines.push(line), commands: () => COMMANDS }), 1);
   assert.match(lines.join('\n'), /run it in a terminal/);
 });
+
+test('a transcript decodes as strict UTF-8: bytes that are not stop it at their line, unless they end a half-written last line', () => {
+  const good = jsonl(seeded.slice(0, 2));
+  assert.equal(review.decodeTranscript(Buffer.from(good), 'f.jsonl'), good);
+  const bad = Buffer.concat([Buffer.from('{}\n'), Buffer.from([0x7b, 0xc3, 0x28, 0x7d, 0x0a]), Buffer.from('{}\n')]);
+  assert.throws(() => review.decodeTranscript(bad, 'g.jsonl'), (error) => error instanceof review.TranscriptError && /g\.jsonl:2: not UTF-8 text/.test(error.message));
+  assert.equal(review.decodeTranscript(Buffer.concat([Buffer.from(good), Buffer.from([0x7b, 0xe2, 0x82])]), 'h.jsonl'), good);
+});
+
+test('a transcript with bytes that are not UTF-8 stops the review with its file and line, and prints no report', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'transcript-review-bytes-'));
+  try {
+    mkdirSync(join(dir, 'project'));
+    writeFileSync(join(dir, 'project', 'bad.jsonl'), Buffer.concat([Buffer.from(jsonl(seeded.slice(0, 2))), Buffer.from([0x7b, 0xff, 0x7d, 0x0a])]));
+    const { code, out } = await run(['--dir', dir]);
+    assert.equal(code, 1);
+    assert.match(out, /bad\.jsonl:3: not UTF-8 text: Claude Code's transcript format is internal/);
+    assert.doesNotMatch(out, /Corrections in your/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a transcript with CRLF line endings reads the same entries, line numbers and runs, and names a bad entry by its line', () => {
+  const crlf = (text) => text.replaceAll('\n', '\r\n');
+  assert.deepEqual(review.readTranscript(crlf(jsonl(seeded)), 'crlf.jsonl'), review.readTranscript(jsonl(seeded), 'crlf.jsonl'));
+  assert.deepEqual(review.findRuns(review.readTranscript(crlf(jsonl(seeded)), 'crlf.jsonl'), COMMANDS), review.findRuns(review.readTranscript(jsonl(seeded), 'crlf.jsonl'), COMMANDS));
+  assert.throws(() => review.readTranscript(crlf('{}\nnot json\n{}\n'), 'e.jsonl'), /e\.jsonl:2: not a JSON entry/);
+});
+
+test('a command list it cannot read stops the review with a message that names the commands folder, not the transcripts', async () => {
+  const lines = [];
+  const commands = () => {
+    throw new Error('no such folder');
+  };
+  assert.equal(await review.main([], { gh: () => ({ code: 1 }), log: (line) => lines.push(line), home: tmpdir(), now: () => NOW, commands }), 1);
+  assert.match(lines.join('\n'), /^Can't read the shipped commands in \.claude\/commands: no such folder$/);
+});
+
+test('--file stops on a failed read of the signed-in login and files nothing', async () => {
+  const { code, out, calls } = await run(['--file', '--repo', 'Org/repo'], { routes: filing.filter(([pattern]) => !/user/.test(pattern.source)), answers: [true] });
+  assert.equal(code, 1);
+  assert.match(out, /Couldn't read the login gh is signed in with: no route\. Nothing was filed\./);
+  assert.equal(calls.filter((call) => call.args.join(' ').includes('labels=feedback') || call.input !== undefined).length, 0);
+});
