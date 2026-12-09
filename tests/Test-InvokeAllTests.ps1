@@ -15,7 +15,8 @@
     line, kept with its path printed when the suite stops with an error, and that every such suite that builds a
     template snapshot keeps Copier's mirrors in its work folder, not the user's cache. Also checks that
     tests/Measure-Suites.ps1 times a suite, prints the median of -Repeat runs, and fails the run for a suite that
-    fails, is missing or is slower than -MaxSeconds, and passes -SkipDotnetBuild to a suite that takes it. Prints PASS
+    fails, is missing or is slower than -MaxSeconds, and passes -SkipDotnetBuild to a suite that takes it. Also runs
+    tests/node/ci-timing.test.mjs, the cases of the script that times a CI run's jobs. Needs Node.js. Prints PASS
     or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
@@ -308,6 +309,13 @@ Check 'suites: finds the suites that build a template snapshot' ($snapshotSuites
 foreach ($suite in $snapshotSuites) {
     Check "suites: $($suite.Name) keeps Copier's mirrors in its work folder, not the user's cache" (($suite.Text.Contains($cacheSet) -and $suite.Text.Contains($cacheRestore)) -or $suite.Text.Contains($renderCache))
 }
+
+# tests/node/ci-timing.mjs times a CI run's jobs, which a change to the workflow's matrix is held to.
+if (Get-Command node -ErrorAction SilentlyContinue) {
+    $timing = & node --test (Join-Path (Split-Path -Parent $PSScriptRoot) 'tests/node/ci-timing.test.mjs') 2>&1 | Out-String
+    Check 'timing: tests/node/ci-timing.mjs passes its node --test cases' ($LASTEXITCODE -eq 0) $timing
+}
+else { Check 'timing: Node.js is on PATH, to run the cases of tests/node/ci-timing.mjs' $false 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.' }
 
 ''
 if ($failures.Count) { "Kept the work folder: $Work"; "Runner tests: FAILED ($($failures.Count))"; exit 1 }
