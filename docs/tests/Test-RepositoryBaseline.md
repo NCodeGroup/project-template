@@ -107,6 +107,8 @@
     - It prints the step for each setting with no REST API that the policy asks for, in a `-WhatIf` run too, `maintainers`' for a repository without a policy, with no sign-off, none for one whose policy can't be read and no issue creation step with the issues off
     - With `-OrganizationPolicy` it creates or rewrites the organization's property and fails the run when it can't
   - The merge gate:
+    - It adds a merge queue that merges one pull request at a time with a merge commit, when it patches, rewrites or creates "Protect main", to a `merge: auto` repository once each required check runs on `merge_group`, and to a public `merge: person` one only once its `.template/Test-MergeGate.ps1` names ADR-0904, and says why where it adds none
+    - Beside a queue such a gate counts it drops the up-to-date requirement, it sets a queue that squashes or merges groups to merge one pull request at a time, and it brings the requirement back where there is no queue (ADR-0904)
     - With `-Merge auto` and `-Repo` it adds the merge queue and checks the gate as under `merge: auto` whatever `AGENTS.md` says, which `-WhatIf` shows without a write, and refuses `-Merge` without `-Repo`
     - Once the gate check finds every part present, it starts `merge-gate.yml` where a `merge-gate` issue is open, which `-WhatIf` shows, and reports a refused start or an issue list it can't read as a notice without failing the run
   - Narrowed runs:

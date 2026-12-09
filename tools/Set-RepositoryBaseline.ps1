@@ -964,19 +964,28 @@ function Set-BranchRuleset {
     elseif ($codeql) {
         $rules += $codeScanningRule
     }
+    # A rewrite never loosens: a merge queue the ruleset has stays, under either merge value (the template's ADR-0064). The
+    # queue and the up-to-date requirement follow Enable-ThreadResolution's rules (the template's ADR-0904).
+    $keptQueue = if ($own) { @($own.rules | Where-Object type -eq 'merge_queue') } else { @() }
+    $required = if ($manifest) { @($manifest.Required) } else { @($checks | ForEach-Object { @{ context = $_; integration_id = $actionsAppId } }) }
+    $ready = if ($MergeQueue -or $Public -or $keptQueue.Count) { Get-QueueReadiness $Name $Branch $required }
+    $addQueue = -not $keptQueue.Count -and ($MergeQueue -or $Public) -and $ready.Checks -and ($MergeQueue -or $ready.Reader)
+    $queued = [bool]$keptQueue.Count -or $addQueue
+    if (($MergeQueue -or $Public) -and -not $queued) { Write-Host "${Name}: merge queue: not added ($($ready.Why))" }
     if ($checks.Count) {
         # Strict: the checks must have run on the branch as it would merge, so two pull requests that each pass can't
-        # break the default branch together.
+        # break the default branch together, unless a merge queue the gate counts tests each as it merges.
         $rules += @{ type = 'required_status_checks'; parameters = @{
-            strict_required_status_checks_policy = $true
+            strict_required_status_checks_policy = -not ($queued -and $ready.Reader)
             do_not_enforce_on_create = $false
-            required_status_checks = if ($manifest) { @($manifest.Required) } else { @($checks | ForEach-Object { @{ context = $_; integration_id = $actionsAppId } }) }
+            required_status_checks = $required
         } }
     }
-    # A rewrite never loosens: a merge queue the ruleset has stays, under either merge value (the template's ADR-0064).
-    $keptQueue = if ($own) { @($own.rules | Where-Object type -eq 'merge_queue') } else { @() }
-    if ($keptQueue.Count) { $rules += $keptQueue[0] }
-    elseif ($MergeQueue) { $rules += $mergeQueueRule }
+    if ($keptQueue.Count) {
+        if ($keptQueue[0].parameters) { foreach ($pair in @(@('merge_method', 'MERGE'), @('max_entries_to_merge', 1), @('min_entries_to_merge', 1))) { $keptQueue[0].parameters | Add-Member -NotePropertyName $pair[0] -NotePropertyValue $pair[1] -Force } }
+        $rules += $keptQueue[0]
+    }
+    elseif ($addQueue) { $rules += $mergeQueueRule }
     $body = @{
         name = $rulesetName
         target = 'branch'
@@ -992,7 +1001,8 @@ function Set-BranchRuleset {
     elseif ($codeql) { ", and a code-scanning rule (CodeQL's default setup analyzes $($languages -join ', '))" }
     elseif ($languageless) { ", and no code-scanning rule (CodeQL's default setup analyzes no language)" }
     else { ", and no code-scanning rule (CodeQL's default setup is not configured)" }
-    $queue = if (-not $keptQueue.Count -and $MergeQueue) { ', and a merge queue that merges with a merge commit (merge: auto)' }
+    $queue = if ($addQueue -and $MergeQueue) { ', and a merge queue that merges with a merge commit (merge: auto)' } elseif ($addQueue) { ', and a merge queue that merges with a merge commit, one pull request at a time (a public repository)' }
+    if ($checks.Count -and $queued -and $ready.Reader) { $queue += ', and no up-to-date requirement beside its merge queue' }
     $summary = "$Name ($Branch): $verb '$rulesetName' with $($checks.Count) required check(s)$(if ($checks.Count) { ': ' + ($checks -join ', ') })$scanning$queue$(if ($Approver) { ', at least one required approval, as NCode Review approves' })$(if ($lowered) { ", and requires no approval and no approval of the last push, $soleWhy" } elseif ($lastPushOff) { ", and turns off approval of the last push, $lastPushWhy" })$(if ($setupOff) { "; turn off CodeQL's default setup$(if ($setupLanguages.Count) { ", which analyzes $($setupLanguages -join ', '),"}) so $($CodeQLWorkflows -join ', ') can upload CodeQL's results" })$(if ($suite) { "; switch CodeQL from $suite to extended" })"
     if (-not $PSCmdlet.ShouldProcess($Name, "$verb ruleset and delete-branch-on-merge")) {
         Write-Host "would: $summary"

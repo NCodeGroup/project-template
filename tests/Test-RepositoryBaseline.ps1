@@ -2529,6 +2529,12 @@ try {
     $r = Invoke-Baseline @('-Repo', 'mgLoose')
     $status = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'required_status_checks')
     Check 'merge queue: with no queue, the up-to-date requirement comes back' ($r.ExitCode -eq 0 -and $status.Count -eq 1 -and $status[0].parameters.strict_required_status_checks_policy -eq $true -and $r.Output.Contains('require an up-to-date branch, since it has no merge queue: set')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgPersonReader', '-RequireChecks', 'build-and-test')
+    $queue = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue')
+    $status = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'required_status_checks')
+    Check 'merge queue: a rewrite of a public merge: person repository''s ruleset whose gate counts the queue adds one and drops the up-to-date requirement' ($r.ExitCode -eq 0 -and $queue.Count -eq 1 -and $queue[0].parameters.max_entries_to_merge -eq 1 -and $status.Count -eq 1 -and $status[0].parameters.strict_required_status_checks_policy -eq $false) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfNoGroup', '-Merge', 'auto')
+    Check 'merge queue: a required check that reports in no merge queue keeps a merge: auto repository from getting one, and the run names it' ($r.ExitCode -eq 0 -and (Get-ProtectBody $r) -and -not @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue').Count -and $r.Output.Contains('mfNoGroup: merge queue: not added (these required checks report in no merge queue, since no GitHub Actions workflow on main that defines or names them has merge_group in its on: key: Reference tests (ubuntu-latest)')) "$($r.Changes -join '|') $($r.Output)"
     $dispatch = 'actions/workflows/merge-gate.yml/dispatches'
     $r = Invoke-Baseline @('-Repo', 'mgCompleteIssue')
     $started = @($r.Bodies | Where-Object { $_.path -eq "repos/NCodeGroup/mgCompleteIssue/$dispatch" -and $_.body.ref -eq 'main' })
