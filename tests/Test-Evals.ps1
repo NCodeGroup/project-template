@@ -76,6 +76,26 @@ Write-Plan ($head + @(
 $r = Test-EvalStepFiles $repo $base
 Check 'step-files: a step that names four files, or a file the repository lacks without creating it, fails it' (-not $r.Pass -and $r.Detail.Contains('step 1 names 4 files') -and $r.Detail.Contains('step 2 names src/Missing.ps1')) $r.Detail
 
+# A fenced code block in a plan is code: a '# comment' in it doesn't end a step, and a heading in it is no step.
+Write-Plan ($head + @(
+        '### [ ] 1. Change A'
+        '- Files: `src/A.ps1` (edit)'
+        '- Change: add this line:'
+        ''
+        '```powershell'
+        '# comment'
+        '```'
+        ''
+        '- Done when: `exit 0`'
+        ''
+        '````markdown'
+        '### [ ] 2. A heading quoted in a fence'
+        '```'
+        '````'
+    ))
+$steps = @(Get-EvalPlanStep (Get-Content -Raw -LiteralPath (Join-Path $repo 'PLAN.md')))
+Check 'plan steps: a fenced # comment doesn''t end a step, and a step heading inside a longer fence is no step' ($steps.Count -eq 1 -and $steps[0].HasFiles -and $steps[0].DoneWhen -eq 'exit 0') ($steps | ConvertTo-Json -Compress -Depth 4)
+
 # comment reads the comments the gh stand-in saved.
 $hostDir = Join-Path $Work 'host'
 New-Item -ItemType Directory -Force $hostDir | Out-Null
@@ -129,10 +149,13 @@ $out = @(& pwsh -NoProfile -File $evals -SetupOnly -Work $setupWork 2>&1)
 $code = $LASTEXITCODE
 $report = Get-Content -Raw -LiteralPath (Join-Path $setupWork 'report.json') | ConvertFrom-Json
 $fixtureNames = @($report.fixtures | ForEach-Object Fixture) -join ','
-Check 'harness: -SetupOnly builds and checks every fixture' ($code -eq 0 -and $fixtureNames -eq 'execute-step/bugfix,execute-step/feature,execute-step/refactor,plan-issue/bugfix,plan-issue/feature,plan-issue/refactor' -and @($report.fixtures | Where-Object Status -NE 'pass').Count -eq 0) ($out -join "`n")
+# Every fixture under tests/evals/, as Get-EvalFixture finds them, so a new fixture needs no edit here.
+$known = @(Get-EvalFixture (Join-Path $PSScriptRoot 'evals') 'all')
+$knownNames = @($known | ForEach-Object Name) -join ','
+Check 'harness: -SetupOnly builds and checks every fixture under tests/evals/' ($code -eq 0 -and $known.Count -ge 6 -and $fixtureNames -eq $knownNames -and @($report.fixtures | Where-Object Status -NE 'pass').Count -eq 0) "$knownNames`n$($out -join "`n")"
 $planChecks = @($report.fixtures | ForEach-Object { $_.Graders } | Where-Object Name -EQ 'plan')
 $issueChecks = @($report.fixtures | ForEach-Object { $_.Graders } | Where-Object Name -EQ 'issue')
-Check 'harness: the gh stand-in serves each planning fixture''s issue, and each known plan''s Done-when command fails before a run' ($planChecks.Count -eq 3 -and $issueChecks.Count -eq 3 -and @($planChecks + $issueChecks | Where-Object { -not $_.Pass }).Count -eq 0) ($report.fixtures | ConvertTo-Json -Compress -Depth 5)
+Check 'harness: the gh stand-in serves each planning fixture''s issue, and each known plan''s Done-when command fails before a run' ($planChecks.Count -eq @($known | Where-Object Plan).Count -and $issueChecks.Count -eq @($known | Where-Object { "$($_.Arguments)" -cmatch '#[0-9]+' }).Count -and @($planChecks + $issueChecks | Where-Object { -not $_.Pass }).Count -eq 0) ($report.fixtures | ConvertTo-Json -Compress -Depth 5)
 $md = Get-Content -Raw -LiteralPath (Join-Path $setupWork 'report.md')
 Check 'harness: the report gives each fixture''s model and result, and reaches the GitHub step summary' ($md.Contains('| plan-issue/bugfix | opus | pass |') -and $md.Contains('| execute-step/bugfix | sonnet | pass |') -and (Get-Content -Raw -LiteralPath $env:GITHUB_STEP_SUMMARY).Contains('| plan-issue/refactor | opus | pass |')) $md
 $out = @(& pwsh -NoProfile -File $evals -Fixture plan-issue/none -SetupOnly -Work (Join-Path $Work 'unknown') 2>&1)

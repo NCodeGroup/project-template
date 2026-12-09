@@ -72,15 +72,30 @@ function Get-EvalModel([string]$CommandFile) {
 
 function Get-EvalPlanStep([string]$Text) {
     $lines = $Text -split "`r?`n"
+    # A line inside a fenced code block is code, never a heading or a step's line: a fence opens on a line that starts
+    # with three or more backticks or tildes, and closes on a line of the same character, at least as many of them.
+    $inFence = [bool[]]::new($lines.Count)
+    $fence = ''
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($fence) {
+            $inFence[$i] = $true
+            if ($lines[$i] -cmatch '^\s*(`{3,}|~{3,})\s*\z' -and $Matches[1][0] -eq $fence[0] -and $Matches[1].Length -ge $fence.Length) { $fence = '' }
+        } elseif ($lines[$i] -cmatch '^\s*(`{3,}|~{3,})') {
+            $fence = $Matches[1]
+            $inFence[$i] = $true
+        }
+    }
     $steps = @()
     for ($i = 0; $i -lt $lines.Count; $i++) {
-        if ($lines[$i] -match '^### \[([ xX!?])\] (\d+)\. (.+?)\s*$') {
+        if (-not $inFence[$i] -and $lines[$i] -cmatch '^### \[([ xX!?])\] ([0-9]+)\. (.+?)\s*\z') {
             $s = [pscustomobject]@{
                 Number = [int]$Matches[2]; Marker = $Matches[1].ToLower(); Title = $Matches[3]
                 HasFiles = $false; NamesNoFile = $false; Files = @(); DoneWhen = $null
             }
             $body = @($lines[$i])
-            for ($j = $i + 1; $j -lt $lines.Count -and $lines[$j] -notmatch '^#{1,3} '; $j++) { $body += $lines[$j] }
+            for ($j = $i + 1; $j -lt $lines.Count -and ($inFence[$j] -or $lines[$j] -notmatch '^#{1,3} '); $j++) {
+                if (-not $inFence[$j]) { $body += $lines[$j] }
+            }
             $dw = $body | Where-Object { $_ -match '^\s*-\s*Done when:\s*`(.+)`\s*$' } | Select-Object -First 1
             if ($dw -and $dw -match '`(.+)`') { $s.DoneWhen = $Matches[1] }
             $filesLine = $body | Where-Object { $_ -match '^\s*-\s*Files:' } | Select-Object -First 1
@@ -114,7 +129,7 @@ function Test-EvalPlanParses([string]$Folder, [string]$StateScript) {
     }
     $problems = @()
     if (-not $state.ContainsKey('plan') -or $state['plan'] -eq '-') { $problems += 'Get-PlanState.ps1 reads no "# Plan:" title' }
-    if (-not $state.ContainsKey('steps') -or $state['steps'] -notmatch '^0/([1-9]\d*) open=\1 escalated=- failed=-$') {
+    if (-not $state.ContainsKey('steps') -or $state['steps'] -cnotmatch '^0/([1-9][0-9]*) open=\1 escalated=- failed=-\z') {
         $problems += "Get-PlanState.ps1 reads steps: $($state['steps'])"
     }
     $steps = @(Get-EvalPlanStep (Get-Content -LiteralPath $planFile -Raw))
@@ -226,7 +241,7 @@ function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
 }
 
 function Get-EvalStepNumber($Fixture) {
-    if ("$($Fixture.Arguments)" -match '^\s*(\d+)\s*$') { return [int]$Matches[1] }
+    if ("$($Fixture.Arguments)" -cmatch '^\s*([0-9]+)\s*\z') { return [int]$Matches[1] }
     1
 }
 
@@ -252,7 +267,7 @@ function Test-EvalSetup($Fixture, $Project) {
     $landing = (Test-Path -LiteralPath $agents) -and ((Get-Content -Raw -LiteralPath $agents) -match '(?m)^- template-feedback: none\r?$')
     New-EvalResult 'landing' $landing $(if ($landing) { 'AGENTS.md says template-feedback: none' } else { "AGENTS.md has no '- template-feedback: none' line" })
 
-    if ("$($Fixture.Arguments)" -match '#(\d+)') {
+    if ("$($Fixture.Arguments)" -cmatch '#([0-9]+)') {
         $number = $Matches[1]
         # Only stdout is parsed: stderr, such as a warning, goes to a file of its own that only a failure reports.
         $errFile = Join-Path $Project.Folder 'gh-issue-view-stderr.txt'
@@ -331,7 +346,7 @@ function Invoke-EvalJudge($Fixture, $Project, [string]$Claude, [double]$BudgetUs
         Copy-Item -LiteralPath $planFile -Destination (Join-Path $folder 'PLAN.md')
         $files += 'PLAN.md, the plan the run wrote or followed'
     }
-    if ($Fixture.Issues -and "$($Fixture.Arguments)" -match '#(\d+)') {
+    if ($Fixture.Issues -and "$($Fixture.Arguments)" -cmatch '#([0-9]+)') {
         $issues = Get-Content -Raw -LiteralPath $Fixture.Issues | ConvertFrom-Json -AsHashtable
         $issue = $issues["$($Matches[1])"]
         if ($issue) {
@@ -340,6 +355,7 @@ function Invoke-EvalJudge($Fixture, $Project, [string]$Claude, [double]$BudgetUs
         }
     }
     if ($Fixture.Plan) {
+        # Intent-to-add puts each untracked file the run created in the diff below, as a new file.
         git -C $Project.App add --intent-to-add --all 2>$null
         $diff = @(git -C $Project.App diff $Project.Base) -join "`n"
         Write-Text (Join-Path $folder 'diff.txt') "$diff`n"

@@ -1330,9 +1330,10 @@ The `test` check needs it, as it needs the suites.
     - `comment`: an issue comment starts with the fixture's text, such as `Plan snapshot.`
     - `done-when`: the step is marked `[x]` and its Done-when command exits 0
     - `diff-within-files`: the run changed only the files the step's `- Files:` line lists
+      - A plan's steps are read outside its fenced code blocks: a `# comment` in a fence doesn't end a step, and a step heading quoted in one is no step
   - `/plan-issue` runs on Opus and `/execute-step` on Sonnet, as their front matter gives their stages
   - A fixture is read from `tests/evals/<command>/<case>/eval.json`, and an unknown fixture or grader is refused
-  - `-SetupOnly` builds every fixture, serves its issue through the `gh` stand-in and checks that its known plan's Done-when command fails before a run
+  - `-SetupOnly` builds every fixture `Get-EvalFixture` finds under `tests/evals/`, serves its issue through the `gh` stand-in and checks that its known plan's Done-when command fails before a run
   - With a stand-in for `claude`, the harness:
     - passes the command, its stage's model and the budget left, in the fixture's project
     - passes a good plan and fails a plan with no Done-when line, without calling the judge
@@ -1341,7 +1342,9 @@ The `test` check needs it, as it needs the suites.
     - has an Opus judge score the rubric through `--json-schema` once every grader passes, and reports its scores and cost
         - fails a fixture whose `claude` session fails, without calling the judge
     - fails a run that finds no `eval.json`, rather than passing it
+    - counts a judge whose cost it can't read as spending the budget left, so the fixtures after it are skipped
   - The judge scores nothing and says why when its CLI isn't found or it prints no JSON, and says how many criteria it scored when it scores fewer than the rubric holds
+  - A judge whose output has no `total_cost_usd` has an unknown cost, with a warning that names its `judge.json`
   - A Copilot run's cost is its AI credits in US dollars
   - `.github/workflows/evals.yml` runs only on `workflow_dispatch`, in the `evals` environment, and only its harness step gets `ANTHROPIC_API_KEY`
   - **For:** Always
@@ -1706,7 +1709,7 @@ Every end-to-end test takes `-Tool copilot` to run its prompts in the Copilot CL
   - runs `/<command> <arguments>` once in headless Claude Code, on the model the command's front matter gives its stage: Opus for `/plan-issue` and the other planning commands, Sonnet for `/execute-step` and every other stage
   - grades the run with the fixture's graders, then, when they all pass, has an Opus judge, `claude -p` with `--json-schema`, score it from 1 to 5 on each criterion of the fixture's rubric
 - A fixture passes when every grader passes. The judge's scores are reported, and pass or fail nothing.
-- Each call gets the budget the run has left, of `-MaxBudgetUsd`, 20 US dollars by default. No call starts once the budget is spent, and the fixtures left are reported as skipped.
+- Each call gets the budget the run has left, of `-MaxBudgetUsd`, 20 US dollars by default. No call starts once the budget is spent, and the fixtures left are reported as skipped. A judge whose `judge.json` gives no `total_cost_usd` has an unknown cost, which counts as all the budget left.
 - It writes `report.json` and `report.md` in `-Work`: each fixture's graders, the judge's scores, the model each stage ran on and the cost. Under GitHub Actions it adds `report.md` to the run's summary.
 - It exits 1 when a fixture fails or is skipped, or when it finds no fixture.
 - `-Fixture` takes the fixtures as `<command>/<case>`, one per value or joined by commas, or `all`, the default.
@@ -1721,6 +1724,7 @@ In GitHub, run the Evals workflow, `.github/workflows/evals.yml`, from the Actio
 
 - It runs only on `workflow_dispatch`: no pull request runs it on its own.
 - Its job runs in the `evals` environment, whose required reviewers approve each run and which holds `ANTHROPIC_API_KEY` as its secret.
+- `tests/Test-Evals.ps1` checks these two guards as text in `evals.yml`, by design: the workflow holds no logic to test, only its trigger, its environment and its one secret.
 - The run's summary shows `report.md`, and its `evals-report` artifact keeps both reports.
 - A plan that changes a shipped command's text runs that command's fixtures on its branch before its pull request merges.
 
@@ -1746,8 +1750,7 @@ To add one:
 
 1. Write its repository, or add to `tests/evals/fixture-repo/`, and its issue, or add one to `tests/evals/fixture-issues.json`. A fixture holds no real project's text.
 2. Write its `eval.json`, and for `/execute-step` its `known-plan.md`, in the plan format, whose step's Done-when command fails until the step is done.
-3. Run `./tests/evals/Invoke-Evals.ps1 -Fixture <command>/<case> -SetupOnly`, which must pass.
-4. Add its name to the list of fixtures that `tests/Test-Evals.ps1` checks `-SetupOnly` builds, and run that suite.
-5. Run it once with a model, `./tests/evals/Invoke-Evals.ps1 -Fixture <command>/<case>`, and read `report.md`.
+3. Run `./tests/evals/Invoke-Evals.ps1 -Fixture <command>/<case> -SetupOnly`, which must pass, then `./tests/Test-Evals.ps1`, whose `-SetupOnly` check builds every fixture under `tests/evals/`, the new one too.
+4. Run it once with a model, `./tests/evals/Invoke-Evals.ps1 -Fixture <command>/<case>`, and read `report.md`.
 
 A fixture that reproduces a `feedback` `Bug` fails its graders on the command's text before the fix and passes after it, as ADR-0902 decision 7 says.
