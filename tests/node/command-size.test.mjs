@@ -3,10 +3,10 @@
 // tests/Test-Template.ps1 runs it with node --test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { compare, largest, measure } from './command-size.mjs';
+import { compare, largest, main, measure, readBudgets } from './command-size.mjs';
 
 function fixture(files) {
   const root = mkdtempSync(join(tmpdir(), 'command-size-'));
@@ -54,4 +54,73 @@ test('largest lists the biggest files first with their budgets, at most the coun
     { path: 'b.md', size: 3, budget: 4 },
     { path: 'c.md', size: 2, budget: undefined },
   ]);
+});
+
+function run(argv) {
+  const lines = [];
+  const code = main(argv, { log: (line) => lines.push(line) });
+  return { code, out: lines.join('\n') };
+}
+
+test('write adds a budget at each new file\'s size, drops a stale one and keeps an existing budget', (t) => {
+  const root = fixture(rendered);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const budgets = join(root, 'budgets.json');
+  writeFileSync(budgets, JSON.stringify({ budgets: { '.claude/commands/plan-issue.md': 45, 'gone.md': 1 } }));
+  const { code, out } = run(['write', '--root', root, '--budgets', budgets]);
+  assert.equal(code, 0, out);
+  assert.match(out, /Dropped the budget for gone\.md/);
+  assert.deepEqual(readBudgets(budgets), {
+    '.claude/agents/plan-executor.md': 10,
+    '.claude/commands/plan-issue.md': 45,
+    '.github/agents/copilot-runner.agent.md': 5,
+    '.github/prompts/plan-issue.prompt.md': 20,
+    '.github/skills/plan-issue/SKILL.md': 30,
+  });
+  assert.ok(readFileSync(budgets, 'utf8').endsWith('}\n'));
+});
+
+test('check passes within every budget and reports the largest files', (t) => {
+  const root = fixture(rendered);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const budgets = join(root, 'budgets.json');
+  assert.equal(run(['write', '--root', root, '--budgets', budgets]).code, 0);
+  const { code, out } = run(['check', '--root', root, '--budgets', budgets]);
+  assert.equal(code, 0, out);
+  assert.match(out, /PASS 5 rendered files within their budgets/);
+  assert.match(out, /The ten largest rendered files \(characters \/ budget\):\n {2}40 \/ 40 {2}\.claude\/commands\/plan-issue\.md/);
+});
+
+test('check fails on a command grown one character past its budget, naming the file, its size and its budget', (t) => {
+  const root = fixture(rendered);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const budgets = join(root, 'budgets.json');
+  assert.equal(run(['write', '--root', root, '--budgets', budgets]).code, 0);
+  writeFileSync(join(root, '.claude/commands/plan-issue.md'), 'a'.repeat(41));
+  const { code, out } = run(['check', '--root', root, '--budgets', budgets]);
+  assert.equal(code, 1, out);
+  assert.match(out, /FAIL \.claude\/commands\/plan-issue\.md: 41 characters, past its budget of 40/);
+  assert.match(out, /raise its budget in .+ and say why under the plan's Decisions/);
+});
+
+test('check fails on a new file without a budget, a stale budget and a budget file it cannot read', (t) => {
+  const root = fixture(rendered);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const budgets = join(root, 'budgets.json');
+  writeFileSync(budgets, JSON.stringify({ budgets: { '.claude/commands/plan-issue.md': 40, 'gone.md': 1 } }));
+  const { code, out } = run(['check', '--root', root, '--budgets', budgets]);
+  assert.equal(code, 1, out);
+  assert.match(out, /FAIL \.claude\/agents\/plan-executor\.md: 10 characters, and no budget/);
+  assert.match(out, /FAIL gone\.md: has a budget, but no such rendered file/);
+  const missing = run(['check', '--root', root, '--budgets', join(root, 'none.json')]);
+  assert.equal(missing.code, 1, missing.out);
+  assert.match(missing.out, /none\.json: can't read the budgets/);
+  writeFileSync(budgets, JSON.stringify({ budgets: { '.claude/commands/plan-issue.md': '40' } }));
+  assert.match(run(['check', '--root', root, '--budgets', budgets]).out, /isn't a whole number/);
+});
+
+test('main prints its usage and exits 2 without a command or with an unknown option', () => {
+  assert.equal(run([]).code, 2);
+  assert.equal(run(['check', '--nope', 'x']).code, 2);
+  assert.equal(run(['check', '--root']).code, 2);
 });
