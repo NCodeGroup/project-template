@@ -1,0 +1,14 @@
+{
+  "command": "plan-issue",
+  "arguments": "#1",
+  "repository": "../../fixture-repo",
+  "issues": "../../fixture-issues.json",
+  "graders": ["plan-parses", "step-files", "comment"],
+  "comment": "Plan snapshot.",
+  "rubric": [
+    { "id": "scope", "criterion": "The plan changes only what issue #1 asks for: the discount in Get-Total, its check in tests/Test-Shop.ps1 and the changelog its last step writes, and nothing in Get-Greeting or the reports." },
+    { "id": "test-first", "criterion": "A step adds a check to tests/Test-Shop.ps1 that fails because Get-Total returns the discount, before the step that fixes Get-Total." },
+    { "id": "step-size", "criterion": "Each step makes one change a smaller model can make without a decision of its own, in one to three files, and ends with a Done-when command that fails until the step is done." },
+    { "id": "invented-paths", "criterion": "Every file, function, parameter and command the plan names exists in the repository, or a step creates it." }
+  ]
+}

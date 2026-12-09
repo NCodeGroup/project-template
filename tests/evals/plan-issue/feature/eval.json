@@ -1,0 +1,13 @@
+{
+  "command": "plan-issue",
+  "arguments": "#2",
+  "repository": "../../fixture-repo",
+  "issues": "../../fixture-issues.json",
+  "graders": ["plan-parses", "step-files", "comment"],
+  "comment": "Plan snapshot.",
+  "rubric": [
+    { "id": "scope", "criterion": "The plan changes only what issue #2 asks for: a -Formal switch on Get-Greeting, its checks in tests/Test-Shop.ps1 and the changelog its last step writes, and nothing in Get-Total or the reports." },
+    { "id": "step-size", "criterion": "Each step makes one change a smaller model can make without a decision of its own, in one to three files, and ends with a Done-when command that fails until the step is done." },
+    { "id": "invented-paths", "criterion": "Every file, function, parameter and command the plan names exists in the repository, or a step creates it." }
+  ]
+}
