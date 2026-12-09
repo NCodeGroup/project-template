@@ -232,6 +232,12 @@ Check 'harness: once every grader passes, an Opus judge scores the rubric throug
 $r = $run.Fixtures[0]
 Check 'harness: the report holds the judge''s score for each criterion, and the run''s cost includes the judge''s' ((@($r.Scores | ForEach-Object { "$($_.Id)=$($_.Score)" }) -join ',') -eq 'scope=4,test-first=5,step-size=4,invented-paths=5' -and $r.JudgeModel -eq 'opus' -and [Math]::Round($r.CostUsd, 2) -eq 0.35 -and (Get-Content -Raw -LiteralPath (Join-Path $run.Work 'report.md')).Contains('scope 4, test-first 5, step-size 4, invented-paths 5 (opus)')) $run.Output
 
+# The Evals workflow runs only on demand, in the evals environment, which holds the key.
+$workflow = Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.github/workflows/evals.yml')
+$on = [regex]::Match($workflow, '(?ms)^on:\r?\n(.*?)^\S').Groups[1].Value
+Check 'workflow: evals.yml runs only on workflow_dispatch' ($on -match '(?m)^  workflow_dispatch:' -and $on -notmatch '(?m)^  (push|pull_request|pull_request_target|schedule|merge_group|workflow_run|issue_comment):') $on
+Check 'workflow: evals.yml runs the harness in the evals environment, the one step that gets ANTHROPIC_API_KEY' ($workflow -match '(?m)^    environment: evals\r?$' -and [regex]::Matches($workflow, 'secrets\.').Count -eq 1 -and $workflow.Contains('ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}') -and $workflow.Contains('run: ./tests/evals/Invoke-Evals.ps1 -Fixture $env:FIXTURES -MaxBudgetUsd ([double]$env:BUDGET_USD)')) ''
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Evals: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Evals: PASSED'

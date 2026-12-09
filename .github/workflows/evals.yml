@@ -1,0 +1,66 @@
+name: Evals
+
+# Runs the evals in tests/evals/ on demand, for the branch it is started on and the fixtures it names, as ADR-0902
+# decision 6 says: each command runs headless in Claude Code on its stage's model and is graded, and the report is the
+# run's summary and artifact. No pull request runs them on its own. The evals environment's required reviewers approve
+# each run, and it holds ANTHROPIC_API_KEY, which pays for the run up to the budget input. docs/tests.md says how to run
+# them by hand and how to add a fixture.
+
+on:
+  workflow_dispatch:
+    inputs:
+      fixtures:
+        description: "The fixtures to run, as <command>/<case> joined by commas, such as plan-issue/bugfix,execute-step/bugfix, or all"
+        required: true
+        default: "all"
+        type: string
+      budget-usd:
+        description: "The most the whole run may spend, in US dollars"
+        required: true
+        default: "20"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  evals:
+    name: Run the evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    environment: evals
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".node-version"
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code@2.1.337
+      - name: Set a Git identity for the fixtures' commits
+        run: |
+          git config --global user.name "template-evals"
+          git config --global user.email "template-evals@example.invalid"
+      - name: Run the evals
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          FIXTURES: ${{ inputs.fixtures }}
+          BUDGET_USD: ${{ inputs.budget-usd }}
+        run: ./tests/evals/Invoke-Evals.ps1 -Fixture $env:FIXTURES -MaxBudgetUsd ([double]$env:BUDGET_USD) -Work (Join-Path $env:RUNNER_TEMP 'evals')
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evals-report
+          path: |
+            ${{ runner.temp }}/evals/report.json
+            ${{ runner.temp }}/evals/report.md
+          if-no-files-found: warn
