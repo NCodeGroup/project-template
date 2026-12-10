@@ -79,9 +79,9 @@ Reply to each thread, whatever its verdict, and to each other item whose verdict
 
 - `fix`: `Autopilot: fixed in <commit>`, then what changed, in a sentence.
 - `decline`: `Autopilot: not changed`, then the reason in two or three sentences, naming the file, test or convention that shows it. Say it plainly and never as a refusal to listen.
-- `answer`: `Autopilot:` and the answer, with the file and line it rests on.
+- `answer`: `Autopilot:` and the answer, with the file and line it rests on. On a thread a review bot the `landing` line's `review-bots` names started, such as an NCode Review finding that only asks a question, the reply starts `Autopilot: not changed` and then gives the answer, so `run-feedback`'s Land the Pull Request can resolve the thread once the bot approves the head.
 - `ask`: `Autopilot: this needs a decision from the maintainer:` and the question, with the options.
-- `none`, for a thread: `Autopilot: nothing to change`, then why, in a sentence.
+- `none`, for a thread: `Autopilot: nothing to change`, then why, in a sentence; on a thread such a review bot started, `Autopilot: not changed`, then why, for the same reason.
 
 A thread gets its reply on the thread. GitHub: `gh api graphql -F threadId=<thread id> -F body=@<file> -f query='mutation($threadId: ID!, $body: String!) { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $threadId, body: $body}) { comment { url } } }'`. Leave the thread unresolved: its author or I resolve it.
 

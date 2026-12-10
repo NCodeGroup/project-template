@@ -1995,6 +1995,11 @@ Check 'workflow: a protected:yes word in the request authorizes protected paths 
 $m = @(Get-MissingText (@('workflow\templates\_land-auto.md') + $feedbackFiles + $copilotFeedbackFiles + $runFiles + $copilotRunFiles) ('git show "origin/<default>:<gate path>" > ''<gate script>''', 'or, when `git cat-file -e "origin/<default>:.template/Test-MergeGate.ps1"` exits non-zero, `template/.template/Test-MergeGate.ps1`'))
 Check 'workflow: run-feedback and run-issues run the merge gate from template/.template/Test-MergeGate.ps1 when the default branch has no .template/Test-MergeGate.ps1' (-not $m) ($m -join '; ')
 
+# A review bot's finding that only asks a question is answered Autopilot: not changed, which landing resolves.
+$m = @(Get-MissingText ($addressFiles + $copilotAddressFiles) ('the reply starts `Autopilot: not changed` and then gives the answer', 'on a thread such a review bot started, `Autopilot: not changed`, then why'))
+$m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles + $runFiles + $copilotRunFiles) 'A finding of that bot that only asks a question, or asks for no change, is answered `Autopilot: not changed` and then the answer')
+Check 'workflow: address-feedback answers a review bot''s question with Autopilot: not changed, so Land the Pull Request resolves its thread once the bot approves the head' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
