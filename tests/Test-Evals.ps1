@@ -337,11 +337,15 @@ Check 'harness: once every grader passes, an Opus judge scores the rubric throug
 $r = $run.Fixtures[0]
 Check 'harness: the report holds the judge''s score for each criterion, and the run''s cost includes the judge''s' ((@($r.Scores | ForEach-Object { "$($_.Id)=$($_.Score)" }) -join ',') -eq 'scope=4,test-first=5,step-size=4,invented-paths=5' -and $r.JudgeModel -eq 'opus' -and [Math]::Round($r.CostUsd, 2) -eq 0.35 -and (Get-Content -Raw -LiteralPath (Join-Path $run.Work 'report.md')).Contains('scope 4, test-first 5, step-size 4, invented-paths 5 (opus)')) $run.Output
 
-# The Evals workflow runs only on demand, in the evals environment, which holds the key.
+# The Evals workflow runs only on demand, in the evals environment, and signs in to Claude through identity-token.mjs,
+# which tests/node/identity-token.test.mjs drives with a stand-in for GitHub's token endpoint.
 $workflow = Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.github/workflows/evals.yml')
 $on = [regex]::Match($workflow, '(?ms)^on:\r?\n(.*?)^\S').Groups[1].Value
 Check 'workflow: evals.yml runs only on workflow_dispatch' ($on -match '(?m)^  workflow_dispatch:' -and $on -notmatch '(?m)^  (push|pull_request|pull_request_target|schedule|merge_group|workflow_run|issue_comment):') $on
-Check 'workflow: evals.yml runs the harness in the evals environment, the one step that gets ANTHROPIC_API_KEY' ($workflow -match '(?m)^    environment: evals\r?$' -and [regex]::Matches($workflow, 'secrets\.').Count -eq 1 -and $workflow.Contains('ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}') -and $workflow.Contains('run: ./tests/evals/Invoke-Evals.ps1 -Fixture $env:FIXTURES -MaxBudgetUsd ([double]$env:BUDGET_USD)')) ''
+$federation = @('ANTHROPIC_FEDERATION_RULE_ID', 'ANTHROPIC_ORGANIZATION_ID', 'ANTHROPIC_SERVICE_ACCOUNT_ID', 'ANTHROPIC_WORKSPACE_ID')
+Check 'workflow: evals.yml runs the harness through identity-token.mjs in the evals environment, with id-token: write on its job, the federation rule from the environment''s variables and no secret' ($workflow -match '(?m)^    environment: evals\r?$' -and $workflow -match '(?m)^    permissions:\r?\n      contents: read\r?\n      id-token: write\r?$' -and -not $workflow.Contains('secrets.') -and @($federation | Where-Object { -not $workflow.Contains("$($_): `${{ vars.$($_) }}") }).Count -eq 0 -and $workflow.Contains('run: node tests/evals/identity-token.mjs --dir (Join-Path $env:RUNNER_TEMP ''anthropic'') -- pwsh -NoProfile -File ./tests/evals/Invoke-Evals.ps1 -Fixture $env:FIXTURES -MaxBudgetUsd ([double]$env:BUDGET_USD)')) ''
+$identityOutput = & node --test (Join-Path $repoRoot 'tests/node/identity-token.test.mjs') 2>&1 | Out-String
+Check 'identity-token.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $identityOutput.Trim()
 # The workflow installs Claude Code with pnpm from tests/claude-code, whose package.json pins it exactly and whose pin
 # Dependabot's npm entry for /tests/claude-code moves (ADR-0202), never with npm install --global. Test-ClaudeCodePin
 # takes the folder, so the cases below run the same check on copies of tests/claude-code that each break one condition.
@@ -402,7 +406,7 @@ Check 'workflow: the ban on a global npm install catches npm i, install and add 
 $setupNodeAt = $workflow.IndexOf('uses: actions/setup-node@')
 $pnpmSetupAt = $workflow.IndexOf('uses: pnpm/action-setup@')
 $pnpmInstallAt = $workflow.IndexOf('pnpm install --frozen-lockfile --dir tests/claude-code')
-$harnessAt = $workflow.IndexOf('run: ./tests/evals/Invoke-Evals.ps1')
+$harnessAt = $workflow.IndexOf('run: node tests/evals/identity-token.mjs')
 Check 'workflow: evals.yml installs the Claude Code tests/claude-code pins, with a pinned pnpm/action-setup that reads its package.json and pnpm install --frozen-lockfile, puts it on PATH, and runs no npm install --global' ($workflow -match '(?m)^      - uses: pnpm/action-setup@[0-9a-f]{40} # v\d+\.\d+\.\d+\r?\n        with:\r?\n          package_json_file: "tests/claude-code/package\.json"\r?$' -and $workflow.Contains('Add-Content -LiteralPath $env:GITHUB_PATH -Value (Join-Path $env:GITHUB_WORKSPACE ''tests/claude-code/node_modules/.bin'')') -and $setupNodeAt -ge 0 -and $setupNodeAt -lt $pnpmSetupAt -and $pnpmSetupAt -lt $pnpmInstallAt -and $pnpmInstallAt -lt $harnessAt -and $workflow -notmatch $globalNpmInstall -and -not $workflow.Contains('@anthropic-ai/claude-code@')) ''
 
 # A run that finds no eval.json fails: a copy of the harness, whose own folder holds no fixture.
