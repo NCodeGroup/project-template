@@ -1034,7 +1034,8 @@ function Set-BranchRuleset {
         Write-Host "would: $summary"
         if ($autoChecks) {
             # Quoted for PowerShell: inside a single-quoted string every single-quote character, the curly ones too, is
-            # doubled. A name with a comma can't be named: -RequireChecks splits it in two.
+            # doubled. The command passes the names as one value, which -RequireChecks splits at each comma, so a name
+            # with a comma is left out of it; only from PowerShell, as two values or more, is such a name taken whole.
             $quote = { param($text) "'$([Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($text))'" }
             $named = @($checks | Where-Object { $_ -notlike '*,*' })
             if ($named.Count) { Write-Host "  to require them by name: & $(& $quote $PSCommandPath) -Repo $(& $quote "$Owner/$Name") -RequireChecks $(& $quote ($named -join ','))" }
