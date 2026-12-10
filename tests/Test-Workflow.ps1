@@ -1991,6 +1991,10 @@ $m += @(Get-MissingText 'template\docs\decisions\project-template\0094-a-maintai
 $m += @(Get-MissingText 'template\docs\decisions\project-template\0096-a-regenerated-copy-counts-as-its-source-and-a-filter-run-stops-on-its-own-protected-paths.md' '- **Status:** Accepted (amended by 0901)')
 Check 'workflow: a protected:yes word in the request authorizes protected paths from the start in run-issues-all-in and run-epic, and never reaches a run-epic worker (ADR-0901)' (-not $m) ($m -join '; ')
 
+# Land the Pull Request runs the default branch's merge gate from template/.template/ where it has no .template/ copy.
+$m = @(Get-MissingText (@('workflow\templates\_land-auto.md') + $feedbackFiles + $copilotFeedbackFiles + $runFiles + $copilotRunFiles) ('git show "origin/<default>:<gate path>" > ''<gate script>''', 'or, when `git cat-file -e "origin/<default>:.template/Test-MergeGate.ps1"` exits non-zero, `template/.template/Test-MergeGate.ps1`'))
+Check 'workflow: run-feedback and run-issues run the merge gate from template/.template/Test-MergeGate.ps1 when the default branch has no .template/Test-MergeGate.ps1' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
