@@ -11,7 +11,7 @@ A run that passes deletes its folder through `tests/Remove-TestWork.ps1`, which 
 
 A suite that builds a template snapshot keeps Copier's mirrors in a `copier-cache` folder in its work folder instead of the user's Copier cache, unless `COPIER_CACHE_DIR` is already set, as `tests/Invoke-AllTests.ps1` sets it to its own folder for the suites it runs. `tests/Test-Template.ps1` gives each render a folder of its own there.
 
-Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull request, from its own `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, as do the end-to-end tests' `-SetupOnly` fixture setups. Each suite's checks are on a page of its own.
+Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull request, from its own `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, as do the end-to-end tests' `-SetupOnly` fixture setups. Each suite's checks are on a page of its own, or on the page of the suite it is grouped with, as The Suites below says.
 
 The workflow's `workflows` job renders the `library` and `deployable` projects with `tests/New-WorkflowRender.ps1`, runs CodeQL's actions analysis on each with the `security-extended` suite, and fails on an alert that [ADR-0077](../template/docs/decisions/project-template/0077-the-templates-ci-runs-codeql-on-the-workflows-it-renders.md) doesn't accept.
 
@@ -20,6 +20,7 @@ The `test` check needs it, as it needs the suites.
 ## The Suites
 
 A plan that adds a check describes it on its suite's page, at its place in that page's order, never at the end of the page, and a new suite gets a page in `docs/tests/` and a line here, in name order ([ADR-0904](../template/docs/decisions/project-template/0904-a-public-repository-merges-through-a-merge-queue-and-a-high-churn-file-takes-the-paved-path.md)).
+Suites that share a checks page are grouped on purpose: `tests/Test-ProjectUpdate.ps1`, `tests/Test-ProjectUpdateHooks.ps1` and `tests/Test-TemplateDotnet.ps1` link `docs/tests/Test-Template.md`, which describes their checks among `tests/Test-Template.ps1`'s, each with a **For:** line that names the suite that runs it.
 
 - [`tests/Test-AdoptEdgeCases.ps1`](tests/Test-AdoptEdgeCases.md)
 - [`tests/Test-Adoption.ps1`](tests/Test-Adoption.md)

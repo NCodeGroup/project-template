@@ -116,9 +116,13 @@ nothing finds the files that conflict before they cost a merge.
    stops it with a non-zero exit code and the command's error, never an empty table. `/audit-conventions` runs it and
    reports each file that conflicted in two or more such merges as a finding, with the rung of the ladder that fits it.
 8. **In the template's repository, `docs/tests.md` takes rung 2.** It becomes the index of the suites, and each
-   `tests/Test-*.ps1` suite gets a page in `docs/tests/`, named for the suite. The page of `tests/Test-Workflow.ps1`
-   has one `##` section per command or script it checks, in name order, with each section's items in name order.
-   `tests/Test-Template.ps1`'s check that `docs/tests.md` names every suite checks that it links each suite's page.
+   `tests/Test-*.ps1` suite gets a page in `docs/tests/`, named for the suite, except suites that share a checks page,
+   which are grouped on purpose: `tests/Test-ProjectUpdate.ps1`, `tests/Test-ProjectUpdateHooks.ps1` and
+   `tests/Test-TemplateDotnet.ps1` link `docs/tests/Test-Template.md`, which describes their checks among
+   `tests/Test-Template.ps1`'s, each with a **For:** line that names the suite that runs it. The page of
+   `tests/Test-Workflow.ps1` has one `##` section per command or script it checks, in name order, with each section's
+   items in name order. `tests/Test-Template.ps1`'s check that `docs/tests.md` names every suite checks that it links
+   each suite's page.
 
 This amends ADR-0005 and ADR-0064 decision 1, whose required checks run on an up-to-date branch, and ADR-0064's merge
 queue, which the baseline adds only under `merge: auto`; and ADR-0081 decision 6, whose rules this ladder includes.
