@@ -30,7 +30,8 @@
     The number of PASS lines all the groups print together. 0, the default, sets none.
 
 .EXAMPLE
-    .\tests\Measure-SuiteParts.ps1 -Suite Test-RepositoryBaseline.ps1 -Groups 'rulesets;all;contribution;gate,manifest;fork,codeql,real,private' -MaxSeconds 330
+    .\tests\Measure-SuiteParts.ps1 -Suite Test-RepositoryBaseline.ps1 `
+        -Groups 'rulesets;all;contribution;gate,manifest;fork,codeql,real,private' -MaxSeconds 330
 #>
 [CmdletBinding()]
 param(
