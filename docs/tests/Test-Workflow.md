@@ -132,6 +132,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `orchestrate-plan` and `run-issues` make the empty re-plan commit only when the state script exits 0 and reads no pull request, and `orchestrate-plan`, `replan-step` and `run-issues` record any other re-plan under Decisions
   - **For:** Always
+- `orchestrate-plan` and the Copilot coordinators start a general-purpose subagent on the model an agent's file names when the session's subagent tool takes a model but can't start that custom agent
+  - **For:** Always
 - `orchestrate-plan` makes no commit for a step that changes no file, and says so in its summary table
   - **For:** Always
 - `orchestrate-plan` names each step for the executor to read in `PLAN.md` instead of copying its text, reads each step's diff against its Change before the commit, and lets a re-plan correct a Done-when alone; a re-plan comments only on the issues the steps it changed serve
@@ -148,6 +150,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format has the planner try every step in a scratch copy before it posts the plan, as `plan-issue` does, and names the plan's version on its `Release:` line alone; the follow-up check compares times as instants; `ship-plan`'s merge step settles a conflicting generated copy through its source and the generator
   - **For:** Always
+- `plan-issue` and `plan-performance` guard a slowdown under an instrumented test command, such as one that runs under coverage, with a fast test of its measured cause, and commit a timing threshold only where its command runs uninstrumented
+  - **For:** Always
 - `plan-issue` and `triage-issues` take a `feedback` issue's kind from its type and text, and a `Story` or `Task` whose labels map no kind from its text
   - **For:** Always
 - `plan-issue` and `triage-issues` take a follow-up's kind from its type and text, and `triage-issues` judges done a feedback issue whose case a shipped rule already handled
@@ -157,6 +161,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `plan-issue` reads every open pull request a page at a time and counts only a same-repository one by the project's people that names the issue, by its description or its `worktree-issue-<number>` branch
   - **For:** Always
 - `plan-issue` stops on an issue that doesn't fit one plan, the plan format keeps `PLAN.md` at most 65,000 characters long, and `run-issues-all-in` lifts that limit, its snapshot posted in parts
+  - **For:** Always
+- `plan-issue` stops on an issue whose work has landed, in a plan for several keeps it on the `Issue:` line with no step, recording what landed it, and plans only what is left of one that partly landed
   - **For:** Always
 - `plan-issue` stops when its read of the open pull requests fails, and never reads it as none
   - **For:** Always
@@ -198,6 +204,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - Stop the Line leaves out a failed run a later run of the same workflow passed on the same commit, `run-epic` reads each repository a callout line names, the callout gives each its own line, and `decompose-issue` links an open issue a new story blocks
   - **For:** Always
+- `run-epic` attaches a sibling clone whose `origin` names the repository, whatever its folder's name, and clones one only when none does
+  - **For:** Always
 - `run-epic` on autopilot keeps each open pull request's wait between passes and sleeps the shortest, or 300 seconds when no story has an open pull request
   - **For:** Always
 - `run-epic` reads a release tagged under another version from its merge commit, waits on `the line's runs` without a person, takes the story pull request into the default branch merged last, reverts a failed merge commit only under `merge=auto`, and has a `Take` step move nothing back; `decompose-issue` files only approved first stories and moves a parented follow-up only when approved
@@ -212,6 +220,10 @@ Each check is under the first command it names, or under Every Command when it n
 ## `run-feedback`
 
 - Each generated copy of `run-feedback` and `run-issues` recommends the merge after a pass or check that finds nothing to answer before the first round once NCode Review's `Code review` check run on the pull request's head commit shows a posted review, and recommends nothing while none has arrived
+  - **For:** Always
+- `run-feedback` and `run-issues` run the merge gate from `template/.template/Test-MergeGate.ps1` when the default branch has no `.template/Test-MergeGate.ps1`, as in the template's own repository
+  - **For:** Always
+- `run-feedback` asks NCode Review for a review after a pass that pushed nothing but replied `Autopilot: fixed in` an earlier commit to a blocker or should-fix finding
   - **For:** Always
 - `run-feedback` makes a conflict or an out-of-date branch, a failed check run and a code scanning alert items of its pass, and holds the recommendation for a secret scanning alert
   - **For:** Always
