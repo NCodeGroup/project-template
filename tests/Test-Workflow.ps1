@@ -2050,6 +2050,10 @@ Check 'workflow: the plan format leaves a single quote in a Done-when to the exe
 $m = @(Get-MissingText $planFormatFiles ('A Done-when command never reads `PLAN.md`', 'so a Done-when that reads it fails there, as it would once the executor marks its step `[x]`'))
 Check 'workflow: the plan format keeps a Done-when from reading PLAN.md, which the executor changes when it marks its step' (-not $m) ($m -join '; ')
 
+# A step that changes part of a wrapped paragraph gives the whole paragraph, rewrapped.
+$m = @(Get-MissingText $planFormatFiles 'gives the whole paragraph as both its text to find and its replacement, rewrapped to that width')
+Check 'workflow: the plan format has a step that changes part of a wrapped paragraph give the whole paragraph, rewrapped to the file''s width' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
