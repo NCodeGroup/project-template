@@ -35,7 +35,9 @@ Anthropic access token, with no key stored (Claude Platform documentation and Cl
 2. **The federation rule trusts only the `evals` environment.** It matches the subject
    `repo:NCodeGroup/project-template:environment:evals`, the claim `repository_owner` `NCodeGroup` and the audience
    `https://api.anthropic.com`, so only a job a reviewer approved signs in, on whichever branch the evals run. Its
-   service account works in a workspace of its own, whose spend limit caps a month's runs as the budget input caps one.
+   `token_lifetime_seconds` is 600: the access token Claude Code caches beside the profile, where a session can read
+   it, lasts ten minutes, and Claude Code then exchanges the newest GitHub token in the file for another. Its service
+   account works in a workspace of its own, whose spend limit caps a month's runs as the budget input caps one.
 3. **`tests/evals/identity-token.mjs` runs the harness.** It asks GitHub for the job's token, writes it to a file and a
    federation profile beside it, and runs the harness with the variables that name them, writing a new token every
    four minutes until the harness exits. It gives the harness neither GitHub's token request nor an Anthropic key or
@@ -52,8 +54,8 @@ Anthropic access token, with no key stored (Claude Platform documentation and Cl
   read would last hours, and the documentation doesn't say how long before expiry Claude Code exchanges again.
 - claude-code-action, which supports federation. Rejected: it runs one Claude Code task on a pull request or an issue,
   not a harness that starts a session for each fixture and judge.
-- Federation with GitHub's token written again every four minutes, by a script that runs the harness (chosen): a token
-  a session could read expires within minutes.
+- Federation with GitHub's token written again every four minutes, by a script that runs the harness (chosen): with
+  the rule's ten-minute token lifetime, every token a session could read expires within ten minutes.
 
 ### Where the refresh runs
 
