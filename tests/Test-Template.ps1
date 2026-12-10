@@ -465,6 +465,18 @@ $markdownFencesLines = @(
 [IO.File]::WriteAllText($markdownFencesA, ($markdownFencesLines -join "`r`n") + "`r`n")
 $fixtureOutput = node $markdownScript $markdownFencesA $markdownFencesB 2>&1 | Out-String
 Check 'check-markdown.mjs: reads CRLF files, skips a ~~~ fence, a four-backtick fence holding a three-backtick line and an unclosed fence, and names a broken link after a closed fence' ($LASTEXITCODE -eq 1 -and ([regex]::Matches($fixtureOutput, ': link to a missing').Count -eq 1) -and $fixtureOutput.Contains('a.md:11: link to a missing file: missing-after.md') -and -not $fixtureOutput.Contains('missing-tilde.md') -and -not $fixtureOutput.Contains('missing-four.md') -and -not $fixtureOutput.Contains('missing-unclosed.md') -and -not $fixtureOutput.Contains('two-words')) $fixtureOutput.Trim()
+$markdownListFences = Join-Path $nodeFixture 'markdown-list-fences'
+New-Item -ItemType Directory -Force $markdownListFences | Out-Null
+$markdownListLines = @(
+    '# A', '- A step:',
+    '    ```markdown', '    [indented](missing-indented.md)', '    ```',
+    '  - Deeper:',
+    '        ~~~', '        [deeper](missing-deeper.md)', '        ~~~',
+    '[after](missing-list-after.md)'
+)
+[IO.File]::WriteAllText((Join-Path $markdownListFences 'a.md'), ($markdownListLines -join "`n") + "`n")
+$fixtureOutput = node $markdownScript (Join-Path $markdownListFences 'a.md') 2>&1 | Out-String
+Check 'check-markdown.mjs: skips a fenced block indented under a list item, at any depth, and names a broken link after it' ($LASTEXITCODE -eq 1 -and ([regex]::Matches($fixtureOutput, ': link to a missing').Count -eq 1) -and $fixtureOutput.Contains('a.md:10: link to a missing file: missing-list-after.md') -and -not $fixtureOutput.Contains('missing-indented.md') -and -not $fixtureOutput.Contains('missing-deeper.md')) $fixtureOutput.Trim()
 # The step that reads whether the repository is public is in codeql.yml, scorecard.yml, dependency-review.yml and tag-release.yml: the four copies must match, and the body runs against a stand-in for gh.
 function Get-VisibilityStepBody([string]$Path) {
     $lines = @((Get-Content -LiteralPath $Path -Raw) -split "`r?`n")
