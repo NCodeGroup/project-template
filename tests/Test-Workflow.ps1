@@ -2004,6 +2004,10 @@ Check 'workflow: address-feedback answers a review bot''s question with Autopilo
 $m = @(Get-MissingText ($addressFiles + $copilotAddressFiles) ('the verdict `fix` with no step: its `## Feedback` line names that commit', 'with at least one `fix` that names a step rather than a commit', 'names the commit that line gives'))
 Check 'workflow: address-feedback names the earlier commit that already fixed an item, with no step, and replies fixed in that commit' (-not $m) ($m -join '; ')
 
+# A pass that only replies fixed in an earlier commit to a blocker or should-fix finding asks for a review, as a decline does.
+$m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('or replied `Autopilot: fixed in <commit>` to one for a commit already on the branch before the pass', 'or named the earlier commit that fixed it'))
+Check 'workflow: run-feedback asks for a review after a pass that pushed nothing but replied fixed in an earlier commit to a blocker or should-fix finding' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
