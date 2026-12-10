@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
-import { AUDIENCE, run } from '../evals/identity-token.mjs';
+import { AUDIENCE, fetchIdentityToken, run } from '../evals/identity-token.mjs';
 
 const IDS = {
   ANTHROPIC_FEDERATION_RULE_ID: 'fdrl_test',
@@ -230,6 +230,16 @@ test('fails, and runs nothing, when GitHub answers the token request with no tok
   } finally {
     await server.close();
   }
+});
+
+test('stops waiting to try the token request again once its signal aborts', { timeout: 10000 }, async () => {
+  const env = envWith({ ...IDS, ACTIONS_ID_TOKEN_REQUEST_URL: 'http://127.0.0.1:1/token?api-version=2.0', ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-token' });
+  const stop = new AbortController();
+  const started = Date.now();
+  const result = fetchIdentityToken(env, async () => new Response('{}', { status: 503 }), { retryMs: 60000, signal: stop.signal });
+  setTimeout(() => stop.abort(), 50);
+  await assert.rejects(result, /HTTP 503/);
+  assert.ok(Date.now() - started < 5000);
 });
 
 test("refuses a run without the federation rule's IDs, naming each one missing, and asks GitHub for no token", async () => {

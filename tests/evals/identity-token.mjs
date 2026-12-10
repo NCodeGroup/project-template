@@ -73,7 +73,14 @@ export async function fetchIdentityToken(env, fetchImpl = fetch, { timeoutMs = T
       return await requestIdentityToken(`${url}&audience=${encodeURIComponent(AUDIENCE)}`, token, fetchImpl, timeoutMs, signal);
     } catch (error) {
       if (!error.retry || attempt >= attempts || signal?.aborted) throw error;
-      await new Promise((done) => setTimeout(done, retryMs * 2 ** (attempt - 1) + Math.random() * retryMs));
+      const wait = retryMs * 2 ** (attempt - 1) + Math.random() * retryMs;
+      await new Promise((done) => {
+        const timer = setTimeout(done, wait);
+        signal?.addEventListener('abort', () => {
+          clearTimeout(timer);
+          done();
+        }, { once: true });
+      });
     }
   }
 }
