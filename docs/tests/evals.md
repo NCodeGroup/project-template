@@ -26,9 +26,11 @@ To see whether a change to a command helps, run its fixtures on the default bran
 In GitHub, run the Evals workflow, `.github/workflows/evals.yml`, from the Actions tab on a branch, with the fixtures and the budget as its inputs.
 
 - It runs only on `workflow_dispatch`: no pull request runs it on its own.
-- Its job runs in the `evals` environment, whose required reviewers approve each run and which holds `ANTHROPIC_API_KEY` as its secret.
+- Its job runs in the `evals` environment, whose required reviewers approve each run, and signs in to Claude through Anthropic's workload identity federation, with no key stored, as [ADR-0905](../../template/docs/decisions/project-template/0905-the-evals-sign-in-to-claude-through-workload-identity-federation.md) says.
+  - The environment's variables `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID` name the federation rule, which trusts only jobs in that environment.
+  - `tests/evals/identity-token.mjs` runs the harness: it writes the job's GitHub OIDC token and a federation profile under `RUNNER_TEMP`, writes a new token every four minutes, and keeps GitHub's token request and any `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` from the harness.
 - It installs the Claude Code version `tests/claude-code/package.json` pins exactly, with pnpm from `tests/claude-code/pnpm-lock.yaml`, and Dependabot's `npm` entry for `/tests/claude-code` offers each newer version once it is three days old. A run by hand uses the `claude` you have installed.
-- `tests/Test-Evals.ps1` checks these guards and that install as text in `evals.yml`, by design: the workflow holds no logic to test, only its trigger, its environment, its one secret and how it installs Claude Code.
+- `tests/Test-Evals.ps1` checks these guards and that install as text in `evals.yml`, by design: the workflow holds no logic to test, only its trigger, its environment, its variables and how it installs Claude Code. The sign-in's logic is in `identity-token.mjs`, which `tests/node/identity-token.test.mjs` runs with a stand-in for GitHub's token endpoint.
 - The run's summary shows `report.md`, and its `evals-report` artifact keeps both reports.
 - A plan that changes a shipped command's text runs that command's fixtures on its branch before its pull request merges.
 

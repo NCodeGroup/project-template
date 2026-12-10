@@ -28,6 +28,11 @@
   - A judge whose output has no `total_cost_usd` has an unknown cost, with a warning that names its `judge.json`
   - No judge runs when `git add --intent-to-add` or `git diff` fails, and its note gives the command and git's error; a judge that stops with an error once its CLI is found has an unknown cost, with a warning
   - A Copilot run's cost is its AI credits in US dollars
-  - `.github/workflows/evals.yml` runs only on `workflow_dispatch`, in the `evals` environment, and only its harness step gets `ANTHROPIC_API_KEY`
+  - `.github/workflows/evals.yml` runs only on `workflow_dispatch`, in the `evals` environment, with `id-token: write` on its job, reads no secret, and runs the harness through `tests/evals/identity-token.mjs` with the federation rule's four `vars.` variables
+  - `tests/evals/identity-token.mjs`, through `node --test tests/node/identity-token.test.mjs` and a stand-in for GitHub's token endpoint:
+    - runs the command with the job's token in the file `ANTHROPIC_IDENTITY_TOKEN_FILE` names, asked for with the audience `https://api.anthropic.com`, and an `oidc_federation` profile, and exits with the command's exit code
+    - keeps `ACTIONS_ID_TOKEN_REQUEST_URL`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and an empty `ANTHROPIC_` variable from the command, and deletes its folder after
+    - writes a new token to the file every refresh until the command exits
+    - runs nothing and exits 1 when the job lacks `id-token: write`, GitHub refuses the token or a federation variable is missing, naming each one missing
   - `.github/workflows/evals.yml` installs Claude Code with `pnpm install --frozen-lockfile` from `tests/claude-code`, never with `npm install --global`: its `package.json` pins Claude Code exactly, its `pnpm-lock.yaml` locks that pin, its `pnpm-workspace.yaml` allows only Claude Code's build script, and Dependabot's `npm` entry for `/tests/claude-code` keeps the pin current
   - **For:** Always
