@@ -14,7 +14,9 @@
     check per job the template renders, for the check the e2e_check answer names and for each check the required_checks
     answer names, code scanning by CodeQL, the review bot's approver, secret scanning, secret scanning push protection
     and allow auto-merge. Each part is present, missing, not readable (the token can't see it) or not required (a
-    private repository runs no CodeQL).
+    private repository runs no CodeQL). Required checks on an up-to-date branch is present where the ruleset requires
+    an up-to-date branch, and also beside a merge queue that merges one pull request at a time, which tests each pull
+    request on the default branch as it merges (the template's ADR-0904).
 
     The last line is the summary: "merge gate: complete", "merge gate: incomplete (<n> missing: <parts>[; <m> not
     readable: <parts>])", "merge gate: unreadable (<why>)", "merge gate: unenforceable (<why>)" for a repository whose
