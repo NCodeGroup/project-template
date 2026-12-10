@@ -7,6 +7,7 @@
   - It handles `merge: person`, an invalid value and an unenforceable gate
   - It counts a merge queue that merges one pull request at a time as the up-to-date requirement, and not one that merges groups (ADR-0904)
   - It requires `Markdown checks` and `Dependency review` everywhere, and `Container image`, `Helm chart`, the `e2e_check` check and each check the `required_checks` answer names, once, where the answers name them, and the same checks from a CRLF answers file as from an LF one
+  - It reads a comma written twice in the `required_checks` answer as a comma in a check's name and requires that check whole, and reads an answer Copier folds onto an indented second line whole
   - `Get-RequiredContexts` is the same text in `Test-MergeGate.ps1` and `Set-RepositoryBaseline.ps1`
   - Under `release: none`, answers that name a Dockerfile make it warn that no release publishes the images and name `- release: tag+release`, with the exit code unchanged; answers that name a Helm chart make it warn the same for the charts and name `publish-chart.yml`; answers it can't read make it warn that it can't say; under `release: tag+release` it warns nothing
   - `-Landing` refuses every missing part, an open `merge-gate` issue and anything it can't read
