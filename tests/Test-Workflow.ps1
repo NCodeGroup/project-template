@@ -2064,7 +2064,7 @@ $m = @(Get-MissingText $performanceCopies ('A timing threshold belongs only wher
 Check 'workflow: plan-issue and plan-performance guard a slowdown under an instrumented test command with a fast test of its cause, not a timing threshold' (-not $m) ($m -join '; ')
 
 # A round's protected-path stop leaves out each file a merge of the default branch brought in unchanged.
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'leave out each file whose content at `HEAD` is `origin/<default>`''s, as `git diff --quiet "origin/<default>" HEAD -- <file>` shows by exiting 0, since a merge of `<default>` brought it in')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('leave out each file whose content at `HEAD` is `origin/<default>`''s, as `git diff --quiet "origin/<default>" HEAD -- <file>` shows by exiting 0, since a merge of `<default>` brought it in', 'When `git diff --no-renames --name-only` fails, or a `git diff --quiet` exits with a code other than 0 or 1, stop this entry as Stop an Issue says, naming the call'))
 Check 'workflow: run-issues leaves out of a round''s protected-path stop each file a merge of the default branch brought in unchanged' (-not $m) ($m -join '; ')
 
 # Review the Pull Request item 3 appends no renumber, merge or catch-up step while NCode Review's review of the head runs.
