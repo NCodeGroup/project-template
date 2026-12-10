@@ -34,7 +34,7 @@
     - keeps `ACTIONS_ID_TOKEN_REQUEST_URL`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and an empty `ANTHROPIC_` variable from the command, and deletes its folder after
     - writes a new token to the file every refresh until the command exits, replacing the file with a new one rather than rewriting it in place, and starts a refresh only once the one before it has its answer
     - logs a `::warning::` line and keeps running the command when a refresh fails
-    - tries the token request again after HTTP 503, and gives up after four tries when GitHub never answers in time
+    - tries the token request again after HTTP 503, gives up after four tries when GitHub never answers in time, and stops waiting between two tries once the command exits
     - runs nothing and exits 1 when the job lacks `id-token: write`, GitHub refuses the token, answers with no token or never answers in time, or a federation variable is missing, naming each one missing
     - exits 1, and deletes its folder, when the command can't be started or a signal ends it
   - `.github/workflows/evals.yml` installs Claude Code with `pnpm install --frozen-lockfile` from `tests/claude-code`, never with `npm install --global`: its `package.json` pins Claude Code exactly, its `pnpm-lock.yaml` locks that pin, its `pnpm-workspace.yaml` allows only Claude Code's build script, and Dependabot's `npm` entry for `/tests/claude-code` keeps the pin current
