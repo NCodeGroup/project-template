@@ -2089,7 +2089,7 @@ $m = @(Get-MissingText $shipFiles ('When this plan moved or split the content th
 Check 'workflow: ship-plan''s Merge Step moves a change into each file this plan moved its content to, and its Done-when checks each moved text' (-not $m) ($m -join '; ')
 
 # ship-plan waits for a release workflow run still going on the merge commit before it tags or publishes.
-$m = @(Get-MissingText $shipFiles ('actions/runs?head_sha=<merge>&per_page=100&page=<n>', 'While one of them has a `status` other than `completed`, wait for it', 'whether the tag and the release came from the release workflow or from this command'))
+$m = @(Get-MissingText $shipFiles ('actions/runs?head_sha=<merge>&per_page=100&page=<n>', 'While one of them has a `status` other than `completed`, wait for it', 'whether the tag and the release came from the release workflow or from this command', 'say whether the tag and the release came from that workflow or from this command', 'When that `git merge-base` exits with a code other than 0 or 1, push nothing, stop, and say which call failed'))
 Check 'workflow: ship-plan waits for a release workflow run still going on the merge commit before it tags or publishes' (-not $m) ($m -join '; ')
 
 # A session whose subagent tool takes a model but starts no custom agent runs a stage on that agent's model.
