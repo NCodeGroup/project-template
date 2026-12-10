@@ -2054,6 +2054,10 @@ Check 'workflow: the plan format keeps a Done-when from reading PLAN.md, which t
 $m = @(Get-MissingText $planFormatFiles 'gives the whole paragraph as both its text to find and its replacement, rewrapped to that width')
 Check 'workflow: the plan format has a step that changes part of a wrapped paragraph give the whole paragraph, rewrapped to the file''s width' (-not $m) ($m -join '; ')
 
+# The dry run clones beside the main checkout, where a sibling repository resolves as a step's command finds it.
+$m = @(Get-MissingText $planFormatFiles ('clone the repository into a new folder beside the main checkout', 'from every worktree and from the dry run''s copy, which sits beside the main checkout'))
+Check 'workflow: the plan format dry-runs a plan in a clone beside the main checkout, where a sibling repository and a build that refuses the temp folder work as in the worktree' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
