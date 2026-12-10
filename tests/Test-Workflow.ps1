@@ -2075,6 +2075,10 @@ Check 'workflow: run-issues appends no catch-up, merge or renumber step while NC
 $m = @(Get-MissingText $shipFiles ('when `git merge-base --is-ancestor "origin/<branch>" HEAD` exits 1, someone pushed to the branch', 'git merge-tree --write-tree HEAD "origin/<branch>"', 'run `git merge --no-edit "origin/<branch>"`, which changes no file'))
 Check 'workflow: ship-plan merges in a head someone else pushed that adds nothing its branch lacks, such as an Update branch merge, before it pushes, never forcing' (-not $m) ($m -join '; ')
 
+# run-issues merges in a head someone else pushed that adds nothing the worktree lacks, at a check and before a round's push.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('git merge-tree --write-tree HEAD FETCH_HEAD', 'run `git merge --no-edit FETCH_HEAD` in the worktree, which changes no file', 'Before the push below, run `git fetch origin "refs/heads/<pr branch>"`'))
+Check 'workflow: run-issues merges in a head someone else pushed that adds nothing its worktree lacks, at a check and before a round''s push, never forcing' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
