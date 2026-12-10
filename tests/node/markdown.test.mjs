@@ -218,6 +218,37 @@ test('fences: checkFiles skips a link inside a longer fence that holds a shorter
   });
 });
 
+test('fences: checkFiles skips a fenced block indented under a list item, at any depth, and names a link after it', () => {
+  inTempDir((dir) => {
+    const file = join(dir, 'a.md');
+    writeFileSync(file, [
+      '# A', '- A step:',
+      '    ```markdown', '    [indented](missing-indented.md)', '    ```',
+      '  - Deeper:',
+      '        ~~~', '        [deeper](missing-deeper.md)', '        ~~~',
+      '[after](missing-after.md)',
+    ].join('\n'));
+    assert.deepEqual(checkFiles([file]), [`${file}:10: link to a missing file: missing-after.md`]);
+  });
+});
+
+test('fences: a fence opens at any indentation, as under a list item, so checkFiles skips the links in a fence pair inside a top-level indented code block, and a lone fence line in one hides every link after it', () => {
+  inTempDir((dir) => {
+    const file = join(dir, 'a.md');
+    writeFileSync(file, [
+      '# A', '',
+      '    ```', '    [inside](missing-inside.md)', '    ```',
+      '',
+      '[after](missing-after.md)',
+      '',
+      '    ```', '    [lone](missing-lone.md)',
+      '',
+      '[hidden](missing-hidden.md)',
+    ].join('\n'));
+    assert.deepEqual(checkFiles([file]), [`${file}:7: link to a missing file: missing-after.md`]);
+  });
+});
+
 test('fences: tableToList counts no table inside a longer fence', () => {
   const text = ['## T', '````', '```', TABLE, '```', '````', '', TABLE].join('\n');
   assert.equal(

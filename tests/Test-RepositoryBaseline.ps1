@@ -1100,6 +1100,10 @@ $mfOwnAnswers = $mfAnswers + "required_checks: Reference tests (ubuntu-latest), 
 $mfReference = "on:`n  pull_request:`n  merge_group:`njobs:`n  reference:`n    name: Reference tests (ubuntu-latest)`n    runs-on: ubuntu-latest`n"
 $repos.mfOwnChecks = New-ManifestRepo (@{ '.copier-answers.yml' = $mfOwnAnswers; '.github/workflows/reference.yml' = $mfReference } + $mfBoth)
 $repos.mfOwnChecksCrlf = New-ManifestRepo (@{ '.copier-answers.yml' = $mfOwnAnswers.Replace("`n", "`r`n"); '.github/workflows/reference.yml' = $mfReference } + $mfBoth)
+# The required_checks answer writes a comma in a check's name twice: reference.yml defines the job Test the baseline,
+# the rulesets on pull_request, and no workflow defines Benchmark gate yet.
+$mfCommaReference = $mfReference.Replace('Reference tests (ubuntu-latest)', 'Test the baseline, the rulesets')
+$repos.mfCommaCheck = New-ManifestRepo (@{ '.copier-answers.yml' = $mfAnswers + "required_checks: Test the baseline,, the rulesets, Benchmark gate`n"; '.github/workflows/reference.yml' = $mfCommaReference } + $mfBoth)
 # The mutable_releases answer keeps immutable releases off; where they are on already, or the answers can't be read, the
 # run says so.
 $mfMutableAnswers = $mfAnswers + "mutable_releases: true`n"
@@ -1279,6 +1283,13 @@ try {
     $checks = $r.Body.rules | Where-Object type -eq 'required_status_checks'
     Check 'checks: names the jobs, reported by GitHub Actions' ((@($checks.parameters.required_status_checks.context) -join ',') -eq 'build-and-test,Commit attribution' -and (@($checks.parameters.required_status_checks.integration_id | Select-Object -Unique) -join ',') -eq '15368') ($checks | ConvertTo-Json -Depth 6 -Compress)
     Check 'checks: must pass on a branch that is up to date with the default branch' ($checks.parameters.strict_required_status_checks_policy -eq $true) ($checks | ConvertTo-Json -Depth 6 -Compress)
+
+    # 3c. Two names or more are each one check, as given, so a job name that holds a comma can be required.
+    foreach ($file in $calls, $bodyLog) { if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force } }
+    $commaOutput = & pwsh -NoProfile -Command { param($s, $c) & $s -Repo fresh -RequireChecks $c } -args $script, @('Test the repository baseline script, the rulesets', 'build-and-test') 2>&1 | Out-String
+    $commaBody = (@(Get-Content -LiteralPath $bodyLog | ForEach-Object { $_ | ConvertFrom-Json }) | Where-Object { $_.body.name -eq 'Protect main' } | Select-Object -Last 1).body
+    $checks = $commaBody.rules | Where-Object type -eq 'required_status_checks'
+    Check 'checks: two names or more are each one check, as given, so a job name that holds a comma is required whole' ((@($checks.parameters.required_status_checks.context) -join '|') -eq 'Test the repository baseline script, the rulesets|build-and-test') "$($checks | ConvertTo-Json -Depth 6 -Compress) $commaOutput"
 
     # 3b. A repository where CodeQL's default setup isn't configured gets no code-scanning rule, which would wait forever.
     $r = Invoke-Baseline @('-Repo', 'noCodeQL')
@@ -2708,6 +2719,15 @@ try {
     Check 'manifest: a CRLF answers file gives the checks the required_checks answer names, as an LF one does' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Reference tests (ubuntu-latest)' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: Benchmark gate')) "$($r.ExitCode) $($r.Output)"
     $ownContexts = @(Get-RequiredContexts "stack: python`nrequired_checks: Benchmark gate, build-and-test,  Benchmark gate , benchmark gate,`n")
     Check 'manifest: Get-RequiredContexts adds each check the required_checks answer names once, after the template''s, matching case' (($ownContexts -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Benchmark gate|benchmark gate') ($ownContexts -join '|')
+    $r = Invoke-Baseline @('-Repo', 'mfCommaCheck')
+    Check 'manifest: a comma written twice in the required_checks answer is a comma in a check''s name, which is required whole once a workflow defines its job' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Test the baseline, the rulesets' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: Benchmark gate')) "$($r.ExitCode) $($r.Output)"
+    $commaContexts = @(Get-RequiredContexts "stack: python`nrequired_checks: Test the baseline,, the rulesets, build-and-test,Benchmark gate`n")
+    Check 'manifest: Get-RequiredContexts reads a comma written twice in the required_checks answer as a comma in a check''s name, and each other comma as a separator' (($commaContexts -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Test the baseline, the rulesets|Benchmark gate') ($commaContexts -join '|')
+    $foldedAnswers = "stack: python`nrequired_checks: Reference tests (ubuntu-latest), Benchmark gate, Test the baseline,,`n    the rulesets`nmutable_releases: true`n"
+    $foldedWanted = 'build-and-test|Markdown checks|Dependency review|Reference tests (ubuntu-latest)|Benchmark gate|Test the baseline, the rulesets'
+    $folded = @(Get-RequiredContexts $foldedAnswers) -join '|'
+    $foldedCrlf = @(Get-RequiredContexts $foldedAnswers.Replace("`n", "`r`n")) -join '|'
+    Check 'manifest: Get-RequiredContexts reads a required_checks answer Copier folds onto an indented second line whole, from an LF or a CRLF answers file' ($folded -ceq $foldedWanted -and $foldedCrlf -ceq $foldedWanted) "$folded / $foldedCrlf"
     # A required check whose job only a workflow without merge_group defines never reports in the merge queue (the
     # template's ADR-0064): the run names it under merge: auto or beside a kept merge queue, and still requires it.
     $noGroupNotice = 'notice: no workflow on main that defines its job runs on merge_group, so each of these required checks never reports in the merge queue and blocks every merge: Reference tests (ubuntu-latest).'

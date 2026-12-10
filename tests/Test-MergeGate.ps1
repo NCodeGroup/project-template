@@ -471,6 +471,14 @@ try {
     $ownChecks.required_status_checks = @($ownChecks.required_status_checks) + @(@{ context = 'Reference tests (ubuntu-latest)'; integration_id = 15368 }, @{ context = 'Benchmark gate'; integration_id = 15368 }); Set-GateState $s
     $r = Invoke-Gate
     Check 'checks: the checks the required_checks answer names, once required, complete the gate' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete') $r.Output
+    # A comma written twice in the required_checks answer is a comma in a check's name.
+    $s = New-GateState; $s.files['.copier-answers.yml'] = (New-GateState).files['.copier-answers.yml'] + "required_checks: Test the baseline,, the rulesets, Benchmark gate`n"; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'checks: a comma written twice in the required_checks answer is a comma in a check''s name, which is required whole' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: required check Test the baseline, the rulesets: missing') -and (Test-Line $r 'merge gate: required check Benchmark gate: missing') -and -not (Test-Line $r 'merge gate: required check Test the baseline: ') -and -not (Test-Line $r 'merge gate: required check the rulesets: ')) $r.Output
+    # Copier folds a long required_checks answer onto an indented second line, which is part of the answer.
+    $s = New-GateState; $s.files['.copier-answers.yml'] = (New-GateState).files['.copier-answers.yml'] + "required_checks: Reference tests (ubuntu-latest), Benchmark gate, Test the baseline,,`n    the rulesets`n"; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'checks: a required_checks answer Copier folds onto an indented second line is read whole' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: required check Benchmark gate: missing') -and (Test-Line $r 'merge gate: required check Test the baseline, the rulesets: missing')) $r.Output
     $s = New-GateState; $s.files['.copier-answers.yml'] = "stack: dotnet`nnuget_package: true`ncontributions: open`ncontainer_dockerfile: ''`nhelm_chart: `"`"`ne2e_check: ''`n"; Set-GateState $s
     $r = Invoke-Gate
     Check 'checks: blank answers add no check' ($r.ExitCode -eq 0 -and -not (Test-Line $r 'merge gate: required check Container image') -and -not (Test-Line $r 'merge gate: required check Helm chart') -and -not (Test-Line $r 'merge gate: required check End-to-end tests')) $r.Output

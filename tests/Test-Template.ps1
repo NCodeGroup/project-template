@@ -297,9 +297,11 @@ $cases = @(
     @{ Name = 'python-public-packages-alone'; Stack = 'python'; Data = @{ public_packages = 'true' }; Refused = 'Holds the releases of the images and charts' }
     @{ Name = 'python-release-workflow-no-dockerfile'; Stack = 'python'; Data = @{ container_release_workflows = '.github/workflows/a.yml' }; Refused = 'Starts workflows only after' }
     @{ Name = 'python-bad-e2e-check'; Stack = 'python'; Data = @{ e2e_check = 'e2e, smoke' }; Refused = "The check's name" }
-    @{ Name = 'python-repository-answers'; Stack = 'python'; Data = @{ required_checks = 'Reference tests (ubuntu-latest), Benchmark gate'; mutable_releases = 'true' } }
+    @{ Name = 'python-repository-answers'; Stack = 'python'; Data = @{ required_checks = 'Reference tests (ubuntu-latest), Benchmark gate,, fast'; mutable_releases = 'true' } }
     @{ Name = 'python-bad-required-checks'; Stack = 'python'; Data = @{ required_checks = 'Benchmark gate,' }; Refused = "A check's name" }
     @{ Name = 'python-required-checks-twice'; Stack = 'python'; Data = @{ required_checks = 'Benchmark gate, Benchmark gate' }; Refused = 'Each check once' }
+    @{ Name = 'python-required-checks-semicolon'; Stack = 'python'; Data = @{ required_checks = 'Benchmark gate; Nightly' }; Refused = "A check's name" }
+    @{ Name = 'python-required-checks-three-commas'; Stack = 'python'; Data = @{ required_checks = 'Benchmark gate,,, Nightly' }; Refused = "A check's name" }
     @{ Name = 'dotnet-author-comment'; Stack = 'dotnet'; Data = @{ author_name = 'C# Tools; Inc.' } }
 )
 if ($Only) {
@@ -465,6 +467,33 @@ $markdownFencesLines = @(
 [IO.File]::WriteAllText($markdownFencesA, ($markdownFencesLines -join "`r`n") + "`r`n")
 $fixtureOutput = node $markdownScript $markdownFencesA $markdownFencesB 2>&1 | Out-String
 Check 'check-markdown.mjs: reads CRLF files, skips a ~~~ fence, a four-backtick fence holding a three-backtick line and an unclosed fence, and names a broken link after a closed fence' ($LASTEXITCODE -eq 1 -and ([regex]::Matches($fixtureOutput, ': link to a missing').Count -eq 1) -and $fixtureOutput.Contains('a.md:11: link to a missing file: missing-after.md') -and -not $fixtureOutput.Contains('missing-tilde.md') -and -not $fixtureOutput.Contains('missing-four.md') -and -not $fixtureOutput.Contains('missing-unclosed.md') -and -not $fixtureOutput.Contains('two-words')) $fixtureOutput.Trim()
+$markdownListFences = Join-Path $nodeFixture 'markdown-list-fences'
+New-Item -ItemType Directory -Force $markdownListFences | Out-Null
+$markdownListLines = @(
+    '# A', '- A step:',
+    '    ```markdown', '    [indented](missing-indented.md)', '    ```',
+    '  - Deeper:',
+    '        ~~~', '        [deeper](missing-deeper.md)', '        ~~~',
+    '[after](missing-list-after.md)'
+)
+[IO.File]::WriteAllText((Join-Path $markdownListFences 'a.md'), ($markdownListLines -join "`n") + "`n")
+$fixtureOutput = node $markdownScript (Join-Path $markdownListFences 'a.md') 2>&1 | Out-String
+Check 'check-markdown.mjs: skips a fenced block indented under a list item, at any depth, and names a broken link after it' ($LASTEXITCODE -eq 1 -and ([regex]::Matches($fixtureOutput, ': link to a missing').Count -eq 1) -and $fixtureOutput.Contains('a.md:10: link to a missing file: missing-list-after.md') -and -not $fixtureOutput.Contains('missing-indented.md') -and -not $fixtureOutput.Contains('missing-deeper.md')) $fixtureOutput.Trim()
+$markdownIndentedFences = Join-Path $nodeFixture 'markdown-indented-fences'
+New-Item -ItemType Directory -Force $markdownIndentedFences | Out-Null
+$markdownIndentedLines = @(
+    '# A', '',
+    '    ```', '    [inside](missing-inside.md)', '    ```',
+    '',
+    '[after](missing-indented-after.md)',
+    '',
+    '    ```', '    [lone](missing-lone.md)',
+    '',
+    '[hidden](missing-hidden.md)'
+)
+[IO.File]::WriteAllText((Join-Path $markdownIndentedFences 'a.md'), ($markdownIndentedLines -join "`n") + "`n")
+$fixtureOutput = node $markdownScript (Join-Path $markdownIndentedFences 'a.md') 2>&1 | Out-String
+Check 'check-markdown.mjs: opens a fence at any indentation, as under a list item, so it skips the links in a fence pair inside a top-level indented code block, and a lone fence line in one hides every link after it' ($LASTEXITCODE -eq 1 -and ([regex]::Matches($fixtureOutput, ': link to a missing').Count -eq 1) -and $fixtureOutput.Contains('a.md:7: link to a missing file: missing-indented-after.md') -and -not $fixtureOutput.Contains('missing-inside.md') -and -not $fixtureOutput.Contains('missing-lone.md') -and -not $fixtureOutput.Contains('missing-hidden.md')) $fixtureOutput.Trim()
 # The step that reads whether the repository is public is in codeql.yml, scorecard.yml, dependency-review.yml and tag-release.yml: the four copies must match, and the body runs against a stand-in for gh.
 function Get-VisibilityStepBody([string]$Path) {
     $lines = @((Get-Content -LiteralPath $Path -Raw) -split "`r?`n")

@@ -8,6 +8,7 @@
   - The "Protect main" ruleset:
     - It gives a repository with no ruleset a "Protect main" ruleset on its default branch with no deletion, no force push, a pull request with no approvals and merge-commit and rebase merges only, no bypass, and delete-branch-on-merge
     - It adds the required checks `-RequireChecks` names, passed as one comma-separated string
+    - It takes two names or more each as one check, as given, so a job name that holds a comma is required whole
   - With `-RequireChecks auto`:
     - It requires the GitHub Actions checks that passed on the latest merged pull request, found on any page of closed pull requests, reading every page of its check runs and workflow runs
     - It leaves out `Code review`, CodeQL and its Analyze jobs, push-only jobs, jobs no workflow run accounts for, other apps' checks and skipped, neutral, failed or unfinished ones
@@ -33,6 +34,7 @@
     - `Test-PullRequestPathFilter` reads a `paths` or `paths-ignore` filter on `pull_request` in a block, a flow mapping and quoted keys, and none on `push`, `pull_request_target` or a flow sequence, counts a flow mapping that goes on past the `on:` line as filtered, with LF or CRLF line endings
     - A repository without `.copier-answers.yml` prints nothing new
     - Each check the `required_checks` answer names is required once a workflow defines its job, and listed as waiting until then; `-RequireChecks` still overrides it, `Get-RequiredContexts` adds each entry once, matching case, and a CRLF answers file gives the same checks as an LF one
+    - A comma written twice in the `required_checks` answer is a comma in a check's name, which is required whole once a workflow defines its job; `Get-RequiredContexts` reads each other comma as a separator, and an answer Copier folds onto an indented second line whole, from an LF or a CRLF answers file
     - Under `merge: auto`, or beside a merge queue "Protect main" keeps, a required check whose job only a workflow without `merge_group` defines gets a notice that names it and stays required; one whose workflow runs on `merge_group`, or a `merge: person` run without a merge queue, gets none
     - The `mutable_releases` answer leaves immutable releases off and says why, in a CRLF answers file too, answers without it get them, and answers it can't read leave them off and say why
     - Where immutable releases are on already, the answer gets a notice with the command that turns them off, and answers it can't read get a line that says so

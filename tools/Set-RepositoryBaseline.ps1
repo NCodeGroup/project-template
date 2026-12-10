@@ -181,8 +181,12 @@
     The checks .copier-answers.yml implies are the jobs the template renders, the check the e2e_check answer names,
     and each check the required_checks answer names, once: the jobs of the repository's own workflows that its merge
     gate requires, which the repository records once, with .template/Update-Project.ps1 -Data @{ required_checks =
-    '<check>, <check>' }, so -Repo alone requires them on every run (the template's ADR-0903). -RequireChecks with
-    names stays an override for one run, which names every check, the template's too.
+    '<check>, <check>' }, so -Repo alone requires them on every run (the template's ADR-0903). The answer writes a
+    comma in a check's name twice, so 'Test the baseline,, the rulesets, build' names the checks Test the baseline,
+    the rulesets and build. -RequireChecks with names stays an override for one run, which names every check, the
+    template's too. One value is a list, split at each comma, as pwsh -File passes one; from PowerShell, two values
+    or more are each one check, as given, so a job name that holds a comma is named among others: -RequireChecks
+    'Test the baseline, the rulesets', 'build'.
 
     Name only jobs that run on pull requests. A job that runs on a release or a schedule never reports on a pull
     request, so requiring it would block every merge. Under merge: auto, or where "Protect main" keeps a merge queue,
@@ -311,7 +315,9 @@ if ($OrganizationPolicy -and ($Repo -or $All -or $RequireChecks.Count -or $SkipI
 if (-not $Repo -and -not $All -and -not $OrganizationPolicy) { throw 'Pass -Repo <name> or -All, or -OrganizationPolicy.' }
 if ($Repo -and $All) { throw 'Pass -Repo or -All, not both.' }
 if ($Merge -and -not $Repo) { throw '-Merge auto needs -Repo: it sets up one repository''s merge gate before its AGENTS.md says merge: auto.' }
-$RequireChecks = @($RequireChecks | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+# One value is a list, split at each comma, as pwsh -File passes one; two values or more are each one check, as given,
+# so a job name that holds a comma can be named among others.
+$RequireChecks = @($(if ($RequireChecks.Count -eq 1) { $RequireChecks[0] -split ',' } else { $RequireChecks }) | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $autoChecks = $RequireChecks -contains 'auto'
 if ($autoChecks -and $RequireChecks.Count -gt 1) { throw "-RequireChecks auto reads the checks itself: pass auto alone, or name the jobs." }
 if ($All -and $RequireChecks.Count -and -not $autoChecks) { throw '-RequireChecks needs -Repo: each repository names its own jobs (or pass -RequireChecks auto).' }
@@ -623,8 +629,9 @@ function Read-MergeKey([string]$Name, $Info) {
 # text.
 function Get-RequiredContexts([string]$AnswersText) {
     function Read-Answer([string]$Key) {
-        $line = [regex]::Match($AnswersText, "(?m)^${Key}:[ \t]*([^\r\n]*?)[ \t]*\r?$")
-        if ($line.Success) { ($line.Groups[1].Value -replace '\s+#.*$', '').Trim().Trim('"', "'") }
+        # Copier folds a long answer onto indented lines after its first, which YAML joins with a space.
+        $line = [regex]::Match($AnswersText, "(?m)^${Key}:[ \t]*([^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*)")
+        if ($line.Success) { (($line.Groups[1].Value -replace '[ \t]*\r?\n[ \t]+', ' ') -replace '\s+#.*$', '').Trim().Trim('"', "'") }
     }
     $contexts = @('build-and-test', 'Markdown checks', 'Dependency review')
     if ((Read-Answer 'stack') -ceq 'dotnet' -and (Read-Answer 'nuget_package') -ceq 'true') { $contexts += 'reproducible-build' }
@@ -633,7 +640,8 @@ function Get-RequiredContexts([string]$AnswersText) {
     if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
     $e2e = Read-Answer 'e2e_check'
     if ($e2e) { $contexts += $e2e }
-    foreach ($check in @("$(Read-Answer 'required_checks')" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+    # A comma written twice, ,, is a comma in a check's name; each other comma separates two names.
+    foreach ($check in @([regex]::Matches("$(Read-Answer 'required_checks')", '(?:[^,]|,,)+') | ForEach-Object { $_.Value.Replace(',,', ',').Trim() } | Where-Object { $_ })) {
         if ($contexts -cnotcontains $check) { $contexts += $check }
     }
     $contexts
@@ -1026,7 +1034,8 @@ function Set-BranchRuleset {
         Write-Host "would: $summary"
         if ($autoChecks) {
             # Quoted for PowerShell: inside a single-quoted string every single-quote character, the curly ones too, is
-            # doubled. A name with a comma can't be named: -RequireChecks splits it in two.
+            # doubled. The command passes the names as one value, which -RequireChecks splits at each comma, so a name
+            # with a comma is left out of it; only from PowerShell, as two values or more, is such a name taken whole.
             $quote = { param($text) "'$([Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($text))'" }
             $named = @($checks | Where-Object { $_ -notlike '*,*' })
             if ($named.Count) { Write-Host "  to require them by name: & $(& $quote $PSCommandPath) -Repo $(& $quote "$Owner/$Name") -RequireChecks $(& $quote ($named -join ','))" }

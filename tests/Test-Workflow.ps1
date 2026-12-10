@@ -545,7 +545,7 @@ $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilot
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('Never merge it, mark it ready for review, turn on auto-merge, resolve a review thread, force-push, or push with `--no-verify`. Under the `landing` line''s `merge=auto`, Land the Pull Request below makes the only exceptions', 'confirm the entry''s merge commit as Stop the Line item 3 says'))
 $m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('resolve a review thread, dismiss a review or an alert', 'Land the Pull Request below makes the only exceptions, between passes'))
 $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('`run-issues`'' Land the Pull Request makes the only exceptions, as change 7 says.', 'the run doesn''t end at the recommendation'))
-$m += @(Get-MissingText 'workflow\templates\_land-auto.md' ('git show "origin/<default>:.template/Test-MergeGate.ps1" > ''<gate script>''', '-Landing -Repository <owner/repo> -PullRequest <pr>','never with a `GH_TOKEN` or `GH_REPO` set for it', 'it runs `gh pr merge` only with `--auto`, to turn auto-merge on, or with `--disable-auto`', '--match-head-commit <head sha>', 'enable_pr_auto_merge', 'update_pull_request', 'resolve_review_thread', 'resolveReviewThread', 'Never resolve one because it is outdated', 'Autopilot: notice:', 'whose author''s `user.login` is the login `gh api user --jq .login` prints', 'Another bot''s approval doesn''t count.', 'or that bot''s approver app, `ncode-review-approver` or `ncode-review-approver[bot]` for `ncode-review`', 'the approval item 2 counts, the bot''s own or its approver app''s, is in for the head', 'gh pr ready <pr> --undo'))
+$m += @(Get-MissingText 'workflow\templates\_land-auto.md' ('git show "origin/<default>:<gate path>" > ''<gate script>''', '-Landing -Repository <owner/repo> -PullRequest <pr>','never with a `GH_TOKEN` or `GH_REPO` set for it', 'it runs `gh pr merge` only with `--auto`, to turn auto-merge on, or with `--disable-auto`', '--match-head-commit <head sha>', 'enable_pr_auto_merge', 'update_pull_request', 'resolve_review_thread', 'resolveReviewThread', 'Never resolve one because it is outdated', 'Autopilot: notice:', 'whose author''s `user.login` is the login `gh api user --jq .login` prints', 'Another bot''s approval doesn''t count.', 'or that bot''s approver app, `ncode-review-approver` or `ncode-review-approver[bot]` for `ncode-review`', 'the approval item 2 counts, the bot''s own or its approver app''s, is in for the head', 'gh pr ready <pr> --undo'))
 $m += @(Get-MissingText 'workflow\templates\_run-epic-body.md' 'the review bot''s own or its approver app''s, is in for it')
 $m += @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('rerun-failed-jobs', 'disable_pr_auto_merge', 'git tag --points-at <merged>', 'revert --no-edit -m 1 <merged>', 'never forced', 'This run''s fix budget for a broken default branch is zero', '/pulls?per_page=100&page=<n>"`, read a page at a time', 'A list with no runs hasn''t completed', 'Protected paths changed:', 'is neither `-` nor `invalid`'))
 $m += @(if (-not $landText.StartsWith('This section applies only under the `landing` line''s `merge=auto`')) { 'workflow\templates\_land-auto.md: doesn''t open with its merge=auto guard' })
@@ -1560,7 +1560,7 @@ Check 'workflow: the follow-up check compares each issue createdAt with the time
 $m = @(Get-MissingText $planFormatFiles ('So name the version on the `Release:` line alone', 'the Decisions say which raise the plan takes and why, such as `The raise is minor: #42 adds a command`, never the version'))
 Check 'workflow: a plan names its version on its Release line alone and says in its Decisions which raise it takes' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Fill in `<default>`, `<files>`, `<list>`, `<resolutions>`, `<regen>` and the step number `<N>`.', 'gets no sentence of its own: the generator settles it, never a hand edit', '-and (& { $global:LASTEXITCODE = 0; <generator> *> $null; if (-not $? -or $LASTEXITCODE) { return $false }; git diff --quiet; -not $LASTEXITCODE })', 'fails when the generator fails, or while a copy differs from what it writes', 'and those the generator rewrites when the resolutions run it', '-and $marks.Count -eq 0<regen>)'))
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Fill in `<default>`, `<files>`, `<list>`, `<resolutions>`, `<regen>`, `<moved>` and the step number `<N>`.', 'gets no sentence of its own: the generator settles it, never a hand edit', '-and (& { $global:LASTEXITCODE = 0; <generator> *> $null; if (-not $? -or $LASTEXITCODE) { return $false }; git diff --quiet; -not $LASTEXITCODE })', 'fails when the generator fails, or while a copy differs from what it writes', 'and those the generator rewrites when the resolutions run it', '-and $marks.Count -eq 0<regen><moved>)'))
 Check 'workflow: ship-plan merge step settles a conflicting generated copy through its source and the generator, and its Done-when runs the generator again' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md') 'as Open Pull Requests below says, which wins over planned when both hold, since the pull request is the later stage')
@@ -1990,6 +1990,118 @@ $m += @(Get-MissingText 'template\docs\decisions\project-template\0901-a-protect
 $m += @(Get-MissingText 'template\docs\decisions\project-template\0094-a-maintainers-word-in-the-session-authorizes-protected-paths-in-a-filter-run.md' '- **Status:** Accepted (amended by 0096 and 0901)')
 $m += @(Get-MissingText 'template\docs\decisions\project-template\0096-a-regenerated-copy-counts-as-its-source-and-a-filter-run-stops-on-its-own-protected-paths.md' '- **Status:** Accepted (amended by 0901)')
 Check 'workflow: a protected:yes word in the request authorizes protected paths from the start in run-issues-all-in and run-epic, and never reaches a run-epic worker (ADR-0901)' (-not $m) ($m -join '; ')
+
+# Land the Pull Request runs the default branch's merge gate from template/.template/ where it has no .template/ copy, and fails its landing check when Git can't say which.
+$gateFiles = @('workflow\templates\_land-auto.md') + $feedbackFiles + $copilotFeedbackFiles + $runFiles + $copilotRunFiles
+$m = @(Get-MissingText $gateFiles ('git show "origin/<default>:<gate path>" > ''<gate script>''', 'where `<gate path>` is `.template/Test-MergeGate.ps1` when `git ls-tree --name-only "origin/<default>" -- .template/Test-MergeGate.ps1` prints that path, and `template/.template/Test-MergeGate.ps1` when it exits 0 and prints nothing', 'This step fails when `git ls-tree` exits with any code but 0, which means Git could not tell whether the file is there, such as when `origin/<default>` is missing, not that it is absent'))
+$m += @($gateFiles | Where-Object { (Test-Path -LiteralPath (Join-Path $repoRoot $_)) -and [IO.File]::ReadAllText((Join-Path $repoRoot $_)).Contains('git cat-file -e') } | ForEach-Object { "${_}: still reads the gate path with git cat-file -e" })
+Check 'workflow: run-feedback and run-issues run the merge gate from template/.template/Test-MergeGate.ps1 when the default branch has no .template/Test-MergeGate.ps1' (-not $m) ($m -join '; ')
+
+# A review bot's finding that only asks a question is answered Autopilot: not changed, which landing resolves.
+$m = @(Get-MissingText ($addressFiles + $copilotAddressFiles) ('the reply starts `Autopilot: not changed` and then gives the answer', 'on a thread such a review bot started, `Autopilot: not changed`, then why'))
+$m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles + $runFiles + $copilotRunFiles) 'A finding of that bot that only asks a question, or asks for no change, is answered `Autopilot: not changed` and then the answer')
+Check 'workflow: address-feedback answers a review bot''s question with Autopilot: not changed, so Land the Pull Request resolves its thread once the bot approves the head' (-not $m) ($m -join '; ')
+
+# A fix an earlier commit on the branch already made is named by that commit, with no step.
+$m = @(Get-MissingText ($addressFiles + $copilotAddressFiles) ('the verdict `fix` with no step: its `## Feedback` line names that commit', 'with at least one `fix` that names a step rather than a commit', 'names the commit that line gives', 'where `<path>` is the thread''s file path and counts only when `git ls-files --error-unmatch -- "<path>"` exits 0', 'since a read that fails never names a commit', 'When it has no `fix` that names a step, go on with Reply'))
+Check 'workflow: address-feedback names the earlier commit that already fixed an item, with no step, and replies fixed in that commit' (-not $m) ($m -join '; ')
+
+# A pass that only replies fixed in an earlier commit to a blocker or should-fix finding asks for a review, as a decline does.
+$m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('or replied `Autopilot: fixed in <commit>` to one for a commit already on the branch before the pass', 'or named the earlier commit that fixed it'))
+Check 'workflow: run-feedback asks for a review after a pass that pushed nothing but replied fixed in an earlier commit to a blocker or should-fix finding' (-not $m) ($m -join '; ')
+
+# address-feedback's Rules hold under merge: auto: a pass never lands, and run-feedback lands it between passes.
+$m = @(Get-MissingText ($addressFiles + $copilotAddressFiles) 'a pass never lands the pull request, and `run-feedback` lands it between passes, outside these Rules')
+Check 'workflow: address-feedback says a pass never lands a pull request under merge: auto, and run-feedback lands it between passes' (-not $m) ($m -join '; ')
+
+# plan-bugfix plans a list of review items one step per fix, and address-feedback has it make no Plan: commit.
+$m = @(Get-MissingText $bugfixCopies ('When the request is a list of review items rather than one bug', 'no regression test step for an item that adds a missing test', 'plan each item as `address-feedback`''s Plan item 3 says, never as one bug'))
+$m += @(Get-MissingText ($addressFiles + $copilotAddressFiles) 'Tell it to post no snapshot comment and to make no `Plan:` commit')
+Check 'workflow: address-feedback has plan-bugfix make no Plan commit, and plan-bugfix plans a list of review items one step per fix, with a regression test first only for a change of behavior' (-not $m) ($m -join '; ')
+
+# A planning command skips its empty Plan: commit when its task says so, as address-feedback's does.
+$createCopies = @(foreach ($cmd in $worktreeKinds.create) { "template\.claude\commands\$cmd.md"; "template\.github\prompts\$cmd.prompt.md"; "template\.github\skills\$cmd\SKILL.md" })
+$m = @(Get-MissingText $createCopies 'After writing it, unless the task says to make no `Plan:` commit, as `/address-feedback` does, run')
+Check 'workflow: every planning command makes no Plan commit when its task says so' (-not $m) ($m -join '; ')
+
+# A planning command brings a plan branch with no commit of its own up to the default branch, before research and PLAN.md.
+$m = @(Get-MissingText $createCopies ('bring the plan''s branch up to the default branch when it holds no commit of its own', 'and again right before you write `PLAN.md`', 'run `git merge --ff-only <default>`', 'that `git diff --name-only "HEAD@{1}" HEAD` lists', 'and when that fails too, stop and say so, naming the command', 'When a `git rev-list`, the `git merge --ff-only` or that `git diff` fails, stop and say so, naming the command'))
+Check 'workflow: every planning command brings a plan branch with no commit of its own up to the default branch before it reads code and again before it writes PLAN.md' (-not $m) ($m -join '; ')
+
+# plan-issue checks whether an issue's work already landed before it plans it.
+$m = @(Get-MissingText $issuePlanFiles ('Check too whether each issue''s work has already landed', '- Already landed #<number>: <the commit or merged pull request that landed it>', '- Partly landed #<number>: <what landed, and where>; this plan does <what is left>', 'Run `git fetch origin` first, and read the code from the default branch''s `origin` ref', 'since a read that fails never counts as work that has landed or as work that hasn''t'))
+Check 'workflow: plan-issue stops on an issue whose work has landed, and in a plan for several issues keeps it on the Issue line with no step' (-not $m) ($m -join '; ')
+
+# The plan format's backtick example for a Done-when, run as an executor runs it: exit 1 while the text is missing, 0 once there.
+$exampleText = [IO.File]::ReadAllText((Join-Path $repoRoot 'template\.claude\commands\plan-issue.md'))
+$example = [regex]::Match($exampleText, '\$b = \[char\]96; [^`]+').Value
+$exampleDir = Join-Path $Work 'backtick-example'
+New-Item -ItemType Directory -Force $exampleDir | Out-Null
+[IO.File]::WriteAllText((Join-Path $exampleDir 'README.md'), "Run npm ci.`n")
+& pwsh -NoProfile -NonInteractive -WorkingDirectory $exampleDir -Command $example *> $null
+$exampleMissing = $LASTEXITCODE
+[IO.File]::WriteAllText((Join-Path $exampleDir 'README.md'), "Run ``npm ci``.`n")
+& pwsh -NoProfile -NonInteractive -WorkingDirectory $exampleDir -Command $example *> $null
+$exampleThere = $LASTEXITCODE
+$m = @(Get-MissingText $planFormatFiles 'ends with `if (<test>) { exit 0 } else { exit 1 }`, since PowerShell prints `False` and still exits 0')
+Check 'workflow: the plan format''s backtick example for a Done-when exits 1 while the text is missing and 0 once it is there, and a Done-when that ends in a test ends with an exit' ($example -and $exampleMissing -eq 1 -and $exampleThere -eq 0 -and -not $m) "example: $example; exit codes $exampleMissing and $exampleThere; $($m -join '; ')"
+# A single quote in a Done-when is left to the executor, which writes it twice, and the dry run writes it twice the same way.
+$m = @(Get-MissingText $planFormatFiles ('A single quote in a Done-when command needs no care beyond', 'with each single quote in the command written twice, as the executor writes it'))
+Check 'workflow: the plan format leaves a single quote in a Done-when to the executor, and its dry run writes each one twice as the executor does' (-not $m) ($m -join '; ')
+# A Done-when never reads PLAN.md, whose step boxes the executor marks.
+$m = @(Get-MissingText $planFormatFiles ('A Done-when command never reads `PLAN.md`', 'so a Done-when that reads it fails there, as it would once the executor marks its step `[x]`'))
+Check 'workflow: the plan format keeps a Done-when from reading PLAN.md, which the executor changes when it marks its step' (-not $m) ($m -join '; ')
+
+# A step that changes part of a wrapped paragraph gives the whole paragraph, rewrapped.
+$m = @(Get-MissingText $planFormatFiles 'gives the whole paragraph as both its text to find and its replacement, rewrapped to that width')
+Check 'workflow: the plan format has a step that changes part of a wrapped paragraph give the whole paragraph, rewrapped to the file''s width' (-not $m) ($m -join '; ')
+
+# The dry run clones beside the main checkout, where a sibling repository resolves as a step's command finds it.
+$m = @(Get-MissingText $planFormatFiles ('clone the repository into a new folder beside the main checkout', 'from every worktree and from the dry run''s copy, which sits beside the main checkout'))
+Check 'workflow: the plan format dry-runs a plan in a clone beside the main checkout, where a sibling repository and a build that refuses the temp folder work as in the worktree' (-not $m) ($m -join '; ')
+
+# plan-performance guards a slowdown with a fast test of its cause where the test command runs instrumented.
+$performanceCopies = @('template\.claude\commands\plan-performance.md', 'template\.github\prompts\plan-performance.prompt.md', 'template\.github\skills\plan-performance\SKILL.md') + $issuePlanFiles
+$m = @(Get-MissingText $performanceCopies ('A timing threshold belongs only where the command that checks it runs uninstrumented', 'so the Done-when runs a fast test of the measured cause instead'))
+Check 'workflow: plan-issue and plan-performance guard a slowdown under an instrumented test command with a fast test of its cause, not a timing threshold' (-not $m) ($m -join '; ')
+
+# A round's protected-path stop leaves out each file a merge of the default branch brought in unchanged.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('leave out each file whose content at `HEAD` is `origin/<default>`''s, as `git diff --quiet "origin/<default>" HEAD -- <file>` shows by exiting 0, since a merge of `<default>` brought it in', 'When `git diff --no-renames --name-only` fails, or a `git diff --quiet` exits with a code other than 0 or 1, stop this entry as Stop an Issue says, naming the call'))
+Check 'workflow: run-issues leaves out of a round''s protected-path stop each file a merge of the default branch brought in unchanged' (-not $m) ($m -join '; ')
+
+# Review the Pull Request item 3 appends no renumber, merge or catch-up step while NCode Review's review of the head runs.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('While NCode Review''s review of the head is still running', 'select(.app.slug == "ncode-review" and .status != "completed")', 'the next check takes the step together with that review''s findings'))
+Check 'workflow: run-issues appends no catch-up, merge or renumber step while NCode Review''s review of the head is still running' (-not $m) ($m -join '; ')
+
+# ship-plan merges in a pushed head that adds nothing the branch lacks before it pushes, never forcing.
+$m = @(Get-MissingText $shipFiles ('when `git merge-base --is-ancestor "origin/<branch>" HEAD` exits 1, someone pushed to the branch', 'git merge-tree --write-tree HEAD "origin/<branch>"', 'run `git merge --no-edit "origin/<branch>"`, which changes no file'))
+Check 'workflow: ship-plan merges in a head someone else pushed that adds nothing its branch lacks, such as an Update branch merge, before it pushes, never forcing' (-not $m) ($m -join '; ')
+
+# run-issues merges in a head someone else pushed that adds nothing the worktree lacks, at a check and before a round's push.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('git merge-tree --write-tree HEAD FETCH_HEAD', 'run `git merge --no-edit FETCH_HEAD` in the worktree, which changes no file', 'Before the push below, run `git fetch origin "refs/heads/<pr branch>"`', 'When that fetch fails, or `git merge-base` exits with a code other than 0 or 1, stop this entry as Stop an Issue says'))
+Check 'workflow: run-issues merges in a head someone else pushed that adds nothing its worktree lacks, at a check and before a round''s push, never forcing' (-not $m) ($m -join '; ')
+
+# A filter run files only the New issue: lines of triage's notes, and triage writes an optional idea on an Optional: line.
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'Only a `New issue:` line files an issue: a suggestion the notes give any other way')
+$m += @(Get-MissingText $triageFiles ('goes on a line of its own that starts `Optional:` instead, which no command files', 'suggest a clearer wording on an `Optional:` line'))
+Check 'workflow: run-issues-all-in files only a New issue line of triage''s notes, and triage-issues writes an idea it does not stand behind on an Optional line' (-not $m) ($m -join '; ')
+
+# The Merge Step moves a change into each file this plan moved its content to, and checks the moved text there.
+$m = @(Get-MissingText $shipFiles ('When this plan moved or split the content that `<default>`''s change to a file touches', '`<moved>` holds', '-and $marks.Count -eq 0<regen><moved>)'))
+Check 'workflow: ship-plan''s Merge Step moves a change into each file this plan moved its content to, and its Done-when checks each moved text' (-not $m) ($m -join '; ')
+
+# ship-plan waits for a release workflow run still going on the merge commit before it tags or publishes.
+$m = @(Get-MissingText $shipFiles ('actions/runs?head_sha=<merge>&per_page=100&page=<n>', 'While one of them has a `status` other than `completed`, wait for it', 'whether the tag and the release came from the release workflow or from this command', 'say whether the tag and the release came from that workflow or from this command', 'When that `git merge-base` exits with a code other than 0 or 1, push nothing, stop, and say which call failed'))
+Check 'workflow: ship-plan waits for a release workflow run still going on the merge commit before it tags or publishes' (-not $m) ($m -join '; ')
+
+# A session whose subagent tool takes a model but starts no custom agent runs a stage on that agent's model.
+$m = @(Get-MissingText ($copilotRunFiles + $copilotAddressFiles) 'a general-purpose subagent on the model the agent''s file names on its `model:` line')
+$m += @(Get-MissingText $orchestrateCopies ('starts a general-purpose subagent on the model `.github/agents/plan-executor.agent.md` names', 'a general-purpose subagent on the model `.github/agents/planning-stage.agent.md` names'))
+Check 'workflow: orchestrate-plan and the Copilot coordinators start a general-purpose subagent on the model an agent file names when the session can start no custom agent' (-not $m) ($m -join '; ')
+
+# run-epic attaches a sibling clone whose origin names the repository, whatever its folder's name, before it clones one.
+$m = @(Get-MissingText $epicRunnerFiles ('or else any other folder beside this one, whatever its name, whose', 'only when none does, clone it as `<name>` beside this one', 'skipping a folder where that call fails, such as one that is no clone or has no `origin`, and naming it in the report'))
+Check 'workflow: run-epic attaches a sibling clone whose origin names the repository, whatever its folder''s name, and clones one only when none does' (-not $m) ($m -join '; ')
 
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
