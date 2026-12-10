@@ -30,7 +30,7 @@
     ".claude/commands/run-epic.md": 96091,
     ".claude/commands/run-feedback.md": 98389,
     ".claude/commands/run-issues-all-in.md": 33937,
-    ".claude/commands/run-issues.md": 154679,
+    ".claude/commands/run-issues.md": 155379,
     ".claude/commands/ship-plan.md": 128642,
     ".claude/commands/triage-issues.md": 46559,
     ".github/agents/copilot-implementer.agent.md": 8108,
@@ -75,7 +75,7 @@
     ".github/prompts/run-epic.prompt.md": 82364,
     ".github/prompts/run-feedback.prompt.md": 98712,
     ".github/prompts/run-issues-all-in.prompt.md": 34314,
-    ".github/prompts/run-issues.prompt.md": 157407,
+    ".github/prompts/run-issues.prompt.md": 158107,
     ".github/prompts/ship-plan.prompt.md": 130121,
     ".github/prompts/triage-issues.prompt.md": 46741,
     ".github/skills/address-feedback/SKILL.md": 58118,
@@ -106,7 +106,7 @@
     ".github/skills/run-epic/SKILL.md": 81410,
     ".github/skills/run-feedback/SKILL.md": 98244,
     ".github/skills/run-issues-all-in/SKILL.md": 33603,
-    ".github/skills/run-issues/SKILL.md": 156725,
+    ".github/skills/run-issues/SKILL.md": 157425,
     ".github/skills/ship-plan/SKILL.md": 129798,
     ".github/skills/triage-issues/SKILL.md": 46348
   }

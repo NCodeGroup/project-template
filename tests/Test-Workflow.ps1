@@ -2067,6 +2067,10 @@ Check 'workflow: plan-issue and plan-performance guard a slowdown under an instr
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'leave out each file whose content at `HEAD` is `origin/<default>`''s, as `git diff --quiet "origin/<default>" HEAD -- <file>` shows by exiting 0, since a merge of `<default>` brought it in')
 Check 'workflow: run-issues leaves out of a round''s protected-path stop each file a merge of the default branch brought in unchanged' (-not $m) ($m -join '; ')
 
+# Review the Pull Request item 3 appends no renumber, merge or catch-up step while NCode Review's review of the head runs.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('While NCode Review''s review of the head is still running', 'select(.app.slug == "ncode-review" and .status != "completed")', 'the next check takes the step together with that review''s findings'))
+Check 'workflow: run-issues appends no catch-up, merge or renumber step while NCode Review''s review of the head is still running' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
