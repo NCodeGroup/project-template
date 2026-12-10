@@ -10,7 +10,7 @@ function git(args, cwd) {
   try {
     return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (error) {
-    throw new Error(`git ${args.join(' ')} failed: ${String(error.stderr || error.message).trim()}`);
+    throw Object.assign(new Error(`git ${args.join(' ')} failed: ${String(error.stderr || error.message).trim()}`), { status: error.status });
   }
 }
 
@@ -40,7 +40,12 @@ export function findHotspots({ merges = 100, branch, cwd = process.cwd() } = {})
   if (!version || Number(version[1]) * 1000 + Number(version[2]) < 2036) throw new Error('git 2.36 or later is needed, for --remerge-diff');
   let ref = branch;
   if (!ref) {
-    try { ref = git(['rev-parse', '--abbrev-ref', 'origin/HEAD'], cwd).trim(); } catch { ref = 'HEAD'; }
+    // With --verify --quiet, git exits 1, saying nothing, only when origin/HEAD doesn't exist: the branch checked out
+    // stands in for the default branch then. Any other failure, such as a folder that isn't a repository, stops it.
+    try { ref = git(['rev-parse', '--verify', '--quiet', '--abbrev-ref', 'origin/HEAD'], cwd).trim(); } catch (error) {
+      if (error.status !== 1) throw error;
+      ref = 'HEAD';
+    }
   }
   const firstParents = new Set(lines(git(['rev-list', '--first-parent', ref, '--'], cwd)));
   const changed = new Map();
