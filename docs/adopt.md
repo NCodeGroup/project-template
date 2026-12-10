@@ -174,6 +174,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
   - the required checks follow [ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md): a rerun adds the ones a template update brought
     - the checks of the repository's own workflows come from its `required_checks` answer, recorded once with `.\.template\Update-Project.ps1 -Data @{ required_checks = '<check>, <check>' }`, so the command needs no `-RequireChecks` ([ADR-0903](../template/docs/decisions/project-template/0903-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md))
   - the "Protect main" ruleset: no deletion, no force push, a pull request with every conversation resolved, stale approvals dismissed on push, merge commit or rebase only, the required checks on an up-to-date branch, the code-scanning rule where CodeQL analyzes a language (see [2.3](#23-codeqls-languages)), and the approval that [2.2](#22-when-an-approval-is-required) describes
+    - in a public repository, a merge queue that merges one pull request at a time takes the place of the up-to-date requirement once the repository's `.template/Test-MergeGate.ps1` counts it ([ADR-0904](../template/docs/decisions/project-template/0904-a-public-repository-merges-through-a-merge-queue-and-a-high-churn-file-takes-the-paved-path.md))
   - the "Protect release tags" ruleset on `v*`: no deletion, no update
   - delete branch on merge
   - a read-only workflow token, with Actions unable to approve pull requests

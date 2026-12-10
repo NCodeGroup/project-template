@@ -1,0 +1,60 @@
+# `tests/Test-PlanState.ps1`
+
+> Part of [The Template's Tests](../tests.md).
+
+- `tests/Test-PlanState.ps1`: `workflow/Get-PlanState.ps1`, on fixture repositories with a local `origin`
+  - A plan worktree made from the default branch, before its plan is written, and an analysis worktree with no commit of its own name no `finish-plan`
+  - With no reflog for the branch, a worktree names `finish-plan` only when its pull request merged
+  - Header and steps:
+    - It reads a plan's header, steps and `Reviewed:` line
+    - It counts the follow-ups a plan hasn't filed, tracked or dropped, a follow-up marked to act on next among them until it is filed or tracked, which send a merged plan back to `ship-plan` unless the Landing section says `follow-ups: none`, and counts a line that names another repository as filed once it is marked `filed as <owner/repo>#<number>`
+    - It reads a follow-up wrapped across indented lines as one, marked at the end of its last line
+  - Landing policy:
+    - It reads the Landing section of `AGENTS.md`, with each key's default, a value in backticks, a label with a space, a gate command with spaces and a pull-request format section
+    - It reads a prelude that names a script in the repository, a command with arguments, or something that isn't one command, which it prints as `invalid`
+    - It reads the `template-feedback` key, `NCodeGroup/project-template` by default, `none` or a plain `<owner/repo>`, and prints any other value as `invalid`
+    - It reads the `pre-release` key, `tracked` by default and `invalid` for another value
+    - It prints `pre-release: yes` only while the key is `untracked` and neither a tag merged into `HEAD` nor the plan's `Release:` version is 1.0.0 or later, with the changelog backfill skipping its tags below 1.0.0
+    - It reads whether the default branch takes changes only through pull requests from a GitHub ruleset or branch protection, through the stand-in
+    - It reports `protected: unknown`, not `no`, when GitHub's rules can't be read or the call fails with anything but not found
+    - It reports `protected: hook-off` when the Landing section says `protect: hook` and Git doesn't run the hook, also in a clone with no default branch, unless a GitHub rule requires pull requests, which it reports as `host`
+  - Branch and worktrees:
+    - It counts commits ahead of and behind the default branch, and with `-NoFetch` leaves out commits pushed after the last fetch
+    - It lists the other plan worktrees
+    - It names the files that conflict when the default branch merges into the plan's branch, `none` when it merges cleanly and `unknown` when `git merge-tree` can't merge them
+    - It names each decision record the plan adds whose number a record merged into the default branch took, with the lowest number neither side uses, `none` once the plan renumbers them, and `ship-plan` as the next command while its pull request is open
+    - It prints `rerender`, the template version to render the plan's answers again at when the default branch took a template update after the plan changed another answer in `.copier-answers.yml`, `none` once the plan merged the default branch in or for a template update, and `ship-plan` for an open pull request that needs it
+  - Changelog and release:
+    - It names the version a plan moves to when a newer tag on `origin` or the default branch's changelog, with `## v1.4.0` or Keep a Changelog `## [1.4.0] - <date>` headings, took its release, by a minor or a patch raise
+    - It reads the plan's tag as `local` when only the clone has it, which leaves its version free and ships a landed plan again, and as `unknown` when `origin` can't be read
+    - It prints the changelog's format, its newest release and the version tags merged into `HEAD` it has no section for
+    - It prints `version-file` as `match`, `mismatch <version>` or `-` for the root `version.json` against the plan's `Release:` version
+    - It prints `unshipped-api` as the number of entries the `PublicAPI.Unshipped.txt` files outside ignored folders hold, without blank lines or `#nullable enable`, for a plan whose `Release:` version is 1.0.0 or later where `build/Update-PublicApi.ps1` exists, `-` otherwise, and `unknown` when Git can't list the files or one of them can't be read
+    - It counts a file with CRLF line endings as one with LF, leaves out a file Git lists that is gone from the working tree, and prints `-` for a `Release:` value that isn't a version
+    - It prints `renumber: invalid` for a `Release:` line with a prerelease label, such as `v0.2.0-alpha`, which `/ship-plan` stops on
+    - It prints `releasing`, the version the default branch's changelog heading names before `origin` has its tag, and `-` once `origin` has it, and moves a plan's `renumber` past it; a `version.json` ahead of every tag names none
+    - It counts in `releasing` the `Release:` line of a pull request merged into the default branch, read through the stand-in for `gh`, in a body with CRLF line endings too, and leaves out one merged into another branch, one closed unmerged and a line with a prerelease label
+    - It prints `releasing` as `-` once `origin` has the tag of the version a merged pull request names, the version without a `v` where `origin`'s tags have none, and `unknown`, with no other line changed, for a list of merged pull requests `gh api` fails to read or that isn't JSON
+  - Pull request and issue state:
+    - It reads an `origin` that isn't on github.com as `host: other`, asking `gh` for none of its pull requests
+    - It counts a merged GitHub pull request, read through a stand-in for `gh`, as landed only when its merge commit is on the default branch and its head holds `HEAD` or has its tree, also when an older one merged under a newer open or closed one, and prints its merge commit on the `merge` line
+    - It reads every issue on a one-issue and a group plan's `Issue:` line through the stand-in, with `issue-state` open while any is open, and the `Refs:` line apart from them, whose open issues keep no plan open
+    - It reads GitHub pull requests, issues and releases through `gh api` with a `gh` that refuses GitHub's GraphQL API, as a Claude Code cloud session's does
+  - Next command:
+    - It names the base branch in `next` for a request merged into another branch, and `ship-plan` under `integrate: direct`
+    - It names `ship-plan` as the next command for an open pull request that conflicts
+    - It names the next command for open, escalated, unreviewed, stale, reviewed, landed, tagged and dirty states, and `finish-plan` for a landed plan without a `Release:` line, which needs no tag
+    - It names `finish-plan` or `ship-plan`, never `review-plan-diff`, for a landed plan whose review went stale, as after a merge-only push to its pull request
+  - For a plan whose `Pull request:` line names a pull request, as an `/address-feedback` run's plan does:
+    - It prints its number as `feedback`
+    - It reads that pull request's state by its number through `gh api` instead of the branch's own
+    - It prints `conflicts: -`
+    - It names `address-feedback <number>` as the next command once its steps are done and reviewed, never `ship-plan`
+    - It names a `none` that says `address-feedback` discards the run once that pull request is merged or closed, open steps and all
+  - For a plan pushed through a session's push branch:
+    - It reads the clone's `plan.pushBranch` setting as `push-branch`, `invalid` for a name that isn't a branch or is the default branch
+    - It looks the pull request up through that branch, or through the branch it was pushed to once pushed, without the setting
+    - It leaves out the pull requests other plans opened from it
+    - It finds a merged one so the plan reads as landed
+    - It prints `pr-branch-state` as `new`, `ours`, `landed` for a tip on the default branch or a merged pull request's head, `busy <number>`, `other` or `unknown`
+  - **For:** Always

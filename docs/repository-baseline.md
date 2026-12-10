@@ -20,7 +20,7 @@ A repository's manifest is what it already has on its default branch: `.copier-a
 - **What the manifest decides:**
   - The required checks.
   - The contribution policy.
-  - The merge queue, under `merge: auto`.
+  - The merge queue, under `merge: auto` and in every public repository ([ADR-0904](../template/docs/decisions/project-template/0904-a-public-repository-merges-through-a-merge-queue-and-a-high-churn-file-takes-the-paved-path.md)).
   - The protect hook.
   - The approvals, from `code-review.yml`.
   - The CodeQL and release-asset workflows.
@@ -117,10 +117,10 @@ The script requires no approval, except where NCode Review's approver is set up,
 - A project whose own workflows run checks the merge gate needs names them in its `required_checks` answer, so every run requires them with `-Repo` alone ([ADR-0903](../template/docs/decisions/project-template/0903-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
   - It records them once, such as with `.\.template\Update-Project.ps1 -Data @{ required_checks = 'Reference tests (ubuntu-latest), Benchmark gate' }`.
   - Each is required once a workflow on the default branch that runs on `pull_request` defines its job, and is listed as waiting until then.
-  - Name jobs that also run on `merge_group`: a check that never reports in the merge queue blocks every merge under `merge: auto`.
+  - Name jobs that also run on `merge_group`: the script adds a merge queue only once every check the ruleset requires runs on `merge_group`, and says why where it adds none.
     - Under `merge: auto`, or where "Protect main" keeps a merge queue, the script prints a notice naming each required check whose job no workflow on the default branch that runs on `merge_group` defines, and still requires it.
 - `-RequireChecks` overrides that for one run: it names every CI job a pull request must pass as required status checks, the template's too.
-- It requires them on a branch that is up to date with the default branch.
+- It requires them on a branch that is up to date with the default branch, except beside a merge queue that the repository's `.template/Test-MergeGate.ps1` counts in its place, which tests each pull request on the default branch as it merges ([ADR-0904](../template/docs/decisions/project-template/0904-a-public-repository-merges-through-a-merge-queue-and-a-high-churn-file-takes-the-paved-path.md)).
 - Name only jobs that run on pull requests with `-RequireChecks`, because a job that runs on a release or a schedule never reports on a pull request, and requiring it would block every merge.
 - **`-RequireChecks auto`:** it names the jobs for you, from the latest merged pull request, and leaves out a job whose workflow filters `pull_request` by `paths` or `paths-ignore`.
   - It reads the check runs on the head commit of the latest pull request merged into the default branch, which it finds among every closed pull request.
@@ -226,12 +226,15 @@ Where the default branch's `AGENTS.md` Landing section says `merge: auto`, an ag
 
 It does so only while the merge gate is complete ([ADR-0064](../template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
 
-Under `merge: person`, the default, the baseline changes nothing for the gate. A `merge` value that is neither `person` nor `auto` is treated as `person`, with a notice.
+Under `merge: person`, the default, the baseline runs no gate check.
+It adds the merge queue to a public repository only once its `.template/Test-MergeGate.ps1` names [ADR-0904](../template/docs/decisions/project-template/0904-a-public-repository-merges-through-a-merge-queue-and-a-high-churn-file-takes-the-paved-path.md), so its gate counts the queue in place of the up-to-date requirement.
+Until then the run prints `merge queue: not added (<why>)`.
+A `merge` value that is neither `person` nor `auto` is treated as `person`, with a notice.
 
-- It adds a merge queue to "Protect main", whether the script creates, rewrites or patches that ruleset.
+- It adds a merge queue to "Protect main", whether the script creates, rewrites or patches that ruleset, once every check the ruleset requires runs on `merge_group`.
   - The queue merges with a merge commit, groups on all green and waits 60 minutes for a check.
-  - It builds and merges up to 5 entries, and waits 5 minutes for a smaller group.
-  - A rewrite of "Protect main" keeps a merge queue it finds, since the script never loosens a ruleset.
+  - It builds up to 5 entries at once and merges one pull request at a time, so each merge is a push of its own, with its own release.
+  - A rewrite of "Protect main" keeps a merge queue it finds, since the script never loosens a ruleset, and sets one that squashes or merges groups to merge one pull request at a time with a merge commit.
   - A ruleset of the owner's gets a notice that it has no merge queue, never a change.
 - It then runs `template/.template/Test-MergeGate.ps1 -WithoutAutoMerge -Merge auto` after every other setting and prints its lines, one `merge gate: <part>: <state>` per part, each `present`, `missing`, `not readable` or `not required`.
   - The parts are: pull requests required, force pushes refused, deletion refused, stale approvals dismissed on push, every conversation resolved, one approval, of the last push, no bypass actor, merge queue, and required checks on an up-to-date branch.

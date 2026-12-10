@@ -1,0 +1,61 @@
+# `tests/Test-PublishRelease.ps1`
+
+> Part of [The Template's Tests](../tests.md).
+
+- `tests/Test-PublishRelease.ps1`: `template/.template/Publish-Release.ps1`, which this repository's `release.yml` and a project's `tag-release.yml` run, in a clone of a temporary bare repository with a stand-in for `gh` that keeps each release it publishes as a file
+  - It tags the commit with the changelog's newest version and publishes that version's section as the release notes, without its heading or link references, once
+  - A second run changes nothing, and a run after a tag without a release publishes only the release
+  - It tags nothing when the remote has a newer version tag
+  - It publishes no release with `release: tag`, and does nothing with `release: none`
+  - With `-Sign` the tag holds the signature, and without it the tag carries none
+  - It drops the `v` when the remote's version tags have none, ignoring a tag in other Unicode digits
+  - A release lookup that fails other than with a 404 stops it with gh's message, and an unknown `release` value fails naming it
+  - `-WhatIf` pushes and publishes nothing, and `-Policy` prints the release policy and does nothing else
+  - The version from the merged pull request's `Release:` line:
+    - With `pre-release: untracked` and no release heading, it tags the merged commit with that version and publishes the `[Unreleased]` section
+    - It does nothing for another commit's pull request or a description without the line
+    - It accepts a line that agrees with the changelog, fails on one that disagrees, and reads one in other Unicode digits as none
+    - A line with a prerelease label, such as `v0.2.0-alpha`, fails naming the label and ADR-0075, and tags nothing
+    - A changelog heading with a prerelease label, such as `## [0.2.0-alpha]`, tags nothing and says the release isn't a release version such as 1.2.3
+    - A `version.json` that disagrees with the changelog or isn't JSON fails
+    - A `version.json` with a prerelease label fails naming ADR-0075 and tags nothing
+    - It stops with gh's message when the pull request lookup fails
+  - `-Find`, for a run that no push started:
+    - It names the merge that landed the changelog's newest release, not the default branch's newest commit, and tags and publishes nothing itself
+    - It names a rebased pull request's last commit, not the one that added the section
+    - The release's run tags that commit and publishes the release
+    - It names the merge again while the release's GitHub release is missing, and no commit once the release is tagged and published
+    - It names no commit when a newer version is tagged, and with `release: none` it names none and calls nothing
+    - In a pre-release project it names the newest merge whose pull request has a `Release:` line, not the newest commit, and the release tags that merge
+    - A pre-release project with no `Release:` line since the newest version tag, or whose release is tagged and published, gets no commit
+    - With `-RequireCommit` and a default branch that has moved on, it fails naming the version, the merge and the `git tag -a` and `/ship-plan` commands that tag it, and tags nothing
+    - With `-RequireCommit` it names the release's merge when that is the newest commit, and no commit, without failing, once the release is tagged and published
+    - A release lookup that GitHub answers with another error than 404 fails, naming the error and no commit, and tags nothing
+    - A merged pull request read that fails makes it fail, naming the error and no commit
+    - A changelog with CRLF line endings gives the same commit as one with LF
+  - Starting `publish.yml`:
+    - With a `workflow_dispatch` trigger it starts the workflow once, on the tag, after publishing the release, and starts nothing on a second run or without a `publish.yml`
+    - Without the trigger it publishes the release, then fails naming it, and a start that fails names `publish.yml` and the tag
+    - With a `nuget_publisher` answer it starts the workflow the answer names instead, with the tag as input only when its trigger declares one
+    - It fails naming the workflow, the answer and the trigger when the workflow has none, and, after starting the others, naming each workflow the answer names that doesn't exist
+    - It starts `publish-image.yml` once, on the tag with the tag as input, beside `publish.yml`, and without the trigger publishes the release, then fails naming it
+    - With only `publish-chart.yml` (`chart-dispatch`) it starts it once, on the tag with the tag as input; beside `publish-image.yml` (`chart-after-image`) it starts `publish-image.yml` only, which starts the charts itself; without the trigger (`chart-no-dispatch`) it publishes the release, then fails naming `publish-chart.yml` and the trigger
+  - The workflows:
+    - `release.yml` finds the commit to tag on a run that no push started, then tags and publishes that commit, with `contents: write`
+    - `release.yml` also runs every hour and by hand
+    - `tag-release.yml` is named Tag and publish release, reads the release policy, the visibility and the commit to tag in a job that only reads and keeps no token, and runs its write job only for `release: tag` or `tag+release` and a commit to tag
+    - `tag-release.yml` runs every hour where `AGENTS.md` tags releases
+    - `tag-release.yml` tests and tags only the run's own commit, calls `ci.yml` with no input, and signs only where the policy job read the repository as public
+    - `release.yml`'s and `tag-release.yml`'s target step, run with a stand-in for `Publish-Release.ps1`, fails naming the exit code, before it writes `target=`, when `-Find` exits non-zero, and writes the commit `-Find` prints, or a push's own commit
+    - A merged pull request without a `Release:` line, once the newest section is tagged and published, tags, publishes and starts nothing
+  - The tag and run-id checks of `publish.yml`, `publish-image.yml`, `release-provenance.yml` and `raise-baseline.yml`, run in a `pwsh` process of their own:
+    - Each accepts `v1.2.3` and `v1.2.3-rc.1`, and refuses a tag with other Unicode digits, a final line break, a capital V or the Kelvin sign
+    - `release-provenance.yml` accepts only a run id of ASCII digits
+    - `raise-baseline.yml` reads `v1.2.3` as 1.2.3 and `v1.2.3-rc.1` as a prerelease
+  - The issue step of `raise-baseline.yml`, with a stand-in for `gh`:
+    - A new issue gets the type Task and its pull request link
+    - When gh refuses the type, the step warns with gh's message, still writes the link and exits 0
+    - An open issue from an earlier run is reused, with no new issue and no type call
+    - Once the link is written, with a stand-in for `git` too, it closes the open issue of each earlier raise whose branch has no open pull request, naming the new issue, deletes that branch and each earlier `baseline-*` branch without one, and leaves a later raise and one with an open pull request alone
+    - A failed `gh issue` call stops the step with its exit code and writes no summary line
+  - **For:** Always
