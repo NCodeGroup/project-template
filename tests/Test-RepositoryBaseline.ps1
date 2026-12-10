@@ -2723,6 +2723,11 @@ try {
     Check 'manifest: a comma written twice in the required_checks answer is a comma in a check''s name, which is required whole once a workflow defines its job' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Test the baseline, the rulesets' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: Benchmark gate')) "$($r.ExitCode) $($r.Output)"
     $commaContexts = @(Get-RequiredContexts "stack: python`nrequired_checks: Test the baseline,, the rulesets, build-and-test,Benchmark gate`n")
     Check 'manifest: Get-RequiredContexts reads a comma written twice in the required_checks answer as a comma in a check''s name, and each other comma as a separator' (($commaContexts -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Test the baseline, the rulesets|Benchmark gate') ($commaContexts -join '|')
+    $foldedAnswers = "stack: python`nrequired_checks: Reference tests (ubuntu-latest), Benchmark gate, Test the baseline,,`n    the rulesets`nmutable_releases: true`n"
+    $foldedWanted = 'build-and-test|Markdown checks|Dependency review|Reference tests (ubuntu-latest)|Benchmark gate|Test the baseline, the rulesets'
+    $folded = @(Get-RequiredContexts $foldedAnswers) -join '|'
+    $foldedCrlf = @(Get-RequiredContexts $foldedAnswers.Replace("`n", "`r`n")) -join '|'
+    Check 'manifest: Get-RequiredContexts reads a required_checks answer Copier folds onto an indented second line whole, from an LF or a CRLF answers file' ($folded -ceq $foldedWanted -and $foldedCrlf -ceq $foldedWanted) "$folded / $foldedCrlf"
     # A required check whose job only a workflow without merge_group defines never reports in the merge queue (the
     # template's ADR-0064): the run names it under merge: auto or beside a kept merge queue, and still requires it.
     $noGroupNotice = 'notice: no workflow on main that defines its job runs on merge_group, so each of these required checks never reports in the merge queue and blocks every merge: Reference tests (ubuntu-latest).'

@@ -629,8 +629,9 @@ function Read-MergeKey([string]$Name, $Info) {
 # text.
 function Get-RequiredContexts([string]$AnswersText) {
     function Read-Answer([string]$Key) {
-        $line = [regex]::Match($AnswersText, "(?m)^${Key}:[ \t]*([^\r\n]*?)[ \t]*\r?$")
-        if ($line.Success) { ($line.Groups[1].Value -replace '\s+#.*$', '').Trim().Trim('"', "'") }
+        # Copier folds a long answer onto indented lines after its first, which YAML joins with a space.
+        $line = [regex]::Match($AnswersText, "(?m)^${Key}:[ \t]*([^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*)")
+        if ($line.Success) { (($line.Groups[1].Value -replace '[ \t]*\r?\n[ \t]+', ' ') -replace '\s+#.*$', '').Trim().Trim('"', "'") }
     }
     $contexts = @('build-and-test', 'Markdown checks', 'Dependency review')
     if ((Read-Answer 'stack') -ceq 'dotnet' -and (Read-Answer 'nuget_package') -ceq 'true') { $contexts += 'reproducible-build' }
