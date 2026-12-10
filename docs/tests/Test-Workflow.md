@@ -265,7 +265,13 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` and `run-issues-all-in` leave out an issue whose files all lie in another repository, naming the `/plan-issue` command that plans it there
   - **For:** Always
+- `run-issues` appends no catch-up, merge or renumber step while NCode Review's review of the head is still running, and takes the step at a later check with that review's findings
+  - **For:** Always
 - `run-issues` judges each fix itself and has `replan-step` write its fix step on the planning model, and `run-issues` and `run-issues-all-in` leave out and close an issue the request names whose work has already landed
+  - **For:** Always
+- `run-issues` leaves out of a round's protected-path stop each file a merge of the default branch brought in unchanged
+  - **For:** Always
+- `run-issues` merges in a head someone else pushed that adds nothing its worktree lacks, such as the maintainer's Update branch, at a check and before a round's push, never forcing
   - **For:** Always
 - `run-issues` merges the default branch in when its rules require an up-to-date branch, fixes code scanning alerts on a pull request's changes, and holds the recommendation for a secret scanning alert
   - **For:** Always
@@ -296,6 +302,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues-all-in` asks for no review after the push that opens its pull request, which NCode Review reviews on its own, and asks after every later push
   - **For:** Always
+- `run-issues-all-in` files only a `New issue:` line of triage's notes, and `triage-issues` writes an idea it doesn't stand behind on an `Optional:` line, which no command files
+  - **For:** Always
 - `run-issues-all-in` watches its pull request after the merge recommendation until it merges or closes, or its wait limit passes, and ends at the recommendation under `run-epic`
   - **For:** Always
 
@@ -307,6 +315,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` and `run-issues` delete agent attribution lines from a pull request's title and description before `gh pr create` or `gh pr edit` sends them, through `workflow/templates/_pr-attribution.md`
   - **For:** Always
+- `ship-plan` merges in a head someone else pushed that adds nothing its branch lacks, such as a person's Update branch, before it pushes, never forcing
+  - **For:** Always
 - `ship-plan` names each re-planned step on a `Re-planned steps:` line of the pull request description, adding a `- Re-plan step <N>:` Decisions line for each `Re-plan step` commit it drops, `run-issues` keeps that line when it refreshes the description, and `run-feedback` adds to it the steps each pass re-planned (ADR-0902)
   - **For:** Always
 - `ship-plan` reads the tag of the version a renumber moved the plan to, and `run-issues` and `run-issues-all-in` act on the state script's `next` after a merge, `ship-plan` or `finish-plan`
@@ -317,7 +327,11 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` titles each follow-up by its work, ending on a whole word, and links none under an epic that leaves its work out; `run-issues` leaves out a closed issue, turns the hooks on for `protected: hook-off`, and says a pre-release renumber sets the version file
   - **For:** Always
+- `ship-plan` waits for a release workflow run still going on the merge commit before it tags or publishes, and says whether the release came from the workflow or from itself
+  - **For:** Always
 - `ship-plan` watches the pull request it opened or pushed to as `run-feedback` does, unless a run that watches it itself follows it
+  - **For:** Always
+- `ship-plan`'s Merge Step moves a change into each file this plan moved its content to, and its Done-when checks that each moved text is there
   - **For:** Always
 - `ship-plan`, `run-issues` and `run-feedback` find the open follow-up issues that the branch's work completes, through `workflow/templates/_follow-up-check.md`
   - They look at the open follow-up issues created since the branch left the default branch, or at every open one for a template update, whose branch changes `.copier-answers.yml`'s `_commit:` line
