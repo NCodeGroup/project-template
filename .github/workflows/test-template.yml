@@ -27,8 +27,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Longest first, by the median job time of three CI runs, and by local times for the parts of the baseline script,
-        # so the longest jobs start before the concurrent-job limit makes the last ones wait.
+        # Longest first, by the median job time of three CI runs, and by local times for the parts of the baseline
+        # script, so the longest jobs start before the concurrent-job limit makes the last ones wait.
         include:
           - name: Test the repository baseline script, the rulesets
             run: ./tests/Test-RepositoryBaseline.ps1 -Part rulesets

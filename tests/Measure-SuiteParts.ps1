@@ -5,8 +5,9 @@
 .DESCRIPTION
     Runs the suite once for each group in -Groups, each in a PowerShell process of its own, all at once, with that group
     as the suite's -Part argument. Prints one line per group: "FAIL" with the first non-zero exit code when the run
-    failed, "SLOW" when it took longer than -MaxSeconds, else "PASS", each followed by the time in seconds and the number
-    of PASS lines the run printed. Then prints the sum of those counts and the wall-clock time of all the runs together.
+    failed, "SLOW" when it took longer than -MaxSeconds, else "PASS", each followed by the time in seconds and the
+    number of PASS lines the run printed. Then prints the sum of those counts and the wall-clock time of all the runs
+    together.
     Ends with "Measure: PASSED" and exit code 0, or "Measure: FAILED (<n>)" and exit code 1, which a sum other than
     -ExpectedPass counts as one failure: it shows a part that no group runs, or that two groups run.
 
