@@ -2058,6 +2058,11 @@ Check 'workflow: the plan format has a step that changes part of a wrapped parag
 $m = @(Get-MissingText $planFormatFiles ('clone the repository into a new folder beside the main checkout', 'from every worktree and from the dry run''s copy, which sits beside the main checkout'))
 Check 'workflow: the plan format dry-runs a plan in a clone beside the main checkout, where a sibling repository and a build that refuses the temp folder work as in the worktree' (-not $m) ($m -join '; ')
 
+# plan-performance guards a slowdown with a fast test of its cause where the test command runs instrumented.
+$performanceCopies = @('template\.claude\commands\plan-performance.md', 'template\.github\prompts\plan-performance.prompt.md', 'template\.github\skills\plan-performance\SKILL.md') + $issuePlanFiles
+$m = @(Get-MissingText $performanceCopies ('A timing threshold belongs only where the command that checks it runs uninstrumented', 'so the Done-when runs a fast test of the measured cause instead'))
+Check 'workflow: plan-issue and plan-performance guard a slowdown under an instrumented test command with a fast test of its cause, not a timing threshold' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
