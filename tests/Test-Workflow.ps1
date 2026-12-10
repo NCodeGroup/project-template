@@ -2079,6 +2079,11 @@ Check 'workflow: ship-plan merges in a head someone else pushed that adds nothin
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('git merge-tree --write-tree HEAD FETCH_HEAD', 'run `git merge --no-edit FETCH_HEAD` in the worktree, which changes no file', 'Before the push below, run `git fetch origin "refs/heads/<pr branch>"`'))
 Check 'workflow: run-issues merges in a head someone else pushed that adds nothing its worktree lacks, at a check and before a round''s push, never forcing' (-not $m) ($m -join '; ')
 
+# A filter run files only the New issue: lines of triage's notes, and triage writes an optional idea on an Optional: line.
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'Only a `New issue:` line files an issue: a suggestion the notes give any other way')
+$m += @(Get-MissingText $triageFiles ('goes on a line of its own that starts `Optional:` instead, which no command files', 'suggest a clearer wording on an `Optional:` line'))
+Check 'workflow: run-issues-all-in files only a New issue line of triage''s notes, and triage-issues writes an idea it does not stand behind on an Optional line' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
