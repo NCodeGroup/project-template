@@ -1991,8 +1991,10 @@ $m += @(Get-MissingText 'template\docs\decisions\project-template\0094-a-maintai
 $m += @(Get-MissingText 'template\docs\decisions\project-template\0096-a-regenerated-copy-counts-as-its-source-and-a-filter-run-stops-on-its-own-protected-paths.md' '- **Status:** Accepted (amended by 0901)')
 Check 'workflow: a protected:yes word in the request authorizes protected paths from the start in run-issues-all-in and run-epic, and never reaches a run-epic worker (ADR-0901)' (-not $m) ($m -join '; ')
 
-# Land the Pull Request runs the default branch's merge gate from template/.template/ where it has no .template/ copy.
-$m = @(Get-MissingText (@('workflow\templates\_land-auto.md') + $feedbackFiles + $copilotFeedbackFiles + $runFiles + $copilotRunFiles) ('git show "origin/<default>:<gate path>" > ''<gate script>''', 'or, when `git cat-file -e "origin/<default>:.template/Test-MergeGate.ps1"` exits non-zero, `template/.template/Test-MergeGate.ps1`'))
+# Land the Pull Request runs the default branch's merge gate from template/.template/ where it has no .template/ copy, and fails its landing check when Git can't say which.
+$gateFiles = @('workflow\templates\_land-auto.md') + $feedbackFiles + $copilotFeedbackFiles + $runFiles + $copilotRunFiles
+$m = @(Get-MissingText $gateFiles ('git show "origin/<default>:<gate path>" > ''<gate script>''', 'where `<gate path>` is `.template/Test-MergeGate.ps1` when `git ls-tree --name-only "origin/<default>" -- .template/Test-MergeGate.ps1` prints that path, and `template/.template/Test-MergeGate.ps1` when it exits 0 and prints nothing', 'This step fails when `git ls-tree` exits with any code but 0, which means Git could not tell whether the file is there, such as when `origin/<default>` is missing, not that it is absent'))
+$m += @($gateFiles | Where-Object { (Test-Path -LiteralPath (Join-Path $repoRoot $_)) -and [IO.File]::ReadAllText((Join-Path $repoRoot $_)).Contains('git cat-file -e') } | ForEach-Object { "${_}: still reads the gate path with git cat-file -e" })
 Check 'workflow: run-feedback and run-issues run the merge gate from template/.template/Test-MergeGate.ps1 when the default branch has no .template/Test-MergeGate.ps1' (-not $m) ($m -join '; ')
 
 # A review bot's finding that only asks a question is answered Autopilot: not changed, which landing resolves.
