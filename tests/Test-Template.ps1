@@ -297,9 +297,11 @@ $cases = @(
     @{ Name = 'python-public-packages-alone'; Stack = 'python'; Data = @{ public_packages = 'true' }; Refused = 'Holds the releases of the images and charts' }
     @{ Name = 'python-release-workflow-no-dockerfile'; Stack = 'python'; Data = @{ container_release_workflows = '.github/workflows/a.yml' }; Refused = 'Starts workflows only after' }
     @{ Name = 'python-bad-e2e-check'; Stack = 'python'; Data = @{ e2e_check = 'e2e, smoke' }; Refused = "The check's name" }
-    @{ Name = 'python-repository-answers'; Stack = 'python'; Data = @{ required_checks = 'Reference tests (ubuntu-latest), Benchmark gate'; mutable_releases = 'true' } }
+    @{ Name = 'python-repository-answers'; Stack = 'python'; Data = @{ required_checks = 'Reference tests (ubuntu-latest), Benchmark gate,, fast'; mutable_releases = 'true' } }
     @{ Name = 'python-bad-required-checks'; Stack = 'python'; Data = @{ required_checks = 'Benchmark gate,' }; Refused = "A check's name" }
     @{ Name = 'python-required-checks-twice'; Stack = 'python'; Data = @{ required_checks = 'Benchmark gate, Benchmark gate' }; Refused = 'Each check once' }
+    @{ Name = 'python-required-checks-semicolon'; Stack = 'python'; Data = @{ required_checks = 'Benchmark gate; Nightly' }; Refused = "A check's name" }
+    @{ Name = 'python-required-checks-three-commas'; Stack = 'python'; Data = @{ required_checks = 'Benchmark gate,,, Nightly' }; Refused = "A check's name" }
     @{ Name = 'dotnet-author-comment'; Stack = 'dotnet'; Data = @{ author_name = 'C# Tools; Inc.' } }
 )
 if ($Only) {
