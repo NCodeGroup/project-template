@@ -9,6 +9,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - A plan snapshot's summary says `step` for a plan of one step and `steps` for any other
   - **For:** Always
+- A planning command makes no `Plan:` commit when its task says so, as `address-feedback` asks of `plan-bugfix`, whose plan lands on a pull request's branch
+  - **For:** Always
 - A step whose Done-when runs the project's own build, test or gate command may take as long as that command does, and one whose Done-when starts a browser or an emulator as long as its Change says; the plan names each under Gotchas
   - **For:** Always
 - A template update's plan writes its changelog entries right before its gate, which stays last, and a plan with no entry to write has no changelog step
@@ -25,6 +27,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - Every generated copy of each workflow command or agent whose text runs `gh pr`, `gh issue`, `gh release` or `gh api graphql` includes `workflow/templates/_github-rest.md`, the REST forms of those commands for a session that refuses GitHub's GraphQL API, with the review-thread route and the reply route
   - **For:** Always
+- Every planning command brings a plan branch that holds no commit of its own up to the default branch before it reads code, and again right before it writes `PLAN.md`
+  - **For:** Always
 - NCode Review Findings sorts a finding as protected by the files its fix would edit, not the path it names
   - **For:** Always
 - No generated command, prompt, skill or agent switches or creates a branch in the main checkout
@@ -39,11 +43,21 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format and the changelog rules give a breaking change the project holds for a later bundled major no `Release:` line unless it releases that major, and still set `version.json` to that major
   - **For:** Always
+- The plan format dry-runs a plan in a clone beside the main checkout, where a sibling repository resolves as a step finds it and a build that refuses the temp folder, such as MSBuild's, works as in the worktree
+  - **For:** Always
 - The plan format has a Done-when match text with its case and bound an identifier on both sides, stops a planner on a build tool the machine lacks and never installs one unasked, takes a minor raise for a breaking change while the major version is 0, raises a new plan's version from the state script's `releasing` line, and names a changelog entry file with the day the plan is written
+  - **For:** Always
+- The plan format has a step that changes part of a wrapped paragraph give the whole paragraph as its text to find and its replacement, rewrapped to the file's width
   - **For:** Always
 - The plan format has each Done-when pass on its step's uncommitted work, keeps from a step any other line the step runner reads as a heading or a Done-when, and gives a text a step copies whole, or finds and replaces, in fenced blocks
   - **For:** Always
+- The plan format keeps a Done-when from reading `PLAN.md`, whose step boxes the executor marks, and its dry run's copy has no `PLAN.md`
+  - **For:** Always
+- The plan format leaves a single quote in a Done-when to the executor, which writes it twice, and its dry run writes it twice as the executor does
+  - **For:** Always
 - The plan format searches the tests a second time for an old text with each apostrophe written twice, cites the comment limit GitHub's REST API enforces, and records an issue the plan completes that isn't a follow-up in a `Completes` decision, which the follow-up check judges
+  - **For:** Always
+- The plan format's backtick example for a Done-when, run as an executor runs it, exits 1 while the text is missing and 0 once it is there, and a Done-when that ends in a test that gives `True` or `False` ends with an exit
   - **For:** Always
 - The planning commands and `/run-issues` settle the hooks and the push branch in the main checkout before they create a worktree
   - **For:** Always
@@ -71,6 +85,17 @@ Each check is under the first command it names, or under Every Command when it n
   - Each copy reads the comments of a Ready story again right before it sets its `started`, and takes no action on a story whose `Plan snapshot.` comment shows another session planned it since the pass read it
   - **For:** Always
 - `workflow/templates/_template-feedback.md` has a `Bug` it files say whether a fixture could reproduce it (ADR-0902)
+  - **For:** Always
+
+## `address-feedback`
+
+- `address-feedback` answers a review bot's finding that only asks a question, or asks for no change, `Autopilot: not changed` and then the answer, and Land the Pull Request resolves such a thread once the bot approves the head
+  - **For:** Always
+- `address-feedback` gives an item an earlier commit on the branch already fixed the verdict `fix` with no step, names that commit in its reply, and stops on a `fix` with no `PLAN.md` only when it needs a step
+  - **For:** Always
+- `address-feedback` says that a pass never lands a pull request under `merge: auto`, and that `run-feedback` lands it between passes
+  - **For:** Always
+- `address-feedback` tells `plan-bugfix` to make no `Plan:` commit, and `plan-bugfix` plans a list of review items one step per fix, with a regression test first only for a change of behavior
   - **For:** Always
 
 ## `analyze-decision`
