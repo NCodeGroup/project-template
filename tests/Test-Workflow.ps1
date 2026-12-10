@@ -2092,6 +2092,11 @@ Check 'workflow: ship-plan''s Merge Step moves a change into each file this plan
 $m = @(Get-MissingText $shipFiles ('actions/runs?head_sha=<merge>&per_page=100&page=<n>', 'While one of them has a `status` other than `completed`, wait for it', 'whether the tag and the release came from the release workflow or from this command'))
 Check 'workflow: ship-plan waits for a release workflow run still going on the merge commit before it tags or publishes' (-not $m) ($m -join '; ')
 
+# A session whose subagent tool takes a model but starts no custom agent runs a stage on that agent's model.
+$m = @(Get-MissingText ($copilotRunFiles + $copilotAddressFiles) 'a general-purpose subagent on the model the agent''s file names on its `model:` line')
+$m += @(Get-MissingText $orchestrateCopies ('starts a general-purpose subagent on the model `.github/agents/plan-executor.agent.md` names', 'a general-purpose subagent on the model `.github/agents/planning-stage.agent.md` names'))
+Check 'workflow: orchestrate-plan and the Copilot coordinators start a general-purpose subagent on the model an agent file names when the session can start no custom agent' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
