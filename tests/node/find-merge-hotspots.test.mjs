@@ -109,15 +109,18 @@ test('the script exits 1 naming Git 2.36, with no table, where git is older', ()
   } finally { rmSync(bin, { recursive: true, force: true, maxRetries: 5 }); }
 });
 
-test('the script exits 2 for an argument it does not take, and 1 with the error and no table where git fails', () => {
+test('the script exits 2 for an argument it does not take', () => {
   const bad = spawnSync(process.execPath, [script, '--merges', '0'], { env, encoding: 'utf8' });
   assert.equal(bad.status, 2);
   assert.match(bad.stderr, /^Usage: /);
+});
+
+test('the script exits 1 with the error and no table where git fails to read origin/HEAD for another reason than its absence', () => {
   const dir = mkdtempSync(join(tmpdir(), 'merge-hotspots-none-'));
   try {
     const run = spawnSync(process.execPath, [script], { cwd: dir, env: { ...env, GIT_CEILING_DIRECTORIES: dirname(dir) }, encoding: 'utf8' });
-    assert.equal(run.status, 1);
-    assert.match(run.stderr, /^find-merge-hotspots: git rev-list .* failed: /);
+    assert.equal(run.status, 1, run.stderr);
+    assert.match(run.stderr, /^find-merge-hotspots: git rev-parse [^\n]*origin\/HEAD failed: ./, 'only a missing origin/HEAD falls back to HEAD');
     assert.equal(run.stdout, '');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
