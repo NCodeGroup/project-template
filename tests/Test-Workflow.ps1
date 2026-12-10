@@ -2030,6 +2030,26 @@ Check 'workflow: every planning command brings a plan branch with no commit of i
 $m = @(Get-MissingText $issuePlanFiles ('Check too whether each issue''s work has already landed', '- Already landed #<number>: <the commit or merged pull request that landed it>', '- Partly landed #<number>: <what landed, and where>; this plan does <what is left>'))
 Check 'workflow: plan-issue stops on an issue whose work has landed, and in a plan for several issues keeps it on the Issue line with no step' (-not $m) ($m -join '; ')
 
+# The plan format's backtick example for a Done-when, run as an executor runs it: exit 1 while the text is missing, 0 once there.
+$exampleText = [IO.File]::ReadAllText((Join-Path $repoRoot 'template\.claude\commands\plan-issue.md'))
+$example = [regex]::Match($exampleText, '\$b = \[char\]96; [^`]+').Value
+$exampleDir = Join-Path $Work 'backtick-example'
+New-Item -ItemType Directory -Force $exampleDir | Out-Null
+[IO.File]::WriteAllText((Join-Path $exampleDir 'README.md'), "Run npm ci.`n")
+& pwsh -NoProfile -NonInteractive -WorkingDirectory $exampleDir -Command $example *> $null
+$exampleMissing = $LASTEXITCODE
+[IO.File]::WriteAllText((Join-Path $exampleDir 'README.md'), "Run ``npm ci``.`n")
+& pwsh -NoProfile -NonInteractive -WorkingDirectory $exampleDir -Command $example *> $null
+$exampleThere = $LASTEXITCODE
+$m = @(Get-MissingText $planFormatFiles 'ends with `if (<test>) { exit 0 } else { exit 1 }`, since PowerShell prints `False` and still exits 0')
+Check 'workflow: the plan format''s backtick example for a Done-when exits 1 while the text is missing and 0 once it is there, and a Done-when that ends in a test ends with an exit' ($example -and $exampleMissing -eq 1 -and $exampleThere -eq 0 -and -not $m) "example: $example; exit codes $exampleMissing and $exampleThere; $($m -join '; ')"
+# A single quote in a Done-when is left to the executor, which writes it twice, and the dry run writes it twice the same way.
+$m = @(Get-MissingText $planFormatFiles ('A single quote in a Done-when command needs no care beyond', 'with each single quote in the command written twice, as the executor writes it'))
+Check 'workflow: the plan format leaves a single quote in a Done-when to the executor, and its dry run writes each one twice as the executor does' (-not $m) ($m -join '; ')
+# A Done-when never reads PLAN.md, whose step boxes the executor marks.
+$m = @(Get-MissingText $planFormatFiles ('A Done-when command never reads `PLAN.md`', 'so a Done-when that reads it fails there, as it would once the executor marks its step `[x]`'))
+Check 'workflow: the plan format keeps a Done-when from reading PLAN.md, which the executor changes when it marks its step' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
