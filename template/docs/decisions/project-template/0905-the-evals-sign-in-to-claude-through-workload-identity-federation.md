@@ -24,13 +24,16 @@ Anthropic access token, with no key stored (Claude Platform documentation and Cl
   `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_IDENTITY_TOKEN_FILE` are set, and reads the file again each time it
   exchanges again. `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` take precedence over federation. Processes that share
   a profile, through `ANTHROPIC_CONFIG_DIR` and `ANTHROPIC_PROFILE`, share one exchanged token, which Claude Code
-  2.1.268 fixed for processes that run one after another.
+  2.1.268 fixed for processes that run one after another. `ANTHROPIC_WORKSPACE_ID` is needed only for a rule enabled
+  for more than one workspace: for a rule bound to one, the exchange takes that one. A variable set to an empty value
+  can take a credential's place, so a variable not used is unset, not left empty.
 
 ## Decision
 
 1. **The evals sign in to Claude through workload identity federation, not an API key.** The `evals` environment holds
    no `ANTHROPIC_API_KEY`. Its variables, not secrets, name the federation rule, the organization, the service account
-   and the workspace: they are identifiers and grant nothing alone. ADR-0902 decision 6 stands otherwise: the evals run
+   and the workspace: they are identifiers and grant nothing alone. The workspace's may stay unset, since the rule is
+   bound to one workspace. ADR-0902 decision 6 stands otherwise: the evals run
    on `workflow_dispatch`, in the `evals` environment, whose required reviewers approve each run, with a budget.
 2. **The federation rule trusts only the `evals` environment.** It matches the subject
    `repo:NCodeGroup/project-template:environment:evals`, the claim `repository_owner` `NCodeGroup` and the audience
@@ -41,7 +44,11 @@ Anthropic access token, with no key stored (Claude Platform documentation and Cl
 3. **`tests/evals/identity-token.mjs` runs the harness.** It asks GitHub for the job's token, writes it to a file and a
    federation profile beside it, and runs the harness with the variables that name them, writing a new token every
    four minutes until the harness exits. It gives the harness neither GitHub's token request nor an Anthropic key or
-   auth token, so no session can ask GitHub for a token, and no key overrides the federation.
+   auth token, so no session finds GitHub's token request in its own environment, and no key overrides the federation.
+   The wrapper's environment and that of the workflow step's shell still hold the request, and a session runs with its
+   tools allowed as the same user, so a session that reads their `/proc/<pid>/environ` can ask GitHub for a token, for
+   any audience, until the job ends. The reviewers' approval of each run, which already guards the fixtures' text the
+   sessions read, guards this too.
 4. **A person's run is unchanged.** Run by hand, the harness uses the Claude Code sign-in of whoever runs it.
 
 ## Options considered
@@ -64,6 +71,14 @@ Anthropic access token, with no key stored (Claude Platform documentation and Cl
   [ADR-0021](0021-tooling-is-written-in-nodejs-then-go-then-powershell.md) puts tooling in Node.js first, and a
   Node.js test stands in for GitHub's token endpoint with `node:http`.
 - A Node.js script that runs the harness as its child, tested in `tests/node/` (chosen).
+
+### How the sessions are kept from GitHub's token request
+
+- Running the harness as another user, or in a PID namespace mounted with `hidepid`, so no session can read the
+  environment of a process above it. Rejected: it needs root on the runner and a setup the wrapper's tests can't run
+  on Windows, and a session would still hold the exchanged Anthropic token, which lasts up to ten minutes.
+- Leaving the request out of the harness's environment alone (chosen): a session can still read it from the wrapper's
+  environment or the step shell's, and the reviewers' approval of each run guards that.
 
 ## Consequences
 
