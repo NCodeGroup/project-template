@@ -22,24 +22,56 @@ import { fileURLToPath } from 'node:url';
 
 export const AUDIENCE = 'https://api.anthropic.com';
 export const REFRESH_MS = 4 * 60 * 1000;
+// How long one request for GitHub's token may wait for its answer, how many tries a token gets, and the first wait
+// between two tries, which doubles after each one.
+export const TIMEOUT_MS = 30 * 1000;
+export const ATTEMPTS = 4;
+export const RETRY_MS = 1000;
 const USAGE = 'Usage: node tests/evals/identity-token.mjs --dir <folder> -- <command> [<argument>...]';
 // The evals environment's variables that name the federation rule Claude Code exchanges the token through.
 const REQUIRED = ['ANTHROPIC_FEDERATION_RULE_ID', 'ANTHROPIC_ORGANIZATION_ID', 'ANTHROPIC_SERVICE_ACCOUNT_ID'];
 // Never passed to the command: GitHub's token request, and the credentials that take precedence over federation.
 const WITHHELD = ['ACTIONS_ID_TOKEN_REQUEST_URL', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'];
 
-// The job's OIDC token for AUDIENCE, from the endpoint GitHub Actions gives a job with id-token: write.
-export async function fetchIdentityToken(env, fetchImpl = fetch) {
+// One request for the token. An error it throws has retry set when another try may succeed: the request got no answer
+// within timeoutMs or failed to connect, or GitHub answered HTTP 429 or a 5xx.
+async function requestIdentityToken(url, token, fetchImpl, timeoutMs, signal) {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  let response;
+  let body;
+  try {
+    response = await fetchImpl(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    body = response.ok ? await response.json() : null;
+  } catch (error) {
+    const reason = timeout.aborted ? `no answer within ${timeoutMs} ms` : error.message;
+    throw Object.assign(new Error(`The OIDC token request to GitHub Actions failed: ${reason}`), { retry: true });
+  }
+  if (!response.ok) {
+    const retry = response.status === 429 || response.status >= 500;
+    throw Object.assign(new Error(`GitHub Actions refused the OIDC token request: HTTP ${response.status}`), { retry });
+  }
+  if (typeof body?.value !== 'string' || !body.value) throw new Error('GitHub Actions answered the OIDC token request with no token');
+  return body.value;
+}
+
+// The job's OIDC token for AUDIENCE, from the endpoint GitHub Actions gives a job with id-token: write. A try that may
+// succeed later is repeated, up to attempts tries, after a wait of retryMs, doubled after each try, plus up to retryMs
+// more at random. Aborting signal ends the tries.
+export async function fetchIdentityToken(env, fetchImpl = fetch, { timeoutMs = TIMEOUT_MS, attempts = ATTEMPTS, retryMs = RETRY_MS, signal } = {}) {
   const url = env.ACTIONS_ID_TOKEN_REQUEST_URL;
   const token = env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
   if (!url || !token) throw new Error('GitHub Actions gave the job no OIDC token request: the job needs id-token: write');
-  const response = await fetchImpl(`${url}&audience=${encodeURIComponent(AUDIENCE)}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!response.ok) throw new Error(`GitHub Actions refused the OIDC token request: HTTP ${response.status}`);
-  const { value } = await response.json();
-  if (typeof value !== 'string' || !value) throw new Error('GitHub Actions answered the OIDC token request with no token');
-  return value;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await requestIdentityToken(`${url}&audience=${encodeURIComponent(AUDIENCE)}`, token, fetchImpl, timeoutMs, signal);
+    } catch (error) {
+      if (!error.retry || attempt >= attempts || signal?.aborted) throw error;
+      await new Promise((done) => setTimeout(done, retryMs * 2 ** (attempt - 1) + Math.random() * retryMs));
+    }
+  }
 }
 
 // The command's environment: this one without WITHHELD or an empty ANTHROPIC_ variable, with the federation's files.
@@ -55,7 +87,7 @@ export function commandEnv(env, dir) {
   return result;
 }
 
-export async function run(argv, { env = process.env, fetchImpl = fetch, refreshMs = REFRESH_MS, log = console.error } = {}) {
+export async function run(argv, { env = process.env, fetchImpl = fetch, refreshMs = REFRESH_MS, timeoutMs = TIMEOUT_MS, retryMs = RETRY_MS, log = console.error } = {}) {
   if (argv[0] !== '--dir' || !argv[1] || argv[2] !== '--' || argv.length < 4) {
     log(USAGE);
     return 2;
@@ -64,7 +96,7 @@ export async function run(argv, { env = process.env, fetchImpl = fetch, refreshM
   const [command, ...args] = argv.slice(3);
   let childEnv;
   let stopped = false;
-  const write = async () => writeFileSync(childEnv.ANTHROPIC_IDENTITY_TOKEN_FILE, await fetchIdentityToken(env, fetchImpl), { mode: 0o600 });
+  const write = async () => writeFileSync(childEnv.ANTHROPIC_IDENTITY_TOKEN_FILE, await fetchIdentityToken(env, fetchImpl, { timeoutMs, retryMs }), { mode: 0o600 });
   try {
     childEnv = commandEnv(env, dir);
     const configs = join(childEnv.ANTHROPIC_CONFIG_DIR, 'configs');

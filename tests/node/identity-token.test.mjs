@@ -145,6 +145,35 @@ test('fails, and runs nothing, when GitHub refuses the token request', async () 
     assert.equal(seen, null);
     assert.equal(left, false);
     assert.ok(lines.some((line) => line.includes('refused the OIDC token request: HTTP 403')), lines.join('\n'));
+    assert.equal(server.requests.length, 1);
+  } finally {
+    await server.close();
+  }
+});
+
+test('tries the token request again after HTTP 503, and runs the command with the token it then gets', async () => {
+  const server = await endpoint((n) => (n === 1 ? 503 : 200));
+  try {
+    const env = envWith({ ...IDS, ACTIONS_ID_TOKEN_REQUEST_URL: server.url, ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-token' });
+    const { code, seen } = await runIn(env);
+    assert.equal(code, 3);
+    assert.equal(seen.first, 'token-2');
+    assert.equal(server.requests.length, 2);
+  } finally {
+    await server.close();
+  }
+});
+
+test('gives up after four tries, and runs nothing, when GitHub never answers the token request in time', async () => {
+  const server = await endpoint(200, { hang: true });
+  try {
+    const env = envWith({ ...IDS, ACTIONS_ID_TOKEN_REQUEST_URL: server.url, ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-token' });
+    const { code, seen, left, lines } = await runIn(env, { timeoutMs: 200 });
+    assert.equal(code, 1);
+    assert.equal(seen, null);
+    assert.equal(left, false);
+    assert.equal(server.requests.length, 4);
+    assert.ok(lines.some((line) => line.includes('The OIDC token request to GitHub Actions failed: no answer within 200 ms')), lines.join('\n'));
   } finally {
     await server.close();
   }
