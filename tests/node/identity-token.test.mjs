@@ -154,6 +154,19 @@ test('replaces the token file with a new one on each refresh, never rewriting it
   }
 });
 
+test('warns, and keeps running the command, when a refresh fails', async () => {
+  const server = await endpoint((n) => (n === 1 ? 200 : 500));
+  try {
+    const env = envWith({ ...IDS, ACTIONS_ID_TOKEN_REQUEST_URL: server.url, ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-token' });
+    const { code, seen, lines } = await runIn(env, { sleep: true, refreshMs: 50 });
+    assert.equal(code, 3);
+    assert.equal(seen.last, 'token-1');
+    assert.ok(lines.includes('::warning::identity-token: GitHub Actions refused the OIDC token request: HTTP 500'), lines.join('\n'));
+  } finally {
+    await server.close();
+  }
+});
+
 test('refuses a job without id-token: write, and runs nothing', async () => {
   const { code, seen, left, lines } = await runIn(envWith(IDS));
   assert.equal(code, 1);
@@ -205,6 +218,20 @@ test('gives up after four tries, and runs nothing, when GitHub never answers the
   }
 });
 
+test('fails, and runs nothing, when GitHub answers the token request with no token', async () => {
+  const server = await endpoint(200, { body: '{}' });
+  try {
+    const env = envWith({ ...IDS, ACTIONS_ID_TOKEN_REQUEST_URL: server.url, ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-token' });
+    const { code, seen, left, lines } = await runIn(env);
+    assert.equal(code, 1);
+    assert.equal(seen, null);
+    assert.equal(left, false);
+    assert.ok(lines.some((line) => line.includes('answered the OIDC token request with no token')), lines.join('\n'));
+  } finally {
+    await server.close();
+  }
+});
+
 test("refuses a run without the federation rule's IDs, naming each one missing, and asks GitHub for no token", async () => {
   const server = await endpoint();
   try {
@@ -217,6 +244,36 @@ test("refuses a run without the federation rule's IDs, naming each one missing, 
   } finally {
     await server.close();
   }
+});
+
+// A run of the given command and its arguments in a scratch folder, with a stand-in endpoint that answers with a
+// token: its exit code, its log lines and whether its folder is left.
+async function runCommand(command) {
+  const server = await endpoint();
+  const scratch = mkdtempSync(join(tmpdir(), 'identity-token-'));
+  const dir = join(scratch, 'anthropic');
+  const lines = [];
+  try {
+    const env = envWith({ ...IDS, ACTIONS_ID_TOKEN_REQUEST_URL: server.url, ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-token' });
+    const code = await run(['--dir', dir, '--', ...command], { env, log: (line) => lines.push(line) });
+    return { code, lines, left: existsSync(dir) };
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+    await server.close();
+  }
+}
+
+test('exits 1, naming the command, and deletes its folder when the command cannot be started', async () => {
+  const { code, lines, left } = await runCommand(['identity-token-no-such-command']);
+  assert.equal(code, 1);
+  assert.equal(left, false);
+  assert.ok(lines.some((line) => line.startsWith('identity-token: identity-token-no-such-command: ')), lines.join('\n'));
+});
+
+test('exits 1 when a signal ends the command', async () => {
+  const { code, left } = await runCommand([process.execPath, '-e', "process.kill(process.pid, 'SIGKILL')"]);
+  assert.equal(code, 1);
+  assert.equal(left, false);
 });
 
 test('prints its usage and exits 2 without --dir and a command after --', async () => {
