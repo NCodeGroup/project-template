@@ -2001,7 +2001,7 @@ $m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles + $runFiles + $c
 Check 'workflow: address-feedback answers a review bot''s question with Autopilot: not changed, so Land the Pull Request resolves its thread once the bot approves the head' (-not $m) ($m -join '; ')
 
 # A fix an earlier commit on the branch already made is named by that commit, with no step.
-$m = @(Get-MissingText ($addressFiles + $copilotAddressFiles) ('the verdict `fix` with no step: its `## Feedback` line names that commit', 'with at least one `fix` that names a step rather than a commit', 'names the commit that line gives'))
+$m = @(Get-MissingText ($addressFiles + $copilotAddressFiles) ('the verdict `fix` with no step: its `## Feedback` line names that commit', 'with at least one `fix` that names a step rather than a commit', 'names the commit that line gives', 'where `<path>` is the thread''s file path and counts only when `git ls-files --error-unmatch -- "<path>"` exits 0', 'since a read that fails never names a commit', 'When it has no `fix` that names a step, go on with Reply'))
 Check 'workflow: address-feedback names the earlier commit that already fixed an item, with no step, and replies fixed in that commit' (-not $m) ($m -join '; ')
 
 # A pass that only replies fixed in an earlier commit to a blocker or should-fix finding asks for a review, as a decline does.
