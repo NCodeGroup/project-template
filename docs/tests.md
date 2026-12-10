@@ -13,6 +13,8 @@ A suite that builds a template snapshot keeps Copier's mirrors in a `copier-cach
 
 Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull request, from its own `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, as do the end-to-end tests' `-SetupOnly` fixture setups. Each suite's checks are on a page of its own, or on the page of the suite it is grouped with, as The Suites below says.
 
+`tests/Test-RepositoryBaseline.ps1` runs from five lines, each with `-Part` and the parts it runs, so that no one job takes as long as the whole suite.
+
 The workflow's `workflows` job renders the `library` and `deployable` projects with `tests/New-WorkflowRender.ps1`, runs CodeQL's actions analysis on each with the `security-extended` suite, and fails on an alert that [ADR-0077](../template/docs/decisions/project-template/0077-the-templates-ci-runs-codeql-on-the-workflows-it-renders.md) doesn't accept.
 
 The `test` check needs it, as it needs the suites.

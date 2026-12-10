@@ -28,18 +28,37 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Longest first, by CI's median suite time, so the longest jobs start before the concurrent-job limit makes the last ones wait.
+        # Longest first, by the median job time of three CI runs, and by local times for the parts of the baseline
+        # script, so the longest jobs start before the concurrent-job limit makes the last ones wait.
         include:
-          - name: Test the template
-            run: ./tests/Test-Template.ps1
+          - name: Test the repository baseline script (the rulesets)
+            run: ./tests/Test-RepositoryBaseline.ps1 -Part rulesets
+          - name: Test updating .NET libraries
+            run: ./tests/Test-UpdateLibrary.ps1
+          - name: Test the adoption checklist script
+            run: ./tests/Test-AdoptionChecklist.ps1
+          - name: Test the repository baseline script (-All and bad parameters)
+            run: ./tests/Test-RepositoryBaseline.ps1 -Part all
+          - name: Test the repository baseline script (the contribution policy)
+            run: ./tests/Test-RepositoryBaseline.ps1 -Part contribution
           - name: Test the template's .NET build
             run: ./tests/Test-TemplateDotnet.ps1
+          - name: Test the update's README header
+            run: ./tests/Test-UpdateReadme.ps1
+          - name: Test the template
+            run: ./tests/Test-Template.ps1
+          - name: Test the evals' graders, fixtures and harness
+            run: ./tests/Test-Evals.ps1
+          - name: Test the license warning
+            run: ./tests/Test-LicenseWarning.ps1
+          - name: Test the repository baseline script (the merge gate and the manifest)
+            run: ./tests/Test-RepositoryBaseline.ps1 -Part gate,manifest
+          - name: Test the repository baseline script (fork approval; CodeQL; the real run; a private repository)
+            run: ./tests/Test-RepositoryBaseline.ps1 -Part fork,codeql,real,private
           - name: Test the plan state script
             run: ./tests/Test-PlanState.ps1
           - name: Test adopting existing repositories
             run: ./tests/Test-Adoption.ps1
-          - name: Test the repository baseline script
-            run: ./tests/Test-RepositoryBaseline.ps1
           - name: Test the test runner
             run: ./tests/Test-InvokeAllTests.ps1
           - name: Test the suggestion for a rewritten merged file
@@ -62,10 +81,6 @@ jobs:
             run: ./tests/Test-UpdateExitCode.ps1
           - name: Test updating a project whose template folder isn't here
             run: ./tests/Test-UpdateTemplateAddress.ps1
-          - name: Test updating .NET libraries
-            run: ./tests/Test-UpdateLibrary.ps1
-          - name: Test the license warning
-            run: ./tests/Test-LicenseWarning.ps1
           - name: Set up the address-feedback end-to-end fixture
             run: ./tests/e2e/Test-AddressFeedback.ps1 -SetupOnly
           - name: Set up the address-feedback end-to-end fixture for a session that refuses GraphQL
@@ -102,8 +117,6 @@ jobs:
             run: ./tests/Test-UpdateSkipPatterns.ps1
           - name: Test that an update replaces a library's NCodeGroup.png with the template's
             run: ./tests/Test-UpdatePackageIcon.ps1
-          - name: Test the update's README header
-            run: ./tests/Test-UpdateReadme.ps1
           - name: Test updating a project whose own copy of a template-owned file conflicts
             run: ./tests/Test-UpdateTemplateOwnedConflicts.ps1
           - name: Test adopting repositories with edge cases
@@ -160,14 +173,10 @@ jobs:
             run: ./tests/Test-PublishChart.ps1
           - name: Test the Scorecard alert helper
             run: ./tests/Test-ScorecardAlerts.ps1
-          - name: Test the adoption checklist script
-            run: ./tests/Test-AdoptionChecklist.ps1
           - name: Test New-Project.ps1 -CreateRemote's baseline calls
             run: ./tests/Test-NewProjectRemote.ps1
           - name: Test the end-to-end tests' model runner
             run: ./tests/Test-AgentRunner.ps1
-          - name: Test the evals' graders, fixtures and harness
-            run: ./tests/Test-Evals.ps1
           - name: Check that Windows can check out every path
             run: ./tests/Test-WindowsFileNames.ps1
           - name: Check the Best Practices criteria map against the badge's criteria

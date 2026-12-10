@@ -147,6 +147,7 @@
 - `tests/Test-Markdown.ps1`: Check that `README.md`, `USAGE.md`, `CONTRIBUTING.md` and every page in `docs/` keep every table row to 300 characters, every other line to 400 and every relative link resolving
 - `tests/Invoke-AllTests.ps1`: Run every test suite and every `-SetupOnly` fixture setup the CI workflow runs, and print one line per run
 - `tests/Measure-Suites.ps1`: Time the test suites it names, one at a time, against a limit
+- `tests/Measure-SuiteParts.ps1`: Run the parts of one test suite at once, as CI's jobs do, and time each against a limit
 - `tests/Compare-Renders.ps1`: Render the template at a base commit and from the working tree with six answer sets, update each base render to the working tree's, and fail on any difference: the check for a change that must not alter what projects get
 - `tests/Test-InvokeAllTests.ps1`: Test the runner that runs every test suite
 - `tests/Test-AgentRunner.ps1`: Test the end-to-end tests' runner against stand-ins for `claude` and `copilot`

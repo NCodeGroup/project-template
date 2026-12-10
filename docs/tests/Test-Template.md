@@ -228,7 +228,7 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - **For:** Every render
 - Every `_exclude` pattern excludes nothing when `workflow_tools` is missing
   - **For:** Always
-- Every `tests/Test-*.ps1` script has a `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, so CI runs it
+- Every `tests/Test-*.ps1` script has a `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, with `-Part <names>` after it for a suite that runs in parts, so CI runs it
   - **For:** Always
 - `docs/tests.md` links a page in `docs/tests/` that exists for every `tests/Test-*.ps1` script, and `docs/layout.md` gives each its own ``- `tests/<name>`:`` item, so every suite is described — after the same check names, on a fixture, a script with no layout item, one whose page is missing and one `docs/tests.md` links to no page
   - **For:** Always

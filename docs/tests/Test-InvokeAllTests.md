@@ -18,4 +18,6 @@
   - Every suite with `-Work` keeps a folder of its own on a failure, or on an error, when it prints its path, and deletes it on a pass
   - Every suite that builds a template snapshot keeps Copier's mirrors in its work folder, not the user's cache
   - `tests/Measure-Suites.ps1` prints a suite's median time over `-Repeat` runs and fails the run for a suite that fails, is missing or is slower than `-MaxSeconds`, passing `-SkipDotnetBuild` to a suite that takes it
+  - `tests/Measure-SuiteParts.ps1` runs the parts of a suite at once, as CI's jobs do, prints each part's time and its `PASS` lines, and fails a part that fails or is slower than `-MaxSeconds`, and a total other than `-ExpectedPass`
+  - `tests/node/ci-timing.mjs` times the jobs of a CI run, read from `gh api repos/<owner>/<repo>/actions/runs/<id>/jobs?per_page=100`: its wall time, runner seconds, setup, longest jobs and longest queue, which `--max-wall` and `--max-job` hold to a limit, and `node --test tests/node/ci-timing.test.mjs` runs its cases
   - **For:** Always
