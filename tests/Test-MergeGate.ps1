@@ -332,6 +332,14 @@ try {
     $s = New-GateState; $s.rulesets[0].bypass_actors = @($bypassActor); Set-GateState $s
     $r = Invoke-Gate
     Check 'missing: the bypass part names the ruleset and the number of actors' (Test-Line $r "merge gate: no bypass actor: missing ('Protect main' lets 1 actor(s) bypass it)") $r.Output
+    # A merge queue that merges one pull request at a time stands in for the up-to-date requirement (ADR-0904).
+    $s = New-GateState; (Get-Rule $s 'required_status_checks').parameters.strict_required_status_checks_policy = $false; (Get-Rule $s 'merge_queue').parameters.max_entries_to_merge = 1; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'up to date: a merge queue that merges one pull request at a time stands in for the up-to-date requirement' ($r.ExitCode -eq 0 -and (Test-Line $r 'merge gate: required checks on an up-to-date branch: present') -and $r.Lines[-1] -ceq 'merge gate: complete') $r.Output
+    $s = New-GateState; (Get-Rule $s 'required_status_checks').parameters.strict_required_status_checks_policy = $false; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'up to date: a merge queue that merges groups doesn''t stand in for it' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: required checks on an up-to-date branch: missing')) $r.Output
+    Check 'up to date: the gate script names ADR-0904, the mark tools/Set-RepositoryBaseline.ps1 looks for' ((Get-Content -Raw -LiteralPath $gate).Contains('ADR-0904')) $gate
 
     # 3. Rules count from every active ruleset that applies.
     $s = New-GateState

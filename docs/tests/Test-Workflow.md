@@ -1,0 +1,310 @@
+# `tests/Test-Workflow.ps1`
+
+> Part of [The Template's Tests](../tests.md).
+
+`tests/Test-Workflow.ps1` makes these checks, on the workflow's text and its scripts, with no render.
+Each check is under the first command it names, or under Every Command when it names none, and each section's checks are in name order: add a check at its place in that order, never at the end of the page ([ADR-0904](../../template/docs/decisions/project-template/0904-a-public-repository-merges-through-a-merge-queue-and-a-high-churn-file-takes-the-paved-path.md)).
+
+## Every Command
+
+- A plan snapshot's summary says `step` for a plan of one step and `steps` for any other
+  - **For:** Always
+- A step whose Done-when runs the project's own build, test or gate command may take as long as that command does, and one whose Done-when starts a browser or an emulator as long as its Change says; the plan names each under Gotchas
+  - **For:** Always
+- A template update's plan writes its changelog entries right before its gate, which stays last, and a plan with no entry to write has no changelog step
+  - **For:** Always
+- Each tool's planning commands create the plan's worktree, and the commands that execute, re-plan, review or finish a plan join it; no Copilot file uses Claude Code's worktree tools
+  - **For:** Always
+- Every `gh api` path that holds `{owner}` and `{repo}`, in the command sources, their copies in `template/`, the state script and the template rules, is quoted, so PowerShell passes it to `gh` whole
+  - **For:** Always
+- Every command that posts comments and replies from files includes `workflow/templates/_reply-check.md`, which reads each post back by its id and writes the file's text over it once when it differs
+  - **For:** Always
+- Every generated copy of each planning command and planner agent that holds the plan format holds `_epic-run-check.md` once, and `plan-issue.md` keeps no copy of its own: it reads the epic's `Autopilot: epic status` comment before it plans a sub-issue or sets up a worktree, and stops on an issue whose entry has a `started` that isn't `null`, unless its request or task says `/run-epic` started it
+  - A failed read of the issue's parent or of the epic's comments, or a status comment whose block doesn't parse, stops it too
+  - Each copy names that check before the item that creates its worktree, so a story a run holds gets no worktree
+  - **For:** Always
+- Every generated copy of each workflow command or agent whose text runs `gh pr`, `gh issue`, `gh release` or `gh api graphql` includes `workflow/templates/_github-rest.md`, the REST forms of those commands for a session that refuses GitHub's GraphQL API, with the review-thread route and the reply route
+  - **For:** Always
+- NCode Review Findings sorts a finding as protected by the files its fix would edit, not the path it names
+  - **For:** Always
+- No generated command, prompt, skill or agent switches or creates a branch in the main checkout
+  - **For:** Always
+- Stop the Line checks a merge commit's runs on that wait
+  - **For:** Always
+- The command scorecard, `tools/command-scorecard.mjs`, passes every case of `node --test tests/node/command-scorecard.test.mjs`, which drives it with a stand-in `gh`: it counts each plan pull request's signals by command and template version, keeps only what the project's own people wrote, and stops on a failed read, printing and writing no figure
+  - **For:** Always
+- The installer writes both variants for every tool; `New-PlanPrompt.ps1` composes a prompt; `Invoke-PlanSteps.ps1 -DryRun` parses the example plan
+  - **For:** Always
+- The installer writes the template version to `.template-version` at the repository root; `template/` and this repository's root have no installer-written copy
+  - **For:** Always
+- The plan format and the changelog rules give a breaking change the project holds for a later bundled major no `Release:` line unless it releases that major, and still set `version.json` to that major
+  - **For:** Always
+- The plan format has a Done-when match text with its case and bound an identifier on both sides, stops a planner on a build tool the machine lacks and never installs one unasked, takes a minor raise for a breaking change while the major version is 0, raises a new plan's version from the state script's `releasing` line, and names a changelog entry file with the day the plan is written
+  - **For:** Always
+- The plan format has each Done-when pass on its step's uncommitted work, keeps from a step any other line the step runner reads as a heading or a Done-when, and gives a text a step copies whole, or finds and replaces, in fenced blocks
+  - **For:** Always
+- The plan format searches the tests a second time for an old text with each apostrophe written twice, cites the comment limit GitHub's REST API enforces, and records an issue the plan completes that isn't a follow-up in a `Completes` decision, which the follow-up check judges
+  - **For:** Always
+- The planning commands and `/run-issues` settle the hooks and the push branch in the main checkout before they create a worktree
+  - **For:** Always
+- The planning commands' worktree setup, in each tool, runs a Node.js project's install in the main checkout too when it has none, through `workflow/templates/_main-checkout-install.md`; Copilot's `/run-issues` allows that install there, the Node.js rules say why, and USAGE.md's troubleshooting names the fix
+  - **For:** Always
+- Under `merge: auto`, Land the Pull Request lands nothing while a secret scanning alert on the pull request's commits is open or a read of the security alerts failed
+  - **For:** Always
+- Watch the Pull Request reads a code scanning read's HTTP 404 as no alerts only when the same read without the pull request's merge ref fails with HTTP 404 too
+  - **For:** Always
+- `Invoke-PlanSteps.ps1` records a re-plan as an empty commit only when the state script exits 0 and reads no pull request, and otherwise as a line under the plan's Decisions, in a plan with LF or CRLF line endings, and then commits only a file the planner changed
+  - **For:** Always
+- `run-epic.md` and `run-epic-copilot.md` reach Claude Code and Copilot through `_run-epic-body.md`, whose text each generated copy holds
+  - Each copy runs one pass over an epic, in this repository or another, from GitHub alone, with its bounds (the project's own authors, two stories in progress unless `parallel:<n>` raises it, five fix attempts, 24 hours without a pull request, the `autopilot: stop` label) and one status comment whose counts it checks before it trusts them
+  - Every section of `run-issues`, `run-feedback` and `address-feedback` it follows by name is still there, and no Copilot copy names a Claude Code tool or a background sleep
+  - Each copy works only in the repositories the epic's Repositories callout names and holds a story until its blocker's release is published, reading an image release's `image.json` and the registry listing of every image it records; only the Claude Code copies have the Cloud Sessions section, which hands each story's actions to a child session of its own
+  - The Claude Code copies' Cloud Sessions section uses a repository the session already has attached, calls `add_repo` at most once for each in a pass, and tells a call that auto mode's safety check refused, giving the line that attaches its repository, apart from one that failed
+  - The Claude Code copies start each worker with a request in words, which `create_session` accepts, and a worker acts once a message of its user's own in its session confirms the run
+  - A blocked worker waits on that confirmation, which the pass asks for at once with the worker's session and the sentence to send; a `create_session` that starts no worker leaves the action to the pass; and ADR-0079 is in the decision index
+  - Each copy asks once, before its first action, whether to run one pass or run on autopilot, unless `mode:pass` or `mode:autopilot` answers it; autopilot repeats the pass until the epic closes or every story left waits on a person; the Claude Code copies' check-in runs with `mode:pass`; and ADR-0088 is in the decision index
+  - Each copy's status comment says `Line in <repository>: waits for runs.`, naming each run on the newest commit that hasn't completed, apart from a stopped line
+  - Each copy files no lesson issue in a repository whose Landing section says `follow-ups: none`, names that lesson in the retrospective, and files each issue with its own repository's `follow-ups` and `follow-up-label`
+  - Each copy names a story's pull request on the epic as `<pr ref>`, which is `<story repo>#<pr>` for a story outside the epic's repository
+  - Each copy gives a pull request in the merge queue the stage Queued and takes no Clean action on it, and takes it out of the queue when the line or the `autopilot: stop` label stops it
+  - Each copy has `run-issues-all-in` tell `plan-issue` that `/run-epic` started the story, so `plan-issue` skips its check of the epic's status comment
+  - Each copy reads the comments of a Ready story again right before it sets its `started`, and takes no action on a story whose `Plan snapshot.` comment shows another session planned it since the pass read it
+  - **For:** Always
+- `workflow/templates/_template-feedback.md` has a `Bug` it files say whether a fixture could reproduce it (ADR-0902)
+  - **For:** Always
+
+## `analyze-decision`
+
+- Every executor keeps each prose line it adds or edits within the wrap width of the lines around it and rewraps a paragraph it edits; `analyze-decision` writes a record's Context as the forces that hold today; `decompose-issue` has a story's acceptance search for something it removes exclude each use the story keeps
+  - **For:** Always
+
+## `decompose-issue`
+
+- `_dependent-issues.md` has each generated copy of `decompose-issue`, `plan-issue`, `ship-plan` and `plan-template-update` say that a dependent issue which links a file its blocker's release adds takes that release first, in a `Take <repository> <version>` step, and links the file relatively, never at the other repository's default branch (ADR-0070)
+  - **For:** Always
+- `decompose-issue` names a later story by placeholder and names `run-epic` for an epic whose stories land in another repository, `run-epic` runs nothing on an epic with no stories yet, and a filter run of `run-issues-all-in` stops right after planning when a step lists a protected path
+  - **For:** Always
+- `decompose-issue` reuses open sub-issues that record decisions in place of a `Record decisions` story, and it and `plan-issue` read a bare number as an issue of this repository
+  - **For:** Always
+
+## `execute-step`
+
+- Every executor — the Copilot Implementer, the `execute-step` prompt, and the Copilot CLI and Claude Code `plan-executor` agents — runs on Claude Sonnet 5.5
+  - **For:** Always
+- Every generated command, prompt and skill but `execute-step`, and the planner, reviewer and orchestrator agents, hold `workflow/templates/_template-feedback.md` once, and the executor's never; no generated file keeps `{{STATE_SCRIPT}}`; `New-PlanPrompt.ps1` appends the section to every prompt but `execute-step` (ADR-0092)
+  - **For:** Always
+
+## `finish-plan`
+
+- `finish-plan` deletes a worktree folder that holds only folders and links with a command that never follows a link
+  - **For:** Always
+
+## `orchestrate-plan`
+
+- The plan format lets a port step give its code and dry-runs each Done-when in a child PowerShell, the changelog thanks no bot, `orchestrate-plan` re-plans no step whose check passes twice for it, `review-plan-diff` and `ship-plan` keep `Reviewed:` on the head the review read, and `triage-issues` dates a rule by its earliest wording
+  - **For:** Always
+- `orchestrate-plan` and `replan-step` run a Done-when command in a child PowerShell; the plan format says a variable it sets reaches no later command and lists work only a CI run can do under `## After the first CI run`, which `run-issues` turns into steps; `plan-bugfix` has a test-first Done-when pass only while the new test fails for its root cause, matching a message the test sets
+  - **For:** Always
+- `orchestrate-plan` and `run-issues` make the empty re-plan commit only when the state script exits 0 and reads no pull request, and `orchestrate-plan`, `replan-step` and `run-issues` record any other re-plan under Decisions
+  - **For:** Always
+- `orchestrate-plan` makes no commit for a step that changes no file, and says so in its summary table
+  - **For:** Always
+- `orchestrate-plan` names each step for the executor to read in `PLAN.md` instead of copying its text, reads each step's diff against its Change before the commit, and lets a re-plan correct a Done-when alone; a re-plan comments only on the issues the steps it changed serve
+  - **For:** Always
+
+## `plan-feature`
+
+- The plan format tries a whole-file Done-when on the code before its step, has a Done-when run the tests that cover what its step changes, lets a step list more than three files that build or test only together, gives tooling the later steps use an early step with tests, as `plan-feature` does, and splits a long snapshot outside every fenced block
+  - **For:** Always
+
+## `plan-issue`
+
+- The plan format gives the facts a step copies a `## Facts` section and lets a step change more than three files when a check needs them in one commit, and `plan-issue` plans a decision-record issue as docs and keeps a bug's test-first steps in a plan of another kind
+  - **For:** Always
+- The plan format has the planner try every step in a scratch copy before it posts the plan, as `plan-issue` does, and names the plan's version on its `Release:` line alone; the follow-up check compares times as instants; `ship-plan`'s merge step settles a conflicting generated copy through its source and the generator
+  - **For:** Always
+- `plan-issue` and `triage-issues` take a `feedback` issue's kind from its type and text, and a `Story` or `Task` whose labels map no kind from its text
+  - **For:** Always
+- `plan-issue` and `triage-issues` take a follow-up's kind from its type and text, and `triage-issues` judges done a feedback issue whose case a shipped rule already handled
+  - **For:** Always
+- `plan-issue` and the plan format let the task that starts a planning, as `run-issues-all-in` does, lift the limit of three issues
+  - **For:** Always
+- `plan-issue` reads every open pull request a page at a time and counts only a same-repository one by the project's people that names the issue, by its description or its `worktree-issue-<number>` branch
+  - **For:** Always
+- `plan-issue` stops on an issue that doesn't fit one plan, the plan format keeps `PLAN.md` at most 65,000 characters long, and `run-issues-all-in` lifts that limit, its snapshot posted in parts
+  - **For:** Always
+- `plan-issue` stops when its read of the open pull requests fails, and never reads it as none
+  - **For:** Always
+
+## `plan-template-update`
+
+- A step that changes no file, such as a check step or a template update's gate, writes its Files line as `- Files: none` in the plan format and `plan-template-update`, and `Invoke-PlanSteps.ps1` runs such a step's Done-when and passes it with no commit, while a step that names a file, or has no Files line, and changes none still fails
+  - **For:** Always
+- `plan-template-update` reads the release notes of version-shaped tags only, those the pattern that picks the target keeps, so each tag is one segment of the path it reads
+  - **For:** Always
+- `plan-template-update` targets the project's own version for an answers-only plan, the plan format's handoff check reads shorter texts a test looks for, `review-plan-diff` passes its generator check where no generator is named, and The Required Approval reads a branch-rules refusal that asks to upgrade as no rules
+  - **For:** Always
+- `plan-template-update` titles an update that takes a blocker's release `Take <repository> <tag>`, gives a package manager change's trial the answers the update names, and keeps a private project out of a gap issue; `finish-plan` deletes a worktree folder left holding only ignored setup output; `triage-issues` reads the most recently updated issues
+  - **For:** Always
+
+## `replan-step`
+
+- `replan-step` comments on every issue only for a change of scope and counts only the plan branch's own `Re-plan step N` commits, and `run-issues` stops on a failed check whose fix lies only in another repository
+  - **For:** Always
+- `replan-step` leaves a step beyond its authority escalated with the route the project gives, which `orchestrate-plan` and `run-issues` stop on; `triage-issues` names how to find what landed a done issue; Problems and Lessons files no problem a later template release fixed; `ship-plan` names each step with no commit; `plan-template-update` reads each version's release notes
+  - **For:** Always
+
+## `review-plan-diff`
+
+- A follow-up whose files are in another repository starts with `` `<owner/repo>`: `` in the plan format, `review-plan-diff` and `run-issues`, and `ship-plan` files it in that repository with that repository's label, lists one it can't file there, and never files it here; `finish-plan` names it apart
+  - **For:** Always
+- `review-plan-diff` checks each changed file against the instruction files whose `applyTo` or `paths:` match it and reports each departure as should-fix
+  - **For:** Always
+- `review-plan-diff` gives each nit that holds a fix step when its task says to fix nits, as `run-issues` tells it to when the follow-ups are fixed in the same pull request, and leaves what `renumber`, `conflicts`, `decision-renumber` and `rerender` name to `ship-plan`
+  - **For:** Always
+- `review-plan-diff` names a fix step whose Done-when runs longer than two minutes under Gotchas, reviews a generated copy through its source once the generator leaves `git status` clean, and finds no fault in an earlier step's Done-when that a later step outdated, as the plan format says
+  - **For:** Always
+- `review-plan-diff` writes each follow-up as a bullet line the state script counts, as the plan format and `run-issues` do, puts a finding whose fix would edit a protected path under Follow-ups when its task says the run may not edit one, as `run-issues` and a filter run of `run-issues-all-in` tell it, and extends a line about the same change
+  - **For:** Always
+
+## `run-epic`
+
+- A `run-epic` worker takes the `finish` action on a story its merged pull request closed, a worker blocked after a result of its own needs the person, not the confirmation, and Stop the Line leaves out the runs GitHub files under the newest commit for an issue, a pull request or a discussion
+  - **For:** Always
+- Stop the Line leaves out a failed run a later run of the same workflow passed on the same commit, `run-epic` reads each repository a callout line names, the callout gives each its own line, and `decompose-issue` links an open issue a new story blocks
+  - **For:** Always
+- `run-epic` on autopilot keeps each open pull request's wait between passes and sleeps the shortest, or 300 seconds when no story has an open pull request
+  - **For:** Always
+- `run-epic` reads a release tagged under another version from its merge commit, waits on `the line's runs` without a person, takes the story pull request into the default branch merged last, reverts a failed merge commit only under `merge=auto`, and has a `Take` step move nothing back; `decompose-issue` files only approved first stories and moves a parented follow-up only when approved
+  - **For:** Always
+- `run-epic` sleeps between autopilot passes on that wait, keeps up to `parallel:<n>` stories in progress in each repository, two by default, and takes a pass's actions side by side without child sessions
+  - **For:** Always
+- `run-epic` waits on nuget.org only for a release that has a `.nupkg` asset, and its Claude Code copies give a worker `repo:` words for the other repositories its story needs, which the worker attaches before its action
+  - **For:** Always
+- `run-epic`'s Claude Code copies give each story a cloud worker of its own, key the status comment's `workers` by story, and still read a status comment that keys them by repository
+  - **For:** Always
+
+## `run-feedback`
+
+- Each generated copy of `run-feedback` and `run-issues` recommends the merge after a pass or check that finds nothing to answer before the first round once NCode Review's `Code review` check run on the pull request's head commit shows a posted review, and recommends nothing while none has arrived
+  - **For:** Always
+- `run-feedback` makes a conflict or an out-of-date branch, a failed check run and a code scanning alert items of its pass, and holds the recommendation for a secret scanning alert
+  - **For:** Always
+
+## `run-issues`
+
+- The plan format has each `## After the first CI run` line name the shape of the output to copy, and `run-issues` copies from the job's log only output of that shape, stopping when the log holds none or more than one
+  - **For:** Always
+- The template's instructions hand work over as one thing to do, and the report of every generated copy of `run-issues`, `run-issues-all-in`, `run-feedback` and `run-epic` ends with one command that takes the work to its end, or one decision, never a list of commands to run in turn
+  - **For:** Always
+- `_land-auto.md` and `_stop-the-line.md` are in each generated copy of `run-issues` and `run-feedback`, and `run-issues-all-in` names their sections
+  - Under `merge: auto`, a clean pull request lands only after `.template/Test-MergeGate.ps1 -Landing` exits 0, by marking it ready and turning on auto-merge, never by pressing merge
+  - A failed run on the merge commit stops every landing
+  - Under every `merge` value, no generated copy of `run-issues`, `run-issues-all-in` or `run-feedback` recommends a merge while an Actions run on the default branch's newest commit has failed
+  - Stop the Line leaves out every run whose `path` starts with `dynamic/dependabot/`, a Dependabot update job, which never breaks the line (ADR-0069)
+  - Stop the Line stops on a workflow whose `push` trigger takes the newest commit and that has no run on it two hours after the commit reached the default branch, never counting it as passed, and reverts nothing for it (ADR-0080)
+  - Stop the Line's notice says the merge recommendation waits for the runs on the newest commit that haven't completed, naming each, and never calls the branch broken while only such runs hold the line
+  - Under `merge: auto`, a pull request in the merge queue counts as landing, as one whose `auto_merge` isn't `null` does: Land the Pull Request reads `isInMergeQueue`, or the queue's events where GraphQL is refused, never reads the `removed_from_merge_queue` that follows a merge as auto-merge turned off, and Stop the Line takes such a pull request out of the queue
+  - `_land-auto.md` opens with its `merge=auto` guard, `_stop-the-line.md` with the guard that limits all but its hold on the recommendation to `merge: auto`, and the rules that keep `merge: person` from merging are still there word for word
+  - After a renumber or merge step merged the default branch in, the landing rules out a rebase alone and takes a merge commit, else a squash; each generated copy of `ship-plan` and `run-issues` says such a pull request merges with a merge commit or a squash, never by rebasing, none says only a merge commit will do, and ADR-0089 is in the decision index
+  - **For:** Always
+- `_merge-only-push.md` has each generated copy of `run-issues` and `run-feedback` comment `/review` after a push that only merges the default branch in, whatever the rounds, and count it as no round of review feedback, and `ship-plan` comments `/review` after each push to an open pull request
+  - **For:** Always
+- `_review-request.md` posts a `/review` comment after each push of fix steps and leaves it as posted, footer and all, which each generated copy of `run-issues` and `run-feedback` keeps, and no generated copy reads back, edits or deletes a `/review` comment, or asks for one in an `Autopilot:` comment
+  - **For:** Always
+- `run-issues` and `run-feedback` merge the default branch in through `ship-plan`'s The Catch-Up Step when GitHub reports a conflict whose files Git couldn't name
+  - **For:** Always
+- `run-issues` and `run-feedback` post a round's `/review` request after its replies, a refreshed pull request description keeps the `Release:` line, and a follow-up's fix step puts `Follow-up:` on its `- Change:` line and adds its exception to the Out of scope line it goes against
+  - **For:** Always
+- `run-issues` and `run-feedback` re-run a failed head check once before they stop on a failure outside the pull request's changes, and `run-issues` asks NCode Review for a review after a push someone else made when its review adds no fix step
+  - **For:** Always
+- `run-issues` and `run-feedback` re-run every failed head check once before they judge it, also one in a check the pull request adds, and ask NCode Review for a review after a check or pass that pushes nothing but declines a `blocker` or `should-fix` finding
+  - **For:** Always
+- `run-issues` and `run-feedback` stop on a check run on the pull request's head that waits for approval, `action_required`, naming it for the maintainer
+  - **For:** Always
+- `run-issues` and `run-feedback` watch each pull request on the one wait `_pr-watch.md` states, with pull request events where the session has them, fix what holds it back in a fixed order, and never sleep a fixed five minutes
+  - **For:** Always
+- `run-issues` and `run-issues-all-in` leave a follow-up only a session the run lacks can check, `run-issues` fast-forwards to a push it didn't make and reviews again, a summary job an earlier head's cancelled check run failed holds nothing back, and a delegated stage returns its problems and lessons for the run to file
+  - **For:** Always
+- `run-issues` and `run-issues-all-in` leave out an issue whose files all lie in another repository, naming the `/plan-issue` command that plans it there
+  - **For:** Always
+- `run-issues` judges each fix itself and has `replan-step` write its fix step on the planning model, and `run-issues` and `run-issues-all-in` leave out and close an issue the request names whose work has already landed
+  - **For:** Always
+- `run-issues` merges the default branch in when its rules require an up-to-date branch, fixes code scanning alerts on a pull request's changes, and holds the recommendation for a secret scanning alert
+  - **For:** Always
+- `run-issues` runs up to `parallel:<n>` entries side by side through `_side-by-side.md`, keeps an entry blocked by another until that one lands, and no Copilot copy names a Claude Code worktree tool
+  - **For:** Always
+- `run-issues`, `run-feedback` and `continue-plan` document NCode Review's finding marker with more attributes after `severity`, and read `severity` by its name
+  - **For:** Always
+- `run-issues`, `run-issues-all-in` and `run-feedback` recommend no merge until every check run on the pull request's head has completed and none failed, and `run-issues` gives a failed one a fix step from its job's log
+  - **For:** Always
+- `run-issues`, `run-issues-all-in` and `run-feedback` recommend no merge while the approval the default branch's rules require isn't in for the head, naming the findings that hold it back, and a resolved NCode Review finding the bot comments on after the run's last reply awaits an answer again
+  - **For:** Always
+- `run-issues`, `run-issues-all-in`, `run-feedback` and `run-epic` turn each open step of a plan whose pull request merged into a follow-up before `ship-plan`
+  - **For:** Always
+
+## `run-issues-all-in`
+
+- A `protected:yes` word in the request authorizes protected paths from the start in `run-issues-all-in` and `run-epic`, and never reaches a `run-epic` worker (ADR-0901)
+  - **For:** Always
+- A filter run of `run-issues-all-in` closes each issue triage judges done after filing the issues triage suggests for it, `run-issues-all-in` leaves out a named issue that is closed or not ready to plan and has `ship-plan` write the `Protected paths changed:` list, and `triage-issues` names `run-epic` for an epic already split
+  - **For:** Always
+- A filter run of `run-issues-all-in` goes on to `ship-plan` once the maintainer authorizes protected paths in the session after its stop
+  - **For:** Always
+- A filter run of `run-issues-all-in` replies `Autopilot: left for you` to a finding left only because its fix would edit a protected path, naming its follow-up
+  - **For:** Always
+- A filter run of `run-issues-all-in` takes the maintainer's word in the session as authorizing protected paths from then on (ADR-0094)
+  - **For:** Always
+- `run-issues-all-in` and Stop the Line write the protected paths as a Markdown list; `ship-plan` appends a decision record's renumber step and the step `renumber`, `conflicts` or `rerender` calls for in one run; a plan with a `Release:` line of 1.0.0 or later runs `Update-PublicApi.ps1 -Release`; `plan-bugfix` plans a bug whose state the session can't have
+  - **For:** Always
+- `run-issues-all-in` asks for no review after the push that opens its pull request, which NCode Review reviews on its own, and asks after every later push
+  - **For:** Always
+- `run-issues-all-in` watches its pull request after the merge recommendation until it merges or closes, or its wait limit passes, and ends at the recommendation under `run-epic`
+  - **For:** Always
+
+## `ship-plan`
+
+- A plan marks a follow-up only a person can do, `ship-plan` files it with the `needs-person` label and never under an epic, `plan-issue` refuses such an issue, `run-issues` leaves it out of its queue, `triage-issues` routes it to the maintainer and `run-epic` stops it
+  - **For:** Always
+- Each stage runs on the model ADR-0097 gives it: coordinating commands, prompts and skills open with `_coordinator-model.md` and start on Sonnet, planning commands on Opus; the stage agents name their models; no generated file starts a session on Opus or follows `ship-plan` or `finish-plan` in the coordinating session; `run-epic`'s workers start with `model` `sonnet`
+  - **For:** Always
+- `ship-plan` and `run-issues` delete agent attribution lines from a pull request's title and description before `gh pr create` or `gh pr edit` sends them, through `workflow/templates/_pr-attribution.md`
+  - **For:** Always
+- `ship-plan` names each re-planned step on a `Re-planned steps:` line of the pull request description, adding a `- Re-plan step <N>:` Decisions line for each `Re-plan step` commit it drops, `run-issues` keeps that line when it refreshes the description, and `run-feedback` adds to it the steps each pass re-planned (ADR-0902)
+  - **For:** Always
+- `ship-plan` reads the tag of the version a renumber moved the plan to, and `run-issues` and `run-issues-all-in` act on the state script's `next` after a merge, `ship-plan` or `finish-plan`
+  - **For:** Always
+- `ship-plan` stops before landing a release plan whose `PublicAPI.Unshipped.txt` files still hold entries, which the state script it reads counts on its `unshipped-api` line for a version of 1.0.0 or later
+  - **For:** Always
+- `ship-plan` stops for a stale review only before the plan lands, and, when `rerender` names a version, merges the default branch in and renders the plan's answers again at it
+  - **For:** Always
+- `ship-plan` titles each follow-up by its work, ending on a whole word, and links none under an epic that leaves its work out; `run-issues` leaves out a closed issue, turns the hooks on for `protected: hook-off`, and says a pre-release renumber sets the version file
+  - **For:** Always
+- `ship-plan` watches the pull request it opened or pushed to as `run-feedback` does, unless a run that watches it itself follows it
+  - **For:** Always
+- `ship-plan`, `run-issues` and `run-feedback` find the open follow-up issues that the branch's work completes, through `workflow/templates/_follow-up-check.md`
+  - They look at the open follow-up issues created since the branch left the default branch, or at every open one for a template update, whose branch changes `.copier-answers.yml`'s `_commit:` line
+  - When each looks:
+    - `ship-plan`: before it opens a plan's pull request, each time it pushes to an open one and before it pushes to the default branch with `integrate: direct`
+    - `run-issues`: when it refreshes the description
+    - `run-feedback`: after each push
+  - They close those issues with `Closes` lines, or, with `integrate: direct`, a comment and a close once the commits land
+  - One only partly completed gets a comment and a rewritten body once the work lands
+  - The project rules say the same for a push made without `/ship-plan`
+  - `plan-template-update` names under Decisions each open follow-up issue the update completes or partly completes
+  - It takes a deferred follow-up's hunk by comparing the project-owned file with the target's version of it, once the reason the follow-up waited has passed
+  - `plan-template-update` records each template version an update takes as a `- Template <tag>:` decision, and `ship-plan`, and `run-issues` when it refreshes the description, list them in the pull request description
+  - A `- Template <tag>:` line names each template issue as `<owner/repo>#<number>`, with the template's repository, and `ship-plan` writes a bare `#<number>` on one that way
+  - In a pre-release project, `plan-template-update` writes each `- Template <tag>:` line as what that version brings, and `ship-plan` holds the pull request's title and description to the pre-release wording
+  - **For:** Always
+
+## `triage-issues`
+
+- `triage-issues` judges an issue done once every change it asks for has landed; Issue Links has a repository whose owner offers other issue types use the stand-ins its instructions name, and `run-epic`, `triage-issues` and `plan-issue` count an epic's stand-in as an Epic
+  - **For:** Always
+- `triage-issues` judges an issue that is both planned and in progress as in progress, and lists every match when a filter run of `run-issues-all-in` lifts its limit of 20; a feedback Task that changes what a rule does is a feature; every file a generator writes from an unprotected source counts as that source
+  - **For:** Always
+- `triage-issues` judges an issue whose change already landed `done`, checked against the code, and routes it to the maintainer to close as completed, with no decline label
+  - **For:** Always
+- `triage-issues` reads the open pull requests once, a page at a time, judges no issue ready when that read fails, and, with `plan-issue`, counts a pull request as naming an issue only by a `Closes`, `Fixes`, `Resolves` or `Refs` line or its `worktree-issue-<number>` branch
+  - **For:** Always

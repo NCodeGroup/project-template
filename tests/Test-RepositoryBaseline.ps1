@@ -584,10 +584,11 @@ function New-GateRuleset([switch]$NoQueue) {
 # $Merge line (none for ''), a Python stack with curated contributions, a code-review.yml that passes approve: true and the
 # approver's key, the approver's secret, and both secret scanning settings on. $Rulesets is the complete one unless it says
 # otherwise; $AgentsText replaces AGENTS.md's text, or is fail:<code>.
-function New-GateRepo([string]$Merge = '- merge: auto', $Rulesets = @(New-GateRuleset), [string]$Visibility = 'public', [string]$RulesetRefusal = '', $AutoMerge = $false, $AgentsText = $null, [string]$ReviewText = $approverYaml, $GateIssues = @(), [hashtable]$WriteFails = @{}) {
+function New-GateRepo([string]$Merge = '- merge: auto', $Rulesets = @(New-GateRuleset), [string]$Visibility = 'public', [string]$RulesetRefusal = '', $AutoMerge = $false, $AgentsText = $null, [string]$ReviewText = $approverYaml, $GateIssues = @(), [hashtable]$WriteFails = @{}, [switch]$Reader) {
     $agents = if ($null -ne $AgentsText) { $AgentsText } else { "# Sample`n`n## Landing`n`n- integrate: pull-request`n$Merge`n" }
-    $texts = @{ 'AGENTS.md' = $agents; '.copier-answers.yml' = "stack: python`ncontributions: curated`n"; '.github/workflows/code-review.yml' = $ReviewText; '.github/workflows/ci.yml' = $mfCi; '.github/workflows/dependency-review.yml' = $mfReview }
-    New-Repo -Workflows @('AGENTS.md', '.copier-answers.yml', '.github/workflows/code-review.yml', '.github/workflows/ci.yml', '.github/workflows/dependency-review.yml') -WorkflowText $texts -Rulesets $Rulesets -Visibility $Visibility -RulesetRefusal $RulesetRefusal -AutoMerge $AutoMerge -ApproverSecret 'present' -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -Writers @('maintainer') -GateIssues $GateIssues -WriteFails $WriteFails
+    $texts = @{ 'AGENTS.md' = $agents; '.copier-answers.yml' = "stack: python`ncontributions: curated`n"; '.github/workflows/code-review.yml' = $ReviewText; '.github/workflows/ci.yml' = $mfCi.Replace("  pull_request:`n", "  pull_request:`n  merge_group:`n"); '.github/workflows/dependency-review.yml' = $mfReview }
+    if ($Reader) { $texts['.template/Test-MergeGate.ps1'] = "# Counts a merge queue in place of the up-to-date requirement (the template's ADR-0904).`n" }
+    New-Repo -Workflows (@('AGENTS.md', '.copier-answers.yml', '.github/workflows/code-review.yml', '.github/workflows/ci.yml', '.github/workflows/dependency-review.yml') + @(if ($Reader) { '.template/Test-MergeGate.ps1' })) -WorkflowText $texts -Rulesets $Rulesets -Visibility $Visibility -RulesetRefusal $RulesetRefusal -AutoMerge $AutoMerge -ApproverSecret 'present' -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -Writers @('maintainer') -GateIssues $GateIssues -WriteFails $WriteFails
 }
 function New-Pull([int]$Number, [string]$Sha, [string]$MergedAt) { @{ number = $Number; head = @{ sha = $Sha }; merged_at = if ($MergedAt) { $MergedAt } else { $null } } }
 function New-CheckRun([long]$Id, [string]$Name, [string]$Conclusion = 'success', [long]$Suite = 1, [long]$App = 15368, [string]$Slug = 'github-actions', [string]$Status = 'completed') {
@@ -966,6 +967,15 @@ $repos = @{
     mgDispatchRefused = New-GateRepo -GateIssues @(@{ number = 12; title = 'The merge gate is incomplete' }) -WriteFails @{ 'actions/workflows/merge-gate.yml/dispatches' = 404 }
     mgIssueNotJson = New-GateRepo -GateIssues 'notjson'
     mgIssueAndPull = New-GateRepo -GateIssues @(@{ number = 12; title = 'The merge gate is incomplete' }, @{ number = 13; title = 'Close the merge gate issue'; pull_request = @{ url = 'https://api.github.com/repos/NCodeGroup/mgIssueAndPull/pulls/13' } })
+    # The template's ADR-0904: a gate that counts the queue (-Reader), a queue that squashes groups, and no queue beside
+    # no up-to-date requirement.
+    mgPersonReader = New-GateRepo -Merge '' -Rulesets @(New-GateRuleset -NoQueue) -Reader
+    mgAutoReader = New-GateRepo -Reader
+    mgGroupQueue = New-GateRepo -Rulesets @(& { $set = New-GateRuleset -NoQueue; $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'SQUASH'; max_entries_to_merge = 5; min_entries_to_merge = 1 } }; $set })
+    mgLoose = New-GateRepo -Merge '' -Rulesets @(& { $set = New-GateRuleset -NoQueue; @($set.rules | Where-Object type -eq 'required_status_checks')[0].parameters.strict_required_status_checks_policy = $false; $set })
+    mgOwnerPerson = New-GateRepo -Merge '' -Rulesets @(New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review')
+    mgOwnerSquash = New-GateRepo -Rulesets @(& { $set = New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review'; $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'SQUASH'; max_entries_to_merge = 5; min_entries_to_merge = 1 } }; $set })
+    mgPrivateReader = New-GateRepo -Merge '' -Visibility 'private' -Rulesets @(New-GateRuleset -NoQueue) -Reader
     # The temporary private fork GitHub made for a Buffers security advisory, private with fork false, as GitHub answers it,
     # beside its parent; a public lookalike, and a private one without a parent repository.
     Buffers = New-Repo
@@ -2526,7 +2536,7 @@ try {
     $r = Invoke-Baseline @('-Repo', 'mgAgentsFail')
     Check 'merge gate: an AGENTS.md that can''t be read leaves allow auto-merge as it is' ($r.Output.Contains("mgAgentsFail: allow auto-merge: left as it is (couldn't read AGENTS.md") -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgOwner')
-    Check 'merge gate: a ruleset of the owner''s without a merge queue gets a notice and no change' ($r.Output.Contains("mgOwner: notice: 'Main rules' has no merge queue") -and -not (Get-ProtectBody $r) -and -not @($r.Changes | Where-Object { $_ -like '*mgOwner/rulesets/101*' }).Count) "$($r.Changes -join '|') $($r.Output)"
+    Check 'merge gate: a ruleset of the owner''s without a merge queue gets a notice citing ADR-0064 and ADR-0904, and no change' ($r.Output.Contains("mgOwner: notice: 'Main rules' has no merge queue, which the merge gate of a merge: auto repository needs; the baseline changes no ruleset but its own, so add one in that ruleset's settings, merging with a merge commit, one pull request at a time (the template's ADR-0064 and ADR-0904)") -and -not (Get-ProtectBody $r) -and -not @($r.Changes | Where-Object { $_ -like '*mgOwner/rulesets/101*' }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgIncompleteOn')
     Check 'merge gate: allow auto-merge already on is left on, with a notice, while the gate is incomplete' ($r.Output.Contains('mgIncompleteOn: notice: allow auto-merge is on, though the merge gate is not complete') -and -not @($r.Bodies | Where-Object { $_.body.PSObject.Properties['allow_auto_merge'] }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgEmptyKey')
@@ -2539,6 +2549,39 @@ try {
     Check 'merge gate: -Merge auto -WhatIf sends no body and shows the missing merge queue before the switch' ($r.Bodies.Count -eq 0 -and $r.Output.Contains("mgPerson: 'Protect main': $queueLabel`: would set") -and $r.Output.Contains('mgPerson: merge gate: incomplete (1 missing: merge queue')) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-All', '-Merge', 'auto')
     Check 'merge gate: -Merge without -Repo stops the run' ($r.ExitCode -ne 0 -and $r.Output.Contains('-Merge auto needs -Repo')) $r.Output
+    # The template's ADR-0904: the queue for a public repository, and the up-to-date requirement beside it.
+    $r = Invoke-Baseline @('-Repo', 'mgPersonReader')
+    $queue = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue')
+    $status = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'required_status_checks')
+    Check 'merge queue: a public merge: person repository whose gate counts the queue gets one that merges one pull request at a time, and drops the up-to-date requirement' ($r.ExitCode -eq 0 -and $queue.Count -eq 1 -and $queue[0].parameters.merge_method -eq 'MERGE' -and $queue[0].parameters.max_entries_to_merge -eq 1 -and $status.Count -eq 1 -and $status[0].parameters.strict_required_status_checks_policy -eq $false) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgPerson')
+    Check 'merge queue: a public merge: person repository whose gate doesn''t count the queue gets none, and the run says why' ($r.ExitCode -eq 0 -and -not (Get-ProtectBody $r) -and $r.Output.Contains("mgPerson: merge queue: not added (its .template/Test-MergeGate.ps1 doesn't count a merge queue")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgAutoReader')
+    $status = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'required_status_checks')
+    Check 'merge queue: beside a queue its gate counts, a merge: auto repository drops the up-to-date requirement' ($r.ExitCode -eq 0 -and $status.Count -eq 1 -and $status[0].parameters.strict_required_status_checks_policy -eq $false -and $r.Output.Contains('stop requiring an up-to-date branch, which its merge queue tests in its place: set')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgGroupQueue')
+    $queue = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue')
+    Check 'merge queue: a queue that squashes groups is set to merge one pull request at a time with a merge commit' ($r.ExitCode -eq 0 -and $queue.Count -eq 1 -and $queue[0].parameters.merge_method -eq 'MERGE' -and $queue[0].parameters.max_entries_to_merge -eq 1) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgLoose')
+    $status = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'required_status_checks')
+    Check 'merge queue: with no queue, the up-to-date requirement comes back' ($r.ExitCode -eq 0 -and $status.Count -eq 1 -and $status[0].parameters.strict_required_status_checks_policy -eq $true -and $r.Output.Contains('require an up-to-date branch, since it has no merge queue: set')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgPersonReader', '-RequireChecks', 'build-and-test')
+    $queue = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue')
+    $status = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'required_status_checks')
+    Check 'merge queue: a rewrite of a public merge: person repository''s ruleset whose gate counts the queue adds one and drops the up-to-date requirement' ($r.ExitCode -eq 0 -and $queue.Count -eq 1 -and $queue[0].parameters.max_entries_to_merge -eq 1 -and $status.Count -eq 1 -and $status[0].parameters.strict_required_status_checks_policy -eq $false) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfNoGroup', '-Merge', 'auto')
+    Check 'merge queue: a required check that reports in no merge queue keeps a merge: auto repository from getting one, and the run names it' ($r.ExitCode -eq 0 -and (Get-ProtectBody $r) -and -not @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue').Count -and $r.Output.Contains('mfNoGroup: merge queue: not added (these required checks report in no merge queue, since no GitHub Actions workflow on main that defines or names them has merge_group in its on: key: Reference tests (ubuntu-latest)')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgOwnerPerson')
+    Check 'merge queue: a public merge: person repository whose own ruleset has no merge queue gets a notice citing ADR-0904 alone, and no change' ($r.ExitCode -eq 0 -and $r.Output.Contains("mgOwnerPerson: notice: 'Main rules' has no merge queue, which every public repository gets; the baseline changes no ruleset but its own, so add one in that ruleset's settings, merging with a merge commit, one pull request at a time (the template's ADR-0904)") -and -not (Get-ProtectBody $r)) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgOwnerSquash')
+    Check 'merge queue: a merge queue of the owner''s that squashes groups gets a notice and no change' ($r.ExitCode -eq 0 -and $r.Output.Contains("mgOwnerSquash: notice: the merge queue of 'Main rules' doesn't merge one pull request at a time with a merge commit") -and -not (Get-ProtectBody $r)) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgPrivateReader')
+    $privateBody = Get-ProtectBody $r
+    Check 'merge queue: a private repository whose gate counts the queue gets none and keeps the up-to-date requirement' ($r.ExitCode -eq 0 -and -not @($privateBody.rules | Where-Object type -eq 'merge_queue').Count -and -not @($privateBody.rules | Where-Object { $_.type -eq 'required_status_checks' -and $_.parameters.strict_required_status_checks_policy -ne $true }).Count -and -not $r.Output.Contains('mgPrivateReader: merge queue: not added')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgPrivateReader', '-RequireChecks', 'build-and-test')
+    $queue = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue')
+    $status = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'required_status_checks')
+    Check 'merge queue: a rewrite of a private repository''s ruleset whose gate counts the queue adds none and keeps the up-to-date requirement' ($r.ExitCode -eq 0 -and (Get-ProtectBody $r) -and $queue.Count -eq 0 -and $status.Count -eq 1 -and $status[0].parameters.strict_required_status_checks_policy -eq $true) "$($r.Changes -join '|') $($r.Output)"
     $dispatch = 'actions/workflows/merge-gate.yml/dispatches'
     $r = Invoke-Baseline @('-Repo', 'mgCompleteIssue')
     $started = @($r.Bodies | Where-Object { $_.path -eq "repos/NCodeGroup/mgCompleteIssue/$dispatch" -and $_.body.ref -eq 'main' })

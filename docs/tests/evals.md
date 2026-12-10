@@ -1,0 +1,60 @@
+# The Evals
+
+> Part of [The Template's Tests](../tests.md).
+
+`tests/evals/Invoke-Evals.ps1` checks what a model does with a planning or executing command, where the suites above check only the command's text, as [ADR-0902](../../template/docs/decisions/project-template/0902-the-shipped-commands-improve-through-measured-changes-to-their-text.md) says.
+
+- For each fixture, it:
+  - builds the fixture's repository in a folder of its own under `-Work`, with a local `origin` and the `gh` stand-in, `tests/e2e/gh.ps1`, serving its issues
+  - gives the repository an `AGENTS.md` whose Landing section says `template-feedback: none` when it has none, so no run files a problem in the template's repository
+  - installs this checkout's commands into it with `workflow/Install-HybridWorkflow.ps1`, as a repository that installs the workflow gets them, or another checkout's with `-TemplateRoot`
+  - runs `/<command> <arguments>` once in headless Claude Code, on the model the command's front matter gives its stage: Opus for `/plan-issue` and the other planning commands, Sonnet for `/execute-step` and every other stage
+  - grades the run with the fixture's graders, then, when they all pass, has an Opus judge, `claude -p` with `--json-schema`, score it from 1 to 5 on each criterion of the fixture's rubric
+- A fixture passes when every grader passes. The judge's scores are reported, and pass or fail nothing. No judge runs when git can't give it the run's whole diff: the report's note gives the git command and its error.
+- Each call gets the budget the run has left, of `-MaxBudgetUsd`, 20 US dollars by default. No call starts once the budget is spent, and the fixtures left are reported as skipped. A judge whose `judge.json` gives no `total_cost_usd` has an unknown cost, which counts as all the budget left.
+- It writes `report.json` and `report.md` in `-Work`: each fixture's graders, the judge's scores, the model each stage ran on and the cost. Under GitHub Actions it adds `report.md` to the run's summary.
+- `-Work` may hold files of your own: a run removes from it only each fixture's folder, `<command>-<case>`, and the two reports, and writes them again.
+- It exits 1 when a fixture fails or is skipped, or when it finds no fixture.
+- `-Fixture` takes the fixtures as `<command>/<case>`, one per value or joined by commas, or `all`, the default.
+- `-SetupOnly` builds each fixture and checks it without a model: its command is installed, its `AGENTS.md` says `template-feedback: none`, the stand-in serves its issue, and its known plan's Done-when command fails before a run.
+- `-Tool copilot` runs the commands in the Copilot CLI instead, in a person's run. The judge still runs in Claude Code.
+- `-NoJudge` runs no judge, and `-TimeoutMinutes`, 30 by default, stops a call that runs longer.
+
+Run it by hand, signed in to Claude Code, from the repository root, such as `./tests/evals/Invoke-Evals.ps1 -Fixture plan-issue/bugfix -MaxBudgetUsd 5`.
+To see whether a change to a command helps, run its fixtures on the default branch and on the change, or on a copy of the repository whose command you broke on purpose, through `-TemplateRoot`.
+
+In GitHub, run the Evals workflow, `.github/workflows/evals.yml`, from the Actions tab on a branch, with the fixtures and the budget as its inputs.
+
+- It runs only on `workflow_dispatch`: no pull request runs it on its own.
+- Its job runs in the `evals` environment, whose required reviewers approve each run and which holds `ANTHROPIC_API_KEY` as its secret.
+- It installs the Claude Code version `tests/claude-code/package.json` pins exactly, with pnpm from `tests/claude-code/pnpm-lock.yaml`, and Dependabot's `npm` entry for `/tests/claude-code` offers each newer version once it is three days old. A run by hand uses the `claude` you have installed.
+- `tests/Test-Evals.ps1` checks these guards and that install as text in `evals.yml`, by design: the workflow holds no logic to test, only its trigger, its environment, its one secret and how it installs Claude Code.
+- The run's summary shows `report.md`, and its `evals-report` artifact keeps both reports.
+- A plan that changes a shipped command's text runs that command's fixtures on its branch before its pull request merges.
+
+The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixture-issues.json`, a bug, a small feature and a refactor of `tests/evals/fixture-repo/`, a small PowerShell repository, and `/execute-step 1` on a known plan for each.
+
+- `/plan-issue` is graded by `plan-parses`, `step-files` and `comment`, then the judge on scope, step size and invented paths.
+- `/execute-step` is graded by `done-when` and `diff-within-files`, then the judge on whether the run did only the step.
+
+## Adding a Fixture
+
+A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the command it runs, such as `plan-issue`, and `<case>` names what it checks, such as `bugfix`. Its `eval.json` holds:
+
+- `command`: the command, the same as the folder's name
+- `arguments`: what follows the command, such as `#1` for `/plan-issue`, or the step, such as `1`, for `/execute-step`
+- `repository`: the folder of plain files the harness builds the fixture's repository from, relative to the fixture's folder, `repo` by default, such as `../../fixture-repo`
+- `issues`: the issues the `gh` stand-in serves, in the shape `tests/e2e/gh.ps1` reads `issues.json`, relative to the fixture's folder, such as `../../fixture-issues.json`
+- `plan`: for `/execute-step`, the known plan the harness puts in the repository as an untracked `PLAN.md`, relative to the fixture's folder, such as `known-plan.md`: this repository's `.gitignore` leaves out every file named `PLAN.md`
+- `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when` and `diff-within-files`
+- `comment`: for the `comment` grader, the text an issue comment must start with, such as `Plan snapshot.`
+- `rubric`: the judge's criteria, each an `id` and a `criterion`, one sentence a reader can check against the run
+
+To add one:
+
+1. Write its repository, or add to `tests/evals/fixture-repo/`, and its issue, or add one to `tests/evals/fixture-issues.json`. A fixture holds no real project's text.
+2. Write its `eval.json`, and for `/execute-step` its `known-plan.md`, in the plan format, whose step's Done-when command fails until the step is done.
+3. Run `./tests/evals/Invoke-Evals.ps1 -Fixture <command>/<case> -SetupOnly`, which must pass, then `./tests/Test-Evals.ps1`, whose `-SetupOnly` check builds every fixture under `tests/evals/`, the new one too.
+4. Run it once with a model, `./tests/evals/Invoke-Evals.ps1 -Fixture <command>/<case>`, and read `report.md`.
+
+A fixture that reproduces a `feedback` `Bug` fails its graders on the command's text before the fix and passes after it, as ADR-0902 decision 7 says.

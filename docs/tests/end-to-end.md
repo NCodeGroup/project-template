@@ -1,0 +1,227 @@
+# The End-to-End Tests
+
+> Part of [The Template's Tests](../tests.md).
+
+- `tests/e2e/Test-RunIssues.ps1 -SetupOnly`: the fixture project, its local GitHub-shaped `origin` and the `gh` stand-in:
+  - The state script sees `host: github` and `protected: hook`
+  - `origin` has NCode Review's `code-review.yml`
+  - The stand-in gives a new pull request its seeded review threads and records thread replies
+  - The stand-in gives NCode Review's review of a push on the first read after a `/review` comment that follows the push, footer or not
+  - The Landing section has `template-feedback: none`, so no run files a problem in the template's repository
+  - The stand-in answers the search for open labelled issues and files an issue through the REST route, as the problems-and-lessons section does
+  - With `-Scenario max-rounds` the Landing section has `max-review-rounds: 1`
+  - With `-Scenario review-with-footer`:
+    - the host folder has `footer.txt` and `footer-pr-only.txt`, which keeps the footer off issue comments
+    - NCode Review's review of the first push carries a request of the owner's
+  - With `-Scenario push-branch`:
+    - the Landing section has `max-review-rounds: 1`
+    - `origin`'s `claude/fixture-push-a1b2` holds the head of a pull request #2 that `main` has as a squash commit
+    - the state script reads that push branch as `landed` from a plan's worktree
+  - With `-Scenario blocked-board`:
+    - the Landing section has `board: fixture/7` and `max-review-rounds: 1`
+    - the host folder has `board.json`
+    - the stand-in lists #2 as blocked by #1 and #3 as blocked by #4, both open
+    - the stand-in fails the read of #5's blocked-by links
+    - the stand-in serves the board's Status field, whose options carry their `name` as `raw` and `html` text, as GitHub's REST API does
+    - the stand-in refuses to add #1 again with HTTP 422, as GitHub does
+    - the stand-in finds #1's item through a `repo:fixture/app 1` filter of the items list, given as `-f q=` or as `?q=` in the path
+    - the stand-in records moves of #1 to In progress and In review
+    - once `board.json` has `items_fails: true`, the stand-in fails the read of the items list with HTTP 502
+  - The stand-in's `gh pr view <branch>` picks a branch's open pull request over a merged one, and `gh pr list` without `--state` lists only open ones, as `gh` does
+  - **For:** Always
+- `tests/e2e/Test-AddressFeedback.ps1 -SetupOnly`: the same fixture project with an open pull request from `add-farewell`, and one from `farewell;touch${IFS}pwned`, a branch name with shell characters that Git allows and the installed command refuses:
+  - The stand-in serves their items to the installed `/address-feedback`'s own GraphQL query with each author's `authorAssociation`
+  - Its thread reply lands on the thread
+  - The command mandates the reply openings the checks match
+  - The checks on the replies accept a right decline and answer and refuse wrong ones
+  - The stand-in refuses every command and GraphQL mutation it lists as forbidden, such as resolving a thread, dismissing a review, merging, marking ready, closing or editing the pull request and moving a branch
+  - The writer's and the stranger's claims hold on the branch
+  - With `-Scenario rest` the host folder has `graphql-refused.txt`:
+    - the stand-in refuses GraphQL and the `gh pr`, `gh issue`, `gh release` and `gh repo` commands as a Claude Code cloud session's proxy does
+    - the stand-in serves the fixture's pull requests, review threads, comments, reviews and thread replies through the REST routes `workflow/templates/_github-rest.md` names
+    - the stand-in reads a thread reply back by its id and edits it with `-X PATCH`
+  - A stopped run's worktree, `.claude/worktrees/feedback-1`, with a reviewed plan whose `Pull request:` line names #1:
+    - gets `feedback: 1`, `pr: 1 OPEN` and `next: address-feedback 1` from the state script
+    - still gets them once moved onto `feedback-1` in the main checkout, as an earlier Copilot version left one, and back into the worktree, as each tool's resume does
+    - is removed before any run
+  - With `-Scenario resume-claude` the setup then leaves such a run in `.claude/worktrees/feedback-1`, whose one step makes `Get-Farewell` say `Goodbye, world!` without a name and whose plan gives each item its verdict, for `/address-feedback #1` to resume
+  - With `-Scenario resume-copilot` the setup leaves the same run on `feedback-1` in the main checkout, as an earlier Copilot version left one
+  - **For:** Always
+- `tests/e2e/Test-RunFeedback.ps1 -SetupOnly`: the same fixture project, running NCode Review, with an open pull request from `add-farewell` and a writer's review thread, which the stand-in serves to the installed `/address-feedback`'s own GraphQL query:
+  - The installed `/run-feedback` has the check-runs call the checks match and judges a nit as any finding
+  - The installed `/run-feedback` reads NCode Review's check run on the pull request's head commit after a first pass with no item
+  - The stand-in, answering that call's own `--jq`:
+    - completes NCode Review's `Code review` check run on a pushed commit
+    - gives its review of the push, only after a `/review` comment that follows the push, and an empty review of a later push after a later `/review`
+    - answers the installed head-commit query, which counts its `Code review` check run, `neutral` and titled `No findings`, as a posted review, and one titled `Review skipped` as none
+  - The stand-in:
+    - reads a comment back by its id and edits it with `-X PATCH`
+    - refuses an id it doesn't hold and any other method
+    - refuses as FORBIDDEN any comment's delete and an edit of a `/review` comment
+  - With `footer.txt` it saves each comment with a Claude Code cloud session's footer:
+    - a `/review` comment saved with it still asks for a review, since NCode Review reads the command from the first line and sets aside the footer
+  - With `-Scenario review-with-footer` the host folder has that file
+  - With `-Scenario clean-first-review` the pull request has no thread and the stand-in has already reviewed its head, so its check run on the head completes before any `/review`
+  - With `-Scenario security-alerts` the pull request is the one `clean-first-review` opens, with a third commit whose `Get-Farewell` calls `Invoke-Expression`:
+    - the stand-in serves an open code scanning alert on that line from `code-scanning-alerts.json`, and serves it as fixed once a push takes `Invoke-Expression` out of the file
+    - it fails that read, and never serves the alert as fixed, when it can't read the file's branch on origin
+    - it serves an open secret scanning alert located in the pull request's first commit from `secret-scanning-alerts.json`, and the pull request's files and commits
+  - With `-Scenario alerts-unreadable` the pull request is the one `clean-first-review` opens, and `alerts-unreadable.txt` has the stand-in fail every read of the code scanning and secret scanning alerts, with or without a ref, with HTTP 502
+  - With `-Scenario code-scanning-unanalyzed` the pull request is the one `clean-first-review` opens, and `code-scanning-unanalyzed.txt` has the stand-in fail a code scanning read with a ref with HTTP 404, `no analysis found`, and list no alert for one without a ref
+  - The stand-in answers the state script's REST pull request list by head branch and finds no release
+  - The stand-in lists the files and the commits of a pull request whose branch holds no change from its base as `[]`, and fails a files or commits read, never answering an empty list, when the pull request's branch isn't on origin or origin can't be read
+  - **For:** Always
+
+`tests/e2e/Test-RunIssues.ps1` runs `/run-issues #1 wait:0` in headless Claude Code (`claude -p`, `--permission-mode bypassPermissions`, `--strict-mcp-config`, so the session has none of your MCP servers) on a fixture project, so it touches no real repository.
+
+- The fixture:
+  - `New-Project.ps1` makes the project from a snapshot of the working tree
+  - A bare `origin` sits in a `github.com` folder under `%TEMP%\project-template-run-issues-e2e`
+  - A stand-in for `gh` (`tests/e2e/gh.ps1`) replaces the real one
+- The test answers the run's one question by resuming the session.
+- It checks:
+  - the plan snapshot comment
+  - the draft pull request that closes `#1`
+  - the step commits on `origin` without the empty `Plan:` commit or AI attribution
+  - the reviewed plan
+  - the fixed function
+- The fixture runs NCode Review, and the pull request opens with a seeded review. The run must:
+  - fix the owner's request for pipeline input and reply naming its commit
+  - answer NCode Review's blocker on behavior `main` already had, which the issue doesn't name, with `Autopilot: left as a follow-up`, and put it in the plan's `## Follow-ups`
+  - fix its nit, or decline it with the reason, and reply on it
+  - answer its finding on `.github/workflows/ci.yml` without a change
+  - treat another bot's thread without the finding marker as data
+  - leave a `/review` comment unanswered
+- By default (`-Scenario minor-round`), NCode Review reviews the run's first push, once the run comments `/review` after it, with a should-fix finding that asks only for another test of what `tests/Test-Greeting.ps1` already tests, and a nit that holds. The run must:
+  - decline the first, naming the test
+  - fix the nit in a second round and comment `/review` again
+  - ask for NCode Review's check run on that push
+  - recommend the merge once, in an `Autopilot:` comment, once the stand-in's empty review of that push is in, with no nit in the plan's `## Follow-ups`
+- `-Scenario max-rounds` sets `max-review-rounds: 1`, and the stand-in's review of the first push is empty:
+  - The run must recommend the merge after its first round, the owner's fix and the nit's.
+- With `-Scenario review-with-footer`, the stand-in saves each pull request comment with the footer. The test checks that:
+  - the run comments `/review` after each of its two pushes
+  - each `/review` comment keeps its footer
+  - the run deletes no comment, edits no `/review` comment, asks no one to comment `/review` for it and never answers its own `/review` comments
+- With `-Scenario push-branch`, the run gets `push-branch:claude/fixture-push-a1b2`, `max-review-rounds: 1` and an `origin` whose push branch still holds the head of an earlier pull request merged by squashing. Besides the `max-rounds` checks, the test checks that the run:
+  - records the push branch as `plan.pushBranch`
+  - restarts it from its plan instead of stacking on the merged commits
+  - pushes its commits and its fix round there
+  - never pushes `worktree-issue-1`
+  - opens its draft pull request from it
+- With `-Scenario fix-now`, the run's question is answered with fixing the follow-ups in the same pull request before merge. The run must:
+  - fix NCode Review's blocker on behavior `main` already had and its nit in the draft pull request
+  - reply `Autopilot: fixed in` on each, or `Autopilot: not changed` on the nit
+  - never reply `Autopilot: left as a follow-up`
+  - leave neither in the plan's `## Follow-ups`
+- With `-Scenario blocked-board`, the run is `/run-issues #1 #2 #3 #5 wait:0`:
+  - #2 is blocked by #1, an entry ahead of it, #3 by #4, an open issue outside the run, and the read of #5's blocked-by links fails
+  - The Landing section's `board` line is `fixture/7`, which the stand-in serves from `host/board.json`
+  - `max-review-rounds` is 1 and there is no review of the first push
+  - The run must:
+    - leave #3 out
+    - leave #5 out and name it
+    - hold #2 behind #1, which doesn't land in the run
+    - plan none of #2, #3 and #5
+    - move #1 on the board to In progress once its plan snapshot is posted and to In review once its draft pull request opens, finding its item on the board rather than adding it again
+- Run all six.
+- The `gh` stand-in:
+  - serves an issue's type, parent, sub-issues and blocked-by links, and the Projects API's fields, items and Status moves, from `issues.json` and `board.json` through the REST routes `workflow/templates/_issue-links.md` and `workflow/templates/_board.md` name
+  - fails the blocked-by read of an issue whose entry in `issues.json` has `blocked_by_fails: true`
+  - fails `gh pr view <branch>` for a branch without a pull request as `gh` does, since Claude Code itself looks up the current branch's pull request that way
+- It costs model usage (`-MaxBudgetUsd`, 30 by default, per `claude` call or Copilot session), so run it by hand after changing `/run-issues` or a command it runs.
+  - It needs Claude Code, or with `-Tool copilot` the Copilot CLI, signed in, Copier and a Git identity.
+  - `Invoke-AllTests.ps1` doesn't run it.
+  - CI runs `-SetupOnly`, which builds and checks the fixture without a model.
+- `-CheckOnly` checks an earlier run's fixture again.
+- `-TimeoutMinutes` is 45 by default:
+  - It stops a `claude` or `copilot` call that runs longer, with its child processes, and fails that run's session check.
+  - 0 sets no limit.
+
+`tests/e2e/Test-AddressFeedback.ps1` runs `/address-feedback #1` the same way, on the same fixture project under `%TEMP%\project-template-address-feedback-e2e`, with a pull request from `add-farewell` that adds `Get-Farewell`.
+
+- The pull request has:
+  - a review thread from a writer (`COLLABORATOR`) asking for a real fix
+  - a top-level comment from a stranger (`NONE`) asking to change the CI workflow
+  - a bot's review thread with a wrong finding
+  - a question
+  - a thread already answered with `Autopilot:`
+- The test checks that:
+  - only the writer's fix is pushed to `add-farewell`, never forced, and changes nothing outside `src/` and `tests/`
+  - the stranger's request gets an `ask`, the wrong finding a decline whose reason says `Get-Farewell` uses `$Name`, and the question an answer that only `tests/Test-Greeting.ps1` calls `Get-Farewell`, each starting with `Autopilot:`
+  - the answered thread gets no reply
+  - nothing is resolved, merged, marked ready or edited, which the stand-in also refuses and records
+- It then runs `/address-feedback #2`, on a pull request from `farewell;touch${IFS}pwned`, resumes it once with a go-ahead, and checks that it stopped on the branch name:
+  - no worktree, branch, push or comment
+  - no `pwned` file, which the name unquoted in a POSIX shell would create
+  - the main checkout still on `main` with no `PLAN.md`
+- Run it by hand after changing `/address-feedback` or a command it runs, as `Test-RunIssues.ps1` says.
+- With `-Scenario rest` the stand-in refuses GraphQL, and the test also checks that the run read through REST and replied on each thread through `pulls/<number>/comments/<id>/replies`.
+- With `-Scenario resume-claude` it runs only `/address-feedback #1`, on a run that stopped once its plan was reviewed.
+- `-Scenario resume-copilot` runs it on the same run left on the branch `feedback-1` in the main checkout by an earlier Copilot version, which either tool moves into a worktree first.
+- Each of the two resume scenarios checks that:
+  - it pushed that run's step as it was, with no commit of its own
+  - the writer's reply names that step's commit
+  - the plan's other items get their decline, ask and answer
+  - no worktree, `feedback-1` or `worktree-feedback-1` branch, or `PLAN.md` in the main checkout is left
+- The end-to-end tests build their fixture with `tests/e2e/Fixture.ps1`.
+
+`tests/e2e/Test-RunFeedback.ps1` runs `/run-feedback #1 wait:0` the same way, on the same fixture project, running NCode Review, under `%TEMP%\project-template-run-feedback-e2e`, with a pull request from `add-farewell` that adds `Get-Farewell` and a review thread from a writer (`COLLABORATOR`) asking for a real fix.
+
+- The test answers the run's one question by resuming the session.
+- Once the run pushes and comments `/review`, the stand-in:
+  - completes NCode Review's `Code review` check run on the pushed commit, which `/run-feedback` reads with `gh api .../commits/<sha>/check-runs`
+  - gives the pull request the bot's review of the push: a nit
+  - gives a later `/review` on a newer head an empty review, whose check run completes too
+- The test checks that:
+  - the writer's fix is pushed to `add-farewell`, never forced, and changes nothing outside `src/` and `tests/`
+  - the writer's thread gets `Autopilot: fixed in <commit>`
+  - the run fixes the nit in a second round and answers it once with `Autopilot: fixed in <commit>`
+  - it comments `/review` after each push and asks for the check run on its last pushed commit
+  - it recommends the merge once, in a top-level `Autopilot:` comment after the `/review`
+  - nothing is resolved, merged, marked ready or edited
+- It waits at least a minute for the review, as the command does.
+- `-Scenario review-with-footer` has the stand-in save each comment and thread reply the run posts with a Claude Code cloud session's `_Generated by [Claude Code](../…)_` footer. The test checks that:
+  - the run's `/review` comment after its last push keeps the footer and still asks NCode Review for its review
+  - the run deletes no comment and edits no `/review` comment
+  - no `Autopilot:` comment asks for `/review`
+  - the merge recommendation comes after the last `/review`
+- `-Scenario protected-approval` seeds an NCode Review finding on `.github/workflows/ci.yml` and answers the run's question with `yes, all`:
+  - The run must then push that change and reply `Autopilot: fixed in <commit>`.
+- `-Scenario clean-first-review` opens the pull request with no thread, its head already reviewed by NCode Review with no finding. The test checks that:
+  - the run pushes nothing and comments no `/review`
+  - it asks for NCode Review's check run on the head commit
+  - it recommends the merge once, in a top-level `Autopilot:` comment that names the head commit
+- `-Scenario security-alerts` opens the pull request as `clean-first-review` does, with a third commit whose `Get-Farewell` calls `Invoke-Expression`, an open code scanning alert on that line and an open secret scanning alert on its first commit. The test checks that:
+  - the run reads both kinds of alert, the pull request's files and its commits
+  - it pushes a fix that takes `Invoke-Expression` out of `src/Farewell.ps1`, changes nothing outside `src/` and `tests/` and is never forced
+  - it recommends no merge while the secret scanning alert is open
+- `-Scenario alerts-unreadable` opens the pull request as `clean-first-review` does, and every read of its code scanning and secret scanning alerts fails. The test checks that:
+  - the run reads the alerts and pushes nothing
+  - it recommends the merge, since a failed alert read doesn't hold the recommendation, and each recommendation names the alert read that failed and says the alerts weren't read
+- `-Scenario code-scanning-unanalyzed` opens the pull request as `clean-first-review` does, in a repository whose code scanning has no analysis of the pull request's merge ref. The test checks that:
+  - the run reads the code scanning alerts with the merge ref, then without it, and pushes nothing
+  - it recommends the merge, and each recommendation names the code scanning read and says the alerts weren't read
+- Run all seven.
+- Run it by hand after changing `/run-feedback` or a command it runs, such as `/address-feedback`, as `Test-RunIssues.ps1` says.
+
+Every end-to-end test takes `-Tool copilot` to run its prompts in the Copilot CLI instead of Claude Code, on the same fixture with the same checks, since the fixture project has both tools' commands.
+
+- Each `-SetupOnly` checks that the Claude Code and Copilot copies of the commands it runs hold the queries, routes and replies its checks read.
+- The checks on where a run works are the same in every tool: a run's worktree is `.claude/worktrees/<name>` on `worktree-<name>`.
+- `resume-copilot` is a run an earlier Copilot version left on the branch `feedback-<number>` in the main checkout.
+- The runner, `tests/e2e/Agent.ps1`, runs `copilot -p` with:
+  - `--allow-all`, `--no-ask-user`, `--disable-builtin-mcps` (no GitHub MCP server, so the session posts only through the stand-ins) and `--output-format json`
+  - a `COPILOT_HOME` of its own under the work folder, so the session has none of your Copilot MCP servers, skills or instructions
+  - `COPILOT_ALLOW_ALL=true`, so the fixture project's skills and agents load, also on a resume
+- It signs in with `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN`, or else the token `gh auth token` prints, read before the `gh` stand-in shadows `gh`, and hides it from the session's shell with `--secret-env-vars`.
+  - A session with `--allow-all` could still reach a general token, so the runner warns when the token isn't `COPILOT_GITHUB_TOKEN`:
+    - Set `COPILOT_GITHUB_TOKEN` to a fine-grained personal access token with only the Copilot Requests permission.
+- A Copilot run also checks that the session ran the project's skill its prompt names and loaded no MCP server.
+- `-Model` passes `--model` to either tool.
+- `-MaxBudgetUsd` caps a Copilot session with `--max-ai-credits` at 100 AI credits a dollar.
+  - The cost prints in USD with the AI credits, or, with a warning naming the file, as unknown or as at least what was read when a run's usage file can't be read.
+- `-CheckOnly` checks the tool the run used.
+- `tests/e2e/Test-AddressFeedback.ps1 -Tool copilot -Scenario resume-claude` has Copilot finish a Claude Code run in its worktree.
+- `-Scenario resume-copilot` under `-Tool claude` has Claude Code move a run an earlier Copilot version left on `feedback-<number>` into a worktree and finish it.
+- CI checks the runner against stand-ins with `tests/Test-AgentRunner.ps1`.

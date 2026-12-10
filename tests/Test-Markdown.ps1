@@ -28,7 +28,7 @@ if ($LASTEXITCODE) {
 }
 'PASS  tests/node/markdown.mjs: every node --test case passes'
 
-$pages = @('README.md', 'USAGE.md', 'CONTRIBUTING.md') + @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'docs') -Filter '*.md' -File | Sort-Object Name | ForEach-Object { "docs/$($_.Name)" })
+$pages = @('README.md', 'USAGE.md', 'CONTRIBUTING.md') + @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'docs') -Filter '*.md' -File -Recurse | ForEach-Object { [IO.Path]::GetRelativePath($repoRoot, $_.FullName).Replace('\', '/') } | Sort-Object)
 $output = & node (Join-Path $repoRoot 'tests/node/markdown.mjs') check --max-line 400 @($pages | ForEach-Object { Join-Path $repoRoot $_ }) 2>&1 | Out-String
 if ($LASTEXITCODE) {
     "FAIL  README.md, USAGE.md, CONTRIBUTING.md and the docs pages: node tests/node/markdown.mjs check --max-line 400 exited $LASTEXITCODE"

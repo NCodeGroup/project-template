@@ -1,0 +1,48 @@
+# `tests/Test-UpdateNotes.ps1`
+
+> Part of [The Template's Tests](../tests.md).
+
+- `tests/Test-UpdateNotes.ps1`: the notes of `.template/Update-Project.ps1` and their copies:
+  - `.template/Update-Project.ps1` passes `<answer>=false` for each opt-in answer the answers file lacks and `-Data` doesn't set
+  - `Invoke-TemplateRender`, with a stand-in Copier that refuses a `-Data` value, renders the version again with the answers recorded before the update, without that value and keeping the update's own answers, and says so in one warning; it renders again only when `-Data` gave a value, and returns false with the first failure's warning when the second render fails too
+  - The update names each workflow that follows `tag-release.yml` through `workflow_run` and never names its `Tag and publish` job, and nothing for one that does, one that follows another workflow, or a project without `tag-release.yml`
+  - Beside `publish.yml`, the update names `GOVERNANCE.md` and `docs/assurance-case.md` when they still say a package publishes only from a commit the default branch holds, also across a line break, and nothing for the protected-release-line sentences or without `publish.yml`
+  - Adoption answers `node_lint`, `coverage_gate` and `file_headers` off
+  - The update:
+    - says to add `workflow_call` to `ci.yml` when `tag-release.yml` calls it without one
+    - names each job of `ci.yml`, or its top-level `permissions:`, that asks for more than the `contents: read` `tag-release.yml` grants, in a block or a flow mapping, and nothing for `contents: read`, a `none` scope or a step's `with:` input
+    - names each job that calls a workflow of its own repository and grants less than a job of that workflow asks for, such as a .NET library's `publish.yml` without the `pull-requests: read` that `raise-baseline.yml` asks for, and nothing for the template's own `publish.yml`, enough granted at the workflow's level, a caller that sets no permissions or `tag-release.yml`'s call of `ci.yml`
+    - names the same jobs in workflows with CRLF line endings
+  - `tools/adopt/Adoption.psm1`'s copies print the same notes
+  - The update prints the badge line to add when `best_practices_project` is set and `README.md` lacks the badge
+  - The update says to delete or leave out `SECURITY.md`'s "Releases are immutable" paragraph when a workflow runs on a `release` event or uploads release assets, or `.copier-answers.yml` answers `mutable_releases: true`, also without a `.github/workflows` folder, and nothing for answers without it
+    - with copies of `Get-WorkflowEvents` and `Test-ReleaseAssetWorkflow` that match the baseline script's
+    - with copies of those, `Get-ImmutableReleaseNote` and `Get-PublisherDispatchNote` in `Adopt-Project.ps1` that match the update's
+  - The `publish.yml` warning of the update and of adoption holds only without a `workflow_dispatch` trigger, in a block or a flow sequence
+  - The update:
+    - names each job of a workflow other than `publish.yml` that builds in a checkout without `fetch-depth: 0`, by a step's own or default working directory, or passes `-p:Version` once `version.json` exists
+    - says what `code-review.yml` and `AGENTS.md` lack for NCode Review's approval, and nothing where a stand-in for `gh` refuses the repository's rulesets and asks for an upgrade, with a copy of `Invoke-HostApi` that matches `Get-PlanState.ps1`'s and both of the update's calls passing the origin's repository
+    - works out the `nuget_publisher` and `release_policy` answers
+  - `tools/adopt/Adoption.psm1`'s copies print and answer the same
+  - `Get-PreReleaseAnswer` and its copy in `tools/adopt/Adoption.psm1` are the same and each file's only reader of the Landing section's `pre-release` line: `untracked` from its last such line, in backticks or double quotes or followed by more words, with CRLF line endings, and `tracked` for any other value, no line, a line outside the Landing section or no `AGENTS.md`
+  - The update names the files that reference Nerdbank.GitVersioning themselves only when `build/ProjectTemplate.props` references it too
+  - With `release: tag+release`, the update names each workflow the `nuget_publisher` answer names that has no `workflow_dispatch` trigger
+  - Run offline, the update takes a blank `license` answer from `package_license`, saying so, unless `-Data` gives a license
+  - For a .NET library on GitHub, or a project with the `container_dockerfile` answer and `publish-image.yml`, whose `AGENTS.md` says `release: none` or `tag` or has no release line, the update:
+    - names the change to `- release: tag+release`, citing ADR-0071 and `publish-image.yml` for an image and ADR-0137 only for a library
+    - gives a library that also builds an image one note, naming both publishing workflows
+    - names nothing with `tag+release`, without `nuget_package` or `publish-image.yml`, without `tag-release.yml`, or with a `nuget_publisher` workflow or `publish-image.yml` that has no `workflow_dispatch` trigger or doesn't exist
+  - For a project with the `container_dockerfile` answer under `release: none`, the update names the change to `tag+release` even without `publish-image.yml`, saying the template renders none until then and that the next update adds it, citing ADR-0074; under `release: tag` without `publish-image.yml` it names nothing, and with it the note doesn't say the template renders none
+  - A copy of `Get-ReleasePolicyNote` in `Adopt-Project.ps1` matches the update's
+  - Both copies of `Get-CodeQLWorkflow`, in `.template/Update-Project.ps1` and `tools/adopt/Adoption.psm1`:
+    - name the workflows other than `codeql.yml` that run on `pull_request` and use `github/codeql-action/analyze@` on a line that isn't a comment, with LF or CRLF line endings
+    - name nothing for `codeql.yml` alone, a comment, `upload-sarif`, a workflow that runs only on push or a schedule, one on `pull_request_target` or no `.github/workflows`
+  - `Get-RepositoryVisibility` and `Get-VisibilityNote` in the update and their copies in `tools/adopt/Adoption.psm1` are the same and read a stand-in `gh`'s true, false, other answer and failure, a blank repository and a missing `gh` the same way
+  - `Get-DevContainerLeftOut` and its copy in `tools/adopt/Adoption.psm1` leave out the template's dev container files a repository lacks beside a configuration of its own, `.devcontainer.json` or a `devcontainer.json` in `.devcontainer/` or a folder of it, and nothing beside the template's or a deleted one
+  - `Get-DevContainerNote` prints the paragraph that points `README.md` to an added dev container unless it names `.devcontainer`
+  - `Get-PowerShellFloorNote` names `CONTRIBUTING.md`, `AGENTS.md` and `README.md` when they still say PowerShell 7 alone, in the template's words or their own, also across a line break or with CRLF, with the template's line and each line that says it, and nothing once they name 7.6 or later, for a line that names the dev container, or without them
+  - `Get-ManagerCommandAnswer` moves `build_command` and `test_command` that hold the old package manager's defaults when `-Data` changes `package_manager`, unless `-Data` sets them, and `Get-PackageManagerNote` names each that still runs the old manager and, for pnpm, the `pnpm-lock.yaml` to commit
+  - `Get-ChangelogEntriesNote`, when the update adds `changelog.d/README.md`, prints the paragraph for the release policy, the hand release under `release: none` or without `AGENTS.md`, and the project's own scripts and workflows that read `[Unreleased]`, leaving out `.template/`, the template's files and Markdown; nothing when the file is modified or another file is added
+  - When `git ls-files` fails, `Get-ChangelogEntriesNote` says the project's files couldn't be listed and names `-Notes` all the same
+  - The update ends a GitHub project's notes with the command `tools/Set-RepositoryBaseline.ps1 -Repo <owner>/<name>`, naming the origin's owner and repository, and prints nothing for a project with no GitHub origin ([ADR-0068](../../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md))
+  - **For:** Always
