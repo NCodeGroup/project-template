@@ -13,6 +13,8 @@ A suite that builds a template snapshot keeps Copier's mirrors in a `copier-cach
 
 Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull request, from its own `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, as do the end-to-end tests' `-SetupOnly` fixture setups. The checks each makes are below.
 
+`tests/Test-RepositoryBaseline.ps1` runs from five lines, each with `-Part` and the parts it runs, so that one job doesn't take its eleven minutes.
+
 The workflow's `workflows` job renders the `library` and `deployable` projects with `tests/New-WorkflowRender.ps1`, runs CodeQL's actions analysis on each with the `security-extended` suite, and fails on an alert that [ADR-0077](../template/docs/decisions/project-template/0077-the-templates-ci-runs-codeql-on-the-workflows-it-renders.md) doesn't accept.
 
 The `test` check needs it, as it needs the suites.
@@ -243,7 +245,7 @@ The `test` check needs it, as it needs the suites.
   - **For:** Every render
 - Every `_exclude` pattern excludes nothing when `workflow_tools` is missing
   - **For:** Always
-- Every `tests/Test-*.ps1` script has a `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, so CI runs it
+- Every `tests/Test-*.ps1` script has a `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, with `-Part <names>` after it for a suite that runs in parts, so CI runs it
   - **For:** Always
 - `docs/tests.md` names every `tests/Test-*.ps1` script, and `docs/layout.md` gives each its own ``- `tests/<name>`:`` item, so every suite is described
   - **For:** Always
@@ -1235,6 +1237,7 @@ The `test` check needs it, as it needs the suites.
     - Once the gate check finds every part present, it starts `merge-gate.yml` where a `merge-gate` issue is open, which `-WhatIf` shows, and reports a refused start or an issue list it can't read as a notice without failing the run
   - Narrowed runs:
     - With `-Part` it runs only the parts it names, as a list or comma-separated: `rulesets`, `all`, `fork`, `codeql`, `contribution`, `real`, `private`, `gate` and `manifest`, as CI runs them in five jobs, and a name that is no part exits 2
+    - Every part is named in a `run:` line of the workflow, which each run checks
     - With `-ManifestOnly` it runs only section 15, the manifest checks, in seconds
     - With `-CodeQLWorkflowOnly`, it runs only those checks
     - With `-ForkApprovalOnly`, it runs only the fork approval policy checks

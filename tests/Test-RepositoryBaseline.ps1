@@ -1183,6 +1183,12 @@ function Read-PrintedCommand([string]$Output) {
     [pscustomobject]@{ Line = $line; Errors = $errors; Command = $command; Named = $named; Path = $path }
 }
 
+# CI runs the parts in jobs of their own, one "run: ./tests/Test-RepositoryBaseline.ps1 -Part <names>" line each, so a
+# part no line names would run nowhere and no check would fail. This one runs with every part.
+$workflowText = [IO.File]::ReadAllText((Join-Path $repoRoot '.github/workflows/test-template.yml'))
+$inCi = @([regex]::Matches($workflowText, '(?m)^\s*run:\s*\./tests/Test-RepositoryBaseline\.ps1\s+-Part\s+(\S+)\s*$') | ForEach-Object { $_.Groups[1].Value -split ',' })
+$notInCi = @($partNames | Where-Object { $_ -notin $inCi })
+Check 'ci: every part of this suite is named in a run: line of .github/workflows/test-template.yml' (-not $notInCi) ($notInCi -join ', ')
 $savedPath = $env:PATH
 $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
 try {
