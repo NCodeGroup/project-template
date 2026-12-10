@@ -2008,6 +2008,10 @@ Check 'workflow: address-feedback names the earlier commit that already fixed an
 $m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('or replied `Autopilot: fixed in <commit>` to one for a commit already on the branch before the pass', 'or named the earlier commit that fixed it'))
 Check 'workflow: run-feedback asks for a review after a pass that pushed nothing but replied fixed in an earlier commit to a blocker or should-fix finding' (-not $m) ($m -join '; ')
 
+# address-feedback's Rules hold under merge: auto: a pass never lands, and run-feedback lands it between passes.
+$m = @(Get-MissingText ($addressFiles + $copilotAddressFiles) 'a pass never lands the pull request, and `run-feedback` lands it between passes, outside these Rules')
+Check 'workflow: address-feedback says a pass never lands a pull request under merge: auto, and run-feedback lands it between passes' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
