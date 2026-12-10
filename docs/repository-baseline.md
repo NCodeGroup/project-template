@@ -116,6 +116,7 @@ The script requires no approval, except where NCode Review's approver is set up,
 - Without `-RequireChecks`, a repository with a `.copier-answers.yml` gets the checks [the manifest](#the-manifest) implies, and each run keeps them current.
 - A project whose own workflows run checks the merge gate needs names them in its `required_checks` answer, so every run requires them with `-Repo` alone ([ADR-0903](../template/docs/decisions/project-template/0903-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
   - It records them once, such as with `.\.template\Update-Project.ps1 -Data @{ required_checks = 'Reference tests (ubuntu-latest), Benchmark gate' }`.
+  - A comma in a check's name is written twice there, since one comma separates two checks: `'Test the baseline,, the rulesets, build'` names `Test the baseline, the rulesets` and `build`.
   - Each is required once a workflow on the default branch that runs on `pull_request` defines its job, and is listed as waiting until then.
   - Name jobs that also run on `merge_group`: the script adds a merge queue only once every check the ruleset requires runs on `merge_group`, and says why where it adds none.
     - Under `merge: auto`, or where "Protect main" keeps a merge queue, the script prints a notice naming each required check whose job no workflow on the default branch that runs on `merge_group` defines, and still requires it.
