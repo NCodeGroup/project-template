@@ -2000,6 +2000,10 @@ $m = @(Get-MissingText ($addressFiles + $copilotAddressFiles) ('the reply starts
 $m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles + $runFiles + $copilotRunFiles) 'A finding of that bot that only asks a question, or asks for no change, is answered `Autopilot: not changed` and then the answer')
 Check 'workflow: address-feedback answers a review bot''s question with Autopilot: not changed, so Land the Pull Request resolves its thread once the bot approves the head' (-not $m) ($m -join '; ')
 
+# A fix an earlier commit on the branch already made is named by that commit, with no step.
+$m = @(Get-MissingText ($addressFiles + $copilotAddressFiles) ('the verdict `fix` with no step: its `## Feedback` line names that commit', 'with at least one `fix` that names a step rather than a commit', 'names the commit that line gives'))
+Check 'workflow: address-feedback names the earlier commit that already fixed an item, with no step, and replies fixed in that commit' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
