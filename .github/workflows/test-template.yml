@@ -31,15 +31,15 @@ jobs:
         # Longest first, by the median job time of three CI runs, and by local times for the parts of the baseline
         # script, so the longest jobs start before the concurrent-job limit makes the last ones wait.
         include:
-          - name: Test the repository baseline script, the rulesets
+          - name: Test the repository baseline script (the rulesets)
             run: ./tests/Test-RepositoryBaseline.ps1 -Part rulesets
           - name: Test updating .NET libraries
             run: ./tests/Test-UpdateLibrary.ps1
           - name: Test the adoption checklist script
             run: ./tests/Test-AdoptionChecklist.ps1
-          - name: Test the repository baseline script, -All and bad parameters
+          - name: Test the repository baseline script (-All and bad parameters)
             run: ./tests/Test-RepositoryBaseline.ps1 -Part all
-          - name: Test the repository baseline script, the contribution policy
+          - name: Test the repository baseline script (the contribution policy)
             run: ./tests/Test-RepositoryBaseline.ps1 -Part contribution
           - name: Test the template's .NET build
             run: ./tests/Test-TemplateDotnet.ps1
@@ -51,9 +51,9 @@ jobs:
             run: ./tests/Test-Evals.ps1
           - name: Test the license warning
             run: ./tests/Test-LicenseWarning.ps1
-          - name: Test the repository baseline script, the merge gate and the manifest
+          - name: Test the repository baseline script (the merge gate and the manifest)
             run: ./tests/Test-RepositoryBaseline.ps1 -Part gate,manifest
-          - name: Test the repository baseline script, fork approval, CodeQL, the real run and a private repository
+          - name: Test the repository baseline script (fork approval; CodeQL; the real run; a private repository)
             run: ./tests/Test-RepositoryBaseline.ps1 -Part fork,codeql,real,private
           - name: Test the plan state script
             run: ./tests/Test-PlanState.ps1
