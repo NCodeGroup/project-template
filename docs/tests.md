@@ -1234,6 +1234,7 @@ The `test` check needs it, as it needs the suites.
     - With `-Merge auto` and `-Repo` it adds the merge queue and checks the gate as under `merge: auto` whatever `AGENTS.md` says, which `-WhatIf` shows without a write, and refuses `-Merge` without `-Repo`
     - Once the gate check finds every part present, it starts `merge-gate.yml` where a `merge-gate` issue is open, which `-WhatIf` shows, and reports a refused start or an issue list it can't read as a notice without failing the run
   - Narrowed runs:
+    - With `-Part` it runs only the parts it names, as a list or comma-separated: `rulesets`, `all`, `fork`, `codeql`, `contribution`, `real`, `private`, `gate` and `manifest`, as CI runs them in five jobs, and a name that is no part exits 2
     - With `-ManifestOnly` it runs only section 15, the manifest checks, in seconds
     - With `-CodeQLWorkflowOnly`, it runs only those checks
     - With `-ForkApprovalOnly`, it runs only the fork approval policy checks
