@@ -139,7 +139,7 @@
     Runs only the parts it names, one name or several, as a list or comma-separated: rulesets (sections 1 to 6), all
     (sections 7 and 8), fork (9), codeql (10), contribution (11), real (12), private (13), gate (14) and manifest (15).
     Each -...Only switch names its own part, and a switch and -Part together run the parts of both. With none named,
-    every part runs. CI runs the parts in jobs of their own, so the 11 minutes the whole suite takes are not one job's.
+    every part runs. CI runs the parts in jobs of their own, so the whole suite's time is not one job's.
     A name that is no part stops the run with exit code 2.
 
 .EXAMPLE
@@ -1185,8 +1185,13 @@ function Read-PrintedCommand([string]$Output) {
 
 # CI runs the parts in jobs of their own, one "run: ./tests/Test-RepositoryBaseline.ps1 -Part <names>" line each, so a
 # part no line names would run nowhere and no check would fail. This one runs with every part.
+function Get-CiPart([string]$WorkflowText) {
+  @([regex]::Matches($WorkflowText, '(?m)^[ \t]*run:[ \t]*\./tests/Test-RepositoryBaseline\.ps1[ \t]+-Part[ \t]+(\S+)[ \t]*\r?$') | ForEach-Object { $_.Groups[1].Value -split ',' })
+}
+$fixtureParts = @(Get-CiPart ("        run: ./tests/Test-RepositoryBaseline.ps1 -Part a,b`r`n        run: ./tests/Test-RepositoryBaseline.ps1 -Part c -Skip`n        run: ./tests/Test-RepositoryBaseline.ps1 -Part`n        d`n        run: ./tests/Test-RepositoryBaseline.ps1`n        run: ./tests/Test-Other.ps1 -Part e`n"))
+Check 'ci: a run: line counts for the parts it names, whatever its line ending, and for no other line' (($fixtureParts -join ',') -eq 'a,b') ($fixtureParts -join ',')
 $workflowText = [IO.File]::ReadAllText((Join-Path $repoRoot '.github/workflows/test-template.yml'))
-$inCi = @([regex]::Matches($workflowText, '(?m)^\s*run:\s*\./tests/Test-RepositoryBaseline\.ps1\s+-Part\s+(\S+)\s*$') | ForEach-Object { $_.Groups[1].Value -split ',' })
+$inCi = @(Get-CiPart $workflowText)
 $notInCi = @($partNames | Where-Object { $_ -notin $inCi })
 Check 'ci: every part of this suite is named in a run: line of .github/workflows/test-template.yml' (-not $notInCi) ($notInCi -join ', ')
 $savedPath = $env:PATH

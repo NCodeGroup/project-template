@@ -42,7 +42,9 @@ test('summarize counts the wall time, runner seconds, setup, longest jobs and qu
 test('summarize leaves out a skipped job and one that never ran', () => {
   const skipped = job('skipped', 0, 0, 500, 1, { conclusion: 'skipped' });
   const waiting = job('waiting', 0, 0, 0, 1, { started_at: null, completed_at: null });
-  assert.equal(summarize(answer([job('only', 0, 0, 20, 10), skipped, waiting])).jobs, 1);
+  const summary = summarize(answer([job('only', 0, 0, 20, 10), skipped, waiting]));
+  assert.equal(summary.jobs, 1);
+  assert.equal(summary.wall, 20);
 });
 
 test('summarize refuses an answer that is one page of several, and one that is no jobs answer', () => {

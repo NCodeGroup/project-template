@@ -289,6 +289,10 @@ $r = Invoke-MeasureParts @('-Groups', 'a', '-ExpectedPass', '3')
 Check 'parts: a total other than -ExpectedPass fails the run' (($r.ExitCode -eq 1) -and (@($r.Lines -match '^FAIL  the groups print 2 PASS lines, not 3$').Count -eq 1)) $r.Text
 $r = Invoke-MeasureParts @('-Groups', 'a', '-MaxSeconds', '0.001')
 Check 'parts: a group slower than -MaxSeconds is SLOW and fails the run' (($r.ExitCode -eq 1) -and (@($r.Lines -match '^SLOW  a  ').Count -eq 1)) $r.Text
+$r = @(& $pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Measure-SuiteParts.ps1') -Path $partsFixture -Suite Test-Missing.ps1 -Groups a 2>&1 | ForEach-Object { "$_" })
+Check 'parts: a suite that is not there fails the run' (($LASTEXITCODE -eq 1) -and (@($r -match '^FAIL  Test-Missing\.ps1  not found in ').Count -eq 1)) ($r -join "`n")
+$r = @(& $pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-RepositoryBaseline.ps1') -Part gatee 2>&1 | ForEach-Object { "$_" })
+Check 'parts: the baseline suite stops with exit code 2 for a -Part name that is no part, running no check' (($LASTEXITCODE -eq 2) -and (@($r -match '^Unknown -Part gatee: the parts are ').Count -eq 1) -and -not @($r -match '^PASS  ').Count) ($r -join "`n")
 
 # A suite that stops with an error keeps its folder and says where, through the trap line every suite has.
 $crash = Join-Path $Work 'crash'
@@ -335,7 +339,7 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
     $timing = & node --test (Join-Path (Split-Path -Parent $PSScriptRoot) 'tests/node/ci-timing.test.mjs') 2>&1 | Out-String
     Check 'timing: tests/node/ci-timing.mjs passes its node --test cases' ($LASTEXITCODE -eq 0) $timing
 }
-else { Check 'timing: Node.js is on PATH, to run the cases of tests/node/ci-timing.mjs' $false 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.' }
+else { Check 'timing: Node.js is on PATH, to run the cases of tests/node/ci-timing.mjs' $false 'Node.js not found: install the Node.js release that .node-version names.' }
 
 ''
 if ($failures.Count) { "Kept the work folder: $Work"; "Runner tests: FAILED ($($failures.Count))"; exit 1 }

@@ -18,8 +18,8 @@ export function summarize(answer) {
   if (answer.jobs.length !== answer.total_count) {
     throw new Error(`the answer holds ${answer.jobs.length} of ${answer.total_count} jobs: read the next page, with &page=2`);
   }
-  const jobs = answer.jobs
-    .filter((job) => job.started_at && job.completed_at && job.conclusion !== 'skipped')
+  const counted = answer.jobs.filter((job) => job.started_at && job.completed_at && job.conclusion !== 'skipped');
+  const jobs = counted
     .map((job) => {
       const steps = (job.steps ?? []).filter((step) => step.started_at && step.completed_at).map((step) => seconds(step.started_at, step.completed_at));
       const duration = seconds(job.started_at, job.completed_at);
@@ -31,8 +31,8 @@ export function summarize(answer) {
       };
     });
   if (!jobs.length) throw new Error('the answer has no job that ran');
-  const first = Math.min(...answer.jobs.filter((job) => job.started_at).map((job) => Date.parse(job.started_at)));
-  const last = Math.max(...answer.jobs.filter((job) => job.completed_at).map((job) => Date.parse(job.completed_at)));
+  const first = Math.min(...counted.map((job) => Date.parse(job.started_at)));
+  const last = Math.max(...counted.map((job) => Date.parse(job.completed_at)));
   const longest = [...jobs].sort((a, b) => b.duration - a.duration);
   return {
     jobs: jobs.length,

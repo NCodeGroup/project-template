@@ -1720,7 +1720,7 @@ Check 'repository: .github/workflows/code-review.yml is identical to template/.g
 function Get-UnlistedTestScript([string]$Root) {
     $yml = [IO.File]::ReadAllText((Join-Path $Root '.github\workflows\test-template.yml'))
     Get-ChildItem -LiteralPath (Join-Path $Root 'tests') -File | Where-Object Name -like 'Test-*.ps1' |
-        Where-Object { $yml -notmatch "(?m)^\s*run:\s*\./tests/$([regex]::Escape($_.Name))(\s+-Part\s+\S+)?\s*$" } | ForEach-Object Name
+        Where-Object { $yml -notmatch "(?m)^[ \t]*run:[ \t]*\./tests/$([regex]::Escape($_.Name))([ \t]+-Part[ \t]+\S+)?[ \t]*\r?$" } | ForEach-Object Name
 }
 $ciFixture = Join-Path $Work 'ci-listing'
 New-Item -ItemType Directory -Force (Join-Path $ciFixture 'tests'), (Join-Path $ciFixture '.github\workflows') | Out-Null
