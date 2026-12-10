@@ -2063,6 +2063,10 @@ $performanceCopies = @('template\.claude\commands\plan-performance.md', 'templat
 $m = @(Get-MissingText $performanceCopies ('A timing threshold belongs only where the command that checks it runs uninstrumented', 'so the Done-when runs a fast test of the measured cause instead'))
 Check 'workflow: plan-issue and plan-performance guard a slowdown under an instrumented test command with a fast test of its cause, not a timing threshold' (-not $m) ($m -join '; ')
 
+# A round's protected-path stop leaves out each file a merge of the default branch brought in unchanged.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'leave out each file whose content at `HEAD` is `origin/<default>`''s, as `git diff --quiet "origin/<default>" HEAD -- <file>` shows by exiting 0, since a merge of `<default>` brought it in')
+Check 'workflow: run-issues leaves out of a round''s protected-path stop each file a merge of the default branch brought in unchanged' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
