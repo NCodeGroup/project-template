@@ -2076,7 +2076,7 @@ $m = @(Get-MissingText $shipFiles ('when `git merge-base --is-ancestor "origin/<
 Check 'workflow: ship-plan merges in a head someone else pushed that adds nothing its branch lacks, such as an Update branch merge, before it pushes, never forcing' (-not $m) ($m -join '; ')
 
 # run-issues merges in a head someone else pushed that adds nothing the worktree lacks, at a check and before a round's push.
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('git merge-tree --write-tree HEAD FETCH_HEAD', 'run `git merge --no-edit FETCH_HEAD` in the worktree, which changes no file', 'Before the push below, run `git fetch origin "refs/heads/<pr branch>"`'))
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('git merge-tree --write-tree HEAD FETCH_HEAD', 'run `git merge --no-edit FETCH_HEAD` in the worktree, which changes no file', 'Before the push below, run `git fetch origin "refs/heads/<pr branch>"`', 'When that fetch fails, or `git merge-base` exits with a code other than 0 or 1, stop this entry as Stop an Issue says'))
 Check 'workflow: run-issues merges in a head someone else pushed that adds nothing its worktree lacks, at a check and before a round''s push, never forcing' (-not $m) ($m -join '; ')
 
 # A filter run files only the New issue: lines of triage's notes, and triage writes an optional idea on an Optional: line.
