@@ -2023,7 +2023,7 @@ $m = @(Get-MissingText $createCopies 'After writing it, unless the task says to 
 Check 'workflow: every planning command makes no Plan commit when its task says so' (-not $m) ($m -join '; ')
 
 # A planning command brings a plan branch with no commit of its own up to the default branch, before research and PLAN.md.
-$m = @(Get-MissingText $createCopies ('bring the plan''s branch up to the default branch when it holds no commit of its own', 'and again right before you write `PLAN.md`', 'run `git merge --ff-only <default>`'))
+$m = @(Get-MissingText $createCopies ('bring the plan''s branch up to the default branch when it holds no commit of its own', 'and again right before you write `PLAN.md`', 'run `git merge --ff-only <default>`', 'that `git diff --name-only "HEAD@{1}" HEAD` lists'))
 Check 'workflow: every planning command brings a plan branch with no commit of its own up to the default branch before it reads code and again before it writes PLAN.md' (-not $m) ($m -join '; ')
 
 # plan-issue checks whether an issue's work already landed before it plans it.
