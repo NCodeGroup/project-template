@@ -4,7 +4,7 @@
 
 - `tests/Test-Markdown.ps1`: `node --test tests/node/markdown.test.mjs` passes
   - Its cases drive `tests/node/markdown.mjs`:
-    - `check` fails a table row over 300 characters and a relative link to a missing file or heading, and skips code, a fenced block indented under a list item at any depth included
+    - `check` fails a table row over 300 characters and a relative link to a missing file or heading, and skips code, a fenced block indented under a list item at any depth included; as a fence opens at any indentation, it also skips the links in a fence pair inside a top-level indented code block, and a lone fence line in one hides every link after it up to the next fence line
     - `list` rewrites a table as a list, keeping every word
     - `compare` fails when a word is dropped, added or moved against a base commit
     - `check --max-line` fails a line outside tables and code over the limit
