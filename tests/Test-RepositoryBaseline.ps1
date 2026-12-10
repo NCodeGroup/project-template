@@ -1280,6 +1280,13 @@ try {
     Check 'checks: names the jobs, reported by GitHub Actions' ((@($checks.parameters.required_status_checks.context) -join ',') -eq 'build-and-test,Commit attribution' -and (@($checks.parameters.required_status_checks.integration_id | Select-Object -Unique) -join ',') -eq '15368') ($checks | ConvertTo-Json -Depth 6 -Compress)
     Check 'checks: must pass on a branch that is up to date with the default branch' ($checks.parameters.strict_required_status_checks_policy -eq $true) ($checks | ConvertTo-Json -Depth 6 -Compress)
 
+    # 3c. Two names or more are each one check, as given, so a job name that holds a comma can be required.
+    foreach ($file in $calls, $bodyLog) { if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force } }
+    $commaOutput = & pwsh -NoProfile -Command { param($s, $c) & $s -Repo fresh -RequireChecks $c } -args $script, @('Test the repository baseline script, the rulesets', 'build-and-test') 2>&1 | Out-String
+    $commaBody = (@(Get-Content -LiteralPath $bodyLog | ForEach-Object { $_ | ConvertFrom-Json }) | Where-Object { $_.body.name -eq 'Protect main' } | Select-Object -Last 1).body
+    $checks = $commaBody.rules | Where-Object type -eq 'required_status_checks'
+    Check 'checks: two names or more are each one check, as given, so a job name that holds a comma is required whole' ((@($checks.parameters.required_status_checks.context) -join '|') -eq 'Test the repository baseline script, the rulesets|build-and-test') "$($checks | ConvertTo-Json -Depth 6 -Compress) $commaOutput"
+
     # 3b. A repository where CodeQL's default setup isn't configured gets no code-scanning rule, which would wait forever.
     $r = Invoke-Baseline @('-Repo', 'noCodeQL')
     Check 'create: no code-scanning rule where CodeQL is not configured, and says so' (((@($r.Body.rules.type)) -join ',') -eq 'deletion,non_fast_forward,pull_request' -and $r.Output -match [regex]::Escape("no code-scanning rule (CodeQL's default setup is not configured)")) "$(@($r.Body.rules.type) -join ',') $($r.Output)"

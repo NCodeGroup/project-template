@@ -8,6 +8,7 @@
   - The "Protect main" ruleset:
     - It gives a repository with no ruleset a "Protect main" ruleset on its default branch with no deletion, no force push, a pull request with no approvals and merge-commit and rebase merges only, no bypass, and delete-branch-on-merge
     - It adds the required checks `-RequireChecks` names, passed as one comma-separated string
+    - It takes two names or more each as one check, as given, so a job name that holds a comma is required whole
   - With `-RequireChecks auto`:
     - It requires the GitHub Actions checks that passed on the latest merged pull request, found on any page of closed pull requests, reading every page of its check runs and workflow runs
     - It leaves out `Code review`, CodeQL and its Analyze jobs, push-only jobs, jobs no workflow run accounts for, other apps' checks and skipped, neutral, failed or unfinished ones
