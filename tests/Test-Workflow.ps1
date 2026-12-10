@@ -2071,6 +2071,10 @@ Check 'workflow: run-issues leaves out of a round''s protected-path stop each fi
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('While NCode Review''s review of the head is still running', 'select(.app.slug == "ncode-review" and .status != "completed")', 'the next check takes the step together with that review''s findings'))
 Check 'workflow: run-issues appends no catch-up, merge or renumber step while NCode Review''s review of the head is still running' (-not $m) ($m -join '; ')
 
+# ship-plan merges in a pushed head that adds nothing the branch lacks before it pushes, never forcing.
+$m = @(Get-MissingText $shipFiles ('when `git merge-base --is-ancestor "origin/<branch>" HEAD` exits 1, someone pushed to the branch', 'git merge-tree --write-tree HEAD "origin/<branch>"', 'run `git merge --no-edit "origin/<branch>"`, which changes no file'))
+Check 'workflow: ship-plan merges in a head someone else pushed that adds nothing its branch lacks, such as an Update branch merge, before it pushes, never forcing' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
