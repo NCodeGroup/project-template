@@ -15,45 +15,72 @@ const IDS = {
   ANTHROPIC_SERVICE_ACCOUNT_ID: 'svac_test',
 };
 
-// A stand-in token endpoint: answers each request with the next token, token-1, token-2 and so on, or with an empty
-// body and the status it is given, and records each request's URL and Authorization header.
-async function endpoint(status = 200) {
+// A stand-in token endpoint. The nth request gets the status answer(n), or answer itself when it is a number. A 200
+// answers with body, when one is given, or else with the token token-<n>; any other status with an empty object. Each
+// answer after the first waits delayMs, and with hang no request gets an answer. It records each request's URL and
+// Authorization header, and in state.maxInFlight the most requests it held unanswered at once.
+async function endpoint(answer = 200, { body, delayMs = 0, hang = false } = {}) {
   const requests = [];
+  const state = { inFlight: 0, maxInFlight: 0 };
+  const timers = new Set();
   const server = createServer((request, response) => {
     requests.push({ url: request.url, authorization: request.headers.authorization });
-    response.writeHead(status, { 'content-type': 'application/json' });
-    response.end(status === 200 ? JSON.stringify({ value: `token-${requests.length}` }) : '{}');
+    const n = requests.length;
+    state.inFlight += 1;
+    state.maxInFlight = Math.max(state.maxInFlight, state.inFlight);
+    if (hang) return;
+    const status = typeof answer === 'function' ? answer(n) : answer;
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      state.inFlight -= 1;
+      response.writeHead(status, { 'content-type': 'application/json' });
+      response.end(status === 200 ? (body ?? JSON.stringify({ value: `token-${n}` })) : '{}');
+    }, n === 1 ? 0 : delayMs);
+    timers.add(timer);
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   const url = `http://127.0.0.1:${server.address().port}/token?api-version=2.0`;
-  return { requests, url, close: () => new Promise((done) => server.close(done)) };
+  const close = () =>
+    new Promise((done) => {
+      for (const timer of timers) clearTimeout(timer);
+      server.closeAllConnections();
+      server.close(done);
+    });
+  return { requests, state, url, close };
 }
 
-// The command: node, which writes the token file's first and last text, the profile and its environment to seen.json
-// and exits 3. With wait, it first waits, up to five seconds, for the token file's text to change.
+// The command: node, which writes the token file's first and last text and inode, the profile and its environment to
+// seen.json and exits 3. With wait, it first waits, up to five seconds, for the token file's text to change; with
+// sleep, it first waits half a second.
 const SCRIPT = `
 const fs = require('node:fs');
 const path = require('node:path');
 const file = process.env.ANTHROPIC_IDENTITY_TOKEN_FILE;
+const inode = () => fs.statSync(file, { bigint: true }).ino.toString();
+const firstInode = inode();
 const first = fs.readFileSync(file, 'utf8');
 const started = Date.now();
 const finish = () => {
   const config = JSON.parse(fs.readFileSync(path.join(process.env.ANTHROPIC_CONFIG_DIR, 'configs', 'default.json'), 'utf8'));
-  fs.writeFileSync(process.argv[1], JSON.stringify({ first, last: fs.readFileSync(file, 'utf8'), config, env: process.env }));
+  const last = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(process.argv[1], JSON.stringify({ first, last, firstInode, lastInode: inode(), config, env: process.env }));
   process.exit(3);
 };
 const poll = () => (fs.readFileSync(file, 'utf8') !== first || Date.now() - started > 5000 ? finish() : setTimeout(poll, 20));
-process.argv[2] === 'wait' ? poll() : finish();
+if (process.argv[2] === 'wait') poll();
+else if (process.argv[2] === 'sleep') setTimeout(finish, 500);
+else finish();
 `;
 
-// A run in a scratch folder: the run's folder is <scratch>/anthropic, and the command writes <scratch>/seen.json.
-async function runIn(env, { wait = false, refreshMs } = {}) {
+// A run in a scratch folder: the run's folder is <scratch>/anthropic, and the command writes <scratch>/seen.json. A
+// request for the token that fails is tried again after a millisecond or two, not a second.
+async function runIn(env, { wait = false, sleep = false, refreshMs, timeoutMs, retryMs = 1 } = {}) {
   const scratch = mkdtempSync(join(tmpdir(), 'identity-token-'));
   const dir = join(scratch, 'anthropic');
   const seenPath = join(scratch, 'seen.json');
   const lines = [];
-  const argv = ['--dir', dir, '--', process.execPath, '-e', SCRIPT, seenPath, wait ? 'wait' : 'now'];
-  const code = await run(argv, { env, refreshMs, log: (line) => lines.push(line) });
+  const argv = ['--dir', dir, '--', process.execPath, '-e', SCRIPT, seenPath, wait ? 'wait' : sleep ? 'sleep' : 'now'];
+  const code = await run(argv, { env, refreshMs, timeoutMs, retryMs, log: (line) => lines.push(line) });
   const seen = existsSync(seenPath) ? JSON.parse(readFileSync(seenPath, 'utf8')) : null;
   const left = existsSync(dir);
   rmSync(scratch, { recursive: true, force: true });
