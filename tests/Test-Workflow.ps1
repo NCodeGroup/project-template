@@ -2026,6 +2026,10 @@ Check 'workflow: every planning command makes no Plan commit when its task says 
 $m = @(Get-MissingText $createCopies ('bring the plan''s branch up to the default branch when it holds no commit of its own', 'and again right before you write `PLAN.md`', 'run `git merge --ff-only <default>`'))
 Check 'workflow: every planning command brings a plan branch with no commit of its own up to the default branch before it reads code and again before it writes PLAN.md' (-not $m) ($m -join '; ')
 
+# plan-issue checks whether an issue's work already landed before it plans it.
+$m = @(Get-MissingText $issuePlanFiles ('Check too whether each issue''s work has already landed', '- Already landed #<number>: <the commit or merged pull request that landed it>', '- Partly landed #<number>: <what landed, and where>; this plan does <what is left>'))
+Check 'workflow: plan-issue stops on an issue whose work has landed, and in a plan for several issues keeps it on the Issue line with no step' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
