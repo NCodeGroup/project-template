@@ -95,8 +95,9 @@ export async function run(argv, { env = process.env, fetchImpl = fetch, refreshM
   const dir = resolve(argv[1]);
   const [command, ...args] = argv.slice(3);
   let childEnv;
-  let stopped = false;
-  const write = async () => writeFileSync(childEnv.ANTHROPIC_IDENTITY_TOKEN_FILE, await fetchIdentityToken(env, fetchImpl, { timeoutMs, retryMs }), { mode: 0o600 });
+  // Aborted once the command exits: a refresh still waiting on GitHub then stops, and its failure goes unreported.
+  const stop = new AbortController();
+  const write = async () => writeFileSync(childEnv.ANTHROPIC_IDENTITY_TOKEN_FILE, await fetchIdentityToken(env, fetchImpl, { timeoutMs, retryMs, signal: stop.signal }), { mode: 0o600 });
   try {
     childEnv = commandEnv(env, dir);
     const configs = join(childEnv.ANTHROPIC_CONFIG_DIR, 'configs');
@@ -109,10 +110,17 @@ export async function run(argv, { env = process.env, fetchImpl = fetch, refreshM
     rmSync(dir, { recursive: true, force: true });
     return 1;
   }
+  // A refresh starts only once the one before it has ended, so a slow answer never piles up requests.
+  let refreshing = null;
   const timer = setInterval(() => {
-    write().catch((error) => {
-      if (!stopped) log(`::warning::identity-token: ${error.message}`);
-    });
+    if (refreshing) return;
+    refreshing = write()
+      .catch((error) => {
+        if (!stop.signal.aborted) log(`::warning::identity-token: ${error.message}`);
+      })
+      .finally(() => {
+        refreshing = null;
+      });
   }, refreshMs);
   try {
     return await new Promise((done) => {
@@ -124,7 +132,7 @@ export async function run(argv, { env = process.env, fetchImpl = fetch, refreshM
       child.on('close', (code) => done(code ?? 1));
     });
   } finally {
-    stopped = true;
+    stop.abort();
     clearInterval(timer);
     rmSync(dir, { recursive: true, force: true });
   }

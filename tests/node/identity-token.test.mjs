@@ -128,6 +128,19 @@ test('writes a new job token to the file every refresh until the command exits',
   }
 });
 
+test('starts a refresh only once the one before it has its answer', async () => {
+  const server = await endpoint(200, { delayMs: 150 });
+  try {
+    const env = envWith({ ...IDS, ACTIONS_ID_TOKEN_REQUEST_URL: server.url, ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-token' });
+    const { code, seen } = await runIn(env, { wait: true, refreshMs: 20 });
+    assert.equal(code, 3);
+    assert.match(seen.last, /^token-([2-9]|\d{2,})$/);
+    assert.equal(server.state.maxInFlight, 1);
+  } finally {
+    await server.close();
+  }
+});
+
 test('refuses a job without id-token: write, and runs nothing', async () => {
   const { code, seen, left, lines } = await runIn(envWith(IDS));
   assert.equal(code, 1);
