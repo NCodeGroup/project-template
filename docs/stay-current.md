@@ -25,7 +25,7 @@ Each kind of pin has one thing that keeps it current:
 - **What:** This template's generated workflow files
   - **Kept current by:** `tools/Update-Template.ps1` regenerates them from `workflow/templates`
     - `tests/Test-Template.ps1` fails when they're behind.
-- **What:** This template's own CI actions, in `.github/workflows/test-template.yml`
+- **What:** This template's own CI actions, in the workflows under `.github/workflows` and the plain workflows under `template/.github/workflows`
   - **Kept current by:** Dependabot in this repository
 - **What:** The Node.js packages this template's tests use, the yaml and nunjucks packages `tests/Test-Template.ps1` runs for its YAML and `_exclude` checks, pinned in `tests/node/package.json` and its lock file
   - **Kept current by:** Dependabot in this repository
@@ -34,12 +34,12 @@ Each kind of pin has one thing that keeps it current:
 
 ## Pins Inside the Template
 
-The pins inside `template/` — the actions in `ci.yml.jinja` and in the `.github/actions/install-dotnet` action, and the SDK in `global.json` — are in merged files, which each project's Dependabot keeps current on its own.
+The pins inside `template/` — the actions in `ci.yml.jinja` and in the `.github/actions/install-dotnet` action, and the SDK in `global.json` — are in merged files, which each project's Dependabot keeps current on its own; this repository's Dependabot doesn't move them.
 
 - A template release that moves the same pin to a different version conflicts on that line (keep the newer version), so change a pin in the template only when you change that step anyway, or to keep new projects from starting far behind.
 - The pins in the template-owned workflows, such as `scorecard.yml`, `tag-release.yml`, `template-update.yml` and `code-review-auto-merge.yml`, are replaced by each update instead.
   - When a project's Dependabot moved one past the template's, the update keeps the project's newer pin and lists it under Kept.
-  - Keep those pins current here too, so a new project doesn't start behind.
+  - This repository's Dependabot moves those pins too, so a new project doesn't start behind.
 
 ## The NCode Review Bump That Merges Itself
 
