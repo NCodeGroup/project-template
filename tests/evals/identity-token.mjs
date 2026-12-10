@@ -8,10 +8,12 @@
  * It asks GitHub Actions for the job's OIDC token, for the audience https://api.anthropic.com, and writes it to
  * <folder>/identity-token, and a federation profile to <folder>/config. It runs the command with
  * ANTHROPIC_IDENTITY_TOKEN_FILE, ANTHROPIC_CONFIG_DIR and ANTHROPIC_PROFILE naming them, so the claude processes the
- * command starts one after another share one exchanged token. GitHub's token lasts about five minutes, so it writes a
- * new one every four minutes until the command exits. The command gets neither ACTIONS_ID_TOKEN_REQUEST_URL nor
- * ACTIONS_ID_TOKEN_REQUEST_TOKEN, so a session it runs can't ask GitHub for a token, nor ANTHROPIC_API_KEY or
- * ANTHROPIC_AUTH_TOKEN, which would take precedence over federation, nor an ANTHROPIC_ variable set to an empty value.
+ * command starts one after another share one exchanged token. GitHub's token lasts about five minutes, as ADR-0905
+ * records with its source, so it writes a new one every four minutes until the command exits, trying a request again
+ * when GitHub gives no answer in time or answers HTTP 429 or a 5xx. The command's environment holds neither
+ * ACTIONS_ID_TOKEN_REQUEST_URL nor ACTIONS_ID_TOKEN_REQUEST_TOKEN, though this process's and its parent's still do, as
+ * ADR-0905 decision 3 says, nor ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN, which would take precedence over
+ * federation, nor an ANTHROPIC_ variable set to an empty value, which would take a credential's place.
  * It exits with the command's exit code and deletes the folder. It needs Node.js alone: no packages.
  */
 import { spawn } from 'node:child_process';
@@ -29,6 +31,8 @@ export const ATTEMPTS = 4;
 export const RETRY_MS = 1000;
 const USAGE = 'Usage: node tests/evals/identity-token.mjs --dir <folder> -- <command> [<argument>...]';
 // The evals environment's variables that name the federation rule Claude Code exchanges the token through.
+// ANTHROPIC_WORKSPACE_ID is not one of them: a rule bound to one workspace, as ADR-0905's is, needs no workspace ID,
+// and an empty one is left out with any other empty ANTHROPIC_ variable.
 const REQUIRED = ['ANTHROPIC_FEDERATION_RULE_ID', 'ANTHROPIC_ORGANIZATION_ID', 'ANTHROPIC_SERVICE_ACCOUNT_ID'];
 // Never passed to the command: GitHub's token request, and the credentials that take precedence over federation.
 const WITHHELD = ['ACTIONS_ID_TOKEN_REQUEST_URL', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'];
