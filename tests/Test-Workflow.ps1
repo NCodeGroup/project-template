@@ -2013,7 +2013,7 @@ $m = @(Get-MissingText ($addressFiles + $copilotAddressFiles) 'a pass never land
 Check 'workflow: address-feedback says a pass never lands a pull request under merge: auto, and run-feedback lands it between passes' (-not $m) ($m -join '; ')
 
 # plan-bugfix plans a list of review items one step per fix, and address-feedback has it make no Plan: commit.
-$m = @(Get-MissingText $bugfixCopies ('When the request is a list of review items rather than one bug', 'no regression test step for an item that adds a missing test'))
+$m = @(Get-MissingText $bugfixCopies ('When the request is a list of review items rather than one bug', 'no regression test step for an item that adds a missing test', 'plan each item as `address-feedback`''s Plan item 3 says, never as one bug'))
 $m += @(Get-MissingText ($addressFiles + $copilotAddressFiles) 'Tell it to post no snapshot comment and to make no `Plan:` commit')
 Check 'workflow: address-feedback has plan-bugfix make no Plan commit, and plan-bugfix plans a list of review items one step per fix, with a regression test first only for a change of behavior' (-not $m) ($m -join '; ')
 
@@ -2027,7 +2027,7 @@ $m = @(Get-MissingText $createCopies ('bring the plan''s branch up to the defaul
 Check 'workflow: every planning command brings a plan branch with no commit of its own up to the default branch before it reads code and again before it writes PLAN.md' (-not $m) ($m -join '; ')
 
 # plan-issue checks whether an issue's work already landed before it plans it.
-$m = @(Get-MissingText $issuePlanFiles ('Check too whether each issue''s work has already landed', '- Already landed #<number>: <the commit or merged pull request that landed it>', '- Partly landed #<number>: <what landed, and where>; this plan does <what is left>'))
+$m = @(Get-MissingText $issuePlanFiles ('Check too whether each issue''s work has already landed', '- Already landed #<number>: <the commit or merged pull request that landed it>', '- Partly landed #<number>: <what landed, and where>; this plan does <what is left>', 'Run `git fetch origin` first, and read the code from the default branch''s `origin` ref', 'since a read that fails never counts as work that has landed or as work that hasn''t'))
 Check 'workflow: plan-issue stops on an issue whose work has landed, and in a plan for several issues keeps it on the Issue line with no step' (-not $m) ($m -join '; ')
 
 # The plan format's backtick example for a Done-when, run as an executor runs it: exit 1 while the text is missing, 0 once there.
