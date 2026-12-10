@@ -2098,7 +2098,7 @@ $m += @(Get-MissingText $orchestrateCopies ('starts a general-purpose subagent o
 Check 'workflow: orchestrate-plan and the Copilot coordinators start a general-purpose subagent on the model an agent file names when the session can start no custom agent' (-not $m) ($m -join '; ')
 
 # run-epic attaches a sibling clone whose origin names the repository, whatever its folder's name, before it clones one.
-$m = @(Get-MissingText $epicRunnerFiles ('or else any other folder beside this one, whatever its name, whose', 'only when none does, clone it as `<name>` beside this one'))
+$m = @(Get-MissingText $epicRunnerFiles ('or else any other folder beside this one, whatever its name, whose', 'only when none does, clone it as `<name>` beside this one', 'skipping a folder where that call fails, such as one that is no clone or has no `origin`, and naming it in the report'))
 Check 'workflow: run-epic attaches a sibling clone whose origin names the repository, whatever its folder''s name, and clones one only when none does' (-not $m) ($m -join '; ')
 
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
