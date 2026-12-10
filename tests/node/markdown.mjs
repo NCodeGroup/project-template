@@ -24,7 +24,9 @@ const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 const QUOTE = /^\s*>/;
 const DELIMITER = /^\s*\|[\s:|-]*-{3,}[\s:|-]*$/;
 const RANGE = /^(.*):(\d+)-(\d+)$/;
-const FENCE = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
+// A fence opens and closes at any indentation, so a fenced block indented under a list item, as CommonMark reads one
+// there, is skipped too.
+const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
 const INLINE_CODE = /`[^`]*`/g;
 const MAX_ROW = 300;
 
