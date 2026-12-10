@@ -2017,6 +2017,11 @@ $m = @(Get-MissingText $bugfixCopies ('When the request is a list of review item
 $m += @(Get-MissingText ($addressFiles + $copilotAddressFiles) 'Tell it to post no snapshot comment and to make no `Plan:` commit')
 Check 'workflow: address-feedback has plan-bugfix make no Plan commit, and plan-bugfix plans a list of review items one step per fix, with a regression test first only for a change of behavior' (-not $m) ($m -join '; ')
 
+# A planning command skips its empty Plan: commit when its task says so, as address-feedback's does.
+$createCopies = @(foreach ($cmd in $worktreeKinds.create) { "template\.claude\commands\$cmd.md"; "template\.github\prompts\$cmd.prompt.md"; "template\.github\skills\$cmd\SKILL.md" })
+$m = @(Get-MissingText $createCopies 'After writing it, unless the task says to make no `Plan:` commit, as `/address-feedback` does, run')
+Check 'workflow: every planning command makes no Plan commit when its task says so' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
