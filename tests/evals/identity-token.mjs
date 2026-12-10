@@ -15,7 +15,7 @@
  * It exits with the command's exit code and deletes the folder. It needs Node.js alone: no packages.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -97,7 +97,13 @@ export async function run(argv, { env = process.env, fetchImpl = fetch, refreshM
   let childEnv;
   // Aborted once the command exits: a refresh still waiting on GitHub then stops, and its failure goes unreported.
   const stop = new AbortController();
-  const write = async () => writeFileSync(childEnv.ANTHROPIC_IDENTITY_TOKEN_FILE, await fetchIdentityToken(env, fetchImpl, { timeoutMs, retryMs, signal: stop.signal }), { mode: 0o600 });
+  // Writes the token beside the token file and renames it over that file, so a reader never sees a part-written one.
+  const write = async () => {
+    const token = await fetchIdentityToken(env, fetchImpl, { timeoutMs, retryMs, signal: stop.signal });
+    const file = childEnv.ANTHROPIC_IDENTITY_TOKEN_FILE;
+    writeFileSync(`${file}.next`, token, { mode: 0o600 });
+    renameSync(`${file}.next`, file);
+  };
   try {
     childEnv = commandEnv(env, dir);
     const configs = join(childEnv.ANTHROPIC_CONFIG_DIR, 'configs');

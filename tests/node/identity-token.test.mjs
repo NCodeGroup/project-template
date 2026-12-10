@@ -141,6 +141,19 @@ test('starts a refresh only once the one before it has its answer', async () => 
   }
 });
 
+test('replaces the token file with a new one on each refresh, never rewriting it in place', async () => {
+  const server = await endpoint();
+  try {
+    const env = envWith({ ...IDS, ACTIONS_ID_TOKEN_REQUEST_URL: server.url, ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-token' });
+    const { code, seen } = await runIn(env, { wait: true, refreshMs: 50 });
+    assert.equal(code, 3);
+    assert.notEqual(seen.last, seen.first);
+    assert.notEqual(seen.lastInode, seen.firstInode);
+  } finally {
+    await server.close();
+  }
+});
+
 test('refuses a job without id-token: write, and runs nothing', async () => {
   const { code, seen, left, lines } = await runIn(envWith(IDS));
   assert.equal(code, 1);
