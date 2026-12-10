@@ -2012,6 +2012,11 @@ Check 'workflow: run-feedback asks for a review after a pass that pushed nothing
 $m = @(Get-MissingText ($addressFiles + $copilotAddressFiles) 'a pass never lands the pull request, and `run-feedback` lands it between passes, outside these Rules')
 Check 'workflow: address-feedback says a pass never lands a pull request under merge: auto, and run-feedback lands it between passes' (-not $m) ($m -join '; ')
 
+# plan-bugfix plans a list of review items one step per fix, and address-feedback has it make no Plan: commit.
+$m = @(Get-MissingText $bugfixCopies ('When the request is a list of review items rather than one bug', 'no regression test step for an item that adds a missing test'))
+$m += @(Get-MissingText ($addressFiles + $copilotAddressFiles) 'Tell it to post no snapshot comment and to make no `Plan:` commit')
+Check 'workflow: address-feedback has plan-bugfix make no Plan commit, and plan-bugfix plans a list of review items one step per fix, with a regression test first only for a change of behavior' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
