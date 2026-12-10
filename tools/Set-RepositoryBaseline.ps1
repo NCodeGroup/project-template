@@ -182,7 +182,9 @@
     and each check the required_checks answer names, once: the jobs of the repository's own workflows that its merge
     gate requires, which the repository records once, with .template/Update-Project.ps1 -Data @{ required_checks =
     '<check>, <check>' }, so -Repo alone requires them on every run (the template's ADR-0903). -RequireChecks with
-    names stays an override for one run, which names every check, the template's too.
+    names stays an override for one run, which names every check, the template's too. One value is a list, split
+    at each comma, as pwsh -File passes one; from PowerShell, two values or more are each one check, as given, so a
+    job name that holds a comma is named among others: -RequireChecks 'Test the baseline, the rulesets', 'build'.
 
     Name only jobs that run on pull requests. A job that runs on a release or a schedule never reports on a pull
     request, so requiring it would block every merge. Under merge: auto, or where "Protect main" keeps a merge queue,
@@ -311,7 +313,9 @@ if ($OrganizationPolicy -and ($Repo -or $All -or $RequireChecks.Count -or $SkipI
 if (-not $Repo -and -not $All -and -not $OrganizationPolicy) { throw 'Pass -Repo <name> or -All, or -OrganizationPolicy.' }
 if ($Repo -and $All) { throw 'Pass -Repo or -All, not both.' }
 if ($Merge -and -not $Repo) { throw '-Merge auto needs -Repo: it sets up one repository''s merge gate before its AGENTS.md says merge: auto.' }
-$RequireChecks = @($RequireChecks | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+# One value is a list, split at each comma, as pwsh -File passes one; two values or more are each one check, as given,
+# so a job name that holds a comma can be named among others.
+$RequireChecks = @($(if ($RequireChecks.Count -eq 1) { $RequireChecks[0] -split ',' } else { $RequireChecks }) | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $autoChecks = $RequireChecks -contains 'auto'
 if ($autoChecks -and $RequireChecks.Count -gt 1) { throw "-RequireChecks auto reads the checks itself: pass auto alone, or name the jobs." }
 if ($All -and $RequireChecks.Count -and -not $autoChecks) { throw '-RequireChecks needs -Repo: each repository names its own jobs (or pass -RequireChecks auto).' }
