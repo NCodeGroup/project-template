@@ -1100,6 +1100,10 @@ $mfOwnAnswers = $mfAnswers + "required_checks: Reference tests (ubuntu-latest), 
 $mfReference = "on:`n  pull_request:`n  merge_group:`njobs:`n  reference:`n    name: Reference tests (ubuntu-latest)`n    runs-on: ubuntu-latest`n"
 $repos.mfOwnChecks = New-ManifestRepo (@{ '.copier-answers.yml' = $mfOwnAnswers; '.github/workflows/reference.yml' = $mfReference } + $mfBoth)
 $repos.mfOwnChecksCrlf = New-ManifestRepo (@{ '.copier-answers.yml' = $mfOwnAnswers.Replace("`n", "`r`n"); '.github/workflows/reference.yml' = $mfReference } + $mfBoth)
+# The required_checks answer writes a comma in a check's name twice: reference.yml defines the job Test the baseline,
+# the rulesets on pull_request, and no workflow defines Benchmark gate yet.
+$mfCommaReference = $mfReference.Replace('Reference tests (ubuntu-latest)', 'Test the baseline, the rulesets')
+$repos.mfCommaCheck = New-ManifestRepo (@{ '.copier-answers.yml' = $mfAnswers + "required_checks: Test the baseline,, the rulesets, Benchmark gate`n"; '.github/workflows/reference.yml' = $mfCommaReference } + $mfBoth)
 # The mutable_releases answer keeps immutable releases off; where they are on already, or the answers can't be read, the
 # run says so.
 $mfMutableAnswers = $mfAnswers + "mutable_releases: true`n"
@@ -2715,6 +2719,10 @@ try {
     Check 'manifest: a CRLF answers file gives the checks the required_checks answer names, as an LF one does' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Reference tests (ubuntu-latest)' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: Benchmark gate')) "$($r.ExitCode) $($r.Output)"
     $ownContexts = @(Get-RequiredContexts "stack: python`nrequired_checks: Benchmark gate, build-and-test,  Benchmark gate , benchmark gate,`n")
     Check 'manifest: Get-RequiredContexts adds each check the required_checks answer names once, after the template''s, matching case' (($ownContexts -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Benchmark gate|benchmark gate') ($ownContexts -join '|')
+    $r = Invoke-Baseline @('-Repo', 'mfCommaCheck')
+    Check 'manifest: a comma written twice in the required_checks answer is a comma in a check''s name, which is required whole once a workflow defines its job' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Test the baseline, the rulesets' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: Benchmark gate')) "$($r.ExitCode) $($r.Output)"
+    $commaContexts = @(Get-RequiredContexts "stack: python`nrequired_checks: Test the baseline,, the rulesets, build-and-test,Benchmark gate`n")
+    Check 'manifest: Get-RequiredContexts reads a comma written twice in the required_checks answer as a comma in a check''s name, and each other comma as a separator' (($commaContexts -join '|') -ceq 'build-and-test|Markdown checks|Dependency review|Test the baseline, the rulesets|Benchmark gate') ($commaContexts -join '|')
     # A required check whose job only a workflow without merge_group defines never reports in the merge queue (the
     # template's ADR-0064): the run names it under merge: auto or beside a kept merge queue, and still requires it.
     $noGroupNotice = 'notice: no workflow on main that defines its job runs on merge_group, so each of these required checks never reports in the merge queue and blocks every merge: Reference tests (ubuntu-latest).'

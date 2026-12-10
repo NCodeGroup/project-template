@@ -181,10 +181,12 @@
     The checks .copier-answers.yml implies are the jobs the template renders, the check the e2e_check answer names,
     and each check the required_checks answer names, once: the jobs of the repository's own workflows that its merge
     gate requires, which the repository records once, with .template/Update-Project.ps1 -Data @{ required_checks =
-    '<check>, <check>' }, so -Repo alone requires them on every run (the template's ADR-0903). -RequireChecks with
-    names stays an override for one run, which names every check, the template's too. One value is a list, split
-    at each comma, as pwsh -File passes one; from PowerShell, two values or more are each one check, as given, so a
-    job name that holds a comma is named among others: -RequireChecks 'Test the baseline, the rulesets', 'build'.
+    '<check>, <check>' }, so -Repo alone requires them on every run (the template's ADR-0903). The answer writes a
+    comma in a check's name twice, so 'Test the baseline,, the rulesets, build' names the checks Test the baseline,
+    the rulesets and build. -RequireChecks with names stays an override for one run, which names every check, the
+    template's too. One value is a list, split at each comma, as pwsh -File passes one; from PowerShell, two values
+    or more are each one check, as given, so a job name that holds a comma is named among others: -RequireChecks
+    'Test the baseline, the rulesets', 'build'.
 
     Name only jobs that run on pull requests. A job that runs on a release or a schedule never reports on a pull
     request, so requiring it would block every merge. Under merge: auto, or where "Protect main" keeps a merge queue,
@@ -637,7 +639,8 @@ function Get-RequiredContexts([string]$AnswersText) {
     if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
     $e2e = Read-Answer 'e2e_check'
     if ($e2e) { $contexts += $e2e }
-    foreach ($check in @("$(Read-Answer 'required_checks')" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+    # A comma written twice, ,, is a comma in a check's name; each other comma separates two names.
+    foreach ($check in @([regex]::Matches("$(Read-Answer 'required_checks')", '(?:[^,]|,,)+') | ForEach-Object { $_.Value.Replace(',,', ',').Trim() } | Where-Object { $_ })) {
         if ($contexts -cnotcontains $check) { $contexts += $check }
     }
     $contexts

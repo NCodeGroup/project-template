@@ -352,7 +352,8 @@ function Get-RequiredContexts([string]$AnswersText) {
     if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
     $e2e = Read-Answer 'e2e_check'
     if ($e2e) { $contexts += $e2e }
-    foreach ($check in @("$(Read-Answer 'required_checks')" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+    # A comma written twice, ,, is a comma in a check's name; each other comma separates two names.
+    foreach ($check in @([regex]::Matches("$(Read-Answer 'required_checks')", '(?:[^,]|,,)+') | ForEach-Object { $_.Value.Replace(',,', ',').Trim() } | Where-Object { $_ })) {
         if ($contexts -cnotcontains $check) { $contexts += $check }
     }
     $contexts
