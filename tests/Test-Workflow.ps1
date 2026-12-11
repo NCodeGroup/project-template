@@ -2170,6 +2170,10 @@ Check 'workflow: analyze-decision changes the status line and index row of each 
 $m = @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md') ('Before you judge any issue `done`, run `git fetch origin --tags`', 'never from the checkout, which may be behind it'))
 Check 'workflow: triage-issues fetches origin before it judges an issue done, and reads the code from the default branch''s origin ref' (-not $m) ($m -join '; ')
 
+# run-issues hands ship-plan the extra instructions draft answered at every push to the open pull request, so none of its handoffs asks the landing question.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Then hand `ship-plan` to a subagent with `draft answered` once more', '`ship-plan` with `draft answered` and the comment as this item says for the merge step, saying in the comment that the default branch was merged in to bring', '`ship-plan` with `draft answered` and the comment as this item says for the merge step, saying in the comment that the default branch was merged in to resolve'))
+Check 'workflow: run-issues hands ship-plan the extra instructions draft answered at each push it makes to the open pull request, so no handoff asks the landing question again' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
