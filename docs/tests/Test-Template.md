@@ -260,11 +260,17 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - The Claude Code command, both VS Code prompt files and `New-PlanPrompt.ps1` keep the section in place, word for word
   - A regeneration deletes the part once its token is gone, and so does the installer where it writes the skill again
   - **For:** Always, including CI
+- Each split Copilot skill holds the text its unsplit render held ([ADR-0907](../../template/docs/decisions/project-template/0907-a-split-skills-files-keep-within-a-read-limit-and-a-split-proves-its-text-unchanged.md) decision 4)
+  - With each part back in place of the line that names it and the entry's note and list dropped, by `Join-HybridPart`, the skill is byte for byte what an install from copies of `workflow/` writes with every part token line dropped
+  - Every other file the two installs write, each Claude Code command, VS Code prompt file and agent, is the same
+  - A split skill that `Join-HybridPart` can't put back together fails with its path and the error that names its fault, such as a part with no file, without a byte comparison
+  - **For:** Always, including CI
 - Each rendered command, prompt, skill and agent under `template/` stays within its size budget in `tests/command-size-budgets.json`, its size being its character count, as `tests/node/command-size.mjs check` measures it once its `node --test` cases pass
   ([ADR-0902](../../template/docs/decisions/project-template/0902-the-shipped-commands-improve-through-measured-changes-to-their-text.md) decision 12)
   - It fails on a file past its budget, a file with no budget, a budget whose file isn't rendered, no rendered file at all and a budget file whose `comment` isn't the one `write` writes, naming each, and prints the ten largest files with their budgets
   - A change that grows a file past its budget raises that budget in the same step and says why under its plan's Decisions; `node tests/node/command-size.mjs write` adds a budget for each new file and drops each stale one
   - Each file of a split skill, a skill folder with a `references/` folder, also fails past 16,000 bytes of UTF-8 ([ADR-0907](../../template/docs/decisions/project-template/0907-a-split-skills-files-keep-within-a-read-limit-and-a-split-proves-its-text-unchanged.md)); a skill not split yet keeps its budgets alone
+  - The entry, the `SKILL.md`, of each skill on `ENTRIES_NOT_SPLIT_YET` in `tests/node/command-size.mjs`, whose own sections no plan has split yet, keeps its budget alone while its parts keep the limit; the check fails on a skill on that list whose split entry is within the limit, so the plan that splits it takes it off
   - **For:** Always, including CI
 - Every rendered `.gitignore` ignores `.claude/worktrees/`
   - **For:** Always

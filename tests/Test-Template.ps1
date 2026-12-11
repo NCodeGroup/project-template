@@ -1773,6 +1773,34 @@ $rootPartGone = -not (Test-Path -LiteralPath (Join-Path $partsRoot '.github\skil
 & (Join-Path $partsRoot 'tools\Update-Template.ps1') | Out-Null
 $skillText = [IO.File]::ReadAllText((Join-Path $skillDir 'SKILL.md'))
 Check 'workflow: a regeneration deletes a part whose token is gone, and so does the installer where it writes the skill again (ADR-0906)' ($rootPartGone -and -not (Test-Path -LiteralPath (Join-Path $skillDir 'references')) -and $skillText.Contains("Before the part.`n`n### Fixture Section") -and -not $skillText.Contains('This command is in parts.')) $skillText
+# Each split Copilot skill holds the text its unsplit render held: with each part back in place of the line in its
+# entry that names it, and the entry's note and list dropped, it is byte for byte the skill an install writes from
+# copies of the sources with every part token line dropped, and every other file the two installs write is the same
+# (the template's ADR-0907 decision 4).
+$unsplitRoot = Join-Path $Work 'unsplit'
+$unsplitRepo = Join-Path $unsplitRoot 'repo'
+New-Item -ItemType Directory -Force $unsplitRepo | Out-Null
+Copy-Item -LiteralPath $workflow -Destination $unsplitRoot -Recurse
+foreach ($source in Get-ChildItem -LiteralPath (Join-Path $unsplitRoot 'workflow\templates') -Filter '*.md' -File) {
+    $kept = [IO.File]::ReadAllText($source.FullName) -split "`n" | Where-Object { $_ -cnotmatch '^\{\{PART:[^|}]*\|[^}]*\}\}$' -and $_ -cne '{{/PART}}' }
+    [IO.File]::WriteAllText($source.FullName, ($kept -join "`n"))
+}
+& (Join-Path $unsplitRoot 'workflow\Install-HybridWorkflow.ps1') -Repo $unsplitRepo -Variant Both -Target VSCode, Claude, CopilotCli -NoVersionMarker | Out-Null
+Import-Module (Join-Path $workflow 'HybridWorkflow.psm1') -Force
+$wholeFiles = @(Get-ChildItem -LiteralPath $unsplitRepo -File -Recurse -Force | ForEach-Object { [IO.Path]::GetRelativePath($unsplitRepo, $_.FullName) } | Sort-Object)
+$splitFiles = @(Get-ChildItem -LiteralPath $fresh -File -Recurse -Force | ForEach-Object { [IO.Path]::GetRelativePath($fresh, $_.FullName) } | Where-Object { $_ -notmatch '(^|[\\/])references[\\/]' } | Sort-Object)
+$unsplitFaults = @(
+    if (($wholeFiles -join '|') -cne ($splitFiles -join '|')) { "the two installs wrote different files: $((Compare-Object $wholeFiles $splitFiles | ForEach-Object InputObject) -join ', ')" }
+    foreach ($rel in $wholeFiles) {
+        $splitPath = Join-Path $fresh $rel
+        if (-not (Test-Path -LiteralPath $splitPath)) { continue }
+        if ((Split-Path -Leaf $rel) -ceq 'SKILL.md') {
+            try { $joined = Join-HybridPart (Split-Path -Parent $splitPath) } catch { "${rel}: $($_.Exception.Message)"; continue }
+        } else { $joined = [IO.File]::ReadAllText($splitPath) }
+        if ($joined -cne [IO.File]::ReadAllText((Join-Path $unsplitRepo $rel))) { $rel }
+    }
+)
+Check 'workflow: each split Copilot skill, its parts back in place and its note and list dropped, is byte for byte the skill an install writes with every part token dropped, and every other file it writes is the same (ADR-0907)' (-not $unsplitFaults) ($unsplitFaults -join ', ')
 # Each rendered command, prompt, skill and agent stays within the size budget tests/command-size-budgets.json keeps for it, and a change that grows one past it raises that budget (ADR-0902 decision 12).
 $sizeCases = node --test "$repoRoot/tests/node/command-size.test.mjs" 2>&1 | Out-String
 Check 'tests/node/command-size.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $sizeCases.Trim()

@@ -3,8 +3,9 @@
 // tests/command-size-budgets.json, and check fails on a file past its budget, one with no budget, a budget for a file
 // that isn't rendered, a root with no rendered file and a budget file whose comment isn't the one write writes, and
 // reports the ten largest files. It also fails on a file of a split skill, a folder under .github/skills that holds a
-// references folder, past the read limit of 16,000 bytes of UTF-8, as ADR-0907 says; a skill not split yet keeps only
-// its budgets.
+// references folder, past the read limit of 16,000 bytes of UTF-8, as ADR-0907 says, except the SKILL.md of a skill
+// on ENTRIES_NOT_SPLIT_YET, which keeps only its budget, as a skill not split yet does, and on a skill on that list
+// whose split SKILL.md is within the limit.
 //   node tests/node/command-size.mjs check [--root <folder>] [--budgets <file>]
 //   node tests/node/command-size.mjs write [--root <folder>] [--budgets <file>]
 // <folder> defaults to template/, the copies tools/Update-Template.ps1 renders, and <file> to the budget file. write
@@ -33,6 +34,30 @@ export const RENDERED_FOLDERS = [
 /** The most UTF-8 bytes each file of a split skill holds, its SKILL.md and each part (ADR-0907 decision 1). */
 export const READ_LIMIT = 16000;
 
+/**
+ * The skills whose SKILL.md, the entry, no plan has split yet, though the text several commands share stands in
+ * their parts: the check holds each one's entry to its budget alone, as ADR-0907 decision 3 does a skill not split
+ * yet, and fails on one whose split entry is within the read limit, so the plan that splits it takes it off the list.
+ */
+export const ENTRIES_NOT_SPLIT_YET = new Set([
+  'address-feedback',
+  'continue-plan',
+  'decompose-issue',
+  'offer-issues',
+  'orchestrate-plan',
+  'plan-bugfix',
+  'plan-issue',
+  'plan-template-update',
+  'replan-step',
+  'review-plan-diff',
+  'run-epic',
+  'run-feedback',
+  'run-issues',
+  'run-issues-all-in',
+  'ship-plan',
+  'triage-issues',
+]);
+
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
 function walk(folder) {
@@ -58,19 +83,34 @@ export function measure(root) {
   return sizes.sort(byPath);
 }
 
-/** Returns `{ path, bytes }` for each file of a split skill past the read limit in UTF-8 bytes, sorted by path. */
-export function pastReadLimit(root, limit = READ_LIMIT) {
+/**
+ * Returns `{ path, bytes }` for each file of a split skill past the read limit in UTF-8 bytes, sorted by path, leaving
+ * out the SKILL.md of each skill on `notSplitYet`.
+ */
+export function pastReadLimit(root, limit = READ_LIMIT, notSplitYet = ENTRIES_NOT_SPLIT_YET) {
   const skills = join(root, '.github/skills');
   if (!existsSync(skills)) return [];
   const past = [];
   for (const entry of readdirSync(skills, { withFileTypes: true })) {
     if (!entry.isDirectory() || !existsSync(join(skills, entry.name, 'references'))) continue;
     for (const file of walk(join(skills, entry.name))) {
+      if (notSplitYet.has(entry.name) && file === join(skills, entry.name, 'SKILL.md')) continue;
       const bytes = readFileSync(file).length;
       if (bytes > limit) past.push({ path: relative(root, file).split(sep).join('/'), bytes });
     }
   }
   return past.sort(byPath);
+}
+
+/** Returns the skills on `notSplitYet` that are split and whose SKILL.md is within the read limit, sorted. */
+export function splitEntriesListed(root, limit = READ_LIMIT, notSplitYet = ENTRIES_NOT_SPLIT_YET) {
+  const skills = join(root, '.github/skills');
+  return [...notSplitYet]
+    .filter((name) => {
+      const entry = join(skills, name, 'SKILL.md');
+      return existsSync(join(skills, name, 'references')) && existsSync(entry) && readFileSync(entry).length <= limit;
+    })
+    .sort();
 }
 
 /** Returns the files past their budget, the files with none and the budgets whose file isn't rendered. */
@@ -139,11 +179,15 @@ function check(root, file, shown, log) {
   const sizes = measure(root);
   const { over, missing, stale } = compare(sizes, budgets);
   const past = pastReadLimit(root);
+  const listed = splitEntriesListed(root);
   for (const { path, size, budget } of over) log(`FAIL ${path}: ${size} characters, past its budget of ${budget}`);
   for (const { path, size } of missing) log(`FAIL ${path}: ${size} characters, and no budget`);
   for (const path of stale) log(`FAIL ${path}: has a budget, but no such rendered file`);
   for (const { path, bytes } of past) {
     log(`FAIL ${path}: ${bytes} bytes, past the read limit of ${READ_LIMIT} bytes for a split skill's files`);
+  }
+  for (const name of listed) {
+    log(`FAIL .github/skills/${name}/SKILL.md: within the read limit, yet ${name} is on ENTRIES_NOT_SPLIT_YET`);
   }
   const commentOk = comment === COMMENT;
   if (!commentOk) {
@@ -164,7 +208,13 @@ function check(root, file, shown, log) {
         '(ADR-0906, ADR-0907).',
     );
   }
-  const failed = budgetFailed || past.length > 0;
+  if (listed.length > 0) {
+    log(
+      'Take each skill whose entry is within the read limit off ENTRIES_NOT_SPLIT_YET in ' +
+        'tests/node/command-size.mjs.',
+    );
+  }
+  const failed = budgetFailed || past.length > 0 || listed.length > 0;
   if (!failed) log(`PASS ${sizes.length} rendered files within their budgets in ${shown}`);
   log('The ten largest rendered files (characters / budget):');
   for (const { path, size, budget } of largest(sizes, budgets)) log(`  ${size} / ${budget ?? 'none'}  ${path}`);
