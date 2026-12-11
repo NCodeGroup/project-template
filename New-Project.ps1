@@ -176,8 +176,17 @@ try {
         if ($Visibility -eq 'public' -and (Test-Path -LiteralPath .github/workflows/codeql.yml)) {
             gh repo create $fullName "--$Visibility" --source . --remote origin
             if ($LASTEXITCODE) { throw 'Creating the remote repository failed.' }
-            gh api -X PATCH 'repos/{owner}/{repo}/code-scanning/default-setup' -f state=not-configured | Out-Null
-            if ($LASTEXITCODE) { Write-Warning "Couldn't turn CodeQL's default setup off before the first push. tools/Set-RepositoryBaseline.ps1 turns it off; a failed CodeQL default-setup run on the first commit then needs deleting by hand." }
+            $turnOff = @(gh api -X PATCH 'repos/{owner}/{repo}/code-scanning/default-setup' -f state=not-configured 2>&1)
+            if ($LASTEXITCODE) {
+                # gh's error lines alone, which 2>&1 brings in as error records, not the answer it prints beside them.
+                $why = (@($turnOff | Where-Object { $_ -is [Management.Automation.ErrorRecord] }) -join ' ').Trim()
+                if (-not $why) { $why = 'gh printed no error' }
+                $then = if ($NoBaseline) {
+                    "-NoBaseline skips tools/Set-RepositoryBaseline.ps1, so turn it off by hand, from $((Get-Location).Path), with: gh api -X PATCH repos/{owner}/{repo}/code-scanning/default-setup -f state=not-configured"
+                }
+                else { 'tools/Set-RepositoryBaseline.ps1, which runs next, turns it off' }
+                Write-Warning "Couldn't turn CodeQL's default setup off before the first push: gh api -X PATCH repos/{owner}/{repo}/code-scanning/default-setup failed ($why). $then; a failed CodeQL default-setup run on the first commit then needs deleting by hand."
+            }
             git push -u origin main
             if ($LASTEXITCODE) { throw 'Pushing to the remote repository failed.' }
         }

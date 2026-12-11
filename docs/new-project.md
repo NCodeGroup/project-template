@@ -73,6 +73,7 @@ The script runs these steps, in order.
 6. For a name that fits, it runs `gh repo create <name> --public --source . --push`; `-Visibility` replaces `--public` with `--private` or `--internal`.
    - A public project with `.github/workflows/codeql.yml` is created without `--push` instead. It turns CodeQL's default setup off first, with `gh api -X PATCH repos/{owner}/{repo}/code-scanning/default-setup -f state=not-configured`, then pushes `main`.
    - That way the default setup an organization's security configuration turns on never runs on the first commit, where its failed run would stop `/run-issues`' and `/run-epic`'s line. When GitHub refuses the turn-off, it warns and still pushes.
+      - The warning gives `gh`'s error, and says that `tools/Set-RepositoryBaseline.ps1` turns the setting off in item 7, or, with `-NoBaseline`, gives the `gh api` call to turn it off by hand.
 7. It then runs `tools/Set-RepositoryBaseline.ps1` ([Set-RepositoryBaseline.ps1](repository-baseline.md)), unless `-NoBaseline` says not to.
 
 ## Public Projects
