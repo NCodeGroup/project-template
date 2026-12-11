@@ -2157,6 +2157,10 @@ $m = @(Get-MissingText $decomposeFiles ('the repository doesn''t exist yet, or t
 $m += @(Get-MissingText 'docs\planning.md' 'A story whose repository doesn''t exist yet')
 Check 'workflow: decompose-issue reads each story''s repository, files only the rows ahead of one not created yet, and names the run that files the rest' (-not $m) ($m -join '; ')
 
+# A blocker's release whose publication failed on its tagged commit counts as published under a later release that holds it.
+$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('A release whose publication failed can be published by a later release', 'until one whose commit holds `<tagged>`', 'says that a re-run on the tag or the next version publishes it'))
+Check 'workflow: run-epic counts a blocker''s release whose publication failed as published once a later release that holds its commit is published' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
