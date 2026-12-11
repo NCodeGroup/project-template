@@ -16,6 +16,7 @@
   - It runs `Set-RepositoryBaseline.ps1 -Repo <owner>/<name>` after `gh repo create`, with the signed-in user or `-Owner`, and the push, and no `-RequireChecks`, since the baseline reads the checks from the repository's manifest
   - It skips it with `-NoBaseline`
   - For a public project with `.github/workflows/codeql.yml`, it creates the repository without `--push`, turns CodeQL's default setup off, then pushes `main`, and when GitHub refuses the turn-off it warns and still pushes
+  - For a private project with that file, it keeps `gh repo create --push` and makes no default-setup call
   - It succeeds when the baseline fails, or `gh` can't read the signed-in user, naming `<owner>` to fill in, with a warning that gives the command to run it again
   - The real baseline script takes the parameters it passes
   - `Get-RepositoryNameWarning`, which `Adopt-Project.ps1` prints, gives no note for a name that fits and, for one that doesn't, a note that names the name that fits, ADR-1001 and what a rename touches

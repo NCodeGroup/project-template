@@ -25,6 +25,9 @@
     commit, and that a public repository keeps protect: none. It checks that -Visibility private and internal pass copier
     private_repository=true, that a public repository passes no such answer, and that -Data @{ private_repository = 'false' }
     beside -Visibility private passes false, once (ADR-0052).
+    It checks that a public project with .github/workflows/codeql.yml creates the repository without --push, turns
+    CodeQL's default setup off, then pushes main, that a refused turn-off warns and still pushes, and that a private
+    project with that file keeps gh repo create --push and makes no default-setup call.
     It checks that copier runs with a COPIER_CACHE_DIR of the run's own, not the one it was given, which the run
     deletes, and that a run in this process puts the variable back (#687).
     Prints PASS or FAIL per check and exits 1 on any failure.
@@ -226,6 +229,11 @@ try {
     $warnPushed = "$(git --git-dir=$warnRemote rev-parse --verify -q main 2>$null)".Trim()
     $expected = @('gh repo create gh-codeql --public --source . --remote origin', 'gh api -X PATCH repos/{owner}/{repo}/code-scanning/default-setup -f state=not-configured') -join '|'
     Check 'github codeql: a public project with .github/workflows/codeql.yml creates the repository, turns CodeQL''s default setup off, then pushes main, and a refused turn-off warns and still pushes' ($r.ExitCode -eq 0 -and (($r.Calls | Select-Object -Skip 1) -join '|') -eq $expected -and $pushed -and $warned.ExitCode -eq 0 -and (Compress $warned.Output).Contains((Compress "Couldn't turn CodeQL's default setup off")) -and $warnPushed) "calls=$($r.Calls -join '|') pushed=$pushed warned=$($warned.Output) output=$($r.Output)"
+    # A private project keeps gh repo create --push beside its own CodeQL workflow: the turn-off is for a public project's first push.
+    $env:NEW_PROJECT_TEST_CODEQL = '1'
+    try { $r = Invoke-NewProject 'gh-codeql-private' 'github' '' @('-Visibility', 'private', '-NoBaseline') }
+    finally { $env:NEW_PROJECT_TEST_CODEQL = $null }
+    Check 'github codeql: a private project with .github/workflows/codeql.yml creates the repository with --push and makes no CodeQL default-setup call' ($r.ExitCode -eq 0 -and $r.Calls -ccontains 'gh repo create gh-codeql-private --private --source . --remote origin --push' -and -not [bool]($r.Calls -like '*default-setup*')) "calls=$($r.Calls -join '|') output=$($r.Output)"
     $r = Invoke-NewProject 'gh-none' 'github' '' @('-NoBaseline')
     Check 'github -NoBaseline: the repository is created and the baseline isn''t run' ($r.ExitCode -eq 0 -and [bool]($r.Calls -like 'gh repo create gh-none *') -and -not [bool]($r.Calls -like 'Set-*') -and -not [bool]($r.Calls -like 'gh api *')) "calls=$($r.Calls -join '|') output=$($r.Output)"
     $r = Invoke-NewProject 'gh-exit' 'github' 'baseline-exit'
