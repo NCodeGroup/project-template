@@ -103,6 +103,9 @@ Each check is under the first command it names, or under Every Command when it n
 - Every executor keeps each prose line it adds or edits within the wrap width of the lines around it and rewraps a paragraph it edits; `analyze-decision` writes a record's Context as the forces that hold today; `decompose-issue` has a story's acceptance search for something it removes exclude each use the story keeps
   - **For:** Always
 
+- `analyze-decision` changes the status line and index row of each of the repository's own records the new one supersedes or amends, and commits them with it
+  - **For:** Always
+
 ## `decompose-issue`
 
 - `_dependent-issues.md` has each generated copy of `decompose-issue`, `plan-issue`, `ship-plan` and `plan-template-update` say that a dependent issue which links a file its blocker's release adds takes that release first, in a `Take <repository> <version>` step, and links the file relatively, never at the other repository's default branch (ADR-0070)
@@ -110,6 +113,9 @@ Each check is under the first command it names, or under Every Command when it n
 - `decompose-issue` names a later story by placeholder and names `run-epic` for an epic whose stories land in another repository, `run-epic` runs nothing on an epic with no stories yet, and a filter run of `run-issues-all-in` stops right after planning when a step lists a protected path
   - **For:** Always
 - `decompose-issue` reuses open sub-issues that record decisions in place of a `Record decisions` story, and it and `plan-issue` read a bare number as an issue of this repository
+  - **For:** Always
+
+- `decompose-issue` gives a story filed in its private epic's own repository a `Part of` line and keeps the visibility rule for a story filed in another repository, and files no story in a repository the epic hasn't created yet, naming the run that files the rest
   - **For:** Always
 
 ## `execute-step`
@@ -165,6 +171,9 @@ Each check is under the first command it names, or under Every Command when it n
 - `plan-issue` stops on an issue whose work has landed, in a plan for several keeps it on the `Issue:` line with no step, recording what landed it, and plans only what is left of one that partly landed
   - **For:** Always
 - `plan-issue` stops when its read of the open pull requests fails, and never reads it as none
+  - **For:** Always
+
+- `plan-issue` and the plan format act only on the comments the project's own people wrote, and the plan format's check before handoff asks that each read a step's new text makes says what its failure does
   - **For:** Always
 
 ## `plan-template-update`
@@ -377,6 +386,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `triage-issues` judges an issue that is both planned and in progress as in progress, and lists every match when a filter run of `run-issues-all-in` lifts its limit of 20; a feedback Task that changes what a rule does is a feature; every file a generator writes from an unprotected source counts as that source
   - **For:** Always
 - `triage-issues` judges an issue whose change already landed `done`, checked against the code, and routes it to the maintainer to close as completed, with no decline label
+  - **For:** Always
+- `triage-issues` fetches `origin` before it judges an issue done, reads the code from the default branch's `origin` ref, and stops when the fetch fails
   - **For:** Always
 - `triage-issues` reads the open pull requests once, a page at a time, judges no issue ready when that read fails, and, with `plan-issue`, counts a pull request as naming an issue only by a `Closes`, `Fixes`, `Resolves` or `Refs` line or its `worktree-issue-<number>` branch
   - **For:** Always
