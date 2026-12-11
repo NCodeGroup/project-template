@@ -2138,6 +2138,10 @@ $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'and running each command 
 $m += @(Get-MissingText ($addressFiles + $copilotAddressFiles) 'and running each command or tool whose behavior an item states, such as the exit code a command gives in a case, on a fixture')
 Check 'workflow: run-issues and address-feedback judge a claim about how a command behaves by running it on a fixture' (-not $m) ($m -join '; ')
 
+# The plan format's check before handoff asks that each read a step's new text makes says what its failure does.
+$m = @(Get-MissingText $planFormatFiles 'For each read a step''s new text makes, such as a `git` or `gh` command a command''s text gives')
+Check 'workflow: the plan format''s check before handoff asks that each read a step''s new text makes says what its failure does' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
