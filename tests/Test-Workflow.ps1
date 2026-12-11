@@ -2174,6 +2174,11 @@ Check 'workflow: triage-issues fetches origin before it judges an issue done, an
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Then hand `ship-plan` to a subagent with `draft answered` once more', '`ship-plan` with `draft answered` and the comment as this item says for the merge step, saying in the comment that the default branch was merged in to bring', '`ship-plan` with `draft answered` and the comment as this item says for the merge step, saying in the comment that the default branch was merged in to resolve'))
 Check 'workflow: run-issues hands ship-plan the extra instructions draft answered at each push it makes to the open pull request, so no handoff asks the landing question again' (-not $m) ($m -join '; ')
 
+# run-epic and run-feedback give ship-plan the extra instructions answered when they finish a merged plan.
+$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) 'with that worktree as `ship-plan`''s folder and the extra instructions `answered`, which has it show the landing summary and go on without asking')
+$m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) 'with that folder as the plan''s folder and the extra instructions `answered`, which has it show the landing summary and go on without asking')
+Check 'workflow: run-epic and run-feedback hand ship-plan the extra instructions answered when they finish a merged pull request''s plan, so it asks no landing question' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'

@@ -223,6 +223,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - Stop the Line leaves out a failed run a later run of the same workflow passed on the same commit, `run-epic` reads each repository a callout line names, the callout gives each its own line, and `decompose-issue` links an open issue a new story blocks
   - **For:** Always
+- `run-epic` and `run-feedback` hand `ship-plan` the extra instructions `answered` when they finish a merged pull request's plan, so it shows the landing summary and asks nothing
+  - **For:** Always
 - `run-epic` attaches a sibling clone whose `origin` names the repository, whatever its folder's name, and clones one only when none does
   - **For:** Always
 - `run-epic` on autopilot keeps each open pull request's wait between passes and sleeps the shortest, or 300 seconds when no story has an open pull request
