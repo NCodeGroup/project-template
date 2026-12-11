@@ -47,6 +47,9 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The part token makes a part of the Copilot skill in a prompt that a `{{BODY:name|input}}` include brings and in a fragment, and a `{{PROMPT:name|input}}` include of a prompt keeps the part's text in place, as an agent does (ADR-0906)
   - **For:** Always
+- `Join-HybridPart` in `workflow/HybridWorkflow.psm1` gives the text a split skill held before its split, each part back in place of the line in its entry that names it and the entry's note and list dropped (ADR-0907)
+  - It gives a skill with no `references/` folder as it is, and stops on a file the list doesn't name and on a listed part with no file
+  - **For:** Always
 - The plan format and the changelog rules give a breaking change the project holds for a later bundled major no `Release:` line unless it releases that major, and still set `version.json` to that major
   - **For:** Always
 - The plan format dry-runs a plan in a clone beside the main checkout, where a sibling repository resolves as a step finds it and a build that refuses the temp folder, such as MSBuild's, works as in the worktree

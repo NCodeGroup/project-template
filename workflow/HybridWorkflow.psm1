@@ -148,4 +148,44 @@ function Split-HybridPart([string]$Text) {
     [pscustomobject]@{ Body = $body; Parts = $parts }
 }
 
-Export-ModuleMember -Function Get-HybridTemplateDir, Read-HybridTemplateFile, Get-HybridTemplateList, Get-HybridTemplate, Expand-HybridInclude, Get-HybridPromptText, Expand-HybridPart, Split-HybridPart, Get-HybridPartNote
+# The text a split skill held before its split, as ADR-0907 decision 4 in the template's decision records checks it:
+# its SKILL.md without the note and the list of parts that open its body, with each line that names a part replaced
+# by that part's text from references/<name>.md. A skill folder with no references folder gives its SKILL.md as it
+# is. Throws when the entry doesn't open with the note and a list, a listed part has no file or no line that names it
+# exactly once, or the references folder holds a file the list doesn't name.
+function Join-HybridPart([string]$Folder) {
+    $text = [IO.File]::ReadAllText((Join-Path $Folder 'SKILL.md'))
+    $references = Join-Path $Folder 'references'
+    if (-not (Test-Path -LiteralPath $references)) { return $text }
+    $lines = $text -split "`n"
+    $close = [Array]::IndexOf($lines, '---', 1)
+    $note = ((Get-HybridPartNote ([ordered]@{})) -split "`n")[0]
+    if ($lines[0] -cne '---' -or $close -lt 1 -or $lines[$close + 1] -cne $note -or $lines[$close + 2] -cne '') { throw "$Folder\SKILL.md doesn't open with the note on its parts." }
+    $pointers = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+    $i = $close + 3
+    while ($i -lt $lines.Count -and $lines[$i] -cmatch '^- `references/([a-z0-9]+(?:-[a-z0-9]+)*)\.md`: (.+)$') {
+        $pointers[(Get-HybridPartPointer $Matches[1] $Matches[2])] = $Matches[1]
+        $i++
+    }
+    if ($pointers.Count -eq 0 -or $i -ge $lines.Count -or $lines[$i] -cne '') { throw "$Folder\SKILL.md lists no part, or no blank line follows its list." }
+    $listed = @($pointers.Values | ForEach-Object { "$_.md" })
+    $unlisted = @(Get-ChildItem -LiteralPath $references -Force | Where-Object { $_.Name -cnotin $listed } | ForEach-Object Name)
+    if ($unlisted) { throw "$references holds $($unlisted -join ', '), which the list of parts doesn't name." }
+    $seen = @{}
+    $joined = @(
+        $lines[0..$close]
+        foreach ($line in $lines | Select-Object -Skip ($i + 1)) {
+            if (-not $pointers.ContainsKey($line)) { $line; continue }
+            $name = $pointers[$line]
+            $seen[$name] = 1 + [int]$seen[$name]
+            $file = Join-Path $references "$name.md"
+            if (-not (Test-Path -LiteralPath $file)) { throw "$Folder\SKILL.md lists $name, which has no file in references." }
+            [IO.File]::ReadAllText($file).TrimEnd("`n")
+        }
+    )
+    $unseen = @($pointers.Values | Where-Object { $seen[$_] -ne 1 })
+    if ($unseen) { throw "$Folder\SKILL.md doesn't name each of these parts exactly once where its text stood: $($unseen -join ', ')." }
+    $joined -join "`n"
+}
+
+Export-ModuleMember -Function Get-HybridTemplateDir, Read-HybridTemplateFile, Get-HybridTemplateList, Get-HybridTemplate, Expand-HybridInclude, Get-HybridPromptText, Expand-HybridPart, Split-HybridPart, Get-HybridPartNote, Join-HybridPart

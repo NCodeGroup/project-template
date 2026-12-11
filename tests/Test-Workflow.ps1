@@ -937,6 +937,30 @@ $partIncludeFaults = @(
 )
 Import-Module (Join-Path $workflow 'HybridWorkflow.psm1') -Force
 Check 'workflow: a part in a prompt a {{BODY:...}} include brings, or in a fragment, stays a part of the Copilot skill, and a {{PROMPT:name|...}} include of a prompt keeps its text in place (ADR-0906)' (-not $partIncludeFaults) ($partIncludeFaults -join '; ')
+# Join-HybridPart puts each part of a split skill back in place of the line in its entry that names it and drops the
+# entry's note and list, giving the text the skill held before its split, gives a skill with no references folder as
+# it is, and stops on a file the list doesn't name and on a listed part with no file (the template's ADR-0907).
+$joinSkill = Join-Path $Work 'join-skill'
+$joinParts = Join-Path $joinSkill 'references'
+New-Item -ItemType Directory -Force $joinParts | Out-Null
+$joinHead = "---`nname: join-fixture`n---`n"
+$joinBody = "Before.`n{{PART:first-part|when a}}`nThe first part, with $([char]0xE9).`n{{/PART}}`n`nBetween.`n{{PART:second-part|when b}}`nThe second part.`n{{/PART}}`n"
+$joinSplit = Split-HybridPart $joinBody
+[IO.File]::WriteAllText((Join-Path $joinSkill 'SKILL.md'), ($joinHead + (Get-HybridPartNote $joinSplit.Parts) + "`n`n" + $joinSplit.Body).TrimEnd() + "`n")
+foreach ($joinName in $joinSplit.Parts.Keys) { [IO.File]::WriteAllText((Join-Path $joinParts "$joinName.md"), $joinSplit.Parts[$joinName].Text.TrimEnd() + "`n") }
+$joinFaults = @(
+    $joined = try { Join-HybridPart $joinSkill } catch { $_.Exception.Message }
+    if ($joined -cne ($joinHead + (Expand-HybridPart $joinBody)).TrimEnd() + "`n") { "the joined text: $joined" }
+    [IO.File]::WriteAllText((Join-Path $joinParts 'stray.md'), "Stray.`n")
+    $joinMessage = try { Join-HybridPart $joinSkill | Out-Null; '(no error)' } catch { $_.Exception.Message }
+    if (-not $joinMessage.Contains('stray.md, which the list of parts doesn''t name')) { "a file the list doesn't name: $joinMessage" }
+    Remove-Item -LiteralPath (Join-Path $joinParts 'stray.md'), (Join-Path $joinParts 'second-part.md')
+    $joinMessage = try { Join-HybridPart $joinSkill | Out-Null; '(no error)' } catch { $_.Exception.Message }
+    if (-not $joinMessage.Contains('lists second-part, which has no file in references')) { "a listed part with no file: $joinMessage" }
+    Remove-Item -LiteralPath $joinParts -Recurse
+    if ((Join-HybridPart $joinSkill) -cne [IO.File]::ReadAllText((Join-Path $joinSkill 'SKILL.md'))) { 'a skill with no references folder isn''t given as it is' }
+)
+Check 'workflow: Join-HybridPart gives the text a split skill held before its split, gives a skill with no references folder as it is, and stops on a file the list doesn''t name and on a listed part with no file (ADR-0907)' (-not $joinFaults) ($joinFaults -join '; ')
 $list = & (Join-Path $workflow 'New-PlanPrompt.ps1') -List | Out-String
 $prompt = & (Join-Path $workflow 'New-PlanPrompt.ps1') plan-feature 'Add CSV export' | Out-String
 Check 'workflow: New-PlanPrompt lists the templates and composes a prompt' ($list.Contains('execute-step') -and $prompt.Contains('Add CSV export') -and $prompt.Contains('### [ ] 1.'))
