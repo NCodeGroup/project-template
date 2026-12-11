@@ -49,7 +49,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `Join-HybridPart` in `workflow/HybridWorkflow.psm1` gives the text a split skill held before its split, each part back in place of the line in its entry that names it and the entry's note and list dropped (ADR-0907)
   - It gives a skill with no `references/` folder as it is, and stops on a file the list doesn't name and on a listed part with no file
-  - The checks that read a Copilot skill's `SKILL.md` for a rule's text read it through `Join-HybridPart`, so a rule that stands in a part counts
+  - Each check that reads a Copilot skill's `SKILL.md` by its path, for a rule's text or for a text it must no longer hold, reads it through `Join-HybridPart`, so a text that stands in a part counts; a check that walks a folder reads each part as a file of its own
   - **For:** Always
 - The plan format and the changelog rules give a breaking change the project holds for a later bundled major no `Release:` line unless it releases that major, and still set `version.json` to that major
   - **For:** Always
