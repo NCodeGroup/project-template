@@ -50,7 +50,13 @@ if (Test-Path $Work) { Remove-Item -LiteralPath $Work -Recurse -Force }
 $copierCache = $env:COPIER_CACHE_DIR
 if (-not $copierCache) { $env:COPIER_CACHE_DIR = Join-Path $Work 'copier-cache' }
 $tpl = Join-Path $Work 'template-repo'
-$tplUrl = & (Join-Path $PSScriptRoot 'New-TemplateSnapshot.ps1') $tpl
+# v0.1.0 holds a part of a Copilot skill that v0.2.0 drops, as an update of a split skill can.
+$droppedPart = '.github/skills/plan-feature/references/dropped-part.md'
+$addedPart = '.github/skills/plan-feature/references/added-part.md'
+$tplUrl = & (Join-Path $PSScriptRoot 'New-TemplateSnapshot.ps1') $tpl -BeforeCommit {
+    $null = New-Item -ItemType Directory -Force 'template/.github/skills/plan-feature/references'
+    Set-Content -LiteralPath 'template/.github/skills/plan-feature/references/dropped-part.md' 'A part dropped in v0.2.0.' -NoNewline
+}
 
 # Get-PreReleaseAnswer and Invoke-TemplateRender from the template's script, with a stand-in Copier that records its arguments: the render's pre_release comes from -Data, else from AGENTS.md's Landing section.
 $preRelease = & {
@@ -116,6 +122,7 @@ Check 'unit: an update gives a Node.js project whose answers lack package_manage
 Invoke-Copier copy --defaults --quiet --vcs-ref v0.1.0 --data 'project_name=Test python' --data 'stack=python' --data 'workflow_tools=[claude, copilot, local]' $tplUrl (Join-Path $Work 'python')
 
 $project = Join-Path $Work 'python'
+$hadDroppedPart = Test-Path -LiteralPath (Join-Path $project $droppedPart)
 # Each project runs its own copy of the update script.
 $updateProject = Join-Path $project '.template\Update-Project.ps1'
 $handoffMarker = 'Update-Project.ps1 from v0.2.0 is running.'
@@ -167,6 +174,8 @@ try {
     Edit-File .github/workflows/scorecard.yml.jinja 'timeout-minutes: 15' 'timeout-minutes: 20'
     Remove-Item -LiteralPath .claude/commands/analyze-decision.md
     Set-Content -LiteralPath $added 'Added in v0.2.0.' -NoNewline
+    Remove-Item -LiteralPath $droppedPart
+    Set-Content -LiteralPath $addedPart 'A part added in v0.2.0.' -NoNewline
     # A new version of the update script, which the project's v0.1.0 copy must hand the update over to.
     Edit-File .template/Update-Project.ps1 "`$ErrorActionPreference = 'Stop'`n" "`$ErrorActionPreference = 'Stop'`n'$handoffMarker'`n"
 }
@@ -211,6 +220,7 @@ try {
     Check 'update: keeps an action pin the project moved past the new version''s and lists it as kept, not as a discarded edit (#495)' ((Select-String -LiteralPath .github/workflows/scorecard.yml -SimpleMatch 'upload-sarif@0123456789abcdef0123456789abcdef01234567 # v999.0.0' -Quiet) -and (Select-String -LiteralPath .github/workflows/scorecard.yml -SimpleMatch 'timeout-minutes: 20' -Quiet) -and $output -match '(?m)^  \.github/workflows/scorecard\.yml: github/codeql-action/upload-sarif v999\.0\.0, where the template pins v' -and $output -notmatch '(?m)^  \.github/workflows/scorecard\.yml\r?$') $output.Trim()
     Check 'update: file removed from the template deleted' (-not (Test-Path -LiteralPath .claude/commands/analyze-decision.md))
     Check 'update: file added to the template created' ([bool](git ls-files -- $added))
+    Check 'update: a part a Copilot skill gains is created, and one it drops is deleted' ($hadDroppedPart -and [bool](git ls-files -- $addedPart) -and -not (Test-Path -LiteralPath $droppedPart)) $output.Trim()
     Check 'update: no conflict markers or .rej files' (-not (git grep -lE '^(<<<<<<<|>>>>>>>) ') -and -not (Get-ChildItem -Recurse -Filter '*.rej' -File))
     Check 'update: answers record v0.2.0' ((Get-Content -LiteralPath .copier-answers.yml -Raw) -match '(?m)^_commit: v0\.2\.0$')
     Check 'update: .template-version records v0.2.0' ((Get-Content -LiteralPath .template-version -Raw) -eq "v0.2.0`n")

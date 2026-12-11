@@ -2,7 +2,9 @@
 // size is its character count, as a JavaScript string's length counts it; its budget is kept in one file,
 // tests/command-size-budgets.json, and check fails on a file past its budget, one with no budget, a budget for a file
 // that isn't rendered, a root with no rendered file and a budget file whose comment isn't the one write writes, and
-// reports the ten largest files.
+// reports the ten largest files. It also fails on a file of a split skill, a folder under .github/skills that holds a
+// references folder, past the read limit of 16,000 bytes of UTF-8, as ADR-0907 says; a skill not split yet keeps only
+// its budgets.
 //   node tests/node/command-size.mjs check [--root <folder>] [--budgets <file>]
 //   node tests/node/command-size.mjs write [--root <folder>] [--budgets <file>]
 // <folder> defaults to template/, the copies tools/Update-Template.ps1 renders, and <file> to the budget file. write
@@ -28,6 +30,9 @@ export const RENDERED_FOLDERS = [
   '.github/skills',
 ];
 
+/** The most UTF-8 bytes each file of a split skill holds, its SKILL.md and each part (ADR-0907 decision 1). */
+export const READ_LIMIT = 16000;
+
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
 function walk(folder) {
@@ -51,6 +56,21 @@ export function measure(root) {
     }
   }
   return sizes.sort(byPath);
+}
+
+/** Returns `{ path, bytes }` for each file of a split skill past the read limit in UTF-8 bytes, sorted by path. */
+export function pastReadLimit(root, limit = READ_LIMIT) {
+  const skills = join(root, '.github/skills');
+  if (!existsSync(skills)) return [];
+  const past = [];
+  for (const entry of readdirSync(skills, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !existsSync(join(skills, entry.name, 'references'))) continue;
+    for (const file of walk(join(skills, entry.name))) {
+      const bytes = readFileSync(file).length;
+      if (bytes > limit) past.push({ path: relative(root, file).split(sep).join('/'), bytes });
+    }
+  }
+  return past.sort(byPath);
 }
 
 /** Returns the files past their budget, the files with none and the budgets whose file isn't rendered. */
@@ -118,24 +138,34 @@ function check(root, file, shown, log) {
   }
   const sizes = measure(root);
   const { over, missing, stale } = compare(sizes, budgets);
+  const past = pastReadLimit(root);
   for (const { path, size, budget } of over) log(`FAIL ${path}: ${size} characters, past its budget of ${budget}`);
   for (const { path, size } of missing) log(`FAIL ${path}: ${size} characters, and no budget`);
   for (const path of stale) log(`FAIL ${path}: has a budget, but no such rendered file`);
+  for (const { path, bytes } of past) {
+    log(`FAIL ${path}: ${bytes} bytes, past the read limit of ${READ_LIMIT} bytes for a split skill's files`);
+  }
   const commentOk = comment === COMMENT;
   if (!commentOk) {
     log(`FAIL ${shown}: its comment isn't the one node tests/node/command-size.mjs write writes, which restores it`);
   }
   if (sizes.length === 0) log(`FAIL ${root}: no rendered command, prompt, skill or agent under it`);
-  const failed = !commentOk || sizes.length === 0 || over.length + missing.length + stale.length > 0;
-  if (failed) {
+  const budgetFailed = !commentOk || sizes.length === 0 || over.length + missing.length + stale.length > 0;
+  if (budgetFailed) {
     log(
       `Shorten each file past its budget, or raise its budget in ${shown} and say why under the plan's Decisions ` +
         '(ADR-0902 decision 12); node tests/node/command-size.mjs write adds a budget for each new file and drops ' +
         'each stale one.',
     );
-  } else {
-    log(`PASS ${sizes.length} rendered files within their budgets in ${shown}`);
   }
+  if (past.length > 0) {
+    log(
+      "Move more of each split skill's sections into parts, or cut a part past the limit into numbered parts " +
+        '(ADR-0906, ADR-0907).',
+    );
+  }
+  const failed = budgetFailed || past.length > 0;
+  if (!failed) log(`PASS ${sizes.length} rendered files within their budgets in ${shown}`);
   log('The ten largest rendered files (characters / budget):');
   for (const { path, size, budget } of largest(sizes, budgets)) log(`  ${size} / ${budget ?? 'none'}  ${path}`);
   return failed ? 1 : 0;

@@ -57,7 +57,7 @@ function Get-HybridTemplate([string]$Name) {
     $t
 }
 
-# Replaces {{PROMPT:name|input}} with that template's body (plus the plan format when it appends one), and {{BODY:name|input}} with its body alone. A fragment's own includes are expanded too.
+# Replaces {{PROMPT:name|input}} with that template's body (plus the plan format when it appends one), and {{BODY:name|input}} with its body alone. A fragment's own includes are expanded too. Part tokens stay, except in a {{PROMPT:name|input}} include of a prompt, which keeps each part's text in place, as an agent does.
 function Expand-HybridInclude([string]$Text) {
     [regex]::Replace($Text, '\{\{(PROMPT|BODY):([A-Za-z0-9_-]+)(?:\|([^}]*))?\}\}', {
             param($m)
@@ -70,15 +70,82 @@ function Expand-HybridInclude([string]$Text) {
         })
 }
 
-# Full prompt text for a template; {{INPUT}} becomes $Placeholder (literal task text, $ARGUMENTS, ${input:...}) and {{STATE_SCRIPT}} becomes the command that runs Get-PlanState.ps1. With -TemplateFeedback, a template whose role isn't executor ends with _template-feedback.md; includes never pass it, so a command holds the section once. A template whose role is orchestrator opens with _coordinator-model.md.
-function Get-HybridPromptText([string]$Name, [string]$Placeholder, [string]$StateScript = 'pwsh -NoProfile -File .template/Get-PlanState.ps1', [switch]$TemplateFeedback) {
+# Full prompt text for a template; {{INPUT}} becomes $Placeholder (literal task text, $ARGUMENTS, ${input:...}) and {{STATE_SCRIPT}} becomes the command that runs Get-PlanState.ps1. With -TemplateFeedback, a template whose role isn't executor ends with _template-feedback.md; includes never pass it, so a command holds the section once. A template whose role is orchestrator opens with _coordinator-model.md. With -KeepParts, each part token stays, for the installer to split a Copilot skill by; without it, each part's text stays in place.
+function Get-HybridPromptText([string]$Name, [string]$Placeholder, [string]$StateScript = 'pwsh -NoProfile -File .template/Get-PlanState.ps1', [switch]$TemplateFeedback, [switch]$KeepParts) {
     $t = Get-HybridTemplate $Name
     $text = $t.Body
     if ($t.Role -eq 'orchestrator') { $text = (Read-HybridTemplateFile (Join-Path (Get-HybridTemplateDir) '_coordinator-model.md')).Body.TrimEnd() + "`n`n" + $text }
     if ($t.AppendFormat) { $text = $text.TrimEnd() + "`n`n" + (Read-HybridTemplateFile (Join-Path (Get-HybridTemplateDir) '_plan-format.md')).Body }
     if ($TemplateFeedback -and $t.Role -ne 'executor') { $text = $text.TrimEnd() + "`n`n" + (Read-HybridTemplateFile (Join-Path (Get-HybridTemplateDir) '_template-feedback.md')).Body }
     $text = $text.Replace('{{INPUT}}', $Placeholder)
-    (Expand-HybridInclude $text).Replace('{{STATE_SCRIPT}}', $StateScript)
+    $text = (Expand-HybridInclude $text).Replace('{{STATE_SCRIPT}}', $StateScript)
+    if ($KeepParts) { $text } else { Expand-HybridPart $text }
 }
 
-Export-ModuleMember -Function Get-HybridTemplateDir, Read-HybridTemplateFile, Get-HybridTemplateList, Get-HybridTemplate, Expand-HybridInclude, Get-HybridPromptText
+# A part token marks a section of a template's text as a part (the template's ADR-0906): a line {{PART:<name>|<case>}},
+# the section's lines, then a line {{/PART}}. <name> is lowercase ASCII letters and digits in words joined by single
+# hyphens; <case> says when a reader needs the section, such as "when the kind of plan is bugfix" or "every run".
+# Returns the text's lines and parts in order (Items) and the parts by name (Parts), each with its Name, Case and Lines.
+# Throws on a token not alone on its line, a part inside a part, a {{/PART}} that closes none, a part never closed, a
+# name used twice, a name or case of the wrong shape, and a part that is empty or starts or ends with a blank line.
+# A token line counts wherever it stands, inside a fenced code block too, so a template never shows a token's text.
+function Get-HybridPartSection([string]$Text) {
+    $items = [Collections.Generic.List[object]]::new()
+    $parts = [ordered]@{}
+    $open = $null
+    foreach ($line in $Text -split "`n") {
+        if ($line -cmatch '^\{\{PART:([^|}]*)\|([^}]*)\}\}$') {
+            $name = $Matches[1]
+            $case = $Matches[2].Trim()
+            if ($open) { throw "Part '$($open.Name)' holds another part, '$name': a part names no other part." }
+            if ($name -cnotmatch '^[a-z0-9]+(-[a-z0-9]+)*$') { throw "Part name '$name' isn't lowercase ASCII letters and digits in words joined by single hyphens." }
+            if (-not $case) { throw "Part '$name' names no case." }
+            if ($parts.Contains($name)) { throw "Part '$name' is named twice." }
+            $open = [pscustomobject]@{ Name = $name; Case = $case; Lines = [Collections.Generic.List[string]]::new() }
+            $parts[$name] = $open
+        }
+        elseif ($line -ceq '{{/PART}}') {
+            if (-not $open) { throw '{{/PART}} closes no part.' }
+            if ($open.Lines.Count -eq 0 -or -not $open.Lines[0].Trim() -or -not $open.Lines[$open.Lines.Count - 1].Trim()) { throw "Part '$($open.Name)' is empty, or starts or ends with a blank line." }
+            $items.Add($open)
+            $open = $null
+        }
+        elseif ($line.Contains('{{PART:') -or $line.Contains('{{/PART}}')) { throw "A part token stands alone on its line: $line" }
+        elseif ($open) { $open.Lines.Add($line) }
+        else { $items.Add($line) }
+    }
+    if ($open) { throw "Part '$($open.Name)' has no {{/PART}} line." }
+    [pscustomobject]@{ Items = $items; Parts = $parts }
+}
+
+# The line a split skill's entry holds where a part's text stood (the template's ADR-0906 decision 5).
+function Get-HybridPartPointer([string]$Name, [string]$Case) {
+    'The text of this section is in `references/{0}.md`: read that part {1}.' -f $Name, $Case
+}
+
+# The note and the list of parts that open a split skill's entry, right after its front matter (the template's
+# ADR-0906 decision 5). $Parts is Split-HybridPart's Parts.
+function Get-HybridPartNote($Parts) {
+    $list = foreach ($name in $Parts.Keys) { '- `references/{0}.md`: {1}' -f $name, $Parts[$name].Case }
+    'This command is in parts. Read this file whole first, then each part the list below names, whole, from the `references/` folder beside this file, when its case applies and before you act on that case:' + "`n`n" + ($list -join "`n")
+}
+
+# $Text with each part token line dropped, so each part's text stays in place, word for word: what every render but a
+# Copilot skill gets. Text without a part comes back as it is.
+function Expand-HybridPart([string]$Text) {
+    $read = Get-HybridPartSection $Text
+    if ($read.Parts.Count -eq 0) { return $Text }
+    @(foreach ($item in $read.Items) { if ($item -is [string]) { $item } else { $item.Lines } }) -join "`n"
+}
+
+# Splits $Text for a Copilot skill: Body is the text with each part's lines replaced by the line that names it, and
+# Parts holds each part by name, in the order they stand, with its Case and Text.
+function Split-HybridPart([string]$Text) {
+    $read = Get-HybridPartSection $Text
+    $parts = [ordered]@{}
+    foreach ($p in $read.Parts.Values) { $parts[$p.Name] = [pscustomobject]@{ Case = $p.Case; Text = $p.Lines -join "`n" } }
+    $body = @(foreach ($item in $read.Items) { if ($item -is [string]) { $item } else { Get-HybridPartPointer $item.Name $item.Case } }) -join "`n"
+    [pscustomobject]@{ Body = $body; Parts = $parts }
+}
+
+Export-ModuleMember -Function Get-HybridTemplateDir, Read-HybridTemplateFile, Get-HybridTemplateList, Get-HybridTemplate, Expand-HybridInclude, Get-HybridPromptText, Expand-HybridPart, Split-HybridPart, Get-HybridPartNote

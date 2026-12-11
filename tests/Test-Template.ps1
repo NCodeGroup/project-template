@@ -1733,6 +1733,46 @@ $stale = @(Get-StaleWorkflowFile (Join-Path $repoRoot 'template') | Select-Objec
 Check 'generated workflow files match workflow/templates (else run tools\Update-Template.ps1)' (-not $stale) ($stale -join ', ')
 $stale = @(Get-StaleWorkflowFile $repoRoot | Select-Object -Unique)
 Check 'this repository''s own workflow files match workflow/templates (else run tools\Update-Template.ps1)' (-not $stale) ($stale -join ', ')
+# A {{PART:<name>|<case>}} token makes the section it wraps a part of the Copilot skill alone, in the skill's references/
+# folder, and every other render keeps the section in place, word for word; a regeneration deletes a part whose token is
+# gone (the template's ADR-0906). Copies of workflow/ and tools/Update-Template.ps1 render a fixture command.
+$partsRoot = Join-Path $Work 'parts'
+New-Item -ItemType Directory -Force (Join-Path $partsRoot 'tools'), (Join-Path $partsRoot 'template') | Out-Null
+Copy-Item -LiteralPath $workflow -Destination $partsRoot -Recurse
+Copy-Item -LiteralPath (Join-Path $repoRoot 'tools\Update-Template.ps1') -Destination (Join-Path $partsRoot 'tools')
+Invoke-Git -C $partsRoot init -q
+$e = [char]0xE9
+$partSource = Join-Path $partsRoot 'workflow\templates\parts-fixture.md'
+$partHead = "---`ndescription: A fixture command with a part`nargument-hint: Anything`nrole: executor`nappend-format: false`n---`nBefore the part.`n`n"
+$partText = "### Fixture Section`n`nThe part's text, for {{INPUT}}, with $e."
+[IO.File]::WriteAllText($partSource, "$partHead{{PART:fixture-part|when the fixture's case applies}}`n$partText`n{{/PART}}`n`nAfter the part.`n")
+& (Join-Path $partsRoot 'tools\Update-Template.ps1') | Out-Null
+$skillDir = Join-Path $partsRoot 'template\.github\skills\parts-fixture'
+$skillText = [IO.File]::ReadAllText((Join-Path $skillDir 'SKILL.md'))
+$partFile = Join-Path $skillDir 'references\fixture-part.md'
+$wantSkill = "---`nname: parts-fixture`ndescription: `"A fixture command with a part`"`n---`n" +
+    "This command is in parts. Read this file whole first, then each part the list below names, whole, from the ``references/`` folder beside this file, when its case applies and before you act on that case:`n`n" +
+    "- ``references/fixture-part.md``: when the fixture's case applies`n`nBefore the part.`n`n" +
+    "The text of this section is in ``references/fixture-part.md``: read that part when the fixture's case applies.`n`nAfter the part.`n"
+$wantPart = "### Fixture Section`n`nThe part's text, for the request given after the command name, with $e.`n"
+$composed = & (Join-Path $partsRoot 'workflow\New-PlanPrompt.ps1') parts-fixture 'a task' | Out-String
+$partFaults = @(
+    if ($skillText -cne $wantSkill) { "SKILL.md differs: $skillText" }
+    if (-not (Test-Path -LiteralPath $partFile) -or [IO.File]::ReadAllText($partFile) -cne $wantPart) { 'references/fixture-part.md is missing or differs' }
+    if (-not (Test-Path -LiteralPath (Join-Path $partsRoot '.github\skills\parts-fixture\references\fixture-part.md'))) { 'the repository root''s skill has no part' }
+    foreach ($inline in '.claude\commands\parts-fixture.md', '.github\prompts\parts-fixture.prompt.md', '.github\prompts\parts-fixture-local.prompt.md') {
+        $t = [IO.File]::ReadAllText((Join-Path $partsRoot "template\$inline"))
+        if (-not $t.Contains("Before the part.`n`n### Fixture Section`n`nThe part's text, for ") -or -not $t.Contains(", with $e.`n`nAfter the part.`n") -or $t.Contains('{{') -or $t.Contains('references/')) { "${inline}: the section isn't in place, word for word" }
+    }
+    if (-not $composed.Contains("Before the part.`n`n### Fixture Section`n`nThe part's text, for a task, with $e.`n`nAfter the part.")) { 'New-PlanPrompt.ps1: the section isn''t in place, word for word' }
+)
+Check 'workflow: a {{PART:...}} token makes its section a part in the Copilot skill''s references/ folder, named in the entry''s note, list and pointer line, and every other render keeps it in place, word for word (ADR-0906)' (-not $partFaults) ($partFaults -join '; ')
+[IO.File]::WriteAllText($partSource, "$partHead$partText`n`nAfter the part.`n")
+& (Join-Path $partsRoot 'workflow\Install-HybridWorkflow.ps1') -Repo $partsRoot -NoVersionMarker | Out-Null
+$rootPartGone = -not (Test-Path -LiteralPath (Join-Path $partsRoot '.github\skills\parts-fixture\references'))
+& (Join-Path $partsRoot 'tools\Update-Template.ps1') | Out-Null
+$skillText = [IO.File]::ReadAllText((Join-Path $skillDir 'SKILL.md'))
+Check 'workflow: a regeneration deletes a part whose token is gone, and so does the installer where it writes the skill again (ADR-0906)' ($rootPartGone -and -not (Test-Path -LiteralPath (Join-Path $skillDir 'references')) -and $skillText.Contains("Before the part.`n`n### Fixture Section") -and -not $skillText.Contains('This command is in parts.')) $skillText
 # Each rendered command, prompt, skill and agent stays within the size budget tests/command-size-budgets.json keeps for it, and a change that grows one past it raises that budget (ADR-0902 decision 12).
 $sizeCases = node --test "$repoRoot/tests/node/command-size.test.mjs" 2>&1 | Out-String
 Check 'tests/node/command-size.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $sizeCases.Trim()

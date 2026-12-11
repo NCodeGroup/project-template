@@ -52,6 +52,7 @@
   - The logo kit itself, and every other NCode mark, is in NCodeGroup/brand.
 - `AGENTS.md`, `.claude/settings.json`, `.vscode/settings.json`, `.gitignore`: This repository's own agent instructions and settings: AI attribution avoided in commits ([Commit Attribution](../README.md#commit-attribution)), Claude Code's auto memory off, and Claude Code's worktrees ignored
 - `.claude/`, `.github/agents/`, `.github/prompts/`, `.github/skills/`, `.template/Get-PlanState.ps1`: This repository's own workflow: the same generated files as `template/` gets, committed so that working on the template with Claude Code or Copilot has `/plan-feature`, `/orchestrate-plan` and the rest on any PC that clones it. Never edit them; `tools/Update-Template.ps1` regenerates them
+  - A Copilot skill whose source marks a section with a `{{PART:<name>|<case>}}` token is split, as [ADR-0906](../template/docs/decisions/project-template/0906-a-shipped-skill-longer-than-one-read-is-split-into-parts-in-its-own-folder.md) says: `.github/skills/<command>/SKILL.md` is its entry, and `references/<name>.md` beside it holds each part, here and under `template/`.
 - `tests/`: This repository's tests, one script per area: they find the repository root themselves, run from any folder, and CI runs them all, except the end-to-end tests in `tests/e2e/`, which it only sets up
 - `tests/Test-Template.ps1`: Render every stack and check the result
 - `tests/Test-Workflow.ps1`: Check the workflow's text in its generated commands, prompts, skills and agents, and its scripts on fixtures
@@ -188,7 +189,7 @@
   - `check-exclude.mjs`, which renders `copier.yml`'s `_exclude` patterns without answers.
   - `check-devcontainer.mjs`, which fails when a step of a render's `copilot-setup-steps.yml` has no counterpart in its dev container's setup.
   - `comment-width.mjs`, which finds the comment lines past 120 columns in a render and wraps them in the template's sources, with its `node --test` cases in `comment-width.test.mjs`.
-  - `command-size.mjs`, which fails on a rendered command, prompt, skill or agent past its budget in `tests/command-size-budgets.json` and reports the ten largest, and whose `write` adds a budget for each new file, with its `node --test` cases in `command-size.test.mjs`.
+  - `command-size.mjs`, which fails on a rendered command, prompt, skill or agent past its budget in `tests/command-size-budgets.json` and on a split skill's file past 16,000 bytes, and reports the ten largest, and whose `write` adds a budget for each new file, with its `node --test` cases in `command-size.test.mjs`.
   - `transcript-review.test.mjs`, the `node --test` cases of `tools/transcript-review.mjs`, which drive it with seeded transcripts and a stand-in `gh`.
   - `feedback-digest.test.mjs`, the `node --test` cases of `tools/feedback-digest.mjs`, which drive it with seeded issues and a stand-in `gh`.
   - `repeated-rules.test.mjs`, the `node --test` cases of `tools/repeated-rules.mjs`, which drive it with two fixture repositories and a stand-in `gh`.

@@ -29,6 +29,8 @@
 
     Claude Code commands, VS Code prompts and Copilot CLI skills of templates with a "worktree" field all start with that tool's section that puts the plan in a git worktree of its own (create), puts an analysis or a decision record in one (analyze), moves the session into it (join), or removes it once the work is pushed (finish): templates\_claude-worktree-*.md for Claude Code, templates\_copilot-worktree-*.md for Copilot.
 
+    A template's text marks a section as a part with a line {{PART:<name>|<case>}} before it and a line {{/PART}} after it (the template's ADR-0906). A Copilot CLI skill takes each part out into references\<name>.md beside its SKILL.md, which opens with a note to read it whole first and then each part whose case applies, and a list of its parts with their cases, and holds one line that names the part where its text stood; it deletes the skill's references\ folder before it writes the skill, so a part whose token is gone doesn't stay. Claude Code commands, VS Code prompts, the agents, the worktree sections and New-PlanPrompt.ps1 keep each part's text in place, word for word.
+
     A template's "targets" field limits it to the targets it names, such as "targets: Claude" for run-issues, which only Claude Code gets; without it a template goes to every target.
 
     A template's "command" field names the command, prompt file and skill it installs as, its own name by default: run-issues-copilot has "targets: VSCode, CopilotCli" and "command: run-issues", so Copilot Chat and Copilot CLI get their own /run-issues; run-issues-all-in-copilot, address-feedback-copilot, run-feedback-copilot and run-epic-copilot give them /run-issues-all-in, /address-feedback, /run-feedback and /run-epic the same way.
@@ -76,10 +78,10 @@ function Expand-Token([string]$Text, [hashtable]$Tokens) {
     foreach ($k in $Tokens.Keys) { $Text = $Text.Replace("{{$k}}", [string]$Tokens[$k]) }
     $Text
 }
-# Renders an agent-style template: front matter tokens, then includes in the body.
+# Renders an agent-style template: front matter tokens, then includes in the body, with each part's text in place.
 function Get-RenderedFile([string]$Path, [hashtable]$Tokens) {
     $f = Read-HybridTemplateFile $Path
-    Expand-Token "---`n$($f.FrontMatter)`n---`n$(Expand-HybridInclude $f.Body)" $Tokens
+    Expand-Token "---`n$($f.FrontMatter)`n---`n$(Expand-HybridPart (Expand-HybridInclude $f.Body))" $Tokens
 }
 # The template version of this clone: the newest v* tag, -<n>-g<sha> past it, -dirty with uncommitted changes.
 function Get-TemplateVersion {
@@ -121,7 +123,7 @@ $claudeRole = @{
 function Get-WorktreeSection([string]$Tool, [string]$Kind) {
     $path = Join-Path $templateDir "_$Tool-worktree-$Kind.md"
     if ($Kind -notin 'create', 'analyze', 'join', 'finish' -or -not (Test-Path -LiteralPath $path)) { throw "Unknown worktree value '$Kind'; use create, analyze, join or finish." }
-    (Expand-HybridInclude (Read-HybridTemplateFile $path).Body).TrimEnd()
+    (Expand-HybridPart (Expand-HybridInclude (Read-HybridTemplateFile $path).Body)).TrimEnd()
 }
 $vscodeModel = @{ planner = $PlannerModel; analyst = $PlannerModel; orchestrator = $ReviewerModel; reviewer = $ReviewerModel }
 $skillInput = 'the request given after the command name'
@@ -182,10 +184,15 @@ foreach ($d in $dest) {
     if ('CopilotCli' -in $Target) {
         foreach ($t in $templates) {
             if ('CopilotCli' -notin $t.Targets) { continue }
-            $body = Get-HybridPromptText -Name $t.Name -Placeholder $skillInput -StateScript $d.CopilotStateScript -TemplateFeedback
+            $body = Get-HybridPromptText -Name $t.Name -Placeholder $skillInput -StateScript $d.CopilotStateScript -TemplateFeedback -KeepParts
             if ($t.Worktree) { $body = (Get-WorktreeSection copilot $t.Worktree) + "`n`n## Task`n`n" + $body }
             $fm = "---`nname: $($t.Command)`ndescription: $(Q $t.Description)`n---`n"
+            $references = Join-Path (Join-Path $d.Skills $t.Command) 'references'
+            if (Test-Path -LiteralPath $references) { Remove-Item -LiteralPath $references -Recurse -Force }
+            $split = Split-HybridPart $body
+            if ($split.Parts.Count) { $body = (Get-HybridPartNote $split.Parts) + "`n`n" + $split.Body }
             Write-Generated (Join-Path $d.Skills "$($t.Command)\SKILL.md") ($fm + $body)
+            foreach ($name in $split.Parts.Keys) { Write-Generated (Join-Path $references "$name.md") $split.Parts[$name].Text }
         }
         Write-Generated (Join-Path $d.Agents 'plan-executor.agent.md') (Get-RenderedFile "$templateDir/plan-executor.cli.md" @{ CLI_EXECUTOR_MODEL = $CliExecutorModel })
         Write-Generated (Join-Path $d.Agents 'planning-stage.agent.md') (Get-RenderedFile "$templateDir/planning-stage.cli.md" @{ CLI_PLANNING_MODEL = $CliPlanningModel })

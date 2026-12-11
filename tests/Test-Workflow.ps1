@@ -884,6 +884,59 @@ $installedVersion = Join-Path $both '.template-version'
 Check 'workflow: installer records the template version in .template-version' ((Test-Path -LiteralPath $installedVersion) -and ([IO.File]::ReadAllText($installedVersion) -eq "$templateVersion`n")) $templateVersion
 $versionLeaked = @('template\.template-version', '.template-version' | Where-Object { Test-Path -LiteralPath (Join-Path $repoRoot $_) })
 Check 'workflow: template/ and this repository have no installer-written .template-version' (-not $versionLeaked) ($versionLeaked -join ', ')
+# The part parser stops on each malformed part token with its own message, reads a token line in a fenced code block as
+# a token, passes a valid part and lists two parts in the order they stand (the template's ADR-0906).
+$partGuards = [ordered]@{
+    "Before {{PART:a|x}}`nt`n{{/PART}}"                      = 'A part token stands alone on its line: Before {{PART:a|x}}'
+    "{{PART:a|x}}`n{{PART:b|y}}`nt`n{{/PART}}`n{{/PART}}"    = "Part 'a' holds another part, 'b': a part names no other part."
+    "t`n{{/PART}}"                                           = '{{/PART}} closes no part.'
+    "{{PART:a|x}}`nt"                                        = "Part 'a' has no {{/PART}} line."
+    "{{PART:a|x}}`nt`n{{/PART}}`n{{PART:a|y}}`nu`n{{/PART}}" = "Part 'a' is named twice."
+    "{{PART:A_b|x}}`nt`n{{/PART}}"                           = "Part name 'A_b' isn't lowercase ASCII letters and digits in words joined by single hyphens."
+    "{{PART:a| }}`nt`n{{/PART}}"                             = "Part 'a' names no case."
+    "{{PART:a|x}}`n{{/PART}}"                                = "Part 'a' is empty, or starts or ends with a blank line."
+    "{{PART:a|x}}`n`nt`n{{/PART}}"                           = "Part 'a' is empty, or starts or ends with a blank line."
+    "{{PART:a|x}}`nt`n`n{{/PART}}"                           = "Part 'a' is empty, or starts or ends with a blank line."
+}
+$partFence = '```'
+$partGuardFaults = @(
+    foreach ($partFixture in $partGuards.Keys) {
+        $partMessage = try { Expand-HybridPart $partFixture | Out-Null; '(no error)' } catch { $_.Exception.Message }
+        if ($partMessage -cne $partGuards[$partFixture]) { "$($partFixture.Replace("`n", '\n')): $partMessage" }
+    }
+    $partControl = try { Expand-HybridPart "Before.`n{{PART:a|x}}`nt`n{{/PART}}`nAfter." } catch { $_.Exception.Message }
+    if ($partControl -cne "Before.`nt`nAfter.") { "the valid control: $partControl" }
+    $partFenced = try { Expand-HybridPart "Before.`n$partFence`n{{PART:a|x}}`nt`n{{/PART}}`n$partFence`nAfter." } catch { $_.Exception.Message }
+    if ($partFenced -cne "Before.`n$partFence`nt`n$partFence`nAfter.") { "the fenced token: $partFenced" }
+    $partSplit = Split-HybridPart "{{PART:second|when b}}`nb`n{{/PART}}`nmid`n{{PART:first|when a}}`na`n{{/PART}}"
+    $partNote = Get-HybridPartNote $partSplit.Parts
+    if (-not $partNote.EndsWith("`n`n- ``references/second.md``: when b`n- ``references/first.md``: when a")) { "the note's list: $partNote" }
+    if ($partSplit.Body -cne "The text of this section is in ``references/second.md``: read that part when b.`nmid`nThe text of this section is in ``references/first.md``: read that part when a.") { "the split body: $($partSplit.Body)" }
+)
+Check 'workflow: the part parser stops on each malformed part token with its own message, reads a token line in a fenced code block as a token, passes a valid part and lists two parts in the order they stand (ADR-0906)' (-not $partGuardFaults) ($partGuardFaults -join '; ')
+# A part in a prompt that a {{BODY:...}} include brings, or in a fragment, stays a part of the Copilot skill, and a
+# {{PROMPT:name|...}} include of a prompt keeps the part's text in place, as an agent does (the template's ADR-0906).
+$partIncludeRoot = Join-Path $Work 'part-includes'
+New-Item -ItemType Directory -Force $partIncludeRoot | Out-Null
+Copy-Item -LiteralPath $workflow -Destination $partIncludeRoot -Recurse
+$partIncludeDir = Join-Path $partIncludeRoot 'workflow\templates'
+$partIncludeHead = "---`ndescription: A fixture`nargument-hint: Anything`nrole: executor`nappend-format: false`n---`n"
+[IO.File]::WriteAllText((Join-Path $partIncludeDir 'part-included.md'), "$partIncludeHead{{PART:included-part|when the included case applies}}`nThe included part.`n{{/PART}}`n")
+[IO.File]::WriteAllText((Join-Path $partIncludeDir '_part-fragment.md'), "{{PART:fragment-part|when the fragment's case applies}}`nThe fragment's part.`n{{/PART}}`n")
+[IO.File]::WriteAllText((Join-Path $partIncludeDir 'part-body-include.md'), "$partIncludeHead{{BODY:part-included|a task}}`n")
+[IO.File]::WriteAllText((Join-Path $partIncludeDir 'part-fragment-include.md'), "$partIncludeHead{{PROMPT:_part-fragment}}`n")
+[IO.File]::WriteAllText((Join-Path $partIncludeDir 'part-prompt-include.md'), "$partIncludeHead{{PROMPT:part-included|a task}}`n")
+Import-Module (Join-Path $partIncludeRoot 'workflow\HybridWorkflow.psm1') -Force
+$partIncludeFaults = @(
+    foreach ($partIncludeCase in @(@('part-body-include', 'included-part'), @('part-fragment-include', 'fragment-part'))) {
+        $partIncludeNames = @((Split-HybridPart (Get-HybridPromptText -Name $partIncludeCase[0] -Placeholder 'a task' -KeepParts)).Parts.Keys)
+        if (($partIncludeNames -join ',') -cne $partIncludeCase[1]) { "$($partIncludeCase[0]): its parts are '$($partIncludeNames -join ',')'" }
+    }
+    $partIncludeInline = Get-HybridPromptText -Name 'part-prompt-include' -Placeholder 'a task' -KeepParts
+    if ($partIncludeInline.Trim() -cne 'The included part.') { "part-prompt-include: $partIncludeInline" }
+)
+Import-Module (Join-Path $workflow 'HybridWorkflow.psm1') -Force
+Check 'workflow: a part in a prompt a {{BODY:...}} include brings, or in a fragment, stays a part of the Copilot skill, and a {{PROMPT:name|...}} include of a prompt keeps its text in place (ADR-0906)' (-not $partIncludeFaults) ($partIncludeFaults -join '; ')
 $list = & (Join-Path $workflow 'New-PlanPrompt.ps1') -List | Out-String
 $prompt = & (Join-Path $workflow 'New-PlanPrompt.ps1') plan-feature 'Add CSV export' | Out-String
 Check 'workflow: New-PlanPrompt lists the templates and composes a prompt' ($list.Contains('execute-step') -and $prompt.Contains('Add CSV export') -and $prompt.Contains('### [ ] 1.'))
