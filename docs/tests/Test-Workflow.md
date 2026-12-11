@@ -45,6 +45,8 @@ Each check is under the first command it names, or under Every Command when it n
   - It stops on a token not alone on its line, a part inside a part, a `{{/PART}}` that closes none, a part never closed, a name used twice, a name of the wrong shape, an empty case, and a part that is empty or starts or ends with a blank line
   - It reads a token line in a fenced code block as a token
   - **For:** Always
+- The part token makes a part of the Copilot skill in a prompt that a `{{BODY:name|input}}` include brings and in a fragment, and a `{{PROMPT:name|input}}` include of a prompt keeps the part's text in place, as an agent does (ADR-0906)
+  - **For:** Always
 - The plan format and the changelog rules give a breaking change the project holds for a later bundled major no `Release:` line unless it releases that major, and still set `version.json` to that major
   - **For:** Always
 - The plan format dry-runs a plan in a clone beside the main checkout, where a sibling repository resolves as a step finds it and a build that refuses the temp folder, such as MSBuild's, works as in the worktree

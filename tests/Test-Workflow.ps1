@@ -914,6 +914,29 @@ $partGuardFaults = @(
     if ($partSplit.Body -cne "The text of this section is in ``references/second.md``: read that part when b.`nmid`nThe text of this section is in ``references/first.md``: read that part when a.") { "the split body: $($partSplit.Body)" }
 )
 Check 'workflow: the part parser stops on each malformed part token with its own message, reads a token line in a fenced code block as a token, passes a valid part and lists two parts in the order they stand (ADR-0906)' (-not $partGuardFaults) ($partGuardFaults -join '; ')
+# A part in a prompt that a {{BODY:...}} include brings, or in a fragment, stays a part of the Copilot skill, and a
+# {{PROMPT:name|...}} include of a prompt keeps the part's text in place, as an agent does (the template's ADR-0906).
+$partIncludeRoot = Join-Path $Work 'part-includes'
+New-Item -ItemType Directory -Force $partIncludeRoot | Out-Null
+Copy-Item -LiteralPath $workflow -Destination $partIncludeRoot -Recurse
+$partIncludeDir = Join-Path $partIncludeRoot 'workflow\templates'
+$partIncludeHead = "---`ndescription: A fixture`nargument-hint: Anything`nrole: executor`nappend-format: false`n---`n"
+[IO.File]::WriteAllText((Join-Path $partIncludeDir 'part-included.md'), "$partIncludeHead{{PART:included-part|when the included case applies}}`nThe included part.`n{{/PART}}`n")
+[IO.File]::WriteAllText((Join-Path $partIncludeDir '_part-fragment.md'), "{{PART:fragment-part|when the fragment's case applies}}`nThe fragment's part.`n{{/PART}}`n")
+[IO.File]::WriteAllText((Join-Path $partIncludeDir 'part-body-include.md'), "$partIncludeHead{{BODY:part-included|a task}}`n")
+[IO.File]::WriteAllText((Join-Path $partIncludeDir 'part-fragment-include.md'), "$partIncludeHead{{PROMPT:_part-fragment}}`n")
+[IO.File]::WriteAllText((Join-Path $partIncludeDir 'part-prompt-include.md'), "$partIncludeHead{{PROMPT:part-included|a task}}`n")
+Import-Module (Join-Path $partIncludeRoot 'workflow\HybridWorkflow.psm1') -Force
+$partIncludeFaults = @(
+    foreach ($partIncludeCase in @(@('part-body-include', 'included-part'), @('part-fragment-include', 'fragment-part'))) {
+        $partIncludeNames = @((Split-HybridPart (Get-HybridPromptText -Name $partIncludeCase[0] -Placeholder 'a task' -KeepParts)).Parts.Keys)
+        if (($partIncludeNames -join ',') -cne $partIncludeCase[1]) { "$($partIncludeCase[0]): its parts are '$($partIncludeNames -join ',')'" }
+    }
+    $partIncludeInline = Get-HybridPromptText -Name 'part-prompt-include' -Placeholder 'a task' -KeepParts
+    if ($partIncludeInline.Trim() -cne 'The included part.') { "part-prompt-include: $partIncludeInline" }
+)
+Import-Module (Join-Path $workflow 'HybridWorkflow.psm1') -Force
+Check 'workflow: a part in a prompt a {{BODY:...}} include brings, or in a fragment, stays a part of the Copilot skill, and a {{PROMPT:name|...}} include of a prompt keeps its text in place (ADR-0906)' (-not $partIncludeFaults) ($partIncludeFaults -join '; ')
 $list = & (Join-Path $workflow 'New-PlanPrompt.ps1') -List | Out-String
 $prompt = & (Join-Path $workflow 'New-PlanPrompt.ps1') plan-feature 'Add CSV export' | Out-String
 Check 'workflow: New-PlanPrompt lists the templates and composes a prompt' ($list.Contains('execute-step') -and $prompt.Contains('Add CSV export') -and $prompt.Contains('### [ ] 1.'))
