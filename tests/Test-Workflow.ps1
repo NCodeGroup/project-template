@@ -2113,6 +2113,11 @@ Check 'workflow: replan-step writes a queued brief as no re-plan, which posts no
 $m = @(Get-MissingText $replanCopies ('1. Read `PLAN.md` itself, the step and its Escalation note', 'so `git status` and `git diff` never show it or your own edits to it'))
 Check 'workflow: replan-step reads PLAN.md itself, since git status and git diff show only the partial work in other files' (-not $m) ($m -join '; ')
 
+# replan-step and review-plan-diff try a step that gives code in a fenced block in a clean copy before they hand it off.
+$m = @(Get-MissingText $replanCopies ('Before you hand back a step this re-plan wrote, rewrote or split, whose Change gives code or a fixed text in a fenced block, try it', 'git diff --binary HEAD | git -C ''<folder>'' apply'))
+$m += @(Get-MissingText $reviewCopies ('Before you hand off, try each fix step whose Change gives code or a fixed text in a fenced block', 'put the copy back to the commit before it with `git reset --hard` and `git clean -fd`'))
+Check 'workflow: replan-step and review-plan-diff try a step whose Change gives code in a fenced block in a clean copy before they hand it off' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
