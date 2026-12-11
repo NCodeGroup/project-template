@@ -2152,6 +2152,11 @@ $m = @(Get-MissingText $decomposeFiles ('when it belongs to an epic in its own r
 $m += @(Get-MissingText 'docs\planning.md' 'A story filed in the planning repository itself opens with `Part of #<epic>.`')
 Check 'workflow: decompose-issue gives a story filed in its private epic''s own repository a Part of line, and keeps the visibility rule for a story filed in another repository' (-not $m) ($m -join '; ')
 
+# decompose-issue files no story in a repository the epic hasn't created yet, and names the run that files the rest.
+$m = @(Get-MissingText $decomposeFiles ('the repository doesn''t exist yet, or this sign-in can''t see it, as when the epic''s own work creates it', 'and not one step 4 found not created yet', 'When this run filed only the rows ahead of a repository that isn''t created yet'))
+$m += @(Get-MissingText 'docs\planning.md' 'A story whose repository doesn''t exist yet')
+Check 'workflow: decompose-issue reads each story''s repository, files only the rows ahead of one not created yet, and names the run that files the rest' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
