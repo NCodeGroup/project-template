@@ -1790,7 +1790,7 @@ $m = @(Get-MissingText $orchestrateCopies 'make no empty commit and add the line
 $m += @(Get-MissingText $replanCopies 'counting each `- Re-plan step N:` line under the plan''s Decisions as one such commit')
 Check 'workflow: orchestrate-plan records a re-plan under Decisions, never as an empty commit, while the plan has an open pull request' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'add the line `- Re-plan step <N>: <title>` to the end of the plan''s `## Decisions`, and make no empty commit')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'add the line `- Re-plan step <N>: <title> (written)` to the end of the plan''s `## Decisions`, and make no empty commit')
 Check 'workflow: run-issues records a fix step re-planned while the pull request is open under Decisions, never as an empty commit' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $orchestrateCopies ('Only when it exits 0 and its `pr` line is `-`, so the branch has no pull request yet, run `git commit --allow-empty', 'For any other answer, a pull request''s number and state, `unknown`, no `pr` line or a run that fails, make no empty commit'))
