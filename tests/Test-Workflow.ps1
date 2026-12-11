@@ -1775,7 +1775,7 @@ $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('judge each issue the
 Check 'workflow: run-issues-all-in leaves out a named issue that is not ready to plan, so it does not end the run' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $followUpShipFiles ('When the extra instructions say `protected-paths`', 'as Protected Paths below defines them', '## Protected Paths'))
-$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'it gives the extra instructions `draft protected-paths`, never `draft` alone')
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'it gives the extra instructions `draft answered protected-paths`, never `draft answered` alone')
 Check 'workflow: ship-plan writes the Protected paths changed list when its extra instructions say protected-paths, which run-issues-all-in gives it' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $followUpShipFiles ('when its body says that the work a line describes is not in the epic', 'give that issue its type but link it under no epic'))
@@ -2127,6 +2127,11 @@ Check 'workflow: review-plan-diff runs the generator and the suites one after an
 $m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('The state script''s `protected-paths` line names them, as item 1 read it', 'When the line is `unknown`, the list can''t be built: write no description'))
 $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'as the state script''s `protected-paths` line names them and `ship-plan` item 6 lists them')
 Check 'workflow: ship-plan and run-issues-all-in list the protected paths the state script''s protected-paths line names, and ship-plan stops when the line is unknown' (-not $m) ($m -join '; ')
+
+# ship-plan takes the extra instruction answered for its landing question, which run-issues gives it.
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('unless the extra instructions say `answered`, which a coordinating run that answers for me adds', 'The extra instructions'' `answered` counts as my yes here.'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('the extra instructions `draft answered`. Each time this run hands', '`answered` says that the answer I gave at the start is the answer its item 4 asks for', 'Hand `ship-plan` to a subagent with the extra instructions `draft answered`'))
+Check 'workflow: ship-plan shows the landing summary and goes on without asking when the extra instructions say answered, which run-issues gives it' (-not $m) ($m -join '; ')
 
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
