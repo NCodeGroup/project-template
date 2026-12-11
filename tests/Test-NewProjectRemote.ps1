@@ -79,6 +79,10 @@ New-Item -ItemType Directory -Force $dest | Out-Null
 [IO.File]::WriteAllText((Join-Path $dest '.copier-answers.yml'), "_commit: v0.1.0`n_src_path: $($args[-2])`ngit_host: $env:NEW_PROJECT_TEST_HOST`nstack: $env:NEW_PROJECT_TEST_STACK`n")
 $agentsText = "# Demo`n`n## Landing`n`n- integrate: pull-request`n- protect: none`n`n## Conventions`n`n- protect: none`n"
 if ($env:NEW_PROJECT_TEST_FAIL -eq 'no-protect-line') { $agentsText = "# Demo`n`n## Landing`n`n- integrate: pull-request`n`n## Conventions`n" }
+if ($env:NEW_PROJECT_TEST_CODEQL) {
+    New-Item -ItemType Directory -Force (Join-Path $dest '.github/workflows') | Out-Null
+    [IO.File]::WriteAllText((Join-Path $dest '.github/workflows/codeql.yml'), "name: CodeQL`n")
+}
 [IO.File]::WriteAllText((Join-Path $dest 'AGENTS.md'), $agentsText)
 exit 0
 '@
@@ -89,6 +93,12 @@ if ($args[0] -eq 'api' -and $args[1] -eq 'user') {
     if ($env:NEW_PROJECT_TEST_FAIL -eq 'user') { [Console]::Error.WriteLine('gh: not signed in'); exit 1 }
     if ($env:NEW_PROJECT_TEST_FAIL -eq 'user-empty') { exit 0 }
     'tester'
+}
+if ($args[0] -eq 'api' -and $args -contains 'PATCH' -and $env:NEW_PROJECT_TEST_FAIL -eq 'default-setup') { [Console]::Error.WriteLine('HTTP 403'); exit 1 }
+if ($args[0] -eq 'repo' -and $args[1] -eq 'create' -and $args -notcontains '--push') {
+    $bare = Join-Path $env:NEW_PROJECT_TEST_REMOTES "$($args[2] -replace '/', '-').git"
+    git init -q --bare $bare
+    git remote add origin $bare
 }
 exit 0
 '@
@@ -202,6 +212,20 @@ try {
     $r = Invoke-NewProject 'gh-owner' 'github' '' @('-Owner', 'org')
     $expected = @('gh repo create org/gh-owner --public --source . --remote origin --push', "Set-RepositoryBaseline -Repo org/gh-owner") -join '|'
     Check 'github owner: -Owner names the owner, and the signed-in user isn''t read' ($r.ExitCode -eq 0 -and (($r.Calls | Select-Object -Skip 1) -join '|') -eq $expected) "calls=$($r.Calls -join '|') output=$($r.Output)"
+    # A public project with its own CodeQL workflow turns CodeQL's default setup off between creating the repository and its first push.
+    $env:NEW_PROJECT_TEST_CODEQL = '1'
+    $env:NEW_PROJECT_TEST_REMOTES = Join-Path $Work 'remotes'
+    try {
+        $r = Invoke-NewProject 'gh-codeql' 'github' '' @('-NoBaseline')
+        $warned = Invoke-NewProject 'gh-codeql-warn' 'github' 'default-setup' @('-NoBaseline')
+    }
+    finally { $env:NEW_PROJECT_TEST_CODEQL = $null }
+    $codeqlRemote = Join-Path $Work 'remotes/gh-codeql.git'
+    $warnRemote = Join-Path $Work 'remotes/gh-codeql-warn.git'
+    $pushed = "$(git --git-dir=$codeqlRemote rev-parse --verify -q main 2>$null)".Trim()
+    $warnPushed = "$(git --git-dir=$warnRemote rev-parse --verify -q main 2>$null)".Trim()
+    $expected = @('gh repo create gh-codeql --public --source . --remote origin', 'gh api -X PATCH repos/{owner}/{repo}/code-scanning/default-setup -f state=not-configured') -join '|'
+    Check 'github codeql: a public project with .github/workflows/codeql.yml creates the repository, turns CodeQL''s default setup off, then pushes main, and a refused turn-off warns and still pushes' ($r.ExitCode -eq 0 -and (($r.Calls | Select-Object -Skip 1) -join '|') -eq $expected -and $pushed -and $warned.ExitCode -eq 0 -and (Compress $warned.Output).Contains((Compress "Couldn't turn CodeQL's default setup off")) -and $warnPushed) "calls=$($r.Calls -join '|') pushed=$pushed warned=$($warned.Output) output=$($r.Output)"
     $r = Invoke-NewProject 'gh-none' 'github' '' @('-NoBaseline')
     Check 'github -NoBaseline: the repository is created and the baseline isn''t run' ($r.ExitCode -eq 0 -and [bool]($r.Calls -like 'gh repo create gh-none *') -and -not [bool]($r.Calls -like 'Set-*') -and -not [bool]($r.Calls -like 'gh api *')) "calls=$($r.Calls -join '|') output=$($r.Output)"
     $r = Invoke-NewProject 'gh-exit' 'github' 'baseline-exit'
