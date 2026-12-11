@@ -185,6 +185,13 @@ Each check is under the first command it names, or under Every Command when it n
 - `replan-step` leaves a step beyond its authority escalated with the route the project gives, which `orchestrate-plan` and `run-issues` stop on; `triage-issues` names how to find what landed a done issue; Problems and Lessons files no problem a later template release fixed; `ship-plan` names each step with no commit; `plan-template-update` reads each version's release notes
   - **For:** Always
 
+- `replan-step` writes a queued brief, a step with only its heading and an `- Escalation:` line, as no re-plan: it posts nothing for it, `orchestrate-plan` and `run-issues` record its writing with ` (written)` after the title, and the limit of two re-plans leaves that line or commit out
+  - **For:** Always
+- `replan-step` reads `PLAN.md` itself, since `git status` and `git diff` show only the partial work in other files
+  - **For:** Always
+- `replan-step` and `review-plan-diff` try a step whose Change gives code or a fixed text in a fenced block in a clone beside the main checkout before they hand it off
+  - **For:** Always
+
 ## `review-plan-diff`
 
 - A follow-up whose files are in another repository starts with `` `<owner/repo>`: `` in the plan format, `review-plan-diff` and `run-issues`, and `ship-plan` files it in that repository with that repository's label, lists one it can't file there, and never files it here; `finish-plan` names it apart
@@ -196,6 +203,9 @@ Each check is under the first command it names, or under Every Command when it n
 - `review-plan-diff` names a fix step whose Done-when runs longer than two minutes under Gotchas, reviews a generated copy through its source once the generator leaves `git status` clean, and finds no fault in an earlier step's Done-when that a later step outdated, as the plan format says
   - **For:** Always
 - `review-plan-diff` writes each follow-up as a bullet line the state script counts, as the plan format and `run-issues` do, puts a finding whose fix would edit a protected path under Follow-ups when its task says the run may not edit one, as `run-issues` and a filter run of `run-issues-all-in` tell it, and extends a line about the same change
+  - **For:** Always
+
+- `review-plan-diff` runs the generator only while no suite runs and the suites one after another, and runs every command the plan's Review checklist names, except one it says a person runs
   - **For:** Always
 
 ## `run-epic`
@@ -215,6 +225,9 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-epic` waits on nuget.org only for a release that has a `.nupkg` asset, and its Claude Code copies give a worker `repo:` words for the other repositories its story needs, which the worker attaches before its action
   - **For:** Always
 - `run-epic`'s Claude Code copies give each story a cloud worker of its own, key the status comment's `workers` by story, and still read a status comment that keys them by repository
+  - **For:** Always
+
+- `run-epic` counts a blocker's release whose publication failed on its tagged commit as published once the first later release whose commit holds that one is published, and carries that version
   - **For:** Always
 
 ## `run-feedback`
@@ -286,6 +299,9 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-issues`, `run-issues-all-in`, `run-feedback` and `run-epic` turn each open step of a plan whose pull request merged into a follow-up before `ship-plan`
   - **For:** Always
 
+- `run-issues` and `address-feedback` judge a finding that states how a command behaves by running the command on a fixture, and `run-issues` gives `ship-plan` the extra instructions `draft answered`
+  - **For:** Always
+
 ## `run-issues-all-in`
 
 - A `protected:yes` word in the request authorizes protected paths from the start in `run-issues-all-in` and `run-epic`, and never reaches a `run-epic` worker (ADR-0901)
@@ -347,6 +363,11 @@ Each check is under the first command it names, or under Every Command when it n
   - `plan-template-update` records each template version an update takes as a `- Template <tag>:` decision, and `ship-plan`, and `run-issues` when it refreshes the description, list them in the pull request description
   - A `- Template <tag>:` line names each template issue as `<owner/repo>#<number>`, with the template's repository, and `ship-plan` writes a bare `#<number>` on one that way
   - In a pre-release project, `plan-template-update` writes each `- Template <tag>:` line as what that version brings, and `ship-plan` holds the pull request's title and description to the pre-release wording
+  - **For:** Always
+
+- `ship-plan` lists the protected paths the state script's `protected-paths` line names, edited by hand first, and stops when the line is `unknown`, and `run-issues-all-in` lists them the same way
+  - **For:** Always
+- `ship-plan` shows the landing summary and goes on without asking when the extra instructions say `answered`, which also answers `run-feedback`'s question
   - **For:** Always
 
 ## `triage-issues`
