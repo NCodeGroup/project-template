@@ -11,7 +11,7 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - The badge page with a blank line before its Where It Stands heading and, only where `contributions` is `open`, its `dco` row in the Toward Silver table
   - The badge page and the criteria map citing what `CONTRIBUTING.md` says, which it says, never a heading or a list item by number
   - `GOVERNANCE.md` and `docs/architecture.md` never saying the project starts with `release: none`
-  - `docs/best-practices-criteria.md` with all 145 criteria, what stops a level, the checks, whose Coverage check says CI doesn't gate on coverage only when `coverage_gate` is off, and the registration prompt
+  - `docs/best-practices-criteria.md` with all 145 criteria, what stops a level, the checks, whose Coverage check says CI doesn't gate on coverage only when `coverage_gate` is off, whose `dynamic_analysis_unsafe` rows check a .NET project for `unsafe` code with an Unsafe code check and answer N/A on another stack, and the registration prompt
   - With `best_practices_project`, the answer recorded and the badge in `README.md`, `docs/best-practices-badge.md` and the criteria page; and Copier refusing a project number that isn't digits
   - The `contributions` answer recorded, for `open`, `curated`, a library's default `curated` and the `maintainers` default:
     - `CONTRIBUTING.md` opening with its policy's words and no other's, and `README.md` stating it
