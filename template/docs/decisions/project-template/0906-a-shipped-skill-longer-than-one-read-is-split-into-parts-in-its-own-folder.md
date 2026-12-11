@@ -85,7 +85,7 @@ converting them to skills, which its Copilot harness runs (VS Code documentation
 
 - No tool, shortening the text instead. Rejected: `plan-issue`'s own source is 12,092 characters of its 141,601-byte
   skill, and the rest is text other commands share, so bringing it within one read would drop rules, each drop a change
-  ADR-0902 asks evidence of.
+  [ADR-0902](0902-the-shipped-commands-improve-through-measured-changes-to-their-text.md) asks evidence of.
 - All three tools. Rejected: Claude Code and VS Code hold one file per command in `.claude/commands/` and
   `.github/prompts/`; Claude Code takes more than one file only as a skill in `.claude/skills/<name>/`, which moves
   every command and every Claude Code stage's path, and its Read tool reads a long file in pages or whole with
@@ -134,8 +134,7 @@ converting them to skills, which its Copilot harness runs (VS Code documentation
 - A change to shared text changes each copy of it, which the generator writes from the one source, so a review reads
   the source.
 - A session that reads a part whose case doesn't apply, or skips one whose case does, shows a case worded wrong in the
-  entry's list, and a change to those words follows
-  [ADR-0902](0902-the-shipped-commands-improve-through-measured-changes-to-their-text.md).
+  entry's list, and a change to those words follows ADR-0902.
 
 ## References
 
