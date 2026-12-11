@@ -2123,6 +2123,11 @@ Check 'workflow: replan-step and review-plan-diff try a step whose Change gives 
 $m = @(Get-MissingText $reviewCopies ('Never run the generator while a suite or check runs in this clone', 'and every command the plan''s Review checklist names, except one it says a person runs, one after another'))
 Check 'workflow: review-plan-diff runs the generator and the suites one after another, and runs every command the plan''s Review checklist names' (-not $m) ($m -join '; ')
 
+# ship-plan lists the protected paths the state script's protected-paths line names, and stops when it is unknown.
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('The state script''s `protected-paths` line names them, as item 1 read it', 'When the line is `unknown`, the list can''t be built: write no description'))
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'as the state script''s `protected-paths` line names them and `ship-plan` item 6 lists them')
+Check 'workflow: ship-plan and run-issues-all-in list the protected paths the state script''s protected-paths line names, and ship-plan stops when the line is unknown' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
