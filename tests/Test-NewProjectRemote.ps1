@@ -222,13 +222,18 @@ try {
     Check 'github owner: -Owner names the owner, and the signed-in user isn''t read' ($r.ExitCode -eq 0 -and (($r.Calls | Select-Object -Skip 1) -join '|') -eq $expected) "calls=$($r.Calls -join '|') output=$($r.Output)"
     # A public project with its own CodeQL workflow turns CodeQL's default setup off between creating the repository and its first push.
     $env:NEW_PROJECT_TEST_CODEQL = '1'
+    $savedRemotes = $env:NEW_PROJECT_TEST_REMOTES
     $env:NEW_PROJECT_TEST_REMOTES = Join-Path $Work 'remotes'
     try {
         $r = Invoke-NewProject 'gh-codeql' 'github' '' @('-NoBaseline')
         $warned = Invoke-NewProject 'gh-codeql-warn' 'github' 'default-setup' @('-NoBaseline')
         $warnedBaseline = Invoke-NewProject 'gh-codeql-warn-baseline' 'github' 'default-setup'
     }
-    finally { $env:NEW_PROJECT_TEST_CODEQL = $null }
+    finally {
+        $env:NEW_PROJECT_TEST_CODEQL = $null
+        $env:NEW_PROJECT_TEST_REMOTES = $savedRemotes
+    }
+    Check 'github codeql: the check puts NEW_PROJECT_TEST_REMOTES back as it was, so no later check runs with its remotes folder' ($env:NEW_PROJECT_TEST_REMOTES -eq $savedRemotes) "remotes=$env:NEW_PROJECT_TEST_REMOTES"
     $codeqlRemote = Join-Path $Work 'remotes/gh-codeql.git'
     $warnRemote = Join-Path $Work 'remotes/gh-codeql-warn.git'
     $pushed = "$(git --git-dir=$codeqlRemote rev-parse --verify -q main 2>$null)".Trim()
