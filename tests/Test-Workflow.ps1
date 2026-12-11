@@ -944,7 +944,9 @@ Import-Module (Join-Path $workflow 'HybridWorkflow.psm1') -Force
 Check 'workflow: a part in a prompt a {{BODY:...}} include brings, or in a fragment, stays a part of the Copilot skill, and a {{PROMPT:name|...}} include of a prompt keeps its text in place (ADR-0906)' (-not $partIncludeFaults) ($partIncludeFaults -join '; ')
 # Join-HybridPart puts each part of a split skill back in place of the line in its entry that names it and drops the
 # entry's note and list, giving the text the skill held before its split, gives a skill with no references folder as
-# it is, and stops on a file the list doesn't name and on a listed part with no file (the template's ADR-0907).
+# it is, and stops, each with its own message, on an entry without the note, an empty list or one with no blank line
+# after it, a part its entry names twice or nowhere, a file the list doesn't name and a listed part with no file
+# (the template's ADR-0907).
 $joinSkill = Join-Path $Work 'join-skill'
 $joinParts = Join-Path $joinSkill 'references'
 New-Item -ItemType Directory -Force $joinParts | Out-Null
@@ -962,10 +964,28 @@ $joinFaults = @(
     Remove-Item -LiteralPath (Join-Path $joinParts 'stray.md'), (Join-Path $joinParts 'second-part.md')
     $joinMessage = try { Join-HybridPart $joinSkill | Out-Null; '(no error)' } catch { $_.Exception.Message }
     if (-not $joinMessage.Contains('lists second-part, which has no file in references')) { "a listed part with no file: $joinMessage" }
+    [IO.File]::WriteAllText((Join-Path $joinParts 'second-part.md'), $joinSplit.Parts['second-part'].Text.TrimEnd() + "`n")
+    $joinEntry = [IO.File]::ReadAllText((Join-Path $joinSkill 'SKILL.md'))
+    $joinList = '- `references/first-part.md`: when a' + "`n" + '- `references/second-part.md`: when b' + "`n"
+    $joinPointer = "`n" + 'The text of this section is in `references/second-part.md`: read that part when b.'
+    $joinGuards = @(
+        @{ Case = 'an entry without the note'; Text = $joinEntry.Replace('This command is in parts.', 'This command is in pieces.'); Message = 'doesn''t open with the note on its parts' }
+        @{ Case = 'an empty list'; Text = $joinEntry.Replace($joinList, ''); Message = 'lists no part, or no blank line follows its list' }
+        @{ Case = 'a list with no blank line after it'; Text = $joinEntry.Replace($joinList + "`n", $joinList); Message = 'lists no part, or no blank line follows its list' }
+        @{ Case = 'a part named twice'; Text = $joinEntry.Replace($joinPointer, $joinPointer + $joinPointer); Message = 'doesn''t name each of these parts exactly once where its text stood: second-part' }
+        @{ Case = 'a part named nowhere'; Text = $joinEntry.Replace($joinPointer, ''); Message = 'doesn''t name each of these parts exactly once where its text stood: second-part' }
+    )
+    foreach ($joinGuard in $joinGuards) {
+        if ($joinGuard.Text -ceq $joinEntry) { "$($joinGuard.Case): the fixture left the entry as it was"; continue }
+        [IO.File]::WriteAllText((Join-Path $joinSkill 'SKILL.md'), $joinGuard.Text)
+        $joinMessage = try { Join-HybridPart $joinSkill | Out-Null; '(no error)' } catch { $_.Exception.Message }
+        if (-not $joinMessage.Contains($joinGuard.Message)) { "$($joinGuard.Case): $joinMessage" }
+    }
+    [IO.File]::WriteAllText((Join-Path $joinSkill 'SKILL.md'), $joinEntry)
     Remove-Item -LiteralPath $joinParts -Recurse
     if ((Join-HybridPart $joinSkill) -cne [IO.File]::ReadAllText((Join-Path $joinSkill 'SKILL.md'))) { 'a skill with no references folder isn''t given as it is' }
 )
-Check 'workflow: Join-HybridPart gives the text a split skill held before its split, gives a skill with no references folder as it is, and stops on a file the list doesn''t name and on a listed part with no file (ADR-0907)' (-not $joinFaults) ($joinFaults -join '; ')
+Check 'workflow: Join-HybridPart gives the text a split skill held before its split, gives a skill with no references folder as it is, and stops, each with its own message, on an entry without the note, an empty list or one with no blank line after it, a part its entry names twice or nowhere, a file the list doesn''t name and a listed part with no file (ADR-0907)' (-not $joinFaults) ($joinFaults -join '; ')
 $list = & (Join-Path $workflow 'New-PlanPrompt.ps1') -List | Out-String
 $prompt = & (Join-Path $workflow 'New-PlanPrompt.ps1') plan-feature 'Add CSV export' | Out-String
 Check 'workflow: New-PlanPrompt lists the templates and composes a prompt' ($list.Contains('execute-step') -and $prompt.Contains('Add CSV export') -and $prompt.Contains('### [ ] 1.'))
