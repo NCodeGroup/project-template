@@ -117,7 +117,8 @@ Check 'workflow: no executor calls gh on the issue' (-not $m) ($m -join ', ')
 $m = @(foreach ($d in 'template\.claude\commands', 'template\.claude\agents', 'template\.github\agents', 'template\.github\prompts', 'template\.github\skills') { foreach ($f in Get-ChildItem -LiteralPath (Join-Path $repoRoot $d) -Recurse -File) { $t = [IO.File]::ReadAllText($f.FullName); if ($t -match '\bglab\b|merge requests?') { $f.FullName.Substring($repoRoot.Length).TrimStart('\', '/') } } })
 $stateScript = 'template\.template\Get-PlanState.ps1'
 $t = [IO.File]::ReadAllText((Join-Path $repoRoot $stateScript))
-if ($t -match 'gitlab|\bglab\b|merge requests?') { $m += $stateScript }
+# A protected-path name, such as .gitlab-ci.yml, is a file name, not GitLab support.
+if ($t -match '(?<!\.)gitlab|\bglab\b|merge requests?') { $m += $stateScript }
 Check 'workflow: the commands, prompts, skills, agents and state script call gh alone, never glab, and name no merge request (ADR-0040)' (-not $m) ($m -join ', ')
 $issuePlanFiles = 'template\.claude\commands\plan-issue.md', 'template\.github\prompts\plan-issue.prompt.md', 'template\.github\skills\plan-issue\SKILL.md'
 $m = @(Get-MissingText $issuePlanFiles ('gh issue view', 'Plan snapshot.', 'issue-<number>', '| `bug`, `defect`, `regression` | bugfix |', 'Plan this feature for a smaller model to implement:', 'Investigate this bug and plan the fix:', 'gh issue comment'))
