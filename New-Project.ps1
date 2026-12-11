@@ -170,8 +170,21 @@ try {
     if ($CreateRemote) {
         $name = $repositoryName
         $fullName = if ($Owner) { "$Owner/$name" } else { $name }
-        gh repo create $fullName "--$Visibility" --source . --remote origin --push
-        if ($LASTEXITCODE) { throw 'Creating or pushing the remote repository failed.' }
+        # A public project with its own CodeQL workflow turns CodeQL's default setup off before its first push: an
+        # organization's security configuration can turn it on for a new repository, and its run on the first commit
+        # fails beside the workflow's and can't be re-run, which holds a failed run on the default branch.
+        if ($Visibility -eq 'public' -and (Test-Path -LiteralPath .github/workflows/codeql.yml)) {
+            gh repo create $fullName "--$Visibility" --source . --remote origin
+            if ($LASTEXITCODE) { throw 'Creating the remote repository failed.' }
+            gh api -X PATCH 'repos/{owner}/{repo}/code-scanning/default-setup' -f state=not-configured | Out-Null
+            if ($LASTEXITCODE) { Write-Warning "Couldn't turn CodeQL's default setup off before the first push. tools/Set-RepositoryBaseline.ps1 turns it off; a failed CodeQL default-setup run on the first commit then needs deleting by hand." }
+            git push -u origin main
+            if ($LASTEXITCODE) { throw 'Pushing to the remote repository failed.' }
+        }
+        else {
+            gh repo create $fullName "--$Visibility" --source . --remote origin --push
+            if ($LASTEXITCODE) { throw 'Creating or pushing the remote repository failed.' }
+        }
 
         if (-not $NoBaseline) {
             # The repository exists by now, so a failure here warns and says how to rerun instead of throwing it away.
