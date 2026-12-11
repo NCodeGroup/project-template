@@ -2166,6 +2166,10 @@ $m = @(Get-MissingText ('template\.claude\commands\analyze-decision.md', 'templa
 $m += @(Get-MissingText ('template\.github\agents\copilot-planner.agent.md', '.claude\commands\analyze-architecture.md') 'with the status line and index row of each record it supersedes or amends, staging only those files')
 Check 'workflow: analyze-decision changes the status line and index row of each record it supersedes or amends, and commits them with the new record' (-not $m) ($m -join '; ')
 
+# triage-issues fetches origin before it judges an issue done, and reads the code from the default branch's origin ref.
+$m = @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md') ('Before you judge any issue `done`, run `git fetch origin --tags`', 'never from the checkout, which may be behind it'))
+Check 'workflow: triage-issues fetches origin before it judges an issue done, and reads the code from the default branch''s origin ref' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
