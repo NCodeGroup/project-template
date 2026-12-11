@@ -57,7 +57,7 @@ function Get-HybridTemplate([string]$Name) {
     $t
 }
 
-# Replaces {{PROMPT:name|input}} with that template's body (plus the plan format when it appends one), and {{BODY:name|input}} with its body alone. A fragment's own includes are expanded too.
+# Replaces {{PROMPT:name|input}} with that template's body (plus the plan format when it appends one), and {{BODY:name|input}} with its body alone. A fragment's own includes are expanded too. Part tokens stay, except in a {{PROMPT:name|input}} include of a prompt, which keeps each part's text in place, as an agent does.
 function Expand-HybridInclude([string]$Text) {
     [regex]::Replace($Text, '\{\{(PROMPT|BODY):([A-Za-z0-9_-]+)(?:\|([^}]*))?\}\}', {
             param($m)
@@ -88,6 +88,7 @@ function Get-HybridPromptText([string]$Name, [string]$Placeholder, [string]$Stat
 # Returns the text's lines and parts in order (Items) and the parts by name (Parts), each with its Name, Case and Lines.
 # Throws on a token not alone on its line, a part inside a part, a {{/PART}} that closes none, a part never closed, a
 # name used twice, a name or case of the wrong shape, and a part that is empty or starts or ends with a blank line.
+# A token line counts wherever it stands, inside a fenced code block too, so a template never shows a token's text.
 function Get-HybridPartSection([string]$Text) {
     $items = [Collections.Generic.List[object]]::new()
     $parts = [ordered]@{}
