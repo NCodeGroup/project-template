@@ -2103,6 +2103,12 @@ Check 'workflow: orchestrate-plan and the Copilot coordinators start a general-p
 $m = @(Get-MissingText $epicRunnerFiles ('or else any other folder beside this one, whatever its name, whose', 'only when none does, clone it as `<name>` beside this one', 'skipping a folder where that call fails, such as one that is no clone or has no `origin`, and naming it in the report'))
 Check 'workflow: run-epic attaches a sibling clone whose origin names the repository, whatever its folder''s name, and clones one only when none does' (-not $m) ($m -join '; ')
 
+# replan-step writes a queued brief as no re-plan, which posts nothing, and the coordinators record its writing with (written).
+$m = @(Get-MissingText $replanCopies ('- A queued brief, such as a fix step a coordinator appended', 'came back from no executor: it is a queued brief', 'Writing a queued brief, item 4''s first case, posts nothing either', 'and leaving out each such commit or line whose title ends with ` (written)`'))
+$m += @(Get-MissingText $orchestrateCopies 'put ` (written)` after its title in what records it below')
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('record the re-plan as `orchestrate-plan` item 4 says for a queued brief', 'add the line `- Re-plan step <N>: <title> (written)` to the end of the plan''s `## Decisions`', 'run `git commit --allow-empty -m "Re-plan step <N>: <title> (written)"`'))
+Check 'workflow: replan-step writes a queued brief as no re-plan, which posts no comment, and the coordinators record its writing with (written), which the limit of two re-plans leaves out' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
