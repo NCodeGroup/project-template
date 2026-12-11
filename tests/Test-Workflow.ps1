@@ -2133,6 +2133,11 @@ $m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('unless t
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('the extra instructions `draft answered`. Each time this run hands', '`answered` says that the answer I gave at the start is the answer its item 4 asks for', 'Hand `ship-plan` to a subagent with the extra instructions `draft answered`'))
 Check 'workflow: ship-plan shows the landing summary and goes on without asking when the extra instructions say answered, which run-issues gives it' (-not $m) ($m -join '; ')
 
+# A finding that states how a command behaves is judged by running the command on a fixture.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'and running each command or tool whose behavior the finding states, such as the exit code a command gives in a case, on a fixture')
+$m += @(Get-MissingText ($addressFiles + $copilotAddressFiles) 'and running each command or tool whose behavior an item states, such as the exit code a command gives in a case, on a fixture')
+Check 'workflow: run-issues and address-feedback judge a claim about how a command behaves by running it on a fixture' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
