@@ -2118,6 +2118,10 @@ $m = @(Get-MissingText $replanCopies ('Before you hand back a step this re-plan 
 $m += @(Get-MissingText $reviewCopies ('Before you hand off, try each fix step whose Change gives code or a fixed text in a fenced block', 'put the copy back to the commit before it with `git reset --hard` and `git clean -fd`'))
 Check 'workflow: replan-step and review-plan-diff try a step whose Change gives code in a fenced block in a clean copy before they hand it off' (-not $m) ($m -join '; ')
 
+# review-plan-diff runs the generator and the suites one after another, and every command the Review checklist names.
+$m = @(Get-MissingText $reviewCopies ('Never run the generator while a suite or check runs in this clone', 'and every command the plan''s Review checklist names, except one it says a person runs, one after another'))
+Check 'workflow: review-plan-diff runs the generator and the suites one after another, and runs every command the plan''s Review checklist names' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
