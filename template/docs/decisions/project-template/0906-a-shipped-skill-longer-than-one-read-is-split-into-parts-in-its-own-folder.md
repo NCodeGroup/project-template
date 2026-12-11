@@ -147,7 +147,7 @@ converting them to skills, which its Copilot harness runs (VS Code documentation
   through measured changes to their text.
 - `workflow/Install-HybridWorkflow.ps1`, `workflow/New-PlanPrompt.ps1`, `workflow/templates/_copilot-stages.md` and
   `workflow/templates/_claude-stages.md` in the project template's repository.
-- The Agent Skills specification: https://agentskills.io/specification.
+- The Agent Skills specification: <https://agentskills.io/specification>.
 - GitHub Docs: [adding agent skills for GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills).
 - VS Code documentation: [agent skills](https://code.visualstudio.com/docs/agent-customization/agent-skills) and
   [prompt files](https://code.visualstudio.com/docs/agent-customization/prompt-files).
