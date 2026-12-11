@@ -170,8 +170,30 @@ try {
     if ($CreateRemote) {
         $name = $repositoryName
         $fullName = if ($Owner) { "$Owner/$name" } else { $name }
-        gh repo create $fullName "--$Visibility" --source . --remote origin --push
-        if ($LASTEXITCODE) { throw 'Creating or pushing the remote repository failed.' }
+        # A public project with its own CodeQL workflow turns CodeQL's default setup off before its first push: an
+        # organization's security configuration can turn it on for a new repository, and its run on the first commit
+        # fails beside the workflow's and can't be re-run, which holds a failed run on the default branch.
+        if ($Visibility -eq 'public' -and (Test-Path -LiteralPath .github/workflows/codeql.yml)) {
+            gh repo create $fullName "--$Visibility" --source . --remote origin
+            if ($LASTEXITCODE) { throw 'Creating the remote repository failed.' }
+            $turnOff = @(gh api -X PATCH 'repos/{owner}/{repo}/code-scanning/default-setup' -f state=not-configured 2>&1)
+            if ($LASTEXITCODE) {
+                # gh's error lines alone, which 2>&1 brings in as error records, not the answer it prints beside them.
+                $why = (@($turnOff | Where-Object { $_ -is [Management.Automation.ErrorRecord] }) -join ' ').Trim()
+                if (-not $why) { $why = 'gh printed no error' }
+                $then = if ($NoBaseline) {
+                    "-NoBaseline skips tools/Set-RepositoryBaseline.ps1, so turn it off by hand, from $((Get-Location).Path), with: gh api -X PATCH repos/{owner}/{repo}/code-scanning/default-setup -f state=not-configured"
+                }
+                else { 'tools/Set-RepositoryBaseline.ps1, which runs next, turns it off' }
+                Write-Warning "Couldn't turn CodeQL's default setup off before the first push: gh api -X PATCH repos/{owner}/{repo}/code-scanning/default-setup failed ($why). $then; a failed CodeQL default-setup run on the first commit then needs deleting by hand."
+            }
+            git push -u origin main
+            if ($LASTEXITCODE) { throw 'Pushing to the remote repository failed.' }
+        }
+        else {
+            gh repo create $fullName "--$Visibility" --source . --remote origin --push
+            if ($LASTEXITCODE) { throw 'Creating or pushing the remote repository failed.' }
+        }
 
         if (-not $NoBaseline) {
             # The repository exists by now, so a failure here warns and says how to rerun instead of throwing it away.

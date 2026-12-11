@@ -145,7 +145,8 @@ Do this for each epic in the planning repository.
 - **Where:** a product repository whose Landing section names the planning repository (2.1), or the planning repository itself, in Claude Code or GitHub Copilot.
 - **Do:** Run `/decompose-issue NCodeGroup/planning#<number>`.
   - It files each story in the repository whose files it changes, as a sub-issue of the epic, with the "blocked by" links between the stories.
-  - Each story stands on its own: it has no `Part of` line and none of the epic's private text.
+  - A story whose repository doesn't exist yet, such as one the epic's own work creates, stays a proposed story, with every story after it: run the command again once that repository exists.
+  - Each story filed in a product repository stands on its own: it has no `Part of` line and none of the epic's private text. A story filed in the planning repository itself opens with `Part of #<epic>.`, since only the epic's readers see it.
   - The epic's Repositories callout names each product repository its stories land in ([ADR-0050](../template/docs/decisions/project-template/0050-an-issue-names-the-repositories-its-work-needs.md)).
 - **Check:** the epic's sub-issues list the stories, and each story's body names no private text of the epic.
 - **Goes wrong:** with `planning: none`, or a `planning` line that names another repository, it stops on an epic in another repository.

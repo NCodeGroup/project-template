@@ -23,6 +23,7 @@
     - It lists the other plan worktrees
     - It names the files that conflict when the default branch merges into the plan's branch, `none` when it merges cleanly and `unknown` when `git merge-tree` can't merge them
     - It names each decision record the plan adds whose number a record merged into the default branch took, with the lowest number neither side uses, `none` once the plan renumbers them, and `ship-plan` as the next command while its pull request is open
+    - It names each protected path the plan changes since it left the default branch, those edited by hand first, then each copy `workflow/Install-HybridWorkflow.ps1` writes, marked `(regenerated)`, in a repository that holds it and `workflow/templates/`; every folder and file name `_protected-paths.md` lists counts, and it prints `none` when there is none and `unknown` when Git can't say
     - It prints `rerender`, the template version to render the plan's answers again at when the default branch took a template update after the plan changed another answer in `.copier-answers.yml`, `none` once the plan merged the default branch in or for a template update, and `ship-plan` for an open pull request that needs it
   - Changelog and release:
     - It names the version a plan moves to when a newer tag on `origin` or the default branch's changelog, with `## v1.4.0` or Keep a Changelog `## [1.4.0] - <date>` headings, took its release, by a minor or a patch raise

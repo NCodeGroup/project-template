@@ -103,6 +103,9 @@ Each check is under the first command it names, or under Every Command when it n
 - Every executor keeps each prose line it adds or edits within the wrap width of the lines around it and rewraps a paragraph it edits; `analyze-decision` writes a record's Context as the forces that hold today; `decompose-issue` has a story's acceptance search for something it removes exclude each use the story keeps
   - **For:** Always
 
+- `analyze-decision` changes the status line and index row of each of the repository's own records the new one supersedes or amends, and commits them with it
+  - **For:** Always
+
 ## `decompose-issue`
 
 - `_dependent-issues.md` has each generated copy of `decompose-issue`, `plan-issue`, `ship-plan` and `plan-template-update` say that a dependent issue which links a file its blocker's release adds takes that release first, in a `Take <repository> <version>` step, and links the file relatively, never at the other repository's default branch (ADR-0070)
@@ -110,6 +113,9 @@ Each check is under the first command it names, or under Every Command when it n
 - `decompose-issue` names a later story by placeholder and names `run-epic` for an epic whose stories land in another repository, `run-epic` runs nothing on an epic with no stories yet, and a filter run of `run-issues-all-in` stops right after planning when a step lists a protected path
   - **For:** Always
 - `decompose-issue` reuses open sub-issues that record decisions in place of a `Record decisions` story, and it and `plan-issue` read a bare number as an issue of this repository
+  - **For:** Always
+
+- `decompose-issue` gives a story filed in its private epic's own repository a `Part of` line and keeps the visibility rule for a story filed in another repository, and files no story in a repository the epic hasn't created yet, naming the run that files the rest
   - **For:** Always
 
 ## `execute-step`
@@ -167,6 +173,9 @@ Each check is under the first command it names, or under Every Command when it n
 - `plan-issue` stops when its read of the open pull requests fails, and never reads it as none
   - **For:** Always
 
+- `plan-issue` and the plan format act only on the comments the project's own people wrote, and the plan format's check before handoff asks that each read a step's new text makes says what its failure does
+  - **For:** Always
+
 ## `plan-template-update`
 
 - A step that changes no file, such as a check step or a template update's gate, writes its Files line as `- Files: none` in the plan format and `plan-template-update`, and `Invoke-PlanSteps.ps1` runs such a step's Done-when and passes it with no commit, while a step that names a file, or has no Files line, and changes none still fails
@@ -185,6 +194,13 @@ Each check is under the first command it names, or under Every Command when it n
 - `replan-step` leaves a step beyond its authority escalated with the route the project gives, which `orchestrate-plan` and `run-issues` stop on; `triage-issues` names how to find what landed a done issue; Problems and Lessons files no problem a later template release fixed; `ship-plan` names each step with no commit; `plan-template-update` reads each version's release notes
   - **For:** Always
 
+- `replan-step` writes a queued brief, a step with only its heading and an `- Escalation:` line, as no re-plan: it posts nothing for it, `orchestrate-plan` and `run-issues` record its writing with ` (written)` after the title, and the limit of two re-plans leaves that line or commit out
+  - **For:** Always
+- `replan-step` reads `PLAN.md` itself, since `git status` and `git diff` show only the partial work in other files
+  - **For:** Always
+- `replan-step` and `review-plan-diff` try a step whose Change gives code or a fixed text in a fenced block in a clone beside the main checkout before they hand it off
+  - **For:** Always
+
 ## `review-plan-diff`
 
 - A follow-up whose files are in another repository starts with `` `<owner/repo>`: `` in the plan format, `review-plan-diff` and `run-issues`, and `ship-plan` files it in that repository with that repository's label, lists one it can't file there, and never files it here; `finish-plan` names it apart
@@ -198,11 +214,16 @@ Each check is under the first command it names, or under Every Command when it n
 - `review-plan-diff` writes each follow-up as a bullet line the state script counts, as the plan format and `run-issues` do, puts a finding whose fix would edit a protected path under Follow-ups when its task says the run may not edit one, as `run-issues` and a filter run of `run-issues-all-in` tell it, and extends a line about the same change
   - **For:** Always
 
+- `review-plan-diff` runs the generator only while no suite runs and the suites one after another, and runs every command the plan's Review checklist names, except one it says a person runs
+  - **For:** Always
+
 ## `run-epic`
 
 - A `run-epic` worker takes the `finish` action on a story its merged pull request closed, a worker blocked after a result of its own needs the person, not the confirmation, and Stop the Line leaves out the runs GitHub files under the newest commit for an issue, a pull request or a discussion
   - **For:** Always
 - Stop the Line leaves out a failed run a later run of the same workflow passed on the same commit, `run-epic` reads each repository a callout line names, the callout gives each its own line, and `decompose-issue` links an open issue a new story blocks
+  - **For:** Always
+- `run-epic` and `run-feedback` hand `ship-plan` the extra instructions `answered` when they finish a merged pull request's plan, so it shows the landing summary and asks nothing
   - **For:** Always
 - `run-epic` attaches a sibling clone whose `origin` names the repository, whatever its folder's name, and clones one only when none does
   - **For:** Always
@@ -215,6 +236,9 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-epic` waits on nuget.org only for a release that has a `.nupkg` asset, and its Claude Code copies give a worker `repo:` words for the other repositories its story needs, which the worker attaches before its action
   - **For:** Always
 - `run-epic`'s Claude Code copies give each story a cloud worker of its own, key the status comment's `workers` by story, and still read a status comment that keys them by repository
+  - **For:** Always
+
+- `run-epic` counts a blocker's release whose publication failed on its tagged commit as published once the first later release whose commit holds that one is published, and carries that version
   - **For:** Always
 
 ## `run-feedback`
@@ -286,6 +310,9 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-issues`, `run-issues-all-in`, `run-feedback` and `run-epic` turn each open step of a plan whose pull request merged into a follow-up before `ship-plan`
   - **For:** Always
 
+- `run-issues` and `address-feedback` judge a finding that states how a command behaves by running the command on a fixture, and `run-issues` gives `ship-plan` the extra instructions `draft answered`
+  - **For:** Always
+
 ## `run-issues-all-in`
 
 - A `protected:yes` word in the request authorizes protected paths from the start in `run-issues-all-in` and `run-epic`, and never reaches a `run-epic` worker (ADR-0901)
@@ -349,6 +376,11 @@ Each check is under the first command it names, or under Every Command when it n
   - In a pre-release project, `plan-template-update` writes each `- Template <tag>:` line as what that version brings, and `ship-plan` holds the pull request's title and description to the pre-release wording
   - **For:** Always
 
+- `ship-plan` lists the protected paths the state script's `protected-paths` line names, edited by hand first, and stops when the line is `unknown`, and `run-issues-all-in` lists them the same way
+  - **For:** Always
+- `ship-plan` shows the landing summary and goes on without asking when the extra instructions say `answered`, which also answers `run-feedback`'s question
+  - **For:** Always
+
 ## `triage-issues`
 
 - `triage-issues` judges an issue done once every change it asks for has landed; Issue Links has a repository whose owner offers other issue types use the stand-ins its instructions name, and `run-epic`, `triage-issues` and `plan-issue` count an epic's stand-in as an Epic
@@ -356,6 +388,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `triage-issues` judges an issue that is both planned and in progress as in progress, and lists every match when a filter run of `run-issues-all-in` lifts its limit of 20; a feedback Task that changes what a rule does is a feature; every file a generator writes from an unprotected source counts as that source
   - **For:** Always
 - `triage-issues` judges an issue whose change already landed `done`, checked against the code, and routes it to the maintainer to close as completed, with no decline label
+  - **For:** Always
+- `triage-issues` fetches `origin` before it judges an issue done, reads the code from the default branch's `origin` ref, and stops when the fetch fails
   - **For:** Always
 - `triage-issues` reads the open pull requests once, a page at a time, judges no issue ready when that read fails, and, with `plan-issue`, counts a pull request as naming an issue only by a `Closes`, `Fixes`, `Resolves` or `Refs` line or its `worktree-issue-<number>` branch
   - **For:** Always

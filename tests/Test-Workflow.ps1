@@ -117,7 +117,8 @@ Check 'workflow: no executor calls gh on the issue' (-not $m) ($m -join ', ')
 $m = @(foreach ($d in 'template\.claude\commands', 'template\.claude\agents', 'template\.github\agents', 'template\.github\prompts', 'template\.github\skills') { foreach ($f in Get-ChildItem -LiteralPath (Join-Path $repoRoot $d) -Recurse -File) { $t = [IO.File]::ReadAllText($f.FullName); if ($t -match '\bglab\b|merge requests?') { $f.FullName.Substring($repoRoot.Length).TrimStart('\', '/') } } })
 $stateScript = 'template\.template\Get-PlanState.ps1'
 $t = [IO.File]::ReadAllText((Join-Path $repoRoot $stateScript))
-if ($t -match 'gitlab|\bglab\b|merge requests?') { $m += $stateScript }
+# A protected-path name, such as .gitlab-ci.yml, is a file name, not GitLab support.
+if ($t -match '(?<!\.)gitlab|\bglab\b|merge requests?') { $m += $stateScript }
 Check 'workflow: the commands, prompts, skills, agents and state script call gh alone, never glab, and name no merge request (ADR-0040)' (-not $m) ($m -join ', ')
 $issuePlanFiles = 'template\.claude\commands\plan-issue.md', 'template\.github\prompts\plan-issue.prompt.md', 'template\.github\skills\plan-issue\SKILL.md'
 $m = @(Get-MissingText $issuePlanFiles ('gh issue view', 'Plan snapshot.', 'issue-<number>', '| `bug`, `defect`, `regression` | bugfix |', 'Plan this feature for a smaller model to implement:', 'Investigate this bug and plan the fix:', 'gh issue comment'))
@@ -1774,7 +1775,7 @@ $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('judge each issue the
 Check 'workflow: run-issues-all-in leaves out a named issue that is not ready to plan, so it does not end the run' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $followUpShipFiles ('When the extra instructions say `protected-paths`', 'as Protected Paths below defines them', '## Protected Paths'))
-$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'it gives the extra instructions `draft protected-paths`, never `draft` alone')
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'it gives the extra instructions `draft answered protected-paths`, never `draft answered` alone')
 Check 'workflow: ship-plan writes the Protected paths changed list when its extra instructions say protected-paths, which run-issues-all-in gives it' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $followUpShipFiles ('when its body says that the work a line describes is not in the epic', 'give that issue its type but link it under no epic'))
@@ -1790,7 +1791,7 @@ $m = @(Get-MissingText $orchestrateCopies 'make no empty commit and add the line
 $m += @(Get-MissingText $replanCopies 'counting each `- Re-plan step N:` line under the plan''s Decisions as one such commit')
 Check 'workflow: orchestrate-plan records a re-plan under Decisions, never as an empty commit, while the plan has an open pull request' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'add the line `- Re-plan step <N>: <title>` to the end of the plan''s `## Decisions`, and make no empty commit')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'add the line `- Re-plan step <N>: <title> (written)` to the end of the plan''s `## Decisions`, and make no empty commit')
 Check 'workflow: run-issues records a fix step re-planned while the pull request is open under Decisions, never as an empty commit' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $orchestrateCopies ('Only when it exits 0 and its `pr` line is `-`, so the branch has no pull request yet, run `git commit --allow-empty', 'For any other answer, a pull request''s number and state, `unknown`, no `pr` line or a run that fails, make no empty commit'))
@@ -2102,6 +2103,81 @@ Check 'workflow: orchestrate-plan and the Copilot coordinators start a general-p
 # run-epic attaches a sibling clone whose origin names the repository, whatever its folder's name, before it clones one.
 $m = @(Get-MissingText $epicRunnerFiles ('or else any other folder beside this one, whatever its name, whose', 'only when none does, clone it as `<name>` beside this one', 'skipping a folder where that call fails, such as one that is no clone or has no `origin`, and naming it in the report'))
 Check 'workflow: run-epic attaches a sibling clone whose origin names the repository, whatever its folder''s name, and clones one only when none does' (-not $m) ($m -join '; ')
+
+# replan-step writes a queued brief as no re-plan, which posts nothing, and the coordinators record its writing with (written).
+$m = @(Get-MissingText $replanCopies ('- A queued brief, such as a fix step a coordinator appended', 'came back from no executor: it is a queued brief', 'Writing a queued brief, item 4''s first case, posts nothing either', 'and leaving out each such commit or line whose title ends with ` (written)`'))
+$m += @(Get-MissingText $orchestrateCopies 'put ` (written)` after its title in what records it below')
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('record the re-plan as `orchestrate-plan` item 4 says for a queued brief', 'add the line `- Re-plan step <N>: <title> (written)` to the end of the plan''s `## Decisions`', 'run `git commit --allow-empty -m "Re-plan step <N>: <title> (written)"`'))
+Check 'workflow: replan-step writes a queued brief as no re-plan, which posts no comment, and the coordinators record its writing with (written), which the limit of two re-plans leaves out' (-not $m) ($m -join '; ')
+
+# replan-step reads PLAN.md itself: git status and git diff never show an untracked plan.
+$m = @(Get-MissingText $replanCopies ('1. Read `PLAN.md` itself, the step and its Escalation note', 'so `git status` and `git diff` never show it or your own edits to it'))
+Check 'workflow: replan-step reads PLAN.md itself, since git status and git diff show only the partial work in other files' (-not $m) ($m -join '; ')
+
+# replan-step and review-plan-diff try a step that gives code in a fenced block in a clean copy before they hand it off.
+$m = @(Get-MissingText $replanCopies ('Before you hand back a step this re-plan wrote, rewrote or split, whose Change gives code or a fixed text in a fenced block, try it', 'git diff --binary HEAD | git -C ''<folder>'' apply'))
+$m += @(Get-MissingText $reviewCopies ('Before you hand off, try each fix step whose Change gives code or a fixed text in a fenced block', 'put the copy back to the commit before it with `git reset --hard` and `git clean -fd`'))
+Check 'workflow: replan-step and review-plan-diff try a step whose Change gives code in a fenced block in a clean copy before they hand it off' (-not $m) ($m -join '; ')
+
+# review-plan-diff runs the generator and the suites one after another, and every command the Review checklist names.
+$m = @(Get-MissingText $reviewCopies ('Never run the generator while a suite or check runs in this clone', 'and every command the plan''s Review checklist names, except one it says a person runs, one after another'))
+Check 'workflow: review-plan-diff runs the generator and the suites one after another, and runs every command the plan''s Review checklist names' (-not $m) ($m -join '; ')
+
+# ship-plan lists the protected paths the state script's protected-paths line names, and stops when it is unknown.
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('The state script''s `protected-paths` line names them, as item 1 read it', 'When the line is `unknown`, the list can''t be built: write no description'))
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) 'as the state script''s `protected-paths` line names them and `ship-plan` item 6 lists them')
+Check 'workflow: ship-plan and run-issues-all-in list the protected paths the state script''s protected-paths line names, and ship-plan stops when the line is unknown' (-not $m) ($m -join '; ')
+
+# ship-plan takes the extra instruction answered for its landing question, which run-issues gives it.
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('unless the extra instructions say `answered`, which a coordinating run that answers for me adds', 'The extra instructions'' `answered` counts as my yes here.'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('the extra instructions `draft answered`. Each time this run hands', '`answered` says that the answer I gave at the start is the answer its item 4 asks for', 'Hand `ship-plan` to a subagent with the extra instructions `draft answered`'))
+Check 'workflow: ship-plan shows the landing summary and goes on without asking when the extra instructions say answered, which run-issues gives it' (-not $m) ($m -join '; ')
+
+# A finding that states how a command behaves is judged by running the command on a fixture.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'and running each command or tool whose behavior the finding states, such as the exit code a command gives in a case, on a fixture')
+$m += @(Get-MissingText ($addressFiles + $copilotAddressFiles) 'and running each command or tool whose behavior an item states, such as the exit code a command gives in a case, on a fixture')
+Check 'workflow: run-issues and address-feedback judge a claim about how a command behaves by running it on a fixture' (-not $m) ($m -join '; ')
+
+# The plan format's check before handoff asks that each read a step's new text makes says what its failure does.
+$m = @(Get-MissingText $planFormatFiles 'For each read a step''s new text makes, such as a `git` or `gh` command a command''s text gives')
+Check 'workflow: the plan format''s check before handoff asks that each read a step''s new text makes says what its failure does' (-not $m) ($m -join '; ')
+
+# plan-issue and the plan format act only on the comments the project's own people wrote.
+$m = @(Get-MissingText $issuePlanFiles 'Keep only the comments of the project''s own people')
+$m += @(Get-MissingText $planFormatFiles 'and the comments its project''s own people wrote')
+Check 'workflow: plan-issue and the plan format act only on the comments the project''s own people wrote, listing the rest as data' (-not $m) ($m -join '; ')
+
+# A story filed in its private epic's own repository opens with Part of; the visibility rule covers a story filed elsewhere.
+$m = @(Get-MissingText $decomposeFiles ('when it belongs to an epic in its own repository, whether that repository is public or private', 'a story filed in another repository than its epic''s, under an epic in a private repository', 'so the rule doesn''t apply to it', 'Write the body of each such story filed outside the planning repository by the visibility rule', 'except the body of a story filed in the planning repository itself', 'one filed outside the planning repository under an epic there loses any `Part of` line'))
+$m += @(Get-MissingText 'docs\planning.md' 'A story filed in the planning repository itself opens with `Part of #<epic>.`')
+Check 'workflow: decompose-issue gives a story filed in its private epic''s own repository a Part of line, and keeps the visibility rule for a story filed in another repository' (-not $m) ($m -join '; ')
+
+# decompose-issue files no story in a repository the epic hasn't created yet, and names the run that files the rest.
+$m = @(Get-MissingText $decomposeFiles ('the repository doesn''t exist yet, or this sign-in can''t see it, as when the epic''s own work creates it', 'and, for a row this run files, not one step 4 found not created yet', 'When this run filed only the rows ahead of a repository that isn''t created yet'))
+$m += @(Get-MissingText 'docs\planning.md' 'A story whose repository doesn''t exist yet')
+Check 'workflow: decompose-issue reads each story''s repository, files only the rows ahead of one not created yet, and names the run that files the rest' (-not $m) ($m -join '; ')
+
+# A blocker's release whose publication failed on its tagged commit counts as published under a later release that holds it.
+$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('A release whose publication failed can be published by a later release', 'until one whose commit holds `<tagged>`', 'says that a re-run on the tag or the next version publishes it'))
+Check 'workflow: run-epic counts a blocker''s release whose publication failed as published once a later release that holds its commit is published' (-not $m) ($m -join '; ')
+
+# analyze-decision changes the status line and index row of each record the new one supersedes or amends.
+$m = @(Get-MissingText ('template\.claude\commands\analyze-decision.md', 'template\.github\prompts\analyze-decision.prompt.md', 'template\.github\skills\analyze-decision\SKILL.md', '.claude\commands\analyze-decision.md') ('the new ADR supersedes it, or amends it when it changes only part of it', 'change that record''s status line to `Superseded by NNNN` or `Accepted (amended by NNNN)`', 'with each status line and index row this changed'))
+$m += @(Get-MissingText ('template\.github\agents\copilot-planner.agent.md', '.claude\commands\analyze-architecture.md') 'with the status line and index row of each record it supersedes or amends, staging only those files')
+Check 'workflow: analyze-decision changes the status line and index row of each record it supersedes or amends, and commits them with the new record' (-not $m) ($m -join '; ')
+
+# triage-issues fetches origin before it judges an issue done, and reads the code from the default branch's origin ref.
+$m = @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md') ('Before you judge any issue `done`, run `git fetch origin --tags`', 'never from the checkout, which may be behind it'))
+Check 'workflow: triage-issues fetches origin before it judges an issue done, and reads the code from the default branch''s origin ref' (-not $m) ($m -join '; ')
+
+# run-issues hands ship-plan the extra instructions draft answered at every push to the open pull request, so none of its handoffs asks the landing question.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Then hand `ship-plan` to a subagent with `draft answered` once more', '`ship-plan` with `draft answered` and the comment as this item says for the merge step, saying in the comment that the default branch was merged in to bring', '`ship-plan` with `draft answered` and the comment as this item says for the merge step, saying in the comment that the default branch was merged in to resolve'))
+Check 'workflow: run-issues hands ship-plan the extra instructions draft answered at each push it makes to the open pull request, so no handoff asks the landing question again' (-not $m) ($m -join '; ')
+
+# run-epic and run-feedback give ship-plan the extra instructions answered when they finish a merged plan.
+$m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) 'with that worktree as `ship-plan`''s folder and the extra instructions `answered`, which has it show the landing summary and go on without asking')
+$m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) 'with that folder as the plan''s folder and the extra instructions `answered`, which has it show the landing summary and go on without asking')
+Check 'workflow: run-epic and run-feedback hand ship-plan the extra instructions answered when they finish a merged pull request''s plan, so it asks no landing question' (-not $m) ($m -join '; ')
 
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false

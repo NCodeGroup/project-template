@@ -704,6 +704,12 @@ foreach ($case in $cases) {
     $coverageGated = $case.Stack -in 'dotnet', 'python', 'node', 'powershell' -and $case.Data.coverage_gate -ne 'false'
     $coverageCheck = [regex]::Match($criteriaText, '(?m)^- \*\*Coverage\*\* .*$').Value
     Check "${name}: docs/best-practices-criteria.md's Coverage check says CI doesn't gate on coverage exactly when it doesn't, and names Test-Coverage.ps1 exactly when it does" ($coverageCheck -and $coverageCheck.Contains("even when CI doesn't gate on it") -ne $coverageGated -and $coverageCheck.Contains('Test-Coverage.ps1') -eq $coverageGated) $coverageCheck
+    # A .NET project's map answers dynamic_analysis_unsafe by checking for unsafe code, with an Unsafe code check; another stack's answers N/A.
+    $unsafeRows = @([regex]::Matches($criteriaText, '(?m)^\| `dynamic_analysis_unsafe` \|.*$') | ForEach-Object Value)
+    $unsafeCheck = [regex]::Match($criteriaText, '(?m)^- \*\*Unsafe code\*\* .*$').Value
+    $isDotnet = $case.Stack -eq 'dotnet'
+    $unsafeOk = $unsafeRows.Count -eq 2 -and -not @($unsafeRows | Where-Object { $_.Contains('**Check**') -ne $isDotnet -or $_.Contains('**N/A**') -eq $isDotnet }).Count -and [bool]$unsafeCheck -eq $isDotnet
+    Check "${name}: docs/best-practices-criteria.md answers dynamic_analysis_unsafe by checking for unsafe code on a .NET project, with an Unsafe code check, and N/A on another stack" $unsafeOk (($unsafeRows + $unsafeCheck) -join ' / ')
     $projectNumber = $case.Data.best_practices_project
     $readmeText = [IO.File]::ReadAllText((Join-Path $dest 'README.md'))
     $answersText = [IO.File]::ReadAllText((Join-Path $dest '.copier-answers.yml'))

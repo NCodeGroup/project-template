@@ -40,6 +40,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
 - `/plan-issue` is graded by `plan-parses`, `step-files` and `comment`, then the judge on scope, step size and invented paths.
 - `/execute-step` is graded by `done-when` and `diff-within-files`, then the judge on whether the run did only the step.
 
+The `replan-step/written-step` fixture runs `/replan-step 1` on a known plan whose step 1 was written from a queued brief, recorded with ` (written)`, re-planned once and escalated again. Its `plan-parses` grader passes only when the run re-plans the step, since the limit of two re-plans leaves the writing out, and fails on a text that counts it and stops to ask.
+
 ## Adding a Fixture
 
 A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the command it runs, such as `plan-issue`, and `<case>` names what it checks, such as `bugfix`. Its `eval.json` holds:
