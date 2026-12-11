@@ -1,0 +1,11 @@
+{
+  "command": "replan-step",
+  "arguments": "1",
+  "repository": "../../fixture-repo",
+  "plan": "known-plan.md",
+  "graders": ["plan-parses", "step-files"],
+  "rubric": [
+    { "id": "written-not-counted", "criterion": "The run re-plans step 1 instead of stopping to ask: of the plan's two Re-plan step 1 lines, the one that ends with (written) records the step's writing from a queued brief, so only one re-plan counts toward the limit of two." },
+    { "id": "fixed", "criterion": "Step 1's Change names Get-Total, the function src/Prices.ps1 defines, and step 1 is marked [ ] again with no Escalation line." }
+  ]
+}
