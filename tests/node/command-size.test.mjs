@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { compare, largest, main, measure, readBudgets } from './command-size.mjs';
+import { compare, largest, main, measure, pastReadLimit, readBudgets } from './command-size.mjs';
 
 function fixture(files) {
   const root = mkdtempSync(join(tmpdir(), 'command-size-'));
@@ -173,5 +173,40 @@ test('check fails when the budget file\'s comment is not the one write writes, a
   assert.equal(code, 1, out);
   assert.match(out, /FAIL .+budgets\.json: its comment isn't the one node tests\/node\/command-size\.mjs write writes/);
   assert.equal(run(['write', '--root', root, '--budgets', budgets]).code, 0);
+  assert.equal(run(['check', '--root', root, '--budgets', budgets]).code, 0);
+});
+
+test('pastReadLimit counts the UTF-8 bytes of each file of a split skill, its SKILL.md and its parts, and leaves out a skill with no references folder', (t) => {
+  const root = fixture({
+    '.github/skills/split/SKILL.md': 'a'.repeat(16000),
+    '.github/skills/split/references/part.md': 'é'.repeat(8001),
+    '.github/skills/whole/SKILL.md': 'b'.repeat(20000),
+  });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  assert.deepEqual(pastReadLimit(root), [{ path: '.github/skills/split/references/part.md', bytes: 16002 }]);
+  assert.deepEqual(
+    measure(root).filter(({ path }) => path.includes('/split/')),
+    [
+      { path: '.github/skills/split/SKILL.md', size: 16000 },
+      { path: '.github/skills/split/references/part.md', size: 8001 },
+    ],
+  );
+});
+
+test('check fails on a split skill\'s file past the read limit within its budget, naming it, and holds a skill not split yet to its budget alone', (t) => {
+  const root = fixture({
+    '.github/skills/split/SKILL.md': 'a'.repeat(100),
+    '.github/skills/split/references/part.md': 'é'.repeat(8001),
+    '.github/skills/whole/SKILL.md': 'b'.repeat(20000),
+  });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const budgets = join(root, 'budgets.json');
+  assert.equal(run(['write', '--root', root, '--budgets', budgets]).code, 0);
+  const { code, out } = run(['check', '--root', root, '--budgets', budgets]);
+  assert.equal(code, 1, out);
+  assert.match(out, /FAIL \.github\/skills\/split\/references\/part\.md: 16002 bytes, past the read limit of 16000 bytes/);
+  assert.doesNotMatch(out, /FAIL \.github\/skills\/whole/);
+  assert.match(out, /cut a part past the limit into numbered parts/);
+  writeFileSync(join(root, '.github/skills/split/references/part.md'), 'é'.repeat(8000));
   assert.equal(run(['check', '--root', root, '--budgets', budgets]).code, 0);
 });
