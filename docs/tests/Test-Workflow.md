@@ -41,6 +41,10 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The installer writes the template version to `.template-version` at the repository root; `template/` and this repository's root have no installer-written copy
   - **For:** Always
+- The part parser in `workflow/HybridWorkflow.psm1` stops on each malformed part token with its own message, passes a valid part, and lists two parts in the order they stand (ADR-0906)
+  - It stops on a token not alone on its line, a part inside a part, a `{{/PART}}` that closes none, a part never closed, a name used twice, a name of the wrong shape, an empty case, and a part that is empty or starts or ends with a blank line
+  - It reads a token line in a fenced code block as a token
+  - **For:** Always
 - The plan format and the changelog rules give a breaking change the project holds for a later bundled major no `Release:` line unless it releases that major, and still set `version.json` to that major
   - **For:** Always
 - The plan format dry-runs a plan in a clone beside the main checkout, where a sibling repository resolves as a step finds it and a build that refuses the temp folder, such as MSBuild's, works as in the worktree
