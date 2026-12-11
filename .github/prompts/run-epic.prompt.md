@@ -137,6 +137,8 @@ A closed blocker is done for the stories it blocks only once what it released is
 
    No credential is ever sent to the registry. A repository without `publish-image.yml` at the tag, such as one whose own workflow pushes its image, counts that image through item 2's runs (ADR-0070).
 
+A release whose publication failed can be published by a later release, as ADR-0070's consequences say: when item 2 finds a run on `<tagged>` that completed with a conclusion other than `success`, `skipped` or `neutral`, read the repository's tags as item 1 does and take, in increasing version order, each one whose `name` matches `^v?[0-9]+\.[0-9]+\.[0-9]+\z` with `-cmatch` and names a version above `<version>`, until one whose commit holds `<tagged>`, as `gh api "repos/<repository>/compare/<tagged>...<its commit.sha>" --jq .status` prints `ahead` or `identical` for it. Check that tag through items 2 to 4, with its `name` as `<version>`, `<number>` with it, and its commit as `<tagged>`: when they hold, the release is published under that version, which the Waiting row, the `Take` step and the `take:` word carry from here on. While no such tag exists, or it isn't published yet, the release stays unpublished, and the report names the failed run's `html_url` and says that a re-run on the tag or the next version publishes it. A read here that fails leaves the release unpublished for this pass, and the report names the call.
+
 The story a published release unblocks takes that version: the Ready action has its plan start with a step titled `Take <repository> <version>`, and a request to a worker, where this command has them, carries the same release as the word `take:<repository>@<version>=<tagged>`, with item 1's commit.
 
 ## Stop the Line
