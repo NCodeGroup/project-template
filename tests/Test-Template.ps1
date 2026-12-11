@@ -1794,7 +1794,9 @@ $unsplitFaults = @(
     foreach ($rel in $wholeFiles) {
         $splitPath = Join-Path $fresh $rel
         if (-not (Test-Path -LiteralPath $splitPath)) { continue }
-        $joined = if ((Split-Path -Leaf $rel) -ceq 'SKILL.md') { try { Join-HybridPart (Split-Path -Parent $splitPath) } catch { $_.Exception.Message } } else { [IO.File]::ReadAllText($splitPath) }
+        if ((Split-Path -Leaf $rel) -ceq 'SKILL.md') {
+            try { $joined = Join-HybridPart (Split-Path -Parent $splitPath) } catch { "${rel}: $($_.Exception.Message)"; continue }
+        } else { $joined = [IO.File]::ReadAllText($splitPath) }
         if ($joined -cne [IO.File]::ReadAllText((Join-Path $unsplitRepo $rel))) { $rel }
     }
 )

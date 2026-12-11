@@ -263,6 +263,7 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
 - Each split Copilot skill holds the text its unsplit render held ([ADR-0907](../../template/docs/decisions/project-template/0907-a-split-skills-files-keep-within-a-read-limit-and-a-split-proves-its-text-unchanged.md) decision 4)
   - With each part back in place of the line that names it and the entry's note and list dropped, by `Join-HybridPart`, the skill is byte for byte what an install from copies of `workflow/` writes with every part token line dropped
   - Every other file the two installs write, each Claude Code command, VS Code prompt file and agent, is the same
+  - A split skill that `Join-HybridPart` can't put back together fails with its path and the error that names its fault, such as a part with no file, without a byte comparison
   - **For:** Always, including CI
 - Each rendered command, prompt, skill and agent under `template/` stays within its size budget in `tests/command-size-budgets.json`, its size being its character count, as `tests/node/command-size.mjs check` measures it once its `node --test` cases pass
   ([ADR-0902](../../template/docs/decisions/project-template/0902-the-shipped-commands-improve-through-measured-changes-to-their-text.md) decision 12)
