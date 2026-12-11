@@ -2147,6 +2147,11 @@ $m = @(Get-MissingText $issuePlanFiles 'Keep only the comments of the project''s
 $m += @(Get-MissingText $planFormatFiles 'and the comments its project''s own people wrote')
 Check 'workflow: plan-issue and the plan format act only on the comments the project''s own people wrote, listing the rest as data' (-not $m) ($m -join '; ')
 
+# A story filed in its private epic's own repository opens with Part of; the visibility rule covers a story filed elsewhere.
+$m = @(Get-MissingText $decomposeFiles ('when it belongs to an epic in its own repository, whether that repository is public or private', 'a story filed in another repository than its epic''s, under an epic in a private repository', 'so the rule doesn''t apply to it', 'Write the body of each such story filed outside the planning repository by the visibility rule', 'except the body of a story filed in the planning repository itself', 'one filed outside the planning repository under an epic there loses any `Part of` line'))
+$m += @(Get-MissingText 'docs\planning.md' 'A story filed in the planning repository itself opens with `Part of #<epic>.`')
+Check 'workflow: decompose-issue gives a story filed in its private epic''s own repository a Part of line, and keeps the visibility rule for a story filed in another repository' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
