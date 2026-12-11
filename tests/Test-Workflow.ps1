@@ -2109,6 +2109,10 @@ $m += @(Get-MissingText $orchestrateCopies 'put ` (written)` after its title in 
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('record the re-plan as `orchestrate-plan` item 4 says for a queued brief', 'add the line `- Re-plan step <N>: <title> (written)` to the end of the plan''s `## Decisions`', 'run `git commit --allow-empty -m "Re-plan step <N>: <title> (written)"`'))
 Check 'workflow: replan-step writes a queued brief as no re-plan, which posts no comment, and the coordinators record its writing with (written), which the limit of two re-plans leaves out' (-not $m) ($m -join '; ')
 
+# replan-step reads PLAN.md itself: git status and git diff never show an untracked plan.
+$m = @(Get-MissingText $replanCopies ('1. Read `PLAN.md` itself, the step and its Escalation note', 'so `git status` and `git diff` never show it or your own edits to it'))
+Check 'workflow: replan-step reads PLAN.md itself, since git status and git diff show only the partial work in other files' (-not $m) ($m -join '; ')
+
 # The command scorecard reads the texts the workflow's commands leave on GitHub, so its own tests run with the workflow's checks.
 $scorecardOk = $false
 $scorecardOutput = 'Node.js not found: install the release .node-version names, see CONTRIBUTING.md.'
