@@ -255,10 +255,16 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - **For:** Always
 - Generated workflow files, under `template/` and at the repository root, match a fresh run of `workflow\Install-HybridWorkflow.ps1`
   - **For:** Always, including CI
+- A `{{PART:<name>|<case>}}` token in a fixture command's source makes its section a part of the Copilot skill alone, rendered by copies of `workflow/` and `tools/Update-Template.ps1` ([ADR-0906](../../template/docs/decisions/project-template/0906-a-shipped-skill-longer-than-one-read-is-split-into-parts-in-its-own-folder.md))
+  - The skill's `SKILL.md` opens with the note and the list of its parts and holds the line that names the part where its text stood, and `references/<name>.md` holds the text
+  - The Claude Code command, both VS Code prompt files and `New-PlanPrompt.ps1` keep the section in place, word for word
+  - A regeneration deletes the part once its token is gone, and so does the installer where it writes the skill again
+  - **For:** Always, including CI
 - Each rendered command, prompt, skill and agent under `template/` stays within its size budget in `tests/command-size-budgets.json`, its size being its character count, as `tests/node/command-size.mjs check` measures it once its `node --test` cases pass
   ([ADR-0902](../../template/docs/decisions/project-template/0902-the-shipped-commands-improve-through-measured-changes-to-their-text.md) decision 12)
   - It fails on a file past its budget, a file with no budget, a budget whose file isn't rendered, no rendered file at all and a budget file whose `comment` isn't the one `write` writes, naming each, and prints the ten largest files with their budgets
   - A change that grows a file past its budget raises that budget in the same step and says why under its plan's Decisions; `node tests/node/command-size.mjs write` adds a budget for each new file and drops each stale one
+  - Each file of a split skill, a skill folder with a `references/` folder, also fails past 16,000 bytes of UTF-8 ([ADR-0907](../../template/docs/decisions/project-template/0907-a-split-skills-files-keep-within-a-read-limit-and-a-split-proves-its-text-unchanged.md)); a skill not split yet keeps its budgets alone
   - **For:** Always, including CI
 - Every rendered `.gitignore` ignores `.claude/worktrees/`
   - **For:** Always
@@ -276,6 +282,7 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - It merges a merged file, keeping the project's edit, and keeps a deleted one deleted
   - It leaves project-owned files untouched and shows the template's changes to them, leaving out those the project already has
   - It deletes and adds files as the template did
+  - It adds a part a Copilot skill gains in its `references/` folder, and deletes one the skill drops
   - It makes one commit, and changes nothing on a second run
   - It gives a Node.js project whose answers lack `package_manager` npm, and gives no other project or answer one
   - On a same-line change to a merged file it stops with exit code 1, commits nothing, still replaces the template-owned files, and finishes once the conflict is resolved
