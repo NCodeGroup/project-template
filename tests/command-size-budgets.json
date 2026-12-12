@@ -16,6 +16,7 @@
     ".claude/commands/orchestrate-plan.md": 28128,
     ".claude/commands/plan-bugfix.md": 86814,
     ".claude/commands/plan-docs.md": 85650,
+    ".claude/commands/plan-fable.md": 92619,
     ".claude/commands/plan-feature.md": 84718,
     ".claude/commands/plan-issue.md": 139428,
     ".claude/commands/plan-migration.md": 84283,
