@@ -986,6 +986,34 @@ $joinFaults = @(
     if ((Join-HybridPart $joinSkill) -cne [IO.File]::ReadAllText((Join-Path $joinSkill 'SKILL.md'))) { 'a skill with no references folder isn''t given as it is' }
 )
 Check 'workflow: Join-HybridPart gives the text a split skill held before its split, gives a skill with no references folder as it is, and stops, each with its own message, on an entry without the note, an empty list or one with no blank line after it, a part its entry names twice or nowhere, a file the list doesn''t name and a listed part with no file (ADR-0907)' (-not $joinFaults) ($joinFaults -join '; ')
+# plan-issue's Copilot skill keeps each kind's instructions in a part of its own, which its entry's list names with the
+# case for that kind, so a run reads only the part for the kind it chose: for each kind the issue-kinds table maps,
+# the part kind-<kind>, or the parts kind-<kind>-1, kind-<kind>-2 and on, joined in that order, open with the kind's
+# heading and end with the kind's body as plan-issue includes it (the template's ADR-0906).
+$issueKinds = @([regex]::Matches((Read-HybridTemplateFile (Join-Path $workflow 'templates\_issue-kinds.md')).Body, '(?m)^\| [^|\n]+ \| ([a-z]+(?:-[a-z]+)*) \|$') | ForEach-Object { $_.Groups[1].Value })
+$kindFaults = @(
+    if ($issueKinds.Count -eq 0) { 'workflow\templates\_issue-kinds.md: its table maps no kind' }
+    foreach ($tree in 'template\', '') {
+        $skill = Join-Path $repoRoot "$tree.github\skills\plan-issue"
+        $entry = [IO.File]::ReadAllText((Join-Path $skill 'SKILL.md'))
+        foreach ($kind in $issueKinds) {
+            $names = @(if (Test-Path -LiteralPath (Join-Path $skill "references\kind-$kind.md")) { "kind-$kind" } else { for ($n = 1; Test-Path -LiteralPath (Join-Path $skill "references\kind-$kind-$n.md"); $n++) { "kind-$kind-$n" } })
+            if (-not $names) { "$tree.github\skills\plan-issue: no part for the $kind kind"; continue }
+            foreach ($name in $names) { if (-not $entry.Contains("- ``references/$name.md``: when the kind of plan is $kind")) { "$tree.github\skills\plan-issue\SKILL.md: its list doesn't name $name for the $kind kind" } }
+            $joined = @($names | ForEach-Object { [IO.File]::ReadAllText((Join-Path $skill "references\$_.md")).TrimEnd("`n") }) -join "`n"
+            $body = (Expand-HybridPart (Expand-HybridInclude "{{BODY:plan-$kind|the issue above}}")).Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1')
+            if (-not ($joined.StartsWith('### ') -and $joined.EndsWith($body))) { "$tree.github\skills\plan-issue: the parts for the $kind kind don't hold its heading and its body" }
+        }
+    }
+)
+Check 'workflow: plan-issue''s Copilot skill keeps each kind''s instructions in parts its entry names for that kind, which hold the kind''s heading and body (ADR-0906)' (-not $kindFaults) ($kindFaults -join '; ')
+# The worktree section's items that make a new worktree are a part of each Copilot skill that holds them, read when a
+# run sets up its worktree, while every other render keeps them in place (the template's ADR-0906).
+$m = @(foreach ($cmd in $worktreeKinds.create + $worktreeKinds.analyze) { foreach ($tree in 'template\', '') {
+    $skill = Join-Path $repoRoot "$tree.github\skills\$cmd"
+    if (-not ((Test-Path -LiteralPath (Join-Path $skill 'references\new-worktree.md')) -and [IO.File]::ReadAllText((Join-Path $skill 'SKILL.md')).Contains('- `references/new-worktree.md`: when you set up the worktree'))) { "$tree.github\skills\${cmd}: no new-worktree part in its list" }
+} })
+Check 'workflow: each Copilot skill that makes a new worktree reads its items from the new-worktree part, which its entry names (ADR-0906)' (-not $m) ($m -join ', ')
 $list = & (Join-Path $workflow 'New-PlanPrompt.ps1') -List | Out-String
 $prompt = & (Join-Path $workflow 'New-PlanPrompt.ps1') plan-feature 'Add CSV export' | Out-String
 Check 'workflow: New-PlanPrompt lists the templates and composes a prompt' ($list.Contains('execute-step') -and $prompt.Contains('Add CSV export') -and $prompt.Contains('### [ ] 1.'))
