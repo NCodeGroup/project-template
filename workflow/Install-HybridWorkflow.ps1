@@ -35,6 +35,8 @@
 
     A template's "command" field names the command, prompt file and skill it installs as, its own name by default: run-issues-copilot has "targets: VSCode, CopilotCli" and "command: run-issues", so Copilot Chat and Copilot CLI get their own /run-issues; run-issues-all-in-copilot, address-feedback-copilot, run-feedback-copilot and run-epic-copilot give them /run-issues-all-in, /address-feedback, /run-feedback and /run-epic the same way.
 
+    A template whose role is fable-planner, plan-fable and replan-fable, is a Claude Code command with "model: fable" and "effort: high"; it opens with templates\_fable-model.md, ahead of its worktree section, which stops a session that isn't on Fable.
+
     VS Code model names use "<model name> (<vendor>)"; the Settings dropdown for
     chat.planAgent.defaultModel lists the exact names. Copilot CLI uses model IDs such as
     claude-sonnet-5.5 (see `copilot help config`); Claude Code uses aliases such as sonnet or full model IDs such as claude-sonnet-5-5.
@@ -114,6 +116,7 @@ foreach ($v in $variants.Values) { $v.Tokens.PLANNER_MODEL = $PlannerModel; $v.T
 
 $claudeRole = @{
     planner      = "model: opus`neffort: high"
+    'fable-planner' = "model: fable`neffort: high"
     analyst      = "model: opus`neffort: high"
     orchestrator = "model: sonnet`neffort: high"
     reviewer     = "model: sonnet`neffort: high"
@@ -177,6 +180,7 @@ foreach ($d in $dest) {
             $body = Get-HybridPromptText -Name $t.Name -Placeholder '$ARGUMENTS' -StateScript $d.ClaudeStateScript -TemplateFeedback
             $hint = $t.ArgumentHint
             if ($t.Worktree) { $body = (Get-WorktreeSection claude $t.Worktree) + "`n`n## Task`n`n" + $body }
+            if ($t.Role -eq 'fable-planner') { $body = (Read-HybridTemplateFile (Join-Path $templateDir '_fable-model.md')).Body.TrimEnd() + "`n`n" + $body }
             if ($t.Worktree -in 'join', 'finish') { $hint += "; the plan's worktree name when several are open" }
             $fm = "---`ndescription: $(Q $t.Description)`nargument-hint: $(Q "[$hint]")`n$($claudeRole[$t.Role])`ndisable-model-invocation: true`n---`n"
             Write-Generated (Join-Path $d.ClaudeCommands "$($t.Command).md") ($fm + $body)

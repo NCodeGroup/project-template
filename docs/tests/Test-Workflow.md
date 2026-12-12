@@ -180,6 +180,11 @@ Each check is under the first command it names, or under Every Command when it n
 - `orchestrate-plan` names each step for the executor to read in `PLAN.md` instead of copying its text, reads each step's diff against its Change before the commit, and lets a re-plan correct a Done-when alone; a re-plan comments only on the issues the steps it changed serve
   - **For:** Always
 
+## `plan-fable`
+
+- `/plan-fable` and `/replan-fable` run on Fable at effort high, check their model before a worktree, leave the reading to Sonnet subagents, go to Claude Code alone, and no other command runs on Fable (ADR-0908)
+  - **For:** Always
+
 ## `plan-feature`
 
 - The plan format tries a whole-file Done-when on the code before its step, has a Done-when run the tests that cover what its step changes, lets a step list more than three files that build or test only together, gives tooling the later steps use an early step with tests, as `plan-feature` does, and splits a long snapshot outside every fenced block

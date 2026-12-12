@@ -1,0 +1,3 @@
+### Added
+
+- Two Claude Code commands that run on the Fable model, for the rare plan that needs very deep thinking, started by a person and never by another command: `/plan-fable <request>` plans any kind of work, a feature, a bug, a refactor, tests, a migration, performance work, security hardening or documentation, and writes the usual `PLAN.md`, which `/orchestrate-plan` executes on Sonnet as before; `/replan-fable N` re-plans a step that still comes back after two Opus re-plans. Each stops when the session isn't on Fable, hands the reading that only gathers facts to Sonnet subagents, and has no Copilot version. ADR-0908 amends ADR-0097 for them ([ADR-0908](template/docs/decisions/project-template/0908-a-person-starts-plan-fable-and-replan-fable-to-plan-on-fable.md))
