@@ -18,6 +18,7 @@
   - The manifest (section 15), the required checks a repository's `.copier-answers.yml` and workflows imply ([ADR-0068](../../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)):
     - `-Repo <owner>/<name>` reads that owner's repository, and a different `-Owner` or a letter outside ASCII stops the run
     - `Test-JobDefined` reads a job's id or name in a workflow that runs on `pull_request`, and not a step's name, a renamed job's id, a matrix job's id or a push-only workflow, with LF or CRLF line endings
+    - `Test-JobDefined` reads a job name built with `${{ matrix.<key> }}` as each name the matrix's plain lists give, such as `Oracle (ubuntu-latest)` and `Oracle (windows-latest)`, and as any text for each expression when it can't tell exactly, and a manifest check that such a job reports is required, not waiting
     - A new "Protect main" requires the checks the answers imply whose jobs are on the default branch
     - `-WhatIf` sends nothing and shows the checks it would require
     - `-RequireChecks` overrides the checks the manifest implies

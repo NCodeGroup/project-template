@@ -32,7 +32,7 @@ A repository's manifest is what it already has on its default branch: `.copier-a
 - **The required checks, without `-RequireChecks`:** a repository with a `.copier-answers.yml` gets them in three parts.
   - First, the checks its answers imply: the list `.template/Test-MergeGate.ps1` checks, which is `build-and-test`, `Markdown checks` and `Dependency review`, plus `reproducible-build` for a .NET library, `Container image`, `Helm chart`, the `e2e_check` answer's check and each check the `required_checks` answer names, once.
     - `Check sign-off` is left out, since the contribution policy adds it.
-    - Each check counts once a workflow on the default branch that runs on `pull_request` defines its job.
+    - Each check counts once a workflow on the default branch that runs on `pull_request` defines its job, a job whose `name:` holds `${{ matrix.<key> }}` counting for each name its matrix's lists give.
   - Second, a check "Protect main" already requires stays while another app, or none, reports it, or a workflow on the default branch names it.
     - A GitHub Actions check no workflow names is dropped, since it never reports and blocks every merge.
   - Third, where that leaves none, the GitHub Actions jobs that passed on the latest merged pull request, leaving out a job whose workflow filters `pull_request` by paths.

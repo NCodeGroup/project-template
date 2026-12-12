@@ -1055,6 +1055,8 @@ $mfAddRule = @($mfAddRuleset.rules | Where-Object { $_.type -eq 'required_status
 $mfAddRule.parameters.required_status_checks = @($mfAddRule.parameters.required_status_checks) + @(@{ context = 'codecov/patch'; integration_id = 999 })
 $repos.mfNew = New-ManifestRepo $mfBoth
 $repos.mfWaiting = New-ManifestRepo @{ '.github/workflows/dependency-review.yml' = $mfReview }
+# mfExpanded: the checks its answers name come from one matrix job whose name: is an expression.
+$repos.mfExpanded = New-ManifestRepo @{ '.github/workflows/ci.yml' = "name: CI`non:`n  pull_request:`njobs:`n  checks:`n    name: `${{ matrix.check }}`n    strategy:`n      matrix:`n        check: [build-and-test, Markdown checks]`n    runs-on: x`n"; '.github/workflows/dependency-review.yml' = $mfReview }
 $repos.mfSame = New-ManifestRepo $mfBoth @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Checks 'build-and-test', 'Markdown checks', 'Dependency review')
 $repos.mfAdd = New-ManifestRepo $mfBoth @($mfAddRuleset)
 $repos.mfUnreadable = New-ManifestRepo @{ '.github/workflows/ci.yml' = 'fail:500' } @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Checks 'build-and-test')
@@ -2623,7 +2625,7 @@ try {
 
     # Get-WorkflowEvents and Test-JobDefined are read from the script with the AST, as in section 8.
     $scriptAst = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null)
-    foreach ($fnName in 'Get-WorkflowEvents', 'Test-JobDefined', 'Test-CheckMentioned', 'Test-PullRequestPathFilter', 'Get-RequiredContexts') {
+    foreach ($fnName in 'Get-WorkflowEvents', 'Expand-JobName', 'Test-JobDefined', 'Test-CheckMentioned', 'Test-PullRequestPathFilter', 'Get-RequiredContexts') {
         $fn = $scriptAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
         if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
     }
@@ -2637,6 +2639,14 @@ try {
         "doesn't define Markdown checks for a step's name" = @("on:`n  pull_request:`njobs:`n  markdown:`n    runs-on: x`n    steps:`n      - run: x`n        name: Markdown checks`n", 'Markdown checks', $false)
         "doesn't define compile by the id of a named job" = @("on:`n  pull_request:`njobs:`n  compile:`n    name: Compile`n    runs-on: x`n", 'compile', $false)
         "doesn't define lint by the id of a matrix job" = @("on:`n  pull_request:`njobs:`n  lint:`n    strategy:`n      matrix:`n        os: [a, b]`n    runs-on: x`n", 'lint', $false)
+        'defines each name of a matrix job named with an expression (first)' = @("on:`n  pull_request:`njobs:`n  j:`n    name: Oracle (`${{ matrix.os }})`n    strategy:`n      matrix:`n        os: [ubuntu-latest, windows-latest]`n    runs-on: x`n", 'Oracle (ubuntu-latest)', $true)
+        'defines each name of a matrix job named with an expression (second)' = @("on:`n  pull_request:`njobs:`n  j:`n    name: Oracle (`${{ matrix.os }})`n    strategy:`n      matrix:`n        os: [ubuntu-latest, windows-latest]`n    runs-on: x`n", 'Oracle (windows-latest)', $true)
+        'defines each combination of a matrix job with two lists, one a block list' = @("on:`n  pull_request:`njobs:`n  j:`n    name: T `${{ matrix.os }} / node `${{ matrix.node }}`n    strategy:`n      matrix:`n        os: [a, b]`n        node:`n          - 20`n          - 22`n    runs-on: x`n", 'T b / node 22', $true)
+        "doesn't define a value the matrix of a name built with an expression lacks" = @("on:`n  pull_request:`njobs:`n  j:`n    name: Oracle (`${{ matrix.os }})`n    strategy:`n      matrix:`n        os: [ubuntu-latest, windows-latest]`n    runs-on: x`n", 'Oracle (macos-latest)', $false)
+        "doesn't define another job's name for a name built with an expression" = @("on:`n  pull_request:`njobs:`n  j:`n    name: Oracle (`${{ matrix.os }})`n    strategy:`n      matrix:`n        os: [ubuntu-latest, windows-latest]`n    runs-on: x`n", 'Lint (ubuntu-latest)', $false)
+        'defines a name built with an expression by any text when its matrix is no plain list' = @("on:`n  pull_request:`njobs:`n  j:`n    name: Oracle (`${{ matrix.os }})`n    strategy:`n      matrix:`n        os: `${{ fromJson(needs.x.outputs.os) }}`n    runs-on: x`n", 'Oracle (macos-latest)', $true)
+        'defines a name built with an expression by any text when its matrix has include:' = @("on:`n  pull_request:`njobs:`n  j:`n    name: Oracle (`${{ matrix.os }})`n    strategy:`n      matrix:`n        include:`n          - os: macos-latest`n    runs-on: x`n", 'Oracle (macos-latest)', $true)
+        "doesn't define a name built with an expression in an on: push workflow" = @("on: push`njobs:`n  j:`n    name: Oracle (`${{ matrix.os }})`n    strategy:`n      matrix:`n        os: [ubuntu-latest, windows-latest]`n    runs-on: x`n", 'Oracle (ubuntu-latest)', $false)
         "doesn't define build-and-test in an on: push workflow" = @("on: push`njobs:`n  build-and-test:`n    runs-on: x`n", 'build-and-test', $false)
         "doesn't define anything in a text with no jobs:" = @("on:`n  pull_request:`n", 'build-and-test', $false)
     }
@@ -2654,6 +2664,8 @@ try {
     Check 'manifest: -WhatIf sends no ruleset and shows the checks it would require' ($r.ExitCode -eq 0 -and $null -eq $r.Body -and $r.Bodies.Count -eq 0 -and $r.Output.Contains("create 'Protect main' with 3 required check(s)")) "$($r.ExitCode) $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfNew', '-RequireChecks', 'build-and-test')
     Check 'manifest: -RequireChecks overrides the manifest' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test' -and -not $r.Output.Contains('required checks from')) "$($r.ExitCode) $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfExpanded')
+    Check 'manifest: checks a matrix job named with an expression reports are required, not waiting' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review' -and -not $r.Output.Contains('not yet')) "$($r.ExitCode) $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfWaiting')
     Check 'manifest: a check no workflow defines yet is left out and listed' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'Dependency review' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: build-and-test, Markdown checks')) "$($r.ExitCode) $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfSame')
