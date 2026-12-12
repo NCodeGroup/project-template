@@ -344,7 +344,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` appends no catch-up, merge or renumber step while NCode Review's review of the head is still running, and takes the step at a later check with that review's findings
   - **For:** Always
-- `run-issues` judges each fix itself and has `replan-step` write its fix step on the planning model, and `run-issues` and `run-issues-all-in` leave out and close an issue the request names whose work has already landed
+- `run-issues` judges each fix itself and has `replan-step` write its fix step on the planning model, runs a fix step `review-plan-diff` wrote in full as written, and `run-issues` and `run-issues-all-in` leave out and close an issue the request names whose work has already landed
   - **For:** Always
 - `run-issues` leaves out of a round's protected-path stop each file a merge of the default branch brought in unchanged
   - **For:** Always
