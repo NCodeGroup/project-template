@@ -40,7 +40,6 @@ export const READ_LIMIT = 16000;
  * yet, and fails on one whose split entry is within the read limit, so the plan that splits it takes it off the list.
  */
 export const ENTRIES_NOT_SPLIT_YET = new Set([
-  'address-feedback',
   'continue-plan',
   'decompose-issue',
   'offer-issues',
