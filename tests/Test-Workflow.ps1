@@ -2121,6 +2121,9 @@ Check 'workflow: ship-plan files the follow-ups only once the plan has landed, s
 $m = @(Get-MissingText $followUpShipFiles ('give that issue its type but link it under no epic too, and item 12 names it, with its repository', '`/run-epic` works only in those repositories and stops on a sub-issue anywhere else'))
 Check 'workflow: ship-plan links no follow-up under an epic in a repository the epic''s Repositories callout doesn''t name' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $followUpShipFiles ('so `/plan-issue` would find it not ready to plan by the Definition of Ready, give that issue its type but link it under no epic either', '`/run-epic` would start it as a story only to stop it'))
+Check 'workflow: ship-plan links no follow-up under an epic when its line is not ready to plan, since run-epic would stop on it as a story' (-not $m) ($m -join '; ')
+
 $m = @(Get-MissingText $followUpShipFiles ('Give each follow-up item 9 filed, as `<repository>#<number> <title>`', 'say that the stage is waiting and that running this command again once the pull request merges files them'))
 Check 'workflow: ship-plan reports each follow-up it filed with its epic or why it has none, and says when filing waits for the merge' (-not $m) ($m -join '; ')
 
