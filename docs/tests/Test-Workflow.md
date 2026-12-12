@@ -335,6 +335,9 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `run-issues-all-in`
 
+- `run-issues-all-in`'s Copilot copies read `run-issues`' `SKILL.md` whole, then each part its list names whose case applies, as the note that opens a split skill says, and its Claude Code copies, which read Claude Code's one-file `run-issues`, name no part (ADR-0906)
+  - `run-issues`' Copilot skill opens with that note and a list of its parts, and each part the list names is a file in its `references/` folder
+  - **For:** Always
 - A `protected:yes` word in the request authorizes protected paths from the start in `run-issues-all-in` and `run-epic`, and never reaches a `run-epic` worker (ADR-0901)
   - **For:** Always
 - A filter run of `run-issues-all-in` closes each issue triage judges done after filing the issues triage suggests for it, `run-issues-all-in` leaves out a named issue that is closed or not ready to plan and has `ship-plan` write the `Protected paths changed:` list, and `triage-issues` names `run-epic` for an epic already split
