@@ -1318,6 +1318,13 @@ function Find-MatchingWorkflows([string]$Name, [string]$Branch, [scriptblock]$Ma
     [pscustomobject]@{ Files = @($read.Texts.Keys | Where-Object { & $Match $read.Texts[$_] }); Why = $null }
 }
 
+# The anchored pattern a job name: built with ${{ }} expressions gives: each expression matches any text, the rest of
+# the name matches as written. Test-JobDefined and Test-CheckMentioned both read a name through it, so they never read
+# the same name differently.
+function ConvertTo-NamePattern([string]$Name) {
+    '^' + ((@($Name -split '\$\{\{.*?\}\}') | ForEach-Object { [regex]::Escape($_) }) -join '.+') + '\z'
+}
+
 # The check names a job reports when its name: holds ${{ matrix.<key> }} expressions, from the lines of its block: one
 # name for each combination of the plain lists its matrix: gives those keys, such as "Oracle (ubuntu-latest)" and
 # "Oracle (windows-latest)" for "Oracle (${{ matrix.os }})". $null when it can't tell exactly, as when the name holds
@@ -1390,8 +1397,7 @@ function Test-JobDefined([string]$Text, [string]$Context) {
             $names = Expand-JobName $jobName $job.Lines
             if ($null -ne $names) { if ($names -ccontains $Context) { return $true } }
             else {
-                $pattern = '^' + ((@($jobName -split '\$\{\{.*?\}\}') | ForEach-Object { [regex]::Escape($_) }) -join '.+') + '\z'
-                if ($Context -cmatch $pattern) { return $true }
+                if ($Context -cmatch (ConvertTo-NamePattern $jobName)) { return $true }
             }
         }
         if (-not $jobName -and -not $matrix -and $job.Id -ceq $Context) { return $true }
@@ -1445,7 +1451,7 @@ function Test-CheckMentioned([string[]]$Texts, [string]$Context) {
         foreach ($part in $parts) { if ($text.Contains($part, [StringComparison]::Ordinal)) { return $true } }
         foreach ($nameLine in [regex]::Matches($text, '(?m)^[ \t]+name:[ \t]*(.*\$\{\{.*?)[ \t]*\r?$')) {
             $value = ($nameLine.Groups[1].Value -replace '[ \t]+#.*$', '') -replace '^([''"])(.*)\1$', '$2'
-            $pattern = '^' + ((@($value -split '\$\{\{.*?\}\}') | ForEach-Object { [regex]::Escape($_) }) -join '.+') + '\z'
+            $pattern = ConvertTo-NamePattern $value
             foreach ($part in $parts) { if ($part -cmatch $pattern) { return $true } }
         }
     }

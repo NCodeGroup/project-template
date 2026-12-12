@@ -2625,7 +2625,7 @@ try {
 
     # Get-WorkflowEvents and Test-JobDefined are read from the script with the AST, as in section 8.
     $scriptAst = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null)
-    foreach ($fnName in 'Get-WorkflowEvents', 'Expand-JobName', 'Test-JobDefined', 'Test-CheckMentioned', 'Test-PullRequestPathFilter', 'Get-RequiredContexts') {
+    foreach ($fnName in 'Get-WorkflowEvents', 'ConvertTo-NamePattern', 'Expand-JobName', 'Test-JobDefined', 'Test-CheckMentioned', 'Test-PullRequestPathFilter', 'Get-RequiredContexts') {
         $fn = $scriptAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $fnName }, $true)
         if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
     }
@@ -2647,6 +2647,14 @@ try {
         'defines a name built with an expression by any text when its matrix is no plain list' = @("on:`n  pull_request:`njobs:`n  j:`n    name: Oracle (`${{ matrix.os }})`n    strategy:`n      matrix:`n        os: `${{ fromJson(needs.x.outputs.os) }}`n    runs-on: x`n", 'Oracle (macos-latest)', $true)
         'defines a name built with an expression by any text when its matrix has include:' = @("on:`n  pull_request:`njobs:`n  j:`n    name: Oracle (`${{ matrix.os }})`n    strategy:`n      matrix:`n        include:`n          - os: macos-latest`n    runs-on: x`n", 'Oracle (macos-latest)', $true)
         "doesn't define a name built with an expression in an on: push workflow" = @("on: push`njobs:`n  j:`n    name: Oracle (`${{ matrix.os }})`n    strategy:`n      matrix:`n        os: [ubuntu-latest, windows-latest]`n    runs-on: x`n", 'Oracle (ubuntu-latest)', $false)
+        'defines a name built with an expression by any text when its matrix has exclude:' = @("on:`n  pull_request:`njobs:`n  j:`n    name: Oracle (`${{ matrix.os }})`n    strategy:`n      matrix:`n        os: [ubuntu-latest]`n        exclude:`n          - os: ubuntu-latest`n    runs-on: x`n", 'Oracle (macos-latest)', $true)
+        'defines a name that mixes another expression with a matrix key by any text' = @("on:`n  pull_request:`njobs:`n  j:`n    name: Oracle `${{ github.event_name }} (`${{ matrix.os }})`n    strategy:`n      matrix:`n        os: [ubuntu-latest, windows-latest]`n    runs-on: x`n", 'Oracle push (macos-latest)', $true)
+        "doesn't define a name that mixes another expression with a matrix key for a check with other literal text" = @("on:`n  pull_request:`njobs:`n  j:`n    name: Oracle `${{ github.event_name }} (`${{ matrix.os }})`n    strategy:`n      matrix:`n        os: [ubuntu-latest, windows-latest]`n    runs-on: x`n", 'Lint push (ubuntu-latest)', $false)
+        'defines a name whose key the matrix lacks by any text' = @("on:`n  pull_request:`njobs:`n  j:`n    name: Oracle (`${{ matrix.arch }})`n    strategy:`n      matrix:`n        os: [ubuntu-latest, windows-latest]`n    runs-on: x`n", 'Oracle (arm64)', $true)
+        'defines a name built from a quoted list value by its exact names' = @("on:`n  pull_request:`njobs:`n  j:`n    name: Oracle (`${{ matrix.os }})`n    strategy:`n      matrix:`n        os: ['ubuntu-latest', 'windows-latest']`n    runs-on: x`n", 'Oracle (windows-latest)', $true)
+        "doesn't define a name built from a quoted list value for a value it lacks" = @("on:`n  pull_request:`njobs:`n  j:`n    name: Oracle (`${{ matrix.os }})`n    strategy:`n      matrix:`n        os: ['ubuntu-latest', 'windows-latest']`n    runs-on: x`n", 'Oracle (macos-latest)', $false)
+        'defines a name whose list value holds an expression by any text' = @("on:`n  pull_request:`njobs:`n  j:`n    name: Oracle (`${{ matrix.os }})`n    strategy:`n      matrix:`n        os: [`${{ vars.os }}]`n    runs-on: x`n", 'Oracle (macos-latest)', $true)
+        "doesn't define a name built with an expression by any text for a check with other literal text" = @("on:`n  pull_request:`njobs:`n  j:`n    name: Oracle (`${{ matrix.os }})`n    strategy:`n      matrix:`n        os: `${{ fromJson(needs.x.outputs.os) }}`n    runs-on: x`n", 'Lint (ubuntu-latest)', $false)
         "doesn't define build-and-test in an on: push workflow" = @("on: push`njobs:`n  build-and-test:`n    runs-on: x`n", 'build-and-test', $false)
         "doesn't define anything in a text with no jobs:" = @("on:`n  pull_request:`n", 'build-and-test', $false)
     }
