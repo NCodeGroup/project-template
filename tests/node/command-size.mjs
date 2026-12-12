@@ -41,14 +41,11 @@ export const READ_LIMIT = 16000;
  */
 export const ENTRIES_NOT_SPLIT_YET = new Set([
   'continue-plan',
-  'decompose-issue',
   'offer-issues',
   'orchestrate-plan',
-  'plan-template-update',
   'replan-step',
   'review-plan-diff',
   'run-issues-all-in',
-  'triage-issues',
 ]);
 
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
