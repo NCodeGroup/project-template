@@ -51,7 +51,6 @@ export const ENTRIES_NOT_SPLIT_YET = new Set([
   'run-epic',
   'run-feedback',
   'run-issues-all-in',
-  'ship-plan',
   'triage-issues',
 ]);
 
