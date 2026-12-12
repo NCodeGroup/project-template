@@ -32,6 +32,7 @@ Each check is under the first command it names, or under Every Command when it n
 - NCode Review Findings sorts a finding as protected by the files its fix would edit, not the path it names
   - **For:** Always
 - No generated command, prompt, skill or agent switches or creates a branch in the main checkout
+  - A part in a skill's `references/` folder counts as its skill's text, so a switch its command may hold may stand in a part
   - **For:** Always
 - Stop the Line checks a merge commit's runs on that wait
   - **For:** Always

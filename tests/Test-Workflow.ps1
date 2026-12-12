@@ -416,9 +416,9 @@ $worktreeMissing = @(
         $worktreeKinds[$kind] | Where-Object { -not (Read-GeneratedText (Join-Path $repoRoot "template\.claude\commands\$_.md")).Contains($section) }
     }
 )
-# Copilot's sections: the prompts, skills and agents that plan, work on or finish a plan carry the Copilot worktree section for their kind.
+# Copilot's sections: the prompts, skills and agents that plan, work on or finish a plan carry the Copilot worktree section for their kind, with its part token lines dropped, as every render but a Copilot skill drops them and Read-GeneratedText puts a skill's parts back in place.
 $copilotWorktreeSections = @{}
-foreach ($kind in $worktreeKinds.Keys) { $copilotWorktreeSections[$kind] = (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow "templates\_copilot-worktree-$kind.md")).Body).Trim() }
+foreach ($kind in $worktreeKinds.Keys) { $copilotWorktreeSections[$kind] = (Expand-HybridPart (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow "templates\_copilot-worktree-$kind.md")).Body)).Trim() }
 $findPlanText = (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow 'templates\_copilot-find-plan.md')).Body).Trim()
 $copilotWorktreeMissing = @(
     foreach ($kind in $worktreeKinds.Keys) {
@@ -502,7 +502,7 @@ function Test-MainCheckoutSwitch([string]$Name, [string]$Text) {
 }
 $m = @(foreach ($dir in 'template\.claude\commands', 'template\.claude\agents', 'template\.github\prompts', 'template\.github\skills', 'template\.github\agents') {
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repoRoot $dir) -Recurse -File) {
-        $name = if ($file.Name -eq 'SKILL.md') { $file.Directory.Name } else { $file.Name -replace '\.(prompt|agent)\.md$|\.md$', '' }
+        $name = if ($file.Name -eq 'SKILL.md') { $file.Directory.Name } elseif ($file.Directory.Name -eq 'references') { $file.Directory.Parent.Name } else { $file.Name -replace '\.(prompt|agent)\.md$|\.md$', '' }
         if (Test-MainCheckoutSwitch $name ([IO.File]::ReadAllText($file.FullName))) { "$dir\$($file.Name)" }
     }
 })
