@@ -1419,6 +1419,24 @@ foreach ($skill in $issuePartCases.Keys) {
         })
     Check "workflow: the Copilot skill of $skill reads its steps from parts every run reads, and each section a run needs only in one case from a part its entry's list names with that case (ADR-0906)" (-not $m) ($m -join '; ')
 }
+# continue-plan's, offer-issues', orchestrate-plan's, replan-step's, review-plan-diff's and run-issues-all-in's Copilot
+# skills read their numbered steps, or run-issues-all-in its numbered changes, from parts every run reads, which the
+# entry's list names with that case (the template's ADR-0906).
+$stepPartCases = [ordered]@{
+    'continue-plan' = [ordered]@{ 'steps' = 'every run' }
+    'offer-issues' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run' }
+    'orchestrate-plan' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run' }
+    'replan-step' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run' }
+    'review-plan-diff' = [ordered]@{ 'steps' = 'every run' }
+    'run-issues-all-in' = [ordered]@{ 'changes-1' = 'every run'; 'changes-2' = 'every run'; 'changes-3' = 'every run' }
+}
+foreach ($skill in $stepPartCases.Keys) {
+    $m = @(foreach ($tree in 'template\', '') {
+            $entry = [IO.File]::ReadAllText((Join-Path $repoRoot "$tree.github\skills\$skill\SKILL.md"))
+            foreach ($name in $stepPartCases[$skill].Keys) { if (-not $entry.Contains("- ``references/$name.md``: $($stepPartCases[$skill][$name])`n")) { "$tree.github\skills\$skill\SKILL.md: doesn't list $name with its case" } }
+        })
+    Check "workflow: the Copilot skill of $skill reads its numbered items from parts every run reads, which its entry's list names with that case (ADR-0906)" (-not $m) ($m -join '; ')
+}
 # A dependent issue that links a file its blocker's release adds takes that release first and links the file relatively, never at the other repository's default branch, as ADR-0070 decision 3 says (#739).
 $dependentRootFiles = foreach ($c in 'decompose-issue', 'plan-issue', 'plan-template-update', 'ship-plan') { ".claude\commands\$c.md"; ".github\prompts\$c.prompt.md"; ".github\skills\$c\SKILL.md" }
 $m = @(Get-MissingText (@('workflow\templates\_dependent-issues.md') + $decomposeFiles + $issuePlanFiles + $shipFiles + $updatePlanFiles + $dependentRootFiles) ('it says that its plan takes that release first, in a step titled `Take <repository> <version>`', 'as ADR-0070 decision 3 in `docs/decisions/project-template/` says', 'relatively for a decision record', 'It never links that file at the other repository''s default branch, and never names a later template update', 'once that release is published too: tagged, with every Actions run on the tagged commit passed'))
