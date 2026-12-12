@@ -9,10 +9,18 @@ Plan this project's update to a newer version of the project template it was mad
 
 {{INPUT}}
 
+{{PART:template-update-trial|every run}}
 {{PROMPT:_template-update-trial}}
+{{/PART}}
+{{PART:template-update-steps|every run}}
 {{PROMPT:_template-update-steps}}
+{{/PART}}
+{{PART:template-update-gaps|every run}}
 {{PROMPT:_template-update-gaps}}
+{{/PART}}
 
 ## Dependent Issues
 
+{{PART:dependent-issues|when the plan takes a release for a blocker its issue waits on, and when you file a template gap}}
 {{PROMPT:_dependent-issues}}
+{{/PART}}

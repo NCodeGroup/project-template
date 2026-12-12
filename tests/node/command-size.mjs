@@ -45,7 +45,6 @@ export const ENTRIES_NOT_SPLIT_YET = new Set([
   'decompose-issue',
   'offer-issues',
   'orchestrate-plan',
-  'plan-template-update',
   'replan-step',
   'review-plan-diff',
   'run-epic',
