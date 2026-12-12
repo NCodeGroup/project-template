@@ -586,6 +586,16 @@ $m = @(foreach ($tree in 'template\', '') {
         foreach ($name in $shipPartCases.Keys) { if (-not $entry.Contains("- ``references/$name.md``: $($shipPartCases[$name])`n")) { "$tree.github\skills\ship-plan\SKILL.md: doesn't list $name with its case" } }
     })
 Check 'workflow: ship-plan''s Copilot skill reads its numbered stages from parts every run reads, and each section a run needs only in one case from a part its entry''s list names with that case (ADR-0906)' (-not $m) ($m -join '; ')
+# Each Copilot coordinator that follows another command's installed file, or hands it to a stage, says to read a split
+# SKILL.md whole and then each part its list names whose case applies, as its note says (the template's ADR-0906).
+$handoffParts = [ordered]@{
+    'run-feedback' = 'When that file is a `SKILL.md`, it is in parts: read it whole first, then each part its list names whose case applies, whole, from the `references/` folder beside it, as its note says, judging each case by this pass with the changes under Each Pass; the prompt file is one file, read whole.'
+    'run-epic' = 'When that file is a `SKILL.md` with a `references/` folder beside it, it is in parts: it is read whole first, then each part its list names whose case applies, whole, from that folder, as its note says, judging each case by the action with its request and changes, and a subagent you hand the action to is told the same; the prompt file is one file, read whole.'
+}
+$m = @(foreach ($name in $handoffParts.Keys) {
+        foreach ($p in "template\.github\skills\$name\SKILL.md", "template\.github\prompts\$name.prompt.md", ".github\skills\$name\SKILL.md", ".github\prompts\$name.prompt.md") { if (-not (Read-GeneratedText (Join-Path $repoRoot $p)).Contains($handoffParts[$name])) { "${p}: doesn't say to read a split SKILL.md's parts" } }
+    })
+Check 'workflow: each Copilot coordinator that follows another command''s installed file, or hands it to a stage, says to read a split SKILL.md whole and then each part whose case applies (ADR-0906)' (-not $m) ($m -join '; ')
 # Under merge: auto, run-issues, run-issues-all-in and run-feedback land a clean pull request through the landing check and auto-merge, never pressing merge, and stop the line on a failed run on the merge commit; under every merge value no run recommends a merge while the default branch is broken (#655, #666).
 # Each fragment is read with its part token lines dropped, as every render but a Copilot skill drops them.
 $landText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_land-auto.md')).Body).Trim()
