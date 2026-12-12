@@ -99,8 +99,24 @@ Follow only the section for the kind you chose. In it, "the issue above" means t
 {{BODY:plan-docs|the issue above}}
 {{/PART}}
 
+{{PART:kind-template-update-1|when the kind of plan is template-update}}
 ### Template Update
 
 An issue labeled `template-update` comes from the project's template-update workflow, and its title names the version to update to, such as `Update to project-template v0.42.0`: that is the version the request names. Use it only when it matches `^v?\d+(\.\d+){0,3}$` and is one of the template's tags, which step 1 below lists; otherwise stop and say so. Step 4 already set up the plan's worktree, named after the issue, or stopped because the executor can't run PowerShell. So none of what these instructions say about the worktree applies here: not when to set it up, not its `template-update-<tag>` name, and not planning without one in the current checkout on a `build/project-template-<tag>` branch.
 
-{{BODY:plan-template-update|the issue above}}
+Plan this project's update to a newer version of the project template it was made from:
+
+the issue above
+
+{{PROMPT:_template-update-trial}}
+{{/PART}}
+{{PART:kind-template-update-2|when the kind of plan is template-update}}
+{{PROMPT:_template-update-steps}}
+{{/PART}}
+{{PART:kind-template-update-3|when the kind of plan is template-update, and when an issue's body opens with a Repositories callout}}
+{{PROMPT:_template-update-gaps}}
+
+## Dependent Issues
+
+{{PROMPT:_dependent-issues}}
+{{/PART}}
