@@ -346,6 +346,10 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` judges each fix itself and has `replan-step` write its fix step on the planning model, runs a fix step `review-plan-diff` wrote in full as written, and `run-issues` and `run-issues-all-in` leave out and close an issue the request names whose work has already landed
   - **For:** Always
+- `run-issues` reads a fix step `review-plan-diff` wrote before it runs, and stops the entry when its Done-when command breaks the limits of a finding's fix step or it edits a protected path the run may not edit
+  - **For:** Always
+- `run-issues` leaves the worktree of an entry that waited the wait limit for `/continue-plan issue-<number>`, in its Claude Code and Copilot texts alike
+  - **For:** Always
 - `run-issues` leaves out of a round's protected-path stop each file a merge of the default branch brought in unchanged
   - **For:** Always
 - `run-issues` merges in a head someone else pushed that adds nothing its worktree lacks, such as the maintainer's Update branch, at a check and before a round's push, never forcing

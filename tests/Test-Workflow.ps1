@@ -1971,6 +1971,14 @@ $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('A fix step that `review-
 $m += @(Get-MissingText $reviewCopies 'Write each one in full, never as a draft for a re-plan')
 Check 'workflow: run-issues runs a fix step review-plan-diff wrote in full as written, and has replan-step write only the fix steps it appends itself' (-not $m) ($m -join '; ')
 
+# A fix step review-plan-diff wrote is read before it runs, as any fix step is, and stops the entry when it breaks a fix step's limits.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('Read its Files, Change and Done-when lines before it runs all the same, as for any fix step', 'when its Done-when command breaks the limits Review the Pull Request item 6 gives a fix step''s, or when this run may not edit a protected path and its Files line names one'))
+Check 'workflow: run-issues reads a fix step review-plan-diff wrote before it runs, and stops the entry when its Done-when breaks a fix step''s limits or it edits a protected path the run may not edit' (-not $m) ($m -join '; ')
+
+# Both run-issues texts run each entry in a worktree of its own, so an entry that waited the wait limit leaves its worktree for continue-plan.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'The draft pull request stays open, and the worktree stays for `/continue-plan issue-<number>`.')
+Check 'workflow: run-issues leaves the worktree of an entry that waited the wait limit for continue-plan, in its Claude Code and Copilot texts alike' (-not $m) ($m -join '; ')
+
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('goes on from this stop to `ship-plan`, as the rest of this command says, so the entry needs no `/continue-plan`', 'and goes on from there in this run once my answer in this session does, as change 4 says', 'except at change 4''s stop before `ship-plan`, which my answer in this session lifts'))
 Check 'workflow: a filter run of run-issues-all-in goes on to ship-plan once the maintainer authorizes protected paths in the session after its stop' (-not $m) ($m -join '; ')
 
