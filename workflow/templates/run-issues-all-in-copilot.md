@@ -10,6 +10,6 @@ Take these issues from plan to a clean draft pull request, all of them in one pl
 
 {{INPUT}}
 
-This is `run-issues` with its answers given and its caps lifted. Read its installed file, `.github/skills/run-issues/SKILL.md` in the repository; else `.github/prompts/run-issues.prompt.md`; else `~/.copilot/skills/run-issues/SKILL.md`, and follow its body after the front matter yourself, in this session, with the request above and the changes below.
+This is `run-issues` with its answers given and its caps lifted. Read its installed file, `.github/skills/run-issues/SKILL.md` in the repository; else `.github/prompts/run-issues.prompt.md`; else `~/.copilot/skills/run-issues/SKILL.md`, and follow its body after the front matter yourself, in this session, with the request above and the changes below. When that file is a `SKILL.md`, it is in parts: read it whole first, then each part its list names whose case applies, whole, from the `references/` folder beside it, as its note says, judging each case by this run with the changes below; the prompt file is one file, read whole.
 
 {{PROMPT:_run-issues-all-in-body}}

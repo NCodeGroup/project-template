@@ -206,10 +206,10 @@ $m += @(Get-MissingText ($addressFiles + $copilotAddressFiles) ('`plan.pushBranc
 $m += @(Get-MissingText $finishFiles ('`origin/<pr branch>`', 'which stays for the session''s next plan'))
 $m += @(foreach ($p in ($shipFiles + $runFiles + $copilotRunFiles)) { $full = Join-Path $repoRoot $p; if (Test-Path -LiteralPath $full) { $t = (Read-GeneratedText $full); foreach ($x in 'push the branch with `git push -u origin HEAD`', 'Then push the new commits with `git push`, never forced') { if ($t.Contains($x)) { "${p}: still has $x" } } } })
 Check 'workflow: a session''s push branch: ship-plan, run-issues and address-feedback settle it from the request or the session''s own instructions, push the plan''s own branch to it with one open pull request at a time, and finish-plan keeps it' (-not $m) ($m -join '; ')
-# The Claude Code and Copilot copies of a feedback command each hold the whole text of its body partial.
+# The Claude Code and Copilot copies of a feedback command each hold the whole text of its body partial, read with its part token lines dropped, as every render but a Copilot skill drops them.
 $sharedBodies = [ordered]@{ '_address-feedback-body' = 'address-feedback'; '_run-feedback-body' = 'run-feedback'; '_run-issues-all-in-body' = 'run-issues-all-in'; '_run-epic-body' = 'run-epic' }
 $m = @(foreach ($bodyName in $sharedBodies.Keys) {
-        $bodyText = (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow "templates\$bodyName.md")).Body).Trim().Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1')
+        $bodyText = (Expand-HybridPart (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow "templates\$bodyName.md")).Body)).Trim().Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1')
         $bodyCommand = $sharedBodies[$bodyName]
         $bodyFiles = foreach ($bodyTree in 'template\', '') { "$bodyTree.claude\commands\$bodyCommand.md"; "$bodyTree.github\prompts\$bodyCommand.prompt.md"; "$bodyTree.github\skills\$bodyCommand\SKILL.md" }
         Get-MissingText $bodyFiles $bodyText | ForEach-Object { ($_ -split ': ', 2)[0] + ": the text of $bodyName.md is missing" }
@@ -544,9 +544,24 @@ $m += @(foreach ($section in 'Start', 'Run Each Issue', 'Fix Follow-ups in the P
         foreach ($t in 'run-issues.md', 'run-issues-copilot.md') { if (-not ([IO.File]::ReadAllText((Join-Path $workflow "templates\$t")) -match "(?m)^## $([regex]::Escape($section))\s*$")) { "workflow\templates\${t}: has no ## $section" } }
     })
 Check 'workflow: run-issues-all-in reaches Claude Code from run-issues-all-in.md, and Copilot Chat and Copilot CLI from run-issues-all-in-copilot.md; each follows run-issues'' installed file in one pull request, with no question, no caps and protected paths authorized, keeps its guards, and ends at the merge recommendation' (-not $m) ($m -join '; ')
+# run-issues-all-in's Copilot copies have the session read run-issues' SKILL.md whole and then each part its list names
+# whose case applies, as the note that opens a split skill says, while its Claude Code copies read the one command file
+# Claude Code's run-issues is; run-issues' Copilot skill opens with that note and a list of its parts (the template's ADR-0906).
+$allInPartsText = 'When that file is a `SKILL.md`, it is in parts: read it whole first, then each part its list names whose case applies, whole, from the `references/` folder beside it, as its note says, judging each case by this run with the changes below; the prompt file is one file, read whole.'
+$m = @(Get-MissingText $copilotAllInFiles $allInPartsText)
+$m += @(foreach ($p in $allInFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('it is in parts')) { "${p}: names parts, which Claude Code's run-issues command doesn't have" } })
+$m += @(foreach ($tree in 'template\', '') {
+        $skill = Join-Path $repoRoot "$tree.github\skills\run-issues"
+        $entry = [IO.File]::ReadAllText((Join-Path $skill 'SKILL.md'))
+        $listed = @([regex]::Matches($entry, '(?m)^- `references/([a-z0-9-]+)\.md`: ') | ForEach-Object { $_.Groups[1].Value })
+        if ($listed.Count -lt 2 -or -not $entry.Contains(((Get-HybridPartNote ([ordered]@{})) -split "`n")[0])) { "$tree.github\skills\run-issues\SKILL.md: doesn't open with the note and a list of its parts" }
+        foreach ($name in $listed) { if (-not (Test-Path -LiteralPath (Join-Path $skill "references\$name.md"))) { "$tree.github\skills\run-issues: lists $name, which has no part" } }
+    })
+Check 'workflow: run-issues-all-in''s Copilot copies read run-issues'' SKILL.md whole and then each part its list names whose case applies, and run-issues'' Copilot skill opens with the note and a list of its parts (ADR-0906)' (-not $m) ($m -join '; ')
 # Under merge: auto, run-issues, run-issues-all-in and run-feedback land a clean pull request through the landing check and auto-merge, never pressing merge, and stop the line on a failed run on the merge commit; under every merge value no run recommends a merge while the default branch is broken (#655, #666).
-$landText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_land-auto.md')).Body.Trim()
-$lineText = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body.Trim()
+# Each fragment is read with its part token lines dropped, as every render but a Copilot skill drops them.
+$landText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_land-auto.md')).Body).Trim()
+$lineText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body).Trim()
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ($landText, $lineText, '## Land the Pull Request', '## Stop the Line'))
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('Never merge it, mark it ready for review, turn on auto-merge, resolve a review thread, force-push, or push with `--no-verify`. Under the `landing` line''s `merge=auto`, Land the Pull Request below makes the only exceptions', 'confirm the entry''s merge commit as Stop the Line item 3 says'))
 $m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('resolve a review thread, dismiss a review or an alert', 'Land the Pull Request below makes the only exceptions, between passes'))

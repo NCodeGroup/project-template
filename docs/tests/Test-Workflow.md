@@ -286,6 +286,7 @@ Each check is under the first command it names, or under Every Command when it n
   - Stop the Line's notice says the merge recommendation waits for the runs on the newest commit that haven't completed, naming each, and never calls the branch broken while only such runs hold the line
   - Under `merge: auto`, a pull request in the merge queue counts as landing, as one whose `auto_merge` isn't `null` does: Land the Pull Request reads `isInMergeQueue`, or the queue's events where GraphQL is refused, never reads the `removed_from_merge_queue` that follows a merge as auto-merge turned off, and Stop the Line takes such a pull request out of the queue
   - `_land-auto.md` opens with its `merge=auto` guard, `_stop-the-line.md` with the guard that limits all but its hold on the recommendation to `merge: auto`, and the rules that keep `merge: person` from merging are still there word for word
+  - Each of the two is read with its part token lines dropped, as every render but a Copilot skill drops them, and each generated Copilot skill with its parts back in place
   - After a renumber or merge step merged the default branch in, the landing rules out a rebase alone and takes a merge commit, else a squash; each generated copy of `ship-plan` and `run-issues` says such a pull request merges with a merge commit or a squash, never by rebasing, none says only a merge commit will do, and ADR-0089 is in the decision index
   - **For:** Always
 - `_merge-only-push.md` has each generated copy of `run-issues` and `run-feedback` comment `/review` after a push that only merges the default branch in, whatever the rounds, and count it as no round of review feedback, and `ship-plan` comments `/review` after each push to an open pull request
@@ -334,6 +335,9 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `run-issues-all-in`
 
+- `run-issues-all-in`'s Copilot copies read `run-issues`' `SKILL.md` whole, then each part its list names whose case applies, as the note that opens a split skill says, and its Claude Code copies, which read Claude Code's one-file `run-issues`, name no part (ADR-0906)
+  - `run-issues`' Copilot skill opens with that note and a list of its parts, and each part the list names is a file in its `references/` folder
+  - **For:** Always
 - A `protected:yes` word in the request authorizes protected paths from the start in `run-issues-all-in` and `run-epic`, and never reaches a `run-epic` worker (ADR-0901)
   - **For:** Always
 - A filter run of `run-issues-all-in` closes each issue triage judges done after filing the issues triage suggests for it, `run-issues-all-in` leaves out a named issue that is closed or not ready to plan and has `ship-plan` write the `Protected paths changed:` list, and `triage-issues` names `run-epic` for an epic already split

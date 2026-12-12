@@ -28,6 +28,7 @@
     - the stand-in records moves of #1 to In progress and In review
     - once `board.json` has `items_fails: true`, the stand-in fails the read of the items list with HTTP 502
   - The stand-in's `gh pr view <branch>` picks a branch's open pull request over a merged one, and `gh pr list` without `--state` lists only open ones, as `gh` does
+  - Both tools' copies of `/run-issues` hold the thread reply mutation the stand-in serves, the Copilot skill read with its parts back in place, as `Join-HybridPart` gives it
   - **For:** Always
 - `tests/e2e/Test-AddressFeedback.ps1 -SetupOnly`: the same fixture project with an open pull request from `add-farewell`, and one from `farewell;touch${IFS}pwned`, a branch name with shell characters that Git allows and the installed command refuses:
   - The stand-in serves their items to the installed `/address-feedback`'s own GraphQL query with each author's `authorAssociation`
