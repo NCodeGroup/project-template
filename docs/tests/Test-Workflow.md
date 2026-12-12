@@ -359,6 +359,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `ship-plan`
 
+- `ship-plan`'s Copilot skill reads its numbered stages from the parts `task-1` to `task-6`, which every run reads, and each section a run needs only in one case, from The Push Branch to The Board, from a part of its own, which its entry's list names with that case (ADR-0906)
+  - **For:** Always
 - A plan marks a follow-up only a person can do, `ship-plan` files it with the `needs-person` label and never under an epic, `plan-issue` refuses such an issue, `run-issues` leaves it out of its queue, `triage-issues` routes it to the maintainer and `run-epic` stops it
   - **For:** Always
 - Each stage runs on the model ADR-0097 gives it: coordinating commands, prompts and skills open with `_coordinator-model.md` and start on Sonnet, planning commands on Opus; the stage agents name their models; no generated file starts a session on Opus or follows `ship-plan` or `finish-plan` in the coordinating session; `run-epic`'s workers start with `model` `sonnet`

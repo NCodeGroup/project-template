@@ -558,6 +558,34 @@ $m += @(foreach ($tree in 'template\', '') {
         foreach ($name in $listed) { if (-not (Test-Path -LiteralPath (Join-Path $skill "references\$name.md"))) { "$tree.github\skills\run-issues: lists $name, which has no part" } }
     })
 Check 'workflow: run-issues-all-in''s Copilot copies read run-issues'' SKILL.md whole and then each part its list names whose case applies, and run-issues'' Copilot skill opens with the note and a list of its parts (ADR-0906)' (-not $m) ($m -join '; ')
+# ship-plan's Copilot skill reads its numbered stages from parts every run reads, and each section a run needs only in
+# one case from a part of its own, which its entry's list names with that case (the template's ADR-0906).
+$shipPartCases = [ordered]@{
+    'task-1' = 'every run'
+    'task-2' = 'every run'
+    'task-3' = 'every run'
+    'task-4' = 'every run'
+    'task-5' = 'every run'
+    'task-6' = 'every run'
+    'push-branch' = 'every run'
+    'protected-paths' = 'when the extra instructions say `protected-paths`'
+    'renumber-step' = 'when item 2 appends this section''s step to the plan'
+    'version-file-step' = 'when item 2 appends this section''s step to the plan'
+    'decision-number-step' = 'when item 2 appends this section''s step to the plan'
+    'merge-step' = 'when item 3 appends this section''s step to the plan, and when you fill in The Renumber Step''s `<resolutions>`'
+    'catch-up-step' = 'when item 3 appends this section''s step to the plan'
+    'answers-step' = 'when item 3 appends this section''s step to the plan'
+    'changelog-1' = 'whenever the text you follow refers you to The Changelog'
+    'changelog-2' = 'whenever the text you follow refers you to The Changelog'
+    'dependent-issues' = 'when item 9 files a follow-up, and whenever the text you follow refers you to Repositories Needed'
+    'issue-links' = 'when item 9 files a follow-up, and when item 12 reads the epic of the plan''s first issue'
+    'board' = 'when item 6 moves an issue on the board'
+}
+$m = @(foreach ($tree in 'template\', '') {
+        $entry = [IO.File]::ReadAllText((Join-Path $repoRoot "$tree.github\skills\ship-plan\SKILL.md"))
+        foreach ($name in $shipPartCases.Keys) { if (-not $entry.Contains("- ``references/$name.md``: $($shipPartCases[$name])`n")) { "$tree.github\skills\ship-plan\SKILL.md: doesn't list $name with its case" } }
+    })
+Check 'workflow: ship-plan''s Copilot skill reads its numbered stages from parts every run reads, and each section a run needs only in one case from a part its entry''s list names with that case (ADR-0906)' (-not $m) ($m -join '; ')
 # Under merge: auto, run-issues, run-issues-all-in and run-feedback land a clean pull request through the landing check and auto-merge, never pressing merge, and stop the line on a failed run on the merge commit; under every merge value no run recommends a merge while the default branch is broken (#655, #666).
 # Each fragment is read with its part token lines dropped, as every render but a Copilot skill drops them.
 $landText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_land-auto.md')).Body).Trim()
