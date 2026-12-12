@@ -24,16 +24,19 @@
 function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
     if ($Ok) { "PASS  $Name" } else { "FAIL  $Name  $Detail"; $failures.Add($Name) }
 }
+function Read-InstalledCommand([string]$Path) {
+    if ((Split-Path -Leaf $Path) -cne 'SKILL.md') { return Get-Content -Raw -LiteralPath $Path }
+    # A Copilot skill is in parts: the entry joined with the parts it names is the text a run reads. The module is
+    # imported here, not when this file loads, so a copy of this file outside the repository loads without it.
+    Import-Module (Join-Path $PSScriptRoot '../../workflow/HybridWorkflow.psm1')
+    return Join-HybridPart (Split-Path -Parent $Path)
+}
 function Test-InstalledCommand([string]$App, [string]$Name, [string]$What, [string[]]$Text) {
     $problems = [Collections.Generic.List[string]]::new()
     foreach ($tool in 'claude', 'copilot') {
         $path = Get-CommandFile $App $tool $Name
         if (-not (Test-Path -LiteralPath $path)) { $problems.Add("$path is missing"); continue }
-        # The module is imported here, not when this file loads, so a copy of this file outside the repository loads without it.
-        $content = if ((Split-Path -Leaf $path) -ceq 'SKILL.md') {
-            Import-Module (Join-Path $PSScriptRoot '../../workflow/HybridWorkflow.psm1')
-            Join-HybridPart (Split-Path -Parent $path)
-        } else { Get-Content -Raw -LiteralPath $path }
+        $content = Read-InstalledCommand $path
         foreach ($item in $Text) {
             if ($item -and -not $content.Contains($item)) { $problems.Add("${path}: no '$item'") }
         }

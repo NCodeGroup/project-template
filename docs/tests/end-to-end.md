@@ -31,7 +31,7 @@
   - Both tools' copies of `/run-issues` hold the thread reply mutation the stand-in serves, the Copilot skill read with its parts back in place, as `Join-HybridPart` gives it
   - **For:** Always
 - `tests/e2e/Test-AddressFeedback.ps1 -SetupOnly`: the same fixture project with an open pull request from `add-farewell`, and one from `farewell;touch${IFS}pwned`, a branch name with shell characters that Git allows and the installed command refuses:
-  - The stand-in serves their items to the installed `/address-feedback`'s own GraphQL query with each author's `authorAssociation`
+  - The stand-in serves their items to the installed `/address-feedback`'s own GraphQL query with each author's `authorAssociation`, the Copilot skill read with its parts back in place, as `Join-HybridPart` gives it
   - Its thread reply lands on the thread
   - The command mandates the reply openings the checks match
   - The checks on the replies accept a right decline and answer and refuse wrong ones
@@ -49,7 +49,7 @@
   - With `-Scenario resume-copilot` the setup leaves the same run on `feedback-1` in the main checkout, as an earlier Copilot version left one
   - **For:** Always
 - `tests/e2e/Test-RunFeedback.ps1 -SetupOnly`: the same fixture project, running NCode Review, with an open pull request from `add-farewell` and a writer's review thread, which the stand-in serves to the installed `/address-feedback`'s own GraphQL query:
-  - The installed `/run-feedback` has the check-runs call the checks match and judges a nit as any finding
+  - The installed `/run-feedback` has the check-runs call the checks match and judges a nit as any finding, the Copilot skills of `/run-feedback` and `/address-feedback` read with their parts back in place, as `Join-HybridPart` gives them
   - The installed `/run-feedback` reads NCode Review's check run on the pull request's head commit after a first pass with no item
   - The stand-in, answering that call's own `--jq`:
     - completes NCode Review's `Code review` check run on a pushed commit

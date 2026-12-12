@@ -108,6 +108,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `address-feedback`
 
+- `address-feedback`'s Copilot skill reads Rules, Start, Plan, The Push Branch and Checkout from parts every run reads, and Resume from a part read when an earlier run on the pull request is still open, which its entry's list names with that case (ADR-0906)
+  - **For:** Always
 - `address-feedback` answers a review bot's finding that only asks a question, or asks for no change, `Autopilot: not changed` and then the answer, and Land the Pull Request resolves such a thread once the bot approves the head
   - **For:** Always
 - `address-feedback` gives an item an earlier commit on the branch already fixed the verdict `fix` with no step, names that commit in its reply, and stops on a `fix` with no `PLAN.md` only when it needs a step
@@ -238,6 +240,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `run-epic`
 
+- `run-epic`'s Copilot skill reads each section but Stop the Line, Notices and Report from a part every run reads, and Close the Epic from a part read once every sub-issue is Done, which its entry's list names with that case (ADR-0906)
+  - **For:** Always
 - A `run-epic` worker takes the `finish` action on a story its merged pull request closed, a worker blocked after a result of its own needs the person, not the confirmation, and Stop the Line leaves out the runs GitHub files under the newest commit for an issue, a pull request or a discussion
   - **For:** Always
 - Stop the Line leaves out a failed run a later run of the same workflow passed on the same commit, `run-epic` reads each repository a callout line names, the callout gives each its own line, and `decompose-issue` links an open issue a new story blocks
@@ -262,6 +266,10 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `run-feedback`
 
+- `run-feedback`'s Copilot skill reads each section but Start, Wait, Stop and Report from a part every run reads, and The Required Approval from a part read before a merge is recommended, which its entry's list names with that case (ADR-0906)
+  - **For:** Always
+- Each Copilot coordinator that follows another command's installed file, or hands it to a stage, says to read a split `SKILL.md` whole and then each part its list names whose case applies: `run-feedback`, `run-epic`, the stage paragraph of `run-issues` and `address-feedback`, and `ship-plan`'s handoff to `run-feedback` (ADR-0906)
+  - **For:** Always
 - Each generated copy of `run-feedback` and `run-issues` recommends the merge after a pass or check that finds nothing to answer before the first round once NCode Review's `Code review` check run on the pull request's head commit shows a posted review, and recommends nothing while none has arrived
   - **For:** Always
 - `run-feedback` and `run-issues` run the merge gate from `template/.template/Test-MergeGate.ps1` when the default branch has no `.template/Test-MergeGate.ps1`, as in the template's own repository
