@@ -41,76 +41,98 @@ Extra instructions (may be empty): {{INPUT}}
 
 ## The Push Branch
 
+{{PART:push-branch|every run}}
 {{PROMPT:_push-branch}}
+{{/PART}}
 
 ## Protected Paths
 
+{{PART:protected-paths|when the extra instructions say `protected-paths`}}
 {{PROMPT:_protected-paths}}
+{{/PART}}
 
 ## The Renumber Step
 
+{{PART:renumber-step|when item 2 appends this section's step to the plan}}
 Fill in `<changelog>`, `<default>`, `<version>`, `<renumber>`, `<number>` (`<renumber>` without a leading `v`), `<heading>`, `<links>`, `<other-conflicts>` and the step number `<N>`. `<other-conflicts>` covers the files the `conflicts` line names besides `<changelog>`. When it names no other file, or is `none` or `unknown`, `<other-conflicts>` is: When the merge leaves a conflict in any other file, run `git merge --abort` and escalate, naming those files. Otherwise it is: Resolve the conflicts in the other files as these sentences say, keeping every other change from both sides: <resolutions> When a file's sentence says `escalate`, or the merge leaves a conflict in a file not named here, run `git merge --abort` and escalate, naming the file. Write `<resolutions>` as The Merge Step says, for those other files only. When `changelog-format` is `keep-a-changelog`, `<heading>` is `## [<number>] - <date>`, with today's date as `Get-Date -Format yyyy-MM-dd` prints it, and `<links>` is a sentence saying to keep the link reference definitions of `origin/<default>`'s changelog, to change its `[unreleased]` line to compare `<renumber>` with `HEAD`, and to add the `[<number>]` line above the line of `origin/<default>`'s newest version, with both lines written out in full as The Changelog below says. Otherwise `<heading>` is `## <renumber>` and `<links>` is empty:
 
     ### [ ] <N>. Renumber the release to <renumber>
     - Files: `<changelog>` (edit)
     - Change: another plan landed `<version>` before this one. Run `git merge --no-commit --no-ff origin/<default>`. Then make `<changelog>` hold every section of the changelog on `origin/<default>`, unchanged and in order, with this plan's section above them under the heading `<heading>` instead of its old heading, and no conflict markers. <links> <other-conflicts> Commit note: the merge has already staged the files `origin/<default>` changed, which belong to this step; stage only `<changelog>` and the files this step resolved, and the step's commit records the merge.
     - Done when: `$h = @(Get-Content <changelog> | Where-Object { $_ -match '^## ' -and $_ -notmatch '^## \[Unreleased\]' }); $o = @(git show origin/<default>:<changelog> | Where-Object { $_ -match '^## ' -and $_ -notmatch '^## \[Unreleased\]' }); $t = Get-Content -Raw <changelog>; $in = (git rev-parse -q --verify MERGE_HEAD) -or ((git merge-base HEAD origin/<default>) -eq (git rev-parse origin/<default>)); $links = ($t -notmatch '(?m)^\[unreleased\]:') -or (($t -match '(?m)^\[unreleased\]: \S+/<renumber>\.\.\.HEAD\s*$') -and ($t -match '(?m)^\[<number>\]: \S+<renumber>\s*$')); if ($in -and $links -and -not (git diff --name-only --diff-filter=U) -and $t -notmatch '(?m)^(<<<<<<<|>>>>>>>)' -and $h[0] -match '^## (\[<number>\] - \d{4}-\d{2}-\d{2}|v?<number>)$' -and $h[1] -eq $o[0]) { exit 0 } else { exit 1 }`
+{{/PART}}
 
 ## The Version File Step
 
+{{PART:version-file-step|when item 2 appends this section's step to the plan}}
 Fill in `<renumber>`, `<number>` (`<renumber>` without a leading `v`), `<major>` (`<renumber>`'s major version) and the step number `<N>`.
 
     ### [ ] <N>. Set version.json to <renumber>
     - Files: `version.json` (edit)
     - Change: the release moved to `<renumber>`, and Nerdbank.GitVersioning builds each package's version from `version.json`. Set its `version` value to `"<number>"`. When `<major>` is higher than the major version `version.json` held, as at the first stable release, and its `assemblyVersion` names a `version`, also set `assemblyVersion` to `{ "precision": "major" }`, as The Changelog says. Change nothing else in the file.
     - Done when: `$v = Get-Content -Raw version.json | ConvertFrom-Json; $a = $v.assemblyVersion; if ($v.version -eq '<number>' -and (-not $a -or -not $a.PSObject.Properties['version'] -or "$($a.version)".Split('.')[0] -eq '<major>')) { exit 0 } else { exit 1 }`
+{{/PART}}
 
 ## The Decision Number Step
 
+{{PART:decision-number-step|when item 2 appends this section's step to the plan}}
 Fill in `<record>` (the path before `=`), `<number>` (the number after it), `<old>` (the four digits `<record>`'s file name starts with), `<new record>` (`<record>` with those four digits replaced by `<number>`), `<name>` (`<record>`'s file name without a trailing `.jinja`, as links name it), `<default>` and the step number `<N>`.
 
     ### [ ] <N>. Renumber decision record <old> to <number>
     - Files: `<record>` (rename to `<new record>`), and each file this plan changed that names the record
     - Change: another plan merged a decision record numbered `<old>` into `<default>` before this one. Run `git mv <record> <new record>`. Then, in each file `git diff --name-only (git merge-base HEAD origin/<default>) HEAD` lists, write `<number>` for `<old>` wherever it names this plan's record: its title `# <old>.`, each `ADR-<old>`, each link to `<name>`, its index row, and each "amends" or "amended by" note that names it in another record's status line or index row. Where the index keeps each record's row in a file named for its number, as the project template's `decision-index/<table>/<old>.md` does, also rename this plan's row file with `git mv` to `<number>.md`. Leave each place that names `<default>`'s record numbered `<old>` as it is. When a file this changes is the source of generated files, regenerate them as the repository says.
     - Done when: `if ((Test-Path -LiteralPath '<new record>') -and -not (Test-Path -LiteralPath '<record>') -and -not (git grep -I -l -F '<name>') -and (Select-String -LiteralPath '<new record>' -Pattern '^# <number>\. ' -Quiet)) { exit 0 } else { exit 1 }`
+{{/PART}}
 
 ## The Merge Step
 
+{{PART:merge-step|when item 3 appends this section's step to the plan, and when you fill in The Renumber Step's `<resolutions>`}}
 Fill in `<default>`, `<files>`, `<list>`, `<resolutions>`, `<regen>`, `<moved>` and the step number `<N>`. `<files>` is the files the `conflicts` line names, each in backticks, separated by `, `; `<list>` is the same files, each in single quotes, separated by `, `. `<resolutions>` holds one sentence per file, `` `<file>`: <how to combine the two sides> ``. Write each from the two sides' changes to the file, which `git diff (git merge-base HEAD origin/<default>) origin/<default> -- <file>` and `git diff (git merge-base HEAD origin/<default>) HEAD -- <file>` print: keep both sides' changes, and say exactly how to combine the ones that touch the same lines, such as keeping both new list entries with `<default>`'s first, or giving this plan's new file the next free number and updating the links to it. In the changelog, put both sides' entries of a group under one heading of that group, as The Changelog below says, never under two headings of the same name. In a pre-release changelog, keep the catalog entries of both sides, and where both sides rewrote or deleted the same entry, write the one entry, or none, that describes the product with both changes. When combining them needs a decision that the plan's Decisions don't settle, write `escalate` for that file instead. When this plan moved or split the content that `<default>`'s change to a file touches, such as a page it split into a folder of pages, keeping that change means moving it to where this plan put that content: the file's sentence then names each other file the change moves to and the text that goes there, those files follow the conflicting ones in `<files>` and `<list>`, and `<moved>` holds ` -and (Select-String -LiteralPath '<other file>' -SimpleMatch -Quiet -Pattern '<a line of the moved text>')` for each moved text, with each single quote in it written twice, so the Done-when fails while a moved text is missing from its new file; otherwise `<moved>` is empty. A file the repository's own generator writes from a source, such as a command copy that `AGENTS.md` says a script regenerates, gets no sentence of its own: the generator settles it, never a hand edit. Write a sentence for its source when the source conflicts, and end `<resolutions>` with `Then run <generator>, which writes <copies> from their sources, and stage every file it rewrites, named here or not; never edit those copies by hand.`, where `<generator>` is the command that runs the generator, as `AGENTS.md` names it, and `<copies>` names the generated files `<files>` holds. `<regen>` is then ` -and (& { $global:LASTEXITCODE = 0; <generator> *> $null; if (-not $? -or $LASTEXITCODE) { return $false }; git diff --quiet; -not $LASTEXITCODE })`, so the Done-when runs the generator once more and fails when the generator fails, or while a copy differs from what it writes, or from what the step staged; without such a file, `<regen>` is empty. When this run appended Decision Number Steps before this step, write each sentence for the file as those steps leave it: a file they rename, such as this plan's record or its index row, conflicts no more. When `rerender` names a version, `<files>` and `<list>` also name `.copier-answers.yml`, the only file when `conflicts` is `none`, and its sentence is `` `.copier-answers.yml`: take `<default>`'s version whole, with `git checkout origin/<default> -- .copier-answers.yml`, since the next step sets this plan's answers again at the version it names ``; when `conflicts` is `none`, the Change's first sentence is `` `<default>` took template `<rerender>` after this plan changed its answers. `` instead.
 
     ### [ ] <N>. Merge origin/<default> in
     - Files: <files> (edit)
     - Change: another plan changed these files on `<default>` after this plan branched, so this plan's branch conflicts with it. Run `git merge --no-commit --no-ff origin/<default>`; never rebase. Resolve each file's conflicts as its sentence says, keeping every other change from both sides: <resolutions> When a file's sentence says `escalate`, or the merge leaves a conflict in a file not named here, run `git merge --abort` and escalate, naming the file. Commit note: the merge has already staged the files `origin/<default>` changed, which belong to this step; stage only the files named here, and those the generator rewrites when the resolutions run it, and the step's commit records the merge.
     - Done when: `$in = (git rev-parse -q --verify MERGE_HEAD) -or ((git merge-base HEAD origin/<default>) -eq (git rev-parse origin/<default>)); $marks = @(Select-String -LiteralPath <list> -Pattern '^(<<<<<<<|>>>>>>>)( |$)' -ErrorAction Ignore); if ($in -and -not (git diff --name-only --diff-filter=U) -and $marks.Count -eq 0<regen><moved>) { exit 0 } else { exit 1 }`
+{{/PART}}
 
 ## The Catch-Up Step
 
+{{PART:catch-up-step|when item 3 appends this section's step to the plan}}
 Fill in `<default>` and the step number `<N>`.
 
     ### [ ] <N>. Merge origin/<default> in
     - Files: none; the merge brings in the commits `<default>` gained after this plan branched
     - Change: `<default>` moved after this plan branched, and the push to it must fast-forward. Run `git merge --no-commit --no-ff origin/<default>`; never rebase. When the merge leaves a conflict in any file, run `git merge --abort` and escalate, naming the files. Commit note: the merge has already staged the files `origin/<default>` changed, which belong to this step; stage nothing else, and the step's commit records the merge.
     - Done when: `$in = (git rev-parse -q --verify MERGE_HEAD) -or ((git merge-base HEAD origin/<default>) -eq (git rev-parse origin/<default>)); if ($in -and -not (git diff --name-only --diff-filter=U)) { exit 0 } else { exit 1 }`
+{{/PART}}
 
 ## The Answers Step
 
+{{PART:answers-step|when item 3 appends this section's step to the plan}}
 Fill in `<default>`, `<rerender>`, `<data>`, `<checks>` and the step number `<N>`. `<data>` holds each answer this plan's commits changed in `.copier-answers.yml`, other than `_commit`, as the `+` lines of `git diff (git merge-base HEAD origin/<default>) HEAD -- .copier-answers.yml` give them, read before the merge step runs, written `<key> = <value>` in PowerShell, such as `uses_node = $true` for `uses_node: true` or `stack = 'python'` for `stack: python`, separated by `; `. `<checks>` holds `(Select-String -LiteralPath .copier-answers.yml -Pattern '^<key>: <value>$' -Quiet)` for each, with the value as the diff gives it, joined by ` -and `.
 
     ### [ ] <N>. Render this plan's answers at <rerender>
     - Files: `.copier-answers.yml` (edit), and each file the update stages
     - Change: `<default>` took template `<rerender>` after this plan changed its answers, and the step before this one took `<default>`'s `.copier-answers.yml`, so the files this plan's answers render still come from the version this plan branched from. Run `& .\.template\Update-Project.ps1 -Ref <rerender> -NoCommit -Data @{ <data> }`, which renders those answers at `<rerender>`. When it stops on a conflict, keep the template's side of each conflict, since this plan's copy of the file came from the older version, and run `git add <file>` for each file you resolved; when a conflict holds a line this plan wrote itself, not one a render gave, escalate, naming the file. Commit note: the update has already staged its changes, deletions included; stage only the files you resolved.
     - Done when: `if ((Select-String -LiteralPath .copier-answers.yml -Pattern '^_commit: <rerender>$' -Quiet) -and <checks> -and -not (git diff --name-only --diff-filter=U) -and -not (git grep -lE '^(<<<<<<<|>>>>>>>) ')) { exit 0 } else { exit 1 }`
+{{/PART}}
 
 {{PROMPT:_changelog}}
 
 ## Dependent Issues
 
+{{PART:dependent-issues|when item 9 files a follow-up, and whenever the text you follow refers you to Repositories Needed}}
 {{PROMPT:_dependent-issues}}
+{{/PART}}
 
 ## Issue Links
 
+{{PART:issue-links|when item 9 files a follow-up, and when item 12 reads the epic of the plan's first issue}}
 {{PROMPT:_issue-links}}
+{{/PART}}
 
 ## The Board
 
+{{PART:board|when item 6 moves an issue on the board}}
 {{PROMPT:_board}}
+{{/PART}}
