@@ -42,7 +42,6 @@ export const READ_LIMIT = 16000;
 export const ENTRIES_NOT_SPLIT_YET = new Set([
   'address-feedback',
   'continue-plan',
-  'decompose-issue',
   'offer-issues',
   'orchestrate-plan',
   'replan-step',
