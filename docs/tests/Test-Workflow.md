@@ -406,6 +406,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` files the follow-ups only once the plan has landed, so the line that ends each one's body names where it landed
   - **For:** Always
+- `ship-plan` links no follow-up under an epic in a repository the epic's Repositories callout doesn't name, since `run-epic` would stop on it
+  - **For:** Always
 - `ship-plan` merges in a head someone else pushed that adds nothing its branch lacks, such as a person's Update branch, before it pushes, never forcing
   - **For:** Always
 - `ship-plan` names each re-planned step on a `Re-planned steps:` line of the pull request description, adding a `- Re-plan step <N>:` Decisions line for each `Re-plan step` commit it drops, `run-issues` keeps that line when it refreshes the description, and `run-feedback` adds to it the steps each pass re-planned (ADR-0902)

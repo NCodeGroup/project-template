@@ -2105,6 +2105,9 @@ Check 'workflow: ship-plan links no follow-up under an epic whose body leaves th
 $m = @(Get-MissingText $followUpShipFiles 'File them only once the plan has landed: `landed` is `yes`, or item 6 pushed the commits to `<default>` in this run.')
 Check 'workflow: ship-plan files the follow-ups only once the plan has landed, so each body names where it landed' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $followUpShipFiles ('give that issue its type but link it under no epic too, and item 12 names it, with its repository', '`/run-epic` works only in those repositories and stops on a sub-issue anywhere else'))
+Check 'workflow: ship-plan links no follow-up under an epic in a repository the epic''s Repositories callout doesn''t name' (-not $m) ($m -join '; ')
+
 $m = @(Get-MissingText $followUpShipFiles ('The title names the work in at most 70 characters, ending on a whole word', 'never the line cut at a set length'))
 Check 'workflow: ship-plan gives each follow-up a title that names its work and ends on a whole word' (-not $m) ($m -join '; ')
 
