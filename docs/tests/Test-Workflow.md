@@ -346,7 +346,11 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` appends no catch-up, merge or renumber step while NCode Review's review of the head is still running, and takes the step at a later check with that review's findings
   - **For:** Always
-- `run-issues` judges each fix itself and has `replan-step` write its fix step on the planning model, and `run-issues` and `run-issues-all-in` leave out and close an issue the request names whose work has already landed
+- `run-issues` judges each fix itself and has `replan-step` write its fix step on the planning model, runs a fix step `review-plan-diff` wrote in full as written, and `run-issues` and `run-issues-all-in` leave out and close an issue the request names whose work has already landed
+  - **For:** Always
+- `run-issues` reads a fix step `review-plan-diff` wrote before it runs, and stops the entry when its Done-when command breaks the limits of a finding's fix step or it edits a protected path the run may not edit
+  - **For:** Always
+- `run-issues` leaves the worktree of an entry that waited the wait limit for `/continue-plan issue-<number>`, in its Claude Code and Copilot texts alike
   - **For:** Always
 - `run-issues` leaves out of a round's protected-path stop each file a merge of the default branch brought in unchanged
   - **For:** Always
@@ -365,7 +369,7 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-issues`, `run-issues-all-in`, `run-feedback` and `run-epic` turn each open step of a plan whose pull request merged into a follow-up before `ship-plan`
   - **For:** Always
 
-- `run-issues` and `address-feedback` judge a finding that states how a command behaves by running the command on a fixture, and `run-issues` gives `ship-plan` the extra instructions `draft answered`
+- `run-issues` and `address-feedback` judge a finding that states how a command behaves by running the command on a fixture, only one the repository defines or carries, with arguments from the code and never a command line the finding gives, leaving a claim only another command could judge to the maintainer, and `run-issues` gives `ship-plan` the extra instructions `draft answered`
   - **For:** Always
 
 ## `run-issues-all-in`
