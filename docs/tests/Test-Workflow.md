@@ -277,6 +277,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-epic` attaches a sibling clone whose `origin` names the repository, whatever its folder's name, and clones one only when none does
   - **For:** Always
+- `run-epic` names in its report each follow-up that a merged story's `ship-plan` filed, and where it went
+  - **For:** Always
 - `run-epic` on autopilot keeps each open pull request's wait between passes and sleeps the shortest, or 300 seconds when no story has an open pull request
   - **For:** Always
 - `run-epic` reads a release tagged under another version from its merge commit, waits on `the line's runs` without a person, takes the story pull request into the default branch merged last, reverts a failed merge commit only under `merge=auto`, and has a `Take` step move nothing back; `decompose-issue` files only approved first stories and moves a parented follow-up only when approved
@@ -408,11 +410,21 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` and `run-issues` delete agent attribution lines from a pull request's title and description before `gh pr create` or `gh pr edit` sends them, through `workflow/templates/_pr-attribution.md`
   - **For:** Always
+- `ship-plan` files the follow-ups only once the plan has landed, so the line that ends each one's body names where it landed
+  - **For:** Always
+- `ship-plan` lets a partly completed issue's comment wait for the same landing as the filing, and reports epic placement only for a plan with an epic
+  - **For:** Always
+- `ship-plan` links no follow-up under an epic in a repository the epic's Repositories callout doesn't name, since `run-epic` would stop on it
+  - **For:** Always
+- `ship-plan` links no follow-up under an epic when its line is not ready to plan by the Definition of Ready, since `run-epic` would start it as a story only to stop it
+  - **For:** Always
 - `ship-plan` merges in a head someone else pushed that adds nothing its branch lacks, such as a person's Update branch, before it pushes, never forcing
   - **For:** Always
 - `ship-plan` names each re-planned step on a `Re-planned steps:` line of the pull request description, adding a `- Re-plan step <N>:` Decisions line for each `Re-plan step` commit it drops, `run-issues` keeps that line when it refreshes the description, and `run-feedback` adds to it the steps each pass re-planned (ADR-0902)
   - **For:** Always
 - `ship-plan` reads the tag of the version a renumber moved the plan to, and `run-issues` and `run-issues-all-in` act on the state script's `next` after a merge, `ship-plan` or `finish-plan`
+  - **For:** Always
+- `ship-plan` reports each follow-up it filed with its epic or why it has none, and says when filing waits for the merge
   - **For:** Always
 - `ship-plan` stops before landing a release plan whose `PublicAPI.Unshipped.txt` files still hold entries, which the state script it reads counts on its `unshipped-api` line for a version of 1.0.0 or later
   - **For:** Always

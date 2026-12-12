@@ -2115,6 +2115,24 @@ Check 'workflow: ship-plan writes the Protected paths changed list when its extr
 $m = @(Get-MissingText $followUpShipFiles ('when its body says that the work a line describes is not in the epic', 'give that issue its type but link it under no epic'))
 Check 'workflow: ship-plan links no follow-up under an epic whose body leaves that work out' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $followUpShipFiles 'File them only once the plan has landed: `landed` is `yes`, or item 6 pushed the commits to `<default>` in this run.')
+Check 'workflow: ship-plan files the follow-ups only once the plan has landed, so each body names where it landed' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $followUpShipFiles ('give that issue its type but link it under no epic too, and item 12 names it, with its repository', '`/run-epic` works only in those repositories and stops on a sub-issue anywhere else'))
+Check 'workflow: ship-plan links no follow-up under an epic in a repository the epic''s Repositories callout doesn''t name' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $followUpShipFiles ('so `/plan-issue` would find it not ready to plan by the Definition of Ready, give that issue its type but link it under no epic either', '`/run-epic` would start it as a story only to stop it'))
+Check 'workflow: ship-plan links no follow-up under an epic when its line is not ready to plan, since run-epic would stop on it as a story' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $followUpShipFiles ('Give each follow-up item 9 filed, as `<repository>#<number> <title>`', 'say that the stage is waiting and that running this command again once the pull request merges files them'))
+Check 'workflow: ship-plan reports each follow-up it filed with its epic or why it has none, and says when filing waits for the merge' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $followUpShipFiles ('Once the plan has landed, as above, post a comment on that issue', 'and, when the plan''s first issue belongs to an epic, whether it went under the epic'))
+Check 'workflow: ship-plan lets a partly completed issue''s comment wait for the same landing as the filing, and reports epic placement only for a plan with an epic' (-not $m) ($m -join '; ')
+
+$m = @(Get-MissingText $epicRunnerFiles 'Name in the report each follow-up that `ship-plan` filed, as its report gives them')
+Check 'workflow: run-epic names each follow-up that a merged story''s ship-plan filed, and where it went' (-not $m) ($m -join '; ')
+
 $m = @(Get-MissingText $followUpShipFiles ('The title names the work in at most 70 characters, ending on a whole word', 'never the line cut at a set length'))
 Check 'workflow: ship-plan gives each follow-up a title that names its work and ends on a whole word' (-not $m) ($m -join '; ')
 
