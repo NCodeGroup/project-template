@@ -2111,6 +2111,9 @@ Check 'workflow: ship-plan links no follow-up under an epic in a repository the 
 $m = @(Get-MissingText $followUpShipFiles ('Give each follow-up item 9 filed, as `<repository>#<number> <title>`', 'say that the stage is waiting and that running this command again once the pull request merges files them'))
 Check 'workflow: ship-plan reports each follow-up it filed with its epic or why it has none, and says when filing waits for the merge' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $followUpShipFiles ('Once the plan has landed, as above, post a comment on that issue', 'and, when the plan''s first issue belongs to an epic, whether it went under the epic'))
+Check 'workflow: ship-plan lets a partly completed issue''s comment wait for the same landing as the filing, and reports epic placement only for a plan with an epic' (-not $m) ($m -join '; ')
+
 $m = @(Get-MissingText $epicRunnerFiles 'Name in the report each follow-up that `ship-plan` filed, as its report gives them')
 Check 'workflow: run-epic names each follow-up that a merged story''s ship-plan filed, and where it went' (-not $m) ($m -join '; ')
 
