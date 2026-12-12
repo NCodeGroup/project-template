@@ -303,7 +303,7 @@ To check what a finding says a command does, it runs only a command the reposito
 
 It judges each finding, failed check and follow-up itself, and hands the writing of each fix step to `/replan-step` on Opus, which plans it as a step of the plan.
 
-A fix step its own `/review-plan-diff` writes in full runs as written, and goes to `/replan-step` only when its executor escalates it.
+A fix step its own `/review-plan-diff` writes in full runs as written, once the run has read its lines and found no Done-when command or protected path its rules forbid, and goes to `/replan-step` only when its executor escalates it.
 
 A plan's `## After the first CI run` lines, work only a CI run's output can do, such as a baseline recorded on CI's runner, each become such a step once the pull request's first check runs are in, and that job's expected failure there gets no fix of its own.
 
