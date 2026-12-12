@@ -2102,6 +2102,9 @@ Check 'workflow: ship-plan writes the Protected paths changed list when its extr
 $m = @(Get-MissingText $followUpShipFiles ('when its body says that the work a line describes is not in the epic', 'give that issue its type but link it under no epic'))
 Check 'workflow: ship-plan links no follow-up under an epic whose body leaves that work out' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $followUpShipFiles 'File them only once the plan has landed: `landed` is `yes`, or item 6 pushed the commits to `<default>` in this run.')
+Check 'workflow: ship-plan files the follow-ups only once the plan has landed, so each body names where it landed' (-not $m) ($m -join '; ')
+
 $m = @(Get-MissingText $followUpShipFiles ('The title names the work in at most 70 characters, ending on a whole word', 'never the line cut at a set length'))
 Check 'workflow: ship-plan gives each follow-up a title that names its work and ends on a whole word' (-not $m) ($m -join '; ')
 
