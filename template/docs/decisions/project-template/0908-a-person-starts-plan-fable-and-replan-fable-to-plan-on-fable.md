@@ -7,7 +7,9 @@
 ## Context
 
 [ADR-0097](0097-planning-runs-on-opus-and-every-other-stage-on-sonnet.md) runs planning and re-planning on Opus and
-every other stage on Sonnet. Claude Code also offers Fable, a model above Opus for the hardest and longest-running
+every other stage on Sonnet, as
+[ADR-0003](0003-agent-work-is-planned-on-a-frontier-model-and-executed-on-a-cheaper-one.md) has a frontier model plan
+and a cheaper one execute. Claude Code also offers Fable, a model above Opus for the hardest and longest-running
 tasks, selected with the alias `fable`, at a higher price per token and from a usage allowance that it uses up faster
 than the other models (Claude Code's model configuration page and Anthropic's article on Fable models, read
 2026-12-12). Most plans don't need it, and a person who wants it for the rare plan that does needs one way to ask for it
