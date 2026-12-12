@@ -2108,6 +2108,9 @@ Check 'workflow: ship-plan files the follow-ups only once the plan has landed, s
 $m = @(Get-MissingText $followUpShipFiles ('give that issue its type but link it under no epic too, and item 12 names it, with its repository', '`/run-epic` works only in those repositories and stops on a sub-issue anywhere else'))
 Check 'workflow: ship-plan links no follow-up under an epic in a repository the epic''s Repositories callout doesn''t name' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $epicRunnerFiles 'Name in the report each follow-up that `ship-plan` filed, as its report gives them')
+Check 'workflow: run-epic names each follow-up that a merged story''s ship-plan filed, and where it went' (-not $m) ($m -join '; ')
+
 $m = @(Get-MissingText $followUpShipFiles ('The title names the work in at most 70 characters, ending on a whole word', 'never the line cut at a set length'))
 Check 'workflow: ship-plan gives each follow-up a title that names its work and ends on a whole word' (-not $m) ($m -join '; ')
 

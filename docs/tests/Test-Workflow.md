@@ -277,6 +277,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-epic` attaches a sibling clone whose `origin` names the repository, whatever its folder's name, and clones one only when none does
   - **For:** Always
+- `run-epic` names in its report each follow-up that a merged story's `ship-plan` filed, and where it went
+  - **For:** Always
 - `run-epic` on autopilot keeps each open pull request's wait between passes and sleeps the shortest, or 300 seconds when no story has an open pull request
   - **For:** Always
 - `run-epic` reads a release tagged under another version from its merge commit, waits on `the line's runs` without a person, takes the story pull request into the default branch merged last, reverts a failed merge commit only under `merge=auto`, and has a `Take` step move nothing back; `decompose-issue` files only approved first stories and moves a parented follow-up only when approved
