@@ -50,7 +50,6 @@ export const ENTRIES_NOT_SPLIT_YET = new Set([
   'run-epic',
   'run-feedback',
   'run-issues-all-in',
-  'triage-issues',
 ]);
 
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
