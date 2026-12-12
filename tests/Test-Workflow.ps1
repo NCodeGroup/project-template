@@ -724,7 +724,7 @@ $m += @(Get-MissingText 'USAGE.md' 'For a template update, whose branch changes 
 $m += @(Get-MissingText 'docs\update-project.md' 'names each one the update completes, or partly completes, under the plan''s Decisions')
 Check 'workflow: a template update''s follow-up check judges every open follow-up, and plan-template-update names those the update completes under Decisions (#698)' (-not $m) ($m -join '; ')
 # A follow-up an earlier update deferred asks for a hunk no later trial shows, so plan-template-update compares the project-owned file with the target's version of it and takes the hunk once the reason it waited has passed (#701).
-$m = @(Get-MissingText ($updateFollowUpFiles + 'workflow\templates\plan-template-update.md') ('compare that file with the target''s version of it', 'When the reason the issue waited has passed'))
+$m = @(Get-MissingText ($updateFollowUpFiles + 'workflow\templates\_template-update-steps.md') ('compare that file with the target''s version of it', 'When the reason the issue waited has passed'))
 $m += @(Get-MissingText 'docs\update-project.md' 'compares the project-owned file with the target''s version of it')
 Check 'workflow: plan-template-update takes a deferred follow-up''s hunk from the target''s version of a project-owned file once the reason it waited has passed (#701)' (-not $m) ($m -join '; ')
 # A plan gets a Release: line only when it changes what a release ships, and ship-plan lands one without it with no tag and no release (#439).
@@ -1372,7 +1372,7 @@ Check 'workflow: a plan with no changelog entry to write keeps its changelog ste
 $m = @(Get-MissingText ($updatePlanFiles + '.claude\commands\plan-template-update.md', '.claude\commands\plan-issue.md') 'whose update adds no capability or protection, it has no changelog step, and a line under Decisions says why, unless it has a `Release:` line and the repository has `version.json`')
 Check 'workflow: a template update with no changelog entry to write keeps its changelog step to set version.json when it has a Release line' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ('workflow\templates\_plan-format.md', 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', 'template\.github\agents\copilot-planner.agent.md', '.claude\commands\plan-issue.md') ('writes its Files line as `- Files: none`: the scripted step runner', 'the step runner parses the `### [ ] N.` headings, the `- Files:` lines and the `- Done when:` lines'))
-$m += @(Get-MissingText ($updatePlanFiles + 'workflow\templates\plan-template-update.md', '.claude\commands\plan-template-update.md', '.claude\commands\plan-issue.md') ('It changes no file, so its Files line is `- Files: none`, as the plan format says.', 'It changes no file either, so its Files line is `- Files: none`.'))
+$m += @(Get-MissingText ($updatePlanFiles + 'workflow\templates\_template-update-steps.md', '.claude\commands\plan-template-update.md', '.claude\commands\plan-issue.md') ('It changes no file, so its Files line is `- Files: none`, as the plan format says.', 'It changes no file either, so its Files line is `- Files: none`.'))
 Check 'workflow: a step that changes no file, such as a check step or a gate, writes its Files line as none, so the scripted step runner can pass it' (-not $m) ($m -join '; ')
 # PowerShell reads an unquoted {owner} or {repo} as a script block and passes gh the path in pieces, so every gh api path that holds them is quoted.
 $unquotedGhPath = 'gh api (-X ?[A-Z]+ |--method[= ][A-Z]+ )?repos/\{owner\}'
