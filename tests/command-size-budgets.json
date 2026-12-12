@@ -25,6 +25,7 @@
     ".claude/commands/plan-security.md": 84292,
     ".claude/commands/plan-template-update.md": 112215,
     ".claude/commands/plan-tests.md": 84353,
+    ".claude/commands/replan-fable.md": 28148,
     ".claude/commands/replan-step.md": 25702,
     ".claude/commands/review-code.md": 9374,
     ".claude/commands/review-plan-diff.md": 22649,
