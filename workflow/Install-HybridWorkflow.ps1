@@ -29,7 +29,7 @@
 
     Claude Code commands, VS Code prompts and Copilot CLI skills of templates with a "worktree" field all start with that tool's section that puts the plan in a git worktree of its own (create), puts an analysis or a decision record in one (analyze), moves the session into it (join), or removes it once the work is pushed (finish): templates\_claude-worktree-*.md for Claude Code, templates\_copilot-worktree-*.md for Copilot.
 
-    A template's text marks a section as a part with a line {{PART:<name>|<case>}} before it and a line {{/PART}} after it (the template's ADR-0906). A Copilot CLI skill takes each part out into references\<name>.md beside its SKILL.md, which opens with a note to read it whole first and then each part whose case applies, and a list of its parts with their cases, and holds one line that names the part where its text stood; it deletes the skill's references\ folder before it writes the skill, so a part whose token is gone doesn't stay. Claude Code commands, VS Code prompts, the agents, the worktree sections and New-PlanPrompt.ps1 keep each part's text in place, word for word.
+    A template's text marks a section as a part with a line {{PART:<name>|<case>}} before it and a line {{/PART}} after it (the template's ADR-0906). A Copilot CLI skill takes each part out into references\<name>.md beside its SKILL.md, which opens with a note to read it whole first and then each part whose case applies, and a list of its parts with their cases, and holds one line that names the part where its text stood; it deletes the skill's references\ folder before it writes the skill, so a part whose token is gone doesn't stay. The Copilot worktree section a skill starts with is split the same way. Claude Code commands, VS Code prompts, the agents and New-PlanPrompt.ps1 keep each part's text in place, word for word.
 
     A template's "targets" field limits it to the targets it names, such as "targets: Claude" for run-issues, which only Claude Code gets; without it a template goes to every target.
 
@@ -119,11 +119,13 @@ $claudeRole = @{
     reviewer     = "model: sonnet`neffort: high"
     executor     = 'model: inherit'
 }
-# The section that puts a plan in a worktree of its own (create), puts an analysis or a decision record in one (analyze), moves the session to it (join), or removes it (finish), for Claude Code ($Tool is claude) or Copilot ($Tool is copilot).
-function Get-WorktreeSection([string]$Tool, [string]$Kind) {
+# The section that puts a plan in a worktree of its own (create), puts an analysis or a decision record in one (analyze), moves the session to it (join), or removes it (finish), for Claude Code ($Tool is claude) or Copilot ($Tool is copilot). With -KeepParts, each part token stays, for the installer to split a Copilot skill by; without it, each part's text stays in place.
+function Get-WorktreeSection([string]$Tool, [string]$Kind, [switch]$KeepParts) {
     $path = Join-Path $templateDir "_$Tool-worktree-$Kind.md"
     if ($Kind -notin 'create', 'analyze', 'join', 'finish' -or -not (Test-Path -LiteralPath $path)) { throw "Unknown worktree value '$Kind'; use create, analyze, join or finish." }
-    (Expand-HybridPart (Expand-HybridInclude (Read-HybridTemplateFile $path).Body)).TrimEnd()
+    $section = Expand-HybridInclude (Read-HybridTemplateFile $path).Body
+    if (-not $KeepParts) { $section = Expand-HybridPart $section }
+    $section.TrimEnd()
 }
 $vscodeModel = @{ planner = $PlannerModel; analyst = $PlannerModel; orchestrator = $ReviewerModel; reviewer = $ReviewerModel }
 $skillInput = 'the request given after the command name'
@@ -185,7 +187,7 @@ foreach ($d in $dest) {
         foreach ($t in $templates) {
             if ('CopilotCli' -notin $t.Targets) { continue }
             $body = Get-HybridPromptText -Name $t.Name -Placeholder $skillInput -StateScript $d.CopilotStateScript -TemplateFeedback -KeepParts
-            if ($t.Worktree) { $body = (Get-WorktreeSection copilot $t.Worktree) + "`n`n## Task`n`n" + $body }
+            if ($t.Worktree) { $body = (Get-WorktreeSection copilot $t.Worktree -KeepParts) + "`n`n## Task`n`n" + $body }
             $fm = "---`nname: $($t.Command)`ndescription: $(Q $t.Description)`n---`n"
             $references = Join-Path (Join-Path $d.Skills $t.Command) 'references'
             if (Test-Path -LiteralPath $references) { Remove-Item -LiteralPath $references -Recurse -Force }
