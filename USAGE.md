@@ -470,6 +470,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - `/ship-plan` files a story's follow-ups as sub-issues of its epic and says when the epic's last story closes, with a prompt for its retrospective.
   - A follow-up whose work the epic's body leaves out goes under no epic, for you to place.
   - So does a follow-up in a repository the epic's Repositories callout doesn't name, since `/run-epic` works only in the repositories the callout names and would stop on it.
+  - So does a follow-up whose line leaves unclear what it changes or how to tell that it is done, since `/run-epic` would start it as a story only to stop it as not ready to plan.
   - A follow-up only a person can do, which its plan marks ` — person`, is filed with the label `needs-person` and never under the epic, so the epic closes without it ([ADR-0099](template/docs/decisions/project-template/0099-epic-workers-reach-their-storys-repositories-and-person-only-work-stays-off-the-epic.md)).
   - `/plan-issue` refuses an issue with that label, `/run-issues` leaves it out, and `/run-epic` stops a story that has it.
 - Issue forms come from NCodeGroup's `.github` repository, which supplies every repository's defaults, so a project has no `.github/ISSUE_TEMPLATE/` of its own.
