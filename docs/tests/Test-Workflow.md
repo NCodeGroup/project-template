@@ -127,6 +127,11 @@ Each check is under the first command it names, or under Every Command when it n
 - `analyze-decision` changes the status line and index row of each of the repository's own records the new one supersedes or amends, and commits them with it
   - **For:** Always
 
+## `continue-plan`
+
+- `continue-plan`'s Copilot skill reads its numbered steps from the part `steps`, which every run reads and its entry's list names with that case (ADR-0906)
+  - **For:** Always
+
 ## `decompose-issue`
 
 - `decompose-issue`'s Copilot skill reads its steps from the parts `steps-1` and `steps-2`, which every run reads, and each section after them, from The Definition of Ready to Issue Links, and the REST forms each from a part of its own, which its entry's list names with the case a run reads it in (ADR-0906)
@@ -153,8 +158,15 @@ Each check is under the first command it names, or under Every Command when it n
 - `finish-plan` deletes a worktree folder that holds only folders and links with a command that never follows a link
   - **For:** Always
 
+## `offer-issues`
+
+- `offer-issues`' Copilot skill reads its numbered steps from the parts `steps-1` and `steps-2`, which every run reads and its entry's list names with that case (ADR-0906)
+  - **For:** Always
+
 ## `orchestrate-plan`
 
+- `orchestrate-plan`'s Copilot skill reads its numbered steps from the parts `steps-1` and `steps-2`, which every run reads and its entry's list names with that case (ADR-0906)
+  - **For:** Always
 - The plan format lets a port step give its code and dry-runs each Done-when in a child PowerShell, the changelog thanks no bot, `orchestrate-plan` re-plans no step whose check passes twice for it, `review-plan-diff` and `ship-plan` keep `Reviewed:` on the head the review read, and `triage-issues` dates a rule by its earliest wording
   - **For:** Always
 - `orchestrate-plan` and `replan-step` run a Done-when command in a child PowerShell; the plan format says a variable it sets reaches no later command and lists work only a CI run can do under `## After the first CI run`, which `run-issues` turns into steps; `plan-bugfix` has a test-first Done-when pass only while the new test fails for its root cause, matching a message the test sets
@@ -214,6 +226,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `replan-step`
 
+- `replan-step`'s Copilot skill reads its numbered steps from the parts `steps-1` and `steps-2`, which every run reads and its entry's list names with that case (ADR-0906)
+  - **For:** Always
 - `replan-step` comments on every issue only for a change of scope and counts only the plan branch's own `Re-plan step N` commits, and `run-issues` stops on a failed check whose fix lies only in another repository
   - **For:** Always
 - `replan-step` leaves a step beyond its authority escalated with the route the project gives, which `orchestrate-plan` and `run-issues` stop on; `triage-issues` names how to find what landed a done issue; Problems and Lessons files no problem a later template release fixed; `ship-plan` names each step with no commit; `plan-template-update` reads each version's release notes
@@ -228,6 +242,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `review-plan-diff`
 
+- `review-plan-diff`'s Copilot skill reads its numbered steps from the part `steps`, which every run reads and its entry's list names with that case (ADR-0906)
+  - **For:** Always
 - A follow-up whose files are in another repository starts with `` `<owner/repo>`: `` in the plan format, `review-plan-diff` and `run-issues`, and `ship-plan` files it in that repository with that repository's label, lists one it can't file there, and never files it here; `finish-plan` names it apart
   - **For:** Always
 - `review-plan-diff` checks each changed file against the instruction files whose `applyTo` or `paths:` match it and reports each departure as should-fix
@@ -347,6 +363,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `run-issues-all-in`
 
+- `run-issues-all-in`'s Copilot skill reads its numbered changes from the parts `changes-1`, `changes-2` and `changes-3`, which every run reads and its entry's list names with that case (ADR-0906)
+  - **For:** Always
 - `run-issues-all-in`'s Copilot copies read `run-issues`' `SKILL.md` whole, then each part its list names whose case applies, as the note that opens a split skill says, and its Claude Code copies, which read Claude Code's one-file `run-issues`, name no part (ADR-0906)
   - `run-issues`' Copilot skill opens with that note and a list of its parts, and each part the list names is a file in its `references/` folder
   - **For:** Always
