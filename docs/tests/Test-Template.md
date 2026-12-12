@@ -269,8 +269,8 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   ([ADR-0902](../../template/docs/decisions/project-template/0902-the-shipped-commands-improve-through-measured-changes-to-their-text.md) decision 12)
   - It fails on a file past its budget, a file with no budget, a budget whose file isn't rendered, no rendered file at all and a budget file whose `comment` isn't the one `write` writes, naming each, and prints the ten largest files with their budgets
   - A change that grows a file past its budget raises that budget in the same step and says why under its plan's Decisions; `node tests/node/command-size.mjs write` adds a budget for each new file and drops each stale one
-  - Each file of a split skill, a skill folder with a `references/` folder, also fails past 16,000 bytes of UTF-8 ([ADR-0907](../../template/docs/decisions/project-template/0907-a-split-skills-files-keep-within-a-read-limit-and-a-split-proves-its-text-unchanged.md)); a skill not split yet keeps its budgets alone
-  - The entry, the `SKILL.md`, of each skill on `ENTRIES_NOT_SPLIT_YET` in `tests/node/command-size.mjs`, whose own sections no plan has split yet, keeps its budget alone while its parts keep the limit; the check fails on a skill on that list whose split entry is within the limit, so the plan that splits it takes it off
+  - Each file in a Copilot skill's folder under `.github/skills/`, its `SKILL.md` and each part in its `references/` folder, also fails past 16,000 bytes of UTF-8, with no exemption ([ADR-0907](../../template/docs/decisions/project-template/0907-a-split-skills-files-keep-within-a-read-limit-and-a-split-proves-its-text-unchanged.md) decision 3)
+  - A `node --test` case fails a skill's file one character past the limit and passes it at the limit, while Claude Code's commands, VS Code's prompt files and the agents, which stay whole, keep their budgets alone
   - **For:** Always, including CI
 - Every rendered `.gitignore` ignores `.claude/worktrees/`
   - **For:** Always

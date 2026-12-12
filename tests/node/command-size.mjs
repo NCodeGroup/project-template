@@ -2,8 +2,9 @@
 // size is its character count, as a JavaScript string's length counts it; its budget is kept in one file,
 // tests/command-size-budgets.json, and check fails on a file past its budget, one with no budget, a budget for a file
 // that isn't rendered, a root with no rendered file and a budget file whose comment isn't the one write writes, and
-// reports the ten largest files. It also fails on a file of a split skill, a folder under .github/skills that holds a
-// references folder, past the read limit of 16,000 bytes of UTF-8, as ADR-0907 says.
+// reports the ten largest files. It also fails on any file in a skill's folder under .github/skills, its SKILL.md and
+// each part, past the read limit of 16,000 bytes of UTF-8, with no exemption, as ADR-0907 decision 3 says once every
+// skill is split; every other rendered file keeps its budget alone.
 //   node tests/node/command-size.mjs check [--root <folder>] [--budgets <file>]
 //   node tests/node/command-size.mjs write [--root <folder>] [--budgets <file>]
 // <folder> defaults to template/, the copies tools/Update-Template.ps1 renders, and <file> to the budget file. write
@@ -29,7 +30,7 @@ export const RENDERED_FOLDERS = [
   '.github/skills',
 ];
 
-/** The most UTF-8 bytes each file of a split skill holds, its SKILL.md and each part (ADR-0907 decision 1). */
+/** The most UTF-8 bytes each file in a skill's folder holds, its SKILL.md and each part (ADR-0907). */
 export const READ_LIMIT = 16000;
 
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
@@ -57,13 +58,13 @@ export function measure(root) {
   return sizes.sort(byPath);
 }
 
-/** Returns `{ path, bytes }` for each file of a split skill past the read limit in UTF-8 bytes, sorted by path. */
+/** Returns `{ path, bytes }` for each file in a skill's folder past the read limit in UTF-8 bytes, sorted by path. */
 export function pastReadLimit(root, limit = READ_LIMIT) {
   const skills = join(root, '.github/skills');
   if (!existsSync(skills)) return [];
   const past = [];
   for (const entry of readdirSync(skills, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !existsSync(join(skills, entry.name, 'references'))) continue;
+    if (!entry.isDirectory()) continue;
     for (const file of walk(join(skills, entry.name))) {
       const bytes = readFileSync(file).length;
       if (bytes > limit) past.push({ path: relative(root, file).split(sep).join('/'), bytes });
@@ -142,7 +143,7 @@ function check(root, file, shown, log) {
   for (const { path, size } of missing) log(`FAIL ${path}: ${size} characters, and no budget`);
   for (const path of stale) log(`FAIL ${path}: has a budget, but no such rendered file`);
   for (const { path, bytes } of past) {
-    log(`FAIL ${path}: ${bytes} bytes, past the read limit of ${READ_LIMIT} bytes for a split skill's files`);
+    log(`FAIL ${path}: ${bytes} bytes, past the read limit of ${READ_LIMIT} bytes for a skill's files`);
   }
   const commentOk = comment === COMMENT;
   if (!commentOk) {
@@ -159,7 +160,7 @@ function check(root, file, shown, log) {
   }
   if (past.length > 0) {
     log(
-      "Move more of each split skill's sections into parts, or cut a part past the limit into numbered parts " +
+      "Move more of each skill's sections into parts, or cut a part past the limit into numbered parts " +
         '(ADR-0906, ADR-0907).',
     );
   }
