@@ -600,6 +600,20 @@ $m = @(foreach ($name in $handoffParts.Keys) {
         foreach ($p in "template\.github\skills\$name\SKILL.md", "template\.github\prompts\$name.prompt.md", ".github\skills\$name\SKILL.md", ".github\prompts\$name.prompt.md") { if (-not (Read-GeneratedText (Join-Path $repoRoot $p)).Contains($handoffParts[$name])) { "${p}: doesn't say to read a split SKILL.md's parts" } }
     })
 Check 'workflow: each Copilot coordinator that follows another command''s installed file, or hands it to a stage, says to read a split SKILL.md whole and then each part whose case applies (ADR-0906)' (-not $m) ($m -join '; ')
+# address-feedback's, run-feedback's and run-epic's Copilot skills read each section a run needs from a part of its own,
+# which the entry's list names with the case a run reads it in (the template's ADR-0906).
+$splitPartCases = [ordered]@{
+    'address-feedback' = [ordered]@{ 'rules' = 'every run'; 'start' = 'every run'; 'resume' = 'when an earlier run on this pull request is still open, as Start item 3 says'; 'plan-fixes' = 'every run'; 'push-branch' = 'every run'; 'checkout' = 'every run' }
+    'run-feedback' = [ordered]@{ 'rules' = 'every run'; 'each-pass-1' = 'every run'; 'each-pass-2' = 'every run'; 'watch-pull-request' = 'every run'; 'recommend-the-merge' = 'every run'; 'ncode-review-findings' = 'every run'; 'checks-on-the-head' = 'every run'; 'required-approval' = 'before you recommend a merge' }
+    'run-epic' = [ordered]@{ 'rules' = 'every run'; 'start' = 'every run'; 'mode' = 'every run'; 'repositories' = 'every run'; 'status-comment' = 'every run'; 'stages' = 'every run'; 'releases' = 'every run'; 'actions' = 'every run'; 'close-the-epic' = 'when the epic has at least one sub-issue and every sub-issue is Done, as Start item 8 says'; 'issue-links' = 'every run' }
+}
+$m = @(foreach ($tree in 'template\', '') {
+        foreach ($skill in $splitPartCases.Keys) {
+            $entry = [IO.File]::ReadAllText((Join-Path $repoRoot "$tree.github\skills\$skill\SKILL.md"))
+            foreach ($name in $splitPartCases[$skill].Keys) { if (-not $entry.Contains("- ``references/$name.md``: $($splitPartCases[$skill][$name])`n")) { "$tree.github\skills\$skill\SKILL.md: doesn't list $name with its case" } }
+        }
+    })
+Check 'workflow: address-feedback''s, run-feedback''s and run-epic''s Copilot skills read each section a run needs from a part their entry''s list names with the case a run reads it in (ADR-0906)' (-not $m) ($m -join '; ')
 # Under merge: auto, run-issues, run-issues-all-in and run-feedback land a clean pull request through the landing check and auto-merge, never pressing merge, and stop the line on a failed run on the merge commit; under every merge value no run recommends a merge while the default branch is broken (#655, #666).
 # Each fragment is read with its part token lines dropped, as every render but a Copilot skill drops them.
 $landText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_land-auto.md')).Body).Trim()
