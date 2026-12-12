@@ -35,7 +35,7 @@
 
     A template's "command" field names the command, prompt file and skill it installs as, its own name by default: run-issues-copilot has "targets: VSCode, CopilotCli" and "command: run-issues", so Copilot Chat and Copilot CLI get their own /run-issues; run-issues-all-in-copilot, address-feedback-copilot, run-feedback-copilot and run-epic-copilot give them /run-issues-all-in, /address-feedback, /run-feedback and /run-epic the same way.
 
-    A template whose role is fable-planner, plan-fable and replan-fable, is a Claude Code command with "model: fable" and "effort: high"; it opens with templates\_fable-model.md, ahead of its worktree section, which stops a session that isn't on Fable.
+    A template whose role is fable-planner, plan-fable and replan-fable, is a Claude Code command with "model: fable" and "effort: high"; it opens with templates\_fable-model.md, ahead of its worktree section, which has a session on another model hand the planning to a subagent on Fable.
 
     VS Code model names use "<model name> (<vendor>)"; the Settings dropdown for
     chat.planAgent.defaultModel lists the exact names. Copilot CLI uses model IDs such as
