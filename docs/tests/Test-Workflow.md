@@ -184,6 +184,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `/plan-fable` and `/replan-fable` run on Fable at effort high, check their model before a worktree, leave the reading to Sonnet subagents, go to Claude Code alone, and no other command runs on Fable (ADR-0908)
   - **For:** Always
+- `/plan-fable` and `/replan-fable` hand the planning to a subagent on Fable through the Agent tool when the session runs on another model, instead of stopping and saying to run `/model fable` (ADR-0909)
+  - **For:** Always
 
 ## `plan-feature`
 
