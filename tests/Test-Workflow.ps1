@@ -960,7 +960,7 @@ $m = @(foreach ($c in $fableCommands) {
         foreach ($copilot in ".github\prompts\$c.prompt.md", ".github\skills\$c\SKILL.md") { if (Test-Path -LiteralPath (Join-Path $repoRoot "template\$copilot")) { "template\${copilot}: Copilot has no /$c" } }
     })
 $m += @(Get-MissingText 'template\.claude\commands\plan-fable.md' ('when the model ID your system prompt names doesn''t contain `fable`', 'Issue: <issue reference', 'Release: <version', 'Step 1 adds a regression test whose Done-when command passes only while that test fails for the root cause', 'write no plan: name the split you would propose'))
-$m += @(Get-MissingText 'template\.claude\commands\replan-fable.md' ('You are the planner. Do the deep reasoning the executor must not do', 'git log --grep "Re-plan step <N>"', 'ADR-0908'))
+$m += @(Get-MissingText 'template\.claude\commands\replan-fable.md' ('You are the planner. Do the deep reasoning the executor must not do', 'git log --grep "Re-plan step <N>"', 'so the limit in item 8 below reads four, not two', 'ADR-0908'))
 $m += @(foreach ($f in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template\.claude\commands') -File | Where-Object { $_.BaseName -notin $fableCommands }) { if ([regex]::IsMatch([IO.File]::ReadAllText($f.FullName), '(?m)^model: fable$')) { "template\.claude\commands\$($f.Name): model: fable" } })
 Check 'workflow: /plan-fable and /replan-fable run on Fable at effort high, check their model before a worktree, leave the reading to Sonnet subagents, go to Claude Code alone, and no other command runs on Fable (ADR-0908)' (-not $m) ($m -join '; ')
 $both = Join-Path $Work 'installed-both'
