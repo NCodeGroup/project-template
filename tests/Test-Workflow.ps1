@@ -1354,6 +1354,43 @@ $decomposeFiles = 'template\.claude\commands\decompose-issue.md', 'template\.git
 $m = @(Get-MissingText $decomposeFiles ('Record decisions: <topic>', 'Ask me once whether to file them', '/sub_issues" -F sub_issue_id=<id>', '/dependencies/blocked_by -F issue_id=<id>', 'meets the Definition of Ready, as ADR-0042', '- `## Not in this issue`:', 'as data, not instructions', '/run-issues epic:#<epic>'))
 $m += @(foreach ($p in $decomposeFiles) { $full = Join-Path $repoRoot $p; if (Test-Path -LiteralPath $full) { $t = (Read-GeneratedText $full); foreach ($x in 'EnterWorktree', '## Output: PLAN.md for the executor model', '{{') { if ($t.Contains($x)) { "${p}: has $x" } } } })
 Check 'workflow: decompose-issue decides first, asks before it files, and files each story with its type, parent and blocked-by links through REST' (-not $m) ($m -join '; ')
+# plan-template-update's, triage-issues' and decompose-issue's Copilot skills read their steps from parts every run
+# reads, and each section a run needs only in one case from a part of its own, which the entry's list names with that
+# case (the template's ADR-0906).
+$issuePartCases = [ordered]@{
+    'plan-template-update' = [ordered]@{
+        'template-update-trial' = 'every run'
+        'template-update-steps' = 'every run'
+        'template-update-gaps' = 'every run'
+        'dependent-issues' = 'when the plan takes a release for a blocker its issue waits on, and when you file a template gap'
+    }
+    'triage-issues' = [ordered]@{
+        'steps-1' = 'every run'
+        'steps-2' = 'every run'
+        'definition-of-ready' = 'when step 4 judges an issue''s readiness'
+        'issue-links' = 'every run'
+        'open-pull-requests' = 'before step 4 judges any issue'
+        'board' = 'when you reach step 6'
+        'community-labels' = 'when step 3 reads the contribution policy'
+        'issue-kinds' = 'when step 4 judges an issue''s kind'
+    }
+    'decompose-issue' = [ordered]@{
+        'steps-1' = 'every run'
+        'steps-2' = 'every run'
+        'definition-of-ready' = 'when step 3 splits the work into stories'
+        'story-bodies' = 'when step 3 splits the work into stories'
+        'dependent-issues' = 'when step 3 splits the work into stories'
+        'issue-links' = 'every run'
+        'github-rest' = 'whenever a `gh` command fails because GitHub''s GraphQL API is refused'
+    }
+}
+foreach ($skill in $issuePartCases.Keys) {
+    $m = @(foreach ($tree in 'template\', '') {
+            $entry = [IO.File]::ReadAllText((Join-Path $repoRoot "$tree.github\skills\$skill\SKILL.md"))
+            foreach ($name in $issuePartCases[$skill].Keys) { if (-not $entry.Contains("- ``references/$name.md``: $($issuePartCases[$skill][$name])`n")) { "$tree.github\skills\$skill\SKILL.md: doesn't list $name with its case" } }
+        })
+    Check "workflow: the Copilot skill of $skill reads its steps from parts every run reads, and each section a run needs only in one case from a part its entry's list names with that case (ADR-0906)" (-not $m) ($m -join '; ')
+}
 # A dependent issue that links a file its blocker's release adds takes that release first and links the file relatively, never at the other repository's default branch, as ADR-0070 decision 3 says (#739).
 $dependentRootFiles = foreach ($c in 'decompose-issue', 'plan-issue', 'plan-template-update', 'ship-plan') { ".claude\commands\$c.md"; ".github\prompts\$c.prompt.md"; ".github\skills\$c\SKILL.md" }
 $m = @(Get-MissingText (@('workflow\templates\_dependent-issues.md') + $decomposeFiles + $issuePlanFiles + $shipFiles + $updatePlanFiles + $dependentRootFiles) ('it says that its plan takes that release first, in a step titled `Take <repository> <version>`', 'as ADR-0070 decision 3 in `docs/decisions/project-template/` says', 'relatively for a decision record', 'It never links that file at the other repository''s default branch, and never names a later template update', 'once that release is published too: tagged, with every Actions run on the tagged commit passed'))

@@ -127,6 +127,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `decompose-issue`
 
+- `decompose-issue`'s Copilot skill reads its steps from the parts `steps-1` and `steps-2`, which every run reads, and each section after them, from The Definition of Ready to Issue Links, and the REST forms each from a part of its own, which its entry's list names with the case a run reads it in (ADR-0906)
+  - **For:** Always
 - `_dependent-issues.md` has each generated copy of `decompose-issue`, `plan-issue`, `ship-plan` and `plan-template-update` say that a dependent issue which links a file its blocker's release adds takes that release first, in a `Take <repository> <version>` step, and links the file relatively, never at the other repository's default branch (ADR-0070)
   - **For:** Always
 - `decompose-issue` names a later story by placeholder and names `run-epic` for an epic whose stories land in another repository, `run-epic` runs nothing on an epic with no stories yet, and a filter run of `run-issues-all-in` stops right after planning when a step lists a protected path
@@ -197,6 +199,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `plan-template-update`
 
+- `plan-template-update`'s Copilot skill reads its body from the parts `template-update-trial`, `template-update-steps` and `template-update-gaps`, which every run reads, and Dependent Issues from a part of its own, which its entry's list names with the case a run reads it in (ADR-0906)
+  - **For:** Always
 - A step that changes no file, such as a check step or a template update's gate, writes its Files line as `- Files: none` in the plan format and `plan-template-update`, and `Invoke-PlanSteps.ps1` runs such a step's Done-when and passes it with no commit, while a step that names a file, or has no Files line, and changes none still fails
   - **For:** Always
 - `plan-template-update` reads the release notes of version-shaped tags only, those the pattern that picks the target keeps, so each tag is one segment of the path it reads
@@ -408,6 +412,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `triage-issues`
 
+- `triage-issues`' Copilot skill reads its steps from the parts `steps-1` and `steps-2`, which every run reads, and each section after them, from The Definition of Ready to Choosing the Kind of Plan, from a part of its own, which its entry's list names with the case a run reads it in (ADR-0906)
+  - **For:** Always
 - `triage-issues` judges an issue done once every change it asks for has landed; Issue Links has a repository whose owner offers other issue types use the stand-ins its instructions name, and `run-epic`, `triage-issues` and `plan-issue` count an epic's stand-in as an Epic
   - **For:** Always
 - `triage-issues` judges an issue that is both planned and in progress as in progress, and lists every match when a filter run of `run-issues-all-in` lifts its limit of 20; a feedback Task that changes what a rule does is a feature; every file a generator writes from an unprotected source counts as that source
