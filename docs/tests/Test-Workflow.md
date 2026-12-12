@@ -58,6 +58,7 @@ Each check is under the first command it names, or under Every Command when it n
   - In a copy of the skill, or of the table, with one fault each, it names a changed part, a dropped list line, a missing part file, a narrowed case, a table kind with a digit and one of another shape
   - **For:** Always
 - Each Copilot skill that holds the create or analyze worktree section reads the items that make a new worktree from its `references/new-worktree.md`, which its entry's list names with the case `when you set up the worktree` (ADR-0906)
+  - In a copy of a skill, it finds no fault in the copy as it is, and names a missing `new-worktree.md` and a list that doesn't name it, one fault to a copy
   - **For:** Always
 - The plan format and the changelog rules give a breaking change the project holds for a later bundled major no `Release:` line unless it releases that major, and still set `version.json` to that major
   - **For:** Always

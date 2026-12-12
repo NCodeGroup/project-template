@@ -1034,11 +1034,28 @@ $kindGuardFaults = @(foreach ($guard in $kindGuards) {
 Check 'workflow: the check of plan-issue''s kind parts names a changed part, a dropped list line, a missing part file, a narrowed case and a table kind it can''t read (ADR-0906)' (-not $kindGuardFaults) ($kindGuardFaults -join '; ')
 # The worktree section's items that make a new worktree are a part of each Copilot skill that holds them, read when a
 # run sets up its worktree, while every other render keeps them in place (the template's ADR-0906).
-$m = @(foreach ($cmd in $worktreeKinds.create + $worktreeKinds.analyze) { foreach ($tree in 'template\', '') {
-    $skill = Join-Path $repoRoot "$tree.github\skills\$cmd"
-    if (-not ((Test-Path -LiteralPath (Join-Path $skill 'references\new-worktree.md')) -and [IO.File]::ReadAllText((Join-Path $skill 'SKILL.md')).Contains('- `references/new-worktree.md`: when you set up the worktree'))) { "$tree.github\skills\${cmd}: no new-worktree part in its list" }
-} })
+function Get-NewWorktreeFault([string]$Skill, [string]$Label) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Skill 'references\new-worktree.md'))) { "${Label}: its new-worktree part has no file" }
+    if (-not [IO.File]::ReadAllText((Join-Path $Skill 'SKILL.md')).Contains('- `references/new-worktree.md`: when you set up the worktree')) { "${Label}: its list doesn't name the new-worktree part" }
+}
+$m = @(foreach ($cmd in $worktreeKinds.create + $worktreeKinds.analyze) { foreach ($tree in 'template\', '') { Get-NewWorktreeFault (Join-Path $repoRoot "$tree.github\skills\$cmd") "$tree.github\skills\$cmd" } })
 Check 'workflow: each Copilot skill that makes a new worktree reads its items from the new-worktree part, which its entry names (ADR-0906)' (-not $m) ($m -join ', ')
+# The check above finds no fault in a copy of a skill as it is, and names the one fault of a copy whose new-worktree
+# part has no file and of one whose list doesn't name that part.
+$worktreeSkill = Join-Path $Work 'worktree-skill'
+$worktreeGuards = @(
+    @{ Case = 'the copy as it is'; Message = '' }
+    @{ Case = 'a missing part file'; Message = 'worktree-skill: its new-worktree part has no file'; Break = { Remove-Item -LiteralPath (Join-Path $worktreeSkill 'references\new-worktree.md') } }
+    @{ Case = 'a dropped list line'; Message = 'worktree-skill: its list doesn''t name the new-worktree part'; Break = { $f = Join-Path $worktreeSkill 'SKILL.md'; [IO.File]::WriteAllText($f, [IO.File]::ReadAllText($f).Replace("- ``references/new-worktree.md``: when you set up the worktree`n", '')) } }
+)
+$worktreeGuardFaults = @(foreach ($guard in $worktreeGuards) {
+    Remove-Item -LiteralPath $worktreeSkill -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item -LiteralPath (Join-Path $repoRoot '.github\skills\plan-feature') -Destination $worktreeSkill -Recurse
+    if ($guard.Break) { & $guard.Break }
+    $found = @(Get-NewWorktreeFault $worktreeSkill 'worktree-skill') -join '; '
+    if ($found -cne $guard.Message) { "$($guard.Case): $(if ($found) { $found } else { 'no fault' })" }
+})
+Check 'workflow: the check of the new-worktree part finds no fault in a skill that has it, and names a part with no file and a list that doesn''t name it (ADR-0906)' (-not $worktreeGuardFaults) ($worktreeGuardFaults -join '; ')
 $list = & (Join-Path $workflow 'New-PlanPrompt.ps1') -List | Out-String
 $prompt = & (Join-Path $workflow 'New-PlanPrompt.ps1') plan-feature 'Add CSV export' | Out-String
 Check 'workflow: New-PlanPrompt lists the templates and composes a prompt' ($list.Contains('execute-step') -and $prompt.Contains('Add CSV export') -and $prompt.Contains('### [ ] 1.'))
