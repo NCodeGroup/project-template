@@ -16,7 +16,7 @@ This command is in parts. Read this file whole first, then each part the list be
 - `references/kind-docs.md`: when the kind of plan is docs
 - `references/kind-template-update-1.md`: when the kind of plan is template-update
 - `references/kind-template-update-2.md`: when the kind of plan is template-update
-- `references/kind-template-update-3.md`: when the kind of plan is template-update, and when an issue's body opens with a Repositories callout
+- `references/kind-template-update-3.md`: when the kind of plan is template-update, or when an issue's body opens with a Repositories callout
 - `references/plan-format-1.md`: before you write `PLAN.md`
 - `references/plan-format-2.md`: before you write `PLAN.md`
 - `references/plan-format-3.md`: before you write `PLAN.md`
@@ -74,7 +74,7 @@ The text of this section is in `references/kind-docs.md`: read that part when th
 
 The text of this section is in `references/kind-template-update-1.md`: read that part when the kind of plan is template-update.
 The text of this section is in `references/kind-template-update-2.md`: read that part when the kind of plan is template-update.
-The text of this section is in `references/kind-template-update-3.md`: read that part when the kind of plan is template-update, and when an issue's body opens with a Repositories callout.
+The text of this section is in `references/kind-template-update-3.md`: read that part when the kind of plan is template-update, or when an issue's body opens with a Repositories callout.
 
 The text of this section is in `references/plan-format-1.md`: read that part before you write `PLAN.md`.
 The text of this section is in `references/plan-format-2.md`: read that part before you write `PLAN.md`.

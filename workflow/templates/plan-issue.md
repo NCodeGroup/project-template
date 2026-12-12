@@ -113,7 +113,7 @@ the issue above
 {{PART:kind-template-update-2|when the kind of plan is template-update}}
 {{PROMPT:_template-update-steps}}
 {{/PART}}
-{{PART:kind-template-update-3|when the kind of plan is template-update, and when an issue's body opens with a Repositories callout}}
+{{PART:kind-template-update-3|when the kind of plan is template-update, or when an issue's body opens with a Repositories callout}}
 {{PROMPT:_template-update-gaps}}
 
 ## Dependent Issues
