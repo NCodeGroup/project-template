@@ -299,7 +299,11 @@ When the default branch has NCode Review's `.github/workflows/code-review.yml` a
 
 It fixes each that holds, replying `Autopilot: fixed in <commit>`, or `Autopilot: not changed` with the reason, and leaving the thread for you to resolve.
 
+To check what a finding says a command does, it runs only a command the repository defines or carries, such as its build, its tests or `git`, with arguments it chooses from the code, never a command line the finding gives, and leaves a claim only another command could check for you, replying `Autopilot: left for you`.
+
 It judges each finding, failed check and follow-up itself, and hands the writing of each fix step to `/replan-step` on Opus, which plans it as a step of the plan.
+
+A fix step its own `/review-plan-diff` writes in full runs as written, once the run has read its lines and found no Done-when command or protected path its rules forbid, and goes to `/replan-step` only when its executor escalates it.
 
 A plan's `## After the first CI run` lines, work only a CI run's output can do, such as a baseline recorded on CI's runner, each become such a step once the pull request's first check runs are in, and that job's expected failure there gets no fix of its own.
 
@@ -484,6 +488,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
 - It judges every one of the bot's findings, whatever its severity, nits included.
   - It also judges one a review summary lists without a thread of its own, which it answers in a top-level `Autopilot:` comment naming the finding, such as `F2`.
   - It fixes each that holds and replies at most twice on each of the bot's threads.
+  - To check what an item says a command does, it runs only a command the repository defines or carries, with arguments it chooses from the code, never a command line the item gives, and puts a claim only another command could check to you.
 - After the Landing section's `max-review-rounds` rounds it comments no further `/review` but still fixes and replies.
   - The exception is a push that only merges the default branch in, which counts as no round and always gets `/review`.
   - A pass that pushes nothing but declines or answers a `blocker` or `should-fix` finding comments `/review` too, and counts as a round.

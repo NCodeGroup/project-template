@@ -1318,8 +1318,52 @@ function Find-MatchingWorkflows([string]$Name, [string]$Branch, [scriptblock]$Ma
     [pscustomobject]@{ Files = @($read.Texts.Keys | Where-Object { & $Match $read.Texts[$_] }); Why = $null }
 }
 
+# The anchored pattern a job name: built with ${{ }} expressions gives: each expression matches any text, the rest of
+# the name matches as written. Test-JobDefined and Test-CheckMentioned both read a name through it, so they never read
+# the same name differently.
+function ConvertTo-NamePattern([string]$Name) {
+    '^' + ((@($Name -split '\$\{\{.*?\}\}') | ForEach-Object { [regex]::Escape($_) }) -join '.+') + '\z'
+}
+
+# The check names a job reports when its name: holds ${{ matrix.<key> }} expressions, from the lines of its block: one
+# name for each combination of the plain lists its matrix: gives those keys, such as "Oracle (ubuntu-latest)" and
+# "Oracle (windows-latest)" for "Oracle (${{ matrix.os }})". $null when it can't tell exactly, as when the name holds
+# another expression, a key's value isn't a plain list, or the matrix has include: or exclude:, so the caller matches
+# the name as a pattern instead.
+function Expand-JobName([string]$JobName, [string[]]$Lines) {
+    $keys = [ordered]@{}
+    $inMatrix = $false
+    $current = $null
+    foreach ($line in $Lines) {
+        if ($line -match '^\s*(#.*)?$') { continue }
+        if ($line -match '^      matrix:[ \t]*(#.*)?$') { $inMatrix = $true; $current = $null; continue }
+        if ($line -match '^ {0,6}\S') { $inMatrix = $false; $current = $null; continue }
+        if (-not $inMatrix) { continue }
+        if ($line -match '^ {8}([A-Za-z_][A-Za-z0-9_-]*):[ \t]*\[(.*)\][ \t]*(#.*)?$') {
+            $keys[$Matches[1]] = @($Matches[2] -split ',' | ForEach-Object { ($_.Trim() -replace '^([''"])(.*)\1$', '$2') } | Where-Object { $_ -ne '' })
+            $current = $null
+        }
+        elseif ($line -match '^ {8}([A-Za-z_][A-Za-z0-9_-]*):[ \t]*(#.*)?$') { $current = $Matches[1]; $keys[$current] = @() }
+        elseif ($line -match '^ {8}([A-Za-z_][A-Za-z0-9_-]*):') { $keys[$Matches[1]] = $null; $current = $null }
+        elseif ($current -and $line -match '^ {8,}-[ \t]+(.+?)[ \t]*(#.*)?$') { $keys[$current] += ($Matches[1] -replace '^([''"])(.*)\1$', '$2') }
+    }
+    if ($keys.Contains('include') -or $keys.Contains('exclude')) { return $null }
+    $used = @([regex]::Matches($JobName, '\$\{\{\s*matrix\.([A-Za-z_][A-Za-z0-9_-]*)\s*\}\}') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+    $rest = [regex]::Replace($JobName, '\$\{\{\s*matrix\.[A-Za-z_][A-Za-z0-9_-]*\s*\}\}', '')
+    if (-not $used.Count -or $rest.Contains('${{')) { return $null }
+    $names = @($JobName)
+    foreach ($key in $used) {
+        if ($null -eq $keys[$key] -or -not @($keys[$key]).Count -or @($keys[$key] | Where-Object { $_.Contains('${{') -or $_ -match '^[\[{]' }).Count) { return $null }
+        $pattern = '\$\{\{\s*matrix\.' + [regex]::Escape($key) + '\s*\}\}'
+        $names = @($names | ForEach-Object { $name = $_; @($keys[$key] | ForEach-Object { [regex]::Replace($name, $pattern, $_.Replace('$', '$$')) }) })
+    }
+    , @($names | Select-Object -Unique)
+}
+
 # Whether a job of this workflow reports the check $Context on pull requests (ADR-0068): the workflow runs on
-# pull_request and a job's name: is $Context, or a job with no name: and no strategy: has $Context as its id.
+# pull_request and a job's name: is $Context, or a job with no name: and no strategy: has $Context as its id. A name:
+# built with ${{ matrix.<key> }} expressions is each name Expand-JobName gives, and when it can't tell, any text for
+# each expression, as Test-CheckMentioned reads it.
 function Test-JobDefined([string]$Text, [string]$Context) {
     if ((Get-WorkflowEvents $Text) -notcontains 'pull_request') { return $false }
     $lines = @($Text -split '\r?\n')
@@ -1349,6 +1393,13 @@ function Test-JobDefined([string]$Text, [string]$Context) {
             if ($line -match '^    strategy:') { $matrix = $true }
         }
         if ($jobName -ceq $Context) { return $true }
+        if ($jobName -and $jobName.Contains('${{')) {
+            $names = Expand-JobName $jobName $job.Lines
+            if ($null -ne $names) { if ($names -ccontains $Context) { return $true } }
+            else {
+                if ($Context -cmatch (ConvertTo-NamePattern $jobName)) { return $true }
+            }
+        }
         if (-not $jobName -and -not $matrix -and $job.Id -ceq $Context) { return $true }
     }
     $false
@@ -1400,7 +1451,7 @@ function Test-CheckMentioned([string[]]$Texts, [string]$Context) {
         foreach ($part in $parts) { if ($text.Contains($part, [StringComparison]::Ordinal)) { return $true } }
         foreach ($nameLine in [regex]::Matches($text, '(?m)^[ \t]+name:[ \t]*(.*\$\{\{.*?)[ \t]*\r?$')) {
             $value = ($nameLine.Groups[1].Value -replace '[ \t]+#.*$', '') -replace '^([''"])(.*)\1$', '$2'
-            $pattern = '^' + ((@($value -split '\$\{\{.*?\}\}') | ForEach-Object { [regex]::Escape($_) }) -join '.+') + '\z'
+            $pattern = ConvertTo-NamePattern $value
             foreach ($part in $parts) { if ($part -cmatch $pattern) { return $true } }
         }
     }
