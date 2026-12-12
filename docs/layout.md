@@ -189,7 +189,7 @@
   - `check-exclude.mjs`, which renders `copier.yml`'s `_exclude` patterns without answers.
   - `check-devcontainer.mjs`, which fails when a step of a render's `copilot-setup-steps.yml` has no counterpart in its dev container's setup.
   - `comment-width.mjs`, which finds the comment lines past 120 columns in a render and wraps them in the template's sources, with its `node --test` cases in `comment-width.test.mjs`.
-  - `command-size.mjs`, which fails on a rendered command, prompt, skill or agent past its budget in `tests/command-size-budgets.json` and on a split skill's file past 16,000 bytes, and reports the ten largest, and whose `write` adds a budget for each new file, with its `node --test` cases in `command-size.test.mjs`.
+  - `command-size.mjs`, which fails on a rendered command, prompt, skill or agent past its budget in `tests/command-size-budgets.json` and on any file in a Copilot skill's folder past 16,000 bytes, and reports the ten largest, and whose `write` adds a budget for each new file, with its `node --test` cases in `command-size.test.mjs`.
   - `transcript-review.test.mjs`, the `node --test` cases of `tools/transcript-review.mjs`, which drive it with seeded transcripts and a stand-in `gh`.
   - `feedback-digest.test.mjs`, the `node --test` cases of `tools/feedback-digest.mjs`, which drive it with seeded issues and a stand-in `gh`.
   - `repeated-rules.test.mjs`, the `node --test` cases of `tools/repeated-rules.mjs`, which drive it with two fixture repositories and a stand-in `gh`.
