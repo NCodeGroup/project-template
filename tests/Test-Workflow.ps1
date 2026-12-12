@@ -1966,6 +1966,11 @@ Check 'workflow: run-issues asks NCode Review for a review after a push someone 
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('## Fix Steps', 'but writing the step is planning, which runs on Opus, as ADR-0097', 'with `replan-step` and the arguments `<N>`', 'append a fix step as Fix Steps says, whose `- Change:` line itself starts', 'append a fix step as Fix Steps says, naming the comment''s URL in its Change line', 'and the alert''s path and line in its Escalation line'))
 Check 'workflow: run-issues judges each fix itself and has replan-step write its fix step on the planning model' (-not $m) ($m -join '; ')
 
+# A fix step review-plan-diff writes in full runs as written: only the fix steps run-issues appends go to replan-step.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('A fix step that `review-plan-diff` appends, as Run Each Issue item 3 delegates it, is not one of this section''s steps', 'so it runs as written when you follow `orchestrate-plan`', 'Never mark such a step `[?]` or hand it to `replan-step` yourself'))
+$m += @(Get-MissingText $reviewCopies 'Write each one in full, never as a draft for a re-plan')
+Check 'workflow: run-issues runs a fix step review-plan-diff wrote in full as written, and has replan-step write only the fix steps it appends itself' (-not $m) ($m -join '; ')
+
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('goes on from this stop to `ship-plan`, as the rest of this command says, so the entry needs no `/continue-plan`', 'and goes on from there in this run once my answer in this session does, as change 4 says', 'except at change 4''s stop before `ship-plan`, which my answer in this session lifts'))
 Check 'workflow: a filter run of run-issues-all-in goes on to ship-plan once the maintainer authorizes protected paths in the session after its stop' (-not $m) ($m -join '; ')
 
