@@ -161,6 +161,8 @@ Then plan, review `PLAN.md`, execute, and review the result, in whichever tool y
 | Phase | Claude Code | Copilot Chat in VS Code | Copilot CLI |
 |---|---|---|---|
 | Plan | `/plan-feature <what to build>`, or `/plan-bugfix`, `/plan-refactor`, `/plan-tests`, … | The Copilot Planner agent, with Opus in the model picker | `copilot --model claude-opus-5.5`, then `/plan-feature <what to build>` |
+| Plan on Fable, for the rare plan that needs the deepest thinking | `/plan-fable <request>`, then execute as usual | Not available | Not available |
+| Re-plan a step on Fable after two Opus re-plans failed | `/replan-fable N` | Not available | Not available |
 | Review the plan | Read `PLAN.md`; tighten any step that leaves a choice to the executor | Same | Same |
 | Execute | `/orchestrate-plan` | Run all steps with subagents, or Execute next step, one step at a time | `/orchestrate-plan` |
 | Re-plan a step that came back `[?]` | `/replan-step N` | Re-plan with the planner | `/replan-step N` |

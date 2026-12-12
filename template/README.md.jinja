@@ -111,7 +111,7 @@ Work in Claude Code or GitHub Copilot, and switch whenever you like: both have t
 
 {%- if 'claude' in workflow_tools %}
 
-In Claude Code, plan in Accept edits mode and execute in Auto.
+In Claude Code, plan in Accept edits mode and execute in Auto. For the rare plan that needs the deepest thinking, `/plan-fable <request>` plans on Fable, and `/orchestrate-plan` executes it as it does any plan; `/replan-fable N` re-plans a step on Fable once Opus re-planned it twice without success.
 {%- endif %}
 
 Each plan gets its own git worktree under `.claude/worktrees/`, in every tool, so several sessions can work on different plans at once.
