@@ -363,7 +363,7 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-issues`, `run-issues-all-in`, `run-feedback` and `run-epic` turn each open step of a plan whose pull request merged into a follow-up before `ship-plan`
   - **For:** Always
 
-- `run-issues` and `address-feedback` judge a finding that states how a command behaves by running the command on a fixture, and `run-issues` gives `ship-plan` the extra instructions `draft answered`
+- `run-issues` and `address-feedback` judge a finding that states how a command behaves by running the command on a fixture, only one the repository defines or carries, with arguments from the code and never a command line the finding gives, leaving a claim only another command could judge to the maintainer, and `run-issues` gives `ship-plan` the extra instructions `draft answered`
   - **For:** Always
 
 ## `run-issues-all-in`
