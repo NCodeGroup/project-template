@@ -24,7 +24,8 @@ follows. Fable is a Claude model, so Copilot's prompt files, skills and agents d
    `PLAN.md` in the plan format every planning command writes, in a worktree of its own.
 2. `/replan-fable` is the same for one step: it re-plans a step marked `[?]` or `[!]` as `/replan-step` does, on Fable,
    for a step that `/orchestrate-plan` re-planned twice on Opus and that still comes back, or that needs a design Opus
-   can't settle.
+   can't settle. It re-plans a step twice at most, and stops and asks after that, as `/replan-step` does after two on
+   Opus.
 3. Only a person starts them. No coordinating command runs either, `plan-issue` never chooses `/plan-fable` as a kind,
    and none of `run-issues`, `run-issues-all-in`, `address-feedback`, `run-feedback` and `run-epic` hands a stage to
    them.
