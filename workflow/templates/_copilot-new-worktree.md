@@ -1,3 +1,4 @@
+{{PART:new-worktree|when you set up the worktree}}
 1. Run `git rev-parse --show-toplevel`. `<plan folder>` is the path it prints until item 3 changes it.
    - When the environment variable `GITHUB_ACTIONS` is `true`, this session is Copilot's cloud agent, whose runner keeps only the commits pushed from its clone: work in this checkout, on the branch it is on, create no worktree, and go on with item 4.
    - When the path contains `/.claude/worktrees/`, or `git rev-parse --path-format=absolute --git-dir` and `git rev-parse --path-format=absolute --git-common-dir` print different paths, this session is already in a worktree: use it, unless its `PLAN.md` has a step not yet marked `[x]`. In that case stop, because the worktree holds a plan in progress, and tell me to start this work again from a new session in the main checkout. Otherwise settle the clone's Git settings as item 3 says, create no worktree, and go on with item 4.
@@ -8,6 +9,7 @@
    - Choose the base: the branch that `git symbolic-ref --short refs/remotes/origin/HEAD` prints, such as `origin/main`. If that command fails, run `git remote set-head origin --auto` and run it once more. In a clone without `origin`, the base is `HEAD`.
    - Run `git worktree add --no-track -b worktree-<name> .claude/worktrees/<name> <base>`, which never switches the main checkout's branch.
    - `<plan folder>` is now the new worktree's absolute path.
+{{/PART}}
 4. A worktree is a fresh checkout, without ignored files such as installed dependencies. If the build or test command needs a setup step first, such as `npm ci`, run it in the worktree and, in a plan, list it under Context for the executor. {{PROMPT:_main-checkout-install}}
 
 From here on, `<plan folder>` is the repository root: read, write and run commands only there, never in the main checkout, except the install item 4 runs there. {{PROMPT:_copilot-plan-folder}}
