@@ -10,10 +10,12 @@
 check the model first and stop, saying to run `/model fable`, in a session whose system prompt names another model. A
 command's `model: fable` starts a local session on Fable, but a cloud session, or one whose `/model` a person changed,
 keeps its own model, so in such a session each command only told the person to switch: the one person who may start
-a Fable run had to leave the session they were in, change its model and ask again. Claude Code's Agent tool starts a
-subagent on a model the call names, `fable` among them, from a session on any model, and a session on Sonnet started
-a Fable planner that way on 2026-12-12. A subagent can't start subagents of its own and can't ask the person a
-question.
+a Fable run had to leave the session they were in, change its model and ask again. Planning is the only stage that
+runs on Fable, and every other stage runs on Sonnet or Opus
+([ADR-0097](0097-planning-runs-on-opus-and-every-other-stage-on-sonnet.md)), so a session on another model can do
+everything but the planning itself. Claude Code's Agent tool starts a subagent on a model the call names, `fable`
+among them, from a session on any model ([subagents](https://code.claude.com/docs/en/sub-agents)). A subagent can't
+start subagents of its own and can't ask the person a question.
 
 ## Decision
 

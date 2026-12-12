@@ -965,7 +965,8 @@ $m += @(foreach ($f in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template
 Check 'workflow: /plan-fable and /replan-fable run on Fable at effort high, check their model before a worktree, leave the reading to Sonnet subagents, go to Claude Code alone, and no other command runs on Fable (ADR-0908)' (-not $m) ($m -join '; ')
 # A session on another model starts /plan-fable or /replan-fable too: it hands the planning to one subagent on Fable instead of stopping (ADR-0909).
 $m = @(Get-MissingText ($fableCommands | ForEach-Object { "template\.claude\commands\$_.md" }) ('start the planner with the Agent tool, `subagent_type: general-purpose`, `model: fable` and `effort: high`', 'When the task that started you says you are this command''s Fable planner', 'send my answer to the same subagent with SendMessage', 'never plan on another model instead'))
-$m += @(foreach ($c in $fableCommands) { if ((Read-GeneratedText (Join-Path $repoRoot "template\.claude\commands\$c.md")).Contains('tell me to run `/model fable`')) { "template\.claude\commands\${c}.md: still stops and says to run /model fable" } })
+$m += @(foreach ($c in $fableCommands) { if ((Read-GeneratedText (Join-Path $repoRoot "template\.claude\commands\$c.md")).Contains('/model fable')) { "template\.claude\commands\${c}.md: still says to switch with /model fable" } })
+if ($fableModelText.Contains('/model fable')) { $m += 'workflow\templates\_fable-model.md: still says to switch with /model fable' }
 Check 'workflow: /plan-fable and /replan-fable hand the planning to a subagent on Fable when the session runs on another model, instead of stopping (ADR-0909)' (-not $m) ($m -join '; ')
 $both = Join-Path $Work 'installed-both'
 New-Item -ItemType Directory -Force $both | Out-Null
