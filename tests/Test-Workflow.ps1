@@ -987,26 +987,51 @@ $joinFaults = @(
 )
 Check 'workflow: Join-HybridPart gives the text a split skill held before its split, gives a skill with no references folder as it is, and stops, each with its own message, on an entry without the note, an empty list or one with no blank line after it, a part its entry names twice or nowhere, a file the list doesn''t name and a listed part with no file (ADR-0907)' (-not $joinFaults) ($joinFaults -join '; ')
 # plan-issue's Copilot skill keeps each kind's instructions in a part of its own, which its entry's list names with the
-# case for that kind, so a run reads only the part for the kind it chose: for each kind the issue-kinds table maps,
-# the part kind-<kind>, or the parts kind-<kind>-1, kind-<kind>-2 and on, joined in that order, open with the kind's
-# heading and end with the kind's body as plan-issue includes it (the template's ADR-0906).
-$issueKinds = @([regex]::Matches((Read-HybridTemplateFile (Join-Path $workflow 'templates\_issue-kinds.md')).Body, '(?m)^\| [^|\n]+ \| ([a-z]+(?:-[a-z]+)*) \|$') | ForEach-Object { $_.Groups[1].Value })
-$kindFaults = @(
-    if ($issueKinds.Count -eq 0) { 'workflow\templates\_issue-kinds.md: its table maps no kind' }
-    foreach ($tree in 'template\', '') {
-        $skill = Join-Path $repoRoot "$tree.github\skills\plan-issue"
-        $entry = [IO.File]::ReadAllText((Join-Path $skill 'SKILL.md'))
-        foreach ($kind in $issueKinds) {
-            $names = @(if (Test-Path -LiteralPath (Join-Path $skill "references\kind-$kind.md")) { "kind-$kind" } else { for ($n = 1; Test-Path -LiteralPath (Join-Path $skill "references\kind-$kind-$n.md"); $n++) { "kind-$kind-$n" } })
-            if (-not $names) { "$tree.github\skills\plan-issue: no part for the $kind kind"; continue }
-            foreach ($name in $names) { if (-not $entry.Contains("- ``references/$name.md``: when the kind of plan is $kind")) { "$tree.github\skills\plan-issue\SKILL.md: its list doesn't name $name for the $kind kind" } }
-            $joined = @($names | ForEach-Object { [IO.File]::ReadAllText((Join-Path $skill "references\$_.md")).TrimEnd("`n") }) -join "`n"
-            $body = (Expand-HybridPart (Expand-HybridInclude "{{BODY:plan-$kind|the issue above}}")).Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1')
-            if (-not ($joined.StartsWith('### ') -and $joined.EndsWith($body))) { "$tree.github\skills\plan-issue: the parts for the $kind kind don't hold its heading and its body" }
+# case for that kind, widened only by ", or" and another case, so a run reads that part for every plan of the kind it
+# chose: for each kind the issue-kinds table maps, the part kind-<kind>, or the parts kind-<kind>-1, kind-<kind>-2 and
+# on, joined in that order, open with the kind's heading and end with the kind's body as plan-issue includes it. Each
+# kind the table names is a name of lowercase letters, digits and hyphens, so the check reads every kind there (the
+# template's ADR-0906).
+function Get-KindPartFault([string]$Table, [string]$Skill, [string]$Label) {
+    $cells = @([regex]::Matches($Table, '(?m)^\| `[^|\n]+ \| ([^|\n]+) \|$') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -cne 'by its type and text, as below' })
+    $kinds = @($cells | Where-Object { $_ -cmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$' })
+    if (-not $kinds) { "${Label}: the issue-kinds table maps no kind" }
+    foreach ($cell in $cells) { if ($cell -cnotmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$') { "${Label}: the issue-kinds table's kind '$cell' isn't a name of lowercase letters, digits and hyphens" } }
+    $entry = [IO.File]::ReadAllText((Join-Path $Skill 'SKILL.md'))
+    foreach ($kind in $kinds) {
+        $names = @(if (Test-Path -LiteralPath (Join-Path $Skill "references\kind-$kind.md")) { "kind-$kind" } else { for ($n = 1; Test-Path -LiteralPath (Join-Path $Skill "references\kind-$kind-$n.md"); $n++) { "kind-$kind-$n" } })
+        if (-not $names) { "${Label}: no part for the $kind kind"; continue }
+        foreach ($name in $names) {
+            $listCase = [regex]::Match($entry, '(?m)^- `references/' + [regex]::Escape($name) + '\.md`: (.+)$').Groups[1].Value
+            if (-not $listCase.StartsWith("when the kind of plan is $kind")) { "${Label}\SKILL.md: its list doesn't name $name for the $kind kind" }
+            elseif ($listCase -cnotmatch ('^when the kind of plan is ' + [regex]::Escape($kind) + '(?:, or .+)?$')) { "${Label}\SKILL.md: its list reads $name only for some $kind plans" }
         }
+        $joined = @($names | ForEach-Object { [IO.File]::ReadAllText((Join-Path $Skill "references\$_.md")).TrimEnd("`n") }) -join "`n"
+        $body = (Expand-HybridPart (Expand-HybridInclude "{{BODY:plan-$kind|the issue above}}")).Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1')
+        if (-not ($joined.StartsWith('### ') -and $joined.EndsWith($body))) { "${Label}: the parts for the $kind kind don't hold its heading and its body" }
     }
+}
+$kindTable = (Read-HybridTemplateFile (Join-Path $workflow 'templates\_issue-kinds.md')).Body
+$kindFaults = @(foreach ($tree in 'template\', '') { Get-KindPartFault $kindTable (Join-Path $repoRoot "$tree.github\skills\plan-issue") "$tree.github\skills\plan-issue" })
+Check 'workflow: plan-issue''s Copilot skill keeps each kind''s instructions in parts its entry names for every plan of that kind, which hold the kind''s heading and body (ADR-0906)' (-not $kindFaults) ($kindFaults -join '; ')
+# The check above names each fault it holds to, in a copy of the skill, or of the table, that has that one fault.
+$kindSkill = Join-Path $Work 'kind-skill'
+$kindGuards = @(
+    @{ Case = 'a changed part'; Message = 'the parts for the feature kind don''t hold its heading and its body'; Break = { Add-Content -LiteralPath (Join-Path $kindSkill 'references\kind-feature.md') -Value 'Changed.' } }
+    @{ Case = 'a dropped list line'; Message = 'its list doesn''t name kind-tests for the tests kind'; Break = { $f = Join-Path $kindSkill 'SKILL.md'; [IO.File]::WriteAllText($f, [IO.File]::ReadAllText($f).Replace("- ``references/kind-tests.md``: when the kind of plan is tests`n", '')) } }
+    @{ Case = 'a missing part file'; Message = 'no part for the migration kind'; Break = { Remove-Item -LiteralPath (Join-Path $kindSkill 'references\kind-migration.md') } }
+    @{ Case = 'a narrowed case'; Message = 'its list reads kind-security only for some security plans'; Break = { $f = Join-Path $kindSkill 'SKILL.md'; [IO.File]::WriteAllText($f, [IO.File]::ReadAllText($f).Replace("- ``references/kind-security.md``: when the kind of plan is security`n", "- ``references/kind-security.md``: when the kind of plan is security, and when it says so`n")) } }
+    @{ Case = 'a table kind with a digit'; Message = 'no part for the plan2 kind'; Row = "| ``x`` | plan2 |`n" }
+    @{ Case = 'a table kind of another shape'; Message = 'the issue-kinds table''s kind ''Plan_Two'' isn''t a name of lowercase letters, digits and hyphens'; Row = "| ``x`` | Plan_Two |`n" }
 )
-Check 'workflow: plan-issue''s Copilot skill keeps each kind''s instructions in parts its entry names for that kind, which hold the kind''s heading and body (ADR-0906)' (-not $kindFaults) ($kindFaults -join '; ')
+$kindGuardFaults = @(foreach ($guard in $kindGuards) {
+    Remove-Item -LiteralPath $kindSkill -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item -LiteralPath (Join-Path $repoRoot '.github\skills\plan-issue') -Destination $kindSkill -Recurse
+    if ($guard.Break) { & $guard.Break }
+    $found = @(Get-KindPartFault ($kindTable + "`n" + $guard.Row) $kindSkill 'kind-skill') -join '; '
+    if (-not $found.Contains($guard.Message)) { "$($guard.Case): $(if ($found) { $found } else { 'no fault' })" }
+})
+Check 'workflow: the check of plan-issue''s kind parts names a changed part, a dropped list line, a missing part file, a narrowed case and a table kind it can''t read (ADR-0906)' (-not $kindGuardFaults) ($kindGuardFaults -join '; ')
 # The worktree section's items that make a new worktree are a part of each Copilot skill that holds them, read when a
 # run sets up its worktree, while every other render keeps them in place (the template's ADR-0906).
 $m = @(foreach ($cmd in $worktreeKinds.create + $worktreeKinds.analyze) { foreach ($tree in 'template\', '') {

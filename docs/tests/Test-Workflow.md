@@ -52,8 +52,10 @@ Each check is under the first command it names, or under Every Command when it n
   - It gives a skill with no `references/` folder as it is, and stops, each with its own message, on an entry without the note on its parts, an empty list or one with no blank line after it, a part its entry names twice or nowhere, a file the list doesn't name and a listed part with no file
   - Each check that reads a Copilot skill's `SKILL.md` by its path, for a rule's text or for a text it must no longer hold, reads it through `Join-HybridPart`, so a text that stands in a part counts; a check that walks a folder reads each part as a file of its own
   - **For:** Always
-- `plan-issue`'s Copilot skill keeps each kind's instructions in parts of their own, which its entry's list names with the case `when the kind of plan is <kind>` (ADR-0906)
+- `plan-issue`'s Copilot skill keeps each kind's instructions in parts of their own, which its entry's list names with the case `when the kind of plan is <kind>`, widened only by `, or` and another case, so a run reads them for every plan of that kind (ADR-0906)
   - For each kind the issue-kinds table maps, `references/kind-<kind>.md`, or `kind-<kind>-1.md`, `kind-<kind>-2.md` and on for a kind too long for one part, joined in that order, open with the kind's heading and end with the kind's body as `plan-issue` includes it
+  - Each kind the table names is a name of lowercase letters, digits and hyphens, so the check reads every kind there
+  - In a copy of the skill, or of the table, with one fault each, it names a changed part, a dropped list line, a missing part file, a narrowed case, a table kind with a digit and one of another shape
   - **For:** Always
 - Each Copilot skill that holds the create or analyze worktree section reads the items that make a new worktree from its `references/new-worktree.md`, which its entry's list names with the case `when you set up the worktree` (ADR-0906)
   - **For:** Always
