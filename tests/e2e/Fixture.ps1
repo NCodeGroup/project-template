@@ -7,7 +7,8 @@
     Dot-source it from a test script that has a $failures list: Check adds the name of each failed check to it.
     It dot-sources Agent.ps1, the headless runner.
     Every fixture has both tools' commands (workflow_tools claude and copilot), so each test runs under either tool.
-    Test-InstalledCommand checks that both tools' copies of a command hold what the setup reads from one.
+    Test-InstalledCommand checks that both tools' copies of a command hold what the setup reads from one, reading a
+    Copilot skill with its parts back in place.
     New-FixtureProject makes the project every end-to-end test starts from: a project made from a snapshot of the
     working tree, with a greeting function and its test, the landing policy `protect: hook`, a bare origin in a
     github.com folder that has its main branch, and the gh stand-in (gh.ps1) in a bin folder with an empty host folder; Copy-StandIn copies a stand-in with the tests/StandInLog.ps1 it dot-sources. It keeps Copier's mirrors in a copier-cache folder in the work folder.
@@ -18,6 +19,7 @@
 #>
 
 . (Join-Path $PSScriptRoot 'Agent.ps1')
+Import-Module (Join-Path $PSScriptRoot '../../workflow/HybridWorkflow.psm1') -Force
 
 function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
     if ($Ok) { "PASS  $Name" } else { "FAIL  $Name  $Detail"; $failures.Add($Name) }
@@ -27,7 +29,7 @@ function Test-InstalledCommand([string]$App, [string]$Name, [string]$What, [stri
     foreach ($tool in 'claude', 'copilot') {
         $path = Get-CommandFile $App $tool $Name
         if (-not (Test-Path -LiteralPath $path)) { $problems.Add("$path is missing"); continue }
-        $content = Get-Content -Raw -LiteralPath $path
+        $content = if ((Split-Path -Leaf $path) -ceq 'SKILL.md') { Join-HybridPart (Split-Path -Parent $path) } else { Get-Content -Raw -LiteralPath $path }
         foreach ($item in $Text) {
             if ($item -and -not $content.Contains($item)) { $problems.Add("${path}: no '$item'") }
         }
