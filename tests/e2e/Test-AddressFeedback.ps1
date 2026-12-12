@@ -360,7 +360,7 @@ exit 0
             Check 'fixture: pull request #1 is open, from add-farewell at its head on origin, not from a fork' $ok "state='$($view.state)' head='$($view.headRefName)' oid='$($view.headRefOid)' cross=$($view.isCrossRepository)"
         }
 
-        $commandText = if (Test-Path -LiteralPath $commandFile) { [IO.File]::ReadAllText($commandFile) } else { '' }
+        $commandText = if (Test-Path -LiteralPath $commandFile) { Read-InstalledCommand $commandFile } else { '' }
         $readQuery = if ($commandText -match "gh api graphql -F owner='\{owner\}' -F name='\{repo\}' -F number=<number> -f query='(query[^']+)'") { $Matches[1] } else { '' }
         $replyQuery = if ($commandText -match "-f query='(mutation[^']+addPullRequestReviewThreadReply[^']+)'") { $Matches[1] } else { '' }
         Check 'fixture: the installed /address-feedback has the read query and the thread reply mutation' ($readQuery -and $replyQuery) "command file: $commandFile"

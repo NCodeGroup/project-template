@@ -282,8 +282,8 @@ function Get-Farewell {
     Write-Text (Join-Path $hostDir 'review-seed-push.json') (ConvertTo-Json -InputObject $pushSeed -Depth 10)
 
     # The installed commands name the queries the stand-in must answer.
-    $commandText = if (Test-Path -LiteralPath $commandFile) { [IO.File]::ReadAllText($commandFile) } else { '' }
-    $addressText = if (Test-Path -LiteralPath $addressFile) { [IO.File]::ReadAllText($addressFile) } else { '' }
+    $commandText = if (Test-Path -LiteralPath $commandFile) { Read-InstalledCommand $commandFile } else { '' }
+    $addressText = if (Test-Path -LiteralPath $addressFile) { Read-InstalledCommand $addressFile } else { '' }
     $checkPath = ''
     $checkJq = ''
     if ($commandText -match 'gh api "(repos/\{owner\}/\{repo\}/commits/<pushed>/check-runs\?[^"]+)" --jq ''([^'']+)''') { $checkPath = $Matches[1]; $checkJq = $Matches[2] }
