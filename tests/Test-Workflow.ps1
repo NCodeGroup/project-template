@@ -588,7 +588,11 @@ $m = @(foreach ($tree in 'template\', '') {
 Check 'workflow: ship-plan''s Copilot skill reads its numbered stages from parts every run reads, and each section a run needs only in one case from a part its entry''s list names with that case (ADR-0906)' (-not $m) ($m -join '; ')
 # Each Copilot coordinator that follows another command's installed file, or hands it to a stage, says to read a split
 # SKILL.md whole and then each part its list names whose case applies, as its note says (the template's ADR-0906).
+$stageParts = 'When that file is a `SKILL.md` with a `references/` folder beside it, it is in parts: it is read whole first, then each part its list names whose case applies, whole, from that folder, as its note says, judging each case by the stage with its arguments, and a subagent you hand the stage to is told the same; the prompt file is one file, read whole.'
 $handoffParts = [ordered]@{
+    'run-issues' = $stageParts
+    'address-feedback' = $stageParts
+    'ship-plan' = 'When that file is a `SKILL.md`, it is in parts: read it whole first, then each part its list names whose case applies, whole, from the `references/` folder beside it, as its note says, judging each case by this run; each other file is one file, read whole.'
     'run-feedback' = 'When that file is a `SKILL.md`, it is in parts: read it whole first, then each part its list names whose case applies, whole, from the `references/` folder beside it, as its note says, judging each case by this pass with the changes under Each Pass; the prompt file is one file, read whole.'
     'run-epic' = 'When that file is a `SKILL.md` with a `references/` folder beside it, it is in parts: it is read whole first, then each part its list names whose case applies, whole, from that folder, as its note says, judging each case by the action with its request and changes, and a subagent you hand the action to is told the same; the prompt file is one file, read whole.'
 }
