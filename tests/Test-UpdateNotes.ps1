@@ -1313,6 +1313,8 @@ $baselineNote = & {
     Check 'baseline: an update names the baseline command with the origin''s Owner/Name' $note.Contains('tools/Set-RepositoryBaseline.ps1 -Repo NCodeGroup/Buffers.') "got [$note]"
     $none = (Get-BaselineNote '') -join "`n"
     Check 'baseline: no GitHub origin, no note' (-not $none.Trim()) "got [$none]"
+    $renamed = (Get-BaselineNote 'Owner/Old' 'Owner/New') -join "`n"
+    Check 'baseline: an update that sets another repository answer names that Owner/Name, not the origin''s' $renamed.Contains('tools/Set-RepositoryBaseline.ps1 -Repo Owner/New.') "got [$renamed]"
 }
 $baselineNote
 
