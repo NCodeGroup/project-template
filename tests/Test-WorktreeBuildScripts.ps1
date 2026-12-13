@@ -101,6 +101,8 @@ $run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -NoNode
 Check 'dod.ps1 skips the Markdown stage, saying so, without Node.js on PATH' ($run.Output.Contains('Node.js is not on PATH') -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
 $run = Invoke-Stubbed (Join-Path $plain 'build/dod.ps1')
 Check 'dod.ps1 skips the Markdown stage, saying so, outside a Git working tree' ($run.Output.Contains('not a Git working tree') -and -not @($run.Calls -match '^node ').Count -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
+$run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -ScriptArgs @{ SkipCoverage = $true }
+Check 'dod.ps1 -SkipCoverage runs the tests without collecting coverage and skips the Coverage stage' ($run.Output.Contains('== Test') -and -not $run.Output.Contains('== Coverage') -and -not ($run.Calls -join "`n").Contains('--collect') -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
 $run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -ScriptArgs @{ Fast = $true }
 Check 'dod.ps1 -Fast runs the Markdown stage too' ($run.Calls -contains 'node .template/check-markdown.mjs' -and $run.Output.Contains('== Markdown') -and $run.Output.Contains('Definition of Done: PASSED')) $run.Output
 $withSetup = Join-Path $Work 'with-use-node'

@@ -27,7 +27,8 @@
     6. Test: every test project, without building again, writing TRX results to artifacts/test-results; -Filter
        narrows the run, and a filter that matches no test fails it.
     7. Coverage: with the coverage_gate answer, the Test stage collects coverage, and .template/Test-Coverage.ps1 fails
-       below 90% of the statements or 80% of the branches; skipped with -Filter and while no *.Tests project exists.
+       below 90% of the statements or 80% of the branches; skipped with -Filter or -SkipCoverage and while no *.Tests
+       project exists.
     8. Pack: for a library (the nuget_package answer), every packable project into artifacts/packages, with its symbols.
 
     -Fast is the local gate: Debug, no pack, no test results, and advisories as warnings; the Format and Markdown
@@ -40,6 +41,10 @@
     A dotnet test filter expression, such as FullyQualifiedName~OrderStore, to run only the tests it matches. A filter
     that matches no test fails the stage instead of passing with nothing run.
 
+.PARAMETER SkipCoverage
+    Leave out the Coverage stage and the coverage the Test stage collects for it, such as on a machine whose platform
+    lacks what some tests need, so they skip and the statement coverage falls below the minimum.
+
 .EXAMPLE
     ./build/dod.ps1
 
@@ -49,7 +54,8 @@
 [CmdletBinding()]
 param(
     [switch]$Fast,
-    [string]$Filter
+    [string]$Filter,
+    [switch]$SkipCoverage
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -58,7 +64,7 @@ try {
     $configuration = if ($Fast) { 'Debug' } else { 'Release' }
     $answers = if (Test-Path -LiteralPath .copier-answers.yml) { [IO.File]::ReadAllText((Join-Path $root '.copier-answers.yml')) } else { '' }
     $library = $answers -match '(?m)^nuget_package:\s*true\s*$'
-    $coverage = $answers -match '(?m)^coverage_gate:\s*true\s*$' -and -not $Filter
+    $coverage = $answers -match '(?m)^coverage_gate:\s*true\s*$' -and -not $Filter -and -not $SkipCoverage
 
     function Invoke-Stage([string]$Name, [scriptblock]$Command) {
         "== $Name"
