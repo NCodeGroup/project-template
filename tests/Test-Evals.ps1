@@ -76,6 +76,29 @@ Write-Plan ($head + @(
 $r = Test-EvalStepFiles $repo $base
 Check 'step-files: a step that names four files, or a file the repository lacks without creating it, fails it' (-not $r.Pass -and $r.Detail.Contains('step 1 names 4 files') -and $r.Detail.Contains('step 2 names src/Missing.ps1')) $r.Detail
 
+# A step may name up to ten files when its own lines, or a Decisions line that names it, say it applies one mechanical
+# edit; more than ten, or more than three when no line says so, still fails. "Step 12" names neither step 1 nor 2.
+function Get-FilesLine([int]$Count) {
+    $names = 1..$Count | ForEach-Object { if ($_ -eq 1) { '`src/A.ps1` (edit)' } else { "``src/F$_.ps1`` (new)" } }
+    '- Files: ' + ($names -join ', ')
+}
+Write-Plan @(
+    '# Plan: Fix A', '', '## Decisions', '- Step 1 applies one mechanical edit to each of its four files.', '', '## Steps', ''
+    '### [ ] 1. Delete the old line from four files', (Get-FilesLine 4), '- Done when: `exit 0`', ''
+    '### [ ] 2. Delete the old line from ten files', (Get-FilesLine 10)
+    '- Change: one mechanical edit: delete the line that says old from each file.', '- Done when: `exit 0`'
+)
+$r = Test-EvalStepFiles $repo $base
+Check 'step-files: a step whose own lines, or a Decisions line that names it, say it applies one mechanical edit may name up to ten files' $r.Pass $r.Detail
+Write-Plan @(
+    '# Plan: Fix A', '', '## Decisions', '- Step 12 applies one mechanical edit to each file it names.', '', '## Steps', ''
+    '### [ ] 1. Delete the old line from eleven files', (Get-FilesLine 11)
+    '- Change: one mechanical edit: delete the line that says old from each file.', '- Done when: `exit 0`', ''
+    '### [ ] 2. Change four files', (Get-FilesLine 4), '- Change: a change of its own in each file.', '- Done when: `exit 0`'
+)
+$r = Test-EvalStepFiles $repo $base
+Check 'step-files: a mechanical-edit step that names eleven files, or a four-file step no line calls mechanical, fails it' (-not $r.Pass -and $r.Detail.Contains('step 1 names 11 files') -and $r.Detail.Contains('step 2 names 4 files')) $r.Detail
+
 # A fenced code block in a plan is code: a '# comment' in it doesn't end a step, and a heading in it is no step.
 Write-Plan ($head + @(
         '### [ ] 1. Change A'

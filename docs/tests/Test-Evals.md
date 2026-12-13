@@ -5,7 +5,7 @@
 - `tests/Test-Evals.ps1`: the evals in `tests/evals/`, with a stand-in for `claude` and no model
   - Each grader passes a run that meets it and fails one that doesn't:
     - `plan-parses`: `Get-PlanState.ps1` reads the plan's title and steps, and each step has a `- Files:` line and a `- Done when:` command
-    - `step-files`: each step names one to three files that the fixture has or that the step creates, or `none`
+    - `step-files`: each step names one to three files that the fixture has or that the step creates, or `none`; a step whose own lines, or a `## Decisions` line that names it, say it applies one mechanical edit may name up to ten
     - `comment`: an issue comment starts with the fixture's text, such as `Plan snapshot.`
     - `done-when`: the step is marked `[x]` and its Done-when command exits 0
     - `diff-within-files`: the run changed only the files the step's `- Files:` line lists, or files in a folder it names, such as `src/`

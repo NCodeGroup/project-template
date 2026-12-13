@@ -90,12 +90,13 @@ function Get-EvalPlanStep([string]$Text) {
         if (-not $inFence[$i] -and $lines[$i] -cmatch '^### \[([ xX!?])\] ([0-9]+)\. (.+?)\s*\z') {
             $s = [pscustomobject]@{
                 Number = [int]$Matches[2]; Marker = $Matches[1].ToLower(); Title = $Matches[3]
-                HasFiles = $false; NamesNoFile = $false; Files = @(); DoneWhen = $null
+                HasFiles = $false; NamesNoFile = $false; Files = @(); DoneWhen = $null; Lines = @()
             }
             $body = @($lines[$i])
             for ($j = $i + 1; $j -lt $lines.Count -and ($inFence[$j] -or $lines[$j] -notmatch '^#{1,3} '); $j++) {
                 if (-not $inFence[$j]) { $body += $lines[$j] }
             }
+            $s.Lines = $body
             $dw = $body | Where-Object { $_ -match '^\s*-\s*Done when:\s*`(.+)`\s*$' } | Select-Object -First 1
             if ($dw -and $dw -match '`(.+)`') { $s.DoneWhen = $Matches[1] }
             $filesLine = $body | Where-Object { $_ -match '^\s*-\s*Files:' } | Select-Object -First 1
@@ -146,11 +147,25 @@ function Test-EvalStepFiles([string]$Folder, [string]$Base) {
     $planFile = Join-Path $Folder 'PLAN.md'
     if (-not (Test-Path -LiteralPath $planFile)) { return New-EvalResult $name $false "no PLAN.md in $Folder" }
     $listed = @(git -C $Folder ls-tree -r --name-only $Base)
+    $text = Get-Content -LiteralPath $planFile -Raw
+    # The lines of the plan's Decisions section, up to the next heading of level one or two.
+    $decisions = @()
+    $inDecisions = $false
+    foreach ($line in ($text -split "`r?`n")) {
+        if ($line -cmatch '^#{1,2} ') { $inDecisions = $line -cmatch '^## Decisions\s*\z'; continue }
+        if ($inDecisions) { $decisions += $line }
+    }
     $problems = @()
-    foreach ($s in (Get-EvalPlanStep (Get-Content -LiteralPath $planFile -Raw))) {
+    foreach ($s in (Get-EvalPlanStep $text)) {
         if ($s.NamesNoFile) { continue }
         $count = @($s.Files).Count
-        if ($count -lt 1 -or $count -gt 3) { $problems += "step $($s.Number) names $count files" }
+        # The plan format lets a step name up to ten files when it applies one mechanical edit, described once, to
+        # each: its own lines say so, or a Decisions line that names it, such as "Step 3" or "Steps 2 and 3", does.
+        $namesStep = "(?i)\bsteps?\s+(?:[0-9]+\s*(?:,\s*(?:and\s+)?|and\s+|or\s+))*$($s.Number)\b"
+        $mechanical = @(@($s.Lines) -match '(?i)\bmechanical\b').Count -or
+            @($decisions | Where-Object { $_ -match '(?i)\bmechanical\b' -and $_ -match $namesStep }).Count
+        $limit = if ($mechanical) { 10 } else { 3 }
+        if ($count -lt 1 -or $count -gt $limit) { $problems += "step $($s.Number) names $count files" }
         foreach ($f in $s.Files) {
             $exists = if ($f.Path.EndsWith('/')) { [bool]($listed | Where-Object { $_.StartsWith($f.Path) }) } else { $f.Path -in $listed }
             if (-not $exists -and $f.Kind -notmatch '\bnew\b') {
@@ -159,7 +174,7 @@ function Test-EvalStepFiles([string]$Folder, [string]$Base) {
         }
     }
     if ($problems) { return New-EvalResult $name $false ($problems -join '; ') }
-    New-EvalResult $name $true 'each step names one to three files that exist or that it creates'
+    New-EvalResult $name $true 'each step names one to three files, or up to ten for one mechanical edit, that exist or that it creates'
 }
 
 function Test-EvalComment([string]$HostDir, [string]$StartsWith) {
