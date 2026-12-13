@@ -829,6 +829,7 @@ foreach ($case in $cases) {
     # Each build/ file whose header says template updates replace it is among the files the rules say the template owns.
     $ownedUnlisted = @(Get-ChildItem -LiteralPath (Join-Path $dest 'build') -File -ErrorAction SilentlyContinue | Where-Object { (Get-Content -LiteralPath $_.FullName -TotalCount 12 | Out-String).Contains('template updates replace this file') -and -not $rulesText.Contains("``build/$($_.Name)``") } | ForEach-Object Name)
     Check "${name}: project-template.instructions.md names each build/ file whose header says template updates replace it among the files the template owns" (-not $ownedUnlisted) ($ownedUnlisted -join ', ')
+    Check "${name}: project-template.instructions.md says how a project takes over a template-owned file with the project_owned_files answer" ($rulesText.Contains('takes it over with the `project_owned_files` answer')) 'project-template.instructions.md'
     $releasesBullet = [regex]::Match($rulesText, '(?m)^- Releases: .*$').Value
     $ownPublishing = [bool]$case.Data.nuget_publisher
     $releasesOk = if ($case.Stack -eq 'dotnet' -and $case.Data.nuget_package -eq 'true') {
