@@ -88,6 +88,13 @@ Check "dod.ps1 outside a worktree: skips test projects under the repository's ow
 ($run.Output.Contains('Definition of Done: PASSED') -and -not $run.Output.Contains('== Coverage') -and -not ($run.Calls -join "`n").Contains('--collect')) $run.Output
 $run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1')
 Check 'dod.ps1 checks the Markdown links with .template/check-markdown.mjs before the build' ($run.Calls -contains 'node .template/check-markdown.mjs' -and $run.Output.IndexOf('== Markdown') -ge 0 -and $run.Output.IndexOf('== Markdown') -lt $run.Output.IndexOf('== Build')) $run.Output
+$library = Join-Path $Work 'library'
+New-Fixture $library @('src/Demo/Demo.csproj')
+Write-Text (Join-Path $library '.copier-answers.yml') "coverage_gate: true`nnuget_package: true`n"
+$run = Invoke-Stubbed (Join-Path $library 'build/dod.ps1')
+Check 'dod.ps1 checks a library''s README layout with .template/Test-Readme.ps1 before the build, as CI does' ($run.Calls -contains 'pwsh -NoProfile -File .template/Test-Readme.ps1' -and $run.Output.IndexOf('== README') -ge 0 -and $run.Output.IndexOf('== README') -lt $run.Output.IndexOf('== Build')) $run.Output
+$run = Invoke-Stubbed (Join-Path $plain 'build/dod.ps1')
+Check 'dod.ps1 runs no README stage for a project that is no library' (-not $run.Output.Contains('== README')) $run.Output
 $run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -NodeExit 1
 Check 'dod.ps1 fails at the Markdown stage when check-markdown.mjs finds a broken link' ($run.Output.Contains('Definition of Done: FAILED at Markdown') -and -not $run.Output.Contains('== Build')) $run.Output
 $run = Invoke-Stubbed (Join-Path $worktree 'build/dod.ps1') -NoNode
