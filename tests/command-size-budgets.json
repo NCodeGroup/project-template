@@ -10,7 +10,7 @@
     ".claude/commands/continue-plan.md": 27633,
     ".claude/commands/decompose-issue.md": 47925,
     ".claude/commands/execute-step.md": 6142,
-    ".claude/commands/finish-plan.md": 17971,
+    ".claude/commands/finish-plan.md": 18131,
     ".claude/commands/handoff-plan.md": 90120,
     ".claude/commands/offer-issues.md": 27542,
     ".claude/commands/orchestrate-plan.md": 28381,
