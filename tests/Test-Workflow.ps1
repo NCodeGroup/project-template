@@ -980,6 +980,14 @@ git -C $ignoredRepo init -q
 [IO.File]::WriteAllText((Join-Path $ignoredRepo '.gitignore'), "issue-steps.md`n")
 $ignoredMessage = try { & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $ignoredRepo | Out-Null; '(no error)' } catch { $_.Exception.Message }
 Check 'workflow: the installer stops on a skill part whose file the target repository ignores, naming it' ($ignoredMessage.Contains('.github/skills/plan-issue/references/issue-steps.md')) $ignoredMessage
+# Inside a Git working tree, the installer stops when git check-ignore fails, such as on an index Git can't read, which
+# rev-parse doesn't read: a failed read is never an answer of no part ignored.
+$brokenRepo = Join-Path $Work 'installed-unreadable-index'
+New-Item -ItemType Directory -Force $brokenRepo | Out-Null
+git -C $brokenRepo init -q
+[IO.File]::WriteAllText((Join-Path $brokenRepo '.git/index'), 'not an index')
+$brokenMessage = try { & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $brokenRepo | Out-Null; '(no error)' } catch { $_.Exception.Message }
+Check 'workflow: the installer stops, naming git check-ignore and its exit code, when that command fails in a Git working tree' ($brokenMessage.Contains('check-ignore failed with exit code 128')) $brokenMessage
 # The installer writes the models -CliPlanningModel and -CliStageModel name into the planning-stage and workflow-stage agents, and leaves no placeholder.
 $cliModels = Join-Path $Work 'installed-cli-models'
 New-Item -ItemType Directory -Force $cliModels | Out-Null
