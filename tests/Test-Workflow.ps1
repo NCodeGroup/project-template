@@ -973,6 +973,13 @@ $both = Join-Path $Work 'installed-both'
 New-Item -ItemType Directory -Force $both | Out-Null
 $installed = & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $both | Out-String
 Check 'workflow: installer writes both variants for every tool' ($installed -match 'Wrote (\d+) files' -and [int]$Matches[1] -gt 37 -and (Test-Path (Join-Path $both '.github\agents\copilot-planner.agent.md')) -and (Test-Path (Join-Path $both '.github\skills\plan-feature\SKILL.md')))
+# The installer stops on a skill part whose file the target repository's ignore rules match: Git would never commit it.
+$ignoredRepo = Join-Path $Work 'installed-ignored-part'
+New-Item -ItemType Directory -Force $ignoredRepo | Out-Null
+git -C $ignoredRepo init -q
+[IO.File]::WriteAllText((Join-Path $ignoredRepo '.gitignore'), "issue-steps.md`n")
+$ignoredMessage = try { & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $ignoredRepo | Out-Null; '(no error)' } catch { $_.Exception.Message }
+Check 'workflow: the installer stops on a skill part whose file the target repository ignores, naming it' ($ignoredMessage.Contains('.github/skills/plan-issue/references/issue-steps.md')) $ignoredMessage
 # The installer writes the models -CliPlanningModel and -CliStageModel name into the planning-stage and workflow-stage agents, and leaves no placeholder.
 $cliModels = Join-Path $Work 'installed-cli-models'
 New-Item -ItemType Directory -Force $cliModels | Out-Null
