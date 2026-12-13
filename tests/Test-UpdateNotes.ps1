@@ -1304,7 +1304,7 @@ $codeqlNote = & {
 }
 $codeqlNote
 
-# baseline: Get-BaselineNote takes the origin's Owner/Name and reads no folder.
+# baseline: Get-BaselineNote takes the origin's Owner/Name and the repository answer, and reads no folder.
 $baselineNote = & {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
     $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-BaselineNote' }, $true)
