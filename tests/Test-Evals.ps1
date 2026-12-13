@@ -176,6 +176,26 @@ Write-Plan ($head + @('### [ ] 1. Fix A', '- Files: `src/A.ps1` (edit)', $fixed)
 $r = Test-EvalDoneWhen $repo 1
 Check 'done-when: a step the run left unmarked fails it' (-not $r.Pass -and $r.Detail.Contains('marked [ ]')) $r.Detail
 
+# plan-unchanged compares the PLAN.md a run leaves with the fixture's known plan, line by line, line endings aside.
+$knownPlan = Join-Path $Work 'known-plan.md'
+$known = $head + @('### [?] 1. Fix A', '- Files: `src/A.ps1` (edit)', '- Done when: `exit 1`', '- Escalation: A is fixed already.')
+Write-Text $knownPlan (($known -join "`n") + "`n")
+Write-Plan $known
+$r = Test-EvalPlanUnchanged $repo $knownPlan
+Check 'plan-unchanged: a run that leaves the known plan as it was passes it' ($r.Pass -and $r.Detail -eq 'PLAN.md is the known plan, unchanged') $r.Detail
+Set-Content -LiteralPath (Join-Path $repo 'PLAN.md') -NoNewline -Value (($known -join "`r`n") + "`r`n")
+$r = Test-EvalPlanUnchanged $repo $knownPlan
+Check 'plan-unchanged: a plan whose only change is CRLF line endings passes it' $r.Pass $r.Detail
+Write-Plan ($known -replace '^### \[\?\] 1\.', '### [ ] 1.')
+$r = Invoke-EvalGrader 'plan-unchanged' ([pscustomobject]@{ Plan = $knownPlan; Arguments = '1' }) ([pscustomobject]@{ App = $repo; Base = $base })
+Check 'plan-unchanged: a run that rewrites a line of the plan fails it, naming the line, through Invoke-EvalGrader' (-not $r.Pass -and $r.Detail -eq 'PLAN.md differs from the known plan at line 5') $r.Detail
+Write-Plan ($known + @('- Re-plan step 1: Fix A'))
+$r = Test-EvalPlanUnchanged $repo $knownPlan
+Check 'plan-unchanged: a run that adds a line at the end of the plan fails it' (-not $r.Pass -and $r.Detail -eq 'PLAN.md differs from the known plan at line 9') $r.Detail
+Remove-Item -LiteralPath (Join-Path $repo 'PLAN.md')
+$r = Test-EvalPlanUnchanged $repo $knownPlan
+Check 'plan-unchanged: a run that leaves no PLAN.md fails it' (-not $r.Pass -and $r.Detail.StartsWith('no PLAN.md')) $r.Detail
+
 # Each run takes the model of its command's stage, from the command's front matter.
 Check 'model: /plan-issue runs on Opus, the planning stage''s model' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/plan-issue.md')) -eq 'opus')
 Check 'model: /execute-step runs on Sonnet, the model of every other stage' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/execute-step.md')) -eq 'sonnet')
@@ -201,6 +221,7 @@ $guards = @(
     [pscustomobject]@{ Case = 'a known plan that doesn''t exist'; Json = '{"command":"plan-issue","repository":"../../shared-repo","plan":"no-such-plan.md","graders":["plan-parses"]}'; Message = "plan-issue/one: plan names 'no-such-plan.md', which doesn't exist." }
     [pscustomobject]@{ Case = 'an empty graders list'; Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":[]}'; Message = 'plan-issue/one: graders is empty.' }
     [pscustomobject]@{ Case = 'a comment grader with no comment text'; Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["comment"]}'; Message = 'plan-issue/one: graders has comment and there is no comment text.' }
+    [pscustomobject]@{ Case = 'a plan-unchanged grader with no known plan'; Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["plan-unchanged"]}'; Message = 'plan-issue/one: graders has plan-unchanged and there is no known plan.' }
     [pscustomobject]@{ Case = 'a rubric entry with no criterion'; Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["plan-parses"],"rubric":[{"id":"scope"}]}'; Message = 'plan-issue/one: a rubric entry lacks id or criterion.' }
     [pscustomobject]@{ Case = 'a rubric entry with no id'; Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["plan-parses"],"rubric":[{"criterion":"Only what the issue asks."}]}'; Message = 'plan-issue/one: a rubric entry lacks id or criterion.' }
 )

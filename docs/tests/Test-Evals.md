@@ -9,9 +9,10 @@
     - `comment`: an issue comment starts with the fixture's text, such as `Plan snapshot.`
     - `done-when`: the step is marked `[x]` and its Done-when command exits 0
     - `diff-within-files`: the run changed only the files the step's `- Files:` line lists, or files in a folder it names, such as `src/`
+    - `plan-unchanged`: the run left `PLAN.md` as the fixture's known plan, line for line, whatever its line endings
   - A plan's steps are read outside its fenced code blocks: a `# comment` in a fence doesn't end a step, and a step heading quoted in one is no step, and a plan with CRLF line endings reads as one with LF
   - `/plan-issue` runs on Opus and `/execute-step` on Sonnet, as their front matter gives their stages
-  - A fixture is read from `tests/evals/<command>/<case>/eval.json`, and an unknown fixture or grader is refused, as is an `eval.json` that isn't JSON, names another command or a path that doesn't exist, has no graders, has the `comment` grader with no text, or has a rubric entry without its `id` or `criterion`, each with a message that says which
+  - A fixture is read from `tests/evals/<command>/<case>/eval.json`, and an unknown fixture or grader is refused, as is an `eval.json` that isn't JSON, names another command or a path that doesn't exist, has no graders, has the `comment` grader with no text or the `plan-unchanged` grader with no known plan, or has a rubric entry without its `id` or `criterion`, each with a message that says which
   - `-SetupOnly` builds every fixture `Get-EvalFixture` finds under `tests/evals/`, serves its issue through the `gh` stand-in and checks that its known plan's Done-when command fails before a run
   - `-SetupOnly` fails a project that lacks its command's files or the `template-feedback: none` line, an issue the `gh` stand-in serves no title for, giving what `gh` printed on stderr, and a known plan whose Done-when command already exits 0
   - With a stand-in for `claude`, the harness:

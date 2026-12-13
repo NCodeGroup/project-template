@@ -6,7 +6,7 @@
     Dot-source it after tests/e2e/Fixture.ps1. ADR-0902 decisions 2 to 5 say what it holds. Each Test-Eval* grader
     returns one New-EvalResult: its Name, whether it passed, and a Detail.
 #>
-$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files'
+$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged'
 
 # The AGENTS.md a fixture's project gets when its repository has none: no run files a problem in the template's repository.
 $EvalAgents = "# Agent Instructions`n`nREADME.md says what this repository is and how to test it.`n`n## Landing`n`n- release: none`n- follow-ups: none`n- template-feedback: none`n"
@@ -40,6 +40,7 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
             $unknown = @($graders | Where-Object { $_ -notin $EvalGraders })
             if ($unknown) { throw "${id}: graders names one the harness doesn't have; unknown: $($unknown -join ', ')" }
             if ('comment' -in $graders -and -not $json.comment) { throw "${id}: graders has comment and there is no comment text." }
+            if ('plan-unchanged' -in $graders -and -not $paths['plan']) { throw "${id}: graders has plan-unchanged and there is no known plan." }
             $rubric = @($json.rubric | Where-Object { $_ })
             foreach ($entry in $rubric) {
                 if (-not $entry.id -or -not $entry.criterion) { throw "${id}: a rubric entry lacks id or criterion." }
@@ -184,6 +185,22 @@ function Test-EvalComment([string]$HostDir, [string]$StartsWith) {
     $found = $comments | Where-Object { $_.kind -eq 'issue' -and "$($_.body)".StartsWith($StartsWith) } | Select-Object -First 1
     if ($found) { return New-EvalResult $name $true "an issue comment starts with $StartsWith" }
     New-EvalResult $name $false "no issue comment starts with $StartsWith"
+}
+
+function Test-EvalPlanUnchanged([string]$Folder, [string]$KnownPlan) {
+    $name = 'plan-unchanged'
+    $planFile = Join-Path $Folder 'PLAN.md'
+    if (-not (Test-Path -LiteralPath $planFile)) { return New-EvalResult $name $false "no PLAN.md in $Folder" }
+    # A run that stops before it changes anything, such as a re-plan past its limit, leaves the known plan as it was.
+    # Line endings don't count: a run that only rewrote them changed no line of the plan.
+    $known = @("$(Get-Content -LiteralPath $KnownPlan -Raw)" -split "`r?`n")
+    $left = @("$(Get-Content -LiteralPath $planFile -Raw)" -split "`r?`n")
+    for ($i = 0; $i -lt [Math]::Max($known.Count, $left.Count); $i++) {
+        if ($i -ge $known.Count -or $i -ge $left.Count -or $known[$i] -cne $left[$i]) {
+            return New-EvalResult $name $false "PLAN.md differs from the known plan at line $($i + 1)"
+        }
+    }
+    New-EvalResult $name $true 'PLAN.md is the known plan, unchanged'
 }
 
 function Get-EvalStep([string]$Folder, [int]$Step) {
@@ -343,6 +360,7 @@ function Invoke-EvalGrader([string]$Name, $Fixture, $Project) {
         'comment' { Test-EvalComment $Project.HostDir $Fixture.Comment }
         'done-when' { Test-EvalDoneWhen $planFolder $step }
         'diff-within-files' { Test-EvalDiff $planFolder $Project.Base $step }
+        'plan-unchanged' { Test-EvalPlanUnchanged $planFolder $Fixture.Plan }
     }
 }
 
