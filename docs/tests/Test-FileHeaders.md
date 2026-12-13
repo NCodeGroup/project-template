@@ -11,5 +11,5 @@
     - `-Fix` adds the header at the top, after a `#!` line or inside an Astro frontmatter, a block of its own when there is none
     - `-Fix` keeps CRLF and a byte order mark
     - A blank license or no author narrows or skips the check
-  - Every script the template owns, in `template/.template/`, `template/build/`, `template/.claude/hooks/` and `template/.githooks/`, starts with this repository's `LICENSE` copyright line and `SPDX-License-Identifier: MIT`, after any `#!` or `# shellcheck` line
+  - Every script the template owns, in `template/.template/`, `template/build/`, `template/.claude/hooks/` and `template/.githooks/`, starts with this repository's `LICENSE` copyright line and `SPDX-License-Identifier: MIT`, after any `#!` or `# shellcheck` line, as `//` comments in a `.mjs` module
   - **For:** Always
