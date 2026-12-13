@@ -5,6 +5,7 @@
 - `tests/Test-PlanState.ps1`: `workflow/Get-PlanState.ps1`, on fixture repositories with a local `origin`
   - A plan worktree made from the default branch, before its plan is written, and an analysis worktree with no commit of its own name no `finish-plan`
   - With no reflog for the branch, a worktree names `finish-plan` only when its pull request merged
+  - A folder whose `PLAN.md` has no `# Plan:` title line reads as no plan, and its `next` says to write that line
   - Header and steps:
     - It reads a plan's header, steps and `Reviewed:` line
     - It counts the follow-ups a plan hasn't filed, tracked or dropped, a follow-up marked to act on next among them until it is filed or tracked, which send a merged plan back to `ship-plan` unless the Landing section says `follow-ups: none`, and counts a line that names another repository as filed once it is marked `filed as <owner/repo>#<number>`
@@ -24,6 +25,7 @@
     - It names the files that conflict when the default branch merges into the plan's branch, `none` when it merges cleanly and `unknown` when `git merge-tree` can't merge them
     - It names each decision record the plan adds whose number a record merged into the default branch took, with the lowest number neither side uses, `none` once the plan renumbers them, and `ship-plan` as the next command while its pull request is open
     - It names each protected path the plan changes since it left the default branch, those edited by hand first, then each copy `workflow/Install-HybridWorkflow.ps1` writes, marked `(regenerated)`, in a repository that holds it and `workflow/templates/`; every folder and file name `_protected-paths.md` lists counts, and it prints `none` when there is none and `unknown` when Git can't say
+    - With `-ProtectedPathsList`, it prints only that list as the Markdown bullets `ship-plan` writes, each path in backticks and `(regenerated)` after each regenerated copy
     - It prints `rerender`, the template version to render the plan's answers again at when the default branch took a template update after the plan changed another answer in `.copier-answers.yml`, `none` once the plan merged the default branch in or for a template update, and `ship-plan` for an open pull request that needs it
   - Changelog and release:
     - It names the version a plan moves to when a newer tag on `origin` or the default branch's changelog, with `## v1.4.0` or Keep a Changelog `## [1.4.0] - <date>` headings, took its release, by a minor or a patch raise
