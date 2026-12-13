@@ -181,6 +181,11 @@
     from the remote refs and commits the last fetch left. Every worktree of a repository shares those refs, so a second
     call for another worktree needs no fetch of its own.
 
+.PARAMETER ProtectedPathsList
+    Print only the Markdown list /ship-plan writes under the Protected paths changed: line of a pull request's
+    description, from the protected-paths value: one "- " bullet per path, the path in backticks and " (regenerated)"
+    after each regenerated copy, or the one bullet "- none". Prints nothing and exits 1 when that value is unknown.
+
 .EXAMPLE
     .\Get-PlanState.ps1
 
@@ -188,7 +193,7 @@
     .\Get-PlanState.ps1 -Path .claude/worktrees/csv-export -NoFetch
 #>
 [CmdletBinding()]
-param([string]$Path = '.', [switch]$NoFetch)
+param([string]$Path = '.', [switch]$NoFetch, [switch]$ProtectedPathsList)
 $ErrorActionPreference = 'Stop'
 
 function Read-Lines([string]$File) {
@@ -1072,6 +1077,14 @@ try {
         else { $next = 'none no plan in this folder' }
     }
 
+    if ($ProtectedPathsList) {
+        if ($protectedPaths -eq 'unknown') { [Console]::Error.WriteLine("protected-paths is unknown: Git can't say which files the branch changes."); exit 1 }
+        if ($protectedPaths -in '-', 'none') { '- none'; return }
+        foreach ($entry in $protectedPaths -split ', ') {
+            if ($entry -cmatch '^(.+) \(regenerated\)$') { "- ``$($Matches[1])`` (regenerated)" } else { "- ``$entry``" }
+        }
+        return
+    }
     Write-Output "folder: $folder"
     Write-Output "worktree: $worktree"
     Write-Output "branch: $branch"
