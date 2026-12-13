@@ -22,6 +22,8 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - **For:** `provenance` and `baseline` call the follow-ups, which run on `workflow_call` and never `workflow_run`, with ADR-0151; a .NET library on GitHub
 - The template rules' Releases bullet: `publish.yml` publishing through trusted publishing in the `nuget` environment, `tag-release.yml` with `release: tag+release`, and `raise-baseline.yml` raising the validation baseline; the library's own publishing workflow in their place with `nuget_publisher`; no Releases bullet elsewhere
   - **For:** A .NET library on GitHub, with and without `nuget_publisher`; every other render
+- The template rules name each `build/` file whose header says template updates replace it among the files the template owns
+  - **For:** Every render; a .NET render has such files
 - NCode Review approval
   - **For:** `approve: true` in the review job alone, an automatic review of a pull request Dependabot opened from the repository when it opens and after each push Dependabot makes and of no other bot's, `draft: yes` and CONTRIBUTING's `/review`; GitHub with `code_review`
 - .NET layer present, or absent
