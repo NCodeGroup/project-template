@@ -2583,7 +2583,7 @@ $m += @(Get-MissingText $shipFiles ('append the step The Merge Step below gives 
 Check 'workflow: review-plan-diff has a fix step run its generator, checks that a Done-when it takes isn''t empty and reviews a merge of the default branch; ship-plan appends the Merge Step first and writes the protected-path list from the state script, with the authorization after it' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('as the stage rules `address-feedback` includes say', 'the default branch moved after the pass''s plan was written'))
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'That rule keeps a check from reading a secret or a value the environment controls')
-$m += @(Get-MissingText (Get-CommandCopies 'address-feedback') 'a rule that keeps a check from reading a secret or a value the environment controls')
+$m += @(Get-MissingText (Get-CommandCopies 'address-feedback') 'or contains text copied from a comment. That rule keeps a check from reading a secret or a value the environment controls: a Done-when may still set a variable')
 Check 'workflow: run-feedback reads the merge state again before a push, and a fix step''s check may set a variable for itself or a child process' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText (Get-CommandCopies 'triage-issues') ('Keep only the issues the project''s own people wrote', 'needs a decision, when its fix would change an accepted decision record', 'When that command fails, run `git remote set-head origin --auto` and run it once more.'))
 $m += @(Get-MissingText (Get-CommandCopies 'best-practices') ('without its `origin/` prefix', 'git rev-parse --is-shallow-repository', 'FsCheck.Xunit.v3', 'write no prompt, and delete any `best-practices-prompt.txt`'))
