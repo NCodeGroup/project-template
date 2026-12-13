@@ -514,6 +514,13 @@ if (Test-Path -LiteralPath $libraryDest) {
         # Every package carries a description of its own, or its pack fails with PT0205.
         $greetingsProject = Join-Path (Get-Location) 'src/Greetings/Greetings.csproj'
         [IO.File]::WriteAllText($greetingsProject, ([regex]'</PropertyGroup>').Replace([IO.File]::ReadAllText($greetingsProject), "  <Description>Greets people by name.</Description>`n  </PropertyGroup>", 1))
+        # The README stage checks a library's READMEs as CI does: record the repository answer, as
+        # .template/Update-Project.ps1 -Data would, write the package's readme, then let -Fix render the blocks.
+        $answersPath = Join-Path (Get-Location) '.copier-answers.yml'
+        [IO.File]::WriteAllText($answersPath, ([IO.File]::ReadAllText($answersPath) -replace '(?m)^repository:.*?(?=\r?$)', 'repository: example/Greetings'))
+        [IO.File]::WriteAllText((Join-Path (Get-Location) 'src/Greetings/README.md'), "Greets people by name.`n")
+        $readmeFix = pwsh -NoProfile -File .template/Test-Readme.ps1 -Fix 2>&1 | Out-String
+        if ($LASTEXITCODE) { throw "Test-Readme.ps1 -Fix exited with code ${LASTEXITCODE}: $($readmeFix.Trim())" }
         # The scaffolded and test-written files are not yet formatted, and the Format stage would fail on them.
         dotnet tool restore | Out-Null
         dotnet csharpier format . | Out-Null
