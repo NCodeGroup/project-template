@@ -2236,7 +2236,7 @@ Check 'workflow: run-epic reads each repository a Repositories callout line name
 $m = @(Get-MissingText $decomposeFiles ('in a `blocks` column of the table, as `<owner/repo>#<number>` in the row that blocks it', 'for each issue its `blocks` column names', 'naming the story it now waits for'))
 Check 'workflow: decompose-issue links an open issue a new story blocks to that story and names it in the issue' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText $planFormatFiles ('never a full implementation of code the step designs', 'at most one function or about 80 lines per step', 'in a child PowerShell, `pwsh -NoProfile -NonInteractive -Command ''<command>''`, as the executor does'))
+$m = @(Get-MissingText $planFormatFiles ('never a full implementation of code the step designs', 'at most one function or about 80 lines per step', 'in a child PowerShell, as the executor does, from a temporary `.ps1` file that holds the command unchanged'))
 Check 'workflow: the plan format gives a port step its whole code and dry-runs each Done-when in a child PowerShell' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($shipFiles + $planCopies) ('and who isn''t a bot: an author whose `user.type` is `Bot`, or whose login ends in `[bot]`', 'with its author''s `user.type` and `user.login` from the same path'))
@@ -2399,9 +2399,9 @@ $exampleMissing = $LASTEXITCODE
 $exampleThere = $LASTEXITCODE
 $m = @(Get-MissingText $planFormatFiles 'ends with `if (<test>) { exit 0 } else { exit 1 }`, since PowerShell prints `False` and still exits 0')
 Check 'workflow: the plan format''s backtick example for a Done-when exits 1 while the text is missing and 0 once it is there, and a Done-when that ends in a test ends with an exit' ($example -and $exampleMissing -eq 1 -and $exampleThere -eq 0 -and -not $m) "example: $example; exit codes $exampleMissing and $exampleThere; $($m -join '; ')"
-# A single quote in a Done-when is left to the executor, which writes it twice, and the dry run writes it twice the same way.
-$m = @(Get-MissingText $planFormatFiles ('A single quote in a Done-when command needs no care beyond', 'with each single quote in the command written twice, as the executor writes it'))
-Check 'workflow: the plan format leaves a single quote in a Done-when to the executor, and its dry run writes each one twice as the executor does' (-not $m) ($m -join '; ')
+# A Done-when's single quotes need no care: the executor and the dry run run it unchanged from a .ps1 file.
+$m = @(Get-MissingText $planFormatFiles ('A single quote in a Done-when command needs no care beyond', 'the executor runs the command unchanged from a temporary `.ps1` file', 'from a temporary `.ps1` file that holds the command unchanged'))
+Check 'workflow: the plan format leaves a single quote in a Done-when to the executor, which runs the command unchanged from a .ps1 file, and its dry run does the same' (-not $m) ($m -join '; ')
 # A Done-when never reads PLAN.md, whose step boxes the executor marks.
 $m = @(Get-MissingText $planFormatFiles ('A Done-when command never reads `PLAN.md`', 'so a Done-when that reads it fails there, as it would once the executor marks its step `[x]`'))
 Check 'workflow: the plan format keeps a Done-when from reading PLAN.md, which the executor changes when it marks its step' (-not $m) ($m -join '; ')
