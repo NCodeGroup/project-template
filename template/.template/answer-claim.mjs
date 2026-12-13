@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Marcin Polewski
+// SPDX-License-Identifier: MIT
+
 // Answers a comment that only claims an issue, once, with the "Answering a Claim" reply in docs/replies.md, and assigns
 // no one (the template's ADR-0052, decision 8). .github/workflows/claim-replies.yml runs it on each new issue comment,
 // only where the contributions answer is open and the claim_replies answer turns it on.
