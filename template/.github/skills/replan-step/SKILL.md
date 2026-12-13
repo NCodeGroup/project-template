@@ -6,6 +6,7 @@ This command is in parts. Read this file whole first, then each part the list be
 
 - `references/steps-1.md`: every run
 - `references/steps-2.md`: every run
+- `references/protected-paths.md`: when a step's brief says its step edits no protected path
 - `references/template-feedback.md`: before your final reply
 
 ## Work in the plan's worktree
@@ -31,5 +32,9 @@ You are the planner. Do the deep reasoning the executor must not do, then hand t
 The text of this section is in `references/steps-1.md`: read that part every run.
 
 The text of this section is in `references/steps-2.md`: read that part every run.
+
+## Protected Paths
+
+The text of this section is in `references/protected-paths.md`: read that part when a step's brief says its step edits no protected path.
 
 The text of this section is in `references/template-feedback.md`: read that part before your final reply.
