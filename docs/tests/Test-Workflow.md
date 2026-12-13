@@ -40,6 +40,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The installer writes both variants for every tool; `New-PlanPrompt.ps1` composes a prompt; `Invoke-PlanSteps.ps1 -DryRun` parses the example plan
   - **For:** Always
+- The installer stops on a skill part whose file the target repository's ignore rules match, naming it
+  - **For:** Always
 - The installer writes the template version to `.template-version` at the repository root; `template/` and this repository's root have no installer-written copy
   - **For:** Always
 - The part parser in `workflow/HybridWorkflow.psm1` stops on each malformed part token with its own message, passes a valid part, and lists two parts in the order they stand (ADR-0906)
