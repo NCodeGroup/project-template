@@ -1365,8 +1365,6 @@ function Get-CodeQLWorkflowNote([object[]]$Changes, [string]$Repository) {
 # argument (the template's ADR-0068). Nothing when the origin is not on GitHub.
 function Get-BaselineNote([string]$Repository, [string]$Answer) {
     if (-not $Repository) { return }
-    # The repository answer, which a run can set with -Data, names the repository the project is now; the origin can
-    # still name the old one, which GitHub redirects.
     if ("$Answer".Trim()) { $Repository = "$Answer".Trim() }
     ''
     "Once this update merges, bring the repository's GitHub settings up to this template version: from the template's clone, run tools/Set-RepositoryBaseline.ps1 -Repo $Repository. It reads the default branch's .copier-answers.yml, AGENTS.md and workflows, so it needs no other argument (the template's ADR-0068, in docs/decisions/project-template/)."

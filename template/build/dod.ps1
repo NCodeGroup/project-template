@@ -31,8 +31,8 @@
        project exists.
     8. Pack: for a library (the nuget_package answer), every packable project into artifacts/packages, with its symbols.
 
-    -Fast is the local gate: Debug, no pack, no test results, and advisories as warnings; the Format and Markdown
-    stages run there too. CI runs the full gate.
+    -Fast is the local gate: Debug, no pack, no test results, and advisories as warnings; the Format, README and
+    Markdown stages run there too. CI runs the full gate.
 
 .PARAMETER Fast
     Build in Debug and skip the pack stage.
