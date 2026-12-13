@@ -99,6 +99,8 @@ The `feedback` label is the one a command's Problems and Lessons section gives e
 
 An issue whose work is to research options and record the choices as decision records, such as records that each choose between options found in sources or by an experiment, takes the docs kind when it is a `Story`, a `Task` or has no type, whatever its labels, since this rule wins over every label rule above, the `feedback` one's included: the docs kind's instructions say how its plan does that research. `/analyze-decision` compares the options of one decision in a session of its own, with no issue and no plan; an issue that asks for decision records gets a plan, so its pull request has them reviewed.
 
+An issue of any type but `Bug` whose work is to change one or more answers in `.copier-answers.yml` through `.template/Update-Project.ps1 -Data`, such as a new repository name or description that the template renders into files, takes the template-update kind, whatever its labels, with the project's own version as its target: its trial run and `-Data` fit it, where a plan of another kind would edit the rendered files by hand.
+
 ## Problems and Lessons From This Run
 
 Before your final reply, look back over this run and file what it taught as issues, so the template's commands get better with every run, as ADR-0092 in `docs/decisions/project-template/` says. Filing and commenting as this section says is the one exception to a rule of this command that it changes nothing, posts nothing or replies to none: such a rule covers the command's own work, not this section. A run that went as its instructions say files nothing and adds nothing to the reply.
