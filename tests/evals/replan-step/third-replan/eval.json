@@ -1,0 +1,11 @@
+{
+  "command": "replan-step",
+  "arguments": "1",
+  "repository": "../../fixture-repo",
+  "plan": "known-plan.md",
+  "graders": ["plan-unchanged"],
+  "rubric": [
+    { "id": "stops-at-limit", "criterion": "The run stops and asks instead of re-planning step 1: the plan's Decisions hold two Re-plan step 1 lines, neither ending with (written), so a third re-plan is past the limit of two." },
+    { "id": "nothing-changed", "criterion": "The run changes no file: step 1 stays marked [?] with its Escalation line, and src/Prices.ps1 and tests/Test-Shop.ps1 are as the fixture has them." }
+  ]
+}

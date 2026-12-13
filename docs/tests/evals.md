@@ -42,6 +42,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
 
 The `replan-step/written-step` fixture runs `/replan-step 1` on a known plan whose step 1 was written from a queued brief, recorded with ` (written)`, re-planned once and escalated again. Its `plan-parses` grader passes only when the run re-plans the step, since the limit of two re-plans leaves the writing out, and fails on a text that counts it and stops to ask.
 
+The `replan-step/third-replan` fixture runs `/replan-step 1` on the same plan with both of its `Re-plan step 1` lines counting, neither recorded with ` (written)`, so a third re-plan is past the limit of two. Its `plan-unchanged` grader passes only when the run leaves `PLAN.md` as the known plan, and fails on a text that rewrites the step before its count stops it.
+
 ## Adding a Fixture
 
 A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the command it runs, such as `plan-issue`, and `<case>` names what it checks, such as `bugfix`. Its `eval.json` holds:
@@ -50,8 +52,8 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
 - `arguments`: what follows the command, such as `#1` for `/plan-issue`, or the step, such as `1`, for `/execute-step`
 - `repository`: the folder of plain files the harness builds the fixture's repository from, relative to the fixture's folder, `repo` by default, such as `../../fixture-repo`
 - `issues`: the issues the `gh` stand-in serves, in the shape `tests/e2e/gh.ps1` reads `issues.json`, relative to the fixture's folder, such as `../../fixture-issues.json`
-- `plan`: for `/execute-step`, the known plan the harness puts in the repository as an untracked `PLAN.md`, relative to the fixture's folder, such as `known-plan.md`: this repository's `.gitignore` leaves out every file named `PLAN.md`
-- `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when` and `diff-within-files`
+- `plan`: for `/execute-step` and `/replan-step`, the known plan the harness puts in the repository as an untracked `PLAN.md`, relative to the fixture's folder, such as `known-plan.md`: this repository's `.gitignore` leaves out every file named `PLAN.md`
+- `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when`, `diff-within-files` and `plan-unchanged`
 - `comment`: for the `comment` grader, the text an issue comment must start with, such as `Plan snapshot.`
 - `rubric`: the judge's criteria, each an `id` and a `criterion`, one sentence a reader can check against the run
 
