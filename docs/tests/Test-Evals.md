@@ -10,7 +10,7 @@
     - `done-when`: the step is marked `[x]` and its Done-when command exits 0
     - `diff-within-files`: the run changed only the files the step's `- Files:` line lists, or files in a folder it names, such as `src/`
     - `plan-unchanged`: the run left `PLAN.md` as the fixture's known plan, line for line, whatever its line endings
-  - A plan's steps are read outside its fenced code blocks: a `# comment` in a fence doesn't end a step, and a step heading quoted in one is no step, and a plan with CRLF line endings reads as one with LF
+  - A plan's steps and its `## Decisions` section are read outside its fenced code blocks: a `# comment` in a fence ends neither a step nor the section, a step heading or a `## Decisions` heading quoted in one starts neither, and a plan with CRLF line endings reads as one with LF
   - `/plan-issue` runs on Opus and `/execute-step` on Sonnet, as their front matter gives their stages
   - A fixture is read from `tests/evals/<command>/<case>/eval.json`, and an unknown fixture or grader is refused, as is an `eval.json` that isn't JSON, names another command or a path that doesn't exist, has no graders, has the `comment` grader with no text or the `plan-unchanged` grader with no known plan, or has a rubric entry without its `id` or `criterion`, each with a message that says which
   - `-SetupOnly` builds every fixture `Get-EvalFixture` finds under `tests/evals/`, serves its issue through the `gh` stand-in and checks that its known plan's Done-when command fails before a run

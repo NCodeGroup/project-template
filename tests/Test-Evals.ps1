@@ -138,6 +138,26 @@ $parsed = Test-EvalPlanParses $repo $stateScript
 $named = Test-EvalStepFiles $repo $base
 Check 'plan steps: a CRLF plan with a fenced block reads as one step, and passes plan-parses and step-files' ($steps.Count -eq 1 -and $steps[0].Title -eq 'Change A' -and $steps[0].DoneWhen -eq 'exit 0' -and @($steps[0].Files).Count -eq 1 -and $steps[0].Files[0].Path -eq 'src/A.ps1' -and $parsed.Pass -and $parsed.Detail -eq '1 steps' -and $named.Pass) "$($steps | ConvertTo-Json -Compress -Depth 4) $($parsed.Detail) $($named.Detail)"
 
+# step-files reads the Decisions section outside fenced code too: a fenced '# comment' in it doesn't end it before the
+# line that calls a step mechanical, and a '## Decisions' line quoted in a step's fence starts no Decisions section.
+Write-Plan @(
+    '# Plan: Fix A', '', '## Decisions', '- This command shows the old line:', ''
+    '```powershell', '# comment', 'git grep -n old', '```', ''
+    '- Step 1 applies one mechanical edit to each of its four files.', '', '## Steps', ''
+    '### [ ] 1. Delete the old line from four files', (Get-FilesLine 4), '- Done when: `exit 0`'
+)
+$r = Test-EvalStepFiles $repo $base
+Check 'step-files: a fenced # comment in Decisions doesn''t end the section before a line that calls a step mechanical' $r.Pass $r.Detail
+Write-Plan @(
+    '# Plan: Fix A', '', '## Steps', ''
+    '### [ ] 1. Quote a plan', '- Files: `src/A.ps1` (edit)', '- Change: add this text:', ''
+    '```markdown', '## Decisions', '- Step 2 applies one mechanical edit to each of its four files.', '```', ''
+    '- Done when: `exit 0`', ''
+    '### [ ] 2. Change four files', (Get-FilesLine 4), '- Change: a change of its own in each file.', '- Done when: `exit 0`'
+)
+$r = Test-EvalStepFiles $repo $base
+Check 'step-files: a Decisions heading quoted in a fence starts no Decisions section' (-not $r.Pass -and $r.Detail -eq 'step 2 names 4 files') $r.Detail
+
 # comment reads the comments the gh stand-in saved.
 $hostDir = Join-Path $Work 'host'
 New-Item -ItemType Directory -Force $hostDir | Out-Null

@@ -71,21 +71,27 @@ function Get-EvalModel([string]$CommandFile) {
     'sonnet'
 }
 
-function Get-EvalPlanStep([string]$Text) {
-    $lines = $Text -split "`r?`n"
-    # A line inside a fenced code block is code, never a heading or a step's line: a fence opens on a line that starts
-    # with three or more backticks or tildes, and closes on a line of the same character, at least as many of them.
-    $inFence = [bool[]]::new($lines.Count)
+# Marks each line inside a fenced code block, its fences included: such a line is code, never a heading, a step's
+# line or a Decisions line. A fence opens on a line that starts with three or more backticks or tildes, and closes on
+# a line of the same character, at least as many of them.
+function Get-EvalFencedLine([string[]]$Lines) {
+    $inFence = [bool[]]::new($Lines.Count)
     $fence = ''
-    for ($i = 0; $i -lt $lines.Count; $i++) {
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
         if ($fence) {
             $inFence[$i] = $true
-            if ($lines[$i] -cmatch '^\s*(`{3,}|~{3,})\s*\z' -and $Matches[1][0] -eq $fence[0] -and $Matches[1].Length -ge $fence.Length) { $fence = '' }
-        } elseif ($lines[$i] -cmatch '^\s*(`{3,}|~{3,})') {
+            if ($Lines[$i] -cmatch '^\s*(`{3,}|~{3,})\s*\z' -and $Matches[1][0] -eq $fence[0] -and $Matches[1].Length -ge $fence.Length) { $fence = '' }
+        } elseif ($Lines[$i] -cmatch '^\s*(`{3,}|~{3,})') {
             $fence = $Matches[1]
             $inFence[$i] = $true
         }
     }
+    , $inFence
+}
+
+function Get-EvalPlanStep([string]$Text) {
+    $lines = $Text -split "`r?`n"
+    $inFence = Get-EvalFencedLine $lines
     $steps = @()
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if (-not $inFence[$i] -and $lines[$i] -cmatch '^### \[([ xX!?])\] ([0-9]+)\. (.+?)\s*\z') {
@@ -149,12 +155,16 @@ function Test-EvalStepFiles([string]$Folder, [string]$Base) {
     if (-not (Test-Path -LiteralPath $planFile)) { return New-EvalResult $name $false "no PLAN.md in $Folder" }
     $listed = @(git -C $Folder ls-tree -r --name-only $Base)
     $text = Get-Content -LiteralPath $planFile -Raw
-    # The lines of the plan's Decisions section, up to the next heading of level one or two.
+    # The lines of the plan's Decisions section outside fenced code, up to the next heading of level one or two outside
+    # it: a fenced '# comment' ends no section, and a '## Decisions' line quoted in a fence starts none.
+    $lines = $text -split "`r?`n"
+    $inFence = Get-EvalFencedLine $lines
     $decisions = @()
     $inDecisions = $false
-    foreach ($line in ($text -split "`r?`n")) {
-        if ($line -cmatch '^#{1,2} ') { $inDecisions = $line -cmatch '^## Decisions\s*\z'; continue }
-        if ($inDecisions) { $decisions += $line }
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($inFence[$i]) { continue }
+        if ($lines[$i] -cmatch '^#{1,2} ') { $inDecisions = $lines[$i] -cmatch '^## Decisions\s*\z'; continue }
+        if ($inDecisions) { $decisions += $lines[$i] }
     }
     $problems = @()
     foreach ($s in (Get-EvalPlanStep $text)) {
