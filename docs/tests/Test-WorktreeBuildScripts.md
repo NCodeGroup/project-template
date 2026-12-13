@@ -5,6 +5,7 @@
 - `tests/Test-WorktreeBuildScripts.ps1`: `build/dod.ps1` and `build/Update-PublicApi.ps1`, offline, with stand-ins for `dotnet`, `pwsh` and `node`
   - Run from a plan's worktree under `.claude/worktrees/`:
     - `dod.ps1` finds the test project and runs the Coverage stage
+    - `dod.ps1 -SkipCoverage` runs the tests without collecting coverage and skips the Coverage stage
     - `dod.ps1` runs `.template/check-markdown.mjs` in its Markdown stage before the build, fails there on a broken link, and skips the stage, saying so, without Node.js on `PATH`
     - `Update-PublicApi.ps1` records the packable project
   - Run in a repository whose own `.claude`, `bin`, `obj` and `artifacts` folders hold projects:
