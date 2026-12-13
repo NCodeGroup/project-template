@@ -72,7 +72,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format keeps a Done-when from reading `PLAN.md`, whose step boxes the executor marks, and its dry run's copy has no `PLAN.md`
   - **For:** Always
-- The plan format leaves a single quote in a Done-when to the executor, which writes it twice, and its dry run writes it twice as the executor does
+- The plan format leaves a single quote in a Done-when to the executor, which runs the command unchanged from a `.ps1` file, and its dry run does the same
   - **For:** Always
 - The plan format searches the tests a second time for an old text with each apostrophe written twice, cites the comment limit GitHub's REST API enforces, and records an issue the plan completes that isn't a follow-up in a `Completes` decision, which the follow-up check judges
   - **For:** Always
