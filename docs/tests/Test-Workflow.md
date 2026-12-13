@@ -107,6 +107,18 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `workflow/templates/_template-feedback.md` has a `Bug` it files say whether a fixture could reproduce it (ADR-0902)
   - **For:** Always
+- The plan format anchors a heading check, keeps a Files line whole, lets one mechanical edit name ten files, sends a request too big for a plan to an epic, says which build setting ships and where the gate runs last, shapes a step that changes a template answer, checks for another snapshot before posting, attaches a private epic's repository and starts its dry run from the plan's commit
+  - **For:** Always
+- An issue that changes a template answer takes the template-update kind, a planner brings its branch up to date once more before its commit, and the bugfix, refactor and performance kinds cover a VSTest check, a defect in document text, a visible change and a cost only CI measures
+  - **For:** Always
+- `replan-step` counts a step's re-plans first, follows a renumbered step, defines protected paths, closes briefs added late and tries a step on the plan's commit with its new files and earlier written steps; `orchestrate-plan` records a split brief once
+  - **For:** Always
+- `review-plan-diff` has a fix step run its generator, checks that a Done-when it takes isn't empty and reviews a merge of the default branch; `ship-plan` appends the Merge Step first and writes the protected-path list from the state script, with the authorization after it
+  - **For:** Always
+- `run-feedback` reads the merge state again before a push, and a fix step's check may set a variable for itself or a child process
+  - **For:** Always
+- `triage-issues` triages only its own people's issues and names a needed decision, `best-practices` and `analyze-decision` recover `origin/HEAD`, `decompose-issue` files on past a refused sub-issue link and links records absolutely, and `finish-plan` leaves a refused worktree with `keep`
+  - **For:** Always
 
 ## `address-feedback`
 
