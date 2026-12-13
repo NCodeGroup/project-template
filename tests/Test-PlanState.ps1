@@ -409,6 +409,12 @@ $freshLog = (git -C (Join-Path $repo '.claude/worktrees/fresh') rev-parse --path
 Remove-Item -LiteralPath $freshLog
 $r = Test-State (Get-State (Join-Path $repo '.claude/worktrees/fresh')) @{ plan = '-'; landed = 'yes'; next = 'none no plan in this folder; open plans: other; open analyses: pick-db, study' }
 Check 'next: a branch with no reflog and no merged pull request names no finish-plan' $r.Ok $r.Detail
+# A PLAN.md without its "# Plan:" title line reads as no plan, and next says how to fix it.
+$untitled = Join-Path $repo '.claude/worktrees/fresh/PLAN.md'
+Write-Text $untitled "# Some title`n`n## Steps`n`n### [ ] 1. Do it`n- Files: none`n- Done when: ``exit 0```n"
+$r = Test-State (Get-State (Join-Path $repo '.claude/worktrees/fresh')) @{ plan = '-'; next = 'none PLAN.md has no "# Plan: <title>" line: make it the first line' }
+Check 'next: a PLAN.md without a "# Plan:" title line reads as no plan and says to write that line' $r.Ok $r.Detail
+Remove-Item -LiteralPath $untitled
 Push-Location $repo
 try { Invoke-Git worktree remove --force .claude/worktrees/fresh; Invoke-Git branch -q -D worktree-fresh }
 finally { Pop-Location }
