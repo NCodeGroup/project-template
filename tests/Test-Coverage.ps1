@@ -8,6 +8,7 @@
       branches     A Cobertura report with absolute file names, 2 of 2 lines and 1 of 2 branches, fails the default
                    branch minimum, and passes with -Branches 50.
       excluded     Uncovered lines of test code and of the template's files don't count.
+      outside      A file outside the repository's root, such as a package's own source, doesn't count.
       merge        Two Cobertura reports that each cover one of two lines merge to full coverage.
       lcov         An lcov.info at the root, 9 of 10 lines and 8 of 10 branches, passes the defaults.
       coverage.py  A report with relative file names and a <source> is read, and a failure names the least covered files.
@@ -79,6 +80,15 @@ Write-Fixture (Join-Path $dir 'coverage.xml') (New-Cobertura @(
         (New-Class (Join-Path $dir '.template/Update-Project.ps1') @((New-Line 1 0), (New-Line 2 0)))))
 $r = Invoke-Coverage $dir
 Check 'excluded: test code and the template''s files don''t count' ($r.ExitCode -eq 0 -and $r.Output.Contains('Statement coverage: 100.0%') -and $r.Output.Contains('2 of 2 lines')) $r.Output
+
+# outside: a file outside the repository's root, such as a package's own source, doesn't count.
+$dir = New-Folder 'outside'
+Write-Fixture (Join-Path $dir 'coverage.xml') (New-Cobertura @(
+        (New-Class (Join-Path $dir 'src/Calc.cs') @((New-Line 1 1), (New-Line 2 1))),
+        (New-Class '../../../_/src/Dep/File.fs' @((New-Line 1 0), (New-Line 2 0))),
+        (New-Class (Join-Path $Work 'elsewhere/Dep.fs') @((New-Line 1 0), (New-Line 2 0)))))
+$r = Invoke-Coverage $dir
+Check 'outside: a file outside the repository''s root doesn''t count' ($r.ExitCode -eq 0 -and $r.Output.Contains('Statement coverage: 100.0%') -and $r.Output.Contains('2 of 2 lines')) $r.Output
 
 # merge: two reports that each cover one of two lines.
 $dir = New-Folder 'merge'

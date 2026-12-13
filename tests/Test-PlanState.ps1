@@ -409,6 +409,12 @@ $freshLog = (git -C (Join-Path $repo '.claude/worktrees/fresh') rev-parse --path
 Remove-Item -LiteralPath $freshLog
 $r = Test-State (Get-State (Join-Path $repo '.claude/worktrees/fresh')) @{ plan = '-'; landed = 'yes'; next = 'none no plan in this folder; open plans: other; open analyses: pick-db, study' }
 Check 'next: a branch with no reflog and no merged pull request names no finish-plan' $r.Ok $r.Detail
+# A PLAN.md without its "# Plan:" title line reads as no plan, and next says how to fix it.
+$untitled = Join-Path $repo '.claude/worktrees/fresh/PLAN.md'
+Write-Text $untitled "# Some title`n`n## Steps`n`n### [ ] 1. Do it`n- Files: none`n- Done when: ``exit 0```n"
+$r = Test-State (Get-State (Join-Path $repo '.claude/worktrees/fresh')) @{ plan = '-'; next = 'none PLAN.md has no "# Plan: <title>" line: make it the first line' }
+Check 'next: a PLAN.md without a "# Plan:" title line reads as no plan and says to write that line' $r.Ok $r.Detail
+Remove-Item -LiteralPath $untitled
 Push-Location $repo
 try { Invoke-Git worktree remove --force .claude/worktrees/fresh; Invoke-Git branch -q -D worktree-fresh }
 finally { Pop-Location }
@@ -1981,12 +1987,27 @@ try {
     Invoke-Git remote set-head origin main
     Invoke-Git switch -q -c feature
     $ppNone = Get-ProtectedPaths 'main'
+    # -ProtectedPathsList prints the one bullet - none where the state line prints -, as for this branch, which holds no
+    # commit of its own yet, and where it prints none, as once the branch changes only a file no rule protects.
+    $ppDashState = (Get-State $ppRepo -NoFetch)['protected-paths']
+    $ppDashList = @(& pwsh -NoProfile -File $script -Path $ppRepo -NoFetch -ProtectedPathsList)
+    Add-PathCommit @('docs/notes.md') 'Change a file no rule protects'
+    $ppNoneState = (Get-State $ppRepo -NoFetch)['protected-paths']
+    $ppNoneList = @(& pwsh -NoProfile -File $script -Path $ppRepo -NoFetch -ProtectedPathsList)
     Add-PathCommit @('src/app.ps1', 'src/App.csproj', '.github/workflows/ci.yml', '.claude/commands/x.md', 'AGENTS.md', 'build/Make.ps1') 'Plan step 1: Change files'
     $ppHand = Get-ProtectedPaths 'main'
     $ppState = Get-State $ppRepo -NoFetch
+    $ppList = @(& pwsh -NoProfile -File $script -Path $ppRepo -NoFetch -ProtectedPathsList)
     Add-PathCommit @('workflow/Install-HybridWorkflow.ps1', 'workflow/templates/x.md', 'template/.github/skills/x/SKILL.md', '.template/Get-PlanState.ps1', 'template/.github/workflows/ci.yml') 'Plan step 2: Add a generator'
     $ppCopies = Get-ProtectedPaths 'main'
+    $ppCopiesList = @(& pwsh -NoProfile -File $script -Path $ppRepo -NoFetch -ProtectedPathsList)
     $ppUnknown = Get-ProtectedPaths 'no-such-branch'
+    # With origin/HEAD naming a branch origin has no ref for, Git can't say where the branch left it: unknown.
+    $ppErrFile = Join-Path $Work 'protected-paths/unknown-stderr.txt'
+    Invoke-Git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/no-such-branch
+    $ppUnknownList = @(& pwsh -NoProfile -File $script -Path $ppRepo -NoFetch -ProtectedPathsList 2>$ppErrFile)
+    $ppUnknownExit = $LASTEXITCODE
+    Invoke-Git remote set-head origin main
     Invoke-Git switch -q -c rules main
     Add-PathCommit $rulePaths 'Plan step 1: Change every protected name'
     $ppRules = @((Get-ProtectedPaths 'main') -split ', ')
@@ -1998,7 +2019,12 @@ $ppHandWant = '.claude/commands/x.md, .github/workflows/ci.yml, AGENTS.md, build
 Check 'protected-paths: none when the branch changes no file since it left the default branch' ($ppNone -eq 'none') "answer='$ppNone'"
 Check 'protected-paths: each protected path the branch changes is named in Git''s order, edited by hand where the repository has no generator of its own, and the state line prints the same list' ($ppHand -eq $ppHandWant -and $ppState['protected-paths'] -eq $ppHandWant) "answer='$ppHand' state='$($ppState['protected-paths'])'"
 Check 'protected-paths: a copy workflow/Install-HybridWorkflow.ps1 writes is marked (regenerated) and listed after the paths edited by hand' ($ppCopies -eq '.github/workflows/ci.yml, AGENTS.md, build/Make.ps1, src/App.csproj, template/.github/workflows/ci.yml, .claude/commands/x.md (regenerated), .template/Get-PlanState.ps1 (regenerated), template/.github/skills/x/SKILL.md (regenerated)') "answer='$ppCopies'"
+$ppListWant = '- `.claude/commands/x.md`', '- `.github/workflows/ci.yml`', '- `AGENTS.md`', '- `build/Make.ps1`', '- `src/App.csproj`'
+Check 'protected-paths: -ProtectedPathsList prints one Markdown bullet per path, the path in backticks and (regenerated) after each regenerated copy' (($ppList -join '|') -ceq ($ppListWant -join '|') -and $ppCopiesList[-1] -ceq '- `template/.github/skills/x/SKILL.md` (regenerated)') "list: $($ppList -join ' | '); copies: $($ppCopiesList -join ' | ')"
 Check 'protected-paths: unknown when Git can''t find where the branch left the default branch' ($ppUnknown -eq 'unknown') "answer='$ppUnknown'"
+Check 'protected-paths: -ProtectedPathsList prints the one bullet - none when the state line prints - or none' (($ppDashList -join '|') -ceq '- none' -and ($ppNoneList -join '|') -ceq '- none' -and $ppDashState -eq '-' -and $ppNoneState -eq 'none') "-: $($ppDashList -join ' | ') (state '$ppDashState'); none: $($ppNoneList -join ' | ') (state '$ppNoneState')"
+$ppUnknownErr = if (Test-Path -LiteralPath $ppErrFile) { Get-Content -Raw -LiteralPath $ppErrFile } else { '' }
+Check 'protected-paths: -ProtectedPathsList prints nothing on standard output, says why on standard error and exits 1 when the list is unknown' ($ppUnknownExit -eq 1 -and $ppUnknownList.Count -eq 0 -and "$ppUnknownErr".Contains('protected-paths is unknown')) "exit $ppUnknownExit; out: $($ppUnknownList -join ' | '); err: $ppUnknownErr"
 Check 'protected-paths: every folder and file name the protected-path rule in _protected-paths.md lists counts' ($rulePaths.Count -gt 30 -and $ppRules.Count -eq $rulePaths.Count -and -not @($rulePaths | Where-Object { $_ -notin $ppRules }).Count) "missing: $(@($rulePaths | Where-Object { $_ -notin $ppRules }) -join ', ')"
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Plan state tests: FAILED ($($failures.Count))"; exit 1 }

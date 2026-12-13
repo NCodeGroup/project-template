@@ -22,6 +22,10 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - **For:** `provenance` and `baseline` call the follow-ups, which run on `workflow_call` and never `workflow_run`, with ADR-0151; a .NET library on GitHub
 - The template rules' Releases bullet: `publish.yml` publishing through trusted publishing in the `nuget` environment, `tag-release.yml` with `release: tag+release`, and `raise-baseline.yml` raising the validation baseline; the library's own publishing workflow in their place with `nuget_publisher`; no Releases bullet elsewhere
   - **For:** A .NET library on GitHub, with and without `nuget_publisher`; every other render
+- The template rules name each `build/` file whose header says template updates replace it among the files the template owns
+  - **For:** Every render; a .NET render has such files
+- The template rules say how a project takes over a template-owned file it must change, with the `project_owned_files` answer
+  - **For:** Every render
 - NCode Review approval
   - **For:** `approve: true` in the review job alone, an automatic review of a pull request Dependabot opened from the repository when it opens and after each push Dependabot makes and of no other bot's, `draft: yes` and CONTRIBUTING's `/review`; GitHub with `code_review`
 - .NET layer present, or absent
@@ -268,7 +272,7 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
 - Each rendered command, prompt, skill and agent under `template/` stays within its size budget in `tests/command-size-budgets.json`, its size being its character count, as `tests/node/command-size.mjs check` measures it once its `node --test` cases pass
   ([ADR-0902](../../template/docs/decisions/project-template/0902-the-shipped-commands-improve-through-measured-changes-to-their-text.md) decision 12)
   - It fails on a file past its budget, a file with no budget, a budget whose file isn't rendered, no rendered file at all and a budget file whose `comment` isn't the one `write` writes, naming each, and prints the ten largest files with their budgets
-  - A change that grows a file past its budget raises that budget in the same step and says why under its plan's Decisions; `node tests/node/command-size.mjs write` adds a budget for each new file and drops each stale one
+  - A change that grows a file past its budget raises that budget in the same step and says why under its plan's Decisions; `node tests/node/command-size.mjs raise` raises each budget a file has grown past to its size, and `write` adds a budget for each new file and drops each stale one
   - Each file in a Copilot skill's folder under `.github/skills/`, its `SKILL.md` and each part in its `references/` folder, also fails past 16,000 bytes of UTF-8, with no exemption ([ADR-0907](../../template/docs/decisions/project-template/0907-a-split-skills-files-keep-within-a-read-limit-and-a-split-proves-its-text-unchanged.md) decision 3)
   - A `node --test` case fails a skill's file one character past the limit and passes it at the limit, while Claude Code's commands, VS Code's prompt files and the agents, which stay whole, keep their budgets alone
   - **For:** Always, including CI

@@ -139,6 +139,8 @@ $agentTemplates = Get-ChildItem $templateDir -Filter '*.agent.md' -File
 $dest = @()
 if ($Repo) {
     $root = (Resolve-Path $Repo).Path
+    # Whether $root is in a Git working tree; the ignored-part check below asks Git at the first part it checks.
+    $inWorkTree = $null
     $dest += [pscustomobject]@{ Scope = 'repo'; Agents = "$root/.github/agents"; Prompts = "$root/.github/prompts"; Skills = "$root/.github/skills"; ClaudeCommands = "$root/.claude/commands"; ClaudeAgents = "$root/.claude/agents"; CopilotVersionFile = "$root/.template-version"; ClaudeVersionFile = "$root/.template-version"; ClaudeStateFile = "$root/.template/Get-PlanState.ps1"; CopilotStateFile = "$root/.template/Get-PlanState.ps1"; ClaudeStateScript = 'pwsh -NoProfile -File .template/Get-PlanState.ps1'; CopilotStateScript = 'pwsh -NoProfile -File .template/Get-PlanState.ps1' }
 }
 if ($User) {
@@ -199,6 +201,20 @@ foreach ($d in $dest) {
             if ($split.Parts.Count) { $body = (Get-HybridPartNote $split.Parts) + "`n`n" + $split.Body }
             Write-Generated (Join-Path $d.Skills "$($t.Command)\SKILL.md") ($fm + $body)
             foreach ($name in $split.Parts.Keys) { Write-Generated (Join-Path $references "$name.md") $split.Parts[$name].Text }
+            if ($d.Scope -eq 'repo' -and $split.Parts.Count) {
+                # Git never commits a part whose file an ignore rule matches, such as .gitignore's PLAN.md matching
+                # references/plan.md where Git ignores case, so the part would exist only on this disk. A folder that
+                # isn't in a Git working tree, such as a plain folder, has no ignore rules: Git is asked that once.
+                if ($null -eq $inWorkTree) { $inWorkTree = "$(git -C $root rev-parse --is-inside-work-tree 2>$null)".Trim() -eq 'true' }
+                if ($inWorkTree) {
+                    $partPaths = @($split.Parts.Keys | ForEach-Object { ".github/skills/$($t.Command)/references/$_.md" })
+                    $ignored = @(git -C $root check-ignore -- @partPaths 2>$null)
+                    $checkExit = $LASTEXITCODE
+                    if ($checkExit -eq 0) { throw "The repository's ignore rules match $($ignored -join ', '), a part of the $($t.Command) skill, so Git would never commit it: give the part another name." }
+                    # Exit 1 means no part is ignored; any other exit code is a failed read, which answers nothing.
+                    if ($checkExit -ne 1) { throw "git -C '$root' check-ignore failed with exit code $checkExit, so the installer can't tell whether the repository's ignore rules match a part of the $($t.Command) skill: run it to see Git's message." }
+                }
+            }
         }
         Write-Generated (Join-Path $d.Agents 'plan-executor.agent.md') (Get-RenderedFile "$templateDir/plan-executor.cli.md" @{ CLI_EXECUTOR_MODEL = $CliExecutorModel })
         Write-Generated (Join-Path $d.Agents 'planning-stage.agent.md') (Get-RenderedFile "$templateDir/planning-stage.cli.md" @{ CLI_PLANNING_MODEL = $CliPlanningModel })

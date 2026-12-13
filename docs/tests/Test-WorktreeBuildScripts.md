@@ -5,12 +5,14 @@
 - `tests/Test-WorktreeBuildScripts.ps1`: `build/dod.ps1` and `build/Update-PublicApi.ps1`, offline, with stand-ins for `dotnet`, `pwsh` and `node`
   - Run from a plan's worktree under `.claude/worktrees/`:
     - `dod.ps1` finds the test project and runs the Coverage stage
+    - `dod.ps1 -SkipCoverage` runs the tests without collecting coverage and skips the Coverage stage
     - `dod.ps1` runs `.template/check-markdown.mjs` in its Markdown stage before the build, fails there on a broken link, and skips the stage, saying so, without Node.js on `PATH`
     - `Update-PublicApi.ps1` records the packable project
   - Run in a repository whose own `.claude`, `bin`, `obj` and `artifacts` folders hold projects:
     - `dod.ps1` skips the test projects in all four
     - `dod.ps1` skips the Markdown stage, saying so, outside a Git working tree
     - `dod.ps1 -Fast` runs the Markdown stage too
+    - `dod.ps1` checks a library's README layout with `.template/Test-Readme.ps1` before the build, as CI does, and runs no README stage for another project
     - `dod.ps1` takes Node.js from `.template/Use-Node.ps1` when it isn't on `PATH`, and fails at the Markdown stage when that script throws
     - `Update-PublicApi.ps1` skips the projects in `.claude`, `bin` and `obj`
   - With two packable projects, one referencing the other:

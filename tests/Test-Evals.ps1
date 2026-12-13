@@ -76,6 +76,29 @@ Write-Plan ($head + @(
 $r = Test-EvalStepFiles $repo $base
 Check 'step-files: a step that names four files, or a file the repository lacks without creating it, fails it' (-not $r.Pass -and $r.Detail.Contains('step 1 names 4 files') -and $r.Detail.Contains('step 2 names src/Missing.ps1')) $r.Detail
 
+# A step may name up to ten files when its own lines, or a Decisions line that names it, say it applies one mechanical
+# edit; more than ten, or more than three when no line says so, still fails. "Step 12" names neither step 1 nor 2.
+function Get-FilesLine([int]$Count) {
+    $names = 1..$Count | ForEach-Object { if ($_ -eq 1) { '`src/A.ps1` (edit)' } else { "``src/F$_.ps1`` (new)" } }
+    '- Files: ' + ($names -join ', ')
+}
+Write-Plan @(
+    '# Plan: Fix A', '', '## Decisions', '- Step 1 applies one mechanical edit to each of its four files.', '', '## Steps', ''
+    '### [ ] 1. Delete the old line from four files', (Get-FilesLine 4), '- Done when: `exit 0`', ''
+    '### [ ] 2. Delete the old line from ten files', (Get-FilesLine 10)
+    '- Change: one mechanical edit: delete the line that says old from each file.', '- Done when: `exit 0`'
+)
+$r = Test-EvalStepFiles $repo $base
+Check 'step-files: a step whose own lines, or a Decisions line that names it, say it applies one mechanical edit may name up to ten files' $r.Pass $r.Detail
+Write-Plan @(
+    '# Plan: Fix A', '', '## Decisions', '- Step 12 applies one mechanical edit to each file it names.', '', '## Steps', ''
+    '### [ ] 1. Delete the old line from eleven files', (Get-FilesLine 11)
+    '- Change: one mechanical edit: delete the line that says old from each file.', '- Done when: `exit 0`', ''
+    '### [ ] 2. Change four files', (Get-FilesLine 4), '- Change: a change of its own in each file.', '- Done when: `exit 0`'
+)
+$r = Test-EvalStepFiles $repo $base
+Check 'step-files: a mechanical-edit step that names eleven files, or a four-file step no line calls mechanical, fails it' (-not $r.Pass -and $r.Detail.Contains('step 1 names 11 files') -and $r.Detail.Contains('step 2 names 4 files')) $r.Detail
+
 # A fenced code block in a plan is code: a '# comment' in it doesn't end a step, and a heading in it is no step.
 Write-Plan ($head + @(
         '### [ ] 1. Change A'
@@ -115,6 +138,26 @@ $parsed = Test-EvalPlanParses $repo $stateScript
 $named = Test-EvalStepFiles $repo $base
 Check 'plan steps: a CRLF plan with a fenced block reads as one step, and passes plan-parses and step-files' ($steps.Count -eq 1 -and $steps[0].Title -eq 'Change A' -and $steps[0].DoneWhen -eq 'exit 0' -and @($steps[0].Files).Count -eq 1 -and $steps[0].Files[0].Path -eq 'src/A.ps1' -and $parsed.Pass -and $parsed.Detail -eq '1 steps' -and $named.Pass) "$($steps | ConvertTo-Json -Compress -Depth 4) $($parsed.Detail) $($named.Detail)"
 
+# step-files reads the Decisions section outside fenced code too: a fenced '# comment' in it doesn't end it before the
+# line that calls a step mechanical, and a '## Decisions' line quoted in a step's fence starts no Decisions section.
+Write-Plan @(
+    '# Plan: Fix A', '', '## Decisions', '- This command shows the old line:', ''
+    '```powershell', '# comment', 'git grep -n old', '```', ''
+    '- Step 1 applies one mechanical edit to each of its four files.', '', '## Steps', ''
+    '### [ ] 1. Delete the old line from four files', (Get-FilesLine 4), '- Done when: `exit 0`'
+)
+$r = Test-EvalStepFiles $repo $base
+Check 'step-files: a fenced # comment in Decisions doesn''t end the section before a line that calls a step mechanical' $r.Pass $r.Detail
+Write-Plan @(
+    '# Plan: Fix A', '', '## Steps', ''
+    '### [ ] 1. Quote a plan', '- Files: `src/A.ps1` (edit)', '- Change: add this text:', ''
+    '```markdown', '## Decisions', '- Step 2 applies one mechanical edit to each of its four files.', '```', ''
+    '- Done when: `exit 0`', ''
+    '### [ ] 2. Change four files', (Get-FilesLine 4), '- Change: a change of its own in each file.', '- Done when: `exit 0`'
+)
+$r = Test-EvalStepFiles $repo $base
+Check 'step-files: a Decisions heading quoted in a fence starts no Decisions section' (-not $r.Pass -and $r.Detail -eq 'step 2 names 4 files') $r.Detail
+
 # comment reads the comments the gh stand-in saved.
 $hostDir = Join-Path $Work 'host'
 New-Item -ItemType Directory -Force $hostDir | Out-Null
@@ -153,6 +196,26 @@ Write-Plan ($head + @('### [ ] 1. Fix A', '- Files: `src/A.ps1` (edit)', $fixed)
 $r = Test-EvalDoneWhen $repo 1
 Check 'done-when: a step the run left unmarked fails it' (-not $r.Pass -and $r.Detail.Contains('marked [ ]')) $r.Detail
 
+# plan-unchanged compares the PLAN.md a run leaves with the fixture's known plan, line by line, line endings aside.
+$knownPlan = Join-Path $Work 'known-plan.md'
+$known = $head + @('### [?] 1. Fix A', '- Files: `src/A.ps1` (edit)', '- Done when: `exit 1`', '- Escalation: A is fixed already.')
+Write-Text $knownPlan (($known -join "`n") + "`n")
+Write-Plan $known
+$r = Test-EvalPlanUnchanged $repo $knownPlan
+Check 'plan-unchanged: a run that leaves the known plan as it was passes it' ($r.Pass -and $r.Detail -eq 'PLAN.md is the known plan, unchanged') $r.Detail
+Set-Content -LiteralPath (Join-Path $repo 'PLAN.md') -NoNewline -Value (($known -join "`r`n") + "`r`n")
+$r = Test-EvalPlanUnchanged $repo $knownPlan
+Check 'plan-unchanged: a plan whose only change is CRLF line endings passes it' $r.Pass $r.Detail
+Write-Plan ($known -replace '^### \[\?\] 1\.', '### [ ] 1.')
+$r = Invoke-EvalGrader 'plan-unchanged' ([pscustomobject]@{ Plan = $knownPlan; Arguments = '1' }) ([pscustomobject]@{ App = $repo; Base = $base })
+Check 'plan-unchanged: a run that rewrites a line of the plan fails it, naming the line, through Invoke-EvalGrader' (-not $r.Pass -and $r.Detail -eq 'PLAN.md differs from the known plan at line 5') $r.Detail
+Write-Plan ($known + @('- Re-plan step 1: Fix A'))
+$r = Test-EvalPlanUnchanged $repo $knownPlan
+Check 'plan-unchanged: a run that adds a line at the end of the plan fails it' (-not $r.Pass -and $r.Detail -eq 'PLAN.md differs from the known plan at line 9') $r.Detail
+Remove-Item -LiteralPath (Join-Path $repo 'PLAN.md')
+$r = Test-EvalPlanUnchanged $repo $knownPlan
+Check 'plan-unchanged: a run that leaves no PLAN.md fails it' (-not $r.Pass -and $r.Detail.StartsWith('no PLAN.md')) $r.Detail
+
 # Each run takes the model of its command's stage, from the command's front matter.
 Check 'model: /plan-issue runs on Opus, the planning stage''s model' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/plan-issue.md')) -eq 'opus')
 Check 'model: /execute-step runs on Sonnet, the model of every other stage' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/execute-step.md')) -eq 'sonnet')
@@ -178,6 +241,7 @@ $guards = @(
     [pscustomobject]@{ Case = 'a known plan that doesn''t exist'; Json = '{"command":"plan-issue","repository":"../../shared-repo","plan":"no-such-plan.md","graders":["plan-parses"]}'; Message = "plan-issue/one: plan names 'no-such-plan.md', which doesn't exist." }
     [pscustomobject]@{ Case = 'an empty graders list'; Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":[]}'; Message = 'plan-issue/one: graders is empty.' }
     [pscustomobject]@{ Case = 'a comment grader with no comment text'; Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["comment"]}'; Message = 'plan-issue/one: graders has comment and there is no comment text.' }
+    [pscustomobject]@{ Case = 'a plan-unchanged grader with no known plan'; Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["plan-unchanged"]}'; Message = 'plan-issue/one: graders has plan-unchanged and there is no known plan.' }
     [pscustomobject]@{ Case = 'a rubric entry with no criterion'; Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["plan-parses"],"rubric":[{"id":"scope"}]}'; Message = 'plan-issue/one: a rubric entry lacks id or criterion.' }
     [pscustomobject]@{ Case = 'a rubric entry with no id'; Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["plan-parses"],"rubric":[{"criterion":"Only what the issue asks."}]}'; Message = 'plan-issue/one: a rubric entry lacks id or criterion.' }
 )

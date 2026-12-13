@@ -1304,7 +1304,7 @@ $codeqlNote = & {
 }
 $codeqlNote
 
-# baseline: Get-BaselineNote takes the origin's Owner/Name and reads no folder.
+# baseline: Get-BaselineNote takes the origin's Owner/Name and the repository answer, and reads no folder.
 $baselineNote = & {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
     $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-BaselineNote' }, $true)
@@ -1313,6 +1313,8 @@ $baselineNote = & {
     Check 'baseline: an update names the baseline command with the origin''s Owner/Name' $note.Contains('tools/Set-RepositoryBaseline.ps1 -Repo NCodeGroup/Buffers.') "got [$note]"
     $none = (Get-BaselineNote '') -join "`n"
     Check 'baseline: no GitHub origin, no note' (-not $none.Trim()) "got [$none]"
+    $renamed = (Get-BaselineNote 'Owner/Old' 'Owner/New') -join "`n"
+    Check 'baseline: an update that sets another repository answer names that Owner/Name, not the origin''s' $renamed.Contains('tools/Set-RepositoryBaseline.ps1 -Repo Owner/New.') "got [$renamed]"
 }
 $baselineNote
 

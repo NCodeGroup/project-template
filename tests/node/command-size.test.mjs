@@ -87,6 +87,27 @@ test('write adds a budget at each new file\'s size, drops a stale one and keeps 
   assert.ok(readFileSync(budgets, 'utf8').endsWith('}\n'));
 });
 
+test('raise raises each budget a file has grown past to its size, keeps a larger budget, adds new files and drops stale ones', (t) => {
+  const root = fixture(rendered);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const budgets = join(root, 'budgets.json');
+  const kept = { '.claude/commands/plan-issue.md': 35, '.github/skills/plan-issue/SKILL.md': 50, 'gone.md': 1 };
+  writeFileSync(budgets, JSON.stringify({ budgets: kept }));
+  assert.equal(run(['write', '--root', root, '--budgets', budgets]).code, 0);
+  assert.equal(readBudgets(budgets)['.claude/commands/plan-issue.md'], 35);
+  const { code, out } = run(['raise', '--root', root, '--budgets', budgets]);
+  assert.equal(code, 0, out);
+  assert.match(out, /Raised the budget of \.claude\/commands\/plan-issue\.md from 35 to 40/);
+  assert.deepEqual(readBudgets(budgets), {
+    '.claude/agents/plan-executor.md': 10,
+    '.claude/commands/plan-issue.md': 40,
+    '.github/agents/copilot-runner.agent.md': 5,
+    '.github/prompts/plan-issue.prompt.md': 20,
+    '.github/skills/plan-issue/SKILL.md': 50,
+  });
+  assert.equal(run(['check', '--root', root, '--budgets', budgets]).code, 0);
+});
+
 test('check passes within every budget and reports the largest files', (t) => {
   const root = fixture(rendered);
   t.after(() => rmSync(root, { recursive: true, force: true }));

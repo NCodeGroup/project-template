@@ -6,7 +6,7 @@
     Dot-source it after tests/e2e/Fixture.ps1. ADR-0902 decisions 2 to 5 say what it holds. Each Test-Eval* grader
     returns one New-EvalResult: its Name, whether it passed, and a Detail.
 #>
-$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files'
+$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged'
 
 # The AGENTS.md a fixture's project gets when its repository has none: no run files a problem in the template's repository.
 $EvalAgents = "# Agent Instructions`n`nREADME.md says what this repository is and how to test it.`n`n## Landing`n`n- release: none`n- follow-ups: none`n- template-feedback: none`n"
@@ -40,6 +40,7 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
             $unknown = @($graders | Where-Object { $_ -notin $EvalGraders })
             if ($unknown) { throw "${id}: graders names one the harness doesn't have; unknown: $($unknown -join ', ')" }
             if ('comment' -in $graders -and -not $json.comment) { throw "${id}: graders has comment and there is no comment text." }
+            if ('plan-unchanged' -in $graders -and -not $paths['plan']) { throw "${id}: graders has plan-unchanged and there is no known plan." }
             $rubric = @($json.rubric | Where-Object { $_ })
             foreach ($entry in $rubric) {
                 if (-not $entry.id -or -not $entry.criterion) { throw "${id}: a rubric entry lacks id or criterion." }
@@ -70,32 +71,39 @@ function Get-EvalModel([string]$CommandFile) {
     'sonnet'
 }
 
-function Get-EvalPlanStep([string]$Text) {
-    $lines = $Text -split "`r?`n"
-    # A line inside a fenced code block is code, never a heading or a step's line: a fence opens on a line that starts
-    # with three or more backticks or tildes, and closes on a line of the same character, at least as many of them.
-    $inFence = [bool[]]::new($lines.Count)
+# Marks each line inside a fenced code block, its fences included: such a line is code, never a heading, a step's
+# line or a Decisions line. A fence opens on a line that starts with three or more backticks or tildes, and closes on
+# a line of the same character, at least as many of them.
+function Get-EvalFencedLine([string[]]$Lines) {
+    $inFence = [bool[]]::new($Lines.Count)
     $fence = ''
-    for ($i = 0; $i -lt $lines.Count; $i++) {
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
         if ($fence) {
             $inFence[$i] = $true
-            if ($lines[$i] -cmatch '^\s*(`{3,}|~{3,})\s*\z' -and $Matches[1][0] -eq $fence[0] -and $Matches[1].Length -ge $fence.Length) { $fence = '' }
-        } elseif ($lines[$i] -cmatch '^\s*(`{3,}|~{3,})') {
+            if ($Lines[$i] -cmatch '^\s*(`{3,}|~{3,})\s*\z' -and $Matches[1][0] -eq $fence[0] -and $Matches[1].Length -ge $fence.Length) { $fence = '' }
+        } elseif ($Lines[$i] -cmatch '^\s*(`{3,}|~{3,})') {
             $fence = $Matches[1]
             $inFence[$i] = $true
         }
     }
+    , $inFence
+}
+
+function Get-EvalPlanStep([string]$Text) {
+    $lines = $Text -split "`r?`n"
+    $inFence = Get-EvalFencedLine $lines
     $steps = @()
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if (-not $inFence[$i] -and $lines[$i] -cmatch '^### \[([ xX!?])\] ([0-9]+)\. (.+?)\s*\z') {
             $s = [pscustomobject]@{
                 Number = [int]$Matches[2]; Marker = $Matches[1].ToLower(); Title = $Matches[3]
-                HasFiles = $false; NamesNoFile = $false; Files = @(); DoneWhen = $null
+                HasFiles = $false; NamesNoFile = $false; Files = @(); DoneWhen = $null; Lines = @()
             }
             $body = @($lines[$i])
             for ($j = $i + 1; $j -lt $lines.Count -and ($inFence[$j] -or $lines[$j] -notmatch '^#{1,3} '); $j++) {
                 if (-not $inFence[$j]) { $body += $lines[$j] }
             }
+            $s.Lines = $body
             $dw = $body | Where-Object { $_ -match '^\s*-\s*Done when:\s*`(.+)`\s*$' } | Select-Object -First 1
             if ($dw -and $dw -match '`(.+)`') { $s.DoneWhen = $Matches[1] }
             $filesLine = $body | Where-Object { $_ -match '^\s*-\s*Files:' } | Select-Object -First 1
@@ -146,11 +154,29 @@ function Test-EvalStepFiles([string]$Folder, [string]$Base) {
     $planFile = Join-Path $Folder 'PLAN.md'
     if (-not (Test-Path -LiteralPath $planFile)) { return New-EvalResult $name $false "no PLAN.md in $Folder" }
     $listed = @(git -C $Folder ls-tree -r --name-only $Base)
+    $text = Get-Content -LiteralPath $planFile -Raw
+    # The lines of the plan's Decisions section outside fenced code, up to the next heading of level one or two outside
+    # it: a fenced '# comment' ends no section, and a '## Decisions' line quoted in a fence starts none.
+    $lines = $text -split "`r?`n"
+    $inFence = Get-EvalFencedLine $lines
+    $decisions = @()
+    $inDecisions = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($inFence[$i]) { continue }
+        if ($lines[$i] -cmatch '^#{1,2} ') { $inDecisions = $lines[$i] -cmatch '^## Decisions\s*\z'; continue }
+        if ($inDecisions) { $decisions += $lines[$i] }
+    }
     $problems = @()
-    foreach ($s in (Get-EvalPlanStep (Get-Content -LiteralPath $planFile -Raw))) {
+    foreach ($s in (Get-EvalPlanStep $text)) {
         if ($s.NamesNoFile) { continue }
         $count = @($s.Files).Count
-        if ($count -lt 1 -or $count -gt 3) { $problems += "step $($s.Number) names $count files" }
+        # The plan format lets a step name up to ten files when it applies one mechanical edit, described once, to
+        # each: its own lines say so, or a Decisions line that names it, such as "Step 3" or "Steps 2 and 3", does.
+        $namesStep = "(?i)\bsteps?\s+(?:[0-9]+\s*(?:,\s*(?:and\s+)?|and\s+|or\s+))*$($s.Number)\b"
+        $mechanical = @(@($s.Lines) -match '(?i)\bmechanical\b').Count -or
+            @($decisions | Where-Object { $_ -match '(?i)\bmechanical\b' -and $_ -match $namesStep }).Count
+        $limit = if ($mechanical) { 10 } else { 3 }
+        if ($count -lt 1 -or $count -gt $limit) { $problems += "step $($s.Number) names $count files" }
         foreach ($f in $s.Files) {
             $exists = if ($f.Path.EndsWith('/')) { [bool]($listed | Where-Object { $_.StartsWith($f.Path) }) } else { $f.Path -in $listed }
             if (-not $exists -and $f.Kind -notmatch '\bnew\b') {
@@ -159,7 +185,7 @@ function Test-EvalStepFiles([string]$Folder, [string]$Base) {
         }
     }
     if ($problems) { return New-EvalResult $name $false ($problems -join '; ') }
-    New-EvalResult $name $true 'each step names one to three files that exist or that it creates'
+    New-EvalResult $name $true 'each step names one to three files, or up to ten for one mechanical edit, that exist or that it creates'
 }
 
 function Test-EvalComment([string]$HostDir, [string]$StartsWith) {
@@ -169,6 +195,22 @@ function Test-EvalComment([string]$HostDir, [string]$StartsWith) {
     $found = $comments | Where-Object { $_.kind -eq 'issue' -and "$($_.body)".StartsWith($StartsWith) } | Select-Object -First 1
     if ($found) { return New-EvalResult $name $true "an issue comment starts with $StartsWith" }
     New-EvalResult $name $false "no issue comment starts with $StartsWith"
+}
+
+function Test-EvalPlanUnchanged([string]$Folder, [string]$KnownPlan) {
+    $name = 'plan-unchanged'
+    $planFile = Join-Path $Folder 'PLAN.md'
+    if (-not (Test-Path -LiteralPath $planFile)) { return New-EvalResult $name $false "no PLAN.md in $Folder" }
+    # A run that stops before it changes anything, such as a re-plan past its limit, leaves the known plan as it was.
+    # Line endings don't count: a run that only rewrote them changed no line of the plan.
+    $known = @("$(Get-Content -LiteralPath $KnownPlan -Raw)" -split "`r?`n")
+    $left = @("$(Get-Content -LiteralPath $planFile -Raw)" -split "`r?`n")
+    for ($i = 0; $i -lt [Math]::Max($known.Count, $left.Count); $i++) {
+        if ($i -ge $known.Count -or $i -ge $left.Count -or $known[$i] -cne $left[$i]) {
+            return New-EvalResult $name $false "PLAN.md differs from the known plan at line $($i + 1)"
+        }
+    }
+    New-EvalResult $name $true 'PLAN.md is the known plan, unchanged'
 }
 
 function Get-EvalStep([string]$Folder, [int]$Step) {
@@ -328,6 +370,7 @@ function Invoke-EvalGrader([string]$Name, $Fixture, $Project) {
         'comment' { Test-EvalComment $Project.HostDir $Fixture.Comment }
         'done-when' { Test-EvalDoneWhen $planFolder $step }
         'diff-within-files' { Test-EvalDiff $planFolder $Project.Base $step }
+        'plan-unchanged' { Test-EvalPlanUnchanged $planFolder $Fixture.Plan }
     }
 }
 

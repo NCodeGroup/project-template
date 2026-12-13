@@ -108,6 +108,10 @@ $bare = New-Library 'bare' @()
 $noIcon = New-Library 'no-icon' @('--data', 'package_icon=', '--data', 'license=MIT OR Apache-2.0', '--data', 'repository=NCodeGroup/Demo', '--data', 'default_branch=master')
 $answers = [IO.File]::ReadAllText((Join-Path $full '.copier-answers.yml'))
 $agentsText = [IO.File]::ReadAllText((Join-Path $full 'AGENTS.md'))
+$fullCriteria = [IO.File]::ReadAllText((Join-Path $full 'docs/best-practices-criteria.md'))
+$bareCriteria = [IO.File]::ReadAllText((Join-Path $bare 'docs/best-practices-criteria.md'))
+$unshallow = 'run `git fetch --unshallow origin` first'
+Check 'render: the criteria map checks the documentation site''s headers only where docs_url names one, and every map says to unshallow a clone before the credentials scan' ($fullCriteria.Contains('curl -sI https://demo-site.ncode.io/') -and $fullCriteria.Contains('GitHub Pages lets a project set no response headers') -and -not $bareCriteria.Contains('GitHub Pages lets a project set no response headers') -and $fullCriteria.Contains($unshallow) -and $bareCriteria.Contains($unshallow)) 'docs/best-practices-criteria.md'
 Check 'render: the full case''s description is folded in the answers file, so the check reads a folded value' ($answers -match '(?m)^project_description: .+\r?\n\s+\S') $answers
 $r = Invoke-Readme $full
 Check 'render: a library with every answer passes the check, with no warning' ($r.ExitCode -eq 0 -and $r.Output.Contains('follows the .NET library layout') -and -not $r.Output.Contains('Warning')) $r.Output

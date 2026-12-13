@@ -7,16 +7,19 @@
 // skill is split; every other rendered file keeps its budget alone.
 //   node tests/node/command-size.mjs check [--root <folder>] [--budgets <file>]
 //   node tests/node/command-size.mjs write [--root <folder>] [--budgets <file>]
+//   node tests/node/command-size.mjs raise [--root <folder>] [--budgets <file>]
 // <folder> defaults to template/, the copies tools/Update-Template.ps1 renders, and <file> to the budget file. write
 // adds a budget for each rendered file that has none, at its size, drops each budget whose file isn't rendered, and
-// never changes an existing budget. tests/Test-Template.ps1 runs check and tests/node/command-size.test.mjs.
+// never changes an existing budget. raise does what write does and also raises each budget a file has grown past to
+// the file's size, for a step that grows a file and says why under its plan's Decisions. tests/Test-Template.ps1 runs
+// check and tests/node/command-size.test.mjs.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DEFAULT_BUDGETS = 'tests/command-size-budgets.json';
-const USAGE = 'Usage: node tests/node/command-size.mjs check|write [--root <folder>] [--budgets <file>]';
+const USAGE = 'Usage: node tests/node/command-size.mjs check|write|raise [--root <folder>] [--budgets <file>]';
 const COMMENT =
   'The size budget, in characters, of each file tools/Update-Template.ps1 renders under template/ for a command, ' +
   'prompt, skill or agent (ADR-0902 decision 12). A change that grows one past its budget raises the budget here ' +
@@ -113,18 +116,23 @@ export function readBudgets(file) {
   return readBudgetFile(file).budgets;
 }
 
-/** Writes the budget file: adds each file without a budget at its size, drops each stale budget, keeps the rest. */
-export function writeBudgets(file, sizes, budgets) {
-  const { missing, stale } = compare(sizes, budgets);
+/**
+ * Writes the budget file: adds each file without a budget at its size, drops each stale budget, keeps the rest, and
+ * with raise, raises each budget a file has grown past to the file's size.
+ */
+export function writeBudgets(file, sizes, budgets, { raise = false } = {}) {
+  const { over, missing, stale } = compare(sizes, budgets);
   const kept = {};
   for (const [path, value] of Object.entries(budgets)) {
     if (!stale.includes(path)) kept[path] = value;
   }
   for (const { path, size } of missing) kept[path] = size;
+  const raised = raise ? over : [];
+  for (const { path, size } of raised) kept[path] = size;
   const sorted = {};
   for (const path of Object.keys(kept).sort()) sorted[path] = kept[path];
   writeFileSync(file, `${JSON.stringify({ comment: COMMENT, budgets: sorted }, null, 2)}\n`);
-  return { added: missing, dropped: stale };
+  return { added: missing, dropped: stale, raised };
 }
 
 function check(root, file, shown, log) {
@@ -171,7 +179,7 @@ function check(root, file, shown, log) {
   return failed ? 1 : 0;
 }
 
-function write(root, file, shown, log) {
+function write(root, file, shown, log, raise = false) {
   let budgets = {};
   if (existsSync(file)) {
     try {
@@ -181,9 +189,10 @@ function write(root, file, shown, log) {
       return 1;
     }
   }
-  const { added, dropped } = writeBudgets(file, measure(root), budgets);
+  const { added, dropped, raised } = writeBudgets(file, measure(root), budgets, { raise });
   for (const { path, size } of added) log(`Added a budget for ${path}: ${size}`);
   for (const path of dropped) log(`Dropped the budget for ${path}`);
+  for (const { path, size, budget } of raised) log(`Raised the budget of ${path} from ${budget} to ${size}`);
   return 0;
 }
 
@@ -202,6 +211,7 @@ export function main(argv, { log }) {
   const shown = options['--budgets'] ?? DEFAULT_BUDGETS;
   if (argv[0] === 'check') return check(root, file, shown, log);
   if (argv[0] === 'write') return write(root, file, shown, log);
+  if (argv[0] === 'raise') return write(root, file, shown, log, true);
   log(USAGE);
   return 2;
 }

@@ -80,9 +80,10 @@ function Get-MissingText([string[]]$Path, [string[]]$Text) {
 $m = @(Get-MissingText 'template\.claude\agents\plan-executor.md' ('tools: Read, Edit, Write, Bash, PowerShell, Grep, Glob', 'with the PowerShell tool'))
 Check 'workflow: the Claude Code plan-executor has the PowerShell tool and runs commands with it' (-not $m) ($m -join '; ')
 $doneWhenExecutors = 'template\.claude\agents\plan-executor.md', 'template\.claude\commands\execute-step.md', 'template\.github\agents\plan-executor.agent.md', 'template\.github\agents\copilot-implementer.agent.md', 'template\.github\agents\local-implementer.agent.md', 'template\.github\prompts\execute-step.prompt.md', 'template\.github\prompts\execute-step-local.prompt.md', 'template\.github\skills\execute-step\SKILL.md'
-$m = @(Get-MissingText $doneWhenExecutors ('pwsh -NoProfile -NonInteractive -Command ''<command>''; "exit=$LASTEXITCODE"', 'pwsh -NoProfile -NonInteractive -Command ''<command>''; echo "exit=$?"', 'Judge the result by that `exit=` line alone', 'quoting its `exit=` line'))
+$m = @(Get-MissingText $doneWhenExecutors ('pwsh -NoProfile -NonInteractive -File <file>; "exit=$LASTEXITCODE"', 'pwsh -NoProfile -NonInteractive -File <file>; echo "exit=$?"', 'Judge the result by that `exit=` line alone', 'quoting its `exit=` line'))
 $m += @(Get-MissingText 'template\.claude\agents\plan-executor.md' 'in the `pwsh` child process that step 5 gives')
-Check 'workflow: every executor runs the Done-when command in a child pwsh and judges it by its exit= line' (-not $m) ($m -join '; ')
+$m += @($doneWhenExecutors | Where-Object { (Read-GeneratedText (Join-Path $repoRoot $_)).Contains('-NonInteractive -Command ''<command>''') } | ForEach-Object { "${_}: still passes the command through -Command" })
+Check 'workflow: every executor runs the Done-when command unchanged from a .ps1 file in a child pwsh, never through -Command, and judges it by its exit= line' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($doneWhenExecutors + '.claude\agents\plan-executor.md') 'Keep each prose line you add or edit within the wrap width the surrounding lines of the same file use, such as about 120 columns, and rewrap a paragraph you edit rather than letting one of its lines run past that width; in a file that keeps each paragraph on one line, keep it on one line.')
 $m += @(Get-MissingText ('template\.claude\commands\analyze-decision.md', 'template\.github\prompts\analyze-decision.prompt.md', 'template\.github\skills\analyze-decision\SKILL.md', '.claude\commands\analyze-decision.md') 'Write the record''s Context as the forces that hold today, as the Writing Rules in `docs/decisions/README.md` say, never as a comparison with the tool or setting the decision replaces')
 $m += @(Get-MissingText ('template\.claude\commands\decompose-issue.md', 'template\.github\prompts\decompose-issue.prompt.md', 'template\.github\skills\decompose-issue\SKILL.md', '.claude\commands\decompose-issue.md') 'An acceptance check that searches for something the story removes excludes each use the story keeps')
@@ -972,6 +973,21 @@ $both = Join-Path $Work 'installed-both'
 New-Item -ItemType Directory -Force $both | Out-Null
 $installed = & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $both | Out-String
 Check 'workflow: installer writes both variants for every tool' ($installed -match 'Wrote (\d+) files' -and [int]$Matches[1] -gt 37 -and (Test-Path (Join-Path $both '.github\agents\copilot-planner.agent.md')) -and (Test-Path (Join-Path $both '.github\skills\plan-feature\SKILL.md')))
+# The installer stops on a skill part whose file the target repository's ignore rules match: Git would never commit it.
+$ignoredRepo = Join-Path $Work 'installed-ignored-part'
+New-Item -ItemType Directory -Force $ignoredRepo | Out-Null
+git -C $ignoredRepo init -q
+[IO.File]::WriteAllText((Join-Path $ignoredRepo '.gitignore'), "issue-steps.md`n")
+$ignoredMessage = try { & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $ignoredRepo | Out-Null; '(no error)' } catch { $_.Exception.Message }
+Check 'workflow: the installer stops on a skill part whose file the target repository ignores, naming it' ($ignoredMessage.Contains('.github/skills/plan-issue/references/issue-steps.md')) $ignoredMessage
+# Inside a Git working tree, the installer stops when git check-ignore fails, such as on an index Git can't read, which
+# rev-parse doesn't read: a failed read is never an answer of no part ignored.
+$brokenRepo = Join-Path $Work 'installed-unreadable-index'
+New-Item -ItemType Directory -Force $brokenRepo | Out-Null
+git -C $brokenRepo init -q
+[IO.File]::WriteAllText((Join-Path $brokenRepo '.git/index'), 'not an index')
+$brokenMessage = try { & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $brokenRepo | Out-Null; '(no error)' } catch { $_.Exception.Message }
+Check 'workflow: the installer stops, naming git check-ignore and its exit code, when that command fails in a Git working tree' ($brokenMessage.Contains('check-ignore failed with exit code 128')) $brokenMessage
 # The installer writes the models -CliPlanningModel and -CliStageModel name into the planning-stage and workflow-stage agents, and leaves no placeholder.
 $cliModels = Join-Path $Work 'installed-cli-models'
 New-Item -ItemType Directory -Force $cliModels | Out-Null
@@ -1462,7 +1478,7 @@ foreach ($skill in $stepPartCases.Keys) {
 }
 # A dependent issue that links a file its blocker's release adds takes that release first and links the file relatively, never at the other repository's default branch, as ADR-0070 decision 3 says (#739).
 $dependentRootFiles = foreach ($c in 'decompose-issue', 'plan-issue', 'plan-template-update', 'ship-plan') { ".claude\commands\$c.md"; ".github\prompts\$c.prompt.md"; ".github\skills\$c\SKILL.md" }
-$m = @(Get-MissingText (@('workflow\templates\_dependent-issues.md') + $decomposeFiles + $issuePlanFiles + $shipFiles + $updatePlanFiles + $dependentRootFiles) ('it says that its plan takes that release first, in a step titled `Take <repository> <version>`', 'as ADR-0070 decision 3 in `docs/decisions/project-template/` says', 'relatively for a decision record', 'It never links that file at the other repository''s default branch, and never names a later template update', 'once that release is published too: tagged, with every Actions run on the tagged commit passed'))
+$m = @(Get-MissingText (@('workflow\templates\_dependent-issues.md') + $decomposeFiles + $issuePlanFiles + $shipFiles + $updatePlanFiles + $dependentRootFiles) ('it says that its plan takes that release first, in a step titled `Take <repository> <version>`', 'as ADR-0070 decision 3 in `docs/decisions/project-template/` says', 'links the file at its absolute address in its own repository, `https://github.com/<owner>/<repo>/blob/HEAD/<path>`', 'It never links that file at the other repository''s default branch,', 'once that release is published too: tagged, with every Actions run on the tagged commit passed'))
 Check 'workflow: a dependent issue that links a file its blocker''s release adds takes that release first and links the file relatively, in every copy of decompose-issue, plan-issue, ship-plan and plan-template-update (ADR-0070, #739)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $triageFiles ('epic:#<number>', 'ready after #<number>', 'blocked, naming each open issue it is blocked by', '/decompose-issue #<number>', 'whose parent isn''t #<number>', 'meets the Definition of Ready, as ADR-0042'))
 $m += @(Get-MissingText $issuePlanFiles ('it is an Epic', 'say to run decompose-issue with it instead', 'that the request doesn''t name'))
@@ -1882,7 +1898,7 @@ Check 'workflow: the follow-up check compares each issue createdAt with the time
 $m = @(Get-MissingText $planFormatFiles ('So name the version on the `Release:` line alone', 'the Decisions say which raise the plan takes and why, such as `The raise is minor: #42 adds a command`, never the version'))
 Check 'workflow: a plan names its version on its Release line alone and says in its Decisions which raise it takes' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Fill in `<default>`, `<files>`, `<list>`, `<resolutions>`, `<regen>`, `<moved>` and the step number `<N>`.', 'gets no sentence of its own: the generator settles it, never a hand edit', '-and (& { $global:LASTEXITCODE = 0; <generator> *> $null; if (-not $? -or $LASTEXITCODE) { return $false }; git diff --quiet; -not $LASTEXITCODE })', 'fails when the generator fails, or while a copy differs from what it writes', 'and those the generator rewrites when the resolutions run it', '-and $marks.Count -eq 0<regen><moved>)'))
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Fill in `<default>`, `<files>`, `<list>`, `<resolutions>`, `<regen>`, `<moved>`, `<build>` and the step number `<N>`.', 'gets no sentence of its own: the generator settles it, never a hand edit', '-and (& { $global:LASTEXITCODE = 0; <generator> *> $null; if (-not $? -or $LASTEXITCODE) { return $false }; git diff --quiet; -not $LASTEXITCODE })', 'fails when the generator fails, or while a copy differs from what it writes', 'and those the generator rewrites when the resolutions run it', '-and $marks.Count -eq 0<regen><moved><build>)', 'so the Done-when also fails when the merged tree doesn''t build'))
 Check 'workflow: ship-plan merge step settles a conflicting generated copy through its source and the generator, and its Done-when runs the generator again' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md') 'as Open Pull Requests below says, which wins over planned when both hold, since the pull request is the later stage')
@@ -2235,7 +2251,7 @@ Check 'workflow: run-epic reads each repository a Repositories callout line name
 $m = @(Get-MissingText $decomposeFiles ('in a `blocks` column of the table, as `<owner/repo>#<number>` in the row that blocks it', 'for each issue its `blocks` column names', 'naming the story it now waits for'))
 Check 'workflow: decompose-issue links an open issue a new story blocks to that story and names it in the issue' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText $planFormatFiles ('never a full implementation of code the step designs', 'at most one function or about 80 lines per step', 'in a child PowerShell, `pwsh -NoProfile -NonInteractive -Command ''<command>''`, as the executor does'))
+$m = @(Get-MissingText $planFormatFiles ('never a full implementation of code the step designs', 'at most one function or about 80 lines per step', 'in a child PowerShell, as the executor does, from a temporary `.ps1` file that holds the command unchanged'))
 Check 'workflow: the plan format gives a port step its whole code and dry-runs each Done-when in a child PowerShell' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($shipFiles + $planCopies) ('and who isn''t a bot: an author whose `user.type` is `Bot`, or whose login ends in `[bot]`', 'with its author''s `user.type` and `user.login` from the same path'))
@@ -2398,9 +2414,9 @@ $exampleMissing = $LASTEXITCODE
 $exampleThere = $LASTEXITCODE
 $m = @(Get-MissingText $planFormatFiles 'ends with `if (<test>) { exit 0 } else { exit 1 }`, since PowerShell prints `False` and still exits 0')
 Check 'workflow: the plan format''s backtick example for a Done-when exits 1 while the text is missing and 0 once it is there, and a Done-when that ends in a test ends with an exit' ($example -and $exampleMissing -eq 1 -and $exampleThere -eq 0 -and -not $m) "example: $example; exit codes $exampleMissing and $exampleThere; $($m -join '; ')"
-# A single quote in a Done-when is left to the executor, which writes it twice, and the dry run writes it twice the same way.
-$m = @(Get-MissingText $planFormatFiles ('A single quote in a Done-when command needs no care beyond', 'with each single quote in the command written twice, as the executor writes it'))
-Check 'workflow: the plan format leaves a single quote in a Done-when to the executor, and its dry run writes each one twice as the executor does' (-not $m) ($m -join '; ')
+# A Done-when's single quotes need no care: the executor and the dry run run it unchanged from a .ps1 file.
+$m = @(Get-MissingText $planFormatFiles ('A single quote in a Done-when command needs no care beyond', 'the executor runs the command unchanged from a temporary `.ps1` file', 'from a temporary `.ps1` file that holds the command unchanged'))
+Check 'workflow: the plan format leaves a single quote in a Done-when to the executor, which runs the command unchanged from a .ps1 file, and its dry run does the same' (-not $m) ($m -join '; ')
 # A Done-when never reads PLAN.md, whose step boxes the executor marks.
 $m = @(Get-MissingText $planFormatFiles ('A Done-when command never reads `PLAN.md`', 'so a Done-when that reads it fails there, as it would once the executor marks its step `[x]`'))
 Check 'workflow: the plan format keeps a Done-when from reading PLAN.md, which the executor changes when it marks its step' (-not $m) ($m -join '; ')
@@ -2440,7 +2456,7 @@ $m += @(Get-MissingText $triageFiles ('goes on a line of its own that starts `Op
 Check 'workflow: run-issues-all-in files only a New issue line of triage''s notes, and triage-issues writes an idea it does not stand behind on an Optional line' (-not $m) ($m -join '; ')
 
 # The Merge Step moves a change into each file this plan moved its content to, and checks the moved text there.
-$m = @(Get-MissingText $shipFiles ('When this plan moved or split the content that `<default>`''s change to a file touches', '`<moved>` holds', '-and $marks.Count -eq 0<regen><moved>)'))
+$m = @(Get-MissingText $shipFiles ('When this plan moved or split the content that `<default>`''s change to a file touches', '`<moved>` holds', '-and $marks.Count -eq 0<regen><moved><build>)'))
 Check 'workflow: ship-plan''s Merge Step moves a change into each file this plan moved its content to, and its Done-when checks each moved text' (-not $m) ($m -join '; ')
 
 # ship-plan waits for a release workflow run still going on the merge commit before it tags or publishes.
@@ -2556,6 +2572,33 @@ Check 'workflow: run-issues keeps the Re-planned steps: line when it rewrites th
 # run-feedback names each step a pass re-planned on the Re-planned steps: line of the description it saves (ADR-0902 decision 8).
 $m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('except that Push below adds `Closes` and `Partly completes` lines and keeps a `Re-planned steps:` line in the pull request''s description', 'lines Push adds and keep the `Re-planned steps:` line it writes', 'When lines of the `## Decisions` of the run''s `PLAN.md` start with `- Re-plan step <N>:`, the description also names those steps on its `Re-planned steps:` line', 'so the command scorecard counts the steps re-planned while the pull request is open (ADR-0902 decision 8'))
 Check 'workflow: run-feedback names each step a pass re-planned on the Re-planned steps: line of the pull request description it saves' (-not $m) ($m -join '; ')
+
+# Each rule a command keeps for a case its runs met is in every copy of that command.
+function Get-CommandCopies([string]$Command) { "template\.claude\commands\$Command.md", "template\.github\prompts\$Command.prompt.md", "template\.github\skills\$Command\SKILL.md" }
+$m = @(Get-MissingText $planFormatFiles ('A check for a Markdown heading of one level anchors it at the start of a line', 'A step''s `- Files:` line stays on one line, however long', 'puts the new item on a line of its own', 'A step may also name up to ten files when it applies one mechanical edit', 'A request that names no issue and doesn''t fit one plan gives decompose-issue nothing to split', 'A build setting ships only when it changes what a package or download holds', 'the changelog step''s Done-when ends with the gate command', 'is followed by one more step that edits the plan''s changelog entries', 'running that script is no edit of a template-owned file', 'Right before you post, read each issue''s comments again, every page of them, as the first read of the issue does', 'which reads every page of the issue''s comments; in its REST form, below, read them with `per_page=100&page=<n>`, one page at a time from page 1 until a page holds fewer than 100', 'attach that repository for reading where the session can', 'check out the commit the plan''s checkout is on', 'git -C <folder> remote set-head origin --auto', 'first stopping any build server a Done-when started there', 'A check that it has no `## ` heading matches', '`-Release` would move nothing and change no file'))
+Check 'workflow: the plan format anchors a heading check, keeps a Files line whole, lets one mechanical edit name up to ten files, files an epic for a request too big for a plan, says which build setting ships and where the gate runs last, shapes a step that changes a template answer, looks for another snapshot before posting, attaches a private epic''s repository and starts its dry run from the plan''s commit and origin' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $issuePlanFiles 'takes the template-update kind, whatever its labels, with the project''s own version as its target')
+$m += @(Get-MissingText $createCopies 'Make the same check a last time once the dry run has passed, right before the `Plan:` commit and any snapshot')
+$m += @(Get-MissingText (Get-CommandCopies 'plan-bugfix') ('For a .NET test project on VSTest', 'When the defect is text in a document that no test reads'))
+$m += @(Get-MissingText (Get-CommandCopies 'plan-refactor') 'it is no refactor: plan that change as a feature is planned')
+$m += @(Get-MissingText (Get-CommandCopies 'plan-performance') 'When the cost is one only a CI run can measure')
+Check 'workflow: an issue that changes a template answer takes the template-update kind, a planner brings its branch up to date once more before its commit, and the bugfix, refactor and performance kinds cover a VSTest check, a defect in document text, a visible change and a cost only CI measures' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $replanCopies ('make item 8''s count of this step''s earlier re-plans', 'A brief written as several steps is recorded once', '- Renumbered step <old> as <new>', 'git ls-files --others --exclude-standard', 'apply those first, in order', 'stop any build server its Done-when started there', 'a protected path is one that Protected Paths below defines', 'also write one more step after the last such brief'))
+$m += @(Get-MissingText (Get-CommandCopies 'orchestrate-plan') 'When the re-plan wrote the brief as several steps, record one such line')
+Check 'workflow: replan-step counts a step''s re-plans first, follows a renumbered step, defines protected paths, closes briefs added late and tries a step on the plan''s commit with its new files and earlier written steps; orchestrate-plan records a split brief once' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'review-plan-diff') ('or, when that fails, of the same command run again after `git remote set-head origin --auto`', 'runs that generator in its Change and lists the copies on its Files line', 'check that it isn''t empty before you trust its exit code', 'git merge-tree --write-tree <its first parent> <its second parent>'))
+$m += @(Get-MissingText $shipFiles ('append the step The Merge Step below gives first', '-NoFetch -ProtectedPathsList', 'These protected paths are authorized in the request.'))
+Check 'workflow: review-plan-diff has a fix step run its generator, checks that a Done-when it takes isn''t empty and reviews a merge of the default branch; ship-plan appends the Merge Step first and writes the protected-path list from the state script, with the authorization after it' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('as the stage rules `address-feedback` includes say', 'the default branch moved after the pass''s plan was written'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) 'That rule keeps a check from reading a secret or a value the environment controls')
+$m += @(Get-MissingText (Get-CommandCopies 'address-feedback') 'or contains text copied from a comment. That rule keeps a check from reading a secret or a value the environment controls: a Done-when may still set a variable')
+Check 'workflow: run-feedback reads the merge state again before a push, and a fix step''s check may set a variable for itself or a child process' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText (Get-CommandCopies 'triage-issues') ('Keep only the issues the project''s own people wrote', 'needs a decision, when its fix would change an accepted decision record', 'When that command fails, run `git remote set-head origin --auto` and run it once more.'))
+$m += @(Get-MissingText (Get-CommandCopies 'best-practices') ('without its `origin/` prefix', 'git rev-parse --is-shallow-repository', 'FsCheck.Xunit.v3', 'write no prompt, and delete any `best-practices-prompt.txt`'))
+$m += @(Get-MissingText (Get-CommandCopies 'analyze-decision') 'run once more after `git remote set-head origin --auto` when it fails')
+$m += @(Get-MissingText $decomposeFiles ('A sub-issue link that the host refuses', 'each linked at its absolute address'))
+$m += @(Get-MissingText 'template\.claude\commands\finish-plan.md' 'call `ExitWorktree` with `action: "keep"`')
+Check 'workflow: triage-issues triages only its own people''s issues and names a needed decision, best-practices and analyze-decision recover origin/HEAD, decompose-issue files on past a refused sub-issue link and links records absolutely, and finish-plan leaves a refused worktree with keep' (-not $m) ($m -join '; ')
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
