@@ -1883,7 +1883,7 @@ Check 'workflow: the follow-up check compares each issue createdAt with the time
 $m = @(Get-MissingText $planFormatFiles ('So name the version on the `Release:` line alone', 'the Decisions say which raise the plan takes and why, such as `The raise is minor: #42 adds a command`, never the version'))
 Check 'workflow: a plan names its version on its Release line alone and says in its Decisions which raise it takes' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Fill in `<default>`, `<files>`, `<list>`, `<resolutions>`, `<regen>`, `<moved>` and the step number `<N>`.', 'gets no sentence of its own: the generator settles it, never a hand edit', '-and (& { $global:LASTEXITCODE = 0; <generator> *> $null; if (-not $? -or $LASTEXITCODE) { return $false }; git diff --quiet; -not $LASTEXITCODE })', 'fails when the generator fails, or while a copy differs from what it writes', 'and those the generator rewrites when the resolutions run it', '-and $marks.Count -eq 0<regen><moved>)'))
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Fill in `<default>`, `<files>`, `<list>`, `<resolutions>`, `<regen>`, `<moved>`, `<build>` and the step number `<N>`.', 'gets no sentence of its own: the generator settles it, never a hand edit', '-and (& { $global:LASTEXITCODE = 0; <generator> *> $null; if (-not $? -or $LASTEXITCODE) { return $false }; git diff --quiet; -not $LASTEXITCODE })', 'fails when the generator fails, or while a copy differs from what it writes', 'and those the generator rewrites when the resolutions run it', '-and $marks.Count -eq 0<regen><moved><build>)', 'so the Done-when also fails when the merged tree doesn''t build'))
 Check 'workflow: ship-plan merge step settles a conflicting generated copy through its source and the generator, and its Done-when runs the generator again' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($triageFiles + '.claude\commands\triage-issues.md') 'as Open Pull Requests below says, which wins over planned when both hold, since the pull request is the later stage')
@@ -2441,7 +2441,7 @@ $m += @(Get-MissingText $triageFiles ('goes on a line of its own that starts `Op
 Check 'workflow: run-issues-all-in files only a New issue line of triage''s notes, and triage-issues writes an idea it does not stand behind on an Optional line' (-not $m) ($m -join '; ')
 
 # The Merge Step moves a change into each file this plan moved its content to, and checks the moved text there.
-$m = @(Get-MissingText $shipFiles ('When this plan moved or split the content that `<default>`''s change to a file touches', '`<moved>` holds', '-and $marks.Count -eq 0<regen><moved>)'))
+$m = @(Get-MissingText $shipFiles ('When this plan moved or split the content that `<default>`''s change to a file touches', '`<moved>` holds', '-and $marks.Count -eq 0<regen><moved><build>)'))
 Check 'workflow: ship-plan''s Merge Step moves a change into each file this plan moved its content to, and its Done-when checks each moved text' (-not $m) ($m -join '; ')
 
 # ship-plan waits for a release workflow run still going on the merge commit before it tags or publishes.
