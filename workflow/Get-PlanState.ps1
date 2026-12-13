@@ -1084,7 +1084,7 @@ try {
         if ($protectedPaths -eq 'unknown') { [Console]::Error.WriteLine("protected-paths is unknown: Git can't say which files the branch changes."); exit 1 }
         if ($protectedPaths -in '-', 'none') { '- none'; return }
         foreach ($entry in $protectedPaths -split ', ') {
-            if ($entry -cmatch '^(.+) \(regenerated\)$') { "- ``$($Matches[1])`` (regenerated)" } else { "- ``$entry``" }
+            if ($entry -cmatch '^(.+) \(regenerated\)\z') { "- ``$($Matches[1])`` (regenerated)" } else { "- ``$entry``" }
         }
         return
     }

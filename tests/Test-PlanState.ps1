@@ -1987,6 +1987,13 @@ try {
     Invoke-Git remote set-head origin main
     Invoke-Git switch -q -c feature
     $ppNone = Get-ProtectedPaths 'main'
+    # -ProtectedPathsList prints the one bullet - none where the state line prints -, as for this branch, which holds no
+    # commit of its own yet, and where it prints none, as once the branch changes only a file no rule protects.
+    $ppDashState = (Get-State $ppRepo -NoFetch)['protected-paths']
+    $ppDashList = @(& pwsh -NoProfile -File $script -Path $ppRepo -NoFetch -ProtectedPathsList)
+    Add-PathCommit @('docs/notes.md') 'Change a file no rule protects'
+    $ppNoneState = (Get-State $ppRepo -NoFetch)['protected-paths']
+    $ppNoneList = @(& pwsh -NoProfile -File $script -Path $ppRepo -NoFetch -ProtectedPathsList)
     Add-PathCommit @('src/app.ps1', 'src/App.csproj', '.github/workflows/ci.yml', '.claude/commands/x.md', 'AGENTS.md', 'build/Make.ps1') 'Plan step 1: Change files'
     $ppHand = Get-ProtectedPaths 'main'
     $ppState = Get-State $ppRepo -NoFetch
@@ -1995,6 +2002,12 @@ try {
     $ppCopies = Get-ProtectedPaths 'main'
     $ppCopiesList = @(& pwsh -NoProfile -File $script -Path $ppRepo -NoFetch -ProtectedPathsList)
     $ppUnknown = Get-ProtectedPaths 'no-such-branch'
+    # With origin/HEAD naming a branch origin has no ref for, Git can't say where the branch left it: unknown.
+    $ppErrFile = Join-Path $Work 'protected-paths/unknown-stderr.txt'
+    Invoke-Git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/no-such-branch
+    $ppUnknownList = @(& pwsh -NoProfile -File $script -Path $ppRepo -NoFetch -ProtectedPathsList 2>$ppErrFile)
+    $ppUnknownExit = $LASTEXITCODE
+    Invoke-Git remote set-head origin main
     Invoke-Git switch -q -c rules main
     Add-PathCommit $rulePaths 'Plan step 1: Change every protected name'
     $ppRules = @((Get-ProtectedPaths 'main') -split ', ')
@@ -2009,6 +2022,9 @@ Check 'protected-paths: a copy workflow/Install-HybridWorkflow.ps1 writes is mar
 $ppListWant = '- `.claude/commands/x.md`', '- `.github/workflows/ci.yml`', '- `AGENTS.md`', '- `build/Make.ps1`', '- `src/App.csproj`'
 Check 'protected-paths: -ProtectedPathsList prints one Markdown bullet per path, the path in backticks and (regenerated) after each regenerated copy' (($ppList -join '|') -ceq ($ppListWant -join '|') -and $ppCopiesList[-1] -ceq '- `template/.github/skills/x/SKILL.md` (regenerated)') "list: $($ppList -join ' | '); copies: $($ppCopiesList -join ' | ')"
 Check 'protected-paths: unknown when Git can''t find where the branch left the default branch' ($ppUnknown -eq 'unknown') "answer='$ppUnknown'"
+Check 'protected-paths: -ProtectedPathsList prints the one bullet - none when the state line prints - or none' (($ppDashList -join '|') -ceq '- none' -and ($ppNoneList -join '|') -ceq '- none' -and $ppDashState -eq '-' -and $ppNoneState -eq 'none') "-: $($ppDashList -join ' | ') (state '$ppDashState'); none: $($ppNoneList -join ' | ') (state '$ppNoneState')"
+$ppUnknownErr = if (Test-Path -LiteralPath $ppErrFile) { Get-Content -Raw -LiteralPath $ppErrFile } else { '' }
+Check 'protected-paths: -ProtectedPathsList prints nothing on standard output, says why on standard error and exits 1 when the list is unknown' ($ppUnknownExit -eq 1 -and $ppUnknownList.Count -eq 0 -and "$ppUnknownErr".Contains('protected-paths is unknown')) "exit $ppUnknownExit; out: $($ppUnknownList -join ' | '); err: $ppUnknownErr"
 Check 'protected-paths: every folder and file name the protected-path rule in _protected-paths.md lists counts' ($rulePaths.Count -gt 30 -and $ppRules.Count -eq $rulePaths.Count -and -not @($rulePaths | Where-Object { $_ -notin $ppRules }).Count) "missing: $(@($rulePaths | Where-Object { $_ -notin $ppRules }) -join ', ')"
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Plan state tests: FAILED ($($failures.Count))"; exit 1 }
