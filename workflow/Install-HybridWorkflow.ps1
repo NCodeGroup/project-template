@@ -199,6 +199,13 @@ foreach ($d in $dest) {
             if ($split.Parts.Count) { $body = (Get-HybridPartNote $split.Parts) + "`n`n" + $split.Body }
             Write-Generated (Join-Path $d.Skills "$($t.Command)\SKILL.md") ($fm + $body)
             foreach ($name in $split.Parts.Keys) { Write-Generated (Join-Path $references "$name.md") $split.Parts[$name].Text }
+            if ($d.Scope -eq 'repo' -and $split.Parts.Count) {
+                # Git never commits a part whose file an ignore rule matches, such as .gitignore's PLAN.md matching
+                # references/plan.md where Git ignores case, so the part would exist only on this disk.
+                $partPaths = @($split.Parts.Keys | ForEach-Object { ".github/skills/$($t.Command)/references/$_.md" })
+                $ignored = @(git -C $root check-ignore -- @partPaths 2>$null)
+                if ($LASTEXITCODE -eq 0) { throw "The repository's ignore rules match $($ignored -join ', '), a part of the $($t.Command) skill, so Git would never commit it: give the part another name." }
+            }
         }
         Write-Generated (Join-Path $d.Agents 'plan-executor.agent.md') (Get-RenderedFile "$templateDir/plan-executor.cli.md" @{ CLI_EXECUTOR_MODEL = $CliExecutorModel })
         Write-Generated (Join-Path $d.Agents 'planning-stage.agent.md') (Get-RenderedFile "$templateDir/planning-stage.cli.md" @{ CLI_PLANNING_MODEL = $CliPlanningModel })
