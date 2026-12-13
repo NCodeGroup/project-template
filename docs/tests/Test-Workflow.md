@@ -15,6 +15,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - A template update's plan writes its changelog entries right before its gate, which stays last, and a plan with no entry to write has no changelog step
   - **For:** Always
+- An issue that changes a template answer takes the template-update kind, a planner brings its branch up to date once more before its commit, and the bugfix, refactor and performance kinds cover a VSTest check, a defect in document text, a visible change and a cost only CI measures
+  - **For:** Always
 - Each tool's planning commands create the plan's worktree, and the commands that execute, re-plan, review or finish a plan join it; no Copilot file uses Claude Code's worktree tools
   - **For:** Always
 - Every `gh api` path that holds `{owner}` and `{repo}`, in the command sources, their copies in `template/`, the state script and the template rules, is quoted, so PowerShell passes it to `gh` whole
@@ -62,6 +64,8 @@ Each check is under the first command it names, or under Every Command when it n
 - Each Copilot skill that holds the create or analyze worktree section reads the items that make a new worktree from its `references/new-worktree.md`, which its entry's list names with the case `when you set up the worktree` (ADR-0906)
   - In a copy of a skill, it finds no fault in the copy as it is, and names a missing `new-worktree.md` and a list that doesn't name it, one fault to a copy
   - **For:** Always
+- The plan format anchors a heading check, keeps a Files line whole, lets one mechanical edit name ten files, sends a request too big for a plan to an epic, says which build setting ships and where the gate runs last, shapes a step that changes a template answer, checks for another snapshot before posting, attaches a private epic's repository and starts its dry run from the plan's commit
+  - **For:** Always
 - The plan format and the changelog rules give a breaking change the project holds for a later bundled major no `Release:` line unless it releases that major, and still set `version.json` to that major
   - **For:** Always
 - The plan format dry-runs a plan in a clone beside the main checkout, where a sibling repository resolves as a step finds it and a build that refuses the temp folder, such as MSBuild's, works as in the worktree
@@ -106,18 +110,6 @@ Each check is under the first command it names, or under Every Command when it n
   - Each copy reads the comments of a Ready story again right before it sets its `started`, and takes no action on a story whose `Plan snapshot.` comment shows another session planned it since the pass read it
   - **For:** Always
 - `workflow/templates/_template-feedback.md` has a `Bug` it files say whether a fixture could reproduce it (ADR-0902)
-  - **For:** Always
-- The plan format anchors a heading check, keeps a Files line whole, lets one mechanical edit name ten files, sends a request too big for a plan to an epic, says which build setting ships and where the gate runs last, shapes a step that changes a template answer, checks for another snapshot before posting, attaches a private epic's repository and starts its dry run from the plan's commit
-  - **For:** Always
-- An issue that changes a template answer takes the template-update kind, a planner brings its branch up to date once more before its commit, and the bugfix, refactor and performance kinds cover a VSTest check, a defect in document text, a visible change and a cost only CI measures
-  - **For:** Always
-- `replan-step` counts a step's re-plans first, follows a renumbered step, defines protected paths, closes briefs added late and tries a step on the plan's commit with its new files and earlier written steps; `orchestrate-plan` records a split brief once
-  - **For:** Always
-- `review-plan-diff` has a fix step run its generator, checks that a Done-when it takes isn't empty and reviews a merge of the default branch; `ship-plan` appends the Merge Step first and writes the protected-path list from the state script, with the authorization after it
-  - **For:** Always
-- `run-feedback` reads the merge state again before a push, and a fix step's check may set a variable for itself or a child process
-  - **For:** Always
-- `triage-issues` triages only its own people's issues and names a needed decision, `best-practices` and `analyze-decision` recover `origin/HEAD`, `decompose-issue` files on past a refused sub-issue link and links records absolutely, and `finish-plan` leaves a refused worktree with `keep`
   - **For:** Always
 
 ## `address-feedback`
@@ -251,6 +243,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `replan-step` comments on every issue only for a change of scope and counts only the plan branch's own `Re-plan step N` commits, and `run-issues` stops on a failed check whose fix lies only in another repository
   - **For:** Always
+- `replan-step` counts a step's re-plans first, follows a renumbered step, defines protected paths, closes briefs added late and tries a step on the plan's commit with its new files and earlier written steps; `orchestrate-plan` records a split brief once
+  - **For:** Always
 - `replan-step` leaves a step beyond its authority escalated with the route the project gives, which `orchestrate-plan` and `run-issues` stop on; `triage-issues` names how to find what landed a done issue; Problems and Lessons files no problem a later template release fixed; `ship-plan` names each step with no commit; `plan-template-update` reads each version's release notes
   - **For:** Always
 
@@ -270,6 +264,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `review-plan-diff` checks each changed file against the instruction files whose `applyTo` or `paths:` match it and reports each departure as should-fix
   - **For:** Always
 - `review-plan-diff` gives each nit that holds a fix step when its task says to fix nits, as `run-issues` tells it to when the follow-ups are fixed in the same pull request, and leaves what `renumber`, `conflicts`, `decision-renumber` and `rerender` name to `ship-plan`
+  - **For:** Always
+- `review-plan-diff` has a fix step run its generator, checks that a Done-when it takes isn't empty and reviews a merge of the default branch; `ship-plan` appends the Merge Step first and writes the protected-path list from the state script, with the authorization after it
   - **For:** Always
 - `review-plan-diff` names a fix step whose Done-when runs longer than two minutes under Gotchas, reviews a generated copy through its source once the generator leaves `git status` clean, and finds no fault in an earlier step's Done-when that a later step outdated, as the plan format says
   - **For:** Always
@@ -320,6 +316,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-feedback` asks NCode Review for a review after a pass that pushed nothing but replied `Autopilot: fixed in` an earlier commit to a blocker or should-fix finding
   - **For:** Always
 - `run-feedback` makes a conflict or an out-of-date branch, a failed check run and a code scanning alert items of its pass, and holds the recommendation for a secret scanning alert
+  - **For:** Always
+- `run-feedback` reads the merge state again before a push, and a fix step's check may set a variable for itself or a child process
   - **For:** Always
 
 ## `run-issues`
@@ -486,4 +484,6 @@ Each check is under the first command it names, or under Every Command when it n
 - `triage-issues` fetches `origin` before it judges an issue done, reads the code from the default branch's `origin` ref, and stops when the fetch fails
   - **For:** Always
 - `triage-issues` reads the open pull requests once, a page at a time, judges no issue ready when that read fails, and, with `plan-issue`, counts a pull request as naming an issue only by a `Closes`, `Fixes`, `Resolves` or `Refs` line or its `worktree-issue-<number>` branch
+  - **For:** Always
+- `triage-issues` triages only its own people's issues and names a needed decision, `best-practices` and `analyze-decision` recover `origin/HEAD`, `decompose-issue` files on past a refused sub-issue link and links records absolutely, and `finish-plan` leaves a refused worktree with `keep`
   - **For:** Always
