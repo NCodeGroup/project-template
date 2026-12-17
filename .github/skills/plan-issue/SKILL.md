@@ -6,6 +6,7 @@ This command is in parts. Read this file whole first, then each part the list be
 
 - `references/new-worktree.md`: when you set up the worktree
 - `references/issue-steps.md`: every run
+- `references/choosing-the-kind.md`: every run
 - `references/kind-feature.md`: when the kind of plan is feature
 - `references/kind-bugfix.md`: when the kind of plan is bugfix, or when an issue of the plan would be a bugfix on its own
 - `references/kind-refactor.md`: when the kind of plan is refactor
@@ -56,6 +57,8 @@ An issue the request marks as related, such as `refs owner/repo#90`, isn't one t
 Read every issue first, before you read any code. Where these instructions start by setting up a plan worktree, do that after step 2 below instead of first: an issue that isn't ready to plan needs no worktree.
 
 The text of this section is in `references/issue-steps.md`: read that part every run.
+
+The text of this section is in `references/choosing-the-kind.md`: read that part every run.
 
 ## Instructions for Each Kind
 
