@@ -82,7 +82,8 @@ function Get-CallName($Call) {
 # Each file to read, relative to -Root, with the numbers of its changed lines, or $null to name every site in it.
 $files = [ordered]@{}
 if ($Base) {
-    $diff = @(git -C $Root -c core.quotePath=false diff --relative --unified=0 --no-color --no-ext-diff --diff-filter=d $Base -- '*.cs')
+    # Fixed prefixes keep the +++ b/<path> lines read below, whatever diff.noprefix or diff.mnemonicPrefix sets.
+    $diff = @(git -C $Root -c core.quotePath=false diff --relative --unified=0 --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --diff-filter=d $Base -- '*.cs')
     if ($LASTEXITCODE) { "git diff $Base failed with exit code $LASTEXITCODE."; exit 2 }
     $current = $null
     foreach ($line in $diff) {

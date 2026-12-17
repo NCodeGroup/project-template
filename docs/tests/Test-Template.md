@@ -316,7 +316,7 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
 - The C# conventions name `.template/Test-NestedCalls.ps1`, which finds the calls nested in another call's arguments that a change adds, and say `nameof(...)` isn't a call
   - **For:** .NET
 - `.template/Test-NestedCalls.ps1` names each call or `new` expression nested in another call's arguments, in an operand, an interpolation hole or an assertion too, by file, line and column, leaves a lambda, `nameof(...)` and an `obj` folder alone, and says none for a file without one
-  - With `-Base`, it names only the sites on the lines that differ from that commit, in a changed file and an untracked one, and exits 2 when Git can't read the commit
+  - With `-Base`, it names only the sites on the lines that differ from that commit, in a changed file and an untracked one, and exits 2 when Git can't read the commit, and it reads each path whichever prefix Git's `diff.mnemonicPrefix` or `diff.noprefix` gives it
   - **For:** The `dotnet` and `dotnet-library` renders
 - The C# conventions make a minor or patch upgrade a drop-in replacement only from the first stable release
   - **For:** .NET

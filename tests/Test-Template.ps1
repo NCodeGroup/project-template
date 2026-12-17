@@ -889,6 +889,7 @@ foreach ($case in $cases) {
             $nestedRepo = Join-Path $nestedFolder 'repo'
             Invoke-Git -C $nestedRepo init -q
             Invoke-Git -C $nestedRepo config core.autocrlf false
+            Invoke-Git -C $nestedRepo config diff.mnemonicPrefix true
             [IO.File]::WriteAllText((Join-Path $nestedRepo 'Old.cs'), "class Old`n{`n    void M() => A(B());`n}`n")
             Invoke-Git -C $nestedRepo add Old.cs
             Invoke-Git -C $nestedRepo -c commit.gpgsign=false commit -q -m 'Add Old.cs'
@@ -898,8 +899,12 @@ foreach ($case in $cases) {
             $nestedBaseCode = $LASTEXITCODE
             $nestedBadOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedRepo -Base no-such-commit 2>&1 | ForEach-Object { "$_" })
             $nestedBadCode = $LASTEXITCODE
+            Invoke-Git -C $nestedRepo config --unset diff.mnemonicPrefix
+            Invoke-Git -C $nestedRepo config diff.noprefix true
+            $nestedPrefixOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedRepo -Base HEAD 2>&1 | ForEach-Object { "$_" })
+            $nestedPrefixCode = $LASTEXITCODE
             $nestedBaseWant = "Old.cs:4:19: D() in an argument of C`nNew.cs:3:19: F() in an argument of E`nNested calls: 2 found"
-            Check "${name}: .template/Test-NestedCalls.ps1 -Base names only the sites on the lines that differ from that commit, in a changed file and in an untracked one, and exits 2 when Git can't read the commit" ($nestedBaseCode -eq 1 -and ($nestedBaseOut -join "`n") -ceq $nestedBaseWant -and $nestedBadCode -eq 2 -and ($nestedBadOut -join "`n").Contains('git diff no-such-commit failed')) "$($nestedBaseOut -join ' | ') || $($nestedBadOut -join ' | ')"
+            Check "${name}: .template/Test-NestedCalls.ps1 -Base names only the sites on the lines that differ from that commit, in a changed file and in an untracked one, and exits 2 when Git can't read the commit, and reads each path whichever prefix Git's diff.mnemonicPrefix or diff.noprefix gives it" ($nestedBaseCode -eq 1 -and ($nestedBaseOut -join "`n") -ceq $nestedBaseWant -and $nestedPrefixCode -eq 1 -and ($nestedPrefixOut -join "`n") -ceq $nestedBaseWant -and $nestedBadCode -eq 2 -and ($nestedBadOut -join "`n").Contains('git diff no-such-commit failed')) "$($nestedBaseOut -join ' | ') || $($nestedBadOut -join ' | ')"
         }
     }
     $releasesBullet = [regex]::Match($rulesText, '(?m)^- Releases: .*$').Value
