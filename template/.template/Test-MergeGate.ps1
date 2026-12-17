@@ -24,7 +24,7 @@
 
     The last line is the summary: "merge gate: complete", "merge gate: incomplete (<n> missing: <parts>[; <m> not
     readable: <parts>])", "merge gate: unreadable (<why>)", "merge gate: unenforceable (<why>)" for a repository whose
-    plan gives it no ruleset, or "merge gate: not required (<why>)" under merge: person, the default. The exit code is 0
+    plan gives it no ruleset, or "merge gate: not required (<why>)" under merge: person, the default when the line is missing. The exit code is 0
     for complete or not required, 1 for incomplete or unenforceable, and 2 for unreadable: nothing missing, but
     something not readable.
 

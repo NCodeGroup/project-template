@@ -228,7 +228,7 @@ Where the default branch's `AGENTS.md` Landing section says `merge: auto`, an ag
 
 It does so only while the merge gate is complete ([ADR-0064](../template/docs/decisions/project-template/0064-the-merge-gate-keeps-defects-off-the-default-branch-and-is-held-to-that-all-the-time.md)).
 
-Under `merge: person`, the default, the baseline runs no gate check.
+Under `merge: person`, the default when the line is missing, the baseline runs no gate check.
 It adds the merge queue to a public repository only once its `.template/Test-MergeGate.ps1` names [ADR-0904](../template/docs/decisions/project-template/0904-a-public-repository-merges-through-a-merge-queue-and-a-high-churn-file-takes-the-paved-path.md), so its gate counts the queue in place of the up-to-date requirement.
 Until then the run prints `merge queue: not added (<why>)`.
 A `merge` value that is neither `person` nor `auto` is treated as `person`, with a notice.
