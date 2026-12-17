@@ -885,6 +885,20 @@ foreach ($case in $cases) {
             $nestedCleanOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'clean') 2>&1 | ForEach-Object { "$_" })
             $nestedCleanCode = $LASTEXITCODE
             Check "${name}: .template/Test-NestedCalls.ps1 says none and exits 0 for a file without a nested call" ($nestedCleanCode -eq 0 -and ($nestedCleanOut -join "`n") -ceq 'Nested calls: none') ($nestedCleanOut -join ' | ')
+            # A folder with no C# file has nothing to name; a -Path or -Root that doesn't exist exits 2 and names it.
+            New-Item -ItemType Directory -Force (Join-Path $nestedFolder 'empty') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $nestedFolder 'empty\Notes.txt'), "No C# here.`n")
+            $nestedEmptyOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'empty') 2>&1 | ForEach-Object { "$_" })
+            $nestedEmptyCode = $LASTEXITCODE
+            Check "${name}: .template/Test-NestedCalls.ps1 says none and exits 0 for a folder that holds no C# file" ($nestedEmptyCode -eq 0 -and ($nestedEmptyOut -join "`n") -ceq 'Nested calls: none') ($nestedEmptyOut -join ' | ')
+            $nestedMissingPath = Join-Path $nestedFolder 'missing'
+            $nestedMissingOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path $nestedMissingPath 2>&1 | ForEach-Object { "$_" })
+            $nestedMissingCode = $LASTEXITCODE
+            Check "${name}: .template/Test-NestedCalls.ps1 exits 2 and names the entry for a -Path that doesn't exist" ($nestedMissingCode -eq 2 -and ($nestedMissingOut -join "`n") -ceq "No such file or folder: $nestedMissingPath") ($nestedMissingOut -join ' | ')
+            $nestedMissingRoot = Join-Path $nestedFolder 'missing-root'
+            $nestedRootOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedMissingRoot 2>&1 | ForEach-Object { "$_" })
+            $nestedRootCode = $LASTEXITCODE
+            Check "${name}: .template/Test-NestedCalls.ps1 exits 2 and names the folder for a -Root that doesn't exist" ($nestedRootCode -eq 2 -and ($nestedRootOut -join "`n") -ceq "No such folder: $nestedMissingRoot") ($nestedRootOut -join ' | ')
             # -Base: the working tree adds a nested call to a committed file and holds one in a file Git doesn't track.
             $nestedRepo = Join-Path $nestedFolder 'repo'
             Invoke-Git -C $nestedRepo init -q

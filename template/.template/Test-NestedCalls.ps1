@@ -18,9 +18,9 @@
     With -Base it reads only the *.cs files that differ from that commit, as git diff <Base> shows them, uncommitted
     changes and untracked files included, and names only the sites on lines that differ, so a review of a change sees
     that change's sites alone.
-    Prints "Nested calls: none" and exits 0 when there is no site, "Nested calls: <n> found" and exits 1 when there is
-    one, and exits 2 with the reason when it can't read what it was given, such as a -Path that doesn't exist or a
-    git command that fails.
+    Prints "Nested calls: none" and exits 0 when there is no site, also when there is no C# file to read,
+    "Nested calls: <n> found" and exits 1 when there is one, and exits 2 with the reason when it can't read what it
+    was given, such as a -Path or -Root that doesn't exist, a git command that fails or no C# parser in PowerShell.
 
 .PARAMETER Path
     The files and folders to read. Defaults to -Root. Not used with -Base.
@@ -90,7 +90,7 @@ if ($Base) {
         if ($line -cmatch '^\+\+\+ b/(.+)$') {
             $current = $Matches[1].TrimEnd("`t")
             $files[$current] = [Collections.Generic.HashSet[int]]::new()
-        } elseif ($current -and $line -cmatch '^@@ -\S+ \+(\d+)(?:,(\d+))? @@') {
+        } elseif ($current -and $line -cmatch '^@@ -\S+ \+([0-9]+)(?:,([0-9]+))? @@') {
             $start = [int]$Matches[1]
             $count = if ($Matches[2]) { [int]$Matches[2] } else { 1 }
             for ($n = $start; $n -lt $start + $count; $n++) { [void]$files[$current].Add($n) }
