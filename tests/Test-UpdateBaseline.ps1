@@ -377,6 +377,27 @@ $names = @(Get-ChildItem -LiteralPath (Join-Path $folder 'changelog.d') -File | 
 $ok = $out.Count -eq 1 -and $names.Count -eq 2 -and '20000101-baseline-5.0.0.md' -in $names -and @($names | Where-Object { $_ -cmatch '^[0-9]{8}-baseline-5\.0\.2\.md\z' }).Count -eq 1
 Check 'Update-Baseline: replaces an earlier baseline entry file no release published and keeps one a release published' $ok "Output: $($out -join ', '); files: $($names -join ', ')"
 
+# With no version tag, or a newest one whose tree has no changelog.d folder, no release published an entry file:
+# each earlier baseline entry file is replaced, with no warning.
+foreach ($case in @(@{ Name = 'no-tag'; Tagged = $false; Rule = 'with no version tag' }, @{ Name = 'tag-without-entries'; Tagged = $true; Rule = 'when the tree of the newest version tag has no changelog.d folder' })) {
+    $folder = New-Case "entry-file-$($case.Name)" @{ $csproj = Get-Project '5.0.1'; 'CHANGELOG.md' = "$changelogHead`n$changelogTail" }
+    Invoke-Git $folder @('init', '-q', '-b', 'main')
+    Invoke-Git $folder @('config', 'core.autocrlf', 'false')
+    if ($case.Tagged) {
+        Invoke-Git $folder @('add', '-A')
+        Invoke-Git $folder ($gitIdentity + @('commit', '-q', '-m', 'Release 5.0.1'))
+        Invoke-Git $folder @('tag', 'v5.0.1')
+    }
+    Write-Text (Join-Path $folder 'changelog.d/README.md') "# Changelog entries`n"
+    Write-Text (Join-Path $folder 'changelog.d/20000101-baseline-5.0.1.md') "### Changed`n`n$older`n"
+    Invoke-Git $folder @('add', '-A')
+    Invoke-Git $folder ($gitIdentity + @('commit', '-q', '-m', 'Raise the baseline to 5.0.1'))
+    $warnings = @(& $script -Version v5.0.2 -Root $folder -SkipNugetCheck 3>&1 6>$null | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
+    $names = @(Get-ChildItem -LiteralPath (Join-Path $folder 'changelog.d') -File | Where-Object Name -ne 'README.md' | ForEach-Object Name)
+    $ok = $warnings.Count -eq 0 -and $names.Count -eq 1 -and $names[0] -cmatch '^[0-9]{8}-baseline-5\.0\.2\.md\z'
+    Check "Update-Baseline: $($case.Rule), replaces each earlier baseline entry file, with no warning" $ok "warnings: $($warnings -join ' | '); files: $($names -join ', ')"
+}
+
 # An empty value, which keeps a package nuget.org doesn't list yet from the solution-wide baseline, gets a warning
 # that says to remove it once nuget.org lists the package.
 $folder = New-Case 'empty-value' @{ $csproj = "<Project Sdk=`"Microsoft.NET.Sdk`">`n  <PropertyGroup>`n    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>`n  </PropertyGroup>`n</Project>`n"; 'CHANGELOG.md' = "$changelogHead`n$changelogTail" }
@@ -390,7 +411,21 @@ $env:GIT_DIR = Join-Path $Work 'no-such-git-dir'
 try { $warnings = @(& $script -Version v5.0.2 -Root $folder -SkipNugetCheck 3>&1 6>$null | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object { $_.Message }) }
 finally { $env:GIT_DIR = $savedGitDir }
 $kept = Test-Path -LiteralPath (Join-Path $folder 'changelog.d/20000101-baseline-5.0.1.md') -PathType Leaf
-Check 'Update-Baseline: an earlier baseline entry file stays, with a warning, when Git can''t say which files a release published' ($kept -and @($warnings | Where-Object { $_.Contains('left each earlier baseline entry file as it is') }).Count -eq 1) "kept: $kept; warnings: $($warnings -join ' | ')"
+$named = @($warnings | Where-Object { $_.Contains('left each earlier baseline entry file as it is') -and $_.Contains('git tag --list --sort=-version:refname failed with exit code 128: ') -and $_.Contains('no-such-git-dir') }).Count -eq 1
+Check 'Update-Baseline: an earlier baseline entry file stays when Git fails to list the tags, with a warning that names the failed Git command and what Git printed' ($kept -and $named) "kept: $kept; warnings: $($warnings -join ' | ')"
+
+# A newest version tag that names a blob, whose tree Git can't list, keeps each earlier baseline entry file, with a
+# warning that names the failed command.
+$folder = New-Case 'entry-file-tag-not-a-tree' @{ $csproj = Get-Project '5.0.1'; 'CHANGELOG.md' = "$changelogHead`n$changelogTail"; 'changelog.d/README.md' = "# Changelog entries`n"; 'changelog.d/20000101-baseline-5.0.1.md' = "### Changed`n`n$older`n" }
+Invoke-Git $folder @('init', '-q', '-b', 'main')
+Invoke-Git $folder @('config', 'core.autocrlf', 'false')
+Invoke-Git $folder @('add', '-A')
+Invoke-Git $folder ($gitIdentity + @('commit', '-q', '-m', 'Release 5.0.1'))
+Invoke-Git $folder @('tag', 'v5.0.1', 'HEAD:CHANGELOG.md')
+$warnings = @(& $script -Version v5.0.2 -Root $folder -SkipNugetCheck 3>&1 6>$null | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
+$kept = Test-Path -LiteralPath (Join-Path $folder 'changelog.d/20000101-baseline-5.0.1.md') -PathType Leaf
+$named = @($warnings | Where-Object { $_.Contains('left each earlier baseline entry file as it is') -and $_.Contains('git ls-tree --name-only v5.0.1 -- changelog.d/ failed with exit code') }).Count -eq 1
+Check 'Update-Baseline: an earlier baseline entry file stays when Git fails to read the tree of the newest version tag, with a warning that names the failed Git command' ($kept -and $named) "kept: $kept; warnings: $($warnings -join ' | ')"
 
 $noRelease = "# Changelog`n`n## [Unreleased]`n`n### Added`n`n- A thing.`n"
 $folder = New-Case 'no-release-section' @{ $csproj = Get-Project '5.0.0'; 'CHANGELOG.md' = $noRelease }

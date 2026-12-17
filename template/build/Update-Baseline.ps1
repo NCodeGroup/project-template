@@ -68,6 +68,19 @@ function Test-Bom([string]$Path) {
     $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
 }
 
+# Runs git in $Root and returns the command, its exit code, its output lines and what it printed to standard error,
+# so a caller tells a failed read, which it can name in a warning, from a read that found nothing.
+function Read-Git([string[]]$GitArguments) {
+    $output = @(& git -C $Root @GitArguments 2>&1)
+    $code = $LASTEXITCODE
+    [pscustomobject]@{
+        Command  = "git $($GitArguments -join ' ')"
+        ExitCode = $code
+        Lines    = [string[]]@($output | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+        Error    = (@($output | Where-Object { $_ -is [Management.Automation.ErrorRecord] } | ForEach-Object { "$_".Trim() }) -join ' ')
+    }
+}
+
 if ($Version -notmatch '^v?([0-9]+\.[0-9]+\.[0-9]+)\z') {
     throw "'$Version' isn't a stable version such as 1.4.0 or v1.4.0: a prerelease is never a baseline."
 }
@@ -249,15 +262,23 @@ $entryFolder = Join-Path $Root 'changelog.d'
 $entryWritten = $false
 if (Test-Path -LiteralPath (Join-Path $entryFolder 'README.md') -PathType Leaf) {
     # An earlier raise's entry file names another baseline: replace each one the newest version tag's tree lacks,
-    # since no release published it; a release published each one that tree holds, so it stays.
-    $tags = @(& git -C $Root tag --list --sort=-version:refname 2>$null)
+    # since no release published it; a release published each one that tree holds, so it stays. With no version tag,
+    # or a newest one whose tree has no changelog.d folder, no release published any. Only a failed Git read leaves
+    # Git unable to say: then each earlier file stays, and the warning names the command and what Git printed.
     $published = $null
-    if (-not $LASTEXITCODE) {
-        $newestTag = @($tags | Where-Object { "$_" -cmatch '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })[0]
-        $published = if ($newestTag) { @(& git -C $Root ls-tree --name-only $newestTag -- changelog.d/ 2>$null) } else { @() }
-        if ($LASTEXITCODE) { $published = $null }
+    $read = Read-Git @('tag', '--list', '--sort=-version:refname')
+    if (-not $read.ExitCode) {
+        $newestTag = @($read.Lines | Where-Object { $_ -cmatch '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })[0]
+        if (-not $newestTag) { $published = [string[]]@() }
+        else {
+            $read = Read-Git @('ls-tree', '--name-only', $newestTag, '--', 'changelog.d/')
+            if (-not $read.ExitCode) { $published = $read.Lines }
+        }
     }
-    if ($null -eq $published) { Write-Warning "Couldn't read which changelog.d entry files a release published; left each earlier baseline entry file as it is." }
+    if ($null -eq $published) {
+        $printed = if ($read.Error) { ": $($read.Error)" } else { '' }
+        Write-Warning "Couldn't read which changelog.d entry files a release published: $($read.Command) failed with exit code $($read.ExitCode)$printed; left each earlier baseline entry file as it is."
+    }
     else {
         foreach ($earlier in @(Get-ChildItem -LiteralPath $entryFolder -File -Filter '*-baseline-*.md')) {
             if ("changelog.d/$($earlier.Name)" -cnotin $published) {
