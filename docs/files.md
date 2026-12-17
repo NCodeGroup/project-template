@@ -70,6 +70,8 @@ Replaced on every update. A project never edits them; an edit is discarded by th
 - `build/Update-Baseline.ps1` (.NET, `nuget_package`): Raises each `PackageValidationBaselineVersion` that `Directory.Build.props` or a project file sets to a released version once nuget.org lists it for every packable project
   - Never lowers one or adds one
   - Adds a `### Changed` entry to a Keep a Changelog file's `## [Unreleased]`, in place of any baseline entry an earlier run left there
+  - In a project with `changelog.d/README.md`, it writes the entry to `changelog.d/<date>-baseline-<version>.md` instead, in place of each earlier baseline entry file the newest version tag's tree lacks, since no release published it, and leaves each as it is when Git can't say which files a release published
+  - Warns about an empty `PackageValidationBaselineVersion`, which keeps that package from the solution-wide baseline, and says to remove the empty element once nuget.org lists the package
   - When it raises a project's baseline to a new major version, it removes the baseline suppressions (`IsBaselineSuppression` true, `PKV006`, `PKV007`) from the `CompatibilitySuppressions.xml` beside it, deleting the file when none is left
   - With `-RegenerateSuppressions`, it then packs each packable project it raised to a new major version once with `ApiCompatGenerateSuppressionFile=true`, so the file also holds the suppressions the default branch's changes since that release need, and removes the byte order mark the SDK writes
   - `raise-baseline.yml` runs it, and it runs by hand anywhere (ADR-0150)
@@ -463,6 +465,7 @@ Any other name, such as a file that version no longer renders, stops the update 
   - Left out where the `nuget_publisher` answer names the library's own publishing workflow (ADR-0139, [ADR-0151](../template/docs/decisions/project-template/0151-release-follow-ups-are-jobs-publish-calls.md))
 - `.github/workflows/raise-baseline.yml` (.NET, `nuget_package`): Called by `publish.yml` after it publishes a stable release, or by hand with a tag
   - It runs `build/Update-Baseline.ps1`, and again with `-RegenerateSuppressions` on the default branch as it is then, after installing the SDK `global.json` selects
+  - Its checkout and its fetch of the default branch keep the whole history, since the pack of a raise to a new major version computes a Nerdbank.GitVersioning version
   - Once nuget.org lists the version, it makes the raise again on the default branch as it is then, so the branch keeps every pull request merged during the wait
     - A workflow change merged in the moment before the push makes GitHub refuse it, since the job's token can't change a workflow; re-running the failed job finishes the work
   - It pushes `baseline-<version>` and opens an issue whose link opens its pull request

@@ -255,7 +255,7 @@ A `merge` value that is neither `person` nor `auto` is treated as `person`, with
   - `Helm chart` where the `helm_chart` answer names a chart: `.github/workflows/helm-chart.yml` lints it and runs `helm install --dry-run=server` on a `kind` cluster.
   - The check the `e2e_check` answer names, for an end-to-end suite: the template renders no job for it, so the project's own workflow runs the suite on `pull_request` and `merge_group` under that job name.
   - Each check the `required_checks` answer names, for the project's own workflows, once: the template renders no job for them either, so the project's workflows run them on `pull_request` and `merge_group` under those job names.
-  - Without a `.copier-answers.yml` the stack is unknown, so the part is `not readable`.
+  - Without a `.copier-answers.yml` the stack is unknown, so the part is `not readable`, except in the template's own repository, which holds `copier.yml` instead: there each check its ruleset requires from GitHub Actions is the gate's, one required from another app is `missing`, and so is the part when the ruleset requires none.
   - CodeQL counts through the code-scanning rule in a public repository and is `not required` in a private one, which runs no CodeQL ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
   - The script adds a required check only once its job is on the default branch, since a check that never reports blocks every merge: `-RequireChecks` overrides, and a `missing` line prints the command.
 - It turns "Allow auto-merge" on only when the check exits 0, so nothing is missing or not readable.
