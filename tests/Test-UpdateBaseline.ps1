@@ -357,6 +357,25 @@ $entryFiles = @(Get-ChildItem -LiteralPath (Join-Path $folder 'changelog.d') -Fi
 $ok = $out.Count -eq 1 -and $out[0] -eq '5.0.2' -and $entryFiles.Count -eq 1 -and $entryFiles[0].Name -cmatch '^[0-9]{8}-baseline-5\.0\.2\.md\z' -and [IO.File]::ReadAllText($entryFiles[0].FullName) -ceq "### Changed`n`n$entry`n" -and (Read-Text $folder 'CHANGELOG.md') -ceq "$changelogHead`n$changelogTail"
 Check 'Update-Baseline: with changelog.d/README.md, the entry goes to a file of its own in changelog.d and the changelog is left alone' $ok "Output: $($out -join ', '); files: $($entryFiles.Name -join ', ')"
 
+# An earlier raise's entry file that the newest version tag's tree lacks, so no release published it, is replaced;
+# one a release published stays.
+$folder = New-Case 'entry-file-unreleased' @{ $csproj = Get-Project '5.0.0'; 'CHANGELOG.md' = "$changelogHead`n$changelogTail"; 'changelog.d/README.md' = "# Changelog entries`n"; 'changelog.d/20000101-baseline-5.0.0.md' = "### Changed`n`n$oldest`n" }
+Invoke-Git $folder @('init', '-q', '-b', 'main')
+Invoke-Git $folder @('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'add', '-A')
+Invoke-Git $folder @('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'Release 5.0.1')
+Invoke-Git $folder @('tag', 'v5.0.1')
+Write-Text (Join-Path $folder 'changelog.d/20000102-baseline-5.0.1.md') "### Changed`n`n$older`n"
+$out = Invoke-Baseline $folder
+$names = @(Get-ChildItem -LiteralPath (Join-Path $folder 'changelog.d') -File | Where-Object Name -ne 'README.md' | ForEach-Object Name)
+$ok = $out.Count -eq 1 -and $names.Count -eq 2 -and '20000101-baseline-5.0.0.md' -in $names -and @($names | Where-Object { $_ -cmatch '^[0-9]{8}-baseline-5\.0\.2\.md\z' }).Count -eq 1
+Check 'Update-Baseline: replaces an earlier baseline entry file no release published and keeps one a release published' $ok "Output: $($out -join ', '); files: $($names -join ', ')"
+
+# An empty value, which keeps a package nuget.org doesn't list yet from the solution-wide baseline, gets a warning
+# that says to remove it once nuget.org lists the package.
+$folder = New-Case 'empty-value' @{ $csproj = "<Project Sdk=`"Microsoft.NET.Sdk`">`n  <PropertyGroup>`n    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>`n  </PropertyGroup>`n</Project>`n"; 'CHANGELOG.md' = "$changelogHead`n$changelogTail" }
+$warnings = @(& $script -Version v5.0.2 -Root $folder -SkipNugetCheck 3>&1 6>$null | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
+Check 'Update-Baseline: an empty PackageValidationBaselineVersion gets a warning to remove it once nuget.org lists the package' (@($warnings | Where-Object { $_.Contains('remove that empty element once nuget.org lists') }).Count -eq 1) ($warnings -join ' | ')
+
 $noRelease = "# Changelog`n`n## [Unreleased]`n`n### Added`n`n- A thing.`n"
 $folder = New-Case 'no-release-section' @{ $csproj = Get-Project '5.0.0'; 'CHANGELOG.md' = $noRelease }
 $out = Invoke-Baseline $folder
