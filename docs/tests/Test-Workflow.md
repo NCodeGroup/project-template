@@ -84,6 +84,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format searches the tests a second time for an old text with each apostrophe written twice, cites the comment limit GitHub's REST API enforces, and records an issue the plan completes that isn't a follow-up in a `Completes` decision, which the follow-up check judges
   - **For:** Always
+- The plan format settles a Done-when's reads and time, a tool the project sets up, whole texts and their layout, a person's step, the dry run's set-up, which plans release, where the gate runs, follow-ups, shared steps, a long plan's snapshot and entry files
+  - **For:** Always
 - The plan format's backtick example for a Done-when, run as an executor runs it, exits 1 while the text is missing and 0 once it is there, and a Done-when that ends in a test that gives `True` or `False` ends with an exit
   - **For:** Always
 - The planning commands and `/run-issues` settle the hooks and the push branch in the main checkout before they create a worktree
@@ -216,6 +218,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `plan-issue` reads every open pull request a page at a time and counts only a same-repository one by the project's people that names the issue, by its description or its `worktree-issue-<number>` branch
   - **For:** Always
+- `plan-issue` reads other pull requests' files, plans a stale snapshot's issue again, stops on a pushed branch's pull request and clears a closed blocker's callout, and the docs, bugfix and worktree texts settle records, untested code and an older command copy
+  - **For:** Always
 - `plan-issue` stops on an issue that doesn't fit one plan, the plan format keeps `PLAN.md` at most 65,000 characters long, and `run-issues-all-in` lifts that limit, its snapshot posted in parts
   - **For:** Always
 - `plan-issue` stops on an issue whose work has landed, in a plan for several keeps it on the `Issue:` line with no step, recording what landed it, and plans only what is left of one that partly landed
@@ -241,11 +245,13 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `replan-step`
 
-- `replan-step`'s Copilot skill reads its numbered steps from the parts `steps-1` and `steps-2`, which every run reads and its entry's list names with that case (ADR-0906)
+- `replan-step`'s Copilot skill reads its numbered steps from the parts `steps-1`, `dry-run` and `steps-2`, which every run reads and its entry's list names with that case (ADR-0906)
   - **For:** Always
 - `replan-step` comments on every issue only for a change of scope and counts only the plan branch's own `Re-plan step N` commits, and `run-issues` stops on a failed check whose fix lies only in another repository
   - **For:** Always
 - `replan-step` counts a step's re-plans first, follows a renumbered step, defines protected paths, closes briefs added late and tries a step on the plan's commit with its new files and earlier written steps; `orchestrate-plan` records a split brief once
+  - **For:** Always
+- `replan-step` finds the plan format, keeps a plan's length, splits and writes queued briefs and sets up its dry run; the executors copy whole texts and leave a person's step to the person; `review-plan-diff` reads its argument, the issue and the suites the diff feeds
   - **For:** Always
 - `replan-step` leaves a step beyond its authority escalated with the route the project gives, which `orchestrate-plan` and `run-issues` stop on; `triage-issues` names how to find what landed a done issue; Problems and Lessons files no problem a later template release fixed; `ship-plan` names each step with no commit; `plan-template-update` reads each version's release notes
   - **For:** Always
@@ -259,7 +265,7 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `review-plan-diff`
 
-- `review-plan-diff`'s Copilot skill reads its numbered steps from the part `steps`, which every run reads and its entry's list names with that case (ADR-0906)
+- `review-plan-diff`'s Copilot skill reads its numbered steps from the parts `steps-1` and `steps-2`, which every run reads and its entry's list names with that case (ADR-0906)
   - **For:** Always
 - A follow-up whose files are in another repository starts with `` `<owner/repo>`: `` in the plan format, `review-plan-diff` and `run-issues`, and `ship-plan` files it in that repository with that repository's label, lists one it can't file there, and never files it here; `finish-plan` names it apart
   - **For:** Always
@@ -416,7 +422,7 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `ship-plan`
 
-- `ship-plan`'s Copilot skill reads its numbered stages from the parts `task-1` to `task-6`, which every run reads, and each section a run needs only in one case, from The Push Branch to The Board, from a part of its own, which its entry's list names with that case (ADR-0906)
+- `ship-plan`'s Copilot skill reads its numbered stages from the parts `task-1` to `task-8`, which every run reads, and each section a run needs only in one case, from The Push Branch to The Board, from a part of its own, which its entry's list names with that case (ADR-0906)
   - **For:** Always
 - A plan marks a follow-up only a person can do, `ship-plan` files it with the `needs-person` label and never under an epic, `plan-issue` refuses such an issue, `run-issues` leaves it out of its queue, `triage-issues` routes it to the maintainer and `run-epic` stops it
   - **For:** Always
@@ -468,6 +474,8 @@ Each check is under the first command it names, or under Every Command when it n
   - In a pre-release project, `plan-template-update` writes each `- Template <tag>:` line as what that version brings, and `ship-plan` holds the pull request's title and description to the pre-release wording
   - **For:** Always
 
+- `ship-plan`, `run-issues`, `run-issues-all-in` and `address-feedback` settle late follow-ups, re-plan lines, the push and its review request, numbered rows both sides took, a fix step's tool setup, a pull request found landing and the findings a run declined
+  - **For:** Always
 - `ship-plan` lists the protected paths the state script's `protected-paths` line names, edited by hand first, and stops when the line is `unknown`, and `run-issues-all-in` lists them the same way
   - **For:** Always
 - `ship-plan` shows the landing summary and goes on without asking when the extra instructions say `answered`, which also answers `run-feedback`'s question
@@ -485,17 +493,9 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `triage-issues` fetches `origin` before it judges an issue done, reads the code from the default branch's `origin` ref, and stops when the fetch fails
   - **For:** Always
+- `triage-issues` reads plain and empty requests and dated waits, `run-epic` leaves another session's stories alone, the Fable commands pick their role by the serving model, a run searches its own rules before filing, and `analyze-decision`, `finish-plan` and `best-practices` settle their new cases
+  - **For:** Always
 - `triage-issues` reads the open pull requests once, a page at a time, judges no issue ready when that read fails, and, with `plan-issue`, counts a pull request as naming an issue only by a `Closes`, `Fixes`, `Resolves` or `Refs` line or its `worktree-issue-<number>` branch
   - **For:** Always
 - `triage-issues` triages only its own people's issues and names a needed decision, `best-practices` and `analyze-decision` recover `origin/HEAD`, `decompose-issue` files on past a refused sub-issue link and links records absolutely, and `finish-plan` leaves a refused worktree with `keep`
-  - **For:** Always
-- The plan format settles a Done-when's reads and time, a tool the project sets up, whole texts and their layout, a person's step, the dry run's set-up, which plans release, where the gate runs, follow-ups, shared steps, a long plan's snapshot and entry files
-  - **For:** Always
-- `plan-issue` reads other pull requests' files, plans a stale snapshot's issue again, stops on a pushed branch's pull request and clears a closed blocker's callout, and the docs, bugfix and worktree texts settle records, untested code and an older command copy
-  - **For:** Always
-- `replan-step` finds the plan format, keeps a plan's length, splits and writes queued briefs and sets up its dry run; the executors copy whole texts and leave a person's step to the person; `review-plan-diff` reads its argument, the issue and the suites the diff feeds
-  - **For:** Always
-- `ship-plan`, `run-issues`, `run-issues-all-in` and `address-feedback` settle late follow-ups, re-plan lines, the push and its review request, numbered rows both sides took, a fix step's tool setup, a pull request found landing and the findings a run declined
-  - **For:** Always
-- `triage-issues` reads plain and empty requests and dated waits, `run-epic` leaves another session's stories alone, the Fable commands pick their role by the serving model, a run searches its own rules before filing, and `analyze-decision`, `finish-plan` and `best-practices` settle their new cases
   - **For:** Always
