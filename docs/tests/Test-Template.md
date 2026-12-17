@@ -182,6 +182,8 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - **For:** Every render; the commands where Claude Code is in `workflow_tools`
 - `docs/decisions/README.md`'s Writing Rules name a pinned tool, package, action or template version by the file that pins it, never by its version number
   - **For:** Every render
+- `docs/decisions/README.md` and `0000-template.md` keep each number of a record amended again, in ascending order, in its status note and index row, and date a record by the UTC day
+  - **For:** Every render
 - The dev container:
   - the Dockerfile's one `FROM` names the stack's image by tag and digest
   - `devcontainer.json` pins each Feature to a version and runs `.template/Initialize-DevContainer.ps1`, which parses and whose help names `.template/Initialize-Nvs.ps1` and `build/Install-Dotnet.ps1` only where the render has them
