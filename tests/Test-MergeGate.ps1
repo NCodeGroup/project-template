@@ -339,6 +339,11 @@ try {
     $s = New-GateState; (Get-Rule $s 'required_status_checks').parameters.strict_required_status_checks_policy = $false; Set-GateState $s
     $r = Invoke-Gate
     Check 'up to date: a merge queue that merges groups doesn''t stand in for it' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: required checks on an up-to-date branch: missing')) $r.Output
+    # The template's own repository holds copier.yml and no .copier-answers.yml: each check its ruleset requires
+    # from GitHub Actions is the gate's.
+    $s = New-GateState; $s.files.Remove('.copier-answers.yml'); $s.files['copier.yml'] = "_subdirectory: template`n"; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'template repository: the checks its ruleset requires from GitHub Actions make the required checks part' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete' -and (Test-Line $r 'merge gate: required check build-and-test: present')) $r.Output
     Check 'up to date: the gate script names ADR-0904, the mark tools/Set-RepositoryBaseline.ps1 looks for' ((Get-Content -Raw -LiteralPath $gate).Contains('ADR-0904')) $gate
 
     # 3. Rules count from every active ruleset that applies.
