@@ -10,8 +10,12 @@ This command is in parts. Read this file whole first, then each part the list be
 - `references/plan-format-3.md`: before you write `PLAN.md`
 - `references/plan-format-4.md`: before you write `PLAN.md`
 - `references/plan-format-5.md`: before you write `PLAN.md`
-- `references/plan-format-6.md`: when the request names an issue
-- `references/plan-format-7.md`: once you have written `PLAN.md`, and whenever a `gh` command fails because GitHub's GraphQL API is refused
+- `references/plan-format-6.md`: before you write `PLAN.md`
+- `references/plan-format-7.md`: before you write `PLAN.md`
+- `references/plan-format-8.md`: before you write `PLAN.md`
+- `references/plan-format-9.md`: when the request names an issue
+- `references/plan-format-10.md`: once you have written `PLAN.md`
+- `references/plan-format-11.md`: once you have written `PLAN.md`, and whenever a `gh` command fails because GitHub's GraphQL API is refused
 - `references/template-feedback.md`: before your final reply
 
 ## Plan in a worktree of its own
@@ -45,13 +49,19 @@ Research first, then design:
 The text of this section is in `references/plan-format-1.md`: read that part before you write `PLAN.md`.
 The text of this section is in `references/plan-format-2.md`: read that part before you write `PLAN.md`.
 The text of this section is in `references/plan-format-3.md`: read that part before you write `PLAN.md`.
-
 The text of this section is in `references/plan-format-4.md`: read that part before you write `PLAN.md`.
-
 The text of this section is in `references/plan-format-5.md`: read that part before you write `PLAN.md`.
 
-The text of this section is in `references/plan-format-6.md`: read that part when the request names an issue.
+The text of this section is in `references/plan-format-6.md`: read that part before you write `PLAN.md`.
 
-The text of this section is in `references/plan-format-7.md`: read that part once you have written `PLAN.md`, and whenever a `gh` command fails because GitHub's GraphQL API is refused.
+The text of this section is in `references/plan-format-7.md`: read that part before you write `PLAN.md`.
+
+The text of this section is in `references/plan-format-8.md`: read that part before you write `PLAN.md`.
+
+The text of this section is in `references/plan-format-9.md`: read that part when the request names an issue.
+
+The text of this section is in `references/plan-format-10.md`: read that part once you have written `PLAN.md`.
+
+The text of this section is in `references/plan-format-11.md`: read that part once you have written `PLAN.md`, and whenever a `gh` command fails because GitHub's GraphQL API is refused.
 
 The text of this section is in `references/template-feedback.md`: read that part before your final reply.
