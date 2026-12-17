@@ -489,3 +489,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `triage-issues` triages only its own people's issues and names a needed decision, `best-practices` and `analyze-decision` recover `origin/HEAD`, `decompose-issue` files on past a refused sub-issue link and links records absolutely, and `finish-plan` leaves a refused worktree with `keep`
   - **For:** Always
+- The plan format settles a Done-when's reads and time, a tool the project sets up, whole texts and their layout, a person's step, the dry run's set-up, which plans release, where the gate runs, follow-ups, shared steps, a long plan's snapshot and entry files
+  - **For:** Always
+- `plan-issue` reads other pull requests' files, plans a stale snapshot's issue again, stops on a pushed branch's pull request and clears a closed blocker's callout, and the docs, bugfix and worktree texts settle records, untested code and an older command copy
+  - **For:** Always
