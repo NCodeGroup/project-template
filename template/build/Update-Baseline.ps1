@@ -12,11 +12,12 @@
     every file already holds the version or a later one. When it raises a project's baseline to a new major version, it
     removes the baseline suppressions (IsBaselineSuppression true, PKV006 and PKV007) from the
     CompatibilitySuppressions.xml beside the project, which match nothing once the baseline is that major's first
-    release, keeps the others, and deletes the file when none is left. It adds a ### Changed entry under
-    ## [Unreleased] of a Keep a Changelog file with a release section, in place of any baseline entry an earlier run
-    left there, and never touches a release section; in a project that keeps its entries in changelog.d/, as
-    changelog.d/README.md there says, it writes the entry to changelog.d/<date>-baseline-<version>.md instead and leaves
-    the changelog as it is. It prints the version it set, or nothing.
+    release, keeps the others, and deletes the file when none is left. It adds a ### Changed entry under ## [Unreleased]
+    of a Keep a Changelog file with a release section, in place of any baseline entry an earlier run left there, and
+    never touches a release section; in a project that keeps its entries in changelog.d/, as changelog.d/README.md there
+    says, it writes the entry to changelog.d/<date>-baseline-<version>.md instead, in place of each earlier baseline
+    entry file that the newest version tag's tree lacks, since no release published it, and leaves the changelog as it
+    is. It prints the version it set, or nothing.
 
     With -RegenerateSuppressions, after a raise to a new major version, it packs each packable project the raise
     reached it for once with ApiCompatGenerateSuppressionFile=true, which needs the .NET SDK; raise-baseline.yml
@@ -100,7 +101,8 @@ foreach ($candidate in $candidates) {
             $value = $m.Groups[2].Value
             $parsed = $null
             if (-not [System.Management.Automation.SemanticVersion]::TryParse($value, [ref]$parsed)) {
-                Write-Warning "${relative}: PackageValidationBaselineVersion '$value' isn't a version; left as it is."
+                if (-not $value.Trim()) { Write-Warning "${relative}: PackageValidationBaselineVersion is empty, which keeps this package from the solution-wide baseline: remove that empty element once nuget.org lists the package; left as it is." }
+                else { Write-Warning "${relative}: PackageValidationBaselineVersion '$value' isn't a version; left as it is." }
                 return $m.Value
             }
             if ($parsed -ge $targetVersion) { return $m.Value }
@@ -246,6 +248,24 @@ if ($RegenerateSuppressions) {
 $entryFolder = Join-Path $Root 'changelog.d'
 $entryWritten = $false
 if (Test-Path -LiteralPath (Join-Path $entryFolder 'README.md') -PathType Leaf) {
+    # An earlier raise's entry file names another baseline: replace each one the newest version tag's tree lacks,
+    # since no release published it; a release published each one that tree holds, so it stays.
+    $tags = @(& git -C $Root tag --list --sort=-version:refname 2>$null)
+    $published = $null
+    if (-not $LASTEXITCODE) {
+        $newestTag = @($tags | Where-Object { "$_" -cmatch '^v?[0-9]+\.[0-9]+\.[0-9]+\z' })[0]
+        $published = if ($newestTag) { @(& git -C $Root ls-tree --name-only $newestTag -- changelog.d/ 2>$null) } else { @() }
+        if ($LASTEXITCODE) { $published = $null }
+    }
+    if ($null -eq $published) { Write-Warning "Couldn't read which changelog.d entry files a release published; left each earlier baseline entry file as it is." }
+    else {
+        foreach ($earlier in @(Get-ChildItem -LiteralPath $entryFolder -File -Filter '*-baseline-*.md')) {
+            if ("changelog.d/$($earlier.Name)" -cnotin $published) {
+                Remove-Item -LiteralPath $earlier.FullName
+                Write-Host "Removed changelog.d/$($earlier.Name), an earlier raise's entry that no release published."
+            }
+        }
+    }
     $entryName = "$(Get-Date -AsUTC -Format yyyyMMdd)-baseline-$target.md"
     [IO.File]::WriteAllText((Join-Path $entryFolder $entryName), "### Changed`n`n- Package validation compares each package with the published $target package.`n", [Text.UTF8Encoding]::new($false))
     Write-Host "Wrote the changelog entry to changelog.d/$entryName."
