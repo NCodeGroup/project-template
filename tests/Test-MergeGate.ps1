@@ -344,6 +344,12 @@ try {
     $s = New-GateState; $s.files.Remove('.copier-answers.yml'); $s.files['copier.yml'] = "_subdirectory: template`n"; Set-GateState $s
     $r = Invoke-Gate
     Check 'template repository: the checks its ruleset requires from GitHub Actions make the required checks part' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete' -and (Test-Line $r 'merge gate: required check build-and-test: present')) $r.Output
+    $s = New-GateState; $s.files.Remove('.copier-answers.yml'); $s.files['copier.yml'] = "_subdirectory: template`n"; (@((Get-Rule $s 'required_status_checks').parameters.required_status_checks | Where-Object { $_.context -eq 'build-and-test' })[0]).integration_id = 99; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'template repository: a check its ruleset requires from another app is missing' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: required check build-and-test: missing (required from app 99)')) $r.Output
+    $s = New-GateState; $s.files.Remove('.copier-answers.yml'); $s.files['copier.yml'] = "_subdirectory: template`n"; Remove-Rule $s 'required_status_checks'; Set-GateState $s
+    $r = Invoke-Gate
+    Check 'template repository: a ruleset that requires no check makes the required checks part missing' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: required checks: missing (no active ruleset on main requires a check)')) $r.Output
     Check 'up to date: the gate script names ADR-0904, the mark tools/Set-RepositoryBaseline.ps1 looks for' ((Get-Content -Raw -LiteralPath $gate).Contains('ADR-0904')) $gate
 
     # 3. Rules count from every active ruleset that applies.
