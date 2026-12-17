@@ -253,6 +253,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `replan-step` finds the plan format, keeps a plan's length, splits and writes queued briefs and sets up its dry run; the executors copy whole texts and leave a person's step to the person; `review-plan-diff` reads its argument, the issue and the suites the diff feeds
   - **For:** Always
+- `review-plan-diff` runs the nested-call scan a .NET project has, `.template/Test-NestedCalls.ps1 -Base <base>`, on the C# files the diff changes, and counts each site it names as a departure and a failed run as none
+  - **For:** Always
 - `replan-step` leaves a step beyond its authority escalated with the route the project gives, which `orchestrate-plan` and `run-issues` stop on; `triage-issues` names how to find what landed a done issue; Problems and Lessons files no problem a later template release fixed; `ship-plan` names each step with no commit; `plan-template-update` reads each version's release notes
   - **For:** Always
 

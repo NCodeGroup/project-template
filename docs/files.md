@@ -86,6 +86,9 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - Prints the statement and branch coverage
   - With the `coverage_gate` answer, fails CI below 90% of the statements or 80% of the branches, the OpenSSF Best Practices gold thresholds
   - A report without branch data, as Pester writes, counts its branches as covered ([ADR-0026](../template/docs/decisions/project-template/0026-tests-gate-coverage-at-the-gold-thresholds-and-a-release-waits-for-them.md))
+- `.template/Test-NestedCalls.ps1` (.NET): Names each call or `new` expression nested in another call's arguments in C# files, which the C# conventions forbid, with the C# parser PowerShell ships
+  - With `-Base <commit>`, only those on the lines that differ from that commit, as `/review-plan-diff` runs it on a change's C# files
+  - Exits 1 when it names one, and 2 when it can't read its input
 - `.template/Test-ReproducibleBuild.ps1` (.NET, `nuget_package`): Packs twice and compares entry by entry; run by the `reproducible-build` job of `ci.yml`
 - `.template/Test-FileHeaders.ps1`: Fails on a tracked source file:
   - Outside the template's folders
