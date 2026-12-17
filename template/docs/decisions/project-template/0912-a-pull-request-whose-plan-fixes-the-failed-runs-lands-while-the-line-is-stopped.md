@@ -21,6 +21,8 @@ publication that waits 30 minutes did ([#1356](https://github.com/NCodeGroup/pro
    that commit has passed, and no workflow that watches the commit lacks a run on it
    ([ADR-0080](0080-a-push-workflow-that-doesnt-run-on-a-merge-commit-stops-the-line.md)). Its title, its description,
    a label or a comment never make a pull request one, and neither does a plan that names only some of the failed runs.
+   A run's URL is `https://github.com/<owner>/<repo>/actions/runs/<id>`: a URL whose id only starts with the run's id
+   names another run.
 2. The stopped line holds back neither the merge recommendation of a pull request that fixes it nor, under
    `merge: auto`, its landing. Every other condition of the recommendation and of the landing still holds for it, and
    every other pull request stays held back. This amends ADR-0067 decision 2.
