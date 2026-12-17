@@ -24,7 +24,7 @@
     - packs nothing for a raise within one major version
   - It runs the lines of `raise-baseline.yml` that list the suppression files in a Git fixture and checks that the pull request description names the deleted, the edited and the added file
   - It checks that the checkout and the fetch of the default branch in `raise-baseline.yml` keep the whole history
-  - It runs the lines of `raise-baseline.yml` that make the raise again on the default branch in a clone whose origin took a workflow change during the wait: the branch starts from the newest commit, with the raise, and a default branch that already has the version leaves nothing to push
+  - It runs the lines of `raise-baseline.yml` that make the raise again on the default branch in a clone whose origin took a workflow change during the wait, checked out with LF line endings as the workflow's Linux runner does: the branch starts from the newest commit, with the raise, and a default branch that already has the version leaves nothing to push
   - It drops the entry file the first raise left in `changelog.d/`, so a raise that crosses midnight UTC commits one entry
   - It refuses a prerelease
   - Against stand-ins for nuget.org and `Start-Sleep`, it:

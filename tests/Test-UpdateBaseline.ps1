@@ -287,7 +287,9 @@ function New-RaiseClone([string]$Name) {
     Invoke-Git $seed ($gitIdentity + @('commit', '-q', '-m', 'Fixture'))
     Invoke-Git $seed @('push', '-q', 'origin', 'main')
     $job = Join-Path $Work "$Name-job"
-    git clone -q --depth 1 ([uri]::new($origin)).AbsoluteUri $job
+    # The job's clone checks out LF line endings, as raise-baseline.yml's ubuntu-latest runner does, whatever
+    # core.autocrlf the machine's Git config sets, such as Git for Windows' true: the checks compare LF text.
+    git clone -q -c core.autocrlf=false --depth 1 ([uri]::new($origin)).AbsoluteUri $job
     if ($LASTEXITCODE) { throw "git clone failed with exit code $LASTEXITCODE." }
     & (Join-Path $job 'build/Update-Baseline.ps1') -Version 5.0.2 -SkipNugetCheck 6>$null | Out-Null
     @{ Seed = $seed; Job = $job }
