@@ -389,7 +389,23 @@ Add-RulesetPart 'required checks on an up-to-date branch' ($oneAtATime -or [bool
 # Part 10: the jobs the template renders, each required from GitHub Actions (the template's ADR-0064).
 $answers = Get-RepositoryFile '.copier-answers.yml'
 if ($answers.Why) { Add-Part 'required checks' 'not readable' $answers.Why }
-elseif ($answers.Missing) { Add-Part 'required checks' 'not readable' "no .copier-answers.yml names the repository's stack, so the gate can't tell which checks it needs" }
+elseif ($answers.Missing) {
+    # The template's own repository renders no project, so it holds copier.yml and no .copier-answers.yml: each check
+    # its ruleset requires is the gate's, required from GitHub Actions.
+    $template = Get-RepositoryFile 'copier.yml'
+    if ($template.Why) { Add-Part 'required checks' 'not readable' $template.Why }
+    elseif ($template.Missing) { Add-Part 'required checks' 'not readable' "no .copier-answers.yml names the repository's stack, so the gate can't tell which checks it needs" }
+    elseif ($rulesetsWhy) { Add-Part 'required checks' 'not readable' $rulesetsWhy }
+    else {
+        $required = @(Get-RuleParameters 'required_status_checks' | ForEach-Object { @($_.required_status_checks) } | Where-Object { $_ })
+        if (-not $required.Count) { Add-Part 'required checks' 'missing' "no active ruleset on $branch requires a check" }
+        foreach ($check in $required) {
+            $id = $check.integration_id
+            if ($id -eq 15368) { Add-Part "required check $($check.context)" 'present' }
+            else { Add-Part "required check $($check.context)" 'missing' "required from $(if ($null -eq $id) { 'any app, not GitHub Actions' } else { "app $id" })" }
+        }
+    }
+}
 else {
     $contexts = @(Get-RequiredContexts $answers.Text)
     $checks = @(Get-RuleParameters 'required_status_checks' | ForEach-Object { @($_.required_status_checks) } | Where-Object { $_ })
