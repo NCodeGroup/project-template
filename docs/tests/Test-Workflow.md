@@ -84,6 +84,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format searches the tests a second time for an old text with each apostrophe written twice, cites the comment limit GitHub's REST API enforces, and records an issue the plan completes that isn't a follow-up in a `Completes` decision, which the follow-up check judges
   - **For:** Always
+- The plan format settles a Done-when's reads and time, a tool the project sets up, whole texts and their layout, a person's step, the dry run's set-up, which plans release, where the gate runs, follow-ups, shared steps, a long plan's snapshot and entry files
+  - **For:** Always
 - The plan format's backtick example for a Done-when, run as an executor runs it, exits 1 while the text is missing and 0 once it is there, and a Done-when that ends in a test that gives `True` or `False` ends with an exit
   - **For:** Always
 - The planning commands and `/run-issues` settle the hooks and the push branch in the main checkout before they create a worktree
@@ -216,6 +218,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `plan-issue` reads every open pull request a page at a time and counts only a same-repository one by the project's people that names the issue, by its description or its `worktree-issue-<number>` branch
   - **For:** Always
+- `plan-issue` reads other pull requests' files, plans a stale snapshot's issue again, stops on a pushed branch's pull request and clears a closed blocker's callout, and the docs, bugfix and worktree texts settle records, untested code and an older command copy
+  - **For:** Always
 - `plan-issue` stops on an issue that doesn't fit one plan, the plan format keeps `PLAN.md` at most 65,000 characters long, and `run-issues-all-in` lifts that limit, its snapshot posted in parts
   - **For:** Always
 - `plan-issue` stops on an issue whose work has landed, in a plan for several keeps it on the `Issue:` line with no step, recording what landed it, and plans only what is left of one that partly landed
@@ -241,11 +245,15 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `replan-step`
 
-- `replan-step`'s Copilot skill reads its numbered steps from the parts `steps-1` and `steps-2`, which every run reads and its entry's list names with that case (ADR-0906)
+- `replan-step`'s Copilot skill reads its numbered steps from the parts `steps-1`, `dry-run` and `steps-2`, which every run reads and its entry's list names with that case (ADR-0906)
   - **For:** Always
 - `replan-step` comments on every issue only for a change of scope and counts only the plan branch's own `Re-plan step N` commits, and `run-issues` stops on a failed check whose fix lies only in another repository
   - **For:** Always
 - `replan-step` counts a step's re-plans first, follows a renumbered step, defines protected paths, closes briefs added late and tries a step on the plan's commit with its new files and earlier written steps; `orchestrate-plan` records a split brief once
+  - **For:** Always
+- `replan-step` finds the plan format, keeps a plan's length, splits and writes queued briefs and sets up its dry run; the executors copy whole texts and leave a person's step to the person; `review-plan-diff` reads its argument, the issue and the suites the diff feeds
+  - **For:** Always
+- `review-plan-diff` runs the nested-call scan a .NET project has, `.template/Test-NestedCalls.ps1 -Base <base>`, on the C# files the diff changes, and counts each site it names as a departure and a failed run as none
   - **For:** Always
 - `replan-step` leaves a step beyond its authority escalated with the route the project gives, which `orchestrate-plan` and `run-issues` stop on; `triage-issues` names how to find what landed a done issue; Problems and Lessons files no problem a later template release fixed; `ship-plan` names each step with no commit; `plan-template-update` reads each version's release notes
   - **For:** Always
@@ -259,7 +267,7 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `review-plan-diff`
 
-- `review-plan-diff`'s Copilot skill reads its numbered steps from the part `steps`, which every run reads and its entry's list names with that case (ADR-0906)
+- `review-plan-diff`'s Copilot skill reads its numbered steps from the parts `steps-1` and `steps-2`, which every run reads and its entry's list names with that case (ADR-0906)
   - **For:** Always
 - A follow-up whose files are in another repository starts with `` `<owner/repo>`: `` in the plan format, `review-plan-diff` and `run-issues`, and `ship-plan` files it in that repository with that repository's label, lists one it can't file there, and never files it here; `finish-plan` names it apart
   - **For:** Always
@@ -330,10 +338,12 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `_land-auto.md` and `_stop-the-line.md` are in each generated copy of `run-issues` and `run-feedback`, and `run-issues-all-in` names their sections
   - Under `merge: auto`, a clean pull request lands only after `.template/Test-MergeGate.ps1 -Landing` exits 0, by marking it ready and turning on auto-merge, never by pressing merge
+  - Under `merge: auto`, Land the Pull Request resolves a review bot's thread answered `Autopilot: fixed in` one commit, or several for a finding several steps fix, only when each commit it names is a hash in the pull request's history and the bot has reviewed a head that holds them all
   - A failed run on the merge commit stops every landing
   - Under every `merge` value, no generated copy of `run-issues`, `run-issues-all-in` or `run-feedback` recommends a merge while an Actions run on the default branch's newest commit has failed
   - Stop the Line leaves out every run whose `path` starts with `dynamic/dependabot/`, a Dependabot update job, which never breaks the line (ADR-0069)
   - Stop the Line stops on a workflow whose `push` trigger takes the newest commit and that has no run on it two hours after the commit reached the default branch, never counting it as passed, and reverts nothing for it (ADR-0080)
+  - Stop the Line lets a run recommend, and under `merge: auto` land, a pull request whose plan names in its Goal each failed run on the newest commit as a run it fixes, never one only a title, description, label or comment names, and re-runs none of those runs, and Land the Pull Request keeps checking for it while the line is stopped (ADR-0912)
   - Stop the Line's notice says the merge recommendation waits for the runs on the newest commit that haven't completed, naming each, and never calls the branch broken while only such runs hold the line
   - Under `merge: auto`, a pull request in the merge queue counts as landing, as one whose `auto_merge` isn't `null` does: Land the Pull Request reads `isInMergeQueue`, or the queue's events where GraphQL is refused, never reads the `removed_from_merge_queue` that follows a merge as auto-merge turned off, and Stop the Line takes such a pull request out of the queue
   - `_land-auto.md` opens with its `merge=auto` guard, `_stop-the-line.md` with the guard that limits all but its hold on the recommendation to `merge: auto`, and the rules that keep `merge: person` from merging are still there word for word
@@ -416,7 +426,7 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `ship-plan`
 
-- `ship-plan`'s Copilot skill reads its numbered stages from the parts `task-1` to `task-6`, which every run reads, and each section a run needs only in one case, from The Push Branch to The Board, from a part of its own, which its entry's list names with that case (ADR-0906)
+- `ship-plan`'s Copilot skill reads its numbered stages from the parts `task-1` to `task-8`, which every run reads, and each section a run needs only in one case, from The Push Branch to The Board, from a part of its own, which its entry's list names with that case (ADR-0906)
   - **For:** Always
 - A plan marks a follow-up only a person can do, `ship-plan` files it with the `needs-person` label and never under an epic, `plan-issue` refuses such an issue, `run-issues` leaves it out of its queue, `triage-issues` routes it to the maintainer and `run-epic` stops it
   - **For:** Always
@@ -468,6 +478,8 @@ Each check is under the first command it names, or under Every Command when it n
   - In a pre-release project, `plan-template-update` writes each `- Template <tag>:` line as what that version brings, and `ship-plan` holds the pull request's title and description to the pre-release wording
   - **For:** Always
 
+- `ship-plan`, `run-issues`, `run-issues-all-in` and `address-feedback` settle late follow-ups, re-plan lines, the push and its review request, numbered rows both sides took, a fix step's tool setup, a pull request found landing and the findings a run declined
+  - **For:** Always
 - `ship-plan` lists the protected paths the state script's `protected-paths` line names, edited by hand first, and stops when the line is `unknown`, and `run-issues-all-in` lists them the same way
   - **For:** Always
 - `ship-plan` shows the landing summary and goes on without asking when the extra instructions say `answered`, which also answers `run-feedback`'s question
@@ -484,6 +496,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `triage-issues` judges an issue whose change already landed `done`, checked against the code, and routes it to the maintainer to close as completed, with no decline label
   - **For:** Always
 - `triage-issues` fetches `origin` before it judges an issue done, reads the code from the default branch's `origin` ref, and stops when the fetch fails
+  - **For:** Always
+- `triage-issues` reads plain and empty requests and dated waits, `run-epic` leaves another session's stories alone, the Fable commands pick their role by the serving model, a run searches its own rules before filing, and `analyze-decision`, `finish-plan` and `best-practices` settle their new cases
   - **For:** Always
 - `triage-issues` reads the open pull requests once, a page at a time, judges no issue ready when that read fails, and, with `plan-issue`, counts a pull request as naming an issue only by a `Closes`, `Fixes`, `Resolves` or `Refs` line or its `worktree-issue-<number>` branch
   - **For:** Always

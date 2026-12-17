@@ -176,6 +176,7 @@ _exclude:
     /Directory.Packages.props
     /global.json
     /nuget.config
+    .template/Test-NestedCalls.ps1
     {% endif %}
   - |-
     {% if stack is defined and nuget_package is defined and not (stack == 'dotnet' and nuget_package) %}

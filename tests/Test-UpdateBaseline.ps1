@@ -261,6 +261,11 @@ $from = [Array]::FindIndex($refreshLines, [Predicate[string]] { param($l) $l -ma
 $to = [Array]::FindIndex($refreshLines, [Predicate[string]] { param($l) $l.StartsWith('if (-not $set)') })
 $refresh = if ($from -ge 0 -and $to -gt $from) { @($refreshLines[$from..$to] | Where-Object { $_ -notmatch '^(- (name|uses): |id: |if: |shell: |env:$|run: \|$|[A-Z_]+: \$\{\{)' }) } else { @() }
 Check 'raise-baseline.yml: has the lines that make the raise again on the newest default branch' ($refresh.Count -ge 5) "lines: $($refresh.Count)"
+# The raise to a new major version packs with Nerdbank.GitVersioning, which needs the whole history: the checkout
+# and the fetch of the default branch keep it.
+$workflowText = Get-Content -Raw -LiteralPath $workflow
+$wholeHistory = $workflowText.Contains("`n          fetch-depth: 0`n") -and -not $workflowText.Contains('--depth')
+Check 'raise-baseline.yml: the checkout and the fetch of the default branch keep the whole history' $wholeHistory 'no fetch-depth: 0, or a --depth'
 $gitIdentity = @('-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=NUL')
 function Invoke-Git([string]$Folder, [string[]]$GitArguments) {
     $out = & git -C $Folder @GitArguments 2>&1
@@ -282,7 +287,9 @@ function New-RaiseClone([string]$Name) {
     Invoke-Git $seed ($gitIdentity + @('commit', '-q', '-m', 'Fixture'))
     Invoke-Git $seed @('push', '-q', 'origin', 'main')
     $job = Join-Path $Work "$Name-job"
-    git clone -q --depth 1 ([uri]::new($origin)).AbsoluteUri $job
+    # The job's clone checks out LF line endings, as raise-baseline.yml's ubuntu-latest runner does, whatever
+    # core.autocrlf the machine's Git config sets, such as Git for Windows' true: the checks compare LF text.
+    git clone -q -c core.autocrlf=false --depth 1 ([uri]::new($origin)).AbsoluteUri $job
     if ($LASTEXITCODE) { throw "git clone failed with exit code $LASTEXITCODE." }
     & (Join-Path $job 'build/Update-Baseline.ps1') -Version 5.0.2 -SkipNugetCheck 6>$null | Out-Null
     @{ Seed = $seed; Job = $job }
@@ -356,6 +363,69 @@ $out = Invoke-Baseline $folder
 $entryFiles = @(Get-ChildItem -LiteralPath (Join-Path $folder 'changelog.d') -File | Where-Object Name -ne 'README.md')
 $ok = $out.Count -eq 1 -and $out[0] -eq '5.0.2' -and $entryFiles.Count -eq 1 -and $entryFiles[0].Name -cmatch '^[0-9]{8}-baseline-5\.0\.2\.md\z' -and [IO.File]::ReadAllText($entryFiles[0].FullName) -ceq "### Changed`n`n$entry`n" -and (Read-Text $folder 'CHANGELOG.md') -ceq "$changelogHead`n$changelogTail"
 Check 'Update-Baseline: with changelog.d/README.md, the entry goes to a file of its own in changelog.d and the changelog is left alone' $ok "Output: $($out -join ', '); files: $($entryFiles.Name -join ', ')"
+
+# An earlier raise's entry file that the newest version tag's tree lacks, so no release published it, is replaced;
+# one a release published stays.
+$folder = New-Case 'entry-file-unreleased' @{ $csproj = Get-Project '5.0.0'; 'CHANGELOG.md' = "$changelogHead`n$changelogTail"; 'changelog.d/README.md' = "# Changelog entries`n"; 'changelog.d/20000101-baseline-5.0.0.md' = "### Changed`n`n$oldest`n" }
+Invoke-Git $folder @('init', '-q', '-b', 'main')
+Invoke-Git $folder @('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'add', '-A')
+Invoke-Git $folder @('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'Release 5.0.1')
+Invoke-Git $folder @('tag', 'v5.0.1')
+Write-Text (Join-Path $folder 'changelog.d/20000102-baseline-5.0.1.md') "### Changed`n`n$older`n"
+$out = Invoke-Baseline $folder
+$names = @(Get-ChildItem -LiteralPath (Join-Path $folder 'changelog.d') -File | Where-Object Name -ne 'README.md' | ForEach-Object Name)
+$ok = $out.Count -eq 1 -and $names.Count -eq 2 -and '20000101-baseline-5.0.0.md' -in $names -and @($names | Where-Object { $_ -cmatch '^[0-9]{8}-baseline-5\.0\.2\.md\z' }).Count -eq 1
+Check 'Update-Baseline: replaces an earlier baseline entry file no release published and keeps one a release published' $ok "Output: $($out -join ', '); files: $($names -join ', ')"
+
+# With no version tag, or a newest one whose tree has no changelog.d folder, no release published an entry file:
+# each earlier baseline entry file is replaced, with no warning.
+foreach ($case in @(@{ Name = 'no-tag'; Tagged = $false; Rule = 'with no version tag' }, @{ Name = 'tag-without-entries'; Tagged = $true; Rule = 'when the tree of the newest version tag has no changelog.d folder' })) {
+    $folder = New-Case "entry-file-$($case.Name)" @{ $csproj = Get-Project '5.0.1'; 'CHANGELOG.md' = "$changelogHead`n$changelogTail" }
+    Invoke-Git $folder @('init', '-q', '-b', 'main')
+    Invoke-Git $folder @('config', 'core.autocrlf', 'false')
+    if ($case.Tagged) {
+        Invoke-Git $folder @('add', '-A')
+        Invoke-Git $folder ($gitIdentity + @('commit', '-q', '-m', 'Release 5.0.1'))
+        Invoke-Git $folder @('tag', 'v5.0.1')
+    }
+    Write-Text (Join-Path $folder 'changelog.d/README.md') "# Changelog entries`n"
+    Write-Text (Join-Path $folder 'changelog.d/20000101-baseline-5.0.1.md') "### Changed`n`n$older`n"
+    Invoke-Git $folder @('add', '-A')
+    Invoke-Git $folder ($gitIdentity + @('commit', '-q', '-m', 'Raise the baseline to 5.0.1'))
+    $warnings = @(& $script -Version v5.0.2 -Root $folder -SkipNugetCheck 3>&1 6>$null | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
+    $names = @(Get-ChildItem -LiteralPath (Join-Path $folder 'changelog.d') -File | Where-Object Name -ne 'README.md' | ForEach-Object Name)
+    $ok = $warnings.Count -eq 0 -and $names.Count -eq 1 -and $names[0] -cmatch '^[0-9]{8}-baseline-5\.0\.2\.md\z'
+    Check "Update-Baseline: $($case.Rule), replaces each earlier baseline entry file, with no warning" $ok "warnings: $($warnings -join ' | '); files: $($names -join ', ')"
+}
+
+# An empty value, which keeps a package nuget.org doesn't list yet from the solution-wide baseline, gets a warning
+# that says to remove it once nuget.org lists the package.
+$folder = New-Case 'empty-value' @{ $csproj = "<Project Sdk=`"Microsoft.NET.Sdk`">`n  <PropertyGroup>`n    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>`n  </PropertyGroup>`n</Project>`n"; 'CHANGELOG.md' = "$changelogHead`n$changelogTail" }
+$warnings = @(& $script -Version v5.0.2 -Root $folder -SkipNugetCheck 3>&1 6>$null | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
+Check 'Update-Baseline: an empty PackageValidationBaselineVersion gets a warning to remove it once nuget.org lists the package' (@($warnings | Where-Object { $_.Contains('remove that empty element once nuget.org lists') }).Count -eq 1) ($warnings -join ' | ')
+
+# When Git can't say which entry files a release published, each earlier baseline entry file stays, with a warning.
+$folder = New-Case 'entry-file-unreadable' @{ $csproj = Get-Project '5.0.1'; 'CHANGELOG.md' = "$changelogHead`n$changelogTail"; 'changelog.d/README.md' = "# Changelog entries`n"; 'changelog.d/20000101-baseline-5.0.1.md' = "### Changed`n`n$older`n" }
+$savedGitDir = $env:GIT_DIR
+$env:GIT_DIR = Join-Path $Work 'no-such-git-dir'
+try { $warnings = @(& $script -Version v5.0.2 -Root $folder -SkipNugetCheck 3>&1 6>$null | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object { $_.Message }) }
+finally { $env:GIT_DIR = $savedGitDir }
+$kept = Test-Path -LiteralPath (Join-Path $folder 'changelog.d/20000101-baseline-5.0.1.md') -PathType Leaf
+$named = @($warnings | Where-Object { $_.Contains('left each earlier baseline entry file as it is') -and $_.Contains('git tag --list --sort=-version:refname failed with exit code 128: ') -and $_.Contains('no-such-git-dir') }).Count -eq 1
+Check 'Update-Baseline: an earlier baseline entry file stays when Git fails to list the tags, with a warning that names the failed Git command and what Git printed' ($kept -and $named) "kept: $kept; warnings: $($warnings -join ' | ')"
+
+# A newest version tag that names a blob, whose tree Git can't list, keeps each earlier baseline entry file, with a
+# warning that names the failed command.
+$folder = New-Case 'entry-file-tag-not-a-tree' @{ $csproj = Get-Project '5.0.1'; 'CHANGELOG.md' = "$changelogHead`n$changelogTail"; 'changelog.d/README.md' = "# Changelog entries`n"; 'changelog.d/20000101-baseline-5.0.1.md' = "### Changed`n`n$older`n" }
+Invoke-Git $folder @('init', '-q', '-b', 'main')
+Invoke-Git $folder @('config', 'core.autocrlf', 'false')
+Invoke-Git $folder @('add', '-A')
+Invoke-Git $folder ($gitIdentity + @('commit', '-q', '-m', 'Release 5.0.1'))
+Invoke-Git $folder @('tag', 'v5.0.1', 'HEAD:CHANGELOG.md')
+$warnings = @(& $script -Version v5.0.2 -Root $folder -SkipNugetCheck 3>&1 6>$null | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
+$kept = Test-Path -LiteralPath (Join-Path $folder 'changelog.d/20000101-baseline-5.0.1.md') -PathType Leaf
+$named = @($warnings | Where-Object { $_.Contains('left each earlier baseline entry file as it is') -and $_.Contains('git ls-tree --name-only v5.0.1 -- changelog.d/ failed with exit code') }).Count -eq 1
+Check 'Update-Baseline: an earlier baseline entry file stays when Git fails to read the tree of the newest version tag, with a warning that names the failed Git command' ($kept -and $named) "kept: $kept; warnings: $($warnings -join ' | ')"
 
 $noRelease = "# Changelog`n`n## [Unreleased]`n`n### Added`n`n- A thing.`n"
 $folder = New-Case 'no-release-section' @{ $csproj = Get-Project '5.0.0'; 'CHANGELOG.md' = $noRelease }

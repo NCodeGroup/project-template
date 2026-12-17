@@ -701,6 +701,17 @@ try {
     Set-MergedRequest $ff.Head $ff.Head -Newer 'CLOSED'
     $r = Test-State (Get-State $ff.Repo) @{ pr = '6 MERGED'; merge = $ff.Head; landed = 'yes' }
     Check 'local: a merged pull request is named when HEAD is already on the default branch, under a newer closed one' $r.Ok $r.Detail
+    # A pull request closed without merging counts only when it holds this plan's commits, so one an earlier plan
+    # left on a branch of the same name names no pull request.
+    $earlier = @{ number = 9; state = 'closed'; merged_at = $null; merge_commit_sha = $null; head = @{ sha = '1111111111111111111111111111111111111111'; ref = 'worktree-merged' }; base = @{ ref = 'main' } }
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @($earlier) -Depth 3)
+    $r = Test-State (Get-State $gh.Repo) @{ pr = '-' }
+    Check 'local: a pull request closed without merging whose head the branch never held names no pull request' $r.Ok $r.Detail
+    $own = @{ number = 9; state = 'closed'; merged_at = $null; merge_commit_sha = $null; head = @{ sha = $gh.Head; ref = 'worktree-merged' }; base = @{ ref = 'main' } }
+    Write-Text (Join-Path $bin 'pr.json') (ConvertTo-Json -InputObject @($own) -Depth 3)
+    $r = Test-State (Get-State $gh.Repo) @{ pr = '9 CLOSED' }
+    Check 'local: a pull request closed without merging whose head the branch holds is still named' $r.Ok $r.Detail
+    Set-MergedRequest $ff.Head $ff.Head -Newer 'CLOSED'
 
     Set-HostApi @{ 'repos/{owner}/{repo}/rules/branches/main' = @(@{ type = 'pull_request' }) }
     $r = Test-State (Get-State $gh.Repo) @{ protected = 'host' }

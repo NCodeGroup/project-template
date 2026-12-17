@@ -226,7 +226,7 @@ $toolFiles = @{
     local = '.github\agents\local-implementer.agent.md', '.github\agents\hybrid-planner.agent.md',
         '.github\prompts\plan-feature.prompt.md', '.github\prompts\execute-step-local.prompt.md'
 }
-$dotnetOnly = 'Directory.Build.props', 'build\ProjectTemplate.props', 'build\ProjectTemplate.globalconfig', 'build\ProjectTemplate.Tests.globalconfig', 'build\BannedSymbols.txt', 'build\dod.ps1', 'build\Get-TestRuntimes.ps1', 'build\Install-Dotnet.ps1', 'build\Test-DotnetSupport.ps1', 'Directory.Packages.props', 'global.json', 'nuget.config', 'docs\metrics.md',
+$dotnetOnly = '.template\Test-NestedCalls.ps1', 'Directory.Build.props', 'build\ProjectTemplate.props', 'build\ProjectTemplate.globalconfig', 'build\ProjectTemplate.Tests.globalconfig', 'build\BannedSymbols.txt', 'build\dod.ps1', 'build\Get-TestRuntimes.ps1', 'build\Install-Dotnet.ps1', 'build\Test-DotnetSupport.ps1', 'Directory.Packages.props', 'global.json', 'nuget.config', 'docs\metrics.md',
     '.claude\rules\csharp.md', '.claude\rules\csharp-tests.md', '.github\instructions\csharp.instructions.md', '.github\instructions\csharp-tests.instructions.md', 'docs\decisions\project-template\0156-*.md', 'docs\decisions\project-template\0155-*.md'
 # Files only a project that needs Node.js gets (stack node, or uses_node answered yes).
 $nodeOnly = '.node-version', '.template\Initialize-Nvs.ps1', '.template\Use-Node.ps1', '.template\use-node.sh', '.template\install-nvs.sh', 'docs\decisions\project-template\0200-*.md', 'docs\decisions\project-template\0202-*.md', 'docs\decisions\project-template\0203-*.md'
@@ -830,6 +830,97 @@ foreach ($case in $cases) {
     $ownedUnlisted = @(Get-ChildItem -LiteralPath (Join-Path $dest 'build') -File -ErrorAction SilentlyContinue | Where-Object { (Get-Content -LiteralPath $_.FullName -TotalCount 12 | Out-String).Contains('template updates replace this file') -and -not $rulesText.Contains("``build/$($_.Name)``") } | ForEach-Object Name)
     Check "${name}: project-template.instructions.md names each build/ file whose header says template updates replace it among the files the template owns" (-not $ownedUnlisted) ($ownedUnlisted -join ', ')
     Check "${name}: project-template.instructions.md says how a project takes over a template-owned file with the project_owned_files answer" ($rulesText.Contains('takes it over with the `project_owned_files` answer')) 'project-template.instructions.md'
+    if ($case.Stack -eq 'dotnet') {
+        # The rules name each stage build/dod.ps1 runs, and the C# rules settle the members the read-only interface
+        # rule covers, the forms a nested call takes, the region for a constant and a new test project's first file.
+        $dodBullet = [regex]::Match($rulesText, '(?m)^- `\./build/dod\.ps1` is the Definition of Done: .*$').Value
+        $csharpRules = [IO.File]::ReadAllText((Join-Path $dest '.github\instructions\csharp.instructions.md'))
+        $testRules = [IO.File]::ReadAllText((Join-Path $dest '.github\instructions\csharp-tests.instructions.md'))
+        $dotnetRulesOk = $dodBullet.Contains('`-SkipCoverage`') -and ($dodBullet.Contains('README layout') -eq ($case.Data.nuget_package -eq 'true')) -and $csharpRules.Contains('as analyzer CA1859 asks') -and $csharpRules.Contains('a lambda body passed as an argument is left alone') -and $testRules.Contains('`{ConstantName} Property Tests`') -and $testRules.Contains('gets its first `.cs` file in the same change that creates it')
+        Check "${name}: the .NET rules name each dod.ps1 stage and settle nested calls, read-only parameters, constant regions and a new test project's first file" $dotnetRulesOk $dodBullet
+        Check "${name}: the C# conventions name .template/Test-NestedCalls.ps1, which finds the calls nested in another call's arguments that a change adds, and say nameof(...) isn't a call" ($csharpRules.Contains('`./.template/Test-NestedCalls.ps1 -Base <commit>` names each one a change adds since that commit') -and $csharpRules.Contains('and `nameof(...)` isn''t a call.')) 'csharp.instructions.md'
+        if ($name -in 'dotnet', 'dotnet-library') {
+            # .template/Test-NestedCalls.ps1 names each call or new expression an argument of another call holds, in an
+            # operand, an interpolation hole or an assertion too, leaves lambdas, nameof(...) and obj folders alone, and
+            # with -Base names only the sites on the lines that differ from that commit.
+            $nestedScan = Join-Path $dest '.template\Test-NestedCalls.ps1'
+            $nestedFolder = Join-Path $Work "$name-nested-calls"
+            New-Item -ItemType Directory -Force (Join-Path $nestedFolder 'src\obj'), (Join-Path $nestedFolder 'clean'), (Join-Path $nestedFolder 'repo') | Out-Null
+            $nestedSites = @(
+                'namespace Demo;'
+                ''
+                'internal sealed class Sites(int seed) : Base(Seed(seed))'
+                '{'
+                '    internal static void Run(string[] parts, int value)'
+                '    {'
+                '        Console.WriteLine(string.Join(" ", parts));'
+                '        Console.WriteLine("80" + new string(''0'', 94));'
+                '        Console.WriteLine($"{string.Join(" ", parts)}");'
+                '        Assert.Equal(value, Parse("1"));'
+                '        var items = new List<int>(Enumerable.Range(0, value));'
+                '        Console.WriteLine(nameof(value));'
+                '        var mapped = parts.Select(part => part.Trim());'
+                '        Use(new());'
+                '        Console.WriteLine(mapped);'
+                '    }'
+                '}'
+                ''
+            ) -join "`n"
+            [IO.File]::WriteAllText((Join-Path $nestedFolder 'src\Sites.cs'), $nestedSites)
+            [IO.File]::WriteAllText((Join-Path $nestedFolder 'src\obj\Generated.cs'), "class Generated { void M() => A(B()); }`n")
+            $nestedOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'src') 2>&1 | ForEach-Object { "$_" })
+            $nestedCode = $LASTEXITCODE
+            $nestedWant = @(
+                'src/Sites.cs:3:46: Seed(seed) in an argument of Base'
+                'src/Sites.cs:7:27: string.Join(" ", parts) in an argument of Console.WriteLine'
+                'src/Sites.cs:8:34: new string(''0'', 94) in an argument of Console.WriteLine'
+                'src/Sites.cs:9:30: string.Join(" ", parts) in an argument of Console.WriteLine'
+                'src/Sites.cs:10:29: Parse("1") in an argument of Assert.Equal'
+                'src/Sites.cs:11:35: Enumerable.Range(0, value) in an argument of new List<int>'
+                'src/Sites.cs:14:13: new() in an argument of Use'
+                'Nested calls: 7 found'
+            ) -join "`n"
+            Check "${name}: .template/Test-NestedCalls.ps1 names each call or new expression nested in another call's arguments, in an operand, an interpolation hole or an assertion too, and leaves a lambda, nameof(...) and an obj folder alone" ($nestedCode -eq 1 -and ($nestedOut -join "`n") -ceq $nestedWant) ($nestedOut -join ' | ')
+            [IO.File]::WriteAllText((Join-Path $nestedFolder 'clean\Clean.cs'), "class Clean`n{`n    void M(string text)`n    {`n        var trimmed = text.Trim();`n        Use(trimmed);`n    }`n}`n")
+            $nestedCleanOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'clean') 2>&1 | ForEach-Object { "$_" })
+            $nestedCleanCode = $LASTEXITCODE
+            Check "${name}: .template/Test-NestedCalls.ps1 says none and exits 0 for a file without a nested call" ($nestedCleanCode -eq 0 -and ($nestedCleanOut -join "`n") -ceq 'Nested calls: none') ($nestedCleanOut -join ' | ')
+            # A folder with no C# file has nothing to name; a -Path or -Root that doesn't exist exits 2 and names it.
+            New-Item -ItemType Directory -Force (Join-Path $nestedFolder 'empty') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $nestedFolder 'empty\Notes.txt'), "No C# here.`n")
+            $nestedEmptyOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'empty') 2>&1 | ForEach-Object { "$_" })
+            $nestedEmptyCode = $LASTEXITCODE
+            Check "${name}: .template/Test-NestedCalls.ps1 says none and exits 0 for a folder that holds no C# file" ($nestedEmptyCode -eq 0 -and ($nestedEmptyOut -join "`n") -ceq 'Nested calls: none') ($nestedEmptyOut -join ' | ')
+            $nestedMissingPath = Join-Path $nestedFolder 'missing'
+            $nestedMissingOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path $nestedMissingPath 2>&1 | ForEach-Object { "$_" })
+            $nestedMissingCode = $LASTEXITCODE
+            Check "${name}: .template/Test-NestedCalls.ps1 exits 2 and names the entry for a -Path that doesn't exist" ($nestedMissingCode -eq 2 -and ($nestedMissingOut -join "`n") -ceq "No such file or folder: $nestedMissingPath") ($nestedMissingOut -join ' | ')
+            $nestedMissingRoot = Join-Path $nestedFolder 'missing-root'
+            $nestedRootOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedMissingRoot 2>&1 | ForEach-Object { "$_" })
+            $nestedRootCode = $LASTEXITCODE
+            Check "${name}: .template/Test-NestedCalls.ps1 exits 2 and names the folder for a -Root that doesn't exist" ($nestedRootCode -eq 2 -and ($nestedRootOut -join "`n") -ceq "No such folder: $nestedMissingRoot") ($nestedRootOut -join ' | ')
+            # -Base: the working tree adds a nested call to a committed file and holds one in a file Git doesn't track.
+            $nestedRepo = Join-Path $nestedFolder 'repo'
+            Invoke-Git -C $nestedRepo init -q
+            Invoke-Git -C $nestedRepo config core.autocrlf false
+            Invoke-Git -C $nestedRepo config diff.mnemonicPrefix true
+            [IO.File]::WriteAllText((Join-Path $nestedRepo 'Old.cs'), "class Old`n{`n    void M() => A(B());`n}`n")
+            Invoke-Git -C $nestedRepo add Old.cs
+            Invoke-Git -C $nestedRepo -c commit.gpgsign=false commit -q -m 'Add Old.cs'
+            [IO.File]::WriteAllText((Join-Path $nestedRepo 'Old.cs'), "class Old`n{`n    void M() => A(B());`n    void N() => C(D());`n}`n")
+            [IO.File]::WriteAllText((Join-Path $nestedRepo 'New.cs'), "class New`n{`n    void M() => E(F());`n}`n")
+            $nestedBaseOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedRepo -Base HEAD 2>&1 | ForEach-Object { "$_" })
+            $nestedBaseCode = $LASTEXITCODE
+            $nestedBadOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedRepo -Base no-such-commit 2>&1 | ForEach-Object { "$_" })
+            $nestedBadCode = $LASTEXITCODE
+            Invoke-Git -C $nestedRepo config --unset diff.mnemonicPrefix
+            Invoke-Git -C $nestedRepo config diff.noprefix true
+            $nestedPrefixOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedRepo -Base HEAD 2>&1 | ForEach-Object { "$_" })
+            $nestedPrefixCode = $LASTEXITCODE
+            $nestedBaseWant = "Old.cs:4:19: D() in an argument of C`nNew.cs:3:19: F() in an argument of E`nNested calls: 2 found"
+            Check "${name}: .template/Test-NestedCalls.ps1 -Base names only the sites on the lines that differ from that commit, in a changed file and in an untracked one, and exits 2 when Git can't read the commit, and reads each path whichever prefix Git's diff.mnemonicPrefix or diff.noprefix gives it" ($nestedBaseCode -eq 1 -and ($nestedBaseOut -join "`n") -ceq $nestedBaseWant -and $nestedPrefixCode -eq 1 -and ($nestedPrefixOut -join "`n") -ceq $nestedBaseWant -and $nestedBadCode -eq 2 -and ($nestedBadOut -join "`n").Contains('git diff no-such-commit failed')) "$($nestedBaseOut -join ' | ') || $($nestedBadOut -join ' | ')"
+        }
+    }
     $releasesBullet = [regex]::Match($rulesText, '(?m)^- Releases: .*$').Value
     $ownPublishing = [bool]$case.Data.nuget_publisher
     $releasesOk = if ($case.Stack -eq 'dotnet' -and $case.Data.nuget_package -eq 'true') {
@@ -845,6 +936,11 @@ foreach ($case in $cases) {
     Check "${name}: the template rules say run-issues-all-in asks for a review after every push but the one that opens the pull request" ($rulesText.Contains('asks NCode Review for a review after every push but the one that opens the pull request, which NCode Review reviews on its own, sets no caps')) ''
     $decisionsReadme = Get-Content -LiteralPath (Join-Path $dest 'docs\decisions\README.md') -Raw
     Check "${name}: docs/decisions/README.md's Writing Rules name a pinned tool, package, action or template version by the file that pins it, never by its version number" ($decisionsReadme -match '(?s)## Writing Rules.*Name a pinned tool, package, action or template version by the file that pins it, such as a workflow or\s+`\.copier-answers\.yml`, never by its version number.*## The Template''s Decisions') ''
+    # A record amended again keeps each number in its status note and index row, and a record's date is its UTC day.
+    $decisionsFlat = $decisionsReadme -replace '\s+', ' '
+    $recordFlat = (Get-Content -LiteralPath (Join-Path $dest 'docs\decisions\0000-template.md') -Raw) -replace '\s+', ' '
+    $amendedAgainOk = $decisionsFlat.Contains('A record amended again keeps each number in its note, in ascending order') -and $decisionsFlat.Contains('an index row whose record both amends one and is amended holds both notes, the amends first') -and $recordFlat.Contains('one that several later records change keeps each number, in ascending order') -and $recordFlat.Contains('Its date is the day it is written, in UTC')
+    Check "${name}: docs/decisions/README.md and 0000-template.md keep each number of a record amended again, in ascending order, in its status note and index row, and date a record by the UTC day" $amendedAgainOk ''
     $claudeFile = Join-Path $dest 'CLAUDE.md'
     Check "${name}: the template rules, and CLAUDE.md where the project has it, say a filter run of run-issues-all-in changes protected paths once the maintainer authorizes them in the session" ($rulesText.Contains('or, with a filter, once you authorize them in the session') -and (-not (Test-Path -LiteralPath $claudeFile) -or (Get-Content -Raw -LiteralPath $claudeFile).Contains('or once you authorize them in the session'))) ''
     Check "${name}: the template rules, and CLAUDE.md where the project has it, say a protected:yes word in the request authorizes protected paths from the start" ($rulesText.Contains('or with a `protected:yes` word in the request') -and $rulesText.Contains('A `protected:yes` word authorizes protected paths from the start for each story whose action the pass''s own session takes') -and (-not (Test-Path -LiteralPath $claudeFile) -or (Get-Content -Raw -LiteralPath $claudeFile).Contains('or with a `protected:yes` word in the request'))) ''
