@@ -9,6 +9,7 @@
   - It leaves a changelog without a release section alone
   - In a project with `changelog.d/README.md`, it writes its entry to `changelog.d/<date>-baseline-<version>.md` and leaves the changelog alone
   - It replaces each earlier baseline entry file the newest version tag's tree lacks, since no release published it, and keeps one that tree holds
+  - It keeps each earlier baseline entry file, with a warning, when Git can't say which files a release published
   - It warns that an empty `PackageValidationBaselineVersion` keeps a package from the solution-wide baseline, and says to remove that empty element once nuget.org lists the package
   - It replaces the baseline entries an earlier run left in `[Unreleased]` with one, and leaves one in a release section
   - It changes nothing on a second run
@@ -23,6 +24,7 @@
     - packs nothing for a raise within one major version
   - It runs the lines of `raise-baseline.yml` that list the suppression files in a Git fixture and checks that the pull request description names the deleted, the edited and the added file
   - It runs the lines of `raise-baseline.yml` that make the raise again on the default branch in a clone whose origin took a workflow change during the wait: the branch starts from the newest commit, with the raise, and a default branch that already has the version leaves nothing to push
+  - It checks that the checkout and the fetch of the default branch in `raise-baseline.yml` keep the whole history
   - It drops the entry file the first raise left in `changelog.d/`, so a raise that crosses midnight UTC commits one entry
   - It refuses a prerelease
   - Against stand-ins for nuget.org and `Start-Sleep`, it:

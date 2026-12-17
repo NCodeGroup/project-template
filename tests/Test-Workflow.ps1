@@ -1467,7 +1467,7 @@ $stepPartCases = [ordered]@{
     'continue-plan' = [ordered]@{ 'steps' = 'every run' }
     'offer-issues' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run' }
     'orchestrate-plan' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run' }
-    'replan-step' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run' }
+    'replan-step' = [ordered]@{ 'steps-1' = 'every run'; 'dry-run' = 'every run'; 'steps-2' = 'every run' }
     'review-plan-diff' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run' }
     'run-issues-all-in' = [ordered]@{ 'changes-1' = 'every run'; 'changes-2' = 'every run'; 'changes-3' = 'every run' }
 }

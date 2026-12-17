@@ -261,6 +261,11 @@ $from = [Array]::FindIndex($refreshLines, [Predicate[string]] { param($l) $l -ma
 $to = [Array]::FindIndex($refreshLines, [Predicate[string]] { param($l) $l.StartsWith('if (-not $set)') })
 $refresh = if ($from -ge 0 -and $to -gt $from) { @($refreshLines[$from..$to] | Where-Object { $_ -notmatch '^(- (name|uses): |id: |if: |shell: |env:$|run: \|$|[A-Z_]+: \$\{\{)' }) } else { @() }
 Check 'raise-baseline.yml: has the lines that make the raise again on the newest default branch' ($refresh.Count -ge 5) "lines: $($refresh.Count)"
+# The raise to a new major version packs with Nerdbank.GitVersioning, which needs the whole history: the checkout
+# and the fetch of the default branch keep it.
+$workflowText = Get-Content -Raw -LiteralPath $workflow
+$wholeHistory = $workflowText.Contains("`n          fetch-depth: 0`n") -and -not $workflowText.Contains('--depth')
+Check 'raise-baseline.yml: the checkout and the fetch of the default branch keep the whole history' $wholeHistory 'no fetch-depth: 0, or a --depth'
 $gitIdentity = @('-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=NUL')
 function Invoke-Git([string]$Folder, [string[]]$GitArguments) {
     $out = & git -C $Folder @GitArguments 2>&1
@@ -375,6 +380,15 @@ Check 'Update-Baseline: replaces an earlier baseline entry file no release publi
 $folder = New-Case 'empty-value' @{ $csproj = "<Project Sdk=`"Microsoft.NET.Sdk`">`n  <PropertyGroup>`n    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>`n  </PropertyGroup>`n</Project>`n"; 'CHANGELOG.md' = "$changelogHead`n$changelogTail" }
 $warnings = @(& $script -Version v5.0.2 -Root $folder -SkipNugetCheck 3>&1 6>$null | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
 Check 'Update-Baseline: an empty PackageValidationBaselineVersion gets a warning to remove it once nuget.org lists the package' (@($warnings | Where-Object { $_.Contains('remove that empty element once nuget.org lists') }).Count -eq 1) ($warnings -join ' | ')
+
+# When Git can't say which entry files a release published, each earlier baseline entry file stays, with a warning.
+$folder = New-Case 'entry-file-unreadable' @{ $csproj = Get-Project '5.0.1'; 'CHANGELOG.md' = "$changelogHead`n$changelogTail"; 'changelog.d/README.md' = "# Changelog entries`n"; 'changelog.d/20000101-baseline-5.0.1.md' = "### Changed`n`n$older`n" }
+$savedGitDir = $env:GIT_DIR
+$env:GIT_DIR = Join-Path $Work 'no-such-git-dir'
+try { $warnings = @(& $script -Version v5.0.2 -Root $folder -SkipNugetCheck 3>&1 6>$null | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object { $_.Message }) }
+finally { $env:GIT_DIR = $savedGitDir }
+$kept = Test-Path -LiteralPath (Join-Path $folder 'changelog.d/20000101-baseline-5.0.1.md') -PathType Leaf
+Check 'Update-Baseline: an earlier baseline entry file stays, with a warning, when Git can''t say which files a release published' ($kept -and @($warnings | Where-Object { $_.Contains('left each earlier baseline entry file as it is') }).Count -eq 1) "kept: $kept; warnings: $($warnings -join ' | ')"
 
 $noRelease = "# Changelog`n`n## [Unreleased]`n`n### Added`n`n- A thing.`n"
 $folder = New-Case 'no-release-section' @{ $csproj = Get-Project '5.0.0'; 'CHANGELOG.md' = $noRelease }
