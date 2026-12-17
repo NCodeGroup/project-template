@@ -830,6 +830,15 @@ foreach ($case in $cases) {
     $ownedUnlisted = @(Get-ChildItem -LiteralPath (Join-Path $dest 'build') -File -ErrorAction SilentlyContinue | Where-Object { (Get-Content -LiteralPath $_.FullName -TotalCount 12 | Out-String).Contains('template updates replace this file') -and -not $rulesText.Contains("``build/$($_.Name)``") } | ForEach-Object Name)
     Check "${name}: project-template.instructions.md names each build/ file whose header says template updates replace it among the files the template owns" (-not $ownedUnlisted) ($ownedUnlisted -join ', ')
     Check "${name}: project-template.instructions.md says how a project takes over a template-owned file with the project_owned_files answer" ($rulesText.Contains('takes it over with the `project_owned_files` answer')) 'project-template.instructions.md'
+    if ($case.Stack -eq 'dotnet') {
+        # The rules name each stage build/dod.ps1 runs, and the C# rules settle the members the read-only interface
+        # rule covers, the forms a nested call takes, the region for a constant and a new test project's first file.
+        $dodBullet = [regex]::Match($rulesText, '(?m)^- `\./build/dod\.ps1` is the Definition of Done: .*$').Value
+        $csharpRules = [IO.File]::ReadAllText((Join-Path $dest '.github\instructions\csharp.instructions.md'))
+        $testRules = [IO.File]::ReadAllText((Join-Path $dest '.github\instructions\csharp-tests.instructions.md'))
+        $dotnetRulesOk = $dodBullet.Contains('`-SkipCoverage`') -and ($dodBullet.Contains('README layout') -eq ($case.Data.nuget_package -eq 'true')) -and $csharpRules.Contains('as analyzer CA1859 asks') -and $csharpRules.Contains('a lambda body passed as an argument is left alone') -and $testRules.Contains('`{ConstantName} Property Tests`') -and $testRules.Contains('gets its first `.cs` file in the same change that creates it')
+        Check "${name}: the .NET rules name each dod.ps1 stage and settle nested calls, read-only parameters, constant regions and a new test project's first file" $dotnetRulesOk $dodBullet
+    }
     $releasesBullet = [regex]::Match($rulesText, '(?m)^- Releases: .*$').Value
     $ownPublishing = [bool]$case.Data.nuget_publisher
     $releasesOk = if ($case.Stack -eq 'dotnet' -and $case.Data.nuget_package -eq 'true') {
