@@ -1,3 +1,5 @@
+A plan for fixes on an open pull request, which `address-feedback` asks for, has a `Pull request: #<number>` line and a `Start: <commit>` line under its title in place of the `Issue:`, `Release:` and `Refs:` lines, and no changelog step, whatever its fixes change: it lands in a pull request that already has them.
+
 Use exactly this structure; the step runner parses the `### [ ] N.` headings, the `- Files:` lines and the `- Done when:` lines:
 
 ```markdown
