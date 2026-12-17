@@ -6,6 +6,7 @@
   - It names each part of the gate that is missing, not readable or not required, and prints the summary and exits with the code for it
   - It handles `merge: person`, an invalid value and an unenforceable gate
   - It counts a merge queue that merges one pull request at a time as the up-to-date requirement, and not one that merges groups (ADR-0904)
+  - In the template's own repository, which holds `copier.yml` and no `.copier-answers.yml`, it counts each check the ruleset requires from GitHub Actions as a present `required check <context>` part, one required from another app as a missing one, and a ruleset that requires none as a missing `required checks` part
   - It requires `Markdown checks` and `Dependency review` everywhere, and `Container image`, `Helm chart`, the `e2e_check` check and each check the `required_checks` answer names, once, where the answers name them, and the same checks from a CRLF answers file as from an LF one
   - It reads a comma written twice in the `required_checks` answer as a comma in a check's name and requires that check whole, and reads an answer Copier folds onto an indented second line whole
   - `Get-RequiredContexts` is the same text in `Test-MergeGate.ps1` and `Set-RepositoryBaseline.ps1`
