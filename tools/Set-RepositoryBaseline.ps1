@@ -137,30 +137,30 @@
     ADR-0035).
 
     A repository that already has an active ruleset requiring pull requests on its default branch keeps it, because its
-    owner shaped that ruleset. It still turns on "require conversation resolution" in each such ruleset, and gives it the
-    merge queue and the up-to-date requirement "Protect main" gets, its queue merging as that ruleset lets a pull request
-    merge (the template's ADR-0921), and in a "Protect main" ruleset an older version of this script made, when it is
-    off, sending only the ruleset's rules with those parameters changed, so no pull request merges past an unresolved
-    discussion (in the "Protect main" ruleset it
+    owner shaped that ruleset. It still turns on "require conversation resolution" in each such ruleset, and in a
+    "Protect main" ruleset an older version of this script made, when it is off, sending only the ruleset's rules with
+    those parameters changed, so no pull request merges past an unresolved discussion (in the "Protect main" ruleset it
     also turns on dismissing stale reviews on push and, where code-review.yml passes approve: true, requires at least
     one approval, of the last push, and turns off approval of the last push where no approval is required); -WhatIf
-    shows it, and a refusal is reported without failing the run. A ruleset of the owner's that requires approval of the
-    last push but no approving review blocks every merge where only the author can approve: the script changes no
-    ruleset but its own, so it prints a notice with the command that turns that off, which -All -WhatIf lists for every
-    repository. A ruleset it made earlier is kept too, its required checks brought in line with the manifest as above,
-    or with -RequireChecks. Either way the repository still gets the tag ruleset and the security settings, so a second
-    run brings a repository protected by an older version of this script up to date. A ruleset named "Protect release
-    tags", whatever its state, is left alone, and so is an active tag ruleset on v* tags that already refuses both
-    deletion and update. An archived repository, a fork and a security advisory's temporary private fork (a private
-    repository named <parent>-ghsa-xxxx-xxxx-xxxx beside its <parent>, which GitHub owns) are skipped, and so is a
-    repository whose default branch it skips with a reason (CodeQL's default setup can't be read, or -RequireChecks auto
-    finds nothing to require): it changes nothing there. A "Protect main" ruleset that already has a code-scanning rule,
-    such as one an older version of this script made, keeps that rule and its alert thresholds, and its repository's
-    CodeQL suite is never switched: the script reads the default setup and, when it runs a suite other than extended,
-    prints a notice with the command that switches it by hand, which can start blocking merges on new alerts. When the
-    setup is configured but analyzes no language and the rule requires CodeQL, it warns instead that every pull request
-    stays blocked, since the rule waits for CodeQL results that never come, and names the fix: set up CodeQL's languages
-    in the repository's settings, or remove the rule, which the script never removes. It does both also when the ruleset
+    shows it, and a refusal is reported without failing the run. It also gives each such ruleset the merge queue and the
+    up-to-date requirement "Protect main" gets, in the same write, its queue merging as that ruleset lets a pull request
+    merge (the template's ADR-0921). A ruleset of the owner's that requires approval of the last push but no approving
+    review blocks every merge where only the author can approve: the script changes approvals in no ruleset but its own,
+    so it prints a notice with the command that turns that off, which -All -WhatIf lists for every repository. A ruleset
+    it made earlier is kept too, its required checks brought in line with the manifest as above, or with -RequireChecks.
+    Either way the repository still gets the tag ruleset and the security settings, so a second run brings a repository
+    protected by an older version of this script up to date. A ruleset named "Protect release tags", whatever its state,
+    is left alone, and so is an active tag ruleset on v* tags that already refuses both deletion and update. An archived
+    repository, a fork and a security advisory's temporary private fork (a private repository named
+    <parent>-ghsa-xxxx-xxxx-xxxx beside its <parent>, which GitHub owns) are skipped, and so is a repository whose
+    default branch it skips with a reason (CodeQL's default setup can't be read, or -RequireChecks auto finds nothing to
+    require): it changes nothing there. A "Protect main" ruleset that already has a code-scanning rule, such as one an
+    older version of this script made, keeps that rule and its alert thresholds, and its repository's CodeQL suite is
+    never switched: the script reads the default setup and, when it runs a suite other than extended, prints a notice
+    with the command that switches it by hand, which can start blocking merges on new alerts. When the setup is
+    configured but analyzes no language and the rule requires CodeQL, it warns instead that every pull request stays
+    blocked, since the rule waits for CodeQL results that never come, and names the fix: set up CodeQL's languages in
+    the repository's settings, or remove the rule, which the script never removes. It does both also when the ruleset
     sits beside one of the owner's. A setup it can't read is reported, and the run goes on. In its own "Protect main" it
     also adds the code-scanning rule where the ruleset has none and CodeQL runs on pull requests, sending the ruleset's
     rules alone and switching no query suite (the template's ADR-0068).
