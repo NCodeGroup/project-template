@@ -9,7 +9,7 @@ import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { call, CallError, CALL_TIMEOUT_MS, checkFilter, classifyRuns, compilePattern, decideState, field, filterIncludes, formatReport, UnreadableError, WAIT_MS } from '../../template/.template/check-default-branch.mjs';
+import { call, CallError, CALL_TIMEOUT_MS, checkFilter, classifyRuns, compilePattern, decideState, field, filterIncludes, formatReport, readPushTrigger, UnreadableError, WAIT_MS } from '../../template/.template/check-default-branch.mjs';
 
 const script = fileURLToPath(new URL('../../template/.template/check-default-branch.mjs', import.meta.url));
 const SHA = '0123456789abcdef0123456789abcdef01234567';
@@ -402,4 +402,114 @@ test('checkFilter: a ! pattern in an -ignore filter, only ! patterns in another,
   assert.doesNotThrow(() => checkFilter('branches', ['main', '!dev']));
   assert.doesNotThrow(() => checkFilter('paths-ignore', ['docs/**', 'a!b']));
   assert.doesNotThrow(() => checkFilter('tags-ignore', ['v*']));
+});
+
+const yaml = (...lines) => `${lines.join('\n')}\n`;
+
+test('readPushTrigger reads push as a word, a flow list item, a block list item or a key, plain or quoted', () => {
+  const pushes = [
+    yaml('on: push'), yaml('on: "push"'), yaml("on: 'push' # a comment"), yaml('"on": push'), yaml("'on': push"),
+    yaml('on: [pull_request, push]'), yaml("on: [ 'push' ]"), yaml('on:', '  - pull_request', '  - push'),
+    yaml('on:', '- "push"'), yaml('on:', '  pull_request:', '  push:'), yaml('on:', '  "push":', '  workflow_dispatch:'),
+    yaml('on:', '  push: {}'), yaml('on:', '  push: null # no filters'),
+  ];
+  for (const text of pushes) assert.deepEqual(readPushTrigger(text), {}, text);
+  assert.deepEqual(readPushTrigger(yaml("'on':", "  'push':", '    branches: [main]')), { branches: ['main'] });
+});
+
+test('readPushTrigger reads each filter as a flow list on its line or a block list at its indentation or deeper', () => {
+  const text = yaml(
+    'name: ci',
+    'on:',
+    '  pull_request:',
+    "    paths: ['**']",
+    '  push:',
+    "    branches: [ main, 'release/v[0-9]' ]",
+    '    tags:',
+    '    - v*',
+    '    paths:',
+    "      - 'src/**'",
+    `      - "docs/it''s.md"`,
+    "      - 'it''s.md'",
+    '      - ab+c',
+  );
+  assert.deepEqual(readPushTrigger(text), {
+    branches: ['main', 'release/v[0-9]'], tags: ['v*'], paths: ['src/**', "docs/it''s.md", "it's.md", 'ab+c'],
+  });
+  const ignores = yaml('on:', '  push:', "    branches-ignore: ['dependabot/**']", '    tags-ignore:', '      - "*"', '    paths-ignore: [docs/**]');
+  assert.deepEqual(readPushTrigger(ignores), { 'branches-ignore': ['dependabot/**'], 'tags-ignore': ['*'], 'paths-ignore': ['docs/**'] });
+});
+
+test('readPushTrigger gives null for an on value with no push event, in each form, whatever another event holds', () => {
+  const none = [
+    yaml('on: pull_request'), yaml('on: [pull_request, workflow_dispatch]'), yaml('on:', '  - pull_request'),
+    yaml('on: Push'), yaml('on:', '  schedule:', "    - cron: '0 0 * * *'", '  workflow_dispatch:'),
+    yaml('on:', '  workflow_call:', '    inputs:', '      push:', '        type: string', '  pull_request:', '    types: [opened]'),
+    yaml('on:', '  pull_request: &anchor', '    branches: *alias', '    paths: |', '      push:', '  issues: [opened, `bad]'),
+  ];
+  for (const text of none) assert.equal(readPushTrigger(text), null, text);
+});
+
+test('readPushTrigger ignores comments, blank lines and a byte order mark, and reads CRLF lines as LF ones', () => {
+  const lines = [
+    '\uFEFF# A workflow', 'name: x # a comment', '', 'on: # the triggers', '  # push comes next', '  push: # on every push',
+    '    branches: [main] # only main', '    paths:', '# a comment at the first column', '', "      - 'a #b' # a hash inside quotes",
+    '      - c#d', '', 'jobs:', '  build:', '    runs-on: ubuntu-latest',
+  ];
+  const expected = { branches: ['main'], paths: ['a #b', 'c#d'] };
+  assert.deepEqual(readPushTrigger(`${lines.join('\n')}\n`), expected);
+  assert.deepEqual(readPushTrigger(`${lines.join('\r\n')}\r\n`), expected);
+  assert.deepEqual(readPushTrigger(lines.join('\r\n')), expected, 'with no line break at the end');
+});
+
+test('readPushTrigger calls each form outside the subset unreadable, naming the line and the reason', () => {
+  const cases = [
+    [yaml('name: x'), 'no top-level on key'],
+    [yaml('on: push', 'on: pull_request'), 'line 2: a second top-level on key'],
+    [yaml('on:'), 'line 1: an on key with no value'],
+    [yaml('on: []'), 'line 1: an on value with no event'],
+    [yaml('on:', '  push:', '  push:'), 'line 3: a second push key'],
+    [yaml('on: [push, pull_request, push]'), 'line 1: a second push event'],
+    [yaml('on:', '  - push', '  - push'), 'line 3: a second push event'],
+    [yaml('on:', '  push:', '    types: [created]'), 'line 3: a key push does not take: types'],
+    [yaml('on:', '  push:', '    branches: [a]', '    branches: [b]'), 'line 4: a second branches key'],
+    [yaml('on:', '  push:', '    branches: [a]', '    branches-ignore: [b]'), 'line 2: both branches and branches-ignore'],
+    [yaml('on:', '  push:', '    tags: [a]', '    tags-ignore: [b]'), 'line 2: both tags and tags-ignore'],
+    [yaml('on:', '  push:', '    paths: [a]', '    paths-ignore: [b]'), 'line 2: both paths and paths-ignore'],
+    [yaml('on:', '  push:', '    branches: main'), 'line 3: a branches filter that is not a list'],
+    [yaml('on:', '  push:', '    branches: []'), 'line 3: an empty branches filter'],
+    [yaml('on:', '  push:', '    branches:', '    paths: [a]'), 'line 3: an empty branches filter'],
+    [yaml('on: &triggers push'), 'line 1: an anchor'],
+    [yaml('on:', '  push:', '    paths:', '      - **/README.md'), 'line 4: an alias'],
+    [yaml('on:', '  push:', '    branches:', '      - !!str main'), 'line 4: a tag'],
+    [yaml('on:', '  pull_request:', '  <<: *triggers'), 'line 3: a merge key'],
+    [yaml('on: |', '  push'), 'line 1: a block scalar'],
+    [yaml('on:', '  push: {branches: [main]}'), 'line 2: a flow map other than {}'],
+    [yaml('on:', '  push: true'), 'line 2: a push value other than {}, null or a map of filters'],
+    [yaml('on: {push: {}}'), 'line 1: a flow map'],
+    [yaml('on:', '  push:', '    branches: [main,', '      dev]'), 'line 3: a flow list that spans lines'],
+    [yaml('on:', '  push:', '    branches: [main, , dev]'), 'line 3: an empty item in a flow list'],
+    [yaml('on:', '  push:', '    branches: [release/v[0-9]]'), 'line 3: a value the reader does not read: "release/v[0-9"'],
+    [yaml('on:', '  push:', '    paths:', '      - "a\\\\b"'), 'line 4: a double-quoted scalar that holds a backslash'],
+    [yaml('on:', '  push:', "    paths: ['a]"), 'line 3: a quoted scalar that spans lines'],
+    [yaml('on:', '\tpush:'), 'line 2: a tab in the indentation'],
+    [yaml('on: push\t# a comment after a tab'), 'line 1: a tab'],
+    [yaml('on:', '  push:', '    branches:', '      - a: b'), 'line 4: a map where a scalar belongs'],
+    [yaml('on:', '  push:', '    branches:', '      -'), 'line 4: an empty list item'],
+    [yaml('on:', '  push:', '    branches:', '      - a', '        - b'), 'line 5: a line out of place in the branches filter'],
+    [yaml('on:', '  push:', '    branches: [main]', '      paths: [a]'), 'line 4: a line out of place under push'],
+    [yaml('on:', '    push:', '  pull_request:'), 'line 3: a line indented less than the events above it'],
+    [yaml('on:', '  - push', '  pull_request:'), 'line 3: a line out of place in the list of events'],
+    [yaml('on:', '  push'), 'line 2: a line that is no key'],
+    [yaml('on: push', '  branches: [main]'), "line 2: a line under an on value on the key's line"],
+    [yaml('on:', '  push: {}', '    branches: [main]'), "line 3: a line under a push value on the key's line"],
+    [yaml('on: [push, [pull_request]]'), 'line 1: a value the reader does not read: "[pull_request"'],
+    [yaml("on: 'push' x"), 'line 1: text after a value: "x"'],
+    [yaml('on:', '  push:', '    branches: [main, "!dev"]', '    paths-ignore: ["!docs/**"]'), 'line 4: a ! pattern in paths-ignore'],
+    [yaml('on:', '  push:', "    branches: ['!main']"), 'line 3: only ! patterns in branches'],
+    [yaml('on:', '  push:', "    tags: ['v[1-']"), 'line 3: a bracket that is not closed or lists a character other than a-z, A-Z and 0-9: "v[1-"'],
+  ];
+  for (const [text, reason] of cases) {
+    assert.throws(() => readPushTrigger(text), (error) => error instanceof UnreadableError && error.message === reason, `${JSON.stringify(text)}: ${reason}`);
+  }
 });
