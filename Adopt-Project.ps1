@@ -585,6 +585,9 @@ try {
     # workflow_call trigger, or with a job that asks for more, no release is tagged. The notes are
     # .template/Update-Project.ps1's, word for word; tests/Test-UpdateNotes.ps1 runs both copies through the same cases.
     Get-CiCallNote
+    # A ci.yml whose build and tests run under another job name than build-and-test, the check the merge gate requires
+    # (ADR-0064); the note is .template/Update-Project.ps1's, word for word.
+    Get-CiJobNote
     Get-CiPermissionNote
     # Nerdbank.GitVersioning, once version.json exists (ADR-0138): the note is .template/Update-Project.ps1's, word for word;
     # tests/Test-UpdateNotes.ps1 runs both copies through the same cases.

@@ -473,6 +473,20 @@ function Get-CiCallNote {
     '.github/workflows/ci.yml is missing or has no workflow_call trigger. .github/workflows/tag-release.yml runs it as a reusable workflow before it tags a release, so until it has that trigger, no release is tagged or published. Add workflow_call: to its on: section, as the ci.yml the project template gives a GitHub project does (the template''s ADR-0026, in docs/decisions/project-template/).'
 }
 
+# The merge gate requires a check named build-and-test, the job the template's ci.yml defines (ADR-0064): a ci.yml of
+# the project's own that builds and tests under another name keeps it through every update, which merges the project's
+# edits and renames no job, so the check never reports.
+# tools/adopt/Adoption.psm1 has a deliberate copy of this function for the template's Adopt-Project.ps1. Change both
+# together; tests/Test-UpdateNotes.ps1 runs both copies through the same cases.
+function Get-CiJobNote {
+    $ci = '.github/workflows/ci.yml'
+    if (-not (Test-Path -LiteralPath $ci -PathType Leaf)) { return }
+    $text = Get-Content -LiteralPath $ci -Raw
+    if ($text -match '(?m)^  build-and-test:[ \t]*(#.*)?\r?$' -or $text -match '(?m)^\s+name:[ \t]*[''"]?build-and-test[''"]?[ \t]*(#.*)?\r?$') { return }
+    ''
+    '.github/workflows/ci.yml defines no job named build-and-test, the check the merge gate requires (the template''s ADR-0064, in docs/decisions/project-template/). Where a job of its own builds and tests under another name, such as test, rename it to build-and-test, and require build-and-test in the ruleset before merging that change, since its pull request can''t report the old name; then run tools/Set-RepositoryBaseline.ps1 from a project-template clone, which drops the old name once no workflow names it.'
+}
+
 # A library whose own workflows publish its packages (the nuget_publisher answer), with release: tag+release:
 # tag-release.yml starts each through workflow_dispatch once it publishes a release, so one without that trigger ships
 # no packages (the template's ADR-0137).
@@ -2372,6 +2386,7 @@ try {
     Get-ReleaseWorkflowNote
     Get-ReleaseFollowerNote
     Get-CiCallNote
+    Get-CiJobNote
     Get-CiPermissionNote
     Get-CalledWorkflowPermissionNote
     Get-ReleaseLineDocNote
