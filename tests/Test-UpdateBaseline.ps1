@@ -246,14 +246,20 @@ $out = Invoke-Baseline $folder
 Write-Text (Join-Path $folder 'src/Fixture.C/CompatibilitySuppressions.xml') (Get-Suppressions @($tfmCp))
 # The workflow's own lines that list the suppression files and write the description, run in the fixture.
 $workflow = Join-Path $repoRoot 'template\.github\workflows\raise-baseline.yml'
-$lines = @(Get-Content -LiteralPath $workflow | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^(\$deleted = |\$edited = |\$body = |if \(\$deleted\.Count\) |if \(\$edited\.Count\) |\$added = |if \(\$added\.Count\) )' })
+$lines = @(Get-Content -LiteralPath $workflow | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^(\$deleted = |\$edited = |\$body = |if \(\$deleted\.Count\) |if \(\$edited\.Count\) |\$added = |if \(\$added\.Count\) |if \(Test-Path -LiteralPath changelog\.d/README\.md )' })
 $savedVersion = $env:VERSION
 $env:VERSION = '5.0.2'
 Push-Location -LiteralPath $folder
 try { $body = "$(& ([scriptblock]::Create(($lines -join "`n") + "`n`$body")))" }
 finally { Pop-Location; $env:VERSION = $savedVersion }
-$ok = $lines.Count -eq 7 -and $out.Count -eq 1 -and $body.StartsWith('Raises `PackageValidationBaselineVersion` to 5.0.2,') -and $body.Contains('Deletes `src/Fixture.A/CompatibilitySuppressions.xml`: the baseline reached a new major version') -and $body.Contains('Rewrites `src/Fixture.B/CompatibilitySuppressions.xml`: removes the suppressions that compared with the previous major version') -and $body.Contains('Adds `src/Fixture.C/CompatibilitySuppressions.xml`: the suppressions the default branch''s changes since that release need')
+$ok = $lines.Count -eq 8 -and $out.Count -eq 1 -and $body.StartsWith('Raises `PackageValidationBaselineVersion` to 5.0.2,') -and $body.Contains('Deletes `src/Fixture.A/CompatibilitySuppressions.xml`: the baseline reached a new major version') -and $body.Contains('Rewrites `src/Fixture.B/CompatibilitySuppressions.xml`: removes the suppressions that compared with the previous major version') -and $body.Contains('Adds `src/Fixture.C/CompatibilitySuppressions.xml`: the suppressions the default branch''s changes since that release need')
 Check 'raise-baseline.yml: the pull request description names the suppression files the script deleted, edited and added' $ok "Lines: $($lines.Count); body: $body"
+Write-Text (Join-Path $folder 'changelog.d/README.md') "# Changelog entries`n"
+$env:VERSION = '5.0.2'
+Push-Location -LiteralPath $folder
+try { $entryBody = "$(& ([scriptblock]::Create(($lines -join "`n") + "`n`$body")))" }
+finally { Pop-Location; $env:VERSION = $savedVersion }
+Check 'raise-baseline.yml: in a project with changelog.d, the pull request description says an earlier raise''s published entry file stays' ($entryBody.Contains('An earlier raise''s entry file in `changelog.d/` stays where the newest version tag''s tree holds it') -and -not $body.Contains('changelog.d')) $entryBody
 
 # The workflow's lines that make the raise again on the newest default branch, run in a clone whose origin moved on.
 $refreshLines = @(Get-Content -LiteralPath $workflow | ForEach-Object { $_.Trim() })
