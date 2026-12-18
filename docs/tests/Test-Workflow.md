@@ -73,9 +73,15 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format dry-runs a plan in a clone beside the main checkout, where a sibling repository resolves as a step finds it and a build that refuses the temp folder, such as MSBuild's, works as in the worktree
   - **For:** Always
+- The plan format gives an outside plan no `Release:` line and no changelog step, posts its snapshot only on an issue in a repository of the plan's repository's owner, and has its pull request close only the target's issues
+  - **For:** Always
+- The plan format gives an outside plan's landing a `## Pull request to the target` section of its own, never a line of its Review checklist
+  - **For:** Always
 - The plan format has a Done-when match text with its case and bound an identifier on both sides, stops a planner on a build tool the machine lacks and never installs one unasked, takes a minor raise for a breaking change while the major version is 0, raises a new plan's version from the state script's `releasing` line, and names a changelog entry file with the day the plan is written
   - **For:** Always
 - The plan format has a step that changes part of a wrapped paragraph give the whole paragraph as its text to find and its replacement, rewrapped to the file's width
+  - **For:** Always
+- The plan format has an outside plan name its target on a `Target:` line, commit its steps in the target's clone on a branch of the plan's name, and name each step's files there
   - **For:** Always
 - The plan format has each Done-when pass on its step's uncommitted work, keeps from a step any other line the step runner reads as a heading or a Done-when, and gives a text a step copies whole, or finds and replaces, in fenced blocks
   - **For:** Always
@@ -216,6 +222,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `plan-issue` and `triage-issues` take a follow-up's kind from its type and text, and `triage-issues` judges done a feedback issue whose case a shipped rule already handled
   - **For:** Always
 - `plan-issue` and the plan format let the task that starts a planning, as `run-issues-all-in` does, lift the limit of three issues
+  - **For:** Always
+- `plan-issue` plans an issue whose files all lie in one other repository as an outside plan, and it and the plan format dry-run that plan in the target's clone, which they find as a sibling repository
   - **For:** Always
 - `plan-issue` reads every open pull request a page at a time and counts only a same-repository one by the project's people that names the issue, by its description or its `worktree-issue-<number>` branch
   - **For:** Always
