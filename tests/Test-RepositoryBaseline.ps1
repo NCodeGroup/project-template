@@ -103,11 +103,12 @@
     it reports as not available and off and writes nothing for, with -WhatIf too, and the merge gate as unenforceable,
     the protect: hook fix or the hook's protection read from its AGENTS.md, and the CodeQL and Scorecard line. A ruleset
     403 that asks for no upgrade still fails. Section 14 runs the merge gate (ADR-0064): under merge: auto the baseline
-    adds a merge queue that merges with a merge commit, never drops one, leaves an owner's ruleset with a notice, and
-    turns on allow auto-merge only once template/.template/Test-MergeGate.ps1 finds every other part present, while
-    merge: person changes nothing, and that -Merge auto, only with -Repo, does what merge: auto does whatever AGENTS.md
-    says, which -WhatIf shows, and that once the gate is complete it starts merge-gate.yml where a merge-gate issue is
-    open. Prints PASS or FAIL per check and exits 1 on any failure.
+    adds a merge queue that merges with a merge commit, never drops one, leaves an owner's ruleset with a notice, also
+    for an up-to-date requirement beside a queue its gate counts, and turns on allow auto-merge only once
+    template/.template/Test-MergeGate.ps1 finds every other part present, while merge: person changes nothing, and that
+    -Merge auto, only with -Repo, does what merge: auto does whatever AGENTS.md says, which -WhatIf shows, and that once
+    the gate is complete it starts merge-gate.yml where a merge-gate issue is open. Prints PASS or FAIL per check and
+    exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-baseline-test-<process ID> in the temp
@@ -976,6 +977,7 @@ $repos = @{
     mgLooseQueue = New-GateRepo -Merge '' -Rulesets @(& { $set = New-GateRuleset; @($set.rules | Where-Object type -eq 'required_status_checks')[0].parameters.strict_required_status_checks_policy = $false; $set })
     mgOwnerPerson = New-GateRepo -Merge '' -Rulesets @(New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review')
     mgOwnerSquash = New-GateRepo -Rulesets @(& { $set = New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review'; $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'SQUASH'; max_entries_to_merge = 5; min_entries_to_merge = 1 } }; $set })
+    mgOwnerStrict = New-GateRepo -Reader -Rulesets @(& { $set = New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review'; $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'MERGE'; max_entries_to_merge = 1; min_entries_to_merge = 1 } }; $set })
     mgPrivateReader = New-GateRepo -Merge '' -Visibility 'private' -Rulesets @(New-GateRuleset -NoQueue) -Reader
     # The temporary private fork GitHub made for a Buffers security advisory, private with fork false, as GitHub answers it,
     # beside its parent; a public lookalike, and a private one without a parent repository.
@@ -2595,6 +2597,9 @@ try {
     Check 'merge queue: a public merge: person repository whose own ruleset has no merge queue gets a notice citing ADR-0904 alone, and no change' ($r.ExitCode -eq 0 -and $r.Output.Contains("mgOwnerPerson: notice: 'Main rules' has no merge queue, which every public repository gets; the baseline changes no ruleset but its own, so add one in that ruleset's settings, merging with a merge commit, one pull request at a time (the template's ADR-0904)") -and -not (Get-ProtectBody $r)) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgOwnerSquash')
     Check 'merge queue: a merge queue of the owner''s that squashes groups gets a notice and no change' ($r.ExitCode -eq 0 -and $r.Output.Contains("mgOwnerSquash: notice: the merge queue of 'Main rules' doesn't merge one pull request at a time with a merge commit") -and -not (Get-ProtectBody $r)) "$($r.Changes -join '|') $($r.Output)"
+    Check 'merge queue: beside a queue its gate doesn''t count, a ruleset of the owner''s that requires an up-to-date branch gets no notice to drop it' (-not $r.Output.Contains("mgOwnerSquash: notice: 'Main rules' requires an up-to-date branch")) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'mgOwnerStrict')
+    Check 'merge queue: beside a queue its gate counts, a ruleset of the owner''s that requires an up-to-date branch gets a notice to drop it, and no change' ($r.ExitCode -eq 0 -and $r.Output.Contains("mgOwnerStrict: notice: 'Main rules' requires an up-to-date branch beside its merge queue, so GitHub reports every open pull request behind after each merge and keeps it out of the queue until its branch is updated; the baseline changes no ruleset but its own, so turn ""Require branches to be up to date before merging"" off in that ruleset's settings, with its queue merging one pull request at a time, which .template/Test-MergeGate.ps1 counts in its place (the template's ADR-0904)") -and -not $r.Output.Contains("mgOwnerStrict: notice: the merge queue of 'Main rules'") -and -not (Get-ProtectBody $r) -and -not @($r.Changes | Where-Object { $_ -like '*mgOwnerStrict/rulesets/*' }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mgPrivateReader')
     $privateBody = Get-ProtectBody $r
     Check 'merge queue: a private repository whose gate counts the queue gets none and keeps the up-to-date requirement' ($r.ExitCode -eq 0 -and -not @($privateBody.rules | Where-Object type -eq 'merge_queue').Count -and -not @($privateBody.rules | Where-Object { $_.type -eq 'required_status_checks' -and $_.parameters.strict_required_status_checks_policy -ne $true }).Count -and -not $r.Output.Contains('mgPrivateReader: merge queue: not added')) "$($r.Changes -join '|') $($r.Output)"

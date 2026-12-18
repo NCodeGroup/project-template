@@ -64,7 +64,8 @@
         under merge: auto once each check it requires runs on merge_group, and in a public merge: person repository once
         its .template/Test-MergeGate.ps1 names ADR-0904 too. It keeps a queue it finds under either value, sets it to
         merge that way, turns the up-to-date requirement off beside a queue such a gate counts and on where there is none,
-        and prints a notice for a ruleset of the owner's without one (the template's ADR-0904).
+        and prints a notice for a ruleset of the owner's without one, or whose queue merges another way, or that
+        requires an up-to-date branch beside its queue where such a gate counts the queue (the template's ADR-0904).
         With -Merge auto and -Repo it does this, and checks the gate and turns on allow auto-merge as under merge: auto,
         whatever AGENTS.md says, so a repository completes its gate before the pull request that says merge: auto
         lands; -WhatIf shows each part. Once the gate check finds every part present, it starts
@@ -864,6 +865,12 @@ function Set-BranchRuleset {
             elseif (Test-QueueNeedsTuning $ownerQueue) {
                 Write-Host "${Name}: notice: the merge queue of '$($full.name)' doesn't merge one pull request at a time with a merge commit, so a merge isn't a push and a release of its own; the baseline changes no ruleset but its own, so set it in that ruleset's settings (the template's ADR-0904)"
             }
+            # Beside a queue, the up-to-date requirement holds every open pull request out of the queue after each merge
+            # until its branch is updated, so where the gate counts the queue in its place it goes (ADR-0904).
+            $ownerStatus = @($full.rules | Where-Object type -eq 'required_status_checks')[0]
+            if ($ownerQueue -and $ownerStatus.parameters.strict_required_status_checks_policy -eq $true -and (Test-QueueReader $Name $Branch)) {
+                Write-Host "${Name}: notice: '$($full.name)' requires an up-to-date branch beside its merge queue, so GitHub reports every open pull request behind after each merge and keeps it out of the queue until its branch is updated; the baseline changes no ruleset but its own, so turn ""Require branches to be up to date before merging"" off in that ruleset's settings, with its queue merging one pull request at a time, which .template/Test-MergeGate.ps1 counts in its place (the template's ADR-0904)"
+            }
         }
         if ($own) { Update-OwnRuleset $Name $own $CodeQLWorkflows $Approver $SoleWriter $MergeQueue $Branch $Public }
         elseif ($CodeQLWorkflows.Count) { $null = Disable-DefaultSetup $Name $CodeQLWorkflows }
@@ -1485,13 +1492,20 @@ function Get-QueueReadiness([string]$Name, [string]$Branch, [object[]]$Required)
             else { $checks = $true }
         }
     }
-    $reader = $false
-    foreach ($path in '.template/Test-MergeGate.ps1', 'template/.template/Test-MergeGate.ps1') {
-        $file = Read-WorkflowFile $Name $Branch $path
-        if ($file.Text -and $file.Text.Contains($queueReaderMark)) { $reader = $true; break }
-    }
+    $reader = Test-QueueReader $Name $Branch
     if (-not $reader) { $why += "its .template/Test-MergeGate.ps1 doesn't count a merge queue in place of the up-to-date requirement yet, which a template update brings" }
     [pscustomobject]@{ Checks = $checks; Reader = $reader; Why = $why -join '; ' }
+}
+
+# Whether the repository's .template/Test-MergeGate.ps1, or the template repository's
+# template/.template/Test-MergeGate.ps1, holds $queueReaderMark, so its gate counts a merge queue that merges one pull
+# request at a time in place of the up-to-date requirement (the template's ADR-0904).
+function Test-QueueReader([string]$Name, [string]$Branch) {
+    foreach ($path in '.template/Test-MergeGate.ps1', 'template/.template/Test-MergeGate.ps1') {
+        $file = Read-WorkflowFile $Name $Branch $path
+        if ($file.Text -and $file.Text.Contains($queueReaderMark)) { return $true }
+    }
+    $false
 }
 
 # What "Protect main" does about its merge queue and its up-to-date requirement (the template's ADR-0904), from the

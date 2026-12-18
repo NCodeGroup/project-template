@@ -1,0 +1,3 @@
+### Added
+
+- `tools/Set-RepositoryBaseline.ps1` prints a notice for a default-branch ruleset of the owner's that requires an up-to-date branch beside its merge queue, where the repository's `.template/Test-MergeGate.ps1` counts the queue in place of that requirement: it names "Require branches to be up to date before merging" as the setting to turn off, with the queue merging one pull request at a time, and changes nothing in that ruleset. With both on, GitHub keeps every open pull request out of the queue after each merge until its branch is updated ([#1575](https://github.com/NCodeGroup/project-template/issues/1575), [ADR-0904](template/docs/decisions/project-template/0904-a-public-repository-merges-through-a-merge-queue-and-a-high-churn-file-takes-the-paved-path.md))
