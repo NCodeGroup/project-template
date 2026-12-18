@@ -186,6 +186,8 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - **For:** Every render
 - `docs/decisions/README.md` and `0000-template.md` keep each number of a record amended again, in ascending order, in its status note and index row, and date a record by the UTC day
   - **For:** Every render
+- `docs/decisions/README.md` says a record that one record replaces while another amends it, in the same change, names both on its status line and index row and drops its amended-by note
+  - **For:** Every render
 - The dev container:
   - the Dockerfile's one `FROM` names the stack's image by tag and digest
   - `devcontainer.json` pins each Feature to a version and runs `.template/Initialize-DevContainer.ps1`, which parses and whose help names `.template/Initialize-Nvs.ps1` and `build/Install-Dotnet.ps1` only where the render has them
