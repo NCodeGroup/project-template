@@ -544,14 +544,17 @@ if (Test-Path -LiteralPath $libraryDest) {
         finally { [IO.File]::Delete($messy) }
         Check 'dotnet-library-apache: an unformatted C# file fails build/dod.ps1 at the Format stage' ($messyExit -eq 1 -and $messyOutput -match 'Definition of Done: FAILED at Format' -and $messyOutput -match 'dotnet csharpier format \.') $messyOutput
         # Package validation compares a pack with a baseline package: making Greet internal removes a public member the baseline has.
-        $baselinePackage = Get-ChildItem -LiteralPath (Join-Path (Get-Location) 'artifacts/packages') -Filter 'Greetings.*.nupkg' | Where-Object { $_.Name -notlike '*.snupkg' } | Select-Object -First 1
+        # A build/dod.ps1 that failed before it packed leaves no package: the check below then fails on its own, and
+        # the checks after it still run.
+        $baselinePackage = Get-ChildItem -LiteralPath (Join-Path (Get-Location) 'artifacts/packages') -Filter 'Greetings.*.nupkg' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*.snupkg' } | Select-Object -First 1
+        $validationOutput = 'build/dod.ps1 left no Greetings package in artifacts/packages to compare with.'
         $classPath = Join-Path (Get-Location) 'src/Greetings/Class1.cs'
         $classText = [IO.File]::ReadAllText($classPath)
         $unshippedText = [IO.File]::ReadAllText($unshipped)
         try {
             [IO.File]::WriteAllText($classPath, $classText.Replace('public static string Greet', 'internal static string Greet'))
             [IO.File]::WriteAllText($unshipped, (($unshippedText -split "`n" | Where-Object { $_ -notmatch 'Greeter\.Greet\(' }) -join "`n"))
-            $validationOutput = dotnet pack src/Greetings --configuration Release "-p:PackageValidationBaselinePath=$($baselinePackage.FullName)" --output artifacts/validation 2>&1 | Out-String
+            if ($baselinePackage) { $validationOutput = dotnet pack src/Greetings --configuration Release "-p:PackageValidationBaselinePath=$($baselinePackage.FullName)" --output artifacts/validation 2>&1 | Out-String }
         }
         finally {
             [IO.File]::WriteAllText($classPath, $classText)

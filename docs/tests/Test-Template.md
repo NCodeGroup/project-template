@@ -91,6 +91,7 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
     - `build/dod.ps1` packs it at `version.json`'s version with its symbols
     - a pack with no description, or with the SDK's default `Package Description`, fails with PT0205, and one with `IsPackable` set to `false` doesn't
     - an unrecorded public type fails with RS0016
+    - a package validation run with no package from `build/dod.ps1` to compare with fails its own check, and the checks after it still run
     - IDE0073 raised to a warning matches a file that starts with the header `.editorconfig` sets and fails one without it
     - a `version.json` at 2.5.0-rc.1 packs `2.5.0-rc.1` with `-p:PublicRelease=true` and `AssemblyVersion` 2.0.0.0
     - without `version.json`, version 2.5.0-rc.1 builds as `AssemblyVersion` 2.0.0.0 with `FileVersion` 2.5.0
