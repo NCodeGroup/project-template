@@ -973,6 +973,7 @@ $repos = @{
     mgAutoReader = New-GateRepo -Reader
     mgGroupQueue = New-GateRepo -Rulesets @(& { $set = New-GateRuleset -NoQueue; $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'SQUASH'; max_entries_to_merge = 5; min_entries_to_merge = 1 } }; $set })
     mgLoose = New-GateRepo -Merge '' -Rulesets @(& { $set = New-GateRuleset -NoQueue; @($set.rules | Where-Object type -eq 'required_status_checks')[0].parameters.strict_required_status_checks_policy = $false; $set })
+    mgLooseQueue = New-GateRepo -Merge '' -Rulesets @(& { $set = New-GateRuleset; @($set.rules | Where-Object type -eq 'required_status_checks')[0].parameters.strict_required_status_checks_policy = $false; $set })
     mgOwnerPerson = New-GateRepo -Merge '' -Rulesets @(New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review')
     mgOwnerSquash = New-GateRepo -Rulesets @(& { $set = New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review'; $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'SQUASH'; max_entries_to_merge = 5; min_entries_to_merge = 1 } }; $set })
     mgPrivateReader = New-GateRepo -Merge '' -Visibility 'private' -Rulesets @(New-GateRuleset -NoQueue) -Reader
@@ -2578,6 +2579,10 @@ try {
     $r = Invoke-Baseline @('-Repo', 'mgLoose')
     $status = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'required_status_checks')
     Check 'merge queue: with no queue, the up-to-date requirement comes back' ($r.ExitCode -eq 0 -and $status.Count -eq 1 -and $status[0].parameters.strict_required_status_checks_policy -eq $true -and $r.Output.Contains('require an up-to-date branch, since it has no merge queue: set')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgLooseQueue')
+    $status = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'required_status_checks')
+    Check 'merge queue: beside a queue its gate doesn''t count, the up-to-date requirement comes back, as a rewrite of the ruleset sets it' ($r.ExitCode -eq 0 -and $status.Count -eq 1 -and $status[0].parameters.strict_required_status_checks_policy -eq $true -and $r.Output.Contains("require an up-to-date branch, since its .template/Test-MergeGate.ps1 doesn't count its merge queue: set")) "$($r.Changes -join '|') $($r.Output)"
+
     $r = Invoke-Baseline @('-Repo', 'mgPersonReader', '-RequireChecks', 'build-and-test')
     $queue = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue')
     $status = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'required_status_checks')
