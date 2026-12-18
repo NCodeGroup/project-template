@@ -1,6 +1,6 @@
 # 0904. A public repository merges through a merge queue, and a high-churn file takes the paved path
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 0921)
 - **Date:** 2026-12-09
 - **Amends:** 0005, 0064, 0081
 
@@ -67,8 +67,7 @@ nothing finds the files that conflict before they cost a merge.
 
    On a queue "Protect main" already has, the baseline sets the merge method and the merge limit to these values. A
    ruleset of the owner's that has no queue, or one with other values, gets a notice, as any part of the gate does
-   there, and so does one that requires an up-to-date branch beside its queue where the repository's gate counts the
-   queue in place of that requirement (decision 3).
+   there.
 2. **The queue comes only where it can merge.** The baseline adds it only when it can read the required checks and a
    workflow on the default branch that runs on `merge_group` defines each one's job. Otherwise it adds none, keeps the
    up-to-date requirement, and prints a notice that names each such check and the fix: `merge_group` in its workflow's

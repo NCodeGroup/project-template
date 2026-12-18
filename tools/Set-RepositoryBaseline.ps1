@@ -63,9 +63,10 @@
       - adds a merge queue that merges one pull request at a time with a merge commit to its "Protect main" ruleset:
         under merge: auto once each check it requires runs on merge_group, and in a public merge: person repository once
         its .template/Test-MergeGate.ps1 names ADR-0904 too. It keeps a queue it finds under either value, sets it to
-        merge that way, turns the up-to-date requirement off beside a queue such a gate counts and on where there is none,
-        and prints a notice for a ruleset of the owner's without one, or whose queue merges another way, or that
-        requires an up-to-date branch beside its queue where such a gate counts the queue (the template's ADR-0904).
+        merge that way, and turns the up-to-date requirement off beside a queue such a gate counts and on where there is
+        none (the template's ADR-0904). It does the same in a ruleset of the owner's on the default branch, whose queue
+        merges as that ruleset's pull request rule lets a pull request merge: with a merge commit where it allows one,
+        else by squashing, else by rebasing (the template's ADR-0921).
         With -Merge auto and -Repo it does this, and checks the gate and turns on allow auto-merge as under merge: auto,
         whatever AGENTS.md says, so a repository completes its gate before the pull request that says merge: auto
         lands; -WhatIf shows each part. Once the gate check finds every part present, it starts
@@ -136,9 +137,11 @@
     ADR-0035).
 
     A repository that already has an active ruleset requiring pull requests on its default branch keeps it, because its
-    owner shaped that ruleset. It still turns on "require conversation resolution" in each such ruleset, and in a
-    "Protect main" ruleset an older version of this script made, when it is off, sending only the ruleset's rules with
-    those parameters changed, so no pull request merges past an unresolved discussion (in the "Protect main" ruleset it
+    owner shaped that ruleset. It still turns on "require conversation resolution" in each such ruleset, and gives it the
+    merge queue and the up-to-date requirement "Protect main" gets, its queue merging as that ruleset lets a pull request
+    merge (the template's ADR-0921), and in a "Protect main" ruleset an older version of this script made, when it is
+    off, sending only the ruleset's rules with those parameters changed, so no pull request merges past an unresolved
+    discussion (in the "Protect main" ruleset it
     also turns on dismissing stale reviews on push and, where code-review.yml passes approve: true, requires at least
     one approval, of the last push, and turns off approval of the last push where no approval is required); -WhatIf
     shows it, and a refusal is reported without failing the run. A ruleset of the owner's that requires approval of the
@@ -855,22 +858,12 @@ function Set-BranchRuleset {
         if ($full.rules.type -contains 'pull_request') { $others += $full }
     }
     if ($others.Count) {
-        foreach ($full in $others) { Write-Host "${Name}: left alone ('$($full.name)' already requires pull requests)"; Enable-ThreadResolution $Name $full; if ($SoleWriter) { Write-SoleWriterNotice $Name $full }
-            $ownerQueue = @($full.rules | Where-Object type -eq 'merge_queue')[0]
-            if (($MergeQueue -or $Public) -and -not $ownerQueue) {
-                $needs = if ($MergeQueue) { 'the merge gate of a merge: auto repository needs' } else { 'every public repository gets' }
-                $records = if ($MergeQueue) { 'ADR-0064 and ADR-0904' } else { 'ADR-0904' }
-                Write-Host "${Name}: notice: '$($full.name)' has no merge queue, which $needs; the baseline changes no ruleset but its own, so add one in that ruleset's settings, merging with a merge commit, one pull request at a time (the template's $records)"
-            }
-            elseif (Test-QueueNeedsTuning $ownerQueue) {
-                Write-Host "${Name}: notice: the merge queue of '$($full.name)' doesn't merge one pull request at a time with a merge commit, so a merge isn't a push and a release of its own; the baseline changes no ruleset but its own, so set it in that ruleset's settings (the template's ADR-0904)"
-            }
-            # Beside a queue, the up-to-date requirement holds every open pull request out of the queue after each merge
-            # until its branch is updated, so where the gate counts the queue in its place it goes (ADR-0904).
-            $ownerStatus = @($full.rules | Where-Object type -eq 'required_status_checks')[0]
-            if ($ownerQueue -and $ownerStatus.parameters.strict_required_status_checks_policy -eq $true -and (Test-QueueReader $Name $Branch)) {
-                Write-Host "${Name}: notice: '$($full.name)' requires an up-to-date branch beside its merge queue, so GitHub reports every open pull request behind after each merge and keeps it out of the queue until its branch is updated; the baseline changes no ruleset but its own, so turn ""Require branches to be up to date before merging"" off in that ruleset's settings, with its queue merging one pull request at a time, which .template/Test-MergeGate.ps1 counts in its place (the template's ADR-0904)"
-            }
+        foreach ($full in $others) {
+            Write-Host "${Name}: left alone ('$($full.name)' already requires pull requests)"
+            # Its merge queue and up-to-date requirement take the gate's shape too, merging as the ruleset already lets a
+            # pull request merge (the template's ADR-0921).
+            Enable-ThreadResolution $Name $full -Queue -MergeQueue:$MergeQueue -Public:$Public -Branch $Branch
+            if ($SoleWriter) { Write-SoleWriterNotice $Name $full }
         }
         if ($own) { Update-OwnRuleset $Name $own $CodeQLWorkflows $Approver $SoleWriter $MergeQueue $Branch $Public }
         elseif ($CodeQLWorkflows.Count) { $null = Disable-DefaultSetup $Name $CodeQLWorkflows }
@@ -1128,10 +1121,12 @@ function Write-SoleWriterNotice([string]$Name, $Ruleset, [switch]$Refused) {
 # too (the project's review passes approve: true) it requires at least one approval, of the last push, as a new ruleset
 # does, keeping a larger count; it never turns on approval of the last push without an approval. With -SoleWriter too
 # (one person can write) it requires no approval and no approval of the last push, which block every merge (ADR-0034).
-# With -CodeScanning too, it adds the code-scanning rule where the ruleset has none (ADR-0068).
+# With -CodeScanning too, it adds the code-scanning rule where the ruleset has none (ADR-0068). With -Strict or -Queue, as
+# for a ruleset of the owner's (ADR-0921), it gives the ruleset the merge queue and the up-to-date requirement
+# Get-QueueDecision decides, the queue merging as Get-QueueMethod says.
 function Enable-ThreadResolution {
     [CmdletBinding(SupportsShouldProcess)]
-    param([string]$Name, $Ruleset, [switch]$Strict, [switch]$Approver, [switch]$SoleWriter, [switch]$MergeQueue, [switch]$Public, [string]$Branch = '', [switch]$CodeScanning)
+    param([string]$Name, $Ruleset, [switch]$Strict, [switch]$Approver, [switch]$SoleWriter, [switch]$MergeQueue, [switch]$Public, [string]$Branch = '', [switch]$CodeScanning, [switch]$Queue)
     $rule = @($Ruleset.rules | Where-Object type -eq 'pull_request')[0]
     if (-not $rule) { return }
     $raise = $Strict -and $Approver
@@ -1141,19 +1136,22 @@ function Enable-ThreadResolution {
     $needLastPushOff = $Strict -and -not $Approver -and $rule.parameters.require_last_push_approval -eq $true -and [int]$rule.parameters.required_approving_review_count -lt 1
     $needLower = $Strict -and $SoleWriter -and [int]$rule.parameters.required_approving_review_count -ge 1
     # The merge queue and the up-to-date requirement, as Get-QueueDecision decides them (the template's ADR-0904).
+    $queueOn = $Strict -or $Queue
+    $method = Get-QueueMethod $Ruleset
+    $how = @{ MERGE = 'with a merge commit'; SQUASH = 'by squashing'; REBASE = 'by rebasing' }[$method]
     $queueRule = @($Ruleset.rules | Where-Object type -eq 'merge_queue')[0]
     $statusRule = @($Ruleset.rules | Where-Object type -eq 'required_status_checks')[0]
-    $ready = if ($Strict -and ($MergeQueue -or $Public -or $queueRule)) { Get-QueueReadiness $Name $Branch @(if ($statusRule) { $statusRule.parameters.required_status_checks }) }
+    $ready = if ($queueOn -and ($MergeQueue -or $Public -or $queueRule)) { Get-QueueReadiness $Name $Branch @(if ($statusRule) { $statusRule.parameters.required_status_checks }) }
     $decision = Get-QueueDecision $queueRule $ready $MergeQueue $Public
-    $needQueue = $Strict -and $decision.Add
-    if ($Strict -and ($MergeQueue -or $Public) -and -not $decision.Queued) { Write-Host "${Name}: merge queue: not added ($($ready.Why))" }
-    $needTune = $Strict -and (Test-QueueNeedsTuning $queueRule)
-    $needLoose = $Strict -and -not $decision.Strict -and $statusRule.parameters.strict_required_status_checks_policy -eq $true
-    $needTight = $Strict -and $decision.Strict -and $statusRule.parameters -and $statusRule.parameters.strict_required_status_checks_policy -ne $true
-    $queueLabel = if ($MergeQueue) { 'add a merge queue that merges with a merge commit (merge: auto)' } else { 'add a merge queue that merges with a merge commit, one pull request at a time (a public repository)' }
+    $needQueue = $queueOn -and $decision.Add
+    if ($queueOn -and ($MergeQueue -or $Public) -and -not $decision.Queued) { Write-Host "${Name}: merge queue: not added ($($ready.Why))" }
+    $needTune = $queueOn -and (Test-QueueNeedsTuning $queueRule $method)
+    $needLoose = $queueOn -and -not $decision.Strict -and $statusRule.parameters.strict_required_status_checks_policy -eq $true
+    $needTight = $queueOn -and $decision.Strict -and $statusRule.parameters -and $statusRule.parameters.strict_required_status_checks_policy -ne $true
+    $queueLabel = if ($MergeQueue) { "add a merge queue that merges $how (merge: auto)" } else { "add a merge queue that merges $how, one pull request at a time (a public repository)" }
     $needScan = $Strict -and $CodeScanning -and -not (@($Ruleset.rules.type) -contains 'code_scanning')
     if (-not $needThreads -and -not $needStale -and -not $needApproval -and -not $needLastPushOff -and -not $needLower -and -not $needQueue -and -not $needTune -and -not $needLoose -and -not $needTight -and -not $needScan) { Write-LastPushNotice $Name $Ruleset; return }
-    $label = "'$($Ruleset.name)': " + (@(if ($needThreads) { 'require every conversation resolved' }; if ($needStale) { 'dismiss stale reviews on push' }; if ($needApproval) { 'require at least one approval, of the last push' }; if ($needLastPushOff) { "turn off approval of the last push, $lastPushWhy" }; if ($needLower) { "require no approval and no approval of the last push, $soleWhy" }; if ($needQueue) { $queueLabel }; if ($needTune) { 'have its merge queue merge one pull request at a time, with a merge commit' }; if ($needLoose) { 'stop requiring an up-to-date branch, which its merge queue tests in its place' }; if ($needTight -and $decision.Queued) { "require an up-to-date branch, since its .template/Test-MergeGate.ps1 doesn't count its merge queue" } elseif ($needTight) { 'require an up-to-date branch, since it has no merge queue' }; if ($needScan) { 'add the code-scanning rule, since CodeQL runs on pull requests' }) -join ', and ')
+    $label = "'$($Ruleset.name)': " + (@(if ($needThreads) { 'require every conversation resolved' }; if ($needStale) { 'dismiss stale reviews on push' }; if ($needApproval) { 'require at least one approval, of the last push' }; if ($needLastPushOff) { "turn off approval of the last push, $lastPushWhy" }; if ($needLower) { "require no approval and no approval of the last push, $soleWhy" }; if ($needQueue) { $queueLabel }; if ($needTune) { "have its merge queue merge one pull request at a time, $how" }; if ($needLoose) { 'stop requiring an up-to-date branch, which its merge queue tests in its place' }; if ($needTight -and $decision.Queued) { "require an up-to-date branch, since its .template/Test-MergeGate.ps1 doesn't count its merge queue" } elseif ($needTight) { 'require an up-to-date branch, since it has no merge queue' }; if ($needScan) { 'add the code-scanning rule, since CodeQL runs on pull requests' }) -join ', and ')
     if ($null -eq $rule.parameters) { Write-Host "${Name}: ${label}: not set (its pull request rule came without parameters; turn it on in the ruleset's settings on GitHub)"; return }
     if ($needThreads) { $rule.parameters | Add-Member -NotePropertyName required_review_thread_resolution -NotePropertyValue $true -Force }
     if ($Strict) { $rule.parameters | Add-Member -NotePropertyName dismiss_stale_reviews_on_push -NotePropertyValue $true -Force }
@@ -1166,8 +1164,8 @@ function Enable-ThreadResolution {
         $rule.parameters | Add-Member -NotePropertyName required_approving_review_count -NotePropertyValue ([Math]::Max([int]$rule.parameters.required_approving_review_count, 1)) -Force
         $rule.parameters | Add-Member -NotePropertyName require_last_push_approval -NotePropertyValue $true -Force
     }
-    if ($needQueue) { $Ruleset.rules = @($Ruleset.rules) + $mergeQueueRule }
-    if ($needTune) { Set-QueueTuning $queueRule }
+    if ($needQueue) { $Ruleset.rules = @($Ruleset.rules) + (New-MergeQueueRule $method) }
+    if ($needTune) { Set-QueueTuning $queueRule $method }
     if ($needLoose -or $needTight) { $statusRule.parameters | Add-Member -NotePropertyName strict_required_status_checks_policy -NotePropertyValue ([bool]$needTight) -Force }
     if ($needScan) { $Ruleset.rules = @($Ruleset.rules) + $codeScanningRule }
     Write-LastPushNotice $Name $Ruleset
@@ -1519,15 +1517,36 @@ function Get-QueueDecision($Queue, $Ready, [bool]$MergeQueue, [bool]$Public) {
     [pscustomobject]@{ Add = $add; Queued = $queued; Strict = -not ($queued -and [bool]$Ready.Reader) }
 }
 
-# Whether a merge_queue rule merges another way, or more pull requests at a time, than $queueTuning says (the template's
-# ADR-0904). No rule, or a rule without parameters, needs no tuning.
-function Test-QueueNeedsTuning($Queue) {
-    [bool]($Queue -and $Queue.parameters -and ($Queue.parameters.merge_method -ne $queueTuning.merge_method -or [int]$Queue.parameters.max_entries_to_merge -ne $queueTuning.max_entries_to_merge))
+# Whether a merge_queue rule merges another way than $Method, or more pull requests at a time, than $queueTuning says
+# (the template's ADR-0904). No rule, or a rule without parameters, needs no tuning.
+function Test-QueueNeedsTuning($Queue, [string]$Method = $queueTuning.merge_method) {
+    [bool]($Queue -and $Queue.parameters -and ($Queue.parameters.merge_method -ne $Method -or [int]$Queue.parameters.max_entries_to_merge -ne $queueTuning.max_entries_to_merge))
 }
 
-# Sets a merge_queue rule's parameters to $queueTuning's values (the template's ADR-0904). Returns nothing.
-function Set-QueueTuning($Queue) {
+# Sets a merge_queue rule's parameters to $queueTuning's values, merging by $Method (the template's ADR-0904). Returns
+# nothing.
+function Set-QueueTuning($Queue, [string]$Method = $queueTuning.merge_method) {
     foreach ($key in $queueTuning.Keys) { $Queue.parameters | Add-Member -NotePropertyName $key -NotePropertyValue $queueTuning[$key] -Force }
+    $Queue.parameters | Add-Member -NotePropertyName merge_method -NotePropertyValue $Method -Force
+}
+
+# The way a ruleset's merge queue merges (the template's ADR-0921): with a merge commit where its pull request rule
+# allows one or names no merge method, as "Protect main" does, else by squashing, else by rebasing, so a queue merges as
+# the ruleset already lets a pull request merge.
+function Get-QueueMethod($Ruleset) {
+    $pull = @($Ruleset.rules | Where-Object type -eq 'pull_request')[0]
+    $allowed = @(if ($pull -and $pull.parameters) { @($pull.parameters.allowed_merge_methods) | Where-Object { $_ } })
+    if (-not $allowed.Count -or $allowed -contains 'merge') { return 'MERGE' }
+    if ($allowed -contains 'squash') { return 'SQUASH' }
+    'REBASE'
+}
+
+# A copy of $mergeQueueRule that merges by $Method.
+function New-MergeQueueRule([string]$Method) {
+    $parameters = @{}
+    foreach ($key in $mergeQueueRule.parameters.Keys) { $parameters[$key] = $mergeQueueRule.parameters[$key] }
+    $parameters.merge_method = $Method
+    @{ type = 'merge_queue'; parameters = $parameters }
 }
 
 # The required checks the repository's manifest gives "Protect main" (ADR-0068), or $null for a repository with no

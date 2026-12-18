@@ -237,7 +237,7 @@ A `merge` value that is neither `person` nor `auto` is treated as `person`, with
   - The queue merges with a merge commit, groups on all green and waits 60 minutes for a check.
   - It builds up to 5 entries at once and merges one pull request at a time, so each merge is a push of its own, with its own release.
   - A rewrite of "Protect main" keeps a merge queue it finds, since the script never loosens a ruleset, and sets one that squashes or merges groups to merge one pull request at a time with a merge commit.
-  - A ruleset of the owner's gets a notice that it has no merge queue, never a change.
+  - A ruleset of the owner's gets the same merge queue and up-to-date requirement, set in place with the rest of that ruleset kept, its queue merging with a merge commit where the ruleset allows one, else by squashing, else by rebasing ([ADR-0921](../template/docs/decisions/project-template/0921-the-baseline-gives-a-ruleset-of-the-owners-the-merge-gates-queue-merging-as-that-ruleset-allows.md)).
 - It then runs `template/.template/Test-MergeGate.ps1 -WithoutAutoMerge -Merge auto` after every other setting and prints its lines, one `merge gate: <part>: <state>` per part, each `present`, `missing`, `not readable` or `not required`.
   - The parts are: pull requests required, force pushes refused, deletion refused, stale approvals dismissed on push, every conversation resolved, one approval, of the last push, no bypass actor, merge queue, and required checks on an up-to-date branch.
   - Then come one `required check <context>` per context, code scanning by CodeQL, the review bot's approver, secret scanning, and secret scanning push protection.
