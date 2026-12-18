@@ -187,6 +187,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - `-Notes <version> -OutFile <file>` writes a version's notes for a project's own publishing workflow or a release made by hand ([ADR-0087](../template/docs/decisions/project-template/0087-notes-come-from-publish-release-and-release-none-folds-every-entry-file.md))
   - `-Fold` writes the entry files into the changelog; under `release: none` it also writes those no release published into `## [Unreleased]` ([ADR-0087](../template/docs/decisions/project-template/0087-notes-come-from-publish-release-and-release-none-folds-every-entry-file.md))
   - In a project with entry files, a missing changelog reads as an empty one, so a merge with a `Release:` line still tags and publishes its release
+  - `-Fold` creates a missing changelog, with the preamble and `## [Unreleased]` a new changelog gets, once it has an entry file to fold into it, and folds no release below 1.0.0 when the changelog's oldest release section is a stable version
 - `changelog.d/README.md`: Marks the project's changelog as kept in entry files, one per plan, and says how to write one ([ADR-0081](../template/docs/decisions/project-template/0081-changelog-entries-are-a-file-per-plan-and-the-merge-settles-the-version.md))
 - `.githooks/pre-push`: Refuses a push to the default branch when `AGENTS.md`'s Landing section says `protect: hook`
   - It is for a host that can't require pull requests, such as a private repository on GitHub Free
@@ -250,6 +251,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
     - That job tags the commit a pull request merged as with the plan's version, signed with gitsign in a public repository, from the changelog's newest section, or from the pull request's `Release:` line, raised past a version another plan took, with the entries in `changelog.d/` as its notes where the project keeps them in files (ADR-0081), or, in a pre-release project, from that line
     - It publishes the GitHub release through the REST API
     - For a .NET library, it starts `publish.yml`, or the library's own publishing workflows its `nuget_publisher` answer names, through `workflow_dispatch`
+    - A re-run of the job, which GitHub numbers as a later attempt, starts each of those workflows that has no run on the tag yet, so a re-run after a failed start publishes what that start didn't
     - For a .NET library, it also fails after the release for a publishing workflow without that trigger or one the answer names that doesn't exist
     - It never moves a tag or changes a release, so `/ship-plan` run after the merge finds both done
   - A merge whose pull request has no `Release:` line, such as a plan's that changes nothing a release ships:
