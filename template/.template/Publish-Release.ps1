@@ -119,7 +119,8 @@
 .PARAMETER Fold
     Fold the entry files that releases published into the changelog (the template's ADR-0081), and exit without tagging
     or publishing, under any release policy. Each version tag merged into HEAD that has changelog.d/README.md and no
-    release heading in the changelog, and that isn't below 1.0.0 in a pre-release: untracked project, gets a section,
+    release heading in the changelog, and that isn't below 1.0.0 in a pre-release: untracked project or in a changelog
+    whose release headings name a stable version and none below it, gets a section,
     `## [<number>] - <date>` dated by the tagged commit, with the notes its release published, placed in version order
     above the first older section, with its link line. The entry files it took in and the `## [Unreleased]` lines it
     took in are deleted. It writes the working tree and commits nothing, so a person runs it in a pull request of its
@@ -688,12 +689,16 @@ function Invoke-ChangelogFold {
     if ($LASTEXITCODE) { throw "Can't list the tags merged into HEAD (git tag exited $LASTEXITCODE)." }
     $versionTags = @($merged | Where-Object { $_ -cmatch $versionTagPattern } | Sort-Object { [version]($_ -replace '^v') })
     $listed = @($lines | ForEach-Object { if ($_ -cmatch '^## \[?v?(?<number>[0-9]+\.[0-9]+\.[0-9]+)\]?( - \S+)?( \[YANKED\])?\s*\z') { $Matches.number } })
+    # A tag below 1.0.0 gets no section under pre-release: untracked, nor once the changelog's release headings name a
+    # stable version and none below it, as after the plan that ended the pre-release moved its catalog into that
+    # version's section.
+    $stableFirst = @($listed | Where-Object { [version]$_ -ge [version]'1.0.0' }).Count -and -not @($listed | Where-Object { [version]$_ -lt [version]'1.0.0' }).Count
 
     $folds = [Collections.Generic.List[object]]::new()
     foreach ($tag in $versionTags) {
         $number = $tag -replace '^v'
         if ($listed -ccontains $number) { continue }
-        if ($untracked -and [version]$number -lt [version]'1.0.0') { continue }
+        if (($untracked -or $stableFirst) -and [version]$number -lt [version]'1.0.0') { continue }
         if (-not (Test-EntryLayout $tag)) { continue }
         $sha = (& git rev-parse "$tag^{commit}")
         if ($LASTEXITCODE) { throw "Can't read the commit of the tag $tag (git rev-parse exited $LASTEXITCODE)." }

@@ -13,6 +13,7 @@
   - Fold: `-Fold`
   - Notes: `-Notes` writes a version's notes at its tag, or at `-Commit` for a version with no tag, from its section, its entry files or a pre-release catalog, and tags and publishes nothing; a version that isn't major.minor.patch, one with a capital V, a missing `-OutFile`, and a version with no notes or blank notes fail
   - Fold under `release: none`: `-Fold` also writes the entry files no release published into `## [Unreleased]`, in the order they reached the branch, beside a hand release's section
+  - Fold of a changelog whose oldest release section is a stable version: a tag below 1.0.0 gets no section, also under `pre-release: tracked`
   - Without `AGENTS.md`: `-Notes` and `-Fold` run as under `release: none`, and a plain run still publishes nothing
   - No changelog: a project with entry files and no changelog still tags and publishes its entry release, and `-Find` names it; without entry files it publishes nothing
   - **For:** Always
