@@ -36,8 +36,8 @@
                    the section are each a gap with exit code 1; -Fix adds the block right below ## Project, keeping
                    the old links below it, and -Render renders an edited block again (ADR-0061).
       changelog    The ## Project block's changelog line links CHANGELOG.md once it exists, and speaks of a pre-release
-                   catalog only while the project is pre-release: the Landing section's pre-release line says untracked
-                   and no tag is a stable version (#675).
+                   catalog only while the Landing section's pre-release line says untracked, before and after the first
+                   stable version is tagged.
       badges       A library's own badges in a centred paragraph right below the header block pass the check, and -Fix
                    on an edited block keeps them (ADR-0061).
       not-library  A project that isn't a .NET library has nothing to check.
@@ -299,7 +299,7 @@ $r = Invoke-Readme $projectFolder
 Check 'project: a block outside ## Project is a gap, with exit code 1' ($r.ExitCode -eq 1 -and $r.Output.Contains("README.md: its project list block isn't in its ## Project section") -and -not $r.Output.Contains('Warning')) $r.Output
 
 # changelog: the ## Project block's changelog line links CHANGELOG.md once it exists and speaks of a pre-release catalog
-# only while the project is pre-release (#675).
+# only while the Landing section says untracked, before and after the first stable version is tagged.
 $preLine = 'in the Keep a Changelog format, what the product does until its first stable release, and what changed in each release from then on.'
 $trackedLine = 'in the Keep a Changelog format, what changed in each release.'
 $changelogCases = [ordered]@{
@@ -307,7 +307,7 @@ $changelogCases = [ordered]@{
     'pre-release with a changelog' = @{ Pre = 'untracked'; File = $true; Tag = ''; Line = "- [CHANGELOG.md](CHANGELOG.md): $preLine" }
     'tracked without a changelog' = @{ Pre = 'tracked'; File = $false; Tag = ''; Line = "- ``CHANGELOG.md``: $trackedLine The first plan creates it." }
     'tracked with a changelog' = @{ Pre = 'tracked'; File = $true; Tag = ''; Line = "- [CHANGELOG.md](CHANGELOG.md): $trackedLine" }
-    'untracked with a 1.0.0 tag and a changelog' = @{ Pre = 'untracked'; File = $true; Tag = 'v1.0.0'; Line = "- [CHANGELOG.md](CHANGELOG.md): $trackedLine" }
+    'untracked with a 1.0.0 tag and a changelog' = @{ Pre = 'untracked'; File = $true; Tag = 'v1.0.0'; Line = "- [CHANGELOG.md](CHANGELOG.md): $preLine" }
     'untracked, rendered before its first stable tag' = @{ Pre = 'untracked'; File = $true; Tag = 'v0.9.0'; Later = 'v1.0.0'; Line = "- [CHANGELOG.md](CHANGELOG.md): $preLine" }
 }
 foreach ($case in $changelogCases.Keys) {

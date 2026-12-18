@@ -173,10 +173,10 @@ function Get-ReadmeHeader {
     $end
 }
 
-# Whether the project is pre-release, as .template/Get-PlanState.ps1 reads it (ADR-0015), a deliberate copy of its rule,
-# so change both together: AGENTS.md's Landing section says `pre-release: untracked` and no tag merged into HEAD is a
-# stable version. Tags that Git can't list, as outside a Git work tree, count as none.
-function Test-PreRelease {
+# Whether AGENTS.md's Landing section says `pre-release: untracked`, read as .template/Get-PlanState.ps1 reads that line
+# (ADR-0015). The changelog line reads only that line, never the tags: its pre-release wording stays true once the first
+# stable version is tagged, so the tag that a release's merge makes leaves the rendered block as it was.
+function Test-Untracked {
     $agents = Join-Path $Root 'AGENTS.md'
     if (-not (Test-Path -LiteralPath $agents -PathType Leaf)) { return $false }
     $value = 'tracked'
@@ -190,18 +190,7 @@ function Test-PreRelease {
             $value = ($value -split '\s+')[0]
         }
     }
-    if ($value -ne 'untracked') { return $false }
-    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return $true }
-    $tags = @(git -C $Root tag --list --merged HEAD 2>$null)
-    if ($LASTEXITCODE) {
-        # Outside a Git work tree there are no tags; anywhere else a failure is named, since it reads the project as
-        # pre-release.
-        git -C $Root rev-parse --is-inside-work-tree 2>$null | Out-Null
-        if (-not $LASTEXITCODE) { Write-Warning "git tag --list --merged HEAD failed in $Root, so the changelog line reads the project as pre-release." }
-        $tags = @()
-    }
-    $global:LASTEXITCODE = 0
-    -not @($tags | Where-Object { $_ -match '^v?([0-9]+)\.[0-9]+\.[0-9]+\z' -and $Matches[1] -notmatch '^0+$' }).Count
+    $value -eq 'untracked'
 }
 
 # The ## Project list's lines, as template/README.md.jinja renders them for a library: change both together. Each link
@@ -221,7 +210,7 @@ function Get-ReadmeProject {
     '- [docs/replies.md](docs/replies.md): the replies the maintainers post to people outside the project.'
     $changelogFound = Test-Path -LiteralPath (Join-Path $Root 'CHANGELOG.md') -PathType Leaf
     $changelogName = if ($changelogFound) { '[CHANGELOG.md](CHANGELOG.md)' } else { '`CHANGELOG.md`' }
-    $changelogWhat = if (Test-PreRelease) { 'what the product does until its first stable release, and what changed in each release from then on' } else { 'what changed in each release' }
+    $changelogWhat = if (Test-Untracked) { 'what the product does until its first stable release, and what changed in each release from then on' } else { 'what changed in each release' }
     "- ${changelogName}: in the Keep a Changelog format, $changelogWhat.$(if (-not $changelogFound) { ' The first plan creates it.' })"
     if ($license -cin 'Apache-2.0', 'MIT', 'Proprietary') { '- [LICENSE.txt](LICENSE.txt): the license.' }
     $projectEnd
