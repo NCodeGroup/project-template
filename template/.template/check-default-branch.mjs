@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 // Checks a commit on the default branch for Stop the Line, as the template's ADR-0918 says: it reads the Actions runs
-// on the commit and classifies them as ADR-0067 and ADR-0069 say. Its judgePush says whether a workflow's push trigger
-// takes a push, reading the trigger and its filters as ADR-0917 says.
+// on the commit and classifies them as ADR-0067 and ADR-0069 say, and lists each workflow that watches the commit and
+// has no run on it, as ADR-0080 says. Its judgePush says whether a workflow's push trigger takes a push, reading the
+// trigger and its filters as ADR-0917 says.
 // Usage: node .template/check-default-branch.mjs [<commit>]
 // Run in a clone, it runs git fetch origin and checks the newest commit of the default branch on origin, or the commit
 // of 40 hexadecimal digits it is given. It prints state=runs, state=waits or state=stopped, then commit=<id>, then one
@@ -477,8 +478,42 @@ export function judgePush(text, { branch, paths, commits } = {}) {
   return { answer: passes ? 'takes' : 'skips' };
 }
 
+const isWorkflow = (workflow) => workflow !== null && typeof workflow === 'object' && typeof workflow.path === 'string'
+  && typeof workflow.state === 'string';
+
+// Every workflow GitHub lists for the repository, with its path and its state, as readPages reads them.
+export function readWorkflows(cwd) {
+  return readPages('repos/{owner}/{repo}/actions/workflows', (answer) => answer.workflows, isWorkflow, 'workflows list of workflows', cwd);
+}
+
+// The workflows that watch commit and have no run on it, as Stop the Line item 1 says: each file in .github/workflows/
+// at commit that ends in .yml or .yaml, that ran doesn't list, that GitHub lists as active, and whose push trigger
+// takes a push of commit to branch, as judgePush says over the files the push changed and the commits it brought.
+// Returns watching, a [path] for each, and unreadable, a [path, reason] for each such workflow whose trigger judgePush
+// can't read. It reads no list of workflows when no file lacks a run, and no diff when no active workflow lacks one.
+export function findWatching({ commit, branch, ran, cwd }) {
+  const found = { watching: [], unreadable: [] };
+  const files = call('git', ['ls-tree', '-z', '--name-only', commit, '.github/workflows/'], cwd).split('\0')
+    .filter((path) => /\.ya?ml$/.test(path) && !ran.includes(path));
+  if (!files.length) return found;
+  const active = new Set(readWorkflows(cwd).filter((workflow) => workflow.state === 'active').map((workflow) => workflow.path));
+  const unseen = files.filter((path) => active.has(path));
+  if (!unseen.length) return found;
+  const base = `${commit}^1`;
+  const paths = call('git', ['diff', '--no-renames', '--name-only', '-z', base, commit], cwd).split('\0').filter(Boolean);
+  const commits = Number(readLine('git', ['rev-list', '--count', `${base}..${commit}`], cwd, /^\d+$/));
+  for (const path of unseen) {
+    const judged = judgePush(call('git', ['show', `${commit}:${path}`], cwd), { branch, paths, commits });
+    if (judged.answer === 'takes') found.watching.push([path]);
+    else if (judged.answer === 'unreadable') found.unreadable.push([path, judged.reason]);
+  }
+  return found;
+}
+
 // Fetches origin, reads the default branch's name and its newest commit, unless a commit is given, the commit's
-// committer date and its runs, in that order. The first call that fails ends the check: it answers nothing.
+// committer date, its runs and the workflows that watch it, in that order. The first call that fails ends the check: it
+// answers nothing. A workflow that watches the commit and has no run on it is waiting until two hours after the
+// commit's committer date, and missing from then on.
 export function checkDefaultBranch({ commit, cwd = process.cwd(), now = Date.now() } = {}) {
   const result = { state: 'stopped', commit: commit ?? null };
   try {
@@ -491,7 +526,10 @@ export function checkDefaultBranch({ commit, cwd = process.cwd(), now = Date.now
     if (Number.isNaN(committed)) throw new CallError(`git log -1 --format=%cI ${result.commit}`, `unexpected output: ${JSON.stringify(date)}`);
     const runs = classifyRuns(readRuns(result.commit, cwd));
     Object.assign(result, runs);
-    result.state = decideState({ ...runs, committed, now });
+    const { watching, unreadable } = findWatching({ commit: result.commit, branch: result.branch, ran: runs.ran, cwd });
+    result[now < committed + WAIT_MS ? 'waiting' : 'missing'] = watching;
+    result.unreadable = unreadable;
+    result.state = decideState({ ...result, committed, now });
   } catch (error) {
     if (!(error instanceof CallError)) throw error;
     result.error = [[error.call, error.message]];
