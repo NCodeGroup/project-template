@@ -86,6 +86,7 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
     - reads a project MSBuild warns about, as `build/Get-TestRuntimes.ps1` does for a test project, naming its channel
   - For an Apache-2.0 library:
     - the package's project page is the site `docs/site/site.config.json` names, with one trailing `/`, else the repository, also for a config without `site.url`, and a project file's own wins
+    - the release notes link `CHANGELOG.md` and the `changelog.d` entries no release section holds yet, each only where it exists
     - `build/Update-PublicApi.ps1` records a new project's API
     - `build/dod.ps1` packs it at `version.json`'s version with its symbols
     - a pack with no description, or with the SDK's default `Package Description`, fails with PT0205, and one with `IsPackable` set to `false` doesn't
