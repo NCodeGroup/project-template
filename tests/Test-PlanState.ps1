@@ -1296,6 +1296,13 @@ try { Invoke-Git tag v1.0.0 }
 finally { Pop-Location }
 $r = Test-State (Get-State $lateRepo -NoFetch) @{ 'pre-release' = 'no'; 'changelog-backfill' = 'v1.0.0' }
 Check 'pre-release: a stable tag merged into HEAD ends it, and the backfill counts the stable tag' $r.Ok $r.Detail
+Write-Text (Join-Path $lateRepo 'AGENTS.md') ($lateAgentsText + "- pre-release: tracked`n")
+Write-Text $lateLog "# Changelog`n`n## [Unreleased]`n`n## [1.0.0] - 2026-12-01`n"
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'pre-release' = 'no'; 'changelog-backfill' = '-' }
+Check 'changelog-backfill: once the oldest release section is a stable version, a tag below 1.0.0 needs none, also when tracked' $r.Ok $r.Detail
+Remove-Item -LiteralPath $lateLog
+Write-Text (Join-Path $lateRepo 'AGENTS.md') ($lateAgentsText + "- pre-release: untracked`n")
+
 Push-Location $lateRepo
 try { Invoke-Git tag -d v1.0.0 | Out-Null }
 finally { Pop-Location }
