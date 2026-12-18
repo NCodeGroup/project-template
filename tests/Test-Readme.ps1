@@ -137,7 +137,7 @@ $ci = [IO.File]::ReadAllText((Join-Path $full '.github/workflows/ci.yml'))
 $python = Join-Path $Work 'python'
 Invoke-Copier copy --defaults --quiet --vcs-ref v0.1.0 --data project_name=Demo --data stack=python --data 'workflow_tools=[claude]' $tpl $python | Out-Null
 $pythonCi = [IO.File]::ReadAllText((Join-Path $python '.github/workflows/ci.yml'))
-Check 'ci: a library''s CI runs the check, failing on a gap, and the library gets the script; a Python project gets neither' ($ci -match '(?m)^\s+run: \./\.template/Test-Readme\.ps1\r?$' -and (Test-Path -LiteralPath (Join-Path $full '.template/Test-Readme.ps1')) -and -not $pythonCi.Contains('Test-Readme') -and -not (Test-Path -LiteralPath (Join-Path $python '.template/Test-Readme.ps1'))) ''
+Check 'ci: a library''s CI checks the layout only through build/dod.ps1, and the library gets the script; a Python project gets neither' (-not $ci.Contains('Test-Readme') -and $ci.Contains('build/dod.ps1') -and (Test-Path -LiteralPath (Join-Path $full '.template/Test-Readme.ps1')) -and -not $pythonCi.Contains('Test-Readme') -and -not (Test-Path -LiteralPath (Join-Path $python '.template/Test-Readme.ps1'))) ''
 
 # gaps: hand-written fixtures from the full case's answers and README.
 $good = Read-Text $full

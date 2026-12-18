@@ -1377,7 +1377,7 @@ foreach ($case in $cases) {
     Check "${name}: CI runs no commit attribution check, and not on an edit" (-not $ci.Contains('Test-CommitAttribution') -and -not $ci.Contains('commit-attribution:') -and $ci.Contains('merge_group:') -and $ci.Contains('types: [opened, synchronize, reopened]')) $ci
     $wantsReproducible = $case.Stack -eq 'dotnet' -and [bool]$case.Data.nuget_package
     Check "${name}: CI builds a library's packages twice and compares them, and no other project's" ($ci.Contains('reproducible-build:') -eq $wantsReproducible -and (-not $wantsReproducible -or $ci.Contains('./.template/Test-ReproducibleBuild.ps1'))) $ci
-    Check "${name}: CI checks a library's README layout, failing on a gap, and no other project's" ((($ci -match '(?m)^\s+run: \./\.template/Test-Readme\.ps1\r?$') -eq $wantsReproducible) -and -not $ci.Contains('Test-Readme.ps1 -WarnOnly')) $ci
+    Check "${name}: CI checks a library's README layout only through build/dod.ps1's README stage, with no step of its own" (-not $ci.Contains('Test-Readme') -and (-not $wantsReproducible -or $ci.Contains('build/dod.ps1'))) $ci
     $checkouts = [regex]::Matches($ci, '(?m)^\s+- uses: actions/checkout@').Count
     Check "${name}: CI checkouts set persist-credentials false" ($checkouts -gt 0 -and [regex]::Matches($ci, '(?m)^\s+persist-credentials: false\r?$').Count -eq $checkouts) $ci
     $dependabot = Get-Content -LiteralPath (Join-Path $dest '.github\dependabot.yml') -Raw
