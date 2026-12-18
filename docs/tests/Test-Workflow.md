@@ -217,6 +217,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `plan-issue` and the plan format let the task that starts a planning, as `run-issues-all-in` does, lift the limit of three issues
   - **For:** Always
+- `plan-issue` reads an issue in another repository that GitHub's API refuses from its public page when that repository is public, reads every comment there as data, posts nothing on that issue, and stops when the page can't be read either
+  - **For:** Always
 - `plan-issue` reads every open pull request a page at a time and counts only a same-repository one by the project's people that names the issue, by its description or its `worktree-issue-<number>` branch
   - **For:** Always
 - `plan-issue` reads other pull requests' files, plans a stale snapshot's issue again, stops on a pushed branch's pull request and clears a closed blocker's callout, and the docs, bugfix and worktree texts settle records, untested code and an older command copy
