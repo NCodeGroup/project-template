@@ -486,6 +486,35 @@ export function readWorkflows(cwd) {
   return readPages('repos/{owner}/{repo}/actions/workflows', (answer) => answer.workflows, isWorkflow, 'workflows list of workflows', cwd);
 }
 
+const isPull = (pull) => pull !== null && typeof pull === 'object' && Number.isInteger(pull.number)
+  && (pull.merge_commit_sha === null || typeof pull.merge_commit_sha === 'string');
+
+// The pull requests GitHub associates with a commit, as readPages reads them.
+export function readPulls(commit, cwd) {
+  return readPages(`repos/{owner}/{repo}/commits/${commit}/pulls`, (answer) => answer, isPull, 'list of pull requests', cwd);
+}
+
+// The commit the push that brought commit started from, as Stop the Line item 1 says: <commit>~<k> after a rebase
+// merge that added a pull request's k commits, else <commit>^1, as after a merge commit or a squash merge. It was a
+// rebase merge when commit has one parent, the pull request whose merge_commit_sha is commit has a commits count k of
+// more than 1, and the commit k - 1 first parents back belongs to that pull request too; a history too short to hold
+// that commit rules it out. A root commit, which has no parent, gives null: the push brought every file in it.
+export function findBase(commit, cwd) {
+  const ids = readLine('git', ['rev-list', '--parents', '-n', '1', commit], cwd, /^[0-9a-f]{40}(?: [0-9a-f]{40})*$/).split(' ');
+  if (ids.length === 1) return null;
+  if (ids.length > 2) return `${commit}^1`;
+  const pull = readPulls(commit, cwd).find((item) => item.merge_commit_sha === commit);
+  if (!pull) return `${commit}^1`;
+  const args = ['api', `repos/{owner}/{repo}/pulls/${pull.number}`];
+  const text = call('gh', args, cwd);
+  let k;
+  try { k = JSON.parse(text).commits; } catch { k = undefined; }
+  if (!Number.isInteger(k) || k < 1) throw new CallError(['gh', ...args].join(' '), 'unexpected answer: no commits count');
+  if (k === 1) return `${commit}^1`;
+  const first = readLine('git', ['rev-list', '--first-parent', `--skip=${k - 1}`, '-n', '1', commit], cwd, /^(?:[0-9a-f]{40})?$/);
+  return first && readPulls(first, cwd).some((item) => item.number === pull.number) ? `${commit}~${k}` : `${commit}^1`;
+}
+
 // The workflows that watch commit and have no run on it, as Stop the Line item 1 says: each file in .github/workflows/
 // at commit that ends in .yml or .yaml, that ran doesn't list, that GitHub lists as active, and whose push trigger
 // takes a push of commit to branch, as judgePush says over the files the push changed and the commits it brought.
@@ -499,9 +528,10 @@ export function findWatching({ commit, branch, ran, cwd }) {
   const active = new Set(readWorkflows(cwd).filter((workflow) => workflow.state === 'active').map((workflow) => workflow.path));
   const unseen = files.filter((path) => active.has(path));
   if (!unseen.length) return found;
-  const base = `${commit}^1`;
-  const paths = call('git', ['diff', '--no-renames', '--name-only', '-z', base, commit], cwd).split('\0').filter(Boolean);
-  const commits = Number(readLine('git', ['rev-list', '--count', `${base}..${commit}`], cwd, /^\d+$/));
+  const base = findBase(commit, cwd);
+  const changed = base === null ? ['ls-tree', '-r', '-z', '--name-only', commit] : ['diff', '--no-renames', '--name-only', '-z', base, commit];
+  const paths = call('git', changed, cwd).split('\0').filter(Boolean);
+  const commits = base === null ? 1 : Number(readLine('git', ['rev-list', '--count', `${base}..${commit}`], cwd, /^\d+$/));
   for (const path of unseen) {
     const judged = judgePush(call('git', ['show', `${commit}:${path}`], cwd), { branch, paths, commits });
     if (judged.answer === 'takes') found.watching.push([path]);
