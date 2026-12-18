@@ -68,19 +68,25 @@ const isRun = (run) => run !== null && typeof run === 'object' && typeof run.htm
   && (run.conclusion === null || typeof run.conclusion === 'string')
   && Number.isInteger(run.run_number) && Number.isInteger(run.run_attempt);
 
-// Every run on the commit, a page of 100 at a time until a page holds fewer. A page that fails, or that isn't a list
-// of runs with the fields the check reads, is a failed call, and the pages before it are dropped with it.
-export function readRuns(commit, cwd) {
-  const runs = [];
+// Every item of a list gh api reads at path, a page of 100 at a time until a page holds fewer. pick takes the list out
+// of a page's answer. A page that fails, or whose list isn't one of items that isItem passes, is a failed call whose
+// message says the answer holds no <what>, and the pages before it are dropped with it.
+function readPages(path, pick, isItem, what, cwd) {
+  const items = [];
   for (let page = 1; ; page += 1) {
-    const args = ['api', `repos/{owner}/{repo}/actions/runs?head_sha=${commit}&per_page=${PAGE_SIZE}&page=${page}`];
+    const args = ['api', `${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE_SIZE}&page=${page}`];
     const text = call('gh', args, cwd);
     let list;
-    try { list = JSON.parse(text).workflow_runs; } catch { list = undefined; }
-    if (!Array.isArray(list) || !list.every(isRun)) throw new CallError(['gh', ...args].join(' '), 'unexpected answer: no workflow_runs list of runs');
-    runs.push(...list);
-    if (list.length < PAGE_SIZE) return runs;
+    try { list = pick(JSON.parse(text)); } catch { list = undefined; }
+    if (!Array.isArray(list) || !list.every(isItem)) throw new CallError(['gh', ...args].join(' '), `unexpected answer: no ${what}`);
+    items.push(...list);
+    if (list.length < PAGE_SIZE) return items;
   }
+}
+
+// Every run on the commit, as readPages reads them.
+export function readRuns(commit, cwd) {
+  return readPages(`repos/{owner}/{repo}/actions/runs?head_sha=${commit}`, (answer) => answer.workflow_runs, isRun, 'workflow_runs list of runs', cwd);
 }
 
 const hasFailed = (run) => run.status === 'completed' && !PASSED.has(run.conclusion);
