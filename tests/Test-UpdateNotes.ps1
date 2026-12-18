@@ -15,6 +15,9 @@
       ci-call   Get-CiCallNote says to add workflow_call to ci.yml when tag-release.yml calls it and it lacks the
                  trigger, and says nothing when it has the trigger or the project has no tag-release.yml;
                 tools\adopt\Adoption.psm1's copy prints the same.
+      ci-job    Get-CiJobNote says to rename the job that builds and tests to build-and-test, the check the merge gate
+                requires, and to require the new name before merging the rename, when ci.yml defines no job of that id or
+                name, and says nothing when it does or without ci.yml; tools\adopt\Adoption.psm1's copy prints the same.
       release-follower Get-ReleaseFollowerNote names each workflow other than tag-release.yml that follows it through
                 workflow_run and never names its Tag and publish job, and says nothing for one that reads the job, one
                 that follows another workflow or a project without tag-release.yml.
@@ -416,6 +419,33 @@ $ciCallNote = & {
     }
 }
 $ciCallNote
+
+# ci-job: Get-CiJobNote, run from inside each fixture folder.
+$ciJobNote = & {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
+    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-CiJobNote' }, $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+    $jobCases = [ordered]@{
+        'a job named test'           = @{ Ci = "on:`n  pull_request:`njobs:`n  test:`n    runs-on: ubuntu-latest`n"; Note = $true }
+        'a build-and-test job'       = @{ Ci = "on:`n  pull_request:`njobs:`n  build-and-test:`n    runs-on: ubuntu-latest`n"; Note = $false }
+        'a job named build-and-test' = @{ Ci = "on:`r`n  pull_request:`r`njobs:`r`n  build:`r`n    name: build-and-test`r`n    runs-on: ubuntu-latest`r`n"; Note = $false }
+        'no ci.yml'                  = @{ Ci = $null; Note = $false }
+    }
+    foreach ($name in $jobCases.Keys) {
+        $folder = Join-Path $Work "ci-job-$($name -replace ' ', '-')"
+        $workflows = Join-Path $folder '.github/workflows'
+        $null = New-Item -ItemType Directory -Path $workflows -Force
+        if ($null -ne $jobCases[$name].Ci) { [IO.File]::WriteAllText((Join-Path $workflows 'ci.yml'), $jobCases[$name].Ci) }
+        Push-Location $folder
+        try { $note = (Get-CiJobNote) -join "`n"; $adoptNote = (Adoption\Get-CiJobNote) -join "`n" }
+        finally { Pop-Location }
+        $has = $note.Contains('defines no job named build-and-test') -and $note.Contains('require build-and-test in the ruleset before merging that change')
+        $nothing = -not $note.Trim()
+        Check "ci-job: $name" ($(if ($jobCases[$name].Note) { $has } else { $nothing })) "got [$note]"
+        Check "ci-job: ${name}: the adoption prints the same note" ($adoptNote -eq $note) "update [$note], adopt [$adoptNote]"
+    }
+}
+$ciJobNote
 
 # release-follower: Get-ReleaseFollowerNote, run from inside each fixture folder.
 $releaseFollowerNote = & {
