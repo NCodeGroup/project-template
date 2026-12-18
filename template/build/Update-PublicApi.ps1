@@ -18,7 +18,10 @@
     - lists the symbols the project's own build says no longer exist (RS0017), which dotnet format doesn't reliably
       remove: delete an unshipped line, or mark a shipped symbol removed with a "*REMOVED*" line in
       PublicAPI.Unshipped.txt. A referenced project's symbol is listed under that project, and when its errors stop
-      the build, the script says so: run it again once that project builds.
+      the build, the script says so: run it again once that project builds;
+    - adds the "*REMOVED*" line of each shipped entry that a new entry replaces by gaining or losing an
+      ExperimentalAttribute's diagnostic ID, which the analyzer writes before each entry the attribute covers, as
+      [<ID>]<entry>.
 
     With -Release, moves every PublicAPI.Unshipped.txt entry into PublicAPI.Shipped.txt instead, applying its
     "*REMOVED*" lines, so the next release's changes start from an empty PublicAPI.Unshipped.txt. Run it in the change
@@ -106,6 +109,20 @@ foreach ($p in $packable) {
     # extension block, and with CRLF line endings: it only adds entries, so keep every line the file held, with LF.
     Write-ApiFile $unshipped ($held + (Get-ApiLine $unshipped))
     "${name}: added $((Get-ApiLine $unshipped).Count - $before) entries to PublicAPI.Unshipped.txt."
+    # An ExperimentalAttribute's diagnostic ID prefixes each entry it covers, [<ID>]<entry>: a new entry that gained the
+    # prefix replaces its shipped <entry>, and one that lost it replaces its shipped [<ID>]<entry>, so each gets the
+    # *REMOVED* line of the shipped entry it replaces, as the analyzer expects, and leaves no RS0017 for it.
+    $shippedLines = @(Get-ApiLine $shipped)
+    $now = @(Get-ApiLine $unshipped)
+    $replaced = @(foreach ($line in @($now | Where-Object { $held -cnotcontains $_ })) {
+            if ($line -cmatch '^\[[^\]]+\](?<entry>.+)\z' -and $shippedLines -ccontains $Matches.entry) { "*REMOVED*$($Matches.entry)" }
+            foreach ($entry in $shippedLines) { if ($entry -cmatch '^\[[^\]]+\](?<entry>.+)\z' -and $Matches.entry -ceq $line) { "*REMOVED*$entry" } }
+        })
+    $replaced = @($replaced | Where-Object { $now -cnotcontains $_ } | Sort-Object -Unique -CaseSensitive)
+    if ($replaced.Count) {
+        Write-ApiFile $unshipped ($now + $replaced)
+        "${name}: marked $($replaced.Count) shipped entries *REMOVED* that an entry with or without an experimental ID prefix replaces."
+    }
     # A build also builds the projects this one references; MSBuild ends each error line with the project that
     # reported it, [<path>] or [<path>::TargetFramework=<tfm>], so only this project's own errors name its symbols.
     $errors = @(dotnet build $p --nologo 2>&1 | ForEach-Object { "$_" } |

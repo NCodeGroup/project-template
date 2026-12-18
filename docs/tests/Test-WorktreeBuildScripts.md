@@ -20,4 +20,6 @@
     - `Update-PublicApi.ps1` exits 2 then, 1 when a build fails for another reason, naming the project, and 0 when each project builds
   - When a stand-in `dotnet format` rewrites `PublicAPI.Unshipped.txt` without the lines it held, as for an extension block's earlier members:
     - `Update-PublicApi.ps1` keeps every line the file held and counts only the new one
+  - When a stand-in `dotnet format` adds an entry with an experimental ID prefix that a shipped entry lacks, or without one a shipped entry has:
+    - `Update-PublicApi.ps1` adds the `*REMOVED*` line of the shipped entry it replaces
   - **For:** Always
