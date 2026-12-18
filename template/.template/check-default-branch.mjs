@@ -148,7 +148,7 @@ export function checkDefaultBranch({ commit, cwd = process.cwd(), now = Date.now
 }
 
 export function main(argv, cwd = process.cwd()) {
-  if (argv.length > 1 || (argv.length === 1 && !/^[0-9a-f]{40}$/i.test(argv[0]))) {
+  if (argv.length > 1 || (argv.length === 1 && !COMMIT.test(argv[0].toLowerCase()))) {
     process.stderr.write(`${USAGE}\n`);
     return 2;
   }
