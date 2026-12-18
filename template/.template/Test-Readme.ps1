@@ -31,8 +31,8 @@
     badges right below <!-- /template:package-header -->; the check accepts both. README.md's ## Project list opens
     with the template's own block, between <!-- template:readme-project --> and
     <!-- /template:readme-project -->: a link to each file the template writes, CHANGELOG.md linked once it exists and
-    described as a catalog of what the product does only while the project is pre-release, and to the documentation
-    site and the issues when their answers are set. The project's own links go below it.
+    described as a catalog of what the product does only while AGENTS.md's Landing section says pre-release: untracked,
+    and to the documentation site and the issues when their answers are set. The project's own links go below it.
 
     The check names each gap on a line of its own, "<file>: <gap>". In README.md: no README.md, no block, a block that
     differs from what the answers render, a blank repository answer, which leaves the header without its CI, target

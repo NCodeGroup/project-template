@@ -928,8 +928,8 @@ try {
     $versionFile = Get-VersionFileState (Join-Path $folder 'version.json') $release
     $unshippedApi = Get-UnshippedApi $folder $release
     # Pre-release: the Landing section says untracked, no stable version (1.0.0 or later) is tagged in HEAD's history,
-    # and the plan's Release: version isn't stable. .template/Test-Readme.ps1's Test-PreRelease copies the first two
-    # parts for a library's ## Project block: change both together.
+    # and the plan's Release: version isn't stable. .template/Test-Readme.ps1's Test-Untracked reads only the first
+    # part, for a library's ## Project block, so that block's wording stays as it was once the first stable tag exists.
     $preRelease = 'no'
     if ($policy['pre-release'] -eq 'untracked') {
         $stableTags = @($mergedTags | Where-Object { $_.Version.Major -ge 1 })
