@@ -234,6 +234,25 @@ test('a failed or unexpected read of the default branch, its newest commit or th
   assert.deepEqual(date.calls, gitCalls);
 });
 
+test('a default branch name that is no origin/<name>, a failed read of the newest commit or the date, or an impossible date', () => {
+  const name = check(answers({ over: { 'git symbolic-ref --short refs/remotes/origin/HEAD': { stdout: 'main\n' } } }));
+  assert.equal(name.status, 21, name.stderr);
+  assert.equal(name.stdout, 'state=stopped\ncommit=-\nerror=git symbolic-ref --short refs/remotes/origin/HEAD\tunexpected output: "main"\n');
+  assert.deepEqual(name.calls, gitCalls.slice(0, 2));
+  const newest = check(answers({ over: { 'git rev-parse origin/main': { stderr: 'fatal: bad revision\n', status: 128 } } }));
+  assert.equal(newest.status, 21, newest.stderr);
+  assert.equal(newest.stdout, 'state=stopped\ncommit=-\nerror=git rev-parse origin/main\tfatal: bad revision\n');
+  assert.deepEqual(newest.calls, gitCalls.slice(0, 3));
+  const log = check(answers({ over: { [`git log -1 --format=%cI ${SHA}`]: { stderr: 'fatal: bad object\n', status: 128 } } }));
+  assert.equal(log.status, 21, log.stderr);
+  assert.equal(log.stdout, `state=stopped\ncommit=${SHA}\nerror=git log -1 --format=%cI ${SHA}\tfatal: bad object\n`);
+  assert.deepEqual(log.calls, gitCalls);
+  const impossible = check(answers({ date: '2026-13-45T25:61:61Z' }));
+  assert.equal(impossible.status, 21, impossible.stderr);
+  assert.equal(impossible.stdout, `state=stopped\ncommit=${SHA}\nerror=git log -1 --format=%cI ${SHA}\tunexpected output: "2026-13-45T25:61:61Z"\n`);
+  assert.deepEqual(impossible.calls, gitCalls);
+});
+
 test('given a commit of 40 hexadecimal digits, in either case, it checks that commit and reads no newest commit', () => {
   const result = check(answers({ sha: OTHER }), [OTHER.toUpperCase()]);
   assert.equal(result.status, 0, result.stderr);
