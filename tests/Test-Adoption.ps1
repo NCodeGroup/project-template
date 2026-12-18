@@ -506,7 +506,7 @@ exit 0
     Check 'scaffold: report lists the follow-ups' ($out.Contains('/plan-migration Finish adopting the project template') -and $out.Contains('.github/copilot-instructions.md') -and $out.Contains('.github/workflows/main.yml')) $out
     Check 'scaffold: a library whose README.md has no template header gets the README layout follow-up, and its GitHub origin the repository answer' ($out.Contains('bring README.md to the .NET library layout') -and $out.Contains('it names: has no template header block') -and $answersText -match '(?m)^repository: NCodeGroup/Demo\s*$') $out
     Check 'scaffold: its own changelog stays as it is, with a follow-up to convert it' ((Get-Content -Raw -LiteralPath (Join-Path $scaffoldRepo 'CHANGELOG.md')) -eq "# Changes`n`n## 1.0.0`n`n- First.`n" -and $out.Contains('convert CHANGELOG.md to Keep a Changelog 1.1.0')) $out
-    Check 'scaffold: asks to backfill the changelog from a tag it has no section for' ($out.Contains('backfill CHANGELOG.md from the releases v0.9.0')) $out
+    Check 'scaffold: asks no backfill of a tag below 1.0.0 once the changelog''s oldest section is a stable version' (-not $out.Contains('backfill CHANGELOG.md from the releases')) $out
     Check 'scaffold: asks to re-admit the imported build files in .dockerignore' ($out.Contains("re-admit Directory.Build.props and build/ProjectTemplate.props, which it imports, in each list of the build's files: .dockerignore")) $out
     Check 'scaffold: reconciles the C# instructions' ($out.Contains('reconcile .github/instructions/csharp.instructions.md with csharp-production.instructions.md')) $out
     Check 'scaffold: no commit attribution follow-up' (-not $out.Contains('commit-attribution job')) $out

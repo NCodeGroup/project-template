@@ -246,14 +246,20 @@ $out = Invoke-Baseline $folder
 Write-Text (Join-Path $folder 'src/Fixture.C/CompatibilitySuppressions.xml') (Get-Suppressions @($tfmCp))
 # The workflow's own lines that list the suppression files and write the description, run in the fixture.
 $workflow = Join-Path $repoRoot 'template\.github\workflows\raise-baseline.yml'
-$lines = @(Get-Content -LiteralPath $workflow | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^(\$deleted = |\$edited = |\$body = |if \(\$deleted\.Count\) |if \(\$edited\.Count\) |\$added = |if \(\$added\.Count\) )' })
+$lines = @(Get-Content -LiteralPath $workflow | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^(\$deleted = |\$edited = |\$body = |if \(\$deleted\.Count\) |if \(\$edited\.Count\) |\$added = |if \(\$added\.Count\) |if \(Test-Path -LiteralPath changelog\.d/README\.md )' })
 $savedVersion = $env:VERSION
 $env:VERSION = '5.0.2'
 Push-Location -LiteralPath $folder
 try { $body = "$(& ([scriptblock]::Create(($lines -join "`n") + "`n`$body")))" }
 finally { Pop-Location; $env:VERSION = $savedVersion }
-$ok = $lines.Count -eq 7 -and $out.Count -eq 1 -and $body.StartsWith('Raises `PackageValidationBaselineVersion` to 5.0.2,') -and $body.Contains('Deletes `src/Fixture.A/CompatibilitySuppressions.xml`: the baseline reached a new major version') -and $body.Contains('Rewrites `src/Fixture.B/CompatibilitySuppressions.xml`: removes the suppressions that compared with the previous major version') -and $body.Contains('Adds `src/Fixture.C/CompatibilitySuppressions.xml`: the suppressions the default branch''s changes since that release need')
+$ok = $lines.Count -eq 8 -and $out.Count -eq 1 -and $body.StartsWith('Raises `PackageValidationBaselineVersion` to 5.0.2,') -and $body.Contains('Deletes `src/Fixture.A/CompatibilitySuppressions.xml`: the baseline reached a new major version') -and $body.Contains('Rewrites `src/Fixture.B/CompatibilitySuppressions.xml`: removes the suppressions that compared with the previous major version') -and $body.Contains('Adds `src/Fixture.C/CompatibilitySuppressions.xml`: the suppressions the default branch''s changes since that release need')
 Check 'raise-baseline.yml: the pull request description names the suppression files the script deleted, edited and added' $ok "Lines: $($lines.Count); body: $body"
+Write-Text (Join-Path $folder 'changelog.d/README.md') "# Changelog entries`n"
+$env:VERSION = '5.0.2'
+Push-Location -LiteralPath $folder
+try { $entryBody = "$(& ([scriptblock]::Create(($lines -join "`n") + "`n`$body")))" }
+finally { Pop-Location; $env:VERSION = $savedVersion }
+Check 'raise-baseline.yml: in a project with changelog.d, the pull request description says an earlier raise''s published entry file stays' ($entryBody.Contains('An earlier raise''s entry file in `changelog.d/` stays where the newest version tag''s tree holds it') -and -not $body.Contains('changelog.d')) $entryBody
 
 # The workflow's lines that make the raise again on the newest default branch, run in a clone whose origin moved on.
 $refreshLines = @(Get-Content -LiteralPath $workflow | ForEach-Object { $_.Trim() })
@@ -489,6 +495,24 @@ function Start-Sleep {
     param([int]$Seconds)
     $stubState.Sleeps.Add($Seconds)
 }
+# A stand-in for dotnet that answers IsPackable as MSBuild would: false for a project named NotPacked, which the
+# Directory.Build.props beside it turns off, and true for any other. For a project named Unreadable it fails as
+# MSBuild does on a project file it can't load, with its error on standard error, as the .NET 10 SDK's MSBuild writes
+# it, and for one named Unloadable with the error on standard output, as the .NET 11 SDK's MSBuild writes it.
+function dotnet {
+    if ($args[0] -eq 'msbuild' -and "$args".Contains('Unloadable')) {
+        'MSBUILD : error MSB4025: The project file could not be loaded.'
+        $global:LASTEXITCODE = 1
+        return
+    }
+    if ($args[0] -eq 'msbuild' -and "$args".Contains('Unreadable')) {
+        Write-Error 'error MSB4025: The project file could not be loaded.' -ErrorAction Continue
+        $global:LASTEXITCODE = 1
+        return
+    }
+    if ($args[0] -eq 'msbuild') { if ("$args".Contains('NotPacked')) { 'false' } else { 'true' }; $global:LASTEXITCODE = 0; return }
+    $global:LASTEXITCODE = 1
+}
 function Invoke-WaitCase([string]$Folder, [object[]]$Answers, [int]$TimeoutMinutes = 30) {
     $stubState.Requests = [Collections.Generic.List[hashtable]]::new()
     $stubState.Sleeps = [Collections.Generic.List[int]]::new()
@@ -519,6 +543,31 @@ Check 'Update-Baseline: a timeout leaves the suppressions as they are' ($r.Threw
 $folder = New-Case 'wait-already' (& $waitFiles '5.0.2')
 $r = Invoke-WaitCase $folder @()
 Check 'Update-Baseline: asks nuget.org nothing when the baseline is already raised' ($stubState.Requests.Count -eq 0 -and $stubState.Sleeps.Count -eq 0 -and $r.Out.Count -eq 0) "Requests: $($stubState.Requests.Count)"
+
+$folder = New-Case 'wait-packable' ((& $waitFiles '5.0.0') + @{
+        'src/Fixture.NotPacked/Fixture.NotPacked.csproj' = $noBaseline.Replace('Fixture.A', 'Fixture.NotPacked')
+        'src/Fixture.NotPacked/Directory.Build.props'    = "<Project><PropertyGroup><IsPackable>false</IsPackable></PropertyGroup></Project>`n"
+    })
+$r = Invoke-WaitCase $folder @(, @('5.0.2'))
+$asked = @($stubState.Requests | ForEach-Object { $_.Uri })
+$ok = $r.Out.Count -eq 1 -and $r.Out[0] -eq '5.0.2' -and $asked.Count -eq 1 -and $asked[0] -eq $fixtureUri
+Check 'Update-Baseline: waits on nuget.org only for projects whose IsPackable MSBuild reads as true' $ok "Output: $($r.Out -join ', '); asked: $($asked -join ', '); message: $($r.Message)"
+
+$folder = New-Case 'wait-unreadable' ((& $waitFiles '5.0.0') + @{
+        'src/Fixture.Unreadable/Fixture.Unreadable.csproj' = $noBaseline.Replace('Fixture.A', 'Fixture.Unreadable')
+    })
+$r = Invoke-WaitCase $folder @()
+$expected = 'Couldn''t read IsPackable from src[\\/]Fixture\.Unreadable[\\/]Fixture\.Unreadable\.csproj: dotnet msbuild exited with code 1\. error MSB4025: The project file could not be loaded\.\z'
+$ok = $r.Threw -and $r.Message -cmatch $expected -and $stubState.Requests.Count -eq 0 -and (Read-Text $folder $csproj) -ceq (Get-Project '5.0.0')
+Check 'Update-Baseline: stops before asking nuget.org or changing a file, naming the project and the error MSBuild wrote, when it can''t read a project''s IsPackable' $ok "Threw: $($r.Threw); message: $($r.Message); requests: $($stubState.Requests.Count)"
+
+$folder = New-Case 'wait-unloadable' ((& $waitFiles '5.0.0') + @{
+        'src/Fixture.Unloadable/Fixture.Unloadable.csproj' = $noBaseline.Replace('Fixture.A', 'Fixture.Unloadable')
+    })
+$r = Invoke-WaitCase $folder @()
+$expected = 'Couldn''t read IsPackable from src[\\/]Fixture\.Unloadable[\\/]Fixture\.Unloadable\.csproj: dotnet msbuild exited with code 1\. MSBUILD : error MSB4025: The project file could not be loaded\.\z'
+$ok = $r.Threw -and $r.Message -cmatch $expected -and $stubState.Requests.Count -eq 0 -and (Read-Text $folder $csproj) -ceq (Get-Project '5.0.0')
+Check 'Update-Baseline: names the error MSBuild wrote to standard output, as the .NET 11 SDK''s MSBuild does, when it can''t read a project''s IsPackable' $ok "Threw: $($r.Threw); message: $($r.Message); requests: $($stubState.Requests.Count)"
 
 ''
 if ($failures.Count) { "Kept the work folder: $Work"; "Update baseline tests: FAILED ($($failures.Count))"; exit 1 }

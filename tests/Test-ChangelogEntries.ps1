@@ -376,6 +376,17 @@ try {
     $run = Invoke-Publish $fold @('-Fold')
     Check 'fold: a second fold has nothing to do' ($run.Code -eq 0 -and $run.Output -match 'Nothing to fold\.' -and (Get-Content -Raw -LiteralPath $changelogPath) -ceq $text) $run.Output
 
+    # A project with entry files and no changelog: -Fold creates it, with the preamble and [Unreleased] the planning
+    # commands give a new changelog, and folds each release into it.
+    $foldNoLog = New-EntryClone 'fold-no-changelog'
+    & git -C $foldNoLog rm -q CHANGELOG.md
+    $shaNoLogFold = Add-Commit $foldNoLog @{ 'changelog.d/plan-a.md' = "### Added`n`n- Fold A.`n" } 'Plan A'
+    & git -C $foldNoLog tag -a v0.3.0 -m 'v0.3.0' $shaNoLogFold
+    $run = Invoke-Publish $foldNoLog @('-Fold')
+    $createdLog = Join-Path $foldNoLog 'CHANGELOG.md'
+    $text = if (Test-Path -LiteralPath $createdLog) { Get-Content -Raw -LiteralPath $createdLog } else { '' }
+    Check 'fold: a project with entry files and no changelog gets one, with its preamble, [Unreleased] and each release''s section' ($run.Code -eq 0 -and $text.StartsWith("# Changelog`n`nAll notable changes to this project will be documented in this file.`n") -and $text -match '(?m)^## \[Unreleased\]\r?$' -and $text -match '(?s)## \[0\.3\.0\] - \S+\r?\n\r?\n### Added\r?\n\r?\n- Fold A\.' -and -not (Test-Path -LiteralPath (Join-Path $foldNoLog 'changelog.d/plan-a.md'))) "$($run.Output) | $text"
+
     # -Notes writes a version's notes by ADR-0081's rule and tags and publishes nothing (the template's ADR-0087).
     $notes = New-EntryClone 'notes'
     $shaNA = Add-Commit $notes @{ 'changelog.d/plan-a.md' = "### Added`n`n- Notes A.`n" } 'Plan A'
@@ -466,6 +477,14 @@ try {
     $text = Get-Content -Raw -LiteralPath (Join-Path $preNone 'CHANGELOG.md')
     $unreleased = if ($text -match '(?s)## \[Unreleased\]\r?\n(?<body>.*?)(\r?\n## |\z)') { $Matches.body } else { 'no section' }
     Check 'fold under release: none: a pre-release: untracked project''s v0.x tag doesn''t count, so every entry file goes to [Unreleased]' ($run.Code -eq 0 -and $unreleased -match '- Catalog entry\.' -and $unreleased -match '- Pre A\.' -and $unreleased -match '- Pre B\.' -and $text -notmatch '(?m)^## \[0\.3\.0\]' -and (-not (Test-Path -LiteralPath (Join-Path $preNone 'changelog.d/plan-a.md'))) -and -not (Test-Path -LiteralPath (Join-Path $preNone 'changelog.d/plan-b.md'))) "$($run.Output) | $text"
+
+    # A changelog whose oldest release section is a stable version: a tag below 1.0.0 whose tree has entry files gets no
+    # section, also under pre-release: tracked.
+    $stableFirst = New-Clone 'fold-stable-first' "- release: tag+release`n- pre-release: tracked" -Changelog "# Changelog`n`n## [Unreleased]`n`n## [1.0.0] - 2026-11-20`n`n### Added`n`n- Everything.`n" -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n" }
+    $shaStable = Add-Commit $stableFirst @{ 'changelog.d/plan-a.md' = "### Added`n`n- Stable A.`n" } 'Plan A'
+    & git -C $stableFirst tag -a v0.3.0 -m v0.3.0 $shaStable
+    $run = Invoke-Publish $stableFirst @('-Fold')
+    Check 'fold: once the oldest release section is a stable version, a tag below 1.0.0 gets no section, also under pre-release: tracked' ($run.Code -eq 0 -and $run.Output -match 'Nothing to fold\.') $run.Output
 
     # Without AGENTS.md, -Notes and -Fold run as under release: none (the template's ADR-0087).
     $bare = New-Clone 'no-agents' '- release: none' -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n" }

@@ -54,13 +54,21 @@ function Invoke-Stubbed {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'NodeExit', Justification = 'node, a nested stand-in, reads it.')]
     param([string]$Script, [scriptblock]$Build, [int]$NodeExit = 0, [switch]$NoNode, [hashtable]$ScriptArgs = @{}, [scriptblock]$Format)
     $calls = [Collections.Generic.List[string]]::new()
-    function dotnet { $calls.Add("dotnet $args"); if ($args[0] -eq 'msbuild') { 'true' } elseif ($args[0] -eq 'test') { 'Total: 1' } elseif ($args[0] -eq 'build' -and $Build) { & $Build $args[1] } elseif ($args[0] -eq 'format' -and $Format) { & $Format $args[2] }; $global:LASTEXITCODE = 0 }
+    function dotnet {
+        $calls.Add("dotnet $args")
+        $code = 0
+        if ($args[0] -eq 'msbuild') { 'true' }
+        elseif ($args[0] -eq 'test') { 'Total: 1' }
+        elseif ($args[0] -eq 'build' -and $Build) { $lines = @(& $Build $args[1]); $lines; if (@($lines -match ': error ').Count) { $code = 1 } }
+        elseif ($args[0] -eq 'format' -and $Format) { & $Format $args[2] }
+        $global:LASTEXITCODE = $code
+    }
     function pwsh { $calls.Add("pwsh $args"); $global:LASTEXITCODE = 0 }
     if (-not $NoNode) { function node { $calls.Add("node $args"); $global:LASTEXITCODE = $NodeExit } }
     $path = $env:PATH
     if ($NoNode) { $env:PATH = '' }
-    try { $output = & $Script @ScriptArgs 2>&1 | Out-String } finally { $env:PATH = $path }
-    [pscustomobject]@{ Output = $output; Calls = @($calls) }
+    try { $output = & $Script @ScriptArgs 2>&1 | Out-String; $code = $LASTEXITCODE } finally { $env:PATH = $path }
+    [pscustomobject]@{ Output = $output; Calls = @($calls); ExitCode = $code }
 }
 
 if (Test-Path $Work) { Remove-Item -LiteralPath $Work -Recurse -Force }
@@ -137,6 +145,11 @@ $run = Invoke-Stubbed (Join-Path $two 'build/Update-PublicApi.ps1') $twoBuild
 $listed = 'listed but no longer public, remove it or mark it *REMOVED*:'
 Check 'Update-PublicApi.ps1 with two projects, one referencing the other: lists each RS0017 symbol only under the project whose build reported it, and names the project whose errors stopped the other''s build' `
 ($run.Output.Contains("src/A/A.csproj: $listed A.Gone() -> void") -and $run.Output.Contains("src/B/B.csproj: $listed B.Gone() -> void") -and -not $run.Output.Contains("src/B/B.csproj: $listed A.Gone() -> void") -and $run.Output.Contains('src/B/B.csproj: the build stopped on errors in src/A/A.csproj') -and -not $run.Output.Contains('src/A/A.csproj: the build stopped on errors')) $run.Output
+Check 'Update-PublicApi.ps1 exits 2 when it lists a symbol to remove or a project whose errors stopped a build' ($run.ExitCode -eq 2) "Exit code $($run.ExitCode): $($run.Output)"
+$run = Invoke-Stubbed (Join-Path $two 'build/Update-PublicApi.ps1') { param($Project) "Build succeeded: $Project" }
+Check 'Update-PublicApi.ps1 exits 0 when each project builds with its updated API files' ($run.ExitCode -eq 0) "Exit code $($run.ExitCode): $($run.Output)"
+$run = Invoke-Stubbed (Join-Path $two 'build/Update-PublicApi.ps1') { param($Project) "$(Join-Path (Split-Path -Parent $Project) 'Class1.cs')(3,1): error CS1002: ; expected [$Project]" }
+Check 'Update-PublicApi.ps1 exits 1 when a build fails for another reason, naming the project' ($run.ExitCode -eq 1 -and $run.Output.Contains("src/A/A.csproj: the build fails on errors other than its API files: run dotnet build src/A/A.csproj to see them.")) "Exit code $($run.ExitCode): $($run.Output)"
 
 # dotnet format's RS0016 fix can rewrite PublicAPI.Unshipped.txt without lines it held, as it does for the earlier
 # members of a C# 14 extension block.
@@ -151,6 +164,17 @@ $mergeFormat = { param($Project) Write-Text (Join-Path (Split-Path -Parent $Proj
 $run = Invoke-Stubbed (Join-Path $merge 'build/Update-PublicApi.ps1') -Format $mergeFormat
 $apiLines = @(Get-Content -LiteralPath (Join-Path $merge 'src/Ext/PublicAPI.Unshipped.txt'))
 Check 'Update-PublicApi.ps1 keeps every line PublicAPI.Unshipped.txt held when dotnet format rewrites it without them, as for the earlier members of an extension block' ($apiLines.Count -eq 4 -and $apiLines -ccontains $block -and $apiLines -ccontains $firstMember -and $apiLines -ccontains $secondMember -and $run.Output.Contains('src/Ext/Ext.csproj: added 1 entries to PublicAPI.Unshipped.txt.')) ($run.Output + ($apiLines -join "`n"))
+
+# An ExperimentalAttribute's diagnostic ID prefixes each entry it covers: an entry that gains it, or loses it,
+# replaces the shipped entry, which gets its *REMOVED* line.
+$experimental = Join-Path $Work 'experimental'
+New-Fixture $experimental @('src/Exp/Exp.csproj')
+Write-Text (Join-Path $experimental 'src/Exp/PublicAPI.Shipped.txt') "#nullable enable`nExp.Widget.Run() -> void`n[EXP001]Exp.Widget.Stop() -> void`n"
+Write-Text (Join-Path $experimental 'src/Exp/PublicAPI.Unshipped.txt') "#nullable enable`n"
+$experimentalFormat = { param($Project) Write-Text (Join-Path (Split-Path -Parent $Project) 'PublicAPI.Unshipped.txt') "#nullable enable`n[EXP001]Exp.Widget.Run() -> void`nExp.Widget.Stop() -> void`n" }
+$run = Invoke-Stubbed (Join-Path $experimental 'build/Update-PublicApi.ps1') -Format $experimentalFormat
+$apiLines = @(Get-Content -LiteralPath (Join-Path $experimental 'src/Exp/PublicAPI.Unshipped.txt'))
+Check 'Update-PublicApi.ps1 marks a shipped entry *REMOVED* when an experimental ID prefix is added to it or dropped from it' ($apiLines -ccontains '*REMOVED*Exp.Widget.Run() -> void' -and $apiLines -ccontains '*REMOVED*[EXP001]Exp.Widget.Stop() -> void' -and $apiLines -ccontains '[EXP001]Exp.Widget.Run() -> void' -and $apiLines -ccontains 'Exp.Widget.Stop() -> void' -and $run.Output.Contains('src/Exp/Exp.csproj: marked 2 shipped entries *REMOVED*')) ($run.Output + ($apiLines -join "`n"))
 
 if ($failures.Count) { "Kept the work folder: $Work"; "Worktree build script tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }

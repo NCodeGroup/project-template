@@ -881,6 +881,10 @@ function Set-BranchRuleset {
             if ($manifest.Removed.Count) { $line += "; removed, since no workflow on $Branch names it: $($manifest.Removed -join ', ')" }
             if ($manifest.Waiting.Count) { $line += "; not yet, since no workflow on $Branch that runs on pull_request defines its job: $($manifest.Waiting -join ', ')" }
             Write-Host $line
+            # A check that waits beside a required job of another name may be that job renamed, which no wait ends.
+            if ($manifest.Waiting.Count -and $manifest.Others.Count) {
+                Write-Host "${Name}: notice: the merge gate requires $($manifest.Waiting -join ', '), which no workflow on $Branch defines, while CI defines the required check $($manifest.Others -join ', '): if that is the same job under another name, rename it to the name the merge gate requires, and require that name before merging the rename, since its pull request can't report the old name; this script then drops the old name once no workflow names it"
+            }
             # Under merge: auto, or beside a merge queue "Protect main" keeps, the run names each required check that
             # never reports in the merge queue, since it blocks every merge through it; it stays required (ADR-0064).
             $queued = $MergeQueue -or ($own -and @($own.rules.type) -contains 'merge_queue')
@@ -1138,11 +1142,11 @@ function Enable-ThreadResolution {
     if ($Strict -and ($MergeQueue -or $Public) -and -not $decision.Queued) { Write-Host "${Name}: merge queue: not added ($($ready.Why))" }
     $needTune = $Strict -and (Test-QueueNeedsTuning $queueRule)
     $needLoose = $Strict -and -not $decision.Strict -and $statusRule.parameters.strict_required_status_checks_policy -eq $true
-    $needTight = $Strict -and -not $decision.Queued -and $statusRule.parameters -and $statusRule.parameters.strict_required_status_checks_policy -ne $true
+    $needTight = $Strict -and $decision.Strict -and $statusRule.parameters -and $statusRule.parameters.strict_required_status_checks_policy -ne $true
     $queueLabel = if ($MergeQueue) { 'add a merge queue that merges with a merge commit (merge: auto)' } else { 'add a merge queue that merges with a merge commit, one pull request at a time (a public repository)' }
     $needScan = $Strict -and $CodeScanning -and -not (@($Ruleset.rules.type) -contains 'code_scanning')
     if (-not $needThreads -and -not $needStale -and -not $needApproval -and -not $needLastPushOff -and -not $needLower -and -not $needQueue -and -not $needTune -and -not $needLoose -and -not $needTight -and -not $needScan) { Write-LastPushNotice $Name $Ruleset; return }
-    $label = "'$($Ruleset.name)': " + (@(if ($needThreads) { 'require every conversation resolved' }; if ($needStale) { 'dismiss stale reviews on push' }; if ($needApproval) { 'require at least one approval, of the last push' }; if ($needLastPushOff) { "turn off approval of the last push, $lastPushWhy" }; if ($needLower) { "require no approval and no approval of the last push, $soleWhy" }; if ($needQueue) { $queueLabel }; if ($needTune) { 'have its merge queue merge one pull request at a time, with a merge commit' }; if ($needLoose) { 'stop requiring an up-to-date branch, which its merge queue tests in its place' }; if ($needTight) { 'require an up-to-date branch, since it has no merge queue' }; if ($needScan) { 'add the code-scanning rule, since CodeQL runs on pull requests' }) -join ', and ')
+    $label = "'$($Ruleset.name)': " + (@(if ($needThreads) { 'require every conversation resolved' }; if ($needStale) { 'dismiss stale reviews on push' }; if ($needApproval) { 'require at least one approval, of the last push' }; if ($needLastPushOff) { "turn off approval of the last push, $lastPushWhy" }; if ($needLower) { "require no approval and no approval of the last push, $soleWhy" }; if ($needQueue) { $queueLabel }; if ($needTune) { 'have its merge queue merge one pull request at a time, with a merge commit' }; if ($needLoose) { 'stop requiring an up-to-date branch, which its merge queue tests in its place' }; if ($needTight -and $decision.Queued) { "require an up-to-date branch, since its .template/Test-MergeGate.ps1 doesn't count its merge queue" } elseif ($needTight) { 'require an up-to-date branch, since it has no merge queue' }; if ($needScan) { 'add the code-scanning rule, since CodeQL runs on pull requests' }) -join ', and ')
     if ($null -eq $rule.parameters) { Write-Host "${Name}: ${label}: not set (its pull request rule came without parameters; turn it on in the ruleset's settings on GitHub)"; return }
     if ($needThreads) { $rule.parameters | Add-Member -NotePropertyName required_review_thread_resolution -NotePropertyValue $true -Force }
     if ($Strict) { $rule.parameters | Add-Member -NotePropertyName dismiss_stale_reviews_on_push -NotePropertyValue $true -Force }
@@ -1515,8 +1519,9 @@ function Set-QueueTuning($Queue) {
 # The required checks the repository's manifest gives "Protect main" (ADR-0068), or $null for a repository with no
 # .copier-answers.yml, which keeps today's behavior. Required is every check $Own already requires, in order, plus the checks
 # the answers imply (Get-RequiredContexts, minus the sign-off check) that a workflow on $Branch defines; Added is the
-# checks it adds, Removed those it drops, Waiting those whose job no workflow defines yet, and Changed whether Required
-# differs from what $Own requires. Why, when it isn't $null, says why Required is what $Own requires and nothing changes.
+# checks it adds, Removed those it drops, Waiting those whose job no workflow defines yet, Others the required GitHub
+# Actions checks the answers don't imply whose job a workflow defines, and Changed whether Required differs from what
+# $Own requires. Why, when it isn't $null, says why Required is what $Own requires and nothing changes.
 # NoMergeGroup lists the checks of Required whose job only workflows that don't run on merge_group define.
 function Get-ManifestChecks([string]$Name, [string]$Branch, $Own) {
     $answers = Invoke-HostApi gh "repos/$Owner/$Name/contents/.copier-answers.yml?ref=$Branch"
@@ -1528,7 +1533,7 @@ function Get-ManifestChecks([string]$Name, [string]$Branch, $Own) {
         if ($null -ne $_.integration_id) { $entry.integration_id = $_.integration_id }
         $entry
     })
-    $keep = { param($why) [pscustomobject]@{ Required = $kept; Changed = $false; Added = @(); Removed = @(); Waiting = @(); NoMergeGroup = @(); Why = $why } }
+    $keep = { param($why) [pscustomobject]@{ Required = $kept; Changed = $false; Added = @(); Removed = @(); Waiting = @(); Others = @(); NoMergeGroup = @(); Why = $why } }
     if ($answers.Status -ne 200) { return & $keep "couldn't read .copier-answers.yml: $(Get-FailureReason $answers)" }
     $text = Get-ContentText $answers.Body
     if ($null -eq $text) { return & $keep "couldn't read .copier-answers.yml: the contents API sent no base64 UTF-8 text" }
@@ -1562,7 +1567,13 @@ function Get-ManifestChecks([string]$Name, [string]$Branch, $Own) {
             $defining = @($texts | Where-Object { Test-JobDefined $_ $context })
             $defining.Count -and -not @($defining | Where-Object { (Get-WorkflowEvents $_) -contains 'merge_group' }).Count
         })
-    [pscustomobject]@{ Required = $required; Changed = [bool]($added.Count -or $removed.Count); Added = $added; Removed = $removed; Waiting = $waiting; NoMergeGroup = $noGroup; Why = $null }
+    # A required GitHub Actions check the answers don't imply whose job a workflow defines, beside a check that waits,
+    # may be the same job under another name, as in a repository that adopted the template with a CI job of its own.
+    $others = @(@($required | Where-Object { $_.integration_id -eq $actionsAppId -and $wanted -cnotcontains $_.context }) | ForEach-Object { $_.context } | Where-Object {
+            $context = $_
+            @($texts | Where-Object { Test-JobDefined $_ $context }).Count
+        })
+    [pscustomobject]@{ Required = $required; Changed = [bool]($added.Count -or $removed.Count); Added = $added; Removed = $removed; Waiting = $waiting; Others = $others; NoMergeGroup = $noGroup; Why = $null }
 }
 
 # The workflow files of a repository's default branch that run on a release event or upload release assets, which an

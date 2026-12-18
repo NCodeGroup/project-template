@@ -85,4 +85,6 @@ jobs:
           path: |
             ${{ runner.temp }}/evals/report.json
             ${{ runner.temp }}/evals/report.md
+            ${{ runner.temp }}/evals/*/agent/claude-*.json
+            ${{ runner.temp }}/evals/*/agent/copilot-*.jsonl
           if-no-files-found: warn

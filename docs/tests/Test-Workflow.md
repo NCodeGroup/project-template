@@ -62,6 +62,7 @@ Each check is under the first command it names, or under Every Command when it n
   - For each kind the issue-kinds table maps, `references/kind-<kind>.md`, or `kind-<kind>-1.md`, `kind-<kind>-2.md` and on for a kind too long for one part, joined in that order, open with the kind's heading and end with the kind's body as `plan-issue` includes it
   - Each kind the table names is a name of lowercase letters, digits and hyphens, so the check reads every kind there
   - In a copy of the skill, or of the table, with one fault each, it names a changed part, a dropped list line, a missing part file, a narrowed case, a table kind with a digit and one of another shape
+  - It leaves the rest to other checks: a part file the entry's list doesn't name, or a listed part without a file, stops `Join-HybridPart`, and `tests/Test-Template.ps1`'s check that each split skill's parts, joined, are byte for byte the unsplit text catches a changed word or a dropped part
   - **For:** Always
 - Each Copilot skill that holds the create or analyze worktree section reads the items that make a new worktree from its `references/new-worktree.md`, which its entry's list names with the case `when you set up the worktree` (ADR-0906)
   - In a copy of a skill, it finds no fault in the copy as it is, and names a missing `new-worktree.md` and a list that doesn't name it, one fault to a copy

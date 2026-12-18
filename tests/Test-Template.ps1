@@ -830,6 +830,7 @@ foreach ($case in $cases) {
     $ownedUnlisted = @(Get-ChildItem -LiteralPath (Join-Path $dest 'build') -File -ErrorAction SilentlyContinue | Where-Object { (Get-Content -LiteralPath $_.FullName -TotalCount 12 | Out-String).Contains('template updates replace this file') -and -not $rulesText.Contains("``build/$($_.Name)``") } | ForEach-Object Name)
     Check "${name}: project-template.instructions.md names each build/ file whose header says template updates replace it among the files the template owns" (-not $ownedUnlisted) ($ownedUnlisted -join ', ')
     Check "${name}: project-template.instructions.md says how a project takes over a template-owned file with the project_owned_files answer" ($rulesText.Contains('takes it over with the `project_owned_files` answer')) 'project-template.instructions.md'
+    Check "${name}: project-template.instructions.md says a public document links a private epic's public issues, never the epic" (($rulesText -replace '\s+', ' ').Contains('links an epic only when it is public: for an epic in a private repository, such as the planning repository, it links the public issues that carry the direction instead')) 'project-template.instructions.md'
     if ($case.Stack -eq 'dotnet') {
         # The rules name each stage build/dod.ps1 runs, and the C# rules settle the members the read-only interface
         # rule covers, the forms a nested call takes, the region for a constant and a new test project's first file.
@@ -838,6 +839,8 @@ foreach ($case in $cases) {
         $testRules = [IO.File]::ReadAllText((Join-Path $dest '.github\instructions\csharp-tests.instructions.md'))
         $dotnetRulesOk = $dodBullet.Contains('`-SkipCoverage`') -and ($dodBullet.Contains('README layout') -eq ($case.Data.nuget_package -eq 'true')) -and $csharpRules.Contains('as analyzer CA1859 asks') -and $csharpRules.Contains('a lambda body passed as an argument is left alone') -and $testRules.Contains('`{ConstantName} Property Tests`') -and $testRules.Contains('gets its first `.cs` file in the same change that creates it')
         Check "${name}: the .NET rules name each dod.ps1 stage and settle nested calls, read-only parameters, constant regions and a new test project's first file" $dotnetRulesOk $dodBullet
+        Check "${name}: the .NET rules say how to add a project to a .slnx without CRLF" (($rulesText -replace '\s+', ' ').Contains('run `dotnet csharpier format` on the `.slnx` after it, or add the project''s line to the `.slnx` as text')) ''
+        Check "${name}: the C# test rules say how a test with no tag of its own finds its own telemetry" (($testRules -replace '\s+', ' ').Contains('starts an `Activity` of its own and keeps only the spans and measurements in that activity''s trace')) ''
         Check "${name}: the C# conventions name .template/Test-NestedCalls.ps1, which finds the calls nested in another call's arguments that a change adds, and say nameof(...) isn't a call" ($csharpRules.Contains('`./.template/Test-NestedCalls.ps1 -Base <commit>` names each one a change adds since that commit') -and $csharpRules.Contains('and `nameof(...)` isn''t a call.')) 'csharp.instructions.md'
         if ($name -in 'dotnet', 'dotnet-library') {
             # .template/Test-NestedCalls.ps1 names each call or new expression an argument of another call holds, in an
@@ -941,6 +944,7 @@ foreach ($case in $cases) {
     $recordFlat = (Get-Content -LiteralPath (Join-Path $dest 'docs\decisions\0000-template.md') -Raw) -replace '\s+', ' '
     $amendedAgainOk = $decisionsFlat.Contains('A record amended again keeps each number in its note, in ascending order') -and $decisionsFlat.Contains('an index row whose record both amends one and is amended holds both notes, the amends first') -and $recordFlat.Contains('one that several later records change keeps each number, in ascending order') -and $recordFlat.Contains('Its date is the day it is written, in UTC')
     Check "${name}: docs/decisions/README.md and 0000-template.md keep each number of a record amended again, in ascending order, in its status note and index row, and date a record by the UTC day" $amendedAgainOk ''
+    Check "${name}: docs/decisions/README.md says a record superseded and amended in one change names both records and drops its amended-by note" ($decisionsFlat.Contains('names both on its status line and index row, "Superseded by NNNN and MMMM", and drops its "(amended by NNNN)" note')) ''
     $claudeFile = Join-Path $dest 'CLAUDE.md'
     Check "${name}: the template rules, and CLAUDE.md where the project has it, say a filter run of run-issues-all-in changes protected paths once the maintainer authorizes them in the session" ($rulesText.Contains('or, with a filter, once you authorize them in the session') -and (-not (Test-Path -LiteralPath $claudeFile) -or (Get-Content -Raw -LiteralPath $claudeFile).Contains('or once you authorize them in the session'))) ''
     Check "${name}: the template rules, and CLAUDE.md where the project has it, say a protected:yes word in the request authorizes protected paths from the start" ($rulesText.Contains('or with a `protected:yes` word in the request') -and $rulesText.Contains('A `protected:yes` word authorizes protected paths from the start for each story whose action the pass''s own session takes') -and (-not (Test-Path -LiteralPath $claudeFile) -or (Get-Content -Raw -LiteralPath $claudeFile).Contains('or with a `protected:yes` word in the request'))) ''
@@ -1080,6 +1084,7 @@ foreach ($case in $cases) {
         if ($library) {
             $apiDoc = Get-Content -Raw -LiteralPath (Join-Path $dest 'docs\api-compatibility.md')
             Check "${name}: docs/api-compatibility.md says each extension-block member takes its member line and its static form" ($apiDoc.Contains('then two lines for each member') -and $apiDoc.Contains('static Ns.Class.Member<T>(this Receiver! receiver) -> ReturnType!')) ''
+            Check "${name}: docs/api-compatibility.md says an experimental API's entries start with its diagnostic ID, and that adding or removing the attribute replaces the shipped entries" ($apiDoc.Contains('starts with its diagnostic ID in brackets, `[<ID>]`') -and $apiDoc.Contains('adds the new entries and the `*REMOVED*` line of each shipped one they replace')) ''
             Check "${name}: docs/api-compatibility.md says the release change runs Update-PublicApi.ps1 -Release from 1.0.0 on, and that before 1.0 the whole surface may stay in PublicAPI.Unshipped.txt" ($apiDoc.Contains('from 1.0.0 on it also runs `./build/Update-PublicApi.ps1 -Release`') -and $apiDoc.Contains('before 1.0, the whole surface may stay in `PublicAPI.Unshipped.txt`, and the 1.0.0 release moves it')) ''
         }
         $ciFile = '.github\workflows\ci.yml'
@@ -1376,7 +1381,7 @@ foreach ($case in $cases) {
     Check "${name}: CI runs no commit attribution check, and not on an edit" (-not $ci.Contains('Test-CommitAttribution') -and -not $ci.Contains('commit-attribution:') -and $ci.Contains('merge_group:') -and $ci.Contains('types: [opened, synchronize, reopened]')) $ci
     $wantsReproducible = $case.Stack -eq 'dotnet' -and [bool]$case.Data.nuget_package
     Check "${name}: CI builds a library's packages twice and compares them, and no other project's" ($ci.Contains('reproducible-build:') -eq $wantsReproducible -and (-not $wantsReproducible -or $ci.Contains('./.template/Test-ReproducibleBuild.ps1'))) $ci
-    Check "${name}: CI checks a library's README layout, failing on a gap, and no other project's" ((($ci -match '(?m)^\s+run: \./\.template/Test-Readme\.ps1\r?$') -eq $wantsReproducible) -and -not $ci.Contains('Test-Readme.ps1 -WarnOnly')) $ci
+    Check "${name}: CI checks a library's README layout only through build/dod.ps1's README stage, with no step of its own" (-not $ci.Contains('Test-Readme') -and (-not $wantsReproducible -or $ci.Contains('build/dod.ps1'))) $ci
     $checkouts = [regex]::Matches($ci, '(?m)^\s+- uses: actions/checkout@').Count
     Check "${name}: CI checkouts set persist-credentials false" ($checkouts -gt 0 -and [regex]::Matches($ci, '(?m)^\s+persist-credentials: false\r?$').Count -eq $checkouts) $ci
     $dependabot = Get-Content -LiteralPath (Join-Path $dest '.github\dependabot.yml') -Raw

@@ -36,8 +36,8 @@
                    the section are each a gap with exit code 1; -Fix adds the block right below ## Project, keeping
                    the old links below it, and -Render renders an edited block again (ADR-0061).
       changelog    The ## Project block's changelog line links CHANGELOG.md once it exists, and speaks of a pre-release
-                   catalog only while the project is pre-release: the Landing section's pre-release line says untracked
-                   and no tag is a stable version (#675).
+                   catalog only while the Landing section's pre-release line says untracked, before and after the first
+                   stable version is tagged.
       badges       A library's own badges in a centred paragraph right below the header block pass the check, and -Fix
                    on an edited block keeps them (ADR-0061).
       not-library  A project that isn't a .NET library has nothing to check.
@@ -137,7 +137,7 @@ $ci = [IO.File]::ReadAllText((Join-Path $full '.github/workflows/ci.yml'))
 $python = Join-Path $Work 'python'
 Invoke-Copier copy --defaults --quiet --vcs-ref v0.1.0 --data project_name=Demo --data stack=python --data 'workflow_tools=[claude]' $tpl $python | Out-Null
 $pythonCi = [IO.File]::ReadAllText((Join-Path $python '.github/workflows/ci.yml'))
-Check 'ci: a library''s CI runs the check, failing on a gap, and the library gets the script; a Python project gets neither' ($ci -match '(?m)^\s+run: \./\.template/Test-Readme\.ps1\r?$' -and (Test-Path -LiteralPath (Join-Path $full '.template/Test-Readme.ps1')) -and -not $pythonCi.Contains('Test-Readme') -and -not (Test-Path -LiteralPath (Join-Path $python '.template/Test-Readme.ps1'))) ''
+Check 'ci: a library''s CI checks the layout only through build/dod.ps1, and the library gets the script; a Python project gets neither' (-not $ci.Contains('Test-Readme') -and $ci.Contains('build/dod.ps1') -and (Test-Path -LiteralPath (Join-Path $full '.template/Test-Readme.ps1')) -and -not $pythonCi.Contains('Test-Readme') -and -not (Test-Path -LiteralPath (Join-Path $python '.template/Test-Readme.ps1'))) ''
 
 # gaps: hand-written fixtures from the full case's answers and README.
 $good = Read-Text $full
@@ -201,8 +201,10 @@ Write-Fixture (Join-Path $packages 'src/NCode.Demo.Abstractions/NCode.Demo.Abstr
 Write-Fixture (Join-Path $packages 'tests/NCode.Demo.Tests/NCode.Demo.Tests.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`" />`n"
 Write-Fixture (Join-Path $packages 'samples/Demo/Demo.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`">`n  <PropertyGroup>`n    <IsPackable>false</IsPackable>`n  </PropertyGroup>`n</Project>`n"
 Write-Fixture (Join-Path $packages '.claude/worktrees/other/src/NCode.Other/NCode.Other.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`" />`n"
+Write-Fixture (Join-Path $packages 'src/NCode.Demo.Analyzers/NCode.Demo.Analyzers.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`" />`n"
+Write-Fixture (Join-Path $packages 'src/NCode.Demo.Analyzers/Directory.Build.props') "<Project>`n  <PropertyGroup>`n    <IsPackable>false</IsPackable>`n  </PropertyGroup>`n</Project>`n"
 $r = Invoke-Readme $packages
-Check 'package: each package without a readme of its own is a gap, with exit code 1 and the closing line, and no test, unpackable or dot-folder project is' ($r.ExitCode -eq 1 -and $r.Output.Contains('src/NCode.Demo/README.md: is missing, so the NCode.Demo package ships README.md') -and $r.Output.Contains('src/NCode.Demo.Abstractions/README.md: is missing, so the NCode.Demo.Contracts package ships README.md') -and @([regex]::Matches($r.Output, '(?m)^src/')).Count -eq 2 -and -not $r.Output.Contains('Warning') -and $r.Output.TrimEnd().EndsWith($fixLine)) $r.Output
+Check 'package: each package without a readme of its own is a gap, with exit code 1 and the closing line, and no test, unpackable or dot-folder project, or one a Directory.Build.props turns off, is' ($r.ExitCode -eq 1 -and $r.Output.Contains('src/NCode.Demo/README.md: is missing, so the NCode.Demo package ships README.md') -and $r.Output.Contains('src/NCode.Demo.Abstractions/README.md: is missing, so the NCode.Demo.Contracts package ships README.md') -and @([regex]::Matches($r.Output, '(?m)^src/')).Count -eq 2 -and -not $r.Output.Contains('Warning') -and $r.Output.TrimEnd().EndsWith($fixLine)) $r.Output
 $r = Invoke-Readme $packages -Actions
 Check 'package: under GitHub Actions, a package readme''s gap is an error annotation, with exit code 1' ($r.ExitCode -eq 1 -and $r.Output.Contains('::error::src/NCode.Demo/README.md: is missing') -and -not $r.Output.Contains('::warning::')) $r.Output
 $r = Invoke-Readme $packages @('-Fix')
@@ -274,6 +276,12 @@ git -C $built init -q
 if ($LASTEXITCODE) { throw "git init failed in $built" }
 $r = Invoke-Readme $built
 Check 'package: a project file under artifacts/ or a folder Git ignores is no package, so the check passes' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('artifacts/') -and -not $r.Output.Contains('generated/')) $r.Output
+# A project file MSBuild can't load fails the check, which names the project and the error MSBuild wrote.
+$unreadable = New-Fixture 'package-unreadable' $good
+Write-Fixture (Join-Path $unreadable 'src/NCode.Demo.Broken/NCode.Demo.Broken.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`">`n  <PropertyGroup>`n"
+$r = Invoke-Readme $unreadable
+$flat = $r.Output -replace '\s*\r?\n\s*\|?\s*', ' '
+Check 'package: a project file MSBuild can''t load fails the check with exit code 1, naming the project and the error MSBuild wrote' ($r.ExitCode -eq 1 -and $flat -match 'Couldn''t read IsPackable from src[\\/]NCode\.Demo\.Broken[\\/]NCode\.Demo\.Broken\.csproj: dotnet msbuild exited with code 1\. .*error MSB4025') $r.Output
 
 # project: the ## Project list's block, whose gaps fail the check (ADR-0061).
 $projectStart = $good.IndexOf('<!-- template:readme-project -->')
@@ -297,7 +305,7 @@ $r = Invoke-Readme $projectFolder
 Check 'project: a block outside ## Project is a gap, with exit code 1' ($r.ExitCode -eq 1 -and $r.Output.Contains("README.md: its project list block isn't in its ## Project section") -and -not $r.Output.Contains('Warning')) $r.Output
 
 # changelog: the ## Project block's changelog line links CHANGELOG.md once it exists and speaks of a pre-release catalog
-# only while the project is pre-release (#675).
+# only while the Landing section says untracked, before and after the first stable version is tagged.
 $preLine = 'in the Keep a Changelog format, what the product does until its first stable release, and what changed in each release from then on.'
 $trackedLine = 'in the Keep a Changelog format, what changed in each release.'
 $changelogCases = [ordered]@{
@@ -305,7 +313,8 @@ $changelogCases = [ordered]@{
     'pre-release with a changelog' = @{ Pre = 'untracked'; File = $true; Tag = ''; Line = "- [CHANGELOG.md](CHANGELOG.md): $preLine" }
     'tracked without a changelog' = @{ Pre = 'tracked'; File = $false; Tag = ''; Line = "- ``CHANGELOG.md``: $trackedLine The first plan creates it." }
     'tracked with a changelog' = @{ Pre = 'tracked'; File = $true; Tag = ''; Line = "- [CHANGELOG.md](CHANGELOG.md): $trackedLine" }
-    'untracked with a 1.0.0 tag and a changelog' = @{ Pre = 'untracked'; File = $true; Tag = 'v1.0.0'; Line = "- [CHANGELOG.md](CHANGELOG.md): $trackedLine" }
+    'untracked with a 1.0.0 tag and a changelog' = @{ Pre = 'untracked'; File = $true; Tag = 'v1.0.0'; Line = "- [CHANGELOG.md](CHANGELOG.md): $preLine" }
+    'untracked, rendered before its first stable tag' = @{ Pre = 'untracked'; File = $true; Tag = 'v0.9.0'; Later = 'v1.0.0'; Line = "- [CHANGELOG.md](CHANGELOG.md): $preLine" }
 }
 foreach ($case in $changelogCases.Keys) {
     $c = $changelogCases[$case]
@@ -317,6 +326,7 @@ foreach ($case in $changelogCases.Keys) {
         & git -C $folder tag $c.Tag
     }
     $first = Invoke-Readme $folder @('-Render')
+    if ($c.Later) { & git -C $folder tag $c.Later }
     $second = Invoke-Readme $folder
     $readme = Read-Text $folder
     Check "changelog: $case renders its line, and the check then passes" ($first.ExitCode -eq 0 -and $readme.Contains("`n$($c.Line)`n") -and @([regex]::Matches($readme, '(?m)^- (`CHANGELOG\.md`|\[CHANGELOG\.md\])')).Count -eq 1 -and $second.ExitCode -eq 0) "$($first.Output)`n$($second.Output)`n$readme"

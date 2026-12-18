@@ -107,7 +107,11 @@ $standIn = Join-Path $temp 'gh.ps1'
 # printing gh's 404 message, or a 401 one when PUBLISH_RELEASE_TEST_LOOKUP_ERROR is set; `api
 # repos/{owner}/{repo}/releases -f tag_name=<tag> ... -F body=@<file>` copies the notes to it, `api
 # repos/{owner}/{repo}/commits/<sha>/pulls` prints pulls.json (or [], or a 500 when PUBLISH_RELEASE_TEST_PULLS_ERROR is set),
-# a workflow's dispatch succeeds (or prints a 500 when PUBLISH_RELEASE_TEST_DISPATCH_ERROR is set), and every call is logged.
+# a workflow's dispatch succeeds and is logged in runs.log as the workflow's name and ref (or prints a 500 when
+# PUBLISH_RELEASE_TEST_DISPATCH_ERROR is set), `api
+# repos/{owner}/{repo}/actions/workflows/<name>/runs?branch=<tag>&per_page=1` answers total_count, the dispatches
+# runs.log holds for that name and tag (or a 500 when PUBLISH_RELEASE_TEST_RUNS_ERROR is set), and every call is
+# logged.
 # GitHub's limit is mimicked: a release body of more than 125000 characters is refused with gh's 422 message. `api
 # repos/{owner}/{repo}` prints the repository's URL, or a 500 when PUBLISH_RELEASE_TEST_REPO_ERROR is set. A release
 # created with `-F draft=true` keeps its notes in <tag>.draft, remembers its tag in draft-tag and answers with an upload
@@ -173,8 +177,16 @@ if ($args[0] -eq 'api' -and $args[1] -match '^repos/\{owner\}/\{repo\}/commits/[
     if (Test-Path -LiteralPath $pulls) { Get-Content -Raw -LiteralPath $pulls } else { '[]' }
     exit 0
 }
-if ($args[0] -eq 'api' -and $args[1] -match '^repos/\{owner\}/\{repo\}/actions/workflows/[^/]+/dispatches$') {
+if ($args[0] -eq 'api' -and $args[1] -match '^repos/\{owner\}/\{repo\}/actions/workflows/(?<name>[^/]+)/dispatches$') {
     if ($env:PUBLISH_RELEASE_TEST_DISPATCH_ERROR) { 'gh: Server Error (HTTP 500)'; exit 1 }
+    Add-Content -LiteralPath (Join-Path $releases 'runs.log') -Value "$($Matches.name) $(@($args -match '^ref=')[0] -replace '^ref=')"
+    exit 0
+}
+if ($args[0] -eq 'api' -and $args[1] -match '^repos/\{owner\}/\{repo\}/actions/workflows/(?<name>[^/]+)/runs\?branch=(?<tag>[^&]+)&per_page=1$') {
+    if ($env:PUBLISH_RELEASE_TEST_RUNS_ERROR) { 'gh: Server Error (HTTP 500)'; exit 1 }
+    $runs = Join-Path $releases 'runs.log'
+    $count = if (Test-Path -LiteralPath $runs) { @(Get-Content -LiteralPath $runs | Where-Object { $_ -eq "$($Matches.name) $($Matches.tag)" }).Count } else { 0 }
+    "{`"total_count`":$count,`"workflow_runs`":[]}"
     exit 0
 }
 exit 2
@@ -223,13 +235,17 @@ function New-Clone([string]$Name, [string]$Landing, [string]$Changelog = $change
     $work
 }
 
-function Invoke-Publish([string]$Work, [string[]]$Extra = @()) {
+# Runs the script as the workflow's job attempt $Attempt, as GITHUB_RUN_ATTEMPT numbers it, whatever the attempt of the
+# run that runs these tests.
+function Invoke-Publish([string]$Work, [string[]]$Extra = @(), [string]$Attempt = '1') {
     Remove-Item -LiteralPath (Join-Path $releases 'calls.log') -ErrorAction SilentlyContinue
+    $attemptBefore = $env:GITHUB_RUN_ATTEMPT
+    $env:GITHUB_RUN_ATTEMPT = $Attempt
     Push-Location -LiteralPath $Work
     try {
         $output = & pwsh -NoProfile -File $script -Gh $standIn @Extra 2>&1
         [pscustomobject]@{ Code = $LASTEXITCODE; Output = (($output | ForEach-Object { "$_" }) -join "`n") }
-    } finally { Pop-Location }
+    } finally { Pop-Location; $env:GITHUB_RUN_ATTEMPT = $attemptBefore }
 }
 
 # Runs -Find in a pwsh of its own as a workflow step does: Found is only what it writes to the success stream.
@@ -697,6 +713,20 @@ exit 0
     Check 'publish.yml with workflow_dispatch: it starts publish.yml once, on the tag, with the tag as input' ($run.Code -eq 0 -and (@(Get-Calls) -match '^api repos/\{owner\}/\{repo\}/actions/workflows/publish\.yml/dispatches -f ref=v0\.2\.0 -f inputs\[tag\]=v0\.2\.0').Count -eq 1) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
     $run = Invoke-Publish $work
     Check 'publish.yml with workflow_dispatch: a second run starts nothing' ($run.Code -eq 0 -and -not (@(Get-Calls) -match 'dispatches')) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
+
+    # A re-run of the job after its dispatch failed, which GitHub numbers as a later attempt: it starts each publishing
+    # workflow that has no run on the tag, once.
+    $work = New-Clone 'publish-dispatch-rerun' '- release: tag+release' -Files @{ '.github/workflows/publish.yml' = $publishWith }
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'runs.log') -ErrorAction SilentlyContinue
+    $env:PUBLISH_RELEASE_TEST_DISPATCH_ERROR = '1'
+    try { $failed = Invoke-Publish $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_DISPATCH_ERROR }
+    $rerun = Invoke-Publish $work -Attempt '2'
+    $rerunCalls = @(Get-Calls)
+    $again = Invoke-Publish $work -Attempt '3'
+    Check 'publish.yml whose dispatch failed: a re-run of the job starts it once, and a later attempt starts nothing' ($failed.Code -ne 0 -and $rerun.Code -eq 0 -and @($rerunCalls -match '^api repos/\{owner\}/\{repo\}/actions/workflows/publish\.yml/dispatches -f ref=v0\.2\.0').Count -eq 1 -and $again.Code -eq 0 -and -not (@(Get-Calls) -match 'dispatches')) ($rerun.Output + ' | ' + ($rerunCalls -join ' | ') + ' | ' + $again.Output)
+    $env:PUBLISH_RELEASE_TEST_RUNS_ERROR = '1'
+    try { $broken = Invoke-Publish $work -Attempt '4' } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_RUNS_ERROR }
+    Check 'publish.yml on a re-run whose read of its runs fails: it fails with gh''s message and starts nothing' ($broken.Code -ne 0 -and $broken.Output -match 'HTTP 500' -and -not (@(Get-Calls) -match 'dispatches')) $broken.Output
 
     # A merged pull request without a Release: line, such as a plan's that changes nothing a release ships, after the newest section's release: it tags nothing, publishes nothing and starts nothing (#439).
     $work = New-Clone 'no-release-line' '- release: tag+release' -Files @{ '.github/workflows/publish.yml' = $publishWith }

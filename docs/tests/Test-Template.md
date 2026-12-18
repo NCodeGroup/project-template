@@ -26,6 +26,8 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - **For:** Every render; a .NET render has such files
 - The template rules say how a project takes over a template-owned file it must change, with the `project_owned_files` answer
   - **For:** Every render
+- The template rules say a public document, such as `ROADMAP.md`, links an epic only when it is public, and a private epic's public issues instead
+  - **For:** Every render
 - NCode Review approval
   - **For:** `approve: true` in the review job alone, an automatic review of a pull request Dependabot opened from the repository when it opens and after each push Dependabot makes and of no other bot's, `draft: yes` and CONTRIBUTING's `/review`; GitHub with `code_review`
 - .NET layer present, or absent
@@ -86,10 +88,12 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
     - reads a project MSBuild warns about, as `build/Get-TestRuntimes.ps1` does for a test project, naming its channel
   - For an Apache-2.0 library:
     - the package's project page is the site `docs/site/site.config.json` names, with one trailing `/`, else the repository, also for a config without `site.url`, and a project file's own wins
+    - the release notes link `CHANGELOG.md` and the `changelog.d` entries no release section holds yet, each only where it exists
     - `build/Update-PublicApi.ps1` records a new project's API
     - `build/dod.ps1` packs it at `version.json`'s version with its symbols
     - a pack with no description, or with the SDK's default `Package Description`, fails with PT0205, and one with `IsPackable` set to `false` doesn't
     - an unrecorded public type fails with RS0016
+    - a package validation run with no package from `build/dod.ps1` to compare with fails its own check, and the checks after it still run
     - IDE0073 raised to a warning matches a file that starts with the header `.editorconfig` sets and fails one without it
     - a `version.json` at 2.5.0-rc.1 packs `2.5.0-rc.1` with `-p:PublicRelease=true` and `AssemblyVersion` 2.0.0.0
     - without `version.json`, version 2.5.0-rc.1 builds as `AssemblyVersion` 2.0.0.0 with `FileVersion` 2.5.0
@@ -183,6 +187,8 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
 - `docs/decisions/README.md`'s Writing Rules name a pinned tool, package, action or template version by the file that pins it, never by its version number
   - **For:** Every render
 - `docs/decisions/README.md` and `0000-template.md` keep each number of a record amended again, in ascending order, in its status note and index row, and date a record by the UTC day
+  - **For:** Every render
+- `docs/decisions/README.md` says a record that one record replaces while another amends it, in the same change, names both on its status line and index row and drops its amended-by note
   - **For:** Every render
 - The dev container:
   - the Dockerfile's one `FROM` names the stack's image by tag and digest
@@ -313,6 +319,10 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - **For:** .NET
 - The template rules name each stage `build/dod.ps1` runs and its `-SkipCoverage` switch, and the README layout stage only for a library; the C# conventions limit the read-only interface rule to the members other code calls, name the argument forms a nested call takes, give a constant a region and give a new test project its first `.cs` file in the change that creates it
   - **For:** .NET
+- The template rules say how to add a project to a `.slnx` without CRLF line endings
+  - **For:** .NET
+- The C# test rules say how a test whose calls carry no tag of its own finds its own spans and measurements
+  - **For:** .NET
 - The C# conventions name `.template/Test-NestedCalls.ps1`, which finds the calls nested in another call's arguments that a change adds, and say `nameof(...)` isn't a call
   - **For:** .NET
 - `.template/Test-NestedCalls.ps1` names each call or `new` expression nested in another call's arguments, in an operand, an interpolation hole or an assertion too, by file, line and column, leaves a lambda, `nameof(...)` and an `obj` folder alone, and says none for a file without one
@@ -322,4 +332,6 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
 - The C# conventions make a minor or patch upgrade a drop-in replacement only from the first stable release
   - **For:** .NET
 - `docs/api-compatibility.md` says each extension-block member takes its member line and its static form, and that the release change runs `Update-PublicApi.ps1 -Release` from 1.0.0 on, while before 1.0 the whole surface may stay in `PublicAPI.Unshipped.txt`
+  - **For:** A .NET library
+- `docs/api-compatibility.md` says an experimental API's entries start with its diagnostic ID in brackets, and that adding or removing the attribute replaces the shipped entries, whose `*REMOVED*` lines `Update-PublicApi.ps1` adds
   - **For:** A .NET library

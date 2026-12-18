@@ -973,6 +973,7 @@ $repos = @{
     mgAutoReader = New-GateRepo -Reader
     mgGroupQueue = New-GateRepo -Rulesets @(& { $set = New-GateRuleset -NoQueue; $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'SQUASH'; max_entries_to_merge = 5; min_entries_to_merge = 1 } }; $set })
     mgLoose = New-GateRepo -Merge '' -Rulesets @(& { $set = New-GateRuleset -NoQueue; @($set.rules | Where-Object type -eq 'required_status_checks')[0].parameters.strict_required_status_checks_policy = $false; $set })
+    mgLooseQueue = New-GateRepo -Merge '' -Rulesets @(& { $set = New-GateRuleset; @($set.rules | Where-Object type -eq 'required_status_checks')[0].parameters.strict_required_status_checks_policy = $false; $set })
     mgOwnerPerson = New-GateRepo -Merge '' -Rulesets @(New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review')
     mgOwnerSquash = New-GateRepo -Rulesets @(& { $set = New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review'; $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'SQUASH'; max_entries_to_merge = 5; min_entries_to_merge = 1 } }; $set })
     mgPrivateReader = New-GateRepo -Merge '' -Visibility 'private' -Rulesets @(New-GateRuleset -NoQueue) -Reader
@@ -1055,6 +1056,8 @@ $mfAddRule = @($mfAddRuleset.rules | Where-Object { $_.type -eq 'required_status
 $mfAddRule.parameters.required_status_checks = @($mfAddRule.parameters.required_status_checks) + @(@{ context = 'codecov/patch'; integration_id = 999 })
 $repos.mfNew = New-ManifestRepo $mfBoth
 $repos.mfWaiting = New-ManifestRepo @{ '.github/workflows/dependency-review.yml' = $mfReview }
+# mfRenamed: its CI defines the job the answers imply under another name, test, which Protect main requires.
+$repos.mfRenamed = New-ManifestRepo @{ '.github/workflows/ci.yml' = $mfCi.Replace('  build-and-test:', '  test:'); '.github/workflows/dependency-review.yml' = $mfReview } @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Checks 'test', 'Markdown checks', 'Dependency review')
 # mfExpanded: the checks its answers name come from one matrix job whose name: is an expression.
 $repos.mfExpanded = New-ManifestRepo @{ '.github/workflows/ci.yml' = "name: CI`non:`n  pull_request:`njobs:`n  checks:`n    name: `${{ matrix.check }}`n    strategy:`n      matrix:`n        check: [build-and-test, Markdown checks]`n    runs-on: x`n"; '.github/workflows/dependency-review.yml' = $mfReview }
 $repos.mfSame = New-ManifestRepo $mfBoth @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Checks 'build-and-test', 'Markdown checks', 'Dependency review')
@@ -2578,6 +2581,10 @@ try {
     $r = Invoke-Baseline @('-Repo', 'mgLoose')
     $status = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'required_status_checks')
     Check 'merge queue: with no queue, the up-to-date requirement comes back' ($r.ExitCode -eq 0 -and $status.Count -eq 1 -and $status[0].parameters.strict_required_status_checks_policy -eq $true -and $r.Output.Contains('require an up-to-date branch, since it has no merge queue: set')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgLooseQueue')
+    $status = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'required_status_checks')
+    Check 'merge queue: beside a queue its gate doesn''t count, the up-to-date requirement comes back, as a rewrite of the ruleset sets it' ($r.ExitCode -eq 0 -and $status.Count -eq 1 -and $status[0].parameters.strict_required_status_checks_policy -eq $true -and $r.Output.Contains("require an up-to-date branch, since its .template/Test-MergeGate.ps1 doesn't count its merge queue: set")) "$($r.Changes -join '|') $($r.Output)"
+
     $r = Invoke-Baseline @('-Repo', 'mgPersonReader', '-RequireChecks', 'build-and-test')
     $queue = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue')
     $status = @($(Get-ProtectBody $r).rules | Where-Object type -eq 'required_status_checks')
@@ -2676,6 +2683,9 @@ try {
     Check 'manifest: checks a matrix job named with an expression reports are required, not waiting' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'build-and-test|Markdown checks|Dependency review' -and -not $r.Output.Contains('not yet')) "$($r.ExitCode) $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfWaiting')
     Check 'manifest: a check no workflow defines yet is left out and listed' ($r.ExitCode -eq 0 -and ((& $contexts $r.Body) -join '|') -ceq 'Dependency review' -and $r.Output.Contains('not yet, since no workflow on main that runs on pull_request defines its job: build-and-test, Markdown checks')) "$($r.ExitCode) $($r.Output)"
+    Check 'manifest: a check that waits with no other required job its CI defines gets no rename notice' (-not $r.Output.Contains('notice: the merge gate requires')) $r.Output
+    $r = Invoke-Baseline @('-Repo', 'mfRenamed')
+    Check 'manifest: a check that waits beside a required job of another name that CI defines gets a notice naming both, with the rename as the fix' ($r.ExitCode -eq 0 -and $r.Output.Contains("mfRenamed: notice: the merge gate requires build-and-test, which no workflow on main defines, while CI defines the required check test: if that is the same job under another name, rename it to the name the merge gate requires")) "$($r.ExitCode) $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfSame')
     Check 'manifest: a ruleset that requires every check is left alone' ($r.ExitCode -eq 0 -and $r.Output.Contains("left alone (already has 'Protect main')") -and $null -eq $r.Body) "$($r.ExitCode) $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfAdd')

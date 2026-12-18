@@ -422,7 +422,7 @@ else {
         if ($rulesetsWhy) { Add-Part $name 'not readable' $rulesetsWhy; continue }
         $found = @($checks | Where-Object { $_.context -ceq $context })
         if (-not $found.Count) {
-            Add-Part $name 'missing' "not required; run tools/Set-RepositoryBaseline.ps1 -Repo $Repository from a project-template clone, which requires each check .copier-answers.yml implies once its job is on $branch"
+            Add-Part $name 'missing' "not required; run tools/Set-RepositoryBaseline.ps1 -Repo $Repository from a project-template clone, which requires each check .copier-answers.yml implies once its job is on $branch; when CI runs that job under another name, rename the job to $context, and require $context before merging the rename, since its pull request can't report the old name"
         }
         elseif (@($found | Where-Object { $_.integration_id -eq $actionsAppId }).Count) { Add-Part $name 'present' }
         else {

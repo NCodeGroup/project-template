@@ -16,6 +16,7 @@
     - It reads the `template-feedback` key, `NCodeGroup/project-template` by default, `none` or a plain `<owner/repo>`, and prints any other value as `invalid`
     - It reads the `pre-release` key, `tracked` by default and `invalid` for another value
     - It prints `pre-release: yes` only while the key is `untracked` and neither a tag merged into `HEAD` nor the plan's `Release:` version is 1.0.0 or later, with the changelog backfill skipping its tags below 1.0.0
+    - The changelog backfill also skips the tags below 1.0.0 once the changelog's oldest release section is a stable version, with `pre-release: tracked` too
     - It reads whether the default branch takes changes only through pull requests from a GitHub ruleset or branch protection, through the stand-in
     - It reports `protected: unknown`, not `no`, when GitHub's rules can't be read or the call fails with anything but not found
     - It reports `protected: hook-off` when the Landing section says `protect: hook` and Git doesn't run the hook, also in a clone with no default branch, unless a GitHub rule requires pull requests, which it reports as `host`

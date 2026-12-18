@@ -32,7 +32,7 @@ In GitHub, run the Evals workflow, `.github/workflows/evals.yml`, from the Actio
   - A session runs with its tools allowed, as the same user as the wrapper and the step's shell, whose environments still hold GitHub's token request: it could read the request from their `/proc/<pid>/environ` and ask GitHub for a token until the job ends, which the reviewers' approval of each run guards, as ADR-0905 decision 3 says.
 - It installs the Claude Code version `tests/claude-code/package.json` pins exactly, with pnpm from `tests/claude-code/pnpm-lock.yaml`, and Dependabot's `npm` entry for `/tests/claude-code` offers each newer version once it is three days old. A run by hand uses the `claude` you have installed.
 - `tests/Test-Evals.ps1` checks these guards and that install as text in `evals.yml`, by design: the workflow holds no logic to test, only its trigger, its environment, its variables and how it installs Claude Code. The sign-in's logic is in `identity-token.mjs`, which `tests/node/identity-token.test.mjs` runs with a stand-in for GitHub's token endpoint.
-- The run's summary shows `report.md`, and its `evals-report` artifact keeps both reports.
+- The run's summary shows `report.md`, and its `evals-report` artifact keeps both reports and each session's answer, `claude-<n>.json` or `copilot-<n>.jsonl`, so a failed run can be read without running it again.
 - A plan that changes a shipped command's text runs that command's fixtures on its branch before its pull request merges.
 
 The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixture-issues.json`, a bug, a small feature and a refactor of `tests/evals/fixture-repo/`, a small PowerShell repository, and `/execute-step 1` on a known plan for each.

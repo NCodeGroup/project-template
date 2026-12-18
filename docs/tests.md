@@ -19,9 +19,13 @@ The workflow's `workflows` job renders the `library` and `deployable` projects w
 
 The `test` check needs it, as it needs the suites.
 
+A test's stand-in for a native command that the script under test calls, written as a `.ps1` on `PATH`, runs in the script's own process, so what it writes with `[Console]::Error.WriteLine` never reaches the script's `2>&1`: a check of the captured standard error needs a stand-in that prints it from a `pwsh` process of its own, as the real command would.
+
 ## The Suites
 
 A plan that adds a check describes it on its suite's page, at its place in that page's order, never at the end of the page, and a new suite gets a page in `docs/tests/` and a line here, in name order ([ADR-0904](../template/docs/decisions/project-template/0904-a-public-repository-merges-through-a-merge-queue-and-a-high-churn-file-takes-the-paved-path.md)).
+Name order is ordinal, character by character, so a check that starts with a backticked name sorts after one that starts with a capital letter, as in `docs/tests/Test-Workflow.md`, where each check also sits under the first command it names.
+A line of a page that a new check would push past the 400 characters `tests/Test-Markdown.ps1` allows gets a sub-item of its own for the check, right after it, never a longer line.
 Suites that share a checks page are grouped on purpose: `tests/Test-ProjectUpdate.ps1`, `tests/Test-ProjectUpdateHooks.ps1` and `tests/Test-TemplateDotnet.ps1` link `docs/tests/Test-Template.md`, which describes their checks among `tests/Test-Template.ps1`'s, each with a **For:** line that names the suite that runs it.
 
 - [`tests/Test-AdoptEdgeCases.ps1`](tests/Test-AdoptEdgeCases.md)

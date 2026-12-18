@@ -544,14 +544,17 @@ if (Test-Path -LiteralPath $libraryDest) {
         finally { [IO.File]::Delete($messy) }
         Check 'dotnet-library-apache: an unformatted C# file fails build/dod.ps1 at the Format stage' ($messyExit -eq 1 -and $messyOutput -match 'Definition of Done: FAILED at Format' -and $messyOutput -match 'dotnet csharpier format \.') $messyOutput
         # Package validation compares a pack with a baseline package: making Greet internal removes a public member the baseline has.
-        $baselinePackage = Get-ChildItem -LiteralPath (Join-Path (Get-Location) 'artifacts/packages') -Filter 'Greetings.*.nupkg' | Where-Object { $_.Name -notlike '*.snupkg' } | Select-Object -First 1
+        # A build/dod.ps1 that failed before it packed leaves no package: the check below then fails on its own, and
+        # the checks after it still run.
+        $baselinePackage = Get-ChildItem -LiteralPath (Join-Path (Get-Location) 'artifacts/packages') -Filter 'Greetings.*.nupkg' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*.snupkg' } | Select-Object -First 1
+        $validationOutput = 'build/dod.ps1 left no Greetings package in artifacts/packages to compare with.'
         $classPath = Join-Path (Get-Location) 'src/Greetings/Class1.cs'
         $classText = [IO.File]::ReadAllText($classPath)
         $unshippedText = [IO.File]::ReadAllText($unshipped)
         try {
             [IO.File]::WriteAllText($classPath, $classText.Replace('public static string Greet', 'internal static string Greet'))
             [IO.File]::WriteAllText($unshipped, (($unshippedText -split "`n" | Where-Object { $_ -notmatch 'Greeter\.Greet\(' }) -join "`n"))
-            $validationOutput = dotnet pack src/Greetings --configuration Release "-p:PackageValidationBaselinePath=$($baselinePackage.FullName)" --output artifacts/validation 2>&1 | Out-String
+            if ($baselinePackage) { $validationOutput = dotnet pack src/Greetings --configuration Release "-p:PackageValidationBaselinePath=$($baselinePackage.FullName)" --output artifacts/validation 2>&1 | Out-String }
         }
         finally {
             [IO.File]::WriteAllText($classPath, $classText)
@@ -626,6 +629,31 @@ if (Test-Path -LiteralPath $libraryDest) {
             Remove-Item -LiteralPath $siteFolder -Recurse -Force -ErrorAction Ignore
         }
         Check 'dotnet-library-apache: the package''s project page is the site docs/site/site.config.json names, with one trailing /, else the repository, also for a config without site.url, and the project file''s own wins' ($repositoryPage -eq 'https://github.com/example/Greetings' -and $sitePage -eq 'https://example.github.io/Greetings/' -and $slashPage -eq 'https://example.github.io/Greetings/' -and $noSitePage -eq 'https://github.com/example/Greetings' -and $ownPage -eq 'https://example.com/greetings') "repository: $repositoryPage | site: $sitePage | slash: $slashPage | no site.url: $noSitePage | own: $ownPage"
+
+        # The release notes link CHANGELOG.md and the changelog.d entries no release section holds yet, where each
+        # exists.
+        $notesArgs = @('src/Greetings', '-t:ProjectTemplateRepositoryLinks', '-getProperty:PackageReleaseNotes', '-p:RepositoryUrl=https://github.com/example/Greetings.git', '-p:EnableSourceControlManagerQueries=false')
+        $changelogPath = Join-Path (Get-Location) 'CHANGELOG.md'
+        $entriesPath = Join-Path (Get-Location) 'changelog.d/README.md'
+        $entriesText = if (Test-Path -LiteralPath $entriesPath) { [IO.File]::ReadAllText($entriesPath) } else { $null }
+        try {
+            New-Item -ItemType Directory -Force (Split-Path -Parent $entriesPath) | Out-Null
+            [IO.File]::WriteAllText($entriesPath, "# Changelog Entries`n")
+            Remove-Item -LiteralPath $changelogPath -ErrorAction Ignore
+            $entriesOnly = "$(dotnet msbuild @notesArgs 2>&1)".Trim()
+            [IO.File]::WriteAllText($changelogPath, "# Changelog`n")
+            $both = "$(dotnet msbuild @notesArgs 2>&1)".Trim()
+            Remove-Item -LiteralPath $entriesPath
+            $changelogOnly = "$(dotnet msbuild @notesArgs 2>&1)".Trim()
+            Remove-Item -LiteralPath $changelogPath
+            $neither = "$(dotnet msbuild @notesArgs 2>&1)".Trim()
+        }
+        finally {
+            Remove-Item -LiteralPath $changelogPath -ErrorAction Ignore
+            if ($null -ne $entriesText) { [IO.File]::WriteAllText($entriesPath, $entriesText) } else { Remove-Item -LiteralPath $entriesPath -ErrorAction Ignore }
+        }
+        $repository = 'https://github.com/example/Greetings'
+        Check 'dotnet-library-apache: the release notes link CHANGELOG.md and the changelog.d entries, each only where it exists' ($both -eq "See the changelog: $repository/blob/HEAD/CHANGELOG.md, and the entries no release section holds yet: $repository/tree/HEAD/changelog.d" -and $changelogOnly -eq "See the changelog: $repository/blob/HEAD/CHANGELOG.md" -and $entriesOnly -eq "See the changelog entries: $repository/tree/HEAD/changelog.d" -and $neither -eq '') "both: $both | changelog: $changelogOnly | entries: $entriesOnly | neither: $neither"
     }
     finally { Pop-Location }
 }

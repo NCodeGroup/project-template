@@ -472,6 +472,7 @@ try {
     $r = Invoke-Gate
     $fixCommand = "merge gate: required check Container image: missing (not required; run tools/Set-RepositoryBaseline.ps1 -Repo NCodeGroup/sample from a project-template clone, which requires each check .copier-answers.yml implies once its job is on main"
     Check 'checks: a Dockerfile, a Helm chart and an end-to-end check in the answers each add a required check, and the command names every context' ($r.ExitCode -eq 1 -and (Test-Line $r $fixCommand) -and (Test-Line $r 'merge gate: required check Helm chart: missing') -and (Test-Line $r 'merge gate: required check End-to-end tests: missing')) $r.Output
+    Check 'checks: a missing required check says to rename the job when CI runs it under another name, and to require the new name first' (Test-Line $r ($fixCommand + "; when CI runs that job under another name, rename the job to Container image, and require Container image before merging the rename, since its pull request can't report the old name)")) ($r.Lines -join "`n")
     $s = New-GateState; $s.files['.copier-answers.yml'] = $extraAnswers
     $extraChecks = (Get-Rule $s 'required_status_checks').parameters
     $extraChecks.required_status_checks = @($extraChecks.required_status_checks) + @(@{ context = 'Container image'; integration_id = 15368 }, @{ context = 'Helm chart'; integration_id = 15368 }, @{ context = 'End-to-end tests'; integration_id = 15368 }); Set-GateState $s

@@ -23,6 +23,7 @@
     - `-WhatIf` sends nothing and shows the checks it would require
     - `-RequireChecks` overrides the checks the manifest implies
     - A check whose job no workflow defines yet waits and is listed
+    - A check that waits beside a required job of another name that CI defines gets a notice naming both, with the rename as the fix and its order, and one that waits alone gets none
     - An up-to-date ruleset is left alone
     - A rewrite adds the missing checks and keeps another app's check
     - A workflow or `.copier-answers.yml` it can't read, or a required checks rule without parameters, keeps the required checks as they are, and the line says why
@@ -111,7 +112,7 @@
     - With `-OrganizationPolicy` it creates or rewrites the organization's property and fails the run when it can't
   - The merge gate:
     - It adds a merge queue that merges one pull request at a time with a merge commit, when it patches, rewrites or creates "Protect main", to a `merge: auto` repository once each required check runs on `merge_group`, and to a public `merge: person` one only once its `.template/Test-MergeGate.ps1` names ADR-0904, and says why where it adds none
-    - Beside a queue such a gate counts it drops the up-to-date requirement, it sets a queue that squashes or merges groups to merge one pull request at a time, and it brings the requirement back where there is no queue (ADR-0904)
+    - Beside a queue such a gate counts it drops the up-to-date requirement, it sets a queue that squashes or merges groups to merge one pull request at a time, and it brings the requirement back where there is no queue, or beside a queue its gate doesn't count, when it patches "Protect main" as when it rewrites it (ADR-0904)
     - A private repository gets no merge queue and keeps the up-to-date requirement, when it patches or rewrites "Protect main", even where its gate counts the queue (ADR-0904)
     - It gives a notice for a ruleset of the owner's in a public repository that has no merge queue, citing ADR-0904, and ADR-0064 too under `merge: auto`, or whose merge queue doesn't merge one pull request at a time with a merge commit, and changes nothing there (ADR-0904)
     - With `-Merge auto` and `-Repo` it adds the merge queue and checks the gate as under `merge: auto` whatever `AGENTS.md` says, which `-WhatIf` shows without a write, and refuses `-Merge` without `-Repo`

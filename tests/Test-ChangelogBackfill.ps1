@@ -3,13 +3,15 @@
     Test Get-ChangelogBackfill, the check in .template\Update-Project.ps1 and tools\adopt\Adoption.psm1 that names the version tags the changelog has no section for.
 
 .DESCRIPTION
-    Builds a fixture repository with the tags v0.1.0, v0.2.0 and v0.3.0 on main, a prerelease tag v0.4.0-rc.1, and a tag v0.9.0 on a
-    side branch that main doesn't contain. Then, for the copy of Get-ChangelogBackfill in .template\Update-Project.ps1 and the one in
-    tools\adopt\Adoption.psm1, writes changelogs of different shapes and checks the changelog file and the range of version tags
-    without a section that the function returns, including a project whose Landing section's last pre-release line says untracked, in
-    double quotes or followed by more words, which needs no section for a tag below 1.0.0, and a changelog heading whose version is in
-    other Unicode digits, which is no section, and a fixture whose v0.2.0 tag has changelog.d/README.md in its tree, which needs no
-    section (only v0.1.0 is named). Prints PASS or FAIL per check and exits 1 on any failure.
+    Builds a fixture repository with the tags v0.1.0, v0.2.0 and v0.3.0 on main, a prerelease tag v0.4.0-rc.1, and a tag
+    v0.9.0 on a side branch that main doesn't contain. Then, for the copy of Get-ChangelogBackfill in
+    .template\Update-Project.ps1 and the one in tools\adopt\Adoption.psm1, writes changelogs of different shapes and
+    checks the changelog file and the range of version tags without a section that the function returns, including a
+    project whose Landing section's last pre-release line says untracked, in double quotes or followed by more words,
+    which needs no section for a tag below 1.0.0, nor does a changelog whose oldest release section is a stable version,
+    while a changelog that also has a section below 1.0.0 needs one for each such tag, and a changelog heading whose
+    version is in other Unicode digits, which is no section, and a fixture whose v0.2.0 tag has changelog.d/README.md in
+    its tree, which needs no section (only v0.1.0 is named). Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-changelog-backfill-test-<process ID> in the
@@ -93,6 +95,8 @@ $cases = [ordered]@{
     'the Landing section names the changelog'               = @{ Folder = $repo; Files = @{ 'AGENTS.md' = "# Fixture`n`n## Landing`n`n- changelog: ``docs/CHANGES.md```n"; 'docs/CHANGES.md' = "# Changes`n`n## 0.3.0`n`n## 0.2.0`n`n## 0.1.0`n" }; File = 'docs/CHANGES.md'; Range = '-' }
     'a pre-release project needs no section for a tag below 1.0.0' = @{ Folder = $repo; Files = @{ 'AGENTS.md' = "# Fixture`n`n## Landing`n`n- pre-release: untracked`n" }; File = 'CHANGELOG.md'; Range = '-' }
     'a tracked project names its tags below 1.0.0'          = @{ Folder = $repo; Files = @{ 'AGENTS.md' = "# Fixture`n`n## Landing`n`n- pre-release: tracked`n" }; File = 'CHANGELOG.md'; Range = 'v0.1.0..v0.3.0' }
+    'a changelog whose oldest release section is a stable version needs no section for a tag below 1.0.0, also when tracked' = @{ Folder = $repo; Files = @{ 'AGENTS.md' = "# Fixture`n`n## Landing`n`n- pre-release: tracked`n"; 'CHANGELOG.md' = "## [Unreleased]`n`n## [1.0.0] - 2026-02-01`n" }; File = 'CHANGELOG.md'; Range = '-' }
+    'a changelog with a stable section and one below 1.0.0 names the tags below 1.0.0 it has no section for' = @{ Folder = $repo; Files = @{ 'AGENTS.md' = "# Fixture`n`n## Landing`n`n- pre-release: tracked`n"; 'CHANGELOG.md' = "## [Unreleased]`n`n## [1.0.0] - 2026-02-01`n`n## [0.3.0] - 2026-01-03`n" }; File = 'CHANGELOG.md'; Range = 'v0.1.0..v0.2.0' }
     'the Landing section names the changelog and pre-release' = @{ Folder = $repo; Files = @{ 'AGENTS.md' = "# Fixture`n`n## Landing`n`n- changelog: ``docs/CHANGES.md```n- pre-release: ``untracked```n" }; File = 'docs/CHANGES.md'; Range = '-' }
     'pre-release as Get-PreReleaseAnswer reads it: untracked in double quotes needs no section for a tag below 1.0.0' = @{ Folder = $repo; Files = @{ 'AGENTS.md' = "# Fixture`n`n## Landing`n`n- pre-release: `"untracked`"`n" }; File = 'CHANGELOG.md'; Range = '-' }
     'pre-release as Get-PreReleaseAnswer reads it: untracked followed by more words needs no section for a tag below 1.0.0' = @{ Folder = $repo; Files = @{ 'AGENTS.md' = "# Fixture`n`n## Landing`n`n- pre-release: untracked until 1.0`n" }; File = 'CHANGELOG.md'; Range = '-' }
