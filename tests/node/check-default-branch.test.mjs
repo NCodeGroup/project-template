@@ -324,6 +324,25 @@ test('classifyRuns and decideState give the state from the runs, at the edges of
   assert.equal(decideState({ ...none, error: [['c', 'm']], committed, now: committed + WAIT_MS }), 'stopped');
 });
 
+test('classifyRuns lists once the path of each run that counts, whatever its event, and of no run it leaves out', () => {
+  const runs = [run(1, '.github/workflows/b.yml', { event: 'workflow_dispatch' }), run(2, '.github/workflows/a.yml', { conclusion: 'failure' }),
+    run(3, '.github/workflows/a.yml', { number: 2 }), run(4, '.github/workflows/c.yml', { event: 'issue_comment' }),
+    run(5, 'dynamic/dependabot/dependabot-updates', { event: 'dynamic' })];
+  assert.deepEqual(classifyRuns(runs).ran, ['.github/workflows/a.yml', '.github/workflows/b.yml']);
+});
+
+test('decideState: a missing workflow stops the line, a waiting one holds it, and an unreadable one holds it, then stops it', () => {
+  const committed = Date.parse('2026-01-01T00:00:00Z');
+  const passed = { ...classifyRuns([run(1, '.github/workflows/ci.yml')]), committed };
+  const [within, late] = [committed + WAIT_MS - 1, committed + WAIT_MS];
+  assert.equal(decideState({ ...passed, now: late }), 'runs');
+  assert.equal(decideState({ ...passed, missing: [['m.yml']], now: late }), 'stopped');
+  assert.equal(decideState({ ...passed, waiting: [['w.yml']], now: within }), 'waits');
+  assert.equal(decideState({ ...passed, unreadable: [['u.yml', 'r']], now: within }), 'waits');
+  assert.equal(decideState({ ...passed, unreadable: [['u.yml', 'r']], now: late }), 'stopped');
+  assert.equal(decideState({ ...passed, waiting: [['w.yml']], failed: [['f', 'p', '1']], now: within }), 'stopped');
+});
+
 test('compilePattern reads *, **, **/, ?, +, [...], \\ and a leading ! as the cheat sheet does, a name just inside and just outside each', () => {
   const cases = [
     ['feature/*', ['feature/my-branch', 'feature/'], ['feature/a/b', 'feature']],

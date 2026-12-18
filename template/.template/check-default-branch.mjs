@@ -93,7 +93,8 @@ const hasFailed = (run) => run.status === 'completed' && !PASSED.has(run.conclus
 
 // Classifies the runs as Stop the Line item 1 does. A Dependabot update job is left out of every list, and each failed
 // one is named once on its own. A run of a left-out event is dropped. A failed run is superseded when a run of the same
-// path with a higher run_number completed with success. Each finding is a list of its line's fields.
+// path with a higher run_number completed with success. Each finding is a list of its line's fields, and ran lists the
+// path of each run that counts, once, whatever its event.
 export function classifyRuns(runs) {
   const dependabot = new Set();
   const counted = [];
@@ -111,14 +112,19 @@ export function classifyRuns(runs) {
     failed: counted.filter((run) => hasFailed(run) && !superseded(run)).map((run) => [run.html_url, run.path, String(run.run_attempt)]),
     running: counted.filter((run) => run.status !== 'completed').map((run) => [run.html_url, run.path, run.status]),
     dependabot: [...dependabot].map((url) => [url]),
+    ran: [...new Set(counted.map((run) => run.path))].sort(),
   };
 }
 
-// The state ADR-0918 decision 3 gives: stopped on a failed call or run, else waits while a run hasn't completed or,
-// with no run that counts, until two hours after the commit's committer date, else runs.
-export function decideState({ error = [], failed = [], running = [], counted = 0, committed = 0, now = Date.now() }) {
-  if (error.length || failed.length) return 'stopped';
-  if (running.length || (counted === 0 && now < committed + WAIT_MS)) return 'waits';
+// The state ADR-0918 decision 3 gives: stopped on a failed call or run, a missing workflow, or an unreadable one once
+// two hours have passed since the commit's committer date; else waits while a run hasn't completed, a workflow is
+// waiting, an unreadable one is within those two hours, or, with no run that counts, until they pass; else runs.
+export function decideState({
+  error = [], failed = [], running = [], waiting = [], missing = [], unreadable = [], counted = 0, committed = 0, now = Date.now(),
+}) {
+  const within = now < committed + WAIT_MS;
+  if (error.length || failed.length || missing.length || (unreadable.length && !within)) return 'stopped';
+  if (running.length || waiting.length || unreadable.length || (counted === 0 && within)) return 'waits';
   return 'runs';
 }
 
