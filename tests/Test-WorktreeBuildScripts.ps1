@@ -148,6 +148,8 @@ Check 'Update-PublicApi.ps1 with two projects, one referencing the other: lists 
 Check 'Update-PublicApi.ps1 exits 2 when it lists a symbol to remove or a project whose errors stopped a build' ($run.ExitCode -eq 2) "Exit code $($run.ExitCode): $($run.Output)"
 $run = Invoke-Stubbed (Join-Path $two 'build/Update-PublicApi.ps1') { param($Project) "Build succeeded: $Project" }
 Check 'Update-PublicApi.ps1 exits 0 when each project builds with its updated API files' ($run.ExitCode -eq 0) "Exit code $($run.ExitCode): $($run.Output)"
+$run = Invoke-Stubbed (Join-Path $two 'build/Update-PublicApi.ps1') { param($Project) "$(Join-Path (Split-Path -Parent $Project) 'Class1.cs')(3,1): error CS1002: ; expected [$Project]" }
+Check 'Update-PublicApi.ps1 exits 1 when a build fails for another reason, naming the project' ($run.ExitCode -eq 1 -and $run.Output.Contains("src/A/A.csproj: the build fails on errors other than its API files': run dotnet build src/A/A.csproj to see them.")) "Exit code $($run.ExitCode): $($run.Output)"
 
 # dotnet format's RS0016 fix can rewrite PublicAPI.Unshipped.txt without lines it held, as it does for the earlier
 # members of a C# 14 extension block.

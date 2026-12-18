@@ -26,6 +26,11 @@
 
     A project is packable unless its name ends in .Tests or it sets IsPackable to false.
 
+    It exits 0 when each project builds with its updated files, and 2 when it printed a symbol to remove or mark
+    "*REMOVED*", or a project whose errors stopped a build: the files are updated, and those lines need a hand edit
+    before the build passes. It exits 1 when a project's build fails for another reason, naming the project, or when a
+    step of its own fails.
+
 .PARAMETER Project
     The project files to update, instead of every packable project in the repository.
 
@@ -71,6 +76,8 @@ $packable = @(foreach ($p in $projects) {
         if ($value -ne 'false') { $p }
     })
 if (-not $packable) { 'No packable project found.'; exit 0 }
+$needsEdit = $false
+$failed = $false
 
 foreach ($p in $packable) {
     $dir = Split-Path -Parent $p
@@ -104,8 +111,17 @@ foreach ($p in $packable) {
     $errors = @(dotnet build $p --nologo 2>&1 | ForEach-Object { "$_" } |
             Select-String -Pattern '\berror (?<code>[A-Z]+\d+): (?<text>.*) \[(?<project>[^\]]+?)(?:::[^\]]*)?\]\s*$' |
             ForEach-Object { $g = $_.Matches[0].Groups; [pscustomobject]@{ Code = $g['code'].Value; Text = $g['text'].Value; Project = $g['project'].Value } })
+    $built = $LASTEXITCODE
     $stale = @(@(foreach ($e in $errors) { if ($e.Code -eq 'RS0017' -and $e.Project -eq $p -and $e.Text -match "^Symbol '([^']+)'") { $Matches[1] } }) | Sort-Object -Unique)
     foreach ($symbol in $stale) { "${name}: listed but no longer public, remove it or mark it *REMOVED*: $symbol" }
     $others = @(@($errors | Where-Object { $_.Project -ne $p } | ForEach-Object { [IO.Path]::GetRelativePath($root, $_.Project).Replace('\', '/') }) | Sort-Object -Unique)
     foreach ($other in $others) { "${name}: the build stopped on errors in $other, which can hide this project's own RS0017 symbols: run this script again once $other builds." }
+    if ($stale.Count -or $others.Count) { $needsEdit = $true }
+    elseif ($built) { $failed = $true; "${name}: the build fails on errors other than its API files': run dotnet build $name to see them." }
 }
+
+# The exit code the help gives: 1 for a build that fails for another reason, 2 for lines that need a hand edit, else 0,
+# whatever the last command run here returned.
+if ($failed) { exit 1 }
+if ($needsEdit) { exit 2 }
+exit 0
