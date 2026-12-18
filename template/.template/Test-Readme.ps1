@@ -17,12 +17,13 @@
 
     Each package ships the README.md beside its project file as the readme nuget.org shows. A package is a .csproj
     outside a folder whose name starts with a dot and outside bin, obj, node_modules and artifacts, that Git doesn't
-    ignore, whose name doesn't end in .Tests and that doesn't set IsPackable to false; its id is its PackageId, or else
-    the file's name. Its readme opens with the package header block, between <!-- template:package-header --> and
-    <!-- /template:package-header -->: the package id as a # title and one Markdown line of badges, CI, the package's
-    own target framework, documentation and license, each only when its answer is set, linking to the default_branch
-    answer's branch, main without one. It is plain Markdown, because nuget.org renders only part of README.md's HTML and
-    shows images only from the hosts it allows. Below it come what the package is for, how to install it and an example.
+    ignore, whose name doesn't end in .Tests and whose IsPackable MSBuild doesn't read as false, so a project that a
+    Directory.Build.props turns off is none; its id is its PackageId, or else the file's name. Its readme opens with the
+    package header block, between <!-- template:package-header --> and <!-- /template:package-header -->: the package id
+    as a # title and one Markdown line of badges, CI, the package's own target framework, documentation and license,
+    each only when its answer is set, linking to the default_branch answer's branch, main without one. It is plain
+    Markdown, because nuget.org renders only part of README.md's HTML and shows images only from the hosts it allows.
+    Below it come what the package is for, how to install it and an example.
 
     Each block is the template's, and every update renders it again; every other line is the project's. A library's own
     badges, such as a coverage badge, go in a centred paragraph of their own, <p align="center"> … </p>, right below
@@ -253,6 +254,15 @@ function Get-PackageHeader([pscustomobject]$Package) {
     $packageEnd
 }
 
+# Whether MSBuild reads a project's IsPackable as anything but false, so a project that a Directory.Build.props or
+# another imported file turns off is no package. A read that fails, such as without the .NET SDK, throws, naming the
+# project.
+function Test-Packable([string]$Project) {
+    $value = (dotnet msbuild $Project -getProperty:IsPackable -nologo 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE) { throw "Couldn't read IsPackable from $([IO.Path]::GetRelativePath($Root, $Project)): run dotnet msbuild on it with -getProperty:IsPackable to see why." }
+    $value -ne 'false'
+}
+
 # Each package: its id, its project file and its readme, relative to the root with / separators, and the readme's full
 # path. A project file at the root shares README.md, which the check reads as README.md, so it is left out, as is one
 # under artifacts or in a folder Git ignores.
@@ -266,9 +276,8 @@ function Get-PackageProject {
                 if (-not $item.LinkType -and -not $item.Name.StartsWith('.') -and $item.Name -notin 'bin', 'obj', 'node_modules', 'artifacts') { $folders.Enqueue($item.FullName) }
                 continue
             }
-            if ($item.Extension -ne '.csproj' -or $item.BaseName.EndsWith('.Tests')) { continue }
+            if ($item.Extension -ne '.csproj' -or $item.BaseName.EndsWith('.Tests') -or -not (Test-Packable $item.FullName)) { continue }
             $project = Get-Content -LiteralPath $item.FullName -Raw
-            if ($project -match '<IsPackable>\s*false\s*</IsPackable>') { continue }
             $relative = [IO.Path]::GetRelativePath($Root, $item.FullName).Replace('\', '/')
             if (-not $relative.Contains('/')) { continue }
             $packages.Add([pscustomobject]@{
