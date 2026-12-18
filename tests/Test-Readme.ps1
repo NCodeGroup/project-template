@@ -308,6 +308,7 @@ $changelogCases = [ordered]@{
     'tracked without a changelog' = @{ Pre = 'tracked'; File = $false; Tag = ''; Line = "- ``CHANGELOG.md``: $trackedLine The first plan creates it." }
     'tracked with a changelog' = @{ Pre = 'tracked'; File = $true; Tag = ''; Line = "- [CHANGELOG.md](CHANGELOG.md): $trackedLine" }
     'untracked with a 1.0.0 tag and a changelog' = @{ Pre = 'untracked'; File = $true; Tag = 'v1.0.0'; Line = "- [CHANGELOG.md](CHANGELOG.md): $trackedLine" }
+    'untracked, rendered before its first stable tag' = @{ Pre = 'untracked'; File = $true; Tag = 'v0.9.0'; Later = 'v1.0.0'; Line = "- [CHANGELOG.md](CHANGELOG.md): $preLine" }
 }
 foreach ($case in $changelogCases.Keys) {
     $c = $changelogCases[$case]
@@ -319,6 +320,7 @@ foreach ($case in $changelogCases.Keys) {
         & git -C $folder tag $c.Tag
     }
     $first = Invoke-Readme $folder @('-Render')
+    if ($c.Later) { & git -C $folder tag $c.Later }
     $second = Invoke-Readme $folder
     $readme = Read-Text $folder
     Check "changelog: $case renders its line, and the check then passes" ($first.ExitCode -eq 0 -and $readme.Contains("`n$($c.Line)`n") -and @([regex]::Matches($readme, '(?m)^- (`CHANGELOG\.md`|\[CHANGELOG\.md\])')).Count -eq 1 -and $second.ExitCode -eq 0) "$($first.Output)`n$($second.Output)`n$readme"
