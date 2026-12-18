@@ -9,7 +9,7 @@ import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { classifyRuns, decideState, field, formatReport, WAIT_MS } from '../../template/.template/check-default-branch.mjs';
+import { call, CallError, CALL_TIMEOUT_MS, classifyRuns, decideState, field, formatReport, WAIT_MS } from '../../template/.template/check-default-branch.mjs';
 
 const script = fileURLToPath(new URL('../../template/.template/check-default-branch.mjs', import.meta.url));
 const SHA = '0123456789abcdef0123456789abcdef01234567';
@@ -29,6 +29,7 @@ if (tool) {
   fs.appendFileSync(process.env.STAND_IN_LOG, key + '\\n');
   const answer = JSON.parse(fs.readFileSync(process.env.STAND_IN_ANSWERS, 'utf8'))[key]
     ?? { stderr: 'no answer for: ' + key + '\\n', status: 97 };
+  if (answer.sleep) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, answer.sleep);
   const write = (fd, text) => {
     const buffer = Buffer.from(text ?? '');
     for (let at = 0; at < buffer.length;) {
@@ -221,6 +222,28 @@ test('a gh that cannot start is a failed read', () => {
   const result = check(answers(), [], { bin: gitOnlyBin, path: gitOnlyBin });
   assert.equal(result.status, 21, result.stderr);
   assert.match(result.stdout, new RegExp(`^state=stopped\\ncommit=${SHA}\\nerror=gh api [^\\t]+\\t[^\\n]*ENOENT[^\\n]*\\n$`));
+});
+
+test('a call that runs past its timeout is stopped and fails with an error that names the call and says it timed out', () => {
+  assert.equal(CALL_TIMEOUT_MS, 120_000);
+  const dir = join(root, 'timeout');
+  mkdirSync(dir);
+  writeFileSync(join(dir, 'answers.json'), JSON.stringify({ 'git fetch origin': { sleep: 30_000 } }));
+  // call() runs the stand-in with this process's environment, so the test sets it for the call and puts it back.
+  const env = {
+    [pathKey]: `${bothBin}${delimiter}${process.env[pathKey] ?? ''}`, NODE_OPTIONS: `--require "${preload.replaceAll('\\', '/')}"`,
+    STAND_IN_ANSWERS: join(dir, 'answers.json'), STAND_IN_LOG: join(dir, 'calls.log'),
+  };
+  const saved = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  const started = Date.now();
+  try {
+    assert.throws(() => call('git', ['fetch', 'origin'], dir, 1500),
+      (error) => error instanceof CallError && error.call === 'git fetch origin' && error.message === 'timed out after 1.5 s');
+  } finally {
+    for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+  }
+  assert.ok(Date.now() - started < 15_000, 'the call was stopped, not waited out');
 });
 
 test('a failed or unexpected read of the default branch, its newest commit or the committer date answers nothing', () => {

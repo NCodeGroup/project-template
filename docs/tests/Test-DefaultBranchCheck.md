@@ -13,6 +13,7 @@
   - It reads a second page when the first holds 100 runs, and no page after one that holds fewer
   - It reads the lines `git` prints with CRLF line endings
   - A failed `git fetch`, a failed or unexpected read of the default branch, its newest commit, its committer date or a page of runs, and a `gh` that can't start each answer nothing: `state=stopped`, an `error=` line that names the call, and none of that call's lines
+  - A call to `git` or `gh` that runs past its timeout, two minutes unless the caller gives a shorter one, is stopped and fails with an error that names the call and says it timed out
   - Given a commit of 40 hexadecimal digits, in either case, it checks that commit; any other argument exits 2 with the usage and no `state=` line
   - A field that holds a tab, a carriage return or a line feed, or starts with `"`, is written as a JSON string, and each key's lines are sorted by their first field
   - **For:** Always

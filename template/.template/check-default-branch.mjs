@@ -17,6 +17,9 @@ export const EXIT_CODES = Object.freeze({ runs: 0, waits: 20, stopped: 21 });
 // How long after its committer date a commit with no run that counts waits for one, as ADR-0918 decision 3 says.
 export const WAIT_MS = 2 * 60 * 60 * 1000;
 export const PAGE_SIZE = 100;
+// How long one git or gh call may run before it is stopped and fails, since a call stuck on a prompt or a stalled
+// connection would never return.
+export const CALL_TIMEOUT_MS = 2 * 60 * 1000;
 // The keys of the finding lines, in the order ADR-0918 prints them; a key with no finding prints no line.
 export const KEYS = ['failed', 'running', 'waiting', 'missing', 'unreadable', 'dependabot', 'error'];
 const PASSED = new Set(['success', 'skipped', 'neutral']);
@@ -37,11 +40,13 @@ export class CallError extends Error {
   }
 }
 
-// Runs git or gh with no shell and returns what it prints. It throws a CallError when the command can't start or
-// exits with a code other than 0.
-export function call(tool, args, cwd) {
+// Runs git or gh with no shell and returns what it prints. It throws a CallError when the command can't start, runs
+// past timeoutMs or exits with a code other than 0. Past the timeout, Node stops it with SIGTERM, which lets git
+// remove its lock files, and closes its pipes, so a process it started that holds them can't keep the call waiting.
+export function call(tool, args, cwd, timeoutMs = CALL_TIMEOUT_MS) {
   const text = [tool, ...args].join(' ');
-  const result = spawnSync(tool, args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
+  const result = spawnSync(tool, args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs });
+  if (result.error?.code === 'ETIMEDOUT') throw new CallError(text, `timed out after ${timeoutMs / 1000} s`);
   if (result.error) throw new CallError(text, result.error.message);
   if (result.status !== 0) {
     const first = String(result.stderr ?? '').split('\n').map((line) => line.trim()).find(Boolean);
