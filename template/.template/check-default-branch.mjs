@@ -357,18 +357,24 @@ function readPush(lines, n, valueAt, children) {
 }
 
 // Reads a block map of events, each a key at one indentation: the value of each event other than push is skipped,
-// whatever it holds, up to the next line at that indentation or less. A merge key, <<, is unreadable: its alias could
-// bring in push.
+// whatever it holds, up to the next key at that indentation or less, so a block list at the event's own indentation,
+// such as the cron items under schedule, belongs to it. A merge key, <<, is unreadable: its alias could bring in push.
 function readEventMap(lines, body) {
   const indent = indentOf(lines[body[0]]);
   let push = null;
+  let last = '';
   for (let k = 0; k < body.length; k += 1) {
     const n = body[k];
     const depth = indentOf(lines[n]);
     if (depth < indent) unreadable(n + 1, 'a line indented less than the events above it');
     if (depth > indent) continue;
+    if (isItem(lines[n])) {
+      if (last === 'push') unreadable(n + 1, 'a list under push at the indentation of the events');
+      continue;
+    }
     const { key, valueAt } = readKey(lines[n], depth, n + 1);
     if (key === '<<') unreadable(n + 1, 'a merge key');
+    last = key;
     if (key !== 'push') continue;
     if (push) unreadable(n + 1, 'a second push key');
     const children = [];

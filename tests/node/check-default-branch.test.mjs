@@ -412,6 +412,7 @@ test('readPushTrigger reads push as a word, a flow list item, a block list item 
     yaml('on: [pull_request, push]'), yaml("on: [ 'push' ]"), yaml('on:', '  - pull_request', '  - push'),
     yaml('on:', '- "push"'), yaml('on:', '  pull_request:', '  push:'), yaml('on:', '  "push":', '  workflow_dispatch:'),
     yaml('on:', '  push: {}'), yaml('on:', '  push: null # no filters'),
+    yaml('on:', '  schedule:', "  - cron: '0 0 * * *'", '  push:', '  workflow_dispatch:'),
   ];
   for (const text of pushes) assert.deepEqual(readPushTrigger(text), {}, text);
   assert.deepEqual(readPushTrigger(yaml("'on':", "  'push':", '    branches: [main]')), { branches: ['main'] });
@@ -444,6 +445,7 @@ test('readPushTrigger gives null for an on value with no push event, in each for
   const none = [
     yaml('on: pull_request'), yaml('on: [pull_request, workflow_dispatch]'), yaml('on:', '  - pull_request'),
     yaml('on: Push'), yaml('on:', '  schedule:', "    - cron: '0 0 * * *'", '  workflow_dispatch:'),
+    yaml('on:', '  schedule:', "  - cron: '0 0 * * *'", "  - cron: '30 1 * * *'", '  workflow_dispatch:'),
     yaml('on:', '  workflow_call:', '    inputs:', '      push:', '        type: string', '  pull_request:', '    types: [opened]'),
     yaml('on:', '  pull_request: &anchor', '    branches: *alias', '    paths: |', '      push:', '  issues: [opened, `bad]'),
   ];
@@ -498,6 +500,7 @@ test('readPushTrigger calls each form outside the subset unreadable, naming the 
     [yaml('on:', '  push:', '    branches:', '      -'), 'line 4: an empty list item'],
     [yaml('on:', '  push:', '    branches:', '      - a', '        - b'), 'line 5: a line out of place in the branches filter'],
     [yaml('on:', '  push:', '    branches: [main]', '      paths: [a]'), 'line 4: a line out of place under push'],
+    [yaml('on:', '  push:', '  - main'), 'line 3: a list under push at the indentation of the events'],
     [yaml('on:', '    push:', '  pull_request:'), 'line 3: a line indented less than the events above it'],
     [yaml('on:', '  - push', '  pull_request:'), 'line 3: a line out of place in the list of events'],
     [yaml('on:', '  push'), 'line 2: a line that is no key'],
