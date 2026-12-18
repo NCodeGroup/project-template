@@ -43,6 +43,7 @@ Suites that share a checks page are grouped on purpose: `tests/Test-ProjectUpdat
 - [`tests/Test-Coverage.ps1`](tests/Test-Coverage.md)
 - [`tests/Test-CSharpierWrapper.ps1`](tests/Test-CSharpierWrapper.md)
 - [`tests/Test-DecisionIndex.ps1`](tests/Test-DecisionIndex.md)
+- [`tests/Test-DefaultBranchCheck.ps1`](tests/Test-DefaultBranchCheck.md)
 - [`tests/Test-DotnetVersionProse.ps1`](tests/Test-DotnetVersionProse.md)
 - [`tests/Test-EnsurePwsh.ps1`](tests/Test-EnsurePwsh.md)
 - [`tests/Test-EnsureTools.ps1`](tests/Test-EnsureTools.md)
