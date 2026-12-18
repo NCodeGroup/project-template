@@ -496,8 +496,14 @@ function Start-Sleep {
     $stubState.Sleeps.Add($Seconds)
 }
 # A stand-in for dotnet that answers IsPackable as MSBuild would: false for a project named NotPacked, which the
-# Directory.Build.props beside it turns off, and true for any other.
+# Directory.Build.props beside it turns off, and true for any other. For a project named Unreadable it fails as
+# MSBuild does on a project file it can't load, with its error on standard error.
 function dotnet {
+    if ($args[0] -eq 'msbuild' -and "$args".Contains('Unreadable')) {
+        Write-Error 'error MSB4025: The project file could not be loaded.' -ErrorAction Continue
+        $global:LASTEXITCODE = 1
+        return
+    }
     if ($args[0] -eq 'msbuild') { if ("$args".Contains('NotPacked')) { 'false' } else { 'true' }; $global:LASTEXITCODE = 0; return }
     $global:LASTEXITCODE = 1
 }
@@ -540,6 +546,14 @@ $r = Invoke-WaitCase $folder @(, @('5.0.2'))
 $asked = @($stubState.Requests | ForEach-Object { $_.Uri })
 $ok = $r.Out.Count -eq 1 -and $r.Out[0] -eq '5.0.2' -and $asked.Count -eq 1 -and $asked[0] -eq $fixtureUri
 Check 'Update-Baseline: waits on nuget.org only for projects whose IsPackable MSBuild reads as true' $ok "Output: $($r.Out -join ', '); asked: $($asked -join ', '); message: $($r.Message)"
+
+$folder = New-Case 'wait-unreadable' ((& $waitFiles '5.0.0') + @{
+        'src/Fixture.Unreadable/Fixture.Unreadable.csproj' = $noBaseline.Replace('Fixture.A', 'Fixture.Unreadable')
+    })
+$r = Invoke-WaitCase $folder @()
+$expected = 'Couldn''t read IsPackable from src[\\/]Fixture\.Unreadable[\\/]Fixture\.Unreadable\.csproj: dotnet msbuild exited with code 1\. error MSB4025: The project file could not be loaded\.\z'
+$ok = $r.Threw -and $r.Message -cmatch $expected -and $stubState.Requests.Count -eq 0 -and (Read-Text $folder $csproj) -ceq (Get-Project '5.0.0')
+Check 'Update-Baseline: stops before asking nuget.org or changing a file, naming the project and the error MSBuild wrote, when it can''t read a project''s IsPackable' $ok "Threw: $($r.Threw); message: $($r.Message); requests: $($stubState.Requests.Count)"
 
 ''
 if ($failures.Count) { "Kept the work folder: $Work"; "Update baseline tests: FAILED ($($failures.Count))"; exit 1 }

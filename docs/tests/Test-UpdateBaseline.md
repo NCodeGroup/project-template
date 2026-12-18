@@ -34,4 +34,5 @@
     - waits through a failed and an unlisted answer with a 30-second request timeout and back-off with jitter
     - gives up after the timeout without changing a file
     - waits only for the projects whose `IsPackable` a stand-in for `dotnet` reads as true, not one a `Directory.Build.props` turns off
+    - stops before it asks nuget.org anything or changes a file when the stand-in for `dotnet` can't read a project's `IsPackable`, naming the project and the error the stand-in wrote to standard error
   - **For:** Always
