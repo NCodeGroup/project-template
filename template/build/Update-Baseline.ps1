@@ -84,8 +84,8 @@ function Read-Git([string[]]$GitArguments) {
 
 # Whether a project is packable as build/Update-PublicApi.ps1 reads it: its name doesn't end in .Tests, and MSBuild
 # doesn't read its IsPackable as false, so a project that a Directory.Build.props or another imported file turns off
-# counts as not packable. A read that fails throws, naming the project and everything MSBuild wrote, on one line: the
-# .NET 11 SDK's MSBuild writes the error to standard output, and the .NET 10 SDK's to standard error.
+# counts as not packable. A read that fails throws, naming the project and everything MSBuild wrote, on one line: a
+# newer SDK's MSBuild writes the error to standard output, and an older one's to standard error.
 # .template/Test-Readme.ps1's Test-Packable reads IsPackable through MSBuild too: change them together.
 function Test-Packable([string]$Project) {
     if ([IO.Path]::GetFileNameWithoutExtension($Project).EndsWith('.Tests')) { return $false }
