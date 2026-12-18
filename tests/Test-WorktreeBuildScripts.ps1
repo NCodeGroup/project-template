@@ -165,6 +165,17 @@ $run = Invoke-Stubbed (Join-Path $merge 'build/Update-PublicApi.ps1') -Format $m
 $apiLines = @(Get-Content -LiteralPath (Join-Path $merge 'src/Ext/PublicAPI.Unshipped.txt'))
 Check 'Update-PublicApi.ps1 keeps every line PublicAPI.Unshipped.txt held when dotnet format rewrites it without them, as for the earlier members of an extension block' ($apiLines.Count -eq 4 -and $apiLines -ccontains $block -and $apiLines -ccontains $firstMember -and $apiLines -ccontains $secondMember -and $run.Output.Contains('src/Ext/Ext.csproj: added 1 entries to PublicAPI.Unshipped.txt.')) ($run.Output + ($apiLines -join "`n"))
 
+# An ExperimentalAttribute's diagnostic ID prefixes each entry it covers: an entry that gains it, or loses it, replaces the
+# shipped entry, which gets its *REMOVED* line.
+$experimental = Join-Path $Work 'experimental'
+New-Fixture $experimental @('src/Exp/Exp.csproj')
+Write-Text (Join-Path $experimental 'src/Exp/PublicAPI.Shipped.txt') "#nullable enable`nExp.Widget.Run() -> void`n[EXP001]Exp.Widget.Stop() -> void`n"
+Write-Text (Join-Path $experimental 'src/Exp/PublicAPI.Unshipped.txt') "#nullable enable`n"
+$experimentalFormat = { param($Project) Write-Text (Join-Path (Split-Path -Parent $Project) 'PublicAPI.Unshipped.txt') "#nullable enable`n[EXP001]Exp.Widget.Run() -> void`nExp.Widget.Stop() -> void`n" }
+$run = Invoke-Stubbed (Join-Path $experimental 'build/Update-PublicApi.ps1') -Format $experimentalFormat
+$apiLines = @(Get-Content -LiteralPath (Join-Path $experimental 'src/Exp/PublicAPI.Unshipped.txt'))
+Check 'Update-PublicApi.ps1 marks a shipped entry *REMOVED* when an experimental ID prefix is added to it or dropped from it' ($apiLines -ccontains '*REMOVED*Exp.Widget.Run() -> void' -and $apiLines -ccontains '*REMOVED*[EXP001]Exp.Widget.Stop() -> void' -and $apiLines -ccontains '[EXP001]Exp.Widget.Run() -> void' -and $apiLines -ccontains 'Exp.Widget.Stop() -> void' -and $run.Output.Contains('src/Exp/Exp.csproj: marked 2 shipped entries *REMOVED*')) ($run.Output + ($apiLines -join "`n"))
+
 if ($failures.Count) { "Kept the work folder: $Work"; "Worktree build script tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Worktree build script tests: PASSED'
