@@ -35,6 +35,7 @@
     - A changelog with CRLF line endings gives the same commit as one with LF
   - Starting `publish.yml`:
     - With a `workflow_dispatch` trigger it starts the workflow once, on the tag, after publishing the release, and starts nothing on a second run or without a `publish.yml`
+    - After a start that failed, a re-run of the job, a later `GITHUB_RUN_ATTEMPT`, starts it once when it has no run on the tag, a later attempt starts nothing, and a read of its runs that fails fails with gh's message
     - Without the trigger it publishes the release, then fails naming it, and a start that fails names `publish.yml` and the tag
     - With a `nuget_publisher` answer it starts the workflow the answer names instead, with the tag as input only when its trigger declares one
     - It fails naming the workflow, the answer and the trigger when the workflow has none, and, after starting the others, naming each workflow the answer names that doesn't exist

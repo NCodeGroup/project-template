@@ -70,6 +70,11 @@
     .github/workflows/publish-chart.yml instead, the same way; with both, publish-image.yml starts publish-chart.yml
     itself once every image is recorded (the template's ADR-0076).
 
+    A re-run of the job, which GitHub numbers as a later attempt in GITHUB_RUN_ATTEMPT, finds the release an earlier
+    attempt published: it starts each of these workflows that has no run on the tag yet, as its read of the workflow's
+    runs on the tag says, so a re-run after a dispatch that failed publishes the packages. A read of the runs that fails
+    stops it, naming the call.
+
     With -Fold it moves the entry files that releases published into the changelog instead (see -Fold), and with -Notes
     it writes a version's notes to a file (see -Notes).
 
@@ -1029,8 +1034,11 @@ if ($release -eq 'tag+release') {
 # A release made with the workflow's GITHUB_TOKEN starts no other workflow, so a .NET library's publishing workflows,
 # which run on a published release, and a project's publish-image.yml, which pushes its container image, or else its
 # publish-chart.yml, which pushes its Helm charts, are started through workflow_dispatch (the template's ADR-0137,
-# ADR-0071 and ADR-0076).
-if ($publishedNow) {
+# ADR-0071 and ADR-0076). A re-run of the job, which GitHub numbers as a later attempt in GITHUB_RUN_ATTEMPT, finds the
+# release that an earlier attempt published before its dispatch failed: it starts each of those workflows that has no
+# run on the tag yet, so the re-run publishes what the failed attempt didn't. A read of the runs that fails stops it.
+$rerun = -not $publishedNow -and $release -eq 'tag+release' -and "$env:GITHUB_RUN_ATTEMPT" -match '^[0-9]+\z' -and [int]$env:GITHUB_RUN_ATTEMPT -gt 1
+if ($publishedNow -or $rerun) {
     $untriggered = [Collections.Generic.List[string]]::new()
     $missing = [Collections.Generic.List[string]]::new()
     foreach ($workflow in @(Get-PackagePublisher $root) + @(Get-RegistryPublisher $root)) {
@@ -1039,11 +1047,24 @@ if ($publishedNow) {
         $text = Get-Content -LiteralPath $path -Raw
         if (@(Get-WorkflowEvents $text) -notcontains 'workflow_dispatch') { $untriggered.Add($workflow); continue }
         $name = Split-Path -Leaf $workflow
+        if ($rerun) {
+            $runsPath = "repos/{owner}/{repo}/actions/workflows/$name/runs?branch=$version&per_page=1"
+            $answer = @(& $Gh api $runsPath 2>&1)
+            $code = $LASTEXITCODE
+            $split = Split-GhOutput $answer
+            if ($code) { throw "Can't tell whether $name ran on the tag ${version}: gh api $runsPath failed (exit code $code): $($split.All)" }
+            $runs = $null
+            try { $runs = $split.Out | ConvertFrom-Json } catch { $runs = $null }
+            if ($null -eq $runs -or -not $runs.PSObject.Properties['total_count'] -or "$($runs.total_count)" -notmatch '^[0-9]+\z') {
+                throw "Can't tell whether $name ran on the tag ${version}: gh api $runsPath answered with no run count: $($split.All)"
+            }
+            if ([int]$runs.total_count -gt 0) { "$name has run on the tag $version already."; continue }
+        }
         if ($PSCmdlet.ShouldProcess($version, "Start $name")) {
             $dispatch = @('api', "repos/{owner}/{repo}/actions/workflows/$name/dispatches", '-f', "ref=$version")
             if (Test-DispatchTagInput $text) { $dispatch += '-f', "inputs[tag]=$version" }
             & $Gh @dispatch --silent
-            if ($LASTEXITCODE) { throw "Starting $name for $version failed (gh api exited $LASTEXITCODE): run it from the Actions tab on the tag $version." }
+            if ($LASTEXITCODE) { throw "Starting $name for $version failed (gh api exited $LASTEXITCODE): re-run this job, which starts it once the release is published and it has no run on the tag, or run it from the Actions tab on the tag $version." }
             "Started $name for $version."
         }
     }

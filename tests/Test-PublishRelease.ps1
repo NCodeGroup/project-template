@@ -724,6 +724,9 @@ exit 0
     $rerunCalls = @(Get-Calls)
     $again = Invoke-Publish $work -Attempt '3'
     Check 'publish.yml whose dispatch failed: a re-run of the job starts it once, and a later attempt starts nothing' ($failed.Code -ne 0 -and $rerun.Code -eq 0 -and @($rerunCalls -match '^api repos/\{owner\}/\{repo\}/actions/workflows/publish\.yml/dispatches -f ref=v0\.2\.0').Count -eq 1 -and $again.Code -eq 0 -and -not (@(Get-Calls) -match 'dispatches')) ($rerun.Output + ' | ' + ($rerunCalls -join ' | ') + ' | ' + $again.Output)
+    $env:PUBLISH_RELEASE_TEST_RUNS_ERROR = '1'
+    try { $broken = Invoke-Publish $work -Attempt '4' } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_RUNS_ERROR }
+    Check 'publish.yml on a re-run whose read of its runs fails: it fails with gh''s message and starts nothing' ($broken.Code -ne 0 -and $broken.Output -match 'HTTP 500' -and -not (@(Get-Calls) -match 'dispatches')) $broken.Output
 
     # A merged pull request without a Release: line, such as a plan's that changes nothing a release ships, after the newest section's release: it tags nothing, publishes nothing and starts nothing (#439).
     $work = New-Clone 'no-release-line' '- release: tag+release' -Files @{ '.github/workflows/publish.yml' = $publishWith }
