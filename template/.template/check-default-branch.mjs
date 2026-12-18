@@ -117,13 +117,16 @@ export function classifyRuns(runs) {
   };
 }
 
+// Whether `now` is still within the two hours after the commit's committer date, as ADR-0918 decision 3 says.
+export const withinWait = (committed, now) => now < committed + WAIT_MS;
+
 // The state ADR-0918 decision 3 gives: stopped on a failed call or run, a missing workflow, or an unreadable one once
 // two hours have passed since the commit's committer date; else waits while a run hasn't completed, a workflow is
 // waiting, an unreadable one is within those two hours, or, with no run that counts, until they pass; else runs.
 export function decideState({
   error = [], failed = [], running = [], waiting = [], missing = [], unreadable = [], counted = 0, committed = 0, now = Date.now(),
 }) {
-  const within = now < committed + WAIT_MS;
+  const within = withinWait(committed, now);
   if (error.length || failed.length || missing.length || (unreadable.length && !within)) return 'stopped';
   if (running.length || waiting.length || unreadable.length || (counted === 0 && within)) return 'waits';
   return 'runs';
@@ -557,7 +560,7 @@ export function checkDefaultBranch({ commit, cwd = process.cwd(), now = Date.now
     const runs = classifyRuns(readRuns(result.commit, cwd));
     Object.assign(result, runs);
     const { watching, unreadable } = findWatching({ commit: result.commit, branch: result.branch, ran: runs.ran, cwd });
-    result[now < committed + WAIT_MS ? 'waiting' : 'missing'] = watching;
+    result[withinWait(committed, now) ? 'waiting' : 'missing'] = watching;
     result.unreadable = unreadable;
     result.state = decideState({ ...result, committed, now });
   } catch (error) {
