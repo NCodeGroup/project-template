@@ -165,8 +165,8 @@ $run = Invoke-Stubbed (Join-Path $merge 'build/Update-PublicApi.ps1') -Format $m
 $apiLines = @(Get-Content -LiteralPath (Join-Path $merge 'src/Ext/PublicAPI.Unshipped.txt'))
 Check 'Update-PublicApi.ps1 keeps every line PublicAPI.Unshipped.txt held when dotnet format rewrites it without them, as for the earlier members of an extension block' ($apiLines.Count -eq 4 -and $apiLines -ccontains $block -and $apiLines -ccontains $firstMember -and $apiLines -ccontains $secondMember -and $run.Output.Contains('src/Ext/Ext.csproj: added 1 entries to PublicAPI.Unshipped.txt.')) ($run.Output + ($apiLines -join "`n"))
 
-# An ExperimentalAttribute's diagnostic ID prefixes each entry it covers: an entry that gains it, or loses it, replaces the
-# shipped entry, which gets its *REMOVED* line.
+# An ExperimentalAttribute's diagnostic ID prefixes each entry it covers: an entry that gains it, or loses it,
+# replaces the shipped entry, which gets its *REMOVED* line.
 $experimental = Join-Path $Work 'experimental'
 New-Fixture $experimental @('src/Exp/Exp.csproj')
 Write-Text (Join-Path $experimental 'src/Exp/PublicAPI.Shipped.txt') "#nullable enable`nExp.Widget.Run() -> void`n[EXP001]Exp.Widget.Stop() -> void`n"
