@@ -516,7 +516,10 @@ function Get-ChangelogBackfill {
         }
     }
     $listed = @(if (Test-Path -LiteralPath $file -PathType Leaf) { foreach ($line in Get-Content -LiteralPath $file) { if ($line -match '^## \[?v?([0-9]+\.[0-9]+\.[0-9]+)\]?(?: - [0-9]{4}-[0-9]{2}-[0-9]{2})?(?: \[YANKED\])?\s*\z') { [version]$Matches[1] } } })
-    $missing = @(git tag --list --merged HEAD 2>$null | Where-Object { $_ -match '^v?([0-9]+\.[0-9]+\.[0-9]+)\z' -and [version]$Matches[1] -notin $listed -and -not ($untracked -and ([version]$Matches[1]).Major -lt 1) } | Sort-Object { [version]($_ -replace '^v') })
+    # A tag below 1.0.0 needs no section either once the changelog's release headings name a stable version and none
+    # below it, as after the plan that ended the pre-release moved its catalog into that version's section.
+    $stableFirst = @($listed | Where-Object { $_.Major -ge 1 }).Count -and -not @($listed | Where-Object { $_.Major -lt 1 }).Count
+    $missing = @(git tag --list --merged HEAD 2>$null | Where-Object { $_ -match '^v?([0-9]+\.[0-9]+\.[0-9]+)\z' -and [version]$Matches[1] -notin $listed -and -not (($untracked -or $stableFirst) -and ([version]$Matches[1]).Major -lt 1) } | Sort-Object { [version]($_ -replace '^v') })
     # A tag whose release kept its entries in files needs no section until a fold writes it (the template's ADR-0081).
     $missing = @($missing | Where-Object { & git cat-file -e "$($_):changelog.d/README.md" 2>$null; $LASTEXITCODE -ne 0 })
     $range = if ($missing.Count -eq 0) { '-' } elseif ($missing.Count -eq 1) { $missing[0] } else { "$($missing[0])..$($missing[-1])" }
