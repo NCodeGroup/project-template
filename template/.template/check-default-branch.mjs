@@ -432,11 +432,10 @@ export const MAX_COMMITS = 1000;
 export const MAX_FILES = 3000;
 
 // Whether a workflow's push trigger takes a push to a branch, as ADR-0917 decision 5 says. text is the workflow file's
-// text at the commit, branch the pushed branch's name, paths the files that
-// git diff --no-renames --name-only <base> <commit> lists, and commits the number of commits the push brought,
-// git rev-list --count <base>..<commit>. Answers { answer: 'takes' }, { answer: 'skips' }, or
-// { answer: 'unreadable', reason } for a trigger it can't judge, never skips for one. Throws a TypeError for an
-// argument of the wrong shape, which is the caller's error.
+// text at the commit, branch the pushed branch's name, paths the files that git diff --no-renames --name-only <base>
+// <commit> lists, and commits the number of commits the push brought, git rev-list --count <base>..<commit>. Answers
+// { answer: 'takes' }, { answer: 'skips' }, or { answer: 'unreadable', reason } for a trigger it can't judge, never
+// skips for one. Throws a TypeError for an argument of the wrong shape, which is the caller's error.
 export function judgePush(text, { branch, paths, commits } = {}) {
   if (typeof text !== 'string') throw new TypeError('judgePush: text must be a string');
   if (typeof branch !== 'string' || branch === '') throw new TypeError('judgePush: branch must be a branch name');
