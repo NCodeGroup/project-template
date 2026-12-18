@@ -26,6 +26,8 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - **For:** Every render; a .NET render has such files
 - The template rules say how a project takes over a template-owned file it must change, with the `project_owned_files` answer
   - **For:** Every render
+- The template rules say a public document, such as `ROADMAP.md`, links an epic only when it is public, and a private epic's public issues instead
+  - **For:** Every render
 - NCode Review approval
   - **For:** `approve: true` in the review job alone, an automatic review of a pull request Dependabot opened from the repository when it opens and after each push Dependabot makes and of no other bot's, `draft: yes` and CONTRIBUTING's `/review`; GitHub with `code_review`
 - .NET layer present, or absent
