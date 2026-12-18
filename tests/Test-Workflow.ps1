@@ -995,6 +995,12 @@ $m = @(Get-MissingText ($fableCommands | ForEach-Object { "template\.claude\comm
 $m += @(foreach ($c in $fableCommands) { if ((Read-GeneratedText (Join-Path $repoRoot "template\.claude\commands\$c.md")).Contains('/model fable')) { "template\.claude\commands\${c}.md: still says to switch with /model fable" } })
 if ($fableModelText.Contains('/model fable')) { $m += 'workflow\templates\_fable-model.md: still says to switch with /model fable' }
 Check 'workflow: /plan-fable and /replan-fable hand the planning to a subagent on Fable when the session runs on another model, instead of stopping (ADR-0909)' (-not $m) ($m -join '; ')
+# /plan-fable sizes the work on Sonnet before any Fable planning, has its Fable planner size the plan again before it
+# designs, and keeps a stopped run's report on its issue; /replan-fable re-plans one step of a plan that fits already
+# and has no size check (ADR-0921).
+$m = @(Get-MissingText 'template\.claude\commands\plan-fable.md' ('Size the work before Fable designs it, as ADR-0921', 'or the work both writes decision records and changes code in more than one package or project, stop before the Fable planning', 'an estimate that couldn''t be made never counts as one that fits', 'size the plan again yourself right after reading `PLAN-CONTEXT.md`, before designing in detail or building any prototype', 'in comments that each start with `Autopilot: Fable report`', 'git -C <folder> diff --binary --src-prefix=a/ --dst-prefix=b/ --output=<file> <commit>'))
+if ((Read-GeneratedText (Join-Path $repoRoot 'template\.claude\commands\replan-fable.md')).Contains('Size the work before Fable designs it')) { $m += 'template\.claude\commands\replan-fable.md: has the size check' }
+Check 'workflow: /plan-fable sizes the work on Sonnet before any Fable planning, has its Fable planner size the plan again before it designs, and posts a stopped run''s report and prototype on its issue, and /replan-fable has no size check (ADR-0921)' (-not $m) ($m -join '; ')
 $both = Join-Path $Work 'installed-both'
 New-Item -ItemType Directory -Force $both | Out-Null
 $installed = & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $both | Out-String
