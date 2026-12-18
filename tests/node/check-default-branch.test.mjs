@@ -200,6 +200,15 @@ test('a failed git fetch answers nothing: state=stopped, commit=-, its error= li
   assert.deepEqual(result.calls, ['git fetch origin']);
 });
 
+test('a failed call that prints nothing on standard error, or only blank lines, names its exit code on its error= line', () => {
+  for (const answer of [{ status: 1 }, { stderr: '\n  \n', status: 1 }]) {
+    const result = check(answers({ over: { 'git fetch origin': answer } }));
+    assert.equal(result.status, 21, result.stderr);
+    assert.equal(result.stdout, 'state=stopped\ncommit=-\nerror=git fetch origin\texited 1\n', JSON.stringify(answer));
+    assert.deepEqual(result.calls, ['git fetch origin']);
+  }
+});
+
 test('a failed read of the runs answers nothing, on the first page or a later one', () => {
   const first = check(answers({ over: { [runsCall(1)]: { stderr: 'HTTP 502: Bad Gateway\n', status: 1 } } }));
   assert.equal(first.status, 21, first.stderr);
