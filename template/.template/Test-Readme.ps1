@@ -291,7 +291,7 @@ function Get-PackageProject {
     # A project file Git ignores is a build's output. Outside a Git work tree, or without git, none is left out.
     $ignored = @()
     if ($packages.Count -and (Get-Command git -ErrorAction SilentlyContinue)) {
-        $ignored = @($packages.Project | git -C $Root check-ignore --stdin 2>$null)
+        $ignored = @(git -C $Root check-ignore -- @($packages.Project) 2>$null)
         if ($LASTEXITCODE -notin 0, 1) { $ignored = @() }
         $global:LASTEXITCODE = 0
     }
