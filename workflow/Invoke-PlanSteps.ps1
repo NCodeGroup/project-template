@@ -19,6 +19,10 @@
          A step whose "- Files:" line is none, such as "- Files: none" on a check step, may change no file: its
          Done-when runs all the same, and a pass commits nothing. A step that names a file, or has no Files line,
          and changes none still fails.
+         In an outside plan, whose "Target: <owner/repo>" line under its title names another repository, the step's
+         files lie in that repository's clone, the folder named after <repo> beside the main checkout, on the plan's
+         branch: a pass stages only the files its Files line lists there, commits "Plan step N: Title" there and
+         makes no commit in the plan's worktree, and a file it doesn't list that changed there fails the attempt.
       4. Re-plan: with -Replan claude|copilot|local, the planner model runs the replan-step prompt on the
          [?] or [!] step, the result is recorded as an empty "Re-plan step N" commit, and the loop continues — up to
          -MaxReplans per step. The empty commit is made only when Get-PlanState.ps1 exits 0 and its pr line is -, so the
@@ -81,6 +85,33 @@ $byokVars = 'COPILOT_OFFLINE', 'COPILOT_PROVIDER_BASE_URL', 'COPILOT_MODEL', 'CO
 function Read-Plan { [IO.File]::ReadAllText($planPath) }
 function Write-Plan([string]$Text) { [IO.File]::WriteAllText($planPath, $Text, $utf8) }
 
+# An outside plan names its target on a "Target: <owner/repo>" line above its first ## heading, and its steps commit in
+# the target's clone: the folder named after <repo> beside the main checkout, on the plan's branch. Returns that
+# folder, or nothing for a plan without the line, and stops on a target or a clone the runner can't use.
+function Get-TargetClone([string]$Text, [string]$Root) {
+    $line = [regex]::Match(($Text -split '(?m)^## ', 2)[0], '(?m)^Target:[ \t]*(.*?)[ \t]*\r?$')
+    if (-not $line.Success) { return }
+    $target = $line.Groups[1].Value
+    if ($target -cnotmatch '^[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?\z)[A-Za-z0-9._][A-Za-z0-9._-]*\z') { throw "The plan's Target: line names '$target', which isn't a plain owner/repo; correct it and run again." }
+    $common = git -C $Root rev-parse --path-format=absolute --git-common-dir
+    if ($LASTEXITCODE -ne 0 -or -not $common) { throw "git rev-parse --git-common-dir failed in $Root, so the target's clone can't be found." }
+    $folder = Join-Path (Split-Path -Parent (Split-Path -Parent $common)) $target.Split('/')[1]
+    if (-not (Test-Path -LiteralPath $folder -PathType Container)) { throw "The plan's target, $target, has no clone at $folder; clone it, or the person's fork of it, there and run again." }
+    $prefix = git -C $folder rev-parse --show-prefix 2>$null
+    if ($LASTEXITCODE -ne 0 -or $prefix) { throw "$folder isn't the root of a clone of the plan's target, $target; clone it, or the person's fork of it, there and run again." }
+    $branch = git -C $Root branch --show-current
+    $cloneBranch = git -C $folder branch --show-current
+    if ($LASTEXITCODE -ne 0 -or -not $branch -or $cloneBranch -ne $branch) { throw "The target's clone isn't on the plan's branch, '$branch', but on '$cloneBranch', at $folder, so a step would commit on another branch; switch it to '$branch' and run again." }
+    $folder
+}
+
+# The files git status lists as changed in a folder's repository, each as a path from its root; a failed read stops.
+function Get-ChangedFile([string]$Folder) {
+    $lines = @(git -C $Folder status --porcelain --untracked-files=all)
+    if ($LASTEXITCODE -ne 0) { throw "git status failed in $Folder." }
+    $lines | ForEach-Object { $_.Substring(3).Trim('"') -replace '^.* -> ', '' }
+}
+
 # Test-Prelude, the rule Get-PlanState.ps1 checks the Landing section's prelude by, also checks the plan's copy of it.
 function Get-PreludeRule([string]$StateScript) {
     $rule = if (Test-Path -LiteralPath $StateScript -PathType Leaf) { [Management.Automation.Language.Parser]::ParseFile($StateScript, [ref]$null, [ref]$null).Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-Prelude' }, $true) }
@@ -94,13 +125,16 @@ function Get-PlanStep([string]$Text) {
     $steps = @()
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i] -match '^### \[([ xX!?])\] (\d+)\. (.+?)\s*$') {
-            $s = [pscustomobject]@{ Marker = $Matches[1].ToLower(); Number = [int]$Matches[2]; Title = $Matches[3]; Text = ''; DoneWhen = $null; NamesNoFile = $false; Escalation = @() }
+            $s = [pscustomobject]@{ Marker = $Matches[1].ToLower(); Number = [int]$Matches[2]; Title = $Matches[3]; Text = ''; DoneWhen = $null; NamesNoFile = $false; Files = @(); Escalation = @() }
             $body = @($lines[$i])
             for ($j = $i + 1; $j -lt $lines.Count -and $lines[$j] -notmatch '^#{1,3} '; $j++) { $body += $lines[$j] }
             $s.Text = ($body -join "`n").Trim()
             $dw = $body | Where-Object { $_ -match '^\s*-\s*Done when:\s*`(.+)`\s*$' } | Select-Object -First 1
             if ($dw -and $dw -match '`(.+)`') { $s.DoneWhen = $Matches[1] }
             $s.NamesNoFile = [bool]($body | Where-Object { $_ -match '^\s*-\s*Files:\s*none\b' } | Select-Object -First 1)
+            # The paths a Files line gives in backticks, which an outside plan's step commits alone.
+            $filesLine = $body | Where-Object { $_ -match '^\s*-\s*Files:' } | Select-Object -First 1
+            if ($filesLine) { $s.Files = @([regex]::Matches($filesLine, '`([^`]+)`') | ForEach-Object { $_.Groups[1].Value }) }
             $s.Escalation = @($body | Where-Object { $_ -match '^\s*-\s*Escalation:' } | ForEach-Object { $_.Trim() })
             $steps += $s
         }
@@ -180,15 +214,26 @@ function Invoke-Planner([string]$Prompt, [string]$LogFile) {
     }
 }
 
-function Save-Commit([string]$Message, [switch]$AllowEmpty) {
+function Save-Commit([string]$Message, [switch]$AllowEmpty, [string]$Clone, [string[]]$Files) {
     if ($NoCommit) { return }
-    # The plan is a local working file: never stage it, whatever the repository's .gitignore says.
-    git -C $repo add -A -- . ":(exclude)$planRel" | Out-Null
-    git -C $repo diff --cached --quiet
+    $at = $repo
+    if ($Clone) {
+        # An outside plan's step commits in the target's clone, staging only the files its Files line lists.
+        $at = $Clone
+        if ($Files) {
+            git -C $Clone add -A -- @Files | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "git add failed in $Clone for $($Files -join ', ')." }
+        }
+    }
+    else {
+        # The plan is a local working file: never stage it, whatever the repository's .gitignore says.
+        git -C $repo add -A -- . ":(exclude)$planRel" | Out-Null
+    }
+    git -C $at diff --cached --quiet
     if ($LASTEXITCODE -eq 0 -and -not $AllowEmpty) { return }
     $commit = @('commit', '-q', '-m', $Message)
     if ($AllowEmpty) { $commit += '--allow-empty' }
-    git -C $repo @commit | Out-Null
+    git -C $at @commit | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "git commit failed (exit $LASTEXITCODE): $Message" }
 }
 
