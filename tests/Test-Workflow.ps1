@@ -1002,6 +1002,10 @@ $m = @(Get-MissingText 'template\.claude\commands\plan-fable.md' ('Size the work
 if ((Read-GeneratedText (Join-Path $repoRoot 'template\.claude\commands\replan-fable.md')).Contains('Size the work before Fable designs it')) { $m += 'template\.claude\commands\replan-fable.md: has the size check' }
 $m += @(Get-MissingText ($fableCommands | ForEach-Object { "template\.claude\commands\$_.md" }) ('that session made its Sonnet estimate already, so size the plan yourself first', 'then the Sonnet estimate of the size check, where this command has one', 'that it sizes the plan first and reports the split when the plan won''t fit', 'When it reports that the plan doesn''t fit, make no dry run, commit or snapshot'))
 Check 'workflow: /plan-fable sizes the work on Sonnet before any Fable planning, has its Fable planner size the plan again before it designs, and posts a stopped run''s report and prototype on its issue, and /replan-fable has no size check (ADR-0921)' (-not $m) ($m -join '; ')
+# decompose-issue takes the decisions a stopped /plan-fable run posted on its issue as made, from the project's own
+# people alone, and a failed read of the issue's comments is never read as no report (ADR-0921).
+$m = @(Get-MissingText ('template\.claude\commands\decompose-issue.md', 'template\.github\prompts\decompose-issue.prompt.md', 'template\.github\skills\decompose-issue\SKILL.md') ('hold one or more that start with `Autopilot: Fable report`', 'take each decision they record as made', 'so `plan-issue` plans that Task and no second Fable run decides it', 'a failed read is never read as no report'))
+Check 'workflow: decompose-issue takes the decisions a /plan-fable run''s posted report records as made, listing each in its Record decisions task, and stops when the read of the issue''s comments fails (ADR-0921)' (-not $m) ($m -join '; ')
 $both = Join-Path $Work 'installed-both'
 New-Item -ItemType Directory -Force $both | Out-Null
 $installed = & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $both | Out-String
