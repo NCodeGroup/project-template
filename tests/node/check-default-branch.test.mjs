@@ -5,11 +5,11 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { call, CallError, CALL_TIMEOUT_MS, checkFilter, classifyRuns, compilePattern, decideState, field, filterIncludes, formatReport, readPushTrigger, UnreadableError, WAIT_MS } from '../../template/.template/check-default-branch.mjs';
+import { call, CallError, CALL_TIMEOUT_MS, checkFilter, classifyRuns, compilePattern, decideState, field, filterIncludes, formatReport, judgePush, MAX_COMMITS, MAX_FILES, readPushTrigger, UnreadableError, WAIT_MS } from '../../template/.template/check-default-branch.mjs';
 
 const script = fileURLToPath(new URL('../../template/.template/check-default-branch.mjs', import.meta.url));
 const SHA = '0123456789abcdef0123456789abcdef01234567';
@@ -512,4 +512,112 @@ test('readPushTrigger calls each form outside the subset unreadable, naming the 
   for (const [text, reason] of cases) {
     assert.throws(() => readPushTrigger(text), (error) => error instanceof UnreadableError && error.message === reason, `${JSON.stringify(text)}: ${reason}`);
   }
+});
+
+const judge = (text, branch = 'main', paths = ['README.md'], commits = 1) => judgePush(text, { branch, paths, commits });
+const pushWith = (...filters) => yaml('on:', '  push:', ...filters.map((filter) => `    ${filter}`), '  pull_request:');
+
+test('judgePush takes a push for a trigger with no filter, whatever changed, and skips a workflow with no push event', () => {
+  assert.deepEqual(judge(yaml('on: push')), { answer: 'takes' });
+  assert.deepEqual(judge(yaml('on: push'), 'main', []), { answer: 'takes' }, 'a push that changed no file');
+  assert.deepEqual(judge(yaml('on: [pull_request]')), { answer: 'skips' });
+  assert.deepEqual(judge(yaml('on:', '  push: {}', '  workflow_dispatch:'), 'any/branch'), { answer: 'takes' });
+});
+
+test('judgePush judges the branch filters with a branch just inside and just outside each', () => {
+  const cases = [
+    [["branches: [main]"], 'main', 'takes'], [["branches: [main]"], 'main2', 'skips'],
+    [["branches: ['releases/*']"], 'releases/10', 'takes'], [["branches: ['releases/*']"], 'releases/10/a', 'skips'],
+    [["branches: ['**', '!main']"], 'dev', 'takes'], [["branches: ['**', '!main']"], 'main', 'skips'],
+    [["branches-ignore: [main]"], 'mainline', 'takes'], [["branches-ignore: [main]"], 'main', 'skips'],
+  ];
+  for (const [filters, branch, answer] of cases) assert.deepEqual(judge(pushWith(...filters), branch), { answer }, `${filters} ${branch}`);
+});
+
+test('judgePush skips a branch push for a trigger with only tags or tags-ignore, and judges the branches beside them', () => {
+  assert.deepEqual(judge(pushWith("tags: ['v*']")), { answer: 'skips' });
+  assert.deepEqual(judge(pushWith("tags-ignore: ['v*']")), { answer: 'skips' });
+  assert.deepEqual(judge(pushWith("tags: ['v*']", "paths: ['**']")), { answer: 'skips' }, 'tags and paths, with no branch filter');
+  assert.deepEqual(judge(pushWith("tags: ['v*']", 'branches: [main]')), { answer: 'takes' });
+  assert.deepEqual(judge(pushWith("tags-ignore: ['v*']", 'branches-ignore: [dev]')), { answer: 'takes' });
+});
+
+test('judgePush judges the path filters over every path the push changed, a path just inside and just outside each', () => {
+  const cases = [
+    [["paths: ['src/**']"], ['src/a.js'], 'takes'], [["paths: ['src/**']"], ['srcs/a.js'], 'skips'],
+    [["paths: ['src/**']"], ['README.md', 'src/a.js'], 'takes'], [["paths: ['src/**']"], [], 'skips'],
+    [["paths: ['**', '!docs/**']"], ['docs/a.md'], 'skips'], [["paths: ['**', '!docs/**']"], ['docs/a.md', 'a.md'], 'takes'],
+    [["paths-ignore: ['docs/**']"], ['docs/a.md'], 'skips'], [["paths-ignore: ['docs/**']"], ['docs/a.md', 'doc/a.md'], 'takes'],
+    [["paths-ignore: ['docs/**']"], [], 'skips'],
+  ];
+  for (const [filters, paths, answer] of cases) assert.deepEqual(judge(pushWith(...filters), 'main', paths), { answer }, `${filters} ${paths}`);
+});
+
+test('judgePush takes a push only when both its branch and its path filters pass it', () => {
+  const both = pushWith('branches: [main]', "paths: ['src/**']");
+  assert.deepEqual(judge(both, 'main', ['src/a.js']), { answer: 'takes' });
+  assert.deepEqual(judge(both, 'main', ['docs/a.md']), { answer: 'skips' });
+  assert.deepEqual(judge(both, 'dev', ['src/a.js']), { answer: 'skips' });
+});
+
+test('judgePush: more than 1,000 commits pass every path filter, and more than 3,000 files make one unreadable', () => {
+  assert.equal(MAX_COMMITS, 1000);
+  assert.equal(MAX_FILES, 3000);
+  const filtered = pushWith('branches: [main]', "paths: ['src/**']");
+  const files = (count) => Array.from({ length: count }, (_, i) => `docs/${i}.md`);
+  assert.deepEqual(judge(filtered, 'main', ['docs/a.md'], 1000), { answer: 'skips' });
+  assert.deepEqual(judge(filtered, 'main', ['docs/a.md'], 1001), { answer: 'takes' });
+  assert.deepEqual(judge(filtered, 'main', files(3000), 1), { answer: 'skips' });
+  assert.deepEqual(judge(filtered, 'main', files(3001), 1),
+    { answer: 'unreadable', reason: 'a path filter, and the push changed 3001 files, more than the 3000 GitHub reads' });
+  assert.deepEqual(judge(filtered, 'main', files(3001), 1001), { answer: 'takes' });
+  assert.deepEqual(judge(filtered, 'dev', files(3001), 1), { answer: 'skips' }, 'a branch filter that fails decides first');
+  assert.deepEqual(judge(pushWith('branches: [main]'), 'main', files(3001), 1), { answer: 'takes' }, 'no path filter');
+});
+
+test('judgePush answers unreadable, with the reason, for a trigger it cannot read, and reads CRLF text as LF text', () => {
+  assert.deepEqual(judge(yaml('on: &triggers push')), { answer: 'unreadable', reason: 'line 1: an anchor' });
+  assert.deepEqual(judge('jobs: {}\n'), { answer: 'unreadable', reason: 'no top-level on key' });
+  const text = pushWith('branches: [main]', 'paths:', "  - 'src/**'");
+  assert.deepEqual(judge(text.replaceAll('\n', '\r\n'), 'main', ['src/a.js']), { answer: 'takes' });
+  assert.deepEqual(judge(text.replaceAll('\n', '\r\n'), 'main', ['docs/a.md']), { answer: 'skips' });
+});
+
+test('judgePush throws a TypeError for an argument of the wrong shape', () => {
+  const text = yaml('on: push');
+  const bad = [
+    [null, { branch: 'main', paths: [], commits: 1 }], [text, { branch: '', paths: [], commits: 1 }],
+    [text, { branch: 5, paths: [], commits: 1 }], [text, { branch: 'main', paths: 'a', commits: 1 }],
+    [text, { branch: 'main', paths: [''], commits: 1 }], [text, { branch: 'main', paths: [1], commits: 1 }],
+    [text, { branch: 'main', paths: [], commits: -1 }], [text, { branch: 'main', paths: [], commits: 1.5 }],
+    [text, { branch: 'main', paths: [], commits: '1' }], [text, { branch: 'main', paths: [] }], [text],
+  ];
+  for (const args of bad) assert.throws(() => judgePush(...args), TypeError, JSON.stringify(args));
+  assert.deepEqual(judgePush(text, { branch: 'main', paths: [], commits: 0 }), { answer: 'takes' });
+});
+
+test('every workflow the template ships and every workflow this repository runs reads as takes or skips', () => {
+  // The template's .jinja workflows are read with each line that holds only a Jinja tag removed and the default branch
+  // written as main, which is how a project made from the template renders them.
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const render = (text) => text.split('\n').filter((line) => !/^\s*\{%.*%\}\s*$/.test(line)).join('\n')
+    .replaceAll("{{ default_branch | default('main') }}", 'main');
+  const answers = {};
+  for (const folder of ['template/.github/workflows', '.github/workflows']) {
+    for (const name of readdirSync(join(root, folder))) {
+      const text = render(readFileSync(join(root, folder, name), 'utf8'));
+      answers[`${folder}/${name}`] = judge(text).answer;
+      assert.notEqual(answers[`${folder}/${name}`], 'unreadable', `${folder}/${name}: ${JSON.stringify(judge(text))}`);
+    }
+  }
+  const takes = Object.keys(answers).filter((path) => answers[path] === 'takes').sort();
+  assert.deepEqual(takes, [
+    '.github/workflows/test-template.yml', 'template/.github/workflows/ci.yml.jinja', 'template/.github/workflows/codeql.yml.jinja',
+    'template/.github/workflows/container-image.yml.jinja', 'template/.github/workflows/helm-chart.yml.jinja',
+    'template/.github/workflows/scorecard.yml.jinja', 'template/.github/workflows/tag-release.yml.jinja',
+  ], 'the workflows that take a push to main of README.md');
+  const read = (path) => render(readFileSync(join(root, path), 'utf8'));
+  assert.equal(judge(read('.github/workflows/release.yml'), 'main', ['changelog.d/a.md']).answer, 'takes');
+  assert.equal(judge(read('template/.github/workflows/merge-gate.yml.jinja'), 'main', ['AGENTS.md']).answer, 'takes');
+  assert.equal(judge(read('template/.github/workflows/copilot-setup-steps.yml.jinja'), 'main', ['.node-version']).answer, 'takes');
 });

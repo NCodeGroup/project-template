@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // Checks a commit on the default branch for Stop the Line, as the template's ADR-0918 says: it reads the Actions runs
-// on the commit and classifies them as ADR-0067 and ADR-0069 say.
+// on the commit and classifies them as ADR-0067 and ADR-0069 say. Its judgePush says whether a workflow's push trigger
+// takes a push, reading the trigger and its filters as ADR-0917 says.
 // Usage: node .template/check-default-branch.mjs [<commit>]
 // Run in a clone, it runs git fetch origin and checks the newest commit of the default branch on origin, or the commit
 // of 40 hexadecimal digits it is given. It prints state=runs, state=waits or state=stopped, then commit=<id>, then one
@@ -415,6 +416,47 @@ export function readPushTrigger(text) {
   const pushes = events.filter(([value]) => value === 'push');
   if (pushes.length > 1) unreadable(pushes[1][1], 'a second push event');
   return pushes.length ? {} : null;
+}
+
+// A push of more commits than this passes every path filter, since GitHub then always runs the workflow, and a path
+// filter is unreadable for a push that changed more files than this, since GitHub then reads only that many, in an
+// order the check can't see (ADR-0917 decision 5).
+export const MAX_COMMITS = 1000;
+export const MAX_FILES = 3000;
+
+// Whether a workflow's push trigger takes a push to a branch, as ADR-0917 decision 5 says. text is the workflow file's
+// text at the commit, branch the pushed branch's name, paths the files that
+// git diff --no-renames --name-only <base> <commit> lists, and commits the number of commits the push brought,
+// git rev-list --count <base>..<commit>. Answers { answer: 'takes' }, { answer: 'skips' }, or
+// { answer: 'unreadable', reason } for a trigger it can't judge, never skips for one. Throws a TypeError for an
+// argument of the wrong shape, which is the caller's error.
+export function judgePush(text, { branch, paths, commits } = {}) {
+  if (typeof text !== 'string') throw new TypeError('judgePush: text must be a string');
+  if (typeof branch !== 'string' || branch === '') throw new TypeError('judgePush: branch must be a branch name');
+  if (!Array.isArray(paths) || !paths.every((path) => typeof path === 'string' && path !== '')) {
+    throw new TypeError('judgePush: paths must be a list of paths');
+  }
+  if (!Number.isInteger(commits) || commits < 0) throw new TypeError('judgePush: commits must be a count of commits');
+  let push;
+  try {
+    push = readPushTrigger(text);
+  } catch (error) {
+    if (error instanceof UnreadableError) return { answer: 'unreadable', reason: error.message };
+    throw error;
+  }
+  if (push === null) return { answer: 'skips' };
+  const has = (key) => key in push;
+  if ((has('tags') || has('tags-ignore')) && !has('branches') && !has('branches-ignore')) return { answer: 'skips' };
+  if (has('branches') && !filterIncludes(push.branches, branch)) return { answer: 'skips' };
+  if (has('branches-ignore') && filterIncludes(push['branches-ignore'], branch)) return { answer: 'skips' };
+  if ((!has('paths') && !has('paths-ignore')) || commits > MAX_COMMITS) return { answer: 'takes' };
+  if (paths.length > MAX_FILES) {
+    return { answer: 'unreadable', reason: `a path filter, and the push changed ${paths.length} files, more than the ${MAX_FILES} GitHub reads` };
+  }
+  const passes = has('paths')
+    ? paths.some((path) => filterIncludes(push.paths, path))
+    : paths.some((path) => !filterIncludes(push['paths-ignore'], path));
+  return { answer: passes ? 'takes' : 'skips' };
 }
 
 // Fetches origin, reads the default branch's name and its newest commit, unless a commit is given, the commit's
