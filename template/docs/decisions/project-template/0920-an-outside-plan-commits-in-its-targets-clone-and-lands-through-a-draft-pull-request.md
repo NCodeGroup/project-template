@@ -61,6 +61,11 @@ session reaches as a clone. A repository of another owner is one whose owner isn
    - Nothing a command writes reaches a repository of another owner but the pushed branch and its pull request: no
      snapshot, comment or follow-up issue. A follow-up whose files lie in such a repository is filed in the plan's own
      repository, with a Repositories callout that names it.
+   - The Landing section's `integrate`, `release`, `changelog`, `draft` and `merge` settings describe the plan's own
+     repository, not the target: the pull request opens as a draft whatever they say, and under `merge: auto` no
+     agent marks it ready or turns on auto-merge for it, since
+     [ADR-0065](0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md) decision 6 lands this
+     way only a repository whose merge gate is complete, which the target's isn't known to be.
 4. **`Reviewed:` names both commits, and `landed` counts a reviewed branch with nothing to land.** `/review-plan-diff`
    reads an outside plan's diff in the target's clone and writes `Reviewed: <plan commit> <target commit>`, the commits
    `git rev-parse HEAD` prints in the plan's worktree and in the clone. The state script prints `reviewed: current`
@@ -79,8 +84,8 @@ session reaches as a clone. A repository of another owner is one whose owner isn
    that repository ([ADR-0050](0050-an-issue-names-the-repositories-its-work-needs.md)): filed in the other owner's
    tracker, it would speak for the person there.
 
-This amends [ADR-0057](0057-planning-is-private-and-execution-is-public.md) decision 4, whose first question files
-every story in the repository that holds its files, and
+This amends [ADR-0057](0057-planning-is-private-and-execution-is-public.md) decisions 1 and 4, whose first
+sentence and first question file every story in the repository that holds its files, and
 [ADR-0093](0093-a-follow-up-is-filed-in-the-repository-whose-files-it-changes.md) decision 2, which files a follow-up
 in the repository whose files it changes, each for a repository of another owner.
 
@@ -155,6 +160,8 @@ in the repository whose files it changes, each for a repository of another owner
   changes what a release ships.
 - [ADR-0050](0050-an-issue-names-the-repositories-its-work-needs.md): an issue names the repositories its work needs.
 - [ADR-0057](0057-planning-is-private-and-execution-is-public.md): planning is private and execution is public.
+- [ADR-0065](0065-under-merge-auto-an-agent-lands-a-clean-pull-request-through-auto-merge.md): under `merge: auto`, an
+  agent lands a clean pull request through auto-merge.
 - [ADR-0093](0093-a-follow-up-is-filed-in-the-repository-whose-files-it-changes.md): a follow-up is filed in the
   repository whose files it changes.
 - [ADR-0099](0099-epic-workers-reach-their-storys-repositories-and-person-only-work-stays-off-the-epic.md): epic
