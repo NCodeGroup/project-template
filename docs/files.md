@@ -289,6 +289,13 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - `-Landing` exits 1 unless the gate is complete and no `merge-gate` issue is open, for the landing stage
   - `-KeepIssue` opens, updates or closes the one `merge-gate` issue, for `merge-gate.yml`
   - `-WithoutAutoMerge` leaves out the "Allow auto-merge" part, for `tools/Set-RepositoryBaseline.ps1`, which turns it on once every other part is present ([The Merge Gate](repository-baseline.md#the-merge-gate))
+- `.template/check-default-branch.mjs`: Checks a commit of the default branch for Stop the Line, the newest one on `origin` or the one it is given, and prints its state, `commit=<id>` and one line per finding ([ADR-0918](../template/docs/decisions/project-template/0918-the-default-branch-check-prints-its-state-and-one-line-per-finding.md))
+  - It runs `git fetch origin` first, prints `state=runs`, `state=waits` or `state=stopped` on its first line and exits 0, 20 or 21 to match
+  - It reads the commit's Actions runs a page at a time and prints each failed run that no later successful run of its workflow superseded, each run that hasn't completed and each failed Dependabot update job ([ADR-0067](../template/docs/decisions/project-template/0067-a-failed-run-on-a-merge-commit-stops-the-line.md))
+  - It leaves out Dependabot's update jobs ([ADR-0069](../template/docs/decisions/project-template/0069-a-dependabot-update-job-doesnt-stop-the-line.md)) and the runs of issue, comment, review and discussion events
+  - With no run that counts, it waits until two hours after the commit's committer date
+  - A call that fails, `git fetch` included, answers nothing: it prints `state=stopped` and an `error=` line that names the call
+  - It needs Node.js, `git` and `gh`
 - `.template/check-markdown.mjs`: Checks that every relative link and heading anchor in the Markdown files Git tracks or would add, outside any `vendor/` folder, points to something that exists, skipping code and links with a scheme; CI's `Markdown checks` job runs it
 - `.template/find-merge-hotspots.mjs`: Lists the files the merges into the default branch change most, and the files that merges of the default branch into a branch conflicted in
   - It takes `--merges <n>`, 100 by default, and `--branch <ref>`, and needs Git 2.36 or later
