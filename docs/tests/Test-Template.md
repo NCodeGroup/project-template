@@ -325,3 +325,5 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - **For:** .NET
 - `docs/api-compatibility.md` says each extension-block member takes its member line and its static form, and that the release change runs `Update-PublicApi.ps1 -Release` from 1.0.0 on, while before 1.0 the whole surface may stay in `PublicAPI.Unshipped.txt`
   - **For:** A .NET library
+- `docs/api-compatibility.md` says an experimental API's entries start with its diagnostic ID in brackets, and that adding or removing the attribute replaces the shipped entries, whose `*REMOVED*` lines `Update-PublicApi.ps1` adds
+  - **For:** A .NET library
