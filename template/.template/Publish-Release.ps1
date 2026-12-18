@@ -120,11 +120,11 @@
     Fold the entry files that releases published into the changelog (the template's ADR-0081), and exit without tagging
     or publishing, under any release policy. Each version tag merged into HEAD that has changelog.d/README.md and no
     release heading in the changelog, and that isn't below 1.0.0 in a pre-release: untracked project or in a changelog
-    whose release headings name a stable version and none below it, gets a section,
-    `## [<number>] - <date>` dated by the tagged commit, with the notes its release published, placed in version order
-    above the first older section, with its link line. The entry files it took in and the `## [Unreleased]` lines it
-    took in are deleted. It writes the working tree and commits nothing, so a person runs it in a pull request of its
-    own. -WhatIf prints the releases and files and changes nothing. It prints `Nothing to fold.` when there is none.
+    whose release headings name a stable version and none below it, gets a section, `## [<number>] - <date>` dated by
+    the tagged commit, with the notes its release published, placed in version order above the first older section, with
+    its link line. The entry files it took in and the `## [Unreleased]` lines it took in are deleted. It writes the
+    working tree and commits nothing, so a person runs it in a pull request of its own. -WhatIf prints the releases and
+    files and changes nothing. It prints `Nothing to fold.` when there is none.
     Without the changelog, it creates one, with the preamble and ## [Unreleased] a new changelog gets and, under
     pre-release: untracked, the pre-release line, once it has something to fold into it.
     Under release: none, where no merge releases anything, it also folds each entry file no release published, one HEAD
