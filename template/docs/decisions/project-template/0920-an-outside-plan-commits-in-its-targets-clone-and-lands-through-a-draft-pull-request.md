@@ -53,8 +53,10 @@ session reaches as a clone. A repository of another owner is one whose owner isn
    The plan's other parts follow from that:
    - Its `Issue:` line names the issue it resolves, in the target or in the plan's repository. A snapshot goes only on
      an issue in a repository of the plan's repository's owner.
-   - It has no `Release:` line and no changelog step, since the plan's repository doesn't change. A changelog entry or
-     another file the target's own contributing rules ask for is a step in the target.
+   - It has no `Release:` line and no changelog step, since the plan's repository doesn't change and
+     [ADR-0032](0032-a-plan-is-released-only-when-it-changes-what-a-release-ships.md) releases a plan only when it
+     changes what a release ships. A changelog entry or another file the target's own contributing rules ask for is a
+     step in the target.
    - The pull request's description names an issue only in the target, with `Closes #<number>`, and nothing of the
      plan's repository, its issues or its epic. `/ship-plan` closes an issue in the plan's repository once the
      target's pull request has merged.
@@ -164,8 +166,6 @@ in the repository whose files it changes, each for a repository of another owner
   agent lands a clean pull request through auto-merge.
 - [ADR-0093](0093-a-follow-up-is-filed-in-the-repository-whose-files-it-changes.md): a follow-up is filed in the
   repository whose files it changes.
-- [ADR-0099](0099-epic-workers-reach-their-storys-repositories-and-person-only-work-stays-off-the-epic.md): epic
-  workers reach their story's repositories, and person-only work stays off the epic.
 - GitHub's [pull requests](https://docs.github.com/en/pull-requests/reference/pull-requests) page, on draft pull
   requests and the fork and pull model, and its page on
   [closing keywords](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue),
