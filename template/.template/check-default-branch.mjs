@@ -400,7 +400,8 @@ export function readPushTrigger(text) {
     body.push(n);
   }
   const head = lines[at];
-  const i = ON_KEY.exec(head)[0].length + /^ */.exec(head.slice(ON_KEY.exec(head)[0].length))[0].length;
+  const keyMatch = ON_KEY.exec(head);
+  const i = keyMatch[0].length + /^ */.exec(head.slice(keyMatch[0].length))[0].length;
   let events;
   if (!/^(?:#.*)?$/.test(head.slice(i))) {
     if (head[i] === '[') events = readFlowList(head, i, at + 1).map((value) => [value, at + 1]);
