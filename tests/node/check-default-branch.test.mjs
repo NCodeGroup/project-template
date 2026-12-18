@@ -462,6 +462,8 @@ test('readPushTrigger ignores comments, blank lines and a byte order mark, and r
   assert.deepEqual(readPushTrigger(`${lines.join('\n')}\n`), expected);
   assert.deepEqual(readPushTrigger(`${lines.join('\r\n')}\r\n`), expected);
   assert.deepEqual(readPushTrigger(lines.join('\r\n')), expected, 'with no line break at the end');
+  assert.deepEqual(readPushTrigger("on:\n  push:\n    branches: [main]\t\n    paths: ['a']\t# a comment after a tab\n"),
+    { branches: ['main'], paths: ['a'] }, 'white space or a tab after a value');
 });
 
 test('readPushTrigger calls each form outside the subset unreadable, naming the line and the reason', () => {

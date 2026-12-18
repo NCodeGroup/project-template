@@ -217,8 +217,8 @@ const isBlank = (line) => /^\s*(?:#.*)?$/.test(line);
 const indentOf = (line) => line.length - line.trimStart().length;
 const isItem = (line) => /^ *-(?: |$)/.test(line);
 const unreadable = (line, why) => { throw new UnreadableError(line ? `line ${line}: ${why}` : why); };
-// What follows a value on its line: nothing, or a comment after a space.
-const checkRest = (rest, line) => { if (!/^(?: +#.*| *)$/.test(rest)) unreadable(line, `text after a value: ${JSON.stringify(rest.trim())}`); };
+// What follows a value on its line: nothing, or a comment after a space or a tab.
+const checkRest = (rest, line) => { if (!/^(?:[ \t]+#.*|[ \t]*)$/.test(rest)) unreadable(line, `text after a value: ${JSON.stringify(rest.trim())}`); };
 
 // Reads one scalar at s[i]: a single-quoted one, which writes a quote as '', a double-quoted one that holds no
 // backslash, or a plain one, which ends at the end of the line or before " #", and in a flow list also before , or ].
