@@ -23,6 +23,7 @@
     - `-WhatIf` sends nothing and shows the checks it would require
     - `-RequireChecks` overrides the checks the manifest implies
     - A check whose job no workflow defines yet waits and is listed
+    - A check that waits beside a required job of another name that CI defines gets a notice naming both, with the rename as the fix and its order, and one that waits alone gets none
     - An up-to-date ruleset is left alone
     - A rewrite adds the missing checks and keeps another app's check
     - A workflow or `.copier-answers.yml` it can't read, or a required checks rule without parameters, keeps the required checks as they are, and the line says why
