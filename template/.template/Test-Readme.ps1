@@ -245,15 +245,16 @@ function Get-PackageHeader([pscustomobject]$Package) {
 
 # Whether MSBuild reads a project's IsPackable as anything but false, so a project that a Directory.Build.props or
 # another imported file turns off is no package. A read that fails, such as without the .NET SDK, throws, naming the
-# project and the error MSBuild wrote to standard error. build/Update-Baseline.ps1's Test-Packable and
-# build/Update-PublicApi.ps1's list of packable projects read IsPackable through MSBuild too: change them together.
+# project and everything MSBuild wrote, on one line: the .NET 11 SDK's MSBuild writes the error to standard output, and
+# the .NET 10 SDK's to standard error. build/Update-Baseline.ps1's Test-Packable and build/Update-PublicApi.ps1's list
+# of packable projects read IsPackable through MSBuild too: change them together.
 function Test-Packable([string]$Project) {
     $output = @(dotnet msbuild $Project -getProperty:IsPackable -nologo 2>&1)
     $exitCode = $LASTEXITCODE
     $value = (@($output | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] }) -join "`n").Trim()
     if ($exitCode) {
-        $msbuildError = @($output | Where-Object { $_ -is [Management.Automation.ErrorRecord] } | ForEach-Object { "$_".Trim() }) -join ' '
-        throw ("Couldn't read IsPackable from $([IO.Path]::GetRelativePath($Root, $Project)): dotnet msbuild exited with code $exitCode. $msbuildError").TrimEnd()
+        $msbuildOutput = ((@($output | ForEach-Object { "$_" }) -join ' ') -replace '\s+', ' ').Trim()
+        throw ("Couldn't read IsPackable from $([IO.Path]::GetRelativePath($Root, $Project)): dotnet msbuild exited with code $exitCode. $msbuildOutput").TrimEnd()
     }
     $value -ne 'false'
 }

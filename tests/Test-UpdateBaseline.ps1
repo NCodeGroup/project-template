@@ -497,8 +497,14 @@ function Start-Sleep {
 }
 # A stand-in for dotnet that answers IsPackable as MSBuild would: false for a project named NotPacked, which the
 # Directory.Build.props beside it turns off, and true for any other. For a project named Unreadable it fails as
-# MSBuild does on a project file it can't load, with its error on standard error.
+# MSBuild does on a project file it can't load, with its error on standard error, as the .NET 10 SDK's MSBuild writes
+# it, and for one named Unloadable with the error on standard output, as the .NET 11 SDK's MSBuild writes it.
 function dotnet {
+    if ($args[0] -eq 'msbuild' -and "$args".Contains('Unloadable')) {
+        'MSBUILD : error MSB4025: The project file could not be loaded.'
+        $global:LASTEXITCODE = 1
+        return
+    }
     if ($args[0] -eq 'msbuild' -and "$args".Contains('Unreadable')) {
         Write-Error 'error MSB4025: The project file could not be loaded.' -ErrorAction Continue
         $global:LASTEXITCODE = 1
@@ -554,6 +560,14 @@ $r = Invoke-WaitCase $folder @()
 $expected = 'Couldn''t read IsPackable from src[\\/]Fixture\.Unreadable[\\/]Fixture\.Unreadable\.csproj: dotnet msbuild exited with code 1\. error MSB4025: The project file could not be loaded\.\z'
 $ok = $r.Threw -and $r.Message -cmatch $expected -and $stubState.Requests.Count -eq 0 -and (Read-Text $folder $csproj) -ceq (Get-Project '5.0.0')
 Check 'Update-Baseline: stops before asking nuget.org or changing a file, naming the project and the error MSBuild wrote, when it can''t read a project''s IsPackable' $ok "Threw: $($r.Threw); message: $($r.Message); requests: $($stubState.Requests.Count)"
+
+$folder = New-Case 'wait-unloadable' ((& $waitFiles '5.0.0') + @{
+        'src/Fixture.Unloadable/Fixture.Unloadable.csproj' = $noBaseline.Replace('Fixture.A', 'Fixture.Unloadable')
+    })
+$r = Invoke-WaitCase $folder @()
+$expected = 'Couldn''t read IsPackable from src[\\/]Fixture\.Unloadable[\\/]Fixture\.Unloadable\.csproj: dotnet msbuild exited with code 1\. MSBUILD : error MSB4025: The project file could not be loaded\.\z'
+$ok = $r.Threw -and $r.Message -cmatch $expected -and $stubState.Requests.Count -eq 0 -and (Read-Text $folder $csproj) -ceq (Get-Project '5.0.0')
+Check 'Update-Baseline: names the error MSBuild wrote to standard output, as the .NET 11 SDK''s MSBuild does, when it can''t read a project''s IsPackable' $ok "Threw: $($r.Threw); message: $($r.Message); requests: $($stubState.Requests.Count)"
 
 ''
 if ($failures.Count) { "Kept the work folder: $Work"; "Update baseline tests: FAILED ($($failures.Count))"; exit 1 }
