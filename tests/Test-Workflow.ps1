@@ -286,7 +286,7 @@ Check 'workflow: ship-plan writes the pull request as the Landing section''s pr-
 # A title from PLAN.md can come from someone else's issue: PowerShell would expand $(...) in it inside double quotes.
 $shipFiles = 'template\.claude\commands\ship-plan.md', 'template\.github\prompts\ship-plan.prompt.md', 'template\.github\skills\ship-plan\SKILL.md'
 $m = @(Get-MissingText $shipFiles ('gh pr create --base <default> --head <branch> --title (Get-Content -Raw <title file>).Trim()', '--search (Get-Content -Raw <title file>).Trim()', 'gh issue create <repo args> --title (Get-Content -Raw <title file>).Trim()', 'Write each title, comment, description, release note and issue body to a temporary file', 'not even in quotes'))
-# The REST-forms rule quotes plan-issue's `--search "<number> in:body"`, which holds only a number, so its text is left out of the search.
+# The REST-forms rule's text is left out of the search: it gives each command's REST form, not a command ship-plan runs.
 $m += @(foreach ($p in $shipFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Replace((Read-HybridTemplateFile (Join-Path $workflow 'templates\_github-rest.md')).Body.Trim(), '') -match '--(title|search) ["'']') { "${p}: a title or search in quotes" } })
 Check 'workflow: ship-plan passes titles from a file, never in the command line' (-not $m) ($m -join '; ')
 # Adopt-Project.ps1 is in the template's repository only, so a project's files name it as the template's.
