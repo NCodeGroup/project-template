@@ -1,6 +1,6 @@
 # 0057. Planning is private and execution is public
 
-- **Status:** Accepted (amended by 0916)
+- **Status:** Accepted (amended by 0916 and 0920)
 - **Date:** 2026-11-29
 - **Amends:** 0042
 
