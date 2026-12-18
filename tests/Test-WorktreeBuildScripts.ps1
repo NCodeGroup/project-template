@@ -54,13 +54,21 @@ function Invoke-Stubbed {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'NodeExit', Justification = 'node, a nested stand-in, reads it.')]
     param([string]$Script, [scriptblock]$Build, [int]$NodeExit = 0, [switch]$NoNode, [hashtable]$ScriptArgs = @{}, [scriptblock]$Format)
     $calls = [Collections.Generic.List[string]]::new()
-    function dotnet { $calls.Add("dotnet $args"); if ($args[0] -eq 'msbuild') { 'true' } elseif ($args[0] -eq 'test') { 'Total: 1' } elseif ($args[0] -eq 'build' -and $Build) { & $Build $args[1] } elseif ($args[0] -eq 'format' -and $Format) { & $Format $args[2] }; $global:LASTEXITCODE = 0 }
+    function dotnet {
+        $calls.Add("dotnet $args")
+        $code = 0
+        if ($args[0] -eq 'msbuild') { 'true' }
+        elseif ($args[0] -eq 'test') { 'Total: 1' }
+        elseif ($args[0] -eq 'build' -and $Build) { $lines = @(& $Build $args[1]); $lines; if (@($lines -match ': error ').Count) { $code = 1 } }
+        elseif ($args[0] -eq 'format' -and $Format) { & $Format $args[2] }
+        $global:LASTEXITCODE = $code
+    }
     function pwsh { $calls.Add("pwsh $args"); $global:LASTEXITCODE = 0 }
     if (-not $NoNode) { function node { $calls.Add("node $args"); $global:LASTEXITCODE = $NodeExit } }
     $path = $env:PATH
     if ($NoNode) { $env:PATH = '' }
-    try { $output = & $Script @ScriptArgs 2>&1 | Out-String } finally { $env:PATH = $path }
-    [pscustomobject]@{ Output = $output; Calls = @($calls) }
+    try { $output = & $Script @ScriptArgs 2>&1 | Out-String; $code = $LASTEXITCODE } finally { $env:PATH = $path }
+    [pscustomobject]@{ Output = $output; Calls = @($calls); ExitCode = $code }
 }
 
 if (Test-Path $Work) { Remove-Item -LiteralPath $Work -Recurse -Force }
@@ -137,6 +145,9 @@ $run = Invoke-Stubbed (Join-Path $two 'build/Update-PublicApi.ps1') $twoBuild
 $listed = 'listed but no longer public, remove it or mark it *REMOVED*:'
 Check 'Update-PublicApi.ps1 with two projects, one referencing the other: lists each RS0017 symbol only under the project whose build reported it, and names the project whose errors stopped the other''s build' `
 ($run.Output.Contains("src/A/A.csproj: $listed A.Gone() -> void") -and $run.Output.Contains("src/B/B.csproj: $listed B.Gone() -> void") -and -not $run.Output.Contains("src/B/B.csproj: $listed A.Gone() -> void") -and $run.Output.Contains('src/B/B.csproj: the build stopped on errors in src/A/A.csproj') -and -not $run.Output.Contains('src/A/A.csproj: the build stopped on errors')) $run.Output
+Check 'Update-PublicApi.ps1 exits 2 when it lists a symbol to remove or a project whose errors stopped a build' ($run.ExitCode -eq 2) "Exit code $($run.ExitCode): $($run.Output)"
+$run = Invoke-Stubbed (Join-Path $two 'build/Update-PublicApi.ps1') { param($Project) "Build succeeded: $Project" }
+Check 'Update-PublicApi.ps1 exits 0 when each project builds with its updated API files' ($run.ExitCode -eq 0) "Exit code $($run.ExitCode): $($run.Output)"
 
 # dotnet format's RS0016 fix can rewrite PublicAPI.Unshipped.txt without lines it held, as it does for the earlier
 # members of a C# 14 extension block.
