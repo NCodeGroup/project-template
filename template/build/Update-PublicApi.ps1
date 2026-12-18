@@ -137,7 +137,7 @@ foreach ($p in $packable) {
     $others = @(@($errors | Where-Object { $_.Project -ne $p } | ForEach-Object { [IO.Path]::GetRelativePath($root, $_.Project).Replace('\', '/') }) | Sort-Object -Unique)
     foreach ($other in $others) { "${name}: the build stopped on errors in $other, which can hide this project's own RS0017 symbols: run this script again once $other builds." }
     if ($stale.Count -or $others.Count) { $needsEdit = $true }
-    elseif ($built) { $failed = $true; "${name}: the build fails on errors other than its API files': run dotnet build $name to see them." }
+    elseif ($built) { $failed = $true; "${name}: the build fails on errors other than its API files: run dotnet build $name to see them." }
 }
 
 # The exit code the help gives: 1 for a build that fails for another reason, 2 for lines that need a hand edit, else 0,
