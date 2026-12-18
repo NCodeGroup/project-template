@@ -125,6 +125,8 @@
     above the first older section, with its link line. The entry files it took in and the `## [Unreleased]` lines it
     took in are deleted. It writes the working tree and commits nothing, so a person runs it in a pull request of its
     own. -WhatIf prints the releases and files and changes nothing. It prints `Nothing to fold.` when there is none.
+    Without the changelog, it creates one, with the preamble and ## [Unreleased] a new changelog gets and, under
+    pre-release: untracked, the pre-release line, once it has something to fold into it.
     Under release: none, where no merge releases anything, it also folds each entry file no release published, one HEAD
     has and the commit of the newest version tag merged into HEAD lacks (a tag below 1.0.0 doesn't count in a
     pre-release: untracked project), into ## [Unreleased], merged with the entries there under one heading per group,
@@ -680,8 +682,16 @@ function Invoke-ChangelogFold {
     [CmdletBinding(SupportsShouldProcess)]
     param()
     $path = Join-Path $root $changelogName
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or -not (Test-Path -LiteralPath (Join-Path $root $entryMarker) -PathType Leaf)) { 'Nothing to fold.'; return }
-    $original = [IO.File]::ReadAllText($path)
+    if (-not (Test-Path -LiteralPath (Join-Path $root $entryMarker) -PathType Leaf)) { 'Nothing to fold.'; return }
+    # The template renders no changelog, so a project that keeps entry files may have none yet: the fold starts one as
+    # the planning commands do, with the pre-release line before [Unreleased] under pre-release: untracked, and writes
+    # it only when it folds something into it.
+    $created = -not (Test-Path -LiteralPath $path -PathType Leaf)
+    $original = if (-not $created) { [IO.File]::ReadAllText($path) } else {
+        (@('# Changelog', '', 'All notable changes to this project will be documented in this file.', '', 'The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).', '') +
+            @(if ($untracked) { 'Until the first stable release, the [Unreleased] section describes the product as it is, not its changes.'; '' }) +
+            @('## [Unreleased]', '')) -join "`n"
+    }
     $newline = if ($original.Contains("`r`n")) { "`r`n" } else { "`n" }
     $lines = [Collections.Generic.List[string]]::new([string[]]@($original -split '\r?\n'))
 
@@ -830,7 +840,9 @@ function Invoke-ChangelogFold {
     }
 
     while ($lines.Count -and $lines[$lines.Count - 1] -match '^\s*$') { $lines.RemoveAt($lines.Count - 1) }
+    if ($created) { "$changelogName doesn't exist yet: the fold creates it." }
     if ($PSCmdlet.ShouldProcess($changelogName, 'Fold')) {
+        if ($created) { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null }
         [IO.File]::WriteAllText($path, (($lines -join $newline) + $newline), [Text.UTF8Encoding]::new($false))
         foreach ($file in $toDelete) { Remove-Item -LiteralPath (Join-Path $root $file) }
         if ($folds.Count) { "Folded $($folds.Count) release(s) into $changelogName." }

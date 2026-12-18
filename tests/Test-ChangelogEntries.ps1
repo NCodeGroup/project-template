@@ -376,6 +376,17 @@ try {
     $run = Invoke-Publish $fold @('-Fold')
     Check 'fold: a second fold has nothing to do' ($run.Code -eq 0 -and $run.Output -match 'Nothing to fold\.' -and (Get-Content -Raw -LiteralPath $changelogPath) -ceq $text) $run.Output
 
+    # A project with entry files and no changelog: -Fold creates it, with the preamble and [Unreleased] the planning
+    # commands give a new changelog, and folds each release into it.
+    $foldNoLog = New-EntryClone 'fold-no-changelog'
+    & git -C $foldNoLog rm -q CHANGELOG.md
+    $shaNoLogFold = Add-Commit $foldNoLog @{ 'changelog.d/plan-a.md' = "### Added`n`n- Fold A.`n" } 'Plan A'
+    & git -C $foldNoLog tag -a v0.3.0 -m 'v0.3.0' $shaNoLogFold
+    $run = Invoke-Publish $foldNoLog @('-Fold')
+    $createdLog = Join-Path $foldNoLog 'CHANGELOG.md'
+    $text = if (Test-Path -LiteralPath $createdLog) { Get-Content -Raw -LiteralPath $createdLog } else { '' }
+    Check 'fold: a project with entry files and no changelog gets one, with its preamble, [Unreleased] and each release''s section' ($run.Code -eq 0 -and $text.StartsWith("# Changelog`n`nAll notable changes to this project will be documented in this file.`n") -and $text -match '(?m)^## \[Unreleased\]\r?$' -and $text -match '(?s)## \[0\.3\.0\] - \S+\r?\n\r?\n### Added\r?\n\r?\n- Fold A\.' -and -not (Test-Path -LiteralPath (Join-Path $foldNoLog 'changelog.d/plan-a.md'))) "$($run.Output) | $text"
+
     # -Notes writes a version's notes by ADR-0081's rule and tags and publishes nothing (the template's ADR-0087).
     $notes = New-EntryClone 'notes'
     $shaNA = Add-Commit $notes @{ 'changelog.d/plan-a.md' = "### Added`n`n- Notes A.`n" } 'Plan A'
