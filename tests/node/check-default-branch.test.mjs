@@ -604,13 +604,13 @@ test('judgePush throws a TypeError for an argument of the wrong shape', () => {
 test('every workflow the template ships and every workflow this repository runs reads as takes or skips', () => {
   // The template's .jinja workflows are read with each line that holds only a Jinja tag removed and the default branch
   // written as main, which is how a project made from the template renders them.
-  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const repo = fileURLToPath(new URL('../../', import.meta.url));
   const render = (text) => text.split('\n').filter((line) => !/^\s*\{%.*%\}\s*$/.test(line)).join('\n')
     .replaceAll("{{ default_branch | default('main') }}", 'main');
   const answers = {};
   for (const folder of ['template/.github/workflows', '.github/workflows']) {
-    for (const name of readdirSync(join(root, folder))) {
-      const text = render(readFileSync(join(root, folder, name), 'utf8'));
+    for (const name of readdirSync(join(repo, folder))) {
+      const text = render(readFileSync(join(repo, folder, name), 'utf8'));
       answers[`${folder}/${name}`] = judge(text).answer;
       assert.notEqual(answers[`${folder}/${name}`], 'unreadable', `${folder}/${name}: ${JSON.stringify(judge(text))}`);
     }
@@ -621,7 +621,7 @@ test('every workflow the template ships and every workflow this repository runs 
     'template/.github/workflows/container-image.yml.jinja', 'template/.github/workflows/helm-chart.yml.jinja',
     'template/.github/workflows/scorecard.yml.jinja', 'template/.github/workflows/tag-release.yml.jinja',
   ], 'the workflows that take a push to main of README.md');
-  const read = (path) => render(readFileSync(join(root, path), 'utf8'));
+  const read = (path) => render(readFileSync(join(repo, path), 'utf8'));
   assert.equal(judge(read('.github/workflows/release.yml'), 'main', ['changelog.d/a.md']).answer, 'takes');
   assert.equal(judge(read('template/.github/workflows/merge-gate.yml.jinja'), 'main', ['AGENTS.md']).answer, 'takes');
   assert.equal(judge(read('template/.github/workflows/copilot-setup-steps.yml.jinja'), 'main', ['.node-version']).answer, 'takes');
