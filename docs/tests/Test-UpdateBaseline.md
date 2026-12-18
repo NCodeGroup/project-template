@@ -35,4 +35,5 @@
     - gives up after the timeout without changing a file
     - waits only for the projects whose `IsPackable` a stand-in for `dotnet` reads as true, not one a `Directory.Build.props` turns off
     - stops before it asks nuget.org anything or changes a file when the stand-in for `dotnet` can't read a project's `IsPackable`, naming the project and the error the stand-in wrote to standard error
+    - names that error the same way when the stand-in writes it to standard output, as the .NET 11 SDK's MSBuild does
   - **For:** Always
