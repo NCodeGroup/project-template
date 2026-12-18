@@ -116,6 +116,7 @@
     - A private repository gets no merge queue and keeps the up-to-date requirement, when it patches or rewrites "Protect main", even where its gate counts the queue (ADR-0904)
     - It gives a ruleset of the owner's the merge queue and the up-to-date requirement "Protect main" gets, set in place: a queue once its checks run on `merge_group`, one pull request a merge, and the requirement off beside a queue its gate counts; it adds none where the gate doesn't count one and says why, and `-WhatIf` shows each change without a write (ADR-0921)
     - That queue merges with a merge commit where the ruleset allows one, else by squashing, and the rest of the ruleset stays as its owner set it (ADR-0921)
+    - It writes nothing in a ruleset of the owner's whose up-to-date requirement is already off beside a queue its gate counts, nor in one that gets no queue because a required check reports in no merge queue, which keeps the requirement even where its gate counts a queue (ADR-0921)
     - With `-Merge auto` and `-Repo` it adds the merge queue and checks the gate as under `merge: auto` whatever `AGENTS.md` says, which `-WhatIf` shows without a write, and refuses `-Merge` without `-Repo`
     - Once the gate check finds every part present, it starts `merge-gate.yml` where a `merge-gate` issue is open, which `-WhatIf` shows, and reports a refused start or an issue list it can't read as a notice without failing the run
   - Narrowed runs:
