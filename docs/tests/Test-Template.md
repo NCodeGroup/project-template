@@ -321,6 +321,8 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - **For:** .NET
 - The template rules say how to add a project to a `.slnx` without CRLF line endings
   - **For:** .NET
+- The C# test rules say how a test whose calls carry no tag of its own finds its own spans and measurements
+  - **For:** .NET
 - The C# conventions name `.template/Test-NestedCalls.ps1`, which finds the calls nested in another call's arguments that a change adds, and say `nameof(...)` isn't a call
   - **For:** .NET
 - `.template/Test-NestedCalls.ps1` names each call or `new` expression nested in another call's arguments, in an operand, an interpolation hole or an assertion too, by file, line and column, leaves a lambda, `nameof(...)` and an `obj` folder alone, and says none for a file without one
