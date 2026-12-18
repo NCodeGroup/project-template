@@ -194,8 +194,10 @@ function Invoke-CopilotCli([string]$Prompt, [string]$Mode, [string]$UseModel, [s
         foreach ($k in $byokVars) { [Environment]::SetEnvironmentVariable($k, $null, 'Process') }
         $modelArgs = @('--model', $UseModel)
     }
+    # An outside plan's executor and planner work in the target's clone, outside the folder the CLI trusts.
+    $pathArgs = @(if ($clone) { '--allow-all-paths' })
     Push-Location $repo
-    try { & $copilot @modelArgs @Extra --trust-folder --allow-all-tools --no-ask-user -p $Prompt 2>&1 | Tee-Object -FilePath $LogFile | Out-Host }
+    try { & $copilot @modelArgs @Extra @pathArgs --trust-folder --allow-all-tools --no-ask-user -p $Prompt 2>&1 | Tee-Object -FilePath $LogFile | Out-Host }
     finally {
         Pop-Location
         foreach ($k in $byokVars) { [Environment]::SetEnvironmentVariable($k, $saved[$k], 'Process') }
@@ -205,8 +207,9 @@ function Invoke-CopilotCli([string]$Prompt, [string]$Mode, [string]$UseModel, [s
 function Invoke-Planner([string]$Prompt, [string]$LogFile) {
     switch ($Replan) {
         'claude' {
+            $dirArgs = @(if ($clone) { '--add-dir', $clone })
             Push-Location $repo
-            try { & claude -p $Prompt --model $ReplanModel --permission-mode auto 2>&1 | Tee-Object -FilePath $LogFile | Out-Host }
+            try { & claude -p $Prompt --model $ReplanModel --permission-mode auto @dirArgs 2>&1 | Tee-Object -FilePath $LogFile | Out-Host }
             finally { Pop-Location }
         }
         'copilot' { Invoke-CopilotCli $Prompt 'copilot' $ReplanModel $LogFile @('--reasoning-effort', 'high') }
@@ -277,6 +280,7 @@ function Save-Replan([int]$Number, [string]$Title) {
 function Invoke-Step($s) {
     $basePrompt = (Get-HybridPromptText -Name 'execute-step' -Placeholder "$($s.Number)") +
     "`nStep text, copied from $planRel (the runner verifies the Done-when command and records the step marker itself):`n`n$($s.Text)`n"
+    if ($clone) { $basePrompt += "`nThe plan's Target: line makes it an outside plan: the step's files lie in the target's clone at $clone, and each path on its Files line is relative to that folder.`n" }
     $prompt = $basePrompt
     for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
         Write-Host "`n=== Step $($s.Number): $($s.Title) — attempt $attempt of $MaxAttempts ($Executor, $Model) ===" -ForegroundColor Cyan
@@ -284,7 +288,7 @@ function Invoke-Step($s) {
         Invoke-CopilotCli $prompt $Executor $Model (Join-Path $logDir ('step-{0}-attempt-{1}.log' -f $s.Number, $attempt))
         $after = Get-PlanStep (Read-Plan) | Where-Object Number -EQ $s.Number | Select-Object -First 1
         Write-Plan $planBefore
-        $changed = git -C $repo status --porcelain | Where-Object { $_.Substring(3).Trim('"') -ne $planRel }
+        $changed = if ($clone) { @(Get-ChangedFile $clone) } else { git -C $repo status --porcelain | Where-Object { $_.Substring(3).Trim('"') -ne $planRel } }
         if ($after -and ($after.Marker -eq '?' -or $after.Escalation.Count -gt $s.Escalation.Count)) {
             $note = @($after.Escalation | Where-Object { $_ -notin $s.Escalation })
             if (-not $note) { $note = @('- Escalation: the executor stopped without a note; see its log.') }
@@ -298,11 +302,18 @@ function Invoke-Step($s) {
             $lastFailure = 'The executor changed no files.'
             continue
         }
+        $unlisted = @(if ($clone) { $changed | Where-Object { $_ -notin $s.Files } })
+        if ($unlisted) {
+            Write-Host "The executor changed files the step doesn't list in ${clone}: $($unlisted -join ', ')" -ForegroundColor Yellow
+            $prompt = $basePrompt + "`nA previous attempt changed files the step doesn't list in the target's clone at ${clone}: $($unlisted -join ', '). Undo those changes there, with git -C, and change only the files the step lists.`n"
+            $lastFailure = "The executor changed files the step doesn't list in ${clone}: $($unlisted -join ', ')"
+            continue
+        }
         Write-Host "--- Verifying: $($s.DoneWhen)" -ForegroundColor Cyan
         $check = Invoke-DoneWhen $s.DoneWhen
         if ($check.ExitCode -eq 0) {
             Write-Plan (Set-StepMarker (Read-Plan) $s.Number 'x')
-            Save-Commit "Plan step $($s.Number): $($s.Title)"
+            Save-Commit "Plan step $($s.Number): $($s.Title)" -Clone $clone -Files $s.Files
             Write-Host "Step $($s.Number) passed." -ForegroundColor Green
             return [pscustomobject]@{ Result = 'passed'; Attempts = $attempt; Detail = '' }
         }
@@ -320,8 +331,10 @@ $all = Get-PlanStep (Read-Plan)
 if (-not $all) { throw "No steps found. Headings must look like '### [ ] 1. Title'." }
 $missing = $all | Where-Object { -not $_.DoneWhen }
 if ($missing) { throw "Step(s) $($missing.Number -join ', ') have no '- Done when: ``command``' line." }
+$clone = Get-TargetClone (Read-Plan) $repo
 
 "Plan: $planPath"
+if ($clone) { "Target clone: $clone (an outside plan: each step commits there, and none in the plan's worktree)" }
 "Executor: $Executor ($Model)   Re-plan: $Replan$(if ($Replan -ne 'none') { " ($ReplanModel, up to $MaxReplans per step)" })"
 $all | Format-Table @{ n = 'Step'; e = { $_.Number } }, @{ n = 'Status'; e = { switch ($_.Marker) { 'x' { 'done' } '!' { 'failed' } '?' { 'needs re-plan' } default { 'pending' } } } }, Title, DoneWhen -AutoSize | Out-String -Width 220
 if ($DryRun) {
@@ -332,9 +345,14 @@ if ($DryRun) {
 if (-not $AllowDirty) {
     $dirty = git -C $repo status --porcelain | Where-Object { $_.Substring(3).Trim('"') -ne $planRel }
     if ($dirty) { throw "Uncommitted changes besides $planRel. Commit or stash them, or pass -AllowDirty.`n$($dirty -join "`n")" }
+    $cloneDirty = @(if ($clone) { Get-ChangedFile $clone })
+    if ($cloneDirty) { throw "Uncommitted changes in the target's clone at $clone. Commit or stash them, or pass -AllowDirty.`n$($cloneDirty -join "`n")" }
 }
 if (-not $NoCommit -and -not (git -C $repo config user.email)) {
     throw "Git has no user.email for $repo, so step commits would fail. Set one (git config --global user.name/user.email) or pass -NoCommit."
+}
+if (-not $NoCommit -and $clone -and -not (git -C $clone config user.email)) {
+    throw "Git has no user.email for $clone, so step commits would fail. Set one (git config --global user.name/user.email) or pass -NoCommit."
 }
 if ($Step) { $text = Read-Plan; foreach ($n in $Step) { $text = Set-StepMarker $text $n ' ' }; Write-Plan $text }
 
@@ -348,7 +366,8 @@ while ($true) {
     if (-not $s.DoneWhen) { throw "Step $($s.Number) has no '- Done when:' line." }
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $r = Invoke-Step $s
-    $results.Add([pscustomobject]@{ Step = $s.Number; Result = $r.Result; Attempts = $r.Attempts; Seconds = [int]$sw.Elapsed.TotalSeconds; Title = $s.Title })
+    $note = if (-not $clone -or $r.Result -ne 'passed') { '' } elseif ($s.NamesNoFile) { 'no commit: the step changed no file' } else { "committed in $clone; no commit in the worktree" }
+    $results.Add([pscustomobject]@{ Step = $s.Number; Result = $r.Result; Attempts = $r.Attempts; Seconds = [int]$sw.Elapsed.TotalSeconds; Title = $s.Title; Note = $note })
     if ($r.Result -eq 'passed') { continue }
 
     $code = if ($r.Result -eq 'escalated') { 2 } else { 1 }
@@ -372,7 +391,7 @@ while ($true) {
         Write-Host "The planner revised step $($s.Number) and cleared its escalation; handing it back as [ ]." -ForegroundColor Cyan
     }
     Save-Replan $s.Number $s.Title
-    $results.Add([pscustomobject]@{ Step = $s.Number; Result = "re-planned ($Replan)"; Attempts = 1; Seconds = [int]$sw.Elapsed.TotalSeconds; Title = $(if ($afterPlan) { $afterPlan.Title } else { '(removed)' }) })
+    $results.Add([pscustomobject]@{ Step = $s.Number; Result = "re-planned ($Replan)"; Attempts = 1; Seconds = [int]$sw.Elapsed.TotalSeconds; Title = $(if ($afterPlan) { $afterPlan.Title } else { '(removed)' }); Note = '' })
     if ($afterPlan -and $afterPlan.Marker -in '?', '!') {
         Write-Host "The planner left step $($s.Number) marked [$($afterPlan.Marker)]; it needs you." -ForegroundColor Red
         $exitCode = 3; break
@@ -385,6 +404,8 @@ while ($true) {
             $exitCode = 3; break
         }
         Write-Host "The planner completed step $($s.Number) itself; its Done-when check passes." -ForegroundColor Green
+        # An outside plan's step the planner completed commits in the target's clone, as the executor's would.
+        if ($clone) { Save-Commit "Plan step $($s.Number): $($afterPlan.Title)" -Clone $clone -Files $afterPlan.Files }
     }
 }
 
