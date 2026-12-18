@@ -72,6 +72,9 @@ else {
             Where-Object { [IO.Path]::GetRelativePath($root, $_.FullName) -notmatch '(^|[\\/])(bin|obj|node_modules|\.git|\.claude)[\\/]' } |
             ForEach-Object FullName)
 }
+# The packable projects: each project whose name doesn't end in .Tests and whose IsPackable MSBuild doesn't read as
+# false. build/Update-Baseline.ps1's and .template/Test-Readme.ps1's Test-Packable read IsPackable through MSBuild too:
+# change them together.
 $packable = @(foreach ($p in $projects) {
         if ([IO.Path]::GetFileNameWithoutExtension($p).EndsWith('.Tests')) { continue }
         $value = (dotnet msbuild $p -getProperty:IsPackable -nologo 2>$null | Out-String).Trim()

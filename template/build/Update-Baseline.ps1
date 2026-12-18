@@ -84,11 +84,17 @@ function Read-Git([string[]]$GitArguments) {
 
 # Whether a project is packable as build/Update-PublicApi.ps1 reads it: its name doesn't end in .Tests, and MSBuild
 # doesn't read its IsPackable as false, so a project that a Directory.Build.props or another imported file turns off
-# counts as not packable. A read that fails throws, naming the project.
+# counts as not packable. A read that fails throws, naming the project and the error MSBuild wrote to standard error.
+# .template/Test-Readme.ps1's Test-Packable reads IsPackable through MSBuild too: change them together.
 function Test-Packable([string]$Project) {
     if ([IO.Path]::GetFileNameWithoutExtension($Project).EndsWith('.Tests')) { return $false }
-    $value = (dotnet msbuild $Project -getProperty:IsPackable -nologo 2>$null | Out-String).Trim()
-    if ($LASTEXITCODE) { throw "Couldn't read IsPackable from $([IO.Path]::GetRelativePath($Root, $Project))." }
+    $output = @(dotnet msbuild $Project -getProperty:IsPackable -nologo 2>&1)
+    $exitCode = $LASTEXITCODE
+    $value = (@($output | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] }) -join "`n").Trim()
+    if ($exitCode) {
+        $msbuildError = @($output | Where-Object { $_ -is [Management.Automation.ErrorRecord] } | ForEach-Object { "$_".Trim() }) -join ' '
+        throw ("Couldn't read IsPackable from $([IO.Path]::GetRelativePath($Root, $Project)): dotnet msbuild exited with code $exitCode. $msbuildError").TrimEnd()
+    }
     $value -ne 'false'
 }
 
