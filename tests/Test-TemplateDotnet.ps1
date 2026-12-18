@@ -630,7 +630,8 @@ if (Test-Path -LiteralPath $libraryDest) {
         }
         Check 'dotnet-library-apache: the package''s project page is the site docs/site/site.config.json names, with one trailing /, else the repository, also for a config without site.url, and the project file''s own wins' ($repositoryPage -eq 'https://github.com/example/Greetings' -and $sitePage -eq 'https://example.github.io/Greetings/' -and $slashPage -eq 'https://example.github.io/Greetings/' -and $noSitePage -eq 'https://github.com/example/Greetings' -and $ownPage -eq 'https://example.com/greetings') "repository: $repositoryPage | site: $sitePage | slash: $slashPage | no site.url: $noSitePage | own: $ownPage"
 
-        # The release notes link CHANGELOG.md and the changelog.d entries no release section holds yet, where each exists.
+        # The release notes link CHANGELOG.md and the changelog.d entries no release section holds yet, where each
+        # exists.
         $notesArgs = @('src/Greetings', '-t:ProjectTemplateRepositoryLinks', '-getProperty:PackageReleaseNotes', '-p:RepositoryUrl=https://github.com/example/Greetings.git', '-p:EnableSourceControlManagerQueries=false')
         $changelogPath = Join-Path (Get-Location) 'CHANGELOG.md'
         $entriesPath = Join-Path (Get-Location) 'changelog.d/README.md'

@@ -16,8 +16,9 @@
                  trigger, and says nothing when it has the trigger or the project has no tag-release.yml;
                 tools\adopt\Adoption.psm1's copy prints the same.
       ci-job    Get-CiJobNote says to rename the job that builds and tests to build-and-test, the check the merge gate
-                requires, and to require the new name before merging the rename, when ci.yml defines no job of that id or
-                name, and says nothing when it does or without ci.yml; tools\adopt\Adoption.psm1's copy prints the same.
+                requires, and to require the new name before merging the rename, when ci.yml defines no job of that
+                id or name, and says nothing when it does or without ci.yml; tools\adopt\Adoption.psm1's copy prints
+                the same.
       release-follower Get-ReleaseFollowerNote names each workflow other than tag-release.yml that follows it through
                 workflow_run and never names its Tag and publish job, and says nothing for one that reads the job, one
                 that follows another workflow or a project without tag-release.yml.
