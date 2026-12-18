@@ -295,6 +295,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - It leaves out Dependabot's update jobs ([ADR-0069](../template/docs/decisions/project-template/0069-a-dependabot-update-job-doesnt-stop-the-line.md)) and the runs of issue, comment, review and discussion events
   - With no run that counts, it waits until two hours after the commit's committer date
   - A call that fails, `git fetch` included, answers nothing: it prints `state=stopped` and an `error=` line that names the call
+  - It exports `judgePush`, which says whether a workflow's `push` trigger takes a push to a branch, `takes`, `skips` or `unreadable`, reading the trigger and its branch and path filters as GitHub does, with a reader of its own ([ADR-0917](../template/docs/decisions/project-template/0917-the-default-branch-check-reads-workflow-triggers-without-a-package.md))
   - It needs Node.js, `git` and `gh`
 - `.template/check-markdown.mjs`: Checks that every relative link and heading anchor in the Markdown files Git tracks or would add, outside any `vendor/` folder, points to something that exists, skipping code and links with a scheme; CI's `Markdown checks` job runs it
 - `.template/find-merge-hotspots.mjs`: Lists the files the merges into the default branch change most, and the files that merges of the default branch into a branch conflicted in
