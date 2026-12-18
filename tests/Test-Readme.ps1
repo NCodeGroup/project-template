@@ -276,6 +276,12 @@ git -C $built init -q
 if ($LASTEXITCODE) { throw "git init failed in $built" }
 $r = Invoke-Readme $built
 Check 'package: a project file under artifacts/ or a folder Git ignores is no package, so the check passes' ($r.ExitCode -eq 0 -and -not $r.Output.Contains('artifacts/') -and -not $r.Output.Contains('generated/')) $r.Output
+# A project file MSBuild can't load fails the check, which names the project and the error MSBuild wrote.
+$unreadable = New-Fixture 'package-unreadable' $good
+Write-Fixture (Join-Path $unreadable 'src/NCode.Demo.Broken/NCode.Demo.Broken.csproj') "<Project Sdk=`"Microsoft.NET.Sdk`">`n  <PropertyGroup>`n"
+$r = Invoke-Readme $unreadable
+$flat = $r.Output -replace '\s*\r?\n\s*\|?\s*', ' '
+Check 'package: a project file MSBuild can''t load fails the check with exit code 1, naming the project and the error MSBuild wrote' ($r.ExitCode -eq 1 -and $flat -match 'Couldn''t read IsPackable from src[\\/]NCode\.Demo\.Broken[\\/]NCode\.Demo\.Broken\.csproj: dotnet msbuild exited with code 1\. .*error MSB4025') $r.Output
 
 # project: the ## Project list's block, whose gaps fail the check (ADR-0061).
 $projectStart = $good.IndexOf('<!-- template:readme-project -->')
