@@ -32,4 +32,5 @@
   - Against stand-ins for nuget.org and `Start-Sleep`, it:
     - waits through a failed and an unlisted answer with a 30-second request timeout and back-off with jitter
     - gives up after the timeout without changing a file
+    - waits only for the projects whose `IsPackable` a stand-in for `dotnet` reads as true, not one a `Directory.Build.props` turns off
   - **For:** Always

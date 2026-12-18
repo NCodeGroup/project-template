@@ -489,6 +489,12 @@ function Start-Sleep {
     param([int]$Seconds)
     $stubState.Sleeps.Add($Seconds)
 }
+# A stand-in for dotnet that answers IsPackable as MSBuild would: false for a project named NotPacked, which the
+# Directory.Build.props beside it turns off, and true for any other.
+function dotnet {
+    if ($args[0] -eq 'msbuild') { if ("$args".Contains('NotPacked')) { 'false' } else { 'true' }; $global:LASTEXITCODE = 0; return }
+    $global:LASTEXITCODE = 1
+}
 function Invoke-WaitCase([string]$Folder, [object[]]$Answers, [int]$TimeoutMinutes = 30) {
     $stubState.Requests = [Collections.Generic.List[hashtable]]::new()
     $stubState.Sleeps = [Collections.Generic.List[int]]::new()
@@ -519,6 +525,15 @@ Check 'Update-Baseline: a timeout leaves the suppressions as they are' ($r.Threw
 $folder = New-Case 'wait-already' (& $waitFiles '5.0.2')
 $r = Invoke-WaitCase $folder @()
 Check 'Update-Baseline: asks nuget.org nothing when the baseline is already raised' ($stubState.Requests.Count -eq 0 -and $stubState.Sleeps.Count -eq 0 -and $r.Out.Count -eq 0) "Requests: $($stubState.Requests.Count)"
+
+$folder = New-Case 'wait-packable' ((& $waitFiles '5.0.0') + @{
+        'src/Fixture.NotPacked/Fixture.NotPacked.csproj' = $noBaseline.Replace('Fixture.A', 'Fixture.NotPacked')
+        'src/Fixture.NotPacked/Directory.Build.props'    = "<Project><PropertyGroup><IsPackable>false</IsPackable></PropertyGroup></Project>`n"
+    })
+$r = Invoke-WaitCase $folder @(, @('5.0.2'))
+$asked = @($stubState.Requests | ForEach-Object { $_.Uri })
+$ok = $r.Out.Count -eq 1 -and $r.Out[0] -eq '5.0.2' -and $asked.Count -eq 1 -and $asked[0] -eq $fixtureUri
+Check 'Update-Baseline: waits on nuget.org only for projects whose IsPackable MSBuild reads as true' $ok "Output: $($r.Out -join ', '); asked: $($asked -join ', '); message: $($r.Message)"
 
 ''
 if ($failures.Count) { "Kept the work folder: $Work"; "Update baseline tests: FAILED ($($failures.Count))"; exit 1 }
