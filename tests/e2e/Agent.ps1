@@ -184,6 +184,7 @@ function Invoke-Agent($Agent, [string]$Prompt, [string]$SessionId = '', [int]$In
     $session = ''
     $run = $null
     $timedOut = $false
+    $answerError = ''
     if ($Agent.Tool -eq 'copilot') {
         $run = Invoke-CopilotCli $Agent $Prompt $SessionId $Index
         $timedOut = $run.TimedOut
@@ -198,11 +199,16 @@ function Invoke-Agent($Agent, [string]$Prompt, [string]$SessionId = '', [int]$In
         if ($out.Json -and -not $timedOut) {
             $session = "$($out.Json.session_id)"
             $Agent.CostUsd += [double]$out.Json.total_cost_usd
+            # An answer with is_error: true, such as when the account's credit ran out, ran nothing: name its reason.
+            if ($out.Json.PSObject.Properties['is_error'] -and $out.Json.is_error -eq $true) {
+                $answerError = "Claude Code answered is_error: true, result: $($out.Json.result), api_error_status: $($out.Json.api_error_status), terminal_reason: $($out.Json.terminal_reason)"
+            }
         }
     }
     $Agent.SessionId = $session
     $detail = if ($timedOut) { "stopped after $($Agent.TimeoutMinutes) minutes, the -TimeoutMinutes limit, with its child processes" } else { 'no session id in the output' }
-    Check "$($Agent.Name) run $Index returned a session" ([bool]$session) "$detail; see claude-$Index.json (or copilot-$Index.jsonl) in $($Agent.Work)"
+    if ($answerError) { $detail = $answerError }
+    Check "$($Agent.Name) run $Index returned a session" ([bool]$session -and -not $answerError) "$detail; see claude-$Index.json (or copilot-$Index.jsonl) in $($Agent.Work)"
     if ($Agent.Tool -eq 'copilot') {
         if (-not $SessionId -and $Prompt -match '^/([\w-]+)') {
             $name = $Matches[1]

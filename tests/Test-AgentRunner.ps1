@@ -40,13 +40,15 @@ $bin = Join-Path $Work 'bin'
 $app = Join-Path $Work 'app'
 New-Item -ItemType Directory -Force $bin, $app | Out-Null
 
-# The stand-in for claude. It records every call in claude-calls.jsonl and prints the JSON claude -p prints. A prompt with hang never ends.
+# The stand-in for claude. It records every call in claude-calls.jsonl and prints the JSON claude -p prints. A prompt with hang never ends,
+# and one with is-error gets the answer of a session that ran nothing, with is_error: true.
 Write-Text (Join-Path $bin 'claude.ps1') @'
 $log = Join-Path $PSScriptRoot 'claude-calls.jsonl'
 Add-Content -LiteralPath $log -Value (ConvertTo-Json -Compress -InputObject @{ args = @($args); cwd = (Get-Location).Path })
 if ("$($args[[array]::IndexOf(@($args), '-p') + 1])".Contains('hang')) { Start-Sleep 60 }
 $i = [array]::IndexOf(@($args), '--resume')
 $session = if ($i -ge 0) { $args[$i + 1] } else { 'claude-session-1' }
+if ("$($args[[array]::IndexOf(@($args), '-p') + 1])".Contains('is-error')) { "{""session_id"":""$session"",""total_cost_usd"":0,""is_error"":true,""result"":""Credit balance is too low"",""api_error_status"":400,""terminal_reason"":""error""}"; exit 1 }
 "{""session_id"":""$session"",""total_cost_usd"":0.25}"
 '@
 
@@ -96,6 +98,11 @@ try {
     $out2
     $calls = Read-Calls (Join-Path $bin 'claude-calls.jsonl')
     Check 'claude: the resumed run passes --resume with the first run''s session' ($calls.Count -eq 2 -and $first -eq 'claude-session-1' -and (Get-FlagValue $calls[1].args '--resume') -eq $first) ($calls | ConvertTo-Json -Compress)
+
+    # The failing case runs in its own scope, so its FAIL line doesn't fail the suite.
+    $out3 = @(& { Set-Variable failures ([Collections.Generic.List[string]]::new()); Invoke-Agent $agent -Prompt 'is-error' -Index 3 })
+    Check 'claude: an answer with is_error fails the session check, naming its result, api_error_status and terminal_reason' (@($out3 | Where-Object { $_ -like 'FAIL  Claude Code run 3 returned a session*' -and $_.Contains('result: Credit balance is too low, api_error_status: 400, terminal_reason: error') }).Count -eq 1) ($out3 -join ' | ')
+    $agent.SessionId = $first
 
     $summary = @(Write-AgentSummary $agent) -join ' '
     Check 'claude: the runner adds up the cost and prints the command that continues the session' ($agent.CostUsd -eq 0.5 -and $summary.Contains('Cost: 0.5 USD') -and $summary.Contains('claude --resume claude-session-1') -and (Test-Path -LiteralPath (Join-Path $Work 'claude-1.json'))) "$($agent.CostUsd) $summary"
