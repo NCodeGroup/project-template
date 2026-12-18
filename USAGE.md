@@ -534,6 +534,8 @@ A pass that stops, such as on a question for you or a step that needs re-plannin
 
 Each finished step that changes a file is a commit, `Plan step N: <title>`, and each re-plan an empty one, `Re-plan step N: <title>`. A step that changes no file, such as a check step that runs the build, has the Files line `- Files: none`, so the scripted step runner, `workflow/Invoke-PlanSteps.ps1`, runs its Done-when too; it makes no commit, and the run's summary and the pull request say so.
 
+An outside plan, whose `Target:` line names a repository other than the plan's own, commits each step in that repository's clone beside the main checkout, on the plan's branch, staging only the step's listed files there; the plan's worktree keeps only its empty `Plan:` and `Re-plan step N` commits, as ADR-0920 in `template/docs/decisions/project-template/` says.
+
 A re-plan is an empty commit only when the state script exits 0 and reads no pull request for the branch yet.
 
 For any other answer, a pull request that is open, merged or closed, `unknown`, or a state script that fails, a re-plan is recorded as a `- Re-plan step N: <title>` line under the plan's Decisions instead, since an empty commit pushed to an open pull request would reach the default branch, and no other answer rules one out.
