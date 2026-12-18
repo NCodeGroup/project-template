@@ -9,7 +9,7 @@ import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { call, CallError, CALL_TIMEOUT_MS, classifyRuns, decideState, field, formatReport, WAIT_MS } from '../../template/.template/check-default-branch.mjs';
+import { call, CallError, CALL_TIMEOUT_MS, checkFilter, classifyRuns, compilePattern, decideState, field, filterIncludes, formatReport, UnreadableError, WAIT_MS } from '../../template/.template/check-default-branch.mjs';
 
 const script = fileURLToPath(new URL('../../template/.template/check-default-branch.mjs', import.meta.url));
 const SHA = '0123456789abcdef0123456789abcdef01234567';
@@ -322,4 +322,84 @@ test('classifyRuns and decideState give the state from the runs, at the edges of
   assert.equal(decideState({ ...none, committed, now: committed + WAIT_MS - 1 }), 'waits');
   assert.equal(decideState({ ...none, committed, now: committed + WAIT_MS }), 'runs');
   assert.equal(decideState({ ...none, error: [['c', 'm']], committed, now: committed + WAIT_MS }), 'stopped');
+});
+
+test('compilePattern reads *, **, **/, ?, +, [...], \\ and a leading ! as the cheat sheet does, a name just inside and just outside each', () => {
+  const cases = [
+    ['feature/*', ['feature/my-branch', 'feature/'], ['feature/a/b', 'feature']],
+    ['feature/**', ['feature/a/b', 'feature/x'], ['feature', 'features/x']],
+    ['*', ['main', 'releases'], ['releases/10']],
+    ['**', ['all/the/branches', 'main'], []],
+    ['*feature', ['mona-feature', 'feature'], ['a/feature', 'feature-x']],
+    ['v2*', ['v2', 'v2.9'], ['v3', 'xv2']],
+    ['v[12].[0-9]+.[0-9]+', ['v1.10.1', 'v2.0.0'], ['v3.0.0', 'v1..1', 'v1.a.1', 'v1x0.1']],
+    ['*.jsx?', ['page.js', 'page.jsx'], ['page.jsxx', 'page.j', 'src/page.js']],
+    ['**.js', ['index.js', 'src/js/app.js'], ['index.ts']],
+    ['docs/**/*.md', ['docs/README.md', 'docs/a/markdown/file.md'], ['docs/a/file.txt', 'README.md']],
+    ['**/docs/**', ['docs/hello.md', 'space/docs/plan/space.doc'], ['documents/x', 'docs']],
+    ['**/README.md', ['README.md', 'js/README.md'], ['README.md.bak', 'xREADME.md']],
+    ['**/*src/**', ['a/src/app.js', 'my-src/code/js/app.js'], ['src.js']],
+    ['[CB]at', ['Cat', 'Bat'], ['cat', 'Rat', 'CBat']],
+    ['[1-2]00', ['100', '200'], ['300', '000']],
+    ['[0-9a-z]x', ['5x', 'qx'], ['Qx', 'x']],
+    ['ab+', ['ab', 'abbb'], ['a', 'abc']],
+    ['a\\*b', ['a*b'], ['axb', 'ab']],
+    ['a\\?', ['a?'], ['a', 'a?b']],
+    ['a!b', ['a!b'], ['ab']],
+    ['Main', ['Main'], ['main']],
+  ];
+  for (const [pattern, inside, outside] of cases) {
+    const { negated, regex } = compilePattern(pattern);
+    assert.equal(negated, false, pattern);
+    for (const name of inside) assert.ok(regex.test(name), `${pattern} takes ${name}`);
+    for (const name of outside) assert.ok(!regex.test(name), `${pattern} leaves out ${name}`);
+  }
+  const negative = compilePattern('!releases/**-alpha');
+  assert.equal(negative.negated, true);
+  assert.ok(negative.regex.test('releases/beta/3-alpha'));
+  assert.ok(!negative.regex.test('releases/10'));
+});
+
+test('compilePattern calls a pattern it cannot read unreadable, with the reason and the pattern', () => {
+  const cases = [
+    ['', 'an empty pattern: ""'],
+    ['!', 'an empty pattern: "!"'],
+    ['?a', 'a ? with no character or class right before it: "?a"'],
+    ['+a', 'a + with no character or class right before it: "+a"'],
+    ['a*?', 'a ? with no character or class right before it: "a*?"'],
+    ['**+', 'a + with no character or class right before it: "**+"'],
+    ['a??', 'a ? with no character or class right before it: "a??"'],
+    ['a\\', 'a \\ at the end: "a\\\\"'],
+  ];
+  for (const [pattern, reason] of cases) {
+    assert.throws(() => compilePattern(pattern), (error) => error instanceof UnreadableError && error.message === reason, pattern);
+  }
+  for (const pattern of ['a[', '[]', '[a-]', '[-a]', '[a-Z]', '[z-a]', '[!a]', '[^a]', '[a.b]', '[a\\b]']) {
+    assert.throws(() => compilePattern(pattern), (error) => error instanceof UnreadableError
+      && error.message === `a bracket that is not closed or lists a character other than a-z, A-Z and 0-9: ${JSON.stringify(pattern)}`, pattern);
+  }
+});
+
+test('filterIncludes: the last pattern that matches decides, and a name no pattern matches is left out', () => {
+  const releases = ['releases/**', '!releases/**-alpha'];
+  assert.equal(filterIncludes(releases, 'releases/10'), true);
+  assert.equal(filterIncludes(releases, 'releases/beta/3-alpha'), false);
+  assert.equal(filterIncludes(releases, 'main'), false);
+  const again = ['**', '!docs/**', 'docs/keep.md'];
+  assert.equal(filterIncludes(again, 'docs/keep.md'), true);
+  assert.equal(filterIncludes(again, 'docs/other.md'), false);
+  assert.equal(filterIncludes(again, 'src/a.js'), true);
+});
+
+test('checkFilter: a ! pattern in an -ignore filter, only ! patterns in another, and a pattern it cannot read are unreadable', () => {
+  const unreadable = (key, patterns, reason) => assert.throws(() => checkFilter(key, patterns),
+    (error) => error instanceof UnreadableError && error.message === reason, `${key}: ${patterns.join(' ')}`);
+  unreadable('branches-ignore', ['main', '!dev'], 'a ! pattern in branches-ignore');
+  unreadable('paths-ignore', ['!docs/**'], 'a ! pattern in paths-ignore');
+  unreadable('branches', ['!main'], 'only ! patterns in branches');
+  unreadable('paths', ['!a', '!b'], 'only ! patterns in paths');
+  unreadable('tags', ['v[1-'], 'a bracket that is not closed or lists a character other than a-z, A-Z and 0-9: "v[1-"');
+  assert.doesNotThrow(() => checkFilter('branches', ['main', '!dev']));
+  assert.doesNotThrow(() => checkFilter('paths-ignore', ['docs/**', 'a!b']));
+  assert.doesNotThrow(() => checkFilter('tags-ignore', ['v*']));
 });

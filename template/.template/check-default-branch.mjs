@@ -130,6 +130,84 @@ export function formatReport(result) {
   return lines.map((line) => `${line}\n`).join('');
 }
 
+// A workflow trigger the reader can't judge, as ADR-0917 decision 3 says: its message is the reason an unreadable=
+// line gives.
+export class UnreadableError extends Error {}
+
+const CLASS = /^(?:[a-z](?:-[a-z])?|[A-Z](?:-[A-Z])?|[0-9](?:-[0-9])?)+$/;
+const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Compiles one filter pattern as GitHub's filter pattern cheat sheet reads it (ADR-0917 decision 4): * is any
+// characters but /, ** any characters, and **/ also no folder at all, ? zero or one and + one or more of the character
+// or class right before it, [...] one character of the a-z, A-Z and 0-9 it lists, \ makes the next character literal,
+// and a leading ! negates the pattern. Returns { negated, regex }; throws an UnreadableError for a pattern it can't
+// read.
+export function compilePattern(pattern) {
+  const negated = pattern.startsWith('!');
+  const body = negated ? pattern.slice(1) : pattern;
+  const fail = (why) => { throw new UnreadableError(`${why}: ${JSON.stringify(pattern)}`); };
+  if (body === '') fail('an empty pattern');
+  let source = '';
+  let repeatable = false;
+  for (let i = 0; i < body.length; i += 1) {
+    const c = body[i];
+    if (c === '*') {
+      let end = i;
+      while (body[end + 1] === '*') end += 1;
+      if (end === i) source += '[^/]*';
+      else if (body[end + 1] === '/') { source += '(?:.*/)?'; end += 1; }
+      else source += '.*';
+      i = end;
+      repeatable = false;
+    } else if (c === '?' || c === '+') {
+      if (!repeatable) fail(`a ${c} with no character or class right before it`);
+      source += c;
+      repeatable = false;
+    } else if (c === '[') {
+      const close = body.indexOf(']', i + 1);
+      const inside = close < 0 ? '' : body.slice(i + 1, close);
+      if (!CLASS.test(inside) || [...inside.matchAll(/(.)-(.)/g)].some(([, from, to]) => from > to)) {
+        fail('a bracket that is not closed or lists a character other than a-z, A-Z and 0-9');
+      }
+      source += `[${inside}]`;
+      i = close;
+      repeatable = true;
+    } else if (c === '\\') {
+      if (i + 1 === body.length) fail('a \\ at the end');
+      i += 1;
+      source += literal(body[i]);
+      repeatable = true;
+    } else {
+      source += literal(c);
+      repeatable = true;
+    }
+  }
+  return { negated, regex: new RegExp(`^(?:${source})$`, 's') };
+}
+
+// Whether a filter's patterns take a name: the last pattern that matches decides, so a ! pattern after a match leaves
+// the name out and a pattern after that takes it again, and a name no pattern matches is left out.
+export function filterIncludes(patterns, name) {
+  let included = false;
+  for (const pattern of patterns) {
+    const { negated, regex } = compilePattern(pattern);
+    if (regex.test(name)) included = !negated;
+  }
+  return included;
+}
+
+// Checks a filter's list of patterns: each one the matcher reads, no ! pattern in a -ignore filter, and not only !
+// patterns in another. Throws an UnreadableError for a list it can't judge.
+export function checkFilter(key, patterns) {
+  const compiled = patterns.map(compilePattern);
+  if (key.endsWith('-ignore') && compiled.some((pattern) => pattern.negated)) {
+    throw new UnreadableError(`a ! pattern in ${key}`);
+  }
+  if (!key.endsWith('-ignore') && compiled.every((pattern) => pattern.negated)) {
+    throw new UnreadableError(`only ! patterns in ${key}`);
+  }
+}
+
 // Fetches origin, reads the default branch's name and its newest commit, unless a commit is given, the commit's
 // committer date and its runs, in that order. The first call that fails ends the check: it answers nothing.
 export function checkDefaultBranch({ commit, cwd = process.cwd(), now = Date.now() } = {}) {
