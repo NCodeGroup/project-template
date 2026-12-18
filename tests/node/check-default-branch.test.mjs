@@ -1,0 +1,274 @@
+// Tests template/.template/check-default-branch.mjs with stand-ins for git and gh: each is a link to, or a copy of,
+// this node, and the module NODE_OPTIONS preloads answers each call in a process named git or gh from a file of
+// answers, logs it, and leaves node itself alone. tests/Test-DefaultBranchCheck.ps1 runs it:
+// node --test tests/node/check-default-branch.test.mjs
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { classifyRuns, decideState, field, formatReport, WAIT_MS } from '../../template/.template/check-default-branch.mjs';
+
+const script = fileURLToPath(new URL('../../template/.template/check-default-branch.mjs', import.meta.url));
+const SHA = '0123456789abcdef0123456789abcdef01234567';
+const OTHER = 'fedcba9876543210fedcba9876543210fedcba98';
+const root = mkdtempSync(join(tmpdir(), 'check-default-branch-'));
+after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
+
+// Node makes the first argument an absolute path before the preload runs, so the stand-in takes its base name back.
+const preload = join(root, 'stand-in.cjs');
+writeFileSync(preload, `const { basename } = require('node:path');
+const tool = /^(git|gh)(\\.exe)?$/i.exec(basename(process.execPath));
+if (tool) {
+  const fs = require('node:fs');
+  const args = process.argv.slice(1);
+  if (args.length) args[0] = basename(args[0]);
+  const key = [tool[1].toLowerCase(), ...args].join(' ');
+  fs.appendFileSync(process.env.STAND_IN_LOG, key + '\\n');
+  const answer = JSON.parse(fs.readFileSync(process.env.STAND_IN_ANSWERS, 'utf8'))[key]
+    ?? { stderr: 'no answer for: ' + key + '\\n', status: 97 };
+  const write = (fd, text) => {
+    const buffer = Buffer.from(text ?? '');
+    for (let at = 0; at < buffer.length;) {
+      try { at += fs.writeSync(fd, buffer, at); } catch (error) { if (error.code !== 'EAGAIN') throw error; }
+    }
+  };
+  write(1, answer.stdout);
+  write(2, answer.stderr);
+  process.exit(answer.status ?? 0);
+}
+`);
+function standIns(name, tools) {
+  const bin = join(root, name);
+  mkdirSync(bin);
+  for (const tool of tools) {
+    const standIn = join(bin, process.platform === 'win32' ? `${tool}.exe` : tool);
+    try { linkSync(process.execPath, standIn); } catch { copyFileSync(process.execPath, standIn); }
+  }
+  return bin;
+}
+const bothBin = standIns('both', ['git', 'gh']);
+const gitOnlyBin = standIns('git-only', ['git']);
+const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
+
+let cases = 0;
+// Runs the script with the stand-ins and the answers given; returns its exit code, output and the calls it made.
+function check(answers, args = [], { bin = bothBin, path = `${bin}${delimiter}${process.env[pathKey] ?? ''}` } = {}) {
+  cases += 1;
+  const dir = join(root, `case-${cases}`);
+  mkdirSync(dir);
+  const log = join(dir, 'calls.log');
+  writeFileSync(log, '');
+  writeFileSync(join(dir, 'answers.json'), JSON.stringify(answers));
+  const env = {
+    ...process.env, [pathKey]: path, NODE_OPTIONS: `--require "${preload.replaceAll('\\', '/')}"`,
+    STAND_IN_ANSWERS: join(dir, 'answers.json'), STAND_IN_LOG: log,
+  };
+  const run = spawnSync(process.execPath, [script, ...args], { cwd: dir, env, encoding: 'utf8' });
+  return { status: run.status, stdout: run.stdout, stderr: run.stderr, calls: readFileSync(log, 'utf8').split('\n').filter(Boolean) };
+}
+
+const runsCall = (page, sha = SHA) => `gh api repos/{owner}/{repo}/actions/runs?head_sha=${sha}&per_page=100&page=${page}`;
+const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+const url = (id) => `https://github.com/o/r/actions/runs/${id}`;
+function run(id, path, { event = 'push', status = 'completed', conclusion = 'success', number = 1, attempt = 1 } = {}) {
+  return { id, html_url: url(id), path, event, status, conclusion, run_number: number, run_attempt: attempt };
+}
+const passing = (count, first = 1000) => Array.from({ length: count }, (_, i) => run(first + i, `.github/workflows/w${i}.yml`));
+
+// The answers for a check of SHA: the git calls, then one answer per page of runs; over replaces any of them.
+function answers({ pages = [[run(1, '.github/workflows/ci.yml')]], date = minutesAgo(180), sha = SHA, eol = '\n', over = {} } = {}) {
+  const map = {
+    'git fetch origin': { stdout: '' },
+    'git symbolic-ref --short refs/remotes/origin/HEAD': { stdout: `origin/main${eol}` },
+    'git rev-parse origin/main': { stdout: `${SHA}${eol}` },
+    [`git log -1 --format=%cI ${sha}`]: { stdout: `${date}${eol}` },
+  };
+  pages.forEach((page, i) => { map[runsCall(i + 1, sha)] = { stdout: JSON.stringify({ total_count: 0, workflow_runs: page }) }; });
+  return { ...map, ...over };
+}
+const gitCalls = ['git fetch origin', 'git symbolic-ref --short refs/remotes/origin/HEAD', 'git rev-parse origin/main', `git log -1 --format=%cI ${SHA}`];
+
+test('a commit whose runs all passed, with success, skipped or neutral, prints state=runs and its commit, and exits 0', () => {
+  const pages = [[run(1, '.github/workflows/a.yml'), run(2, '.github/workflows/b.yml', { conclusion: 'skipped' }), run(3, '.github/workflows/c.yml', { conclusion: 'neutral' })]];
+  const result = check(answers({ pages }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, `state=runs\ncommit=${SHA}\n`);
+  assert.deepEqual(result.calls, [...gitCalls, runsCall(1)]);
+});
+
+test('each failed conclusion stops the line with a failed= line of the url, path and attempt, and exits 21', () => {
+  const pages = [['failure', 'timed_out', 'startup_failure', 'cancelled', 'action_required'].map((conclusion, i) => run(i + 1, `.github/workflows/${conclusion}.yml`, { conclusion, attempt: i + 1 }))];
+  const result = check(answers({ pages }));
+  assert.equal(result.status, 21, result.stderr);
+  assert.equal(result.stdout, `state=stopped\ncommit=${SHA}\n`
+    + `failed=${url(1)}\t.github/workflows/failure.yml\t1\nfailed=${url(2)}\t.github/workflows/timed_out.yml\t2\n`
+    + `failed=${url(3)}\t.github/workflows/startup_failure.yml\t3\nfailed=${url(4)}\t.github/workflows/cancelled.yml\t4\n`
+    + `failed=${url(5)}\t.github/workflows/action_required.yml\t5\n`);
+});
+
+test('a Dependabot update job is left out of every list and only a failed one is named, on a dependabot= line', () => {
+  const path = 'dynamic/dependabot/dependabot-updates';
+  const pages = [[run(1, '.github/workflows/ci.yml'), run(2, path, { event: 'dynamic', conclusion: 'failure' }),
+    run(3, path, { event: 'dynamic', number: 2 }), run(4, path, { event: 'dynamic', status: 'in_progress', conclusion: null, number: 3 })]];
+  const result = check(answers({ pages }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, `state=runs\ncommit=${SHA}\ndependabot=${url(2)}\n`);
+});
+
+test('a run of each event Stop the Line leaves out gets no line and is no run that counts', () => {
+  const events = ['issue_comment', 'issues', 'pull_request_target', 'pull_request_review', 'pull_request_review_comment', 'discussion', 'discussion_comment'];
+  const pages = [[run(1, '.github/workflows/ci.yml'), ...events.map((event, i) => run(i + 2, `.github/workflows/${event}.yml`, { event, conclusion: 'failure' }))]];
+  const result = check(answers({ pages }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, `state=runs\ncommit=${SHA}\n`);
+  const only = check(answers({ pages: [pages[0].slice(1)], date: minutesAgo(30) }));
+  assert.equal(only.status, 20, only.stderr);
+  assert.equal(only.stdout, `state=waits\ncommit=${SHA}\n`, 'with only left-out runs, no run counts yet');
+});
+
+test('a failed run is superseded only by a run of the same path with a higher run_number that completed with success', () => {
+  const pages = [[
+    run(1, '.github/workflows/a.yml', { conclusion: 'failure', number: 5 }), run(2, '.github/workflows/a.yml', { number: 6 }),
+    run(3, '.github/workflows/b.yml', { conclusion: 'failure', number: 7 }), run(4, '.github/workflows/b.yml', { number: 6 }),
+    run(5, '.github/workflows/c.yml', { conclusion: 'failure', number: 3 }), run(6, '.github/workflows/c.yml', { conclusion: 'failure', number: 4, attempt: 2 }),
+    run(7, '.github/workflows/d.yml', { conclusion: 'failure', number: 2 }), run(8, '.github/workflows/d.yml', { status: 'in_progress', conclusion: null, number: 3 }),
+    run(9, '.github/workflows/e.yml', { conclusion: 'failure', number: 1 }), run(10, '.github/workflows/f.yml', { number: 2 }),
+  ]];
+  const result = check(answers({ pages }));
+  assert.equal(result.status, 21, result.stderr);
+  assert.equal(result.stdout, `state=stopped\ncommit=${SHA}\n`
+    + `failed=${url(3)}\t.github/workflows/b.yml\t1\nfailed=${url(5)}\t.github/workflows/c.yml\t1\n`
+    + `failed=${url(6)}\t.github/workflows/c.yml\t2\nfailed=${url(7)}\t.github/workflows/d.yml\t1\n`
+    + `failed=${url(9)}\t.github/workflows/e.yml\t1\nrunning=${url(8)}\t.github/workflows/d.yml\tin_progress\n`);
+});
+
+test('a run that has not completed holds the line: state=waits, a running= line with its status, and exit 20', () => {
+  const pages = [[run(1, '.github/workflows/ci.yml'), run(3, '.github/workflows/b.yml', { status: 'queued', conclusion: null }),
+    run(2, '.github/workflows/a.yml', { status: 'in_progress', conclusion: null })]];
+  const result = check(answers({ pages }));
+  assert.equal(result.status, 20, result.stderr);
+  assert.equal(result.stdout, `state=waits\ncommit=${SHA}\nrunning=${url(2)}\t.github/workflows/a.yml\tin_progress\nrunning=${url(3)}\t.github/workflows/b.yml\tqueued\n`);
+});
+
+test('with no run that counts, the commit waits until two hours after its committer date, a minute either side', () => {
+  const pages = [[run(1, 'dynamic/dependabot/dependabot-updates', { event: 'dynamic' })]];
+  const inside = check(answers({ pages, date: minutesAgo(119) }));
+  assert.equal(inside.status, 20, inside.stderr);
+  assert.equal(inside.stdout, `state=waits\ncommit=${SHA}\n`);
+  const outside = check(answers({ pages, date: minutesAgo(121) }));
+  assert.equal(outside.status, 0, outside.stderr);
+  assert.equal(outside.stdout, `state=runs\ncommit=${SHA}\n`);
+  const none = check(answers({ pages: [[]], date: minutesAgo(121) }));
+  assert.equal(none.stdout, `state=runs\ncommit=${SHA}\n`, 'a commit with no run at all, past the two hours');
+});
+
+test('it reads a second page when the first holds 100 runs, and no page after one that holds fewer', () => {
+  const failedOnTwo = check(answers({ pages: [passing(100), [run(1, '.github/workflows/late.yml', { conclusion: 'failure' })]] }));
+  assert.equal(failedOnTwo.status, 21, failedOnTwo.stderr);
+  assert.equal(failedOnTwo.stdout, `state=stopped\ncommit=${SHA}\nfailed=${url(1)}\t.github/workflows/late.yml\t1\n`);
+  assert.deepEqual(failedOnTwo.calls, [...gitCalls, runsCall(1), runsCall(2)]);
+  const emptyTwo = check(answers({ pages: [passing(100), []] }));
+  assert.equal(emptyTwo.stdout, `state=runs\ncommit=${SHA}\n`);
+  assert.deepEqual(emptyTwo.calls, [...gitCalls, runsCall(1), runsCall(2)]);
+  const ninetyNine = check(answers({ pages: [passing(99)] }));
+  assert.equal(ninetyNine.stdout, `state=runs\ncommit=${SHA}\n`);
+  assert.deepEqual(ninetyNine.calls, [...gitCalls, runsCall(1)], 'a page of 99 runs is the last');
+});
+
+test('a failed Dependabot update job listed on two pages is named once', () => {
+  const job = run(1, 'dynamic/dependabot/dependabot-updates', { event: 'dynamic', conclusion: 'failure' });
+  const result = check(answers({ pages: [[...passing(99), job], [job]] }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, `state=runs\ncommit=${SHA}\ndependabot=${url(1)}\n`);
+});
+
+test('it reads the lines git prints with CRLF line endings', () => {
+  const result = check(answers({ eol: '\r\n' }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, `state=runs\ncommit=${SHA}\n`);
+  assert.deepEqual(result.calls, [...gitCalls, runsCall(1)]);
+});
+
+test('a failed git fetch answers nothing: state=stopped, commit=-, its error= line, no other call, and exit 21', () => {
+  const result = check(answers({ over: { 'git fetch origin': { stderr: 'fatal: unable to access origin\nsecond line\n', status: 128 } } }));
+  assert.equal(result.status, 21, result.stderr);
+  assert.equal(result.stdout, 'state=stopped\ncommit=-\nerror=git fetch origin\tfatal: unable to access origin\n');
+  assert.deepEqual(result.calls, ['git fetch origin']);
+});
+
+test('a failed read of the runs answers nothing, on the first page or a later one', () => {
+  const first = check(answers({ over: { [runsCall(1)]: { stderr: 'HTTP 502: Bad Gateway\n', status: 1 } } }));
+  assert.equal(first.status, 21, first.stderr);
+  assert.equal(first.stdout, `state=stopped\ncommit=${SHA}\nerror=${runsCall(1)}\tHTTP 502: Bad Gateway\n`);
+  const pages = [[...passing(99), run(1, '.github/workflows/ci.yml', { conclusion: 'failure' })]];
+  const second = check(answers({ pages, over: { [runsCall(2)]: { stderr: 'HTTP 500\n', status: 1 } } }));
+  assert.equal(second.status, 21, second.stderr);
+  assert.equal(second.stdout, `state=stopped\ncommit=${SHA}\nerror=${runsCall(2)}\tHTTP 500\n`, 'no failed= line from the first page');
+});
+
+test('an answer that is not a list of runs with the fields the check reads is a failed read', () => {
+  for (const stdout of ['not json', '{"workflow_runs":null}', JSON.stringify({ workflow_runs: [{ html_url: url(1), event: 'push' }] })]) {
+    const result = check(answers({ over: { [runsCall(1)]: { stdout } } }));
+    assert.equal(result.status, 21, result.stderr);
+    assert.equal(result.stdout, `state=stopped\ncommit=${SHA}\nerror=${runsCall(1)}\tunexpected answer: no workflow_runs list of runs\n`, stdout);
+  }
+});
+
+test('a gh that cannot start is a failed read', () => {
+  const result = check(answers(), [], { bin: gitOnlyBin, path: gitOnlyBin });
+  assert.equal(result.status, 21, result.stderr);
+  assert.match(result.stdout, new RegExp(`^state=stopped\\ncommit=${SHA}\\nerror=gh api [^\\t]+\\t[^\\n]*ENOENT[^\\n]*\\n$`));
+});
+
+test('a failed or unexpected read of the default branch, its newest commit or the committer date answers nothing', () => {
+  const head = check(answers({ over: { 'git symbolic-ref --short refs/remotes/origin/HEAD': { stderr: 'fatal: ref refs/remotes/origin/HEAD is not a symbolic ref\n', status: 128 } } }));
+  assert.equal(head.status, 21, head.stderr);
+  assert.equal(head.stdout, 'state=stopped\ncommit=-\nerror=git symbolic-ref --short refs/remotes/origin/HEAD\tfatal: ref refs/remotes/origin/HEAD is not a symbolic ref\n');
+  const newest = check(answers({ over: { 'git rev-parse origin/main': { stdout: 'not-a-commit\n' } } }));
+  assert.equal(newest.stdout, 'state=stopped\ncommit=-\nerror=git rev-parse origin/main\tunexpected output: "not-a-commit"\n');
+  const date = check(answers({ date: 'yesterday' }));
+  assert.equal(date.stdout, `state=stopped\ncommit=${SHA}\nerror=git log -1 --format=%cI ${SHA}\tunexpected output: "yesterday"\n`);
+  assert.deepEqual(date.calls, gitCalls);
+});
+
+test('given a commit of 40 hexadecimal digits, in either case, it checks that commit and reads no newest commit', () => {
+  const result = check(answers({ sha: OTHER }), [OTHER.toUpperCase()]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, `state=runs\ncommit=${OTHER}\n`);
+  assert.deepEqual(result.calls, ['git fetch origin', 'git symbolic-ref --short refs/remotes/origin/HEAD', `git log -1 --format=%cI ${OTHER}`, runsCall(1, OTHER)]);
+});
+
+test('any other argument is a usage error: exit 2, the usage on standard error, no state= line and no call', () => {
+  for (const args of [[SHA.slice(1)], [`${SHA}0`], ['g'.repeat(40)], [SHA, OTHER], ['--help']]) {
+    const result = check(answers(), args);
+    assert.equal(result.status, 2, args.join(' '));
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, 'Usage: node .template/check-default-branch.mjs [<commit>]\n');
+    assert.deepEqual(result.calls, []);
+  }
+});
+
+test('field writes a value that holds a tab, a carriage return or a line feed, or starts with a quote, as a JSON string', () => {
+  assert.equal(field('.github/workflows/ci.yml'), '.github/workflows/ci.yml');
+  assert.equal(field('a\tb'), '"a\\tb"');
+  assert.equal(field('a\rb'), '"a\\rb"');
+  assert.equal(field('a\nb'), '"a\\nb"');
+  assert.equal(field('"quoted'), '"\\"quoted"');
+  assert.equal(field('in"side'), 'in"side');
+});
+
+test('formatReport prints each key in order, its lines sorted by their first field, and commit=- without a commit', () => {
+  const text = formatReport({ state: 'stopped', commit: null, error: [['z', 'm']], dependabot: [['d']], running: [['r2', 'p', 's'], ['r1', 'p', 's']], failed: [['f', 'a\tb', '1']] });
+  assert.equal(text, 'state=stopped\ncommit=-\nfailed=f\t"a\\tb"\t1\nrunning=r1\tp\ts\nrunning=r2\tp\ts\ndependabot=d\nerror=z\tm\n');
+});
+
+test('classifyRuns and decideState give the state from the runs, at the edges of the two hours', () => {
+  const committed = Date.parse('2026-01-01T00:00:00Z');
+  const none = classifyRuns([]);
+  assert.equal(decideState({ ...none, committed, now: committed + WAIT_MS - 1 }), 'waits');
+  assert.equal(decideState({ ...none, committed, now: committed + WAIT_MS }), 'runs');
+  assert.equal(decideState({ ...none, error: [['c', 'm']], committed, now: committed + WAIT_MS }), 'stopped');
+});
