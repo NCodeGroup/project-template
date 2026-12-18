@@ -205,6 +205,8 @@ jobs:
             run: ./tests/Test-ClaimReplies.ps1
           - name: Test the merge hotspot report every project gets
             run: ./tests/Test-MergeHotspots.ps1
+          - name: Test the default-branch check every project gets
+            run: ./tests/Test-DefaultBranchCheck.ps1
           - name: Test the CodeQL alert check
             run: ./tests/Test-CodeQLAlerts.ps1
           - name: Check the README's tables and links
