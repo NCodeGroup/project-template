@@ -407,6 +407,8 @@ try {
     $run = Invoke-Publish $notes @('-Notes', 'v0.2.0', '-OutFile', $notesFile)
     $text = if (Test-Path -LiteralPath $notesFile) { Get-Content -Raw -LiteralPath $notesFile } else { '' }
     Check 'notes: a version with a changelog section has that section' ($run.Code -eq 0 -and $text -match '- The second thing\.' -and $text -notmatch 'The first thing') "$($run.Output) | $text"
+    $bytes = if (Test-Path -LiteralPath $notesFile) { [IO.File]::ReadAllBytes($notesFile) } else { [byte[]]@() }
+    Check 'notes: the notes file has LF line endings alone and ends with one line feed' ($bytes.Count -gt 1 -and $bytes -notcontains 13 -and $bytes[-1] -eq 10 -and $bytes[-2] -ne 10) "bytes: $($bytes.Count), carriage returns: $(@($bytes | Where-Object { $_ -eq 13 }).Count)"
 
     $preNotes = New-Clone 'notes-pre' "- release: none`n- pre-release: untracked" -Changelog $catalog -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n"; 'changelog.d/plan-g.md' = "### Added`n`n- G thing.`n" }
     $notesFile = Join-Path $temp 'notes-pre.md'
