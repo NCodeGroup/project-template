@@ -134,8 +134,9 @@
     .gitlab, .template, .claude, .githooks, .husky, .vscode or build, a file the workflow's protected-path rule names,
     such as AGENTS.md or package.json, or a .props, .targets or .csproj file, matched ignoring case. A copy is a file
     workflow/Install-HybridWorkflow.ps1 writes, under .claude/commands, .claude/agents, .github/agents, .github/prompts
-    or .github/skills, or as .template/Get-PlanState.ps1, at the root or under template/, in a repository that holds
-    that installer and workflow/templates, as the project template does (the template's ADR-0096).
+    or .github/skills, or as .template/Get-PlanState.ps1 or .template/check-default-branch.mjs, at the root or under
+    template/, in a repository that holds that installer and workflow/templates, as the project template does (the
+    template's ADR-0096).
     changelog-format is keep-a-changelog when the changelog has a ## [Unreleased] or ## [<version>] heading, other when
     it has neither, and missing without the file; changelog-version is its newest release, with a leading v when the
     plan's Release: version has one, or -. changelog-backfill names the version tags merged into HEAD, shaped like
@@ -602,7 +603,7 @@ function Get-ProtectedPaths([string]$Default) {
         $leaf = $parts[-1]
         $inFolder = @($parts | Select-Object -SkipLast 1 | Where-Object { $_ -in $folders }).Count -gt 0
         if (-not ($inFolder -or $leaf -in $names -or $leaf -match '\.(props|targets|csproj)\z')) { continue }
-        if ($generates -and $path -cmatch '^(template/)?(\.claude/(commands|agents)/|\.github/(agents|prompts|skills)/|\.template/Get-PlanState\.ps1\z)') { $copies.Add("$path (regenerated)") }
+        if ($generates -and $path -cmatch '^(template/)?(\.claude/(commands|agents)/|\.github/(agents|prompts|skills)/|\.template/(Get-PlanState\.ps1|check-default-branch\.mjs)\z)') { $copies.Add("$path (regenerated)") }
         else { $hand.Add($path) }
     }
     $all = @($hand) + @($copies)
