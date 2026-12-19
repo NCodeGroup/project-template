@@ -25,7 +25,7 @@
     (VSCode, CopilotCli). -NoVersionMarker skips it, as tools\Update-Template.ps1 does, because a project made
     from the template renders its own .template-version from .copier-answers.yml.
 
-    The installer also writes Get-PlanState.ps1, which /ship-plan, /continue-plan and /finish-plan run, to .template\ (-Repo), or to ~\.claude\ and ~\.copilot\ (-User).
+    The installer also writes Get-PlanState.ps1, which /ship-plan, /continue-plan and /finish-plan run, and check-default-branch.mjs, which Stop the Line runs, to .template\ (-Repo), or to ~\.claude\ and ~\.copilot\ (-User).
 
     Claude Code commands, VS Code prompts and Copilot CLI skills of templates with a "worktree" field all start with that tool's section that puts the plan in a git worktree of its own (create), puts an analysis or a decision record in one (analyze), moves the session into it (join), or removes it once the work is pushed (finish): templates\_claude-worktree-*.md for Claude Code, templates\_copilot-worktree-*.md for Copilot.
 
@@ -225,6 +225,8 @@ foreach ($d in $dest) {
         if ('Claude' -in $Target) { $d.ClaudeStateFile }
     ) | Select-Object -Unique
     foreach ($file in $stateFiles) { Write-Generated $file ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Get-PlanState.ps1'))) }
+    # Stop the Line runs check-default-branch.mjs from the folder that holds Get-PlanState.ps1.
+    foreach ($file in $stateFiles) { Write-Generated (Join-Path (Split-Path -Parent $file) 'check-default-branch.mjs') ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'check-default-branch.mjs'))) }
     if ($version) {
         $versionFiles = @(
             if ('VSCode' -in $Target -or 'CopilotCli' -in $Target) { $d.CopilotVersionFile }

@@ -384,6 +384,11 @@ $m = @(foreach ($p in 'template\.template\Get-PlanState.ps1', '.template\Get-Pla
     if (-not (Test-Path -LiteralPath $full) -or (Read-GeneratedText $full) -ne (Read-GeneratedText (Join-Path $repoRoot 'workflow\Get-PlanState.ps1'))) { $p }
 })
 Check 'workflow: the generated Get-PlanState.ps1 copies match workflow/Get-PlanState.ps1 (else run tools\Update-Template.ps1)' (-not $m) ($m -join ', ')
+$m = @(foreach ($p in 'template\.template\check-default-branch.mjs', '.template\check-default-branch.mjs') {
+    $full = Join-Path $repoRoot $p
+    if (-not (Test-Path -LiteralPath $full) -or (Read-GeneratedText $full) -cne (Read-GeneratedText (Join-Path $repoRoot 'workflow\check-default-branch.mjs'))) { $p }
+})
+Check 'workflow: the generated check-default-branch.mjs copies match workflow/check-default-branch.mjs (else run tools\Update-Template.ps1)' (-not $m) ($m -join ', ')
 $testHunk = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-HunkApplied' }, $true) | Select-Object -First 1
 $results = if ($testHunk) {
     & {
@@ -999,6 +1004,9 @@ $both = Join-Path $Work 'installed-both'
 New-Item -ItemType Directory -Force $both | Out-Null
 $installed = & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $both | Out-String
 Check 'workflow: installer writes both variants for every tool' ($installed -match 'Wrote (\d+) files' -and [int]$Matches[1] -gt 37 -and (Test-Path (Join-Path $both '.github\agents\copilot-planner.agent.md')) -and (Test-Path (Join-Path $both '.github\skills\plan-feature\SKILL.md')))
+# The installer writes check-default-branch.mjs, which Stop the Line runs, beside the Get-PlanState.ps1 it writes.
+$installedCheck = Join-Path $both '.template\check-default-branch.mjs'
+Check 'workflow: the installer writes check-default-branch.mjs beside Get-PlanState.ps1, from workflow/check-default-branch.mjs' ((Test-Path -LiteralPath $installedCheck) -and (Read-GeneratedText $installedCheck) -ceq (Read-GeneratedText (Join-Path $workflow 'check-default-branch.mjs'))) $installedCheck
 # The installer stops on a skill part whose file the target repository's ignore rules match: Git would never commit it.
 $ignoredRepo = Join-Path $Work 'installed-ignored-part'
 New-Item -ItemType Directory -Force $ignoredRepo | Out-Null
