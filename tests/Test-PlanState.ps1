@@ -178,6 +178,40 @@ Add-Commit $repo 'b.txt' 'Plan step 2: B'
 $r = Test-State (Get-State $repo) @{ reviewed = 'stale'; next = 'review-plan-diff' }
 Check 'next: a commit after the review needs a new review' $r.Ok $r.Detail
 
+# 6a. An outside plan, whose Target: line names another repository: its Reviewed: line names the plan's commit and the
+# commit of the target's clone, the folder named after that repository beside the plan's checkout.
+$targetPlan = Join-Path $Work 'target-plan'
+$targetClone = Join-Path $Work 'target-clone'
+Push-Location $Work
+try { Invoke-Git clone -q $origin $targetPlan; Invoke-Git init -q -b main $targetClone }
+finally { Pop-Location }
+[IO.File]::AppendAllText((Join-Path $targetPlan '.git/info/exclude'), "PLAN.md`n")
+Add-Commit $targetClone 'fix.txt' 'Plan step 1: Fix'
+Push-Location $targetPlan
+try { Invoke-Git switch -q -c worktree-target; Invoke-Git commit -q --allow-empty -m 'Plan: Demo plan' }
+finally { Pop-Location }
+$targetPlanFile = Join-Path $targetPlan 'PLAN.md'
+$targetBoth = "$(Get-Head $targetPlan) $(Get-Head $targetClone)"
+Write-Text $targetPlanFile (New-PlanText 'x' $targetBoth).Replace("Release: v0.2.0`n", "Target: octo-org/target-clone`n")
+$r = Test-State (Get-State $targetPlan -NoFetch) @{ target = 'octo-org/target-clone'; reviewed = 'current'; next = 'ship-plan' }
+Check 'target: an outside plan prints its Target: line and reads current while both commits on its Reviewed: line match' $r.Ok $r.Detail
+Write-Text $targetPlanFile (New-PlanText 'x' (Get-Head $targetPlan)).Replace("Release: v0.2.0`n", "Target: octo-org/target-clone`n")
+$r = Test-State (Get-State $targetPlan -NoFetch) @{ target = 'octo-org/target-clone'; reviewed = 'stale'; next = 'review-plan-diff' }
+Check 'target: an outside plan whose Reviewed: line names only the plan''s commit reads stale' $r.Ok $r.Detail
+Write-Text $targetPlanFile (New-PlanText 'x' $targetBoth)
+$r = Test-State (Get-State $targetPlan -NoFetch) @{ target = '-'; reviewed = 'stale' }
+Check 'target: a plan without a Target: line whose Reviewed: line names two commits reads stale' $r.Ok $r.Detail
+Write-Text $targetPlanFile (New-PlanText 'x' $targetBoth).Replace("Release: v0.2.0`n", "Target: octo-org/..`n")
+$r = Test-State (Get-State $targetPlan -NoFetch) @{ target = 'invalid'; reviewed = 'stale' }
+Check 'target: a Target: line that is not a plain owner/repo prints invalid and reads stale' $r.Ok $r.Detail
+Write-Text $targetPlanFile (New-PlanText 'x' $targetBoth).Replace("Release: v0.2.0`n", "Target: octo-org/no-such-clone`n")
+$r = Test-State (Get-State $targetPlan -NoFetch) @{ target = 'octo-org/no-such-clone'; reviewed = 'stale' }
+Check 'target: an outside plan whose target has no clone beside the checkout reads stale' $r.Ok $r.Detail
+Write-Text $targetPlanFile (New-PlanText 'x' $targetBoth).Replace("Release: v0.2.0`n", "Target: octo-org/target-clone`n")
+Add-Commit $targetClone 'more.txt' 'Plan step 2: More'
+$r = Test-State (Get-State $targetPlan -NoFetch) @{ target = 'octo-org/target-clone'; reviewed = 'stale'; next = 'review-plan-diff' }
+Check 'target: an outside plan reads stale once the target''s clone moves' $r.Ok $r.Detail
+
 # 7. AGENTS.md with a Landing section, review at the new HEAD, then an empty commit.
 Write-Text (Join-Path $repo 'AGENTS.md') @'
 # Demo
