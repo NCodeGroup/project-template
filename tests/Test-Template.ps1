@@ -582,6 +582,9 @@ Check 'tools/feedback-digest.mjs: every node --test case passes' ($LASTEXITCODE 
 # tools/repeated-rules.mjs has no suite of its own either, so this suite runs its cases.
 $repeatedOutput = node --test "$repoRoot/tests/node/repeated-rules.test.mjs" 2>&1 | Out-String
 Check 'tools/repeated-rules.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $repeatedOutput.Trim()
+# template/.template/apply-plan-step.mjs has no suite of its own either, so this suite runs its cases.
+$applyOutput = node --test "$repoRoot/tests/node/apply-plan-step.test.mjs" 2>&1 | Out-String
+Check 'template/.template/apply-plan-step.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $applyOutput.Trim()
 # template/.template/read-skill.mjs has no suite of its own either, so this suite runs its cases.
 $readSkillOutput = node --test "$repoRoot/tests/node/read-skill.test.mjs" 2>&1 | Out-String
 Check 'template/.template/read-skill.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $readSkillOutput.Trim()
