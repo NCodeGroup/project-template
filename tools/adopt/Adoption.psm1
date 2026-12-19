@@ -635,12 +635,24 @@ function Get-AssemblyVersionFloor {
 # template/.template/Update-Project.ps1 has a deliberate copy of this function, since it runs on its own. Change both
 # together; tests keep the two equal.
 function Get-PublishedPackageVersion {
-    param([scriptblock]$Fetch = { param($Uri) Invoke-RestMethod -Uri $Uri -TimeoutSec 20 })
+    param(
+        [scriptblock]$Fetch = { param($Uri) Invoke-RestMethod -Uri $Uri -TimeoutSec 20 },
+        # IsPackable as MSBuild evaluates it, so a project a Directory.Build.props or another imported file turns off
+        # is no package; $null when MSBuild can't read it.
+        [scriptblock]$Packable = {
+            param($Project)
+            $output = @(& dotnet msbuild $Project -getProperty:IsPackable -nologo 2>&1)
+            if ($LASTEXITCODE) { return $null }
+            (@($output | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] }) -join "`n").Trim() -ne 'false'
+        }
+    )
     $root = (Get-Location).ProviderPath
     foreach ($file in Get-ChildItem -LiteralPath . -Filter *.csproj -File -Recurse -ErrorAction SilentlyContinue) {
         if ([IO.Path]::GetRelativePath($root, $file.FullName) -match '(^|[\\/])(bin|obj|node_modules|artifacts|\.git|\.claude)[\\/]' -or $file.Name -like '*.Tests.csproj') { continue }
         $text = Get-Content -LiteralPath $file.FullName -Raw
-        if ($text -match '<IsPackable>\s*false') { continue }
+        $isPackable = & $Packable $file.FullName
+        if ($null -eq $isPackable) { Write-Warning "Couldn't read IsPackable from $([IO.Path]::GetRelativePath($root, $file.FullName)) through MSBuild, so it isn't looked up on nuget.org."; continue }
+        if (-not $isPackable) { continue }
         $id = if ($text -match '<PackageId>\s*([^<\s]+)\s*</PackageId>') { $Matches[1] } else { $file.BaseName }
         try { $response = & $Fetch "https://api.nuget.org/v3-flatcontainer/$($id.ToLowerInvariant())/index.json" } catch { continue }
         $stable = @($response.versions | Where-Object { $_ -and $_ -notmatch '-' } | Sort-Object { [version]$_ })
@@ -659,6 +671,13 @@ function Get-PublishedPackageVersion {
 function Get-PackageMetadataDrift {
     param(
         [scriptblock]$Fetch = { param($Uri) Invoke-RestMethod -Uri $Uri -TimeoutSec 20 },
+        # IsPackable as MSBuild evaluates it, as Get-PublishedPackageVersion reads it; $null when MSBuild can't read it.
+        [scriptblock]$Packable = {
+            param($Project)
+            $output = @(& dotnet msbuild $Project -getProperty:IsPackable -nologo 2>&1)
+            if ($LASTEXITCODE) { return $null }
+            (@($output | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] }) -join "`n").Trim() -ne 'false'
+        },
         [scriptblock]$Evaluate = {
             param($Project)
             try {
@@ -674,7 +693,9 @@ function Get-PackageMetadataDrift {
     foreach ($file in Get-ChildItem -LiteralPath . -Filter *.csproj -File -Recurse -ErrorAction SilentlyContinue) {
         if ([IO.Path]::GetRelativePath($root, $file.FullName) -match '(^|[\\/])(bin|obj|node_modules|artifacts|\.git|\.claude)[\\/]' -or $file.Name -like '*.Tests.csproj') { continue }
         $text = Get-Content -LiteralPath $file.FullName -Raw
-        if ($text -match '<IsPackable>\s*false') { continue }
+        $isPackable = & $Packable $file.FullName
+        if ($null -eq $isPackable) { Write-Warning "Couldn't read IsPackable from $([IO.Path]::GetRelativePath($root, $file.FullName)) through MSBuild, so its metadata isn't compared with nuget.org's."; continue }
+        if (-not $isPackable) { continue }
         $id = if ($text -match '<PackageId>\s*([^<\s]+)\s*</PackageId>') { $Matches[1] } else { $file.BaseName }
         $lower = $id.ToLowerInvariant()
         try {
