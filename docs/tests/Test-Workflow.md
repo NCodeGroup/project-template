@@ -46,6 +46,9 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The installer stops, naming `git check-ignore` and its exit code, when that command fails in a Git working tree, such as on an index Git can't read
   - **For:** Always
+- The installer writes `check-default-branch.mjs` beside each `Get-PlanState.ps1` it writes, from `workflow/check-default-branch.mjs`, and fills `{{CHECK_SCRIPT}}` with that copy's path in each tool's copy; `Get-HybridPromptText` takes another path through `-CheckScript`, and the copies in `template/.template/` and `.template/` match the source
+  - Its `-User` run, in a child `pwsh` whose `HOME` and `USERPROFILE` name a temporary home, writes every file in that home, the check beside `Get-PlanState.ps1` in `.claude/` and `.copilot/`, and commands that run `node "$HOME/.claude/check-default-branch.mjs"` or the `.copilot` one
+  - **For:** Always
 - The installer writes the template version to `.template-version` at the repository root; `template/` and this repository's root have no installer-written copy
   - **For:** Always
 - The part parser in `workflow/HybridWorkflow.psm1` stops on each malformed part token with its own message, passes a valid part, and lists two parts in the order they stand (ADR-0906)
@@ -103,6 +106,18 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - Watch the Pull Request reads a code scanning read's HTTP 404 as no alerts only when the same read without the pull request's merge ref fails with HTTP 404 too
   - **For:** Always
+- `Invoke-PlanSteps.ps1` commits an outside plan's step in the target's clone beside the main checkout, staging only the files its Files line lists, with no commit in the plan's worktree, and stops on a changed file the step doesn't list, a clone on another branch or a `Target:` line that isn't a plain `owner/repo`
+  - **For:** Always
+- `Invoke-PlanSteps.ps1` keeps an outside plan's clone to the plan's work: it stops on a dirty clone even with `-AllowDirty`, on `-NoCommit` and on a missing clone, stages a listed file only when it changed and makes no commit for a step that lists no file
+  - **For:** Always
+- `Invoke-PlanSteps.ps1` commits an outside plan's step when its executor stages the work with `git rm` or `git mv`, stops on a rename whose old path the step doesn't list, and reads a Files path written with a backslash or a leading `./` as git lists it
+  - **For:** Always
+- `Invoke-PlanSteps.ps1` commits a step the planner completed in the outside plan's clone, saying in its summary row whether it did, and stops on a file the planner changed there that the step doesn't list
+  - **For:** Always
+- `Invoke-PlanSteps.ps1` stops an outside plan on a target folder that isn't a clone's root and on a clone with no `user.email`, and gives the `claude` re-planner `--add-dir <clone>`
+  - **For:** Always
+- `Invoke-PlanSteps.ps1` reads an outside plan with CRLF line endings, as `core.autocrlf` checks it out, as one with LF and commits its step the same way in the clone
+  - **For:** Always
 - `Invoke-PlanSteps.ps1` records a re-plan as an empty commit only when the state script exits 0 and reads no pull request, and otherwise as a line under the plan's Decisions, in a plan with LF or CRLF line endings, and then commits only a file the planner changed
   - **For:** Always
 - `run-epic.md` and `run-epic-copilot.md` reach Claude Code and Copilot through `_run-epic-body.md`, whose text each generated copy holds
@@ -114,6 +129,7 @@ Each check is under the first command it names, or under Every Command when it n
   - A blocked worker waits on that confirmation, which the pass asks for at once with the worker's session and the sentence to send; a `create_session` that starts no worker leaves the action to the pass; and ADR-0079 is in the decision index
   - Each copy asks once, before its first action, whether to run one pass or run on autopilot, unless `mode:pass` or `mode:autopilot` answers it; autopilot repeats the pass until the epic closes or every story left waits on a person; the Claude Code copies' check-in runs with `mode:pass`; and ADR-0088 is in the decision index
   - Each copy's status comment says `Line in <repository>: waits for runs.`, naming each run on the newest commit that hasn't completed, apart from a stopped line
+  - Each copy runs its own clone's check, by its absolute path and after its own prelude, in each story repository's clone, never that repository's copy, so a repository on an older template version is still checked, and counts a clone it can't enter as a check that can't run (ADR-0919)
   - Each copy files no lesson issue in a repository whose Landing section says `follow-ups: none`, names that lesson in the retrospective, and files each issue with its own repository's `follow-ups` and `follow-up-label`
   - Each copy names a story's pull request on the epic as `<pr ref>`, which is `<story repo>#<pr>` for a story outside the epic's repository
   - Each copy gives a pull request in the merge queue the stage Queued and takes no Clean action on it, and takes it out of the queue when the line or the `autopilot: stop` label stops it
@@ -162,6 +178,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `decompose-issue` gives a story filed in its private epic's own repository a `Part of` line and keeps the visibility rule for a story filed in another repository, and files no story in a repository the epic hasn't created yet, naming the run that files the rest
   - **For:** Always
+- `decompose-issue` takes the decisions a `/plan-fable` run's posted report records as made, listing each in its `Record decisions` task, and stops when the read of the issue's comments fails (ADR-0922)
+  - **For:** Always
 
 ## `execute-step`
 
@@ -192,6 +210,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `orchestrate-plan` and the Copilot coordinators start a general-purpose subagent on the model an agent's file names when the session's subagent tool takes a model but can't start that custom agent
   - **For:** Always
+- `orchestrate-plan` commits an outside plan's step in the target's clone, staging only its listed files there, with no commit in the plan's worktree, and says so in its summary table, and every executor works in that clone
+  - **For:** Always
 - `orchestrate-plan` makes no commit for a step that changes no file, and says so in its summary table
   - **For:** Always
 - `orchestrate-plan` names each step for the executor to read in `PLAN.md` instead of copying its text, reads each step's diff against its Change before the commit, and lets a re-plan correct a Done-when alone; a re-plan comments only on the issues the steps it changed serve
@@ -202,6 +222,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `/plan-fable` and `/replan-fable` run on Fable at effort high, check their model before a worktree, leave the reading to Sonnet subagents, go to Claude Code alone, and no other command runs on Fable (ADR-0908)
   - **For:** Always
 - `/plan-fable` and `/replan-fable` hand the planning to a subagent on Fable through the Agent tool when the session runs on another model, instead of stopping and saying to run `/model fable` (ADR-0909)
+  - **For:** Always
+- `/plan-fable` sizes the work on Sonnet before any Fable planning, has its Fable planner size the plan again before it designs, and posts a stopped run's report and prototype on its issue, and `/replan-fable` has no size check (ADR-0922)
   - **For:** Always
 
 ## `plan-feature`
@@ -356,6 +378,7 @@ Each check is under the first command it names, or under Every Command when it n
   - Under every `merge` value, no generated copy of `run-issues`, `run-issues-all-in` or `run-feedback` recommends a merge while an Actions run on the default branch's newest commit has failed
   - Stop the Line leaves out every run whose `path` starts with `dynamic/dependabot/`, a Dependabot update job, which never breaks the line (ADR-0069)
   - Stop the Line stops on a workflow whose `push` trigger takes the newest commit and that has no run on it two hours after the commit reached the default branch, never counting it as passed, and reverts nothing for it (ADR-0080)
+  - Stop the Line reads the default branch through the check that ships with its command, `.template/check-default-branch.mjs`, after the prelude, holds or stops the line by its `state=` line, names runs and workflows from its finding lines, and counts the line stopped, naming the cause, where the check can't run, never reading the runs itself (ADR-0918, ADR-0919)
   - Stop the Line lets a run recommend, and under `merge: auto` land, a pull request whose plan names in its Goal each failed run on the newest commit as a run it fixes, never one only a title, description, label or comment names, and re-runs none of those runs, and Land the Pull Request keeps checking for it while the line is stopped (ADR-0912)
   - Stop the Line's notice says the merge recommendation waits for the runs on the newest commit that haven't completed, naming each, and never calls the branch broken while only such runs hold the line
   - Under `merge: auto`, a pull request in the merge queue counts as landing, as one whose `auto_merge` isn't `null` does: Land the Pull Request reads `isInMergeQueue`, or the queue's events where GraphQL is refused, never reads the `removed_from_merge_queue` that follows a merge as auto-merge turned off, and Stop the Line takes such a pull request out of the queue

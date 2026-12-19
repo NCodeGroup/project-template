@@ -210,7 +210,7 @@ Check 'workflow: a session''s push branch: ship-plan, run-issues and address-fee
 # The Claude Code and Copilot copies of a feedback command each hold the whole text of its body partial, read with its part token lines dropped, as every render but a Copilot skill drops them.
 $sharedBodies = [ordered]@{ '_address-feedback-body' = 'address-feedback'; '_run-feedback-body' = 'run-feedback'; '_run-issues-all-in-body' = 'run-issues-all-in'; '_run-epic-body' = 'run-epic' }
 $m = @(foreach ($bodyName in $sharedBodies.Keys) {
-        $bodyText = (Expand-HybridPart (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow "templates\$bodyName.md")).Body)).Trim().Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1')
+        $bodyText = (Expand-HybridPart (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow "templates\$bodyName.md")).Body)).Trim().Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1').Replace('{{CHECK_SCRIPT}}', '.template/check-default-branch.mjs')
         $bodyCommand = $sharedBodies[$bodyName]
         $bodyFiles = foreach ($bodyTree in 'template\', '') { "$bodyTree.claude\commands\$bodyCommand.md"; "$bodyTree.github\prompts\$bodyCommand.prompt.md"; "$bodyTree.github\skills\$bodyCommand\SKILL.md" }
         Get-MissingText $bodyFiles $bodyText | ForEach-Object { ($_ -split ': ', 2)[0] + ": the text of $bodyName.md is missing" }
@@ -384,6 +384,11 @@ $m = @(foreach ($p in 'template\.template\Get-PlanState.ps1', '.template\Get-Pla
     if (-not (Test-Path -LiteralPath $full) -or (Read-GeneratedText $full) -ne (Read-GeneratedText (Join-Path $repoRoot 'workflow\Get-PlanState.ps1'))) { $p }
 })
 Check 'workflow: the generated Get-PlanState.ps1 copies match workflow/Get-PlanState.ps1 (else run tools\Update-Template.ps1)' (-not $m) ($m -join ', ')
+$m = @(foreach ($p in 'template\.template\check-default-branch.mjs', '.template\check-default-branch.mjs') {
+    $full = Join-Path $repoRoot $p
+    if (-not (Test-Path -LiteralPath $full) -or (Read-GeneratedText $full) -cne (Read-GeneratedText (Join-Path $repoRoot 'workflow\check-default-branch.mjs'))) { $p }
+})
+Check 'workflow: the generated check-default-branch.mjs copies match workflow/check-default-branch.mjs (else run tools\Update-Template.ps1)' (-not $m) ($m -join ', ')
 $testHunk = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-HunkApplied' }, $true) | Select-Object -First 1
 $results = if ($testHunk) {
     & {
@@ -620,7 +625,7 @@ Check 'workflow: address-feedback''s, run-feedback''s and run-epic''s Copilot sk
 # Under merge: auto, run-issues, run-issues-all-in and run-feedback land a clean pull request through the landing check and auto-merge, never pressing merge, and stop the line on a failed run on the merge commit; under every merge value no run recommends a merge while the default branch is broken (#655, #666).
 # Each fragment is read with its part token lines dropped, as every render but a Copilot skill drops them.
 $landText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_land-auto.md')).Body).Trim()
-$lineText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body).Trim()
+$lineText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body).Trim().Replace('{{CHECK_SCRIPT}}', '.template/check-default-branch.mjs')
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ($landText, $lineText, '## Land the Pull Request', '## Stop the Line'))
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('Never merge it, mark it ready for review, turn on auto-merge, resolve a review thread, force-push, or push with `--no-verify`. Under the `landing` line''s `merge=auto`, Land the Pull Request below makes the only exceptions', 'confirm the entry''s merge commit as Stop the Line item 3 says'))
 $m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('resolve a review thread, dismiss a review or an alert', 'Land the Pull Request below makes the only exceptions, between passes'))
@@ -649,8 +654,8 @@ $m += @(Get-MissingText 'template\docs\decisions\project-template\0065-under-mer
 $m += @(Get-MissingText 'decision-index\every-project\0089.md' '[0089](0089-a-pull-request-holding-a-merge-of-the-default-branch-never-lands-by-rebasing.md)') + @(Get-MissingText 'decision-index\every-project\0065.md' '(amends 0006, 0022 and 0033; amended by 0089 and 0913) |')
 Check 'workflow: after a renumber or merge step, a pull request lands with a merge commit or a squash, never by rebasing, and ADR-0089 records it (#778)' (-not $m) ($m -join '; ')
 # Stop the Line leaves Dependabot's update jobs out of the runs on the default branch's newest commit: they build, release, publish and deploy nothing of the commit and can't be re-run, as ADR-0069 records (#702).
-$m = @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('`id`, `html_url`, `path`, `status`, `conclusion` and `run_attempt`', 'Leave out of the list every run whose `path` starts with `dynamic/dependabot/`', 'as a Dependabot update that needs a person, never as a stopped line'))
-$m += @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'Leave out of the list every run whose `path` starts with `dynamic/dependabot/`')
+$m = @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('`dependabot=<url>` for each Dependabot update job that failed, which never stops the line (ADR-0069)', 'The check leaves out the Dependabot update jobs', 'as a Dependabot update that needs a person, never as a stopped line'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'The check leaves out the Dependabot update jobs')
 $m += @(Get-MissingText 'template\docs\decisions\project-template\0069-a-dependabot-update-job-doesnt-stop-the-line.md' ('- **Amends:** 0067', 'leave out every run whose `path` starts with `dynamic/dependabot/`'))
 $m += @(Get-MissingText 'template\docs\decisions\project-template\0067-a-failed-run-on-a-merge-commit-stops-the-line.md' '- **Status:** Accepted (amended by 0069, 0080 and 0912)')
 $m += @(Get-MissingText 'decision-index\every-project\0069.md' '[0069](0069-a-dependabot-update-job-doesnt-stop-the-line.md)') + @(Get-MissingText 'decision-index\every-project\0067.md' 'makes it green again (amended by 0069, 0080 and 0912) |')
@@ -658,14 +663,20 @@ $m += @(Get-MissingText 'USAGE.md' 'A Dependabot update job, a run whose `path` 
 Check 'workflow: Stop the Line leaves Dependabot''s update jobs out of the runs on the default branch''s newest commit, as ADR-0069 records (#702)' (-not $m) ($m -join '; ')
 # Stop the Line stops on a workflow whose push trigger takes the newest commit and that has no run on it two hours after the commit reached the default branch, never counting it as passed: GitHub can drop a push event, and a run that never starts can't fail, as ADR-0080 records (#737).
 $stopFiles = $runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles
-$m = @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('It is broken too while a workflow that watches that commit has had no run on it for two hours, as item 1 says (ADR-0080).', 'A workflow watches a commit when', 'actions/workflows?per_page=100&page=<n>"', 'git diff --no-renames --name-only "<base>" <commit>', 'then it is `<commit>~<k>`, the commit before the first one the merge added', 'until a page''s `workflows` holds fewer than 100', 'until a page''s `workflow_runs` holds fewer than 100', 'whatever its `event`', 'git log -1 --format=%cI <commit>', 'and is never counted as passed (ADR-0080).', 'A missing run, as item 1 says, has no run to re-run', 'Nor has one that lacks a run of a workflow that watches `<merged>`', 'and every workflow that watches `<merged>` has a run, say in the report that the merge commit is green', 'each missing workflow by its file', 'which never counts as passed (ADR-0080)', 'An empty list of a commit no workflow watches keeps it stopped too', 'is no fault of the merge, so it never makes this run revert it'))
-$m += @(Get-MissingText $stopFiles ('A workflow watches a commit when', 'which never counts as passed (ADR-0080)', 'then it is `<commit>~<k>`', 'until a page''s `workflows` holds fewer than 100'))
+$m = @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('It is broken too while a workflow that watches that commit has had no run on it for two hours, as item 1 says (ADR-0080).', '`waiting=<path>` for each workflow whose `push` trigger takes the commit', '`missing=<path>` for each such workflow that still has none two hours after the commit reached the default branch', 'and is never counted as passed (ADR-0080).', 'A missing run, as item 1 says, has no run to re-run', 'Nor has one that lacks a run of a workflow that watches `<merged>`', 'and every workflow that watches `<merged>` has a run, say in the report that the merge commit is green', 'each missing workflow by its file', 'which never counts as passed (ADR-0080)', 'An empty list of a commit no workflow watches keeps it stopped too', 'is no fault of the merge, so it never makes this run revert it'))
+$m += @(Get-MissingText $stopFiles ('`missing=<path>` for each such workflow', 'which never counts as passed (ADR-0080)', '`unreadable=<path><TAB><reason>`'))
 $m += @(foreach ($p in @('workflow\templates\_stop-the-line.md') + $stopFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('a commit no workflow has started a run on by then')) { "${p}: still counts a commit no run started on as passed, whatever workflow watches it" } })
 $m += @(Get-MissingText ('workflow\templates\_run-epic-body.md', 'template\.claude\commands\run-epic.md', '.claude\commands\run-epic.md', 'template\.github\prompts\run-epic.prompt.md', 'template\.github\skills\run-epic\SKILL.md', '.github\prompts\run-epic.prompt.md', '.github\skills\run-epic\SKILL.md') ('each failed run''s URL and each missing workflow''s file', 'a push workflow didn''t run on its merge commit', 'When every run passed and every workflow that watches the merge commit has a run', 'every Actions run on it passed and every workflow that watches it had a run'))
 $m += @(Get-MissingText 'template\docs\decisions\project-template\0080-a-push-workflow-that-doesnt-run-on-a-merge-commit-stops-the-line.md' ('- **Status:** Accepted', '- **Amends:** 0067', 'https://www.githubstatus.com/incidents/121bhnw0ptrb'))
 $m += @(Get-MissingText 'decision-index\every-project\0080.md' '[0080](0080-a-push-workflow-that-doesnt-run-on-a-merge-commit-stops-the-line.md)')
 $m += @(Get-MissingText 'USAGE.md' 'stops the line too, never counting as passed')
 Check 'workflow: Stop the Line stops on a push workflow that watches the newest commit and has no run on it two hours after the commit reached the default branch, never counting it as passed, and reverts nothing for it, as ADR-0080 records (#737)' (-not $m) ($m -join '; ')
+# Stop the Line reads the default branch through the check that ships with its command, after the prelude, and counts
+# the line stopped, naming the cause, where the check can't run, never reading the runs itself (ADR-0918, ADR-0919).
+$m = @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('. <prelude>; node "{{CHECK_SCRIPT}}"', 'node "{{CHECK_SCRIPT}}" <merged>'))
+$m += @(Get-MissingText $stopFiles ('`. <prelude>; node ".template/check-default-branch.mjs"`', 'Its first line on standard output is `state=runs`, `state=waits` or `state=stopped`', '`failed=<url><TAB><path><TAB><attempt>`', '`error=<call><TAB><message>`', 'the run never reads the runs or the workflows itself in its place (ADR-0919)', '`node ".template/check-default-branch.mjs" <merged>`', 'until two checks in a row print `state=runs`'))
+$m += @(foreach ($p in $stopFiles) { $t = Read-GeneratedText (Join-Path $repoRoot $p); foreach ($x in '{{CHECK_SCRIPT}}', 'A workflow watches a commit when', 'actions/runs?head_sha=<newest>') { if ($t.Contains($x)) { "${p}: still has $x" } } })
+Check 'workflow: Stop the Line reads the default branch through the check that ships with its command, after the prelude, and counts the line stopped, naming the cause, where the check can''t run (ADR-0918, ADR-0919)' (-not $m) ($m -join '; ')
 # Stop the Line lets a run recommend, and under merge: auto land, a pull request whose plan names in its Goal each failed run on the newest commit as a run it fixes, and re-runs none of those runs, as ADR-0912 records, amending ADR-0067.
 $m = @(Get-MissingText (@('workflow\templates\_stop-the-line.md') + $stopFiles) ('apart from a pull request that fixes the line, as item 4 says', 'as a run it fixes isn''t re-run: its cause is known', 'A pull request that fixes the line is the one exception', 'never make a pull request one', 'and neither does a plan that names only some of the failed runs', 'a URL whose id only starts with', 'it turns on no auto-merge for any other pull request', 'so that item 4 lets its pull request land', 'but a pull request that fixes the line, as item 4 says, until every run'))
 $m += @(Get-MissingText (@('workflow\templates\_land-auto.md') + $stopFiles) ('but a pull request that fixes the line, as Stop the Line item 4 says', 'or the line is stopped and this pull request is not one that fixes it, as Stop the Line item 4 says', 'once its head is clean and the line runs or this pull request is one that fixes it'))
@@ -776,6 +787,11 @@ Check 'workflow: Stop the Line''s notice says the recommendation waits for runs 
 # run-epic's status comment says a line waits for runs, apart from a stopped one, naming each run that hasn't completed.
 $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('`Line in <repository>: waits for runs.`', 'though the branch isn''t broken', 'each failed run''s URL and each missing workflow''s file'))
 Check 'workflow: run-epic''s status comment says a line waits for runs, naming each run that hasn''t completed, apart from a stopped line' (-not $m) ($m -join '; ')
+# run-epic runs its own clone's check, by its absolute path and after its own prelude, in each story repository's
+# clone, never that repository's own copy, and counts a clone it can't enter as a check that can't run (ADR-0919).
+$m = @(Get-MissingText 'workflow\templates\_run-epic-body.md' '(Resolve-Path -LiteralPath "{{CHECK_SCRIPT}}").Path')
+$m += @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('(Resolve-Path -LiteralPath ".template/check-default-branch.mjs").Path', '. <prelude>; Push-Location -LiteralPath ''<clone>'' -ErrorAction Stop; node ''<check>''', 'Write each single-quote character of `<clone>` and `<check>`', 'such as when `Push-Location` can''t enter `<clone>`', 'never the story repository''s own copy', 'as the check''s `running=`, `waiting=` and `unreadable=` lines give them'))
+Check 'workflow: run-epic runs its own clone''s check, by its absolute path, in each story repository''s clone, never that repository''s copy, and counts a clone it can''t enter as a check that can''t run (ADR-0919)' (-not $m) ($m -join '; ')
 # A hooks path that names a .githooks folder runs the hooks only when that folder holds pre-push; one naming a missing folder runs none, and the agent says so with the fix.
 $m = @(Get-MissingText ('workflow\templates\_git-hooks.md', $rulesJinja) ('`.githooks/pre-push` doesn''t run because `core.hooksPath` names a folder that doesn''t exist, or that holds no `pre-push`, and that `git config core.hooksPath .githooks` fixes it', 'Git runs no `pre-push` hook from it'))
 $m += @(if ((Read-GeneratedText (Join-Path $repoRoot 'workflow\templates\_git-hooks.md')).Contains('When it names a folder called `.githooks`, they run.')) { 'workflow\templates\_git-hooks.md: still trusts a hooks path by its name alone' })
@@ -995,10 +1011,74 @@ $m = @(Get-MissingText ($fableCommands | ForEach-Object { "template\.claude\comm
 $m += @(foreach ($c in $fableCommands) { if ((Read-GeneratedText (Join-Path $repoRoot "template\.claude\commands\$c.md")).Contains('/model fable')) { "template\.claude\commands\${c}.md: still says to switch with /model fable" } })
 if ($fableModelText.Contains('/model fable')) { $m += 'workflow\templates\_fable-model.md: still says to switch with /model fable' }
 Check 'workflow: /plan-fable and /replan-fable hand the planning to a subagent on Fable when the session runs on another model, instead of stopping (ADR-0909)' (-not $m) ($m -join '; ')
+# /plan-fable sizes the work on Sonnet before any Fable planning, has its Fable planner size the plan again before it
+# designs, and keeps a stopped run's report on its issue; /replan-fable re-plans one step of a plan that fits already
+# and has no size check (ADR-0922).
+$m = @(Get-MissingText 'template\.claude\commands\plan-fable.md' ('Size the work before Fable designs it, as ADR-0922', 'or the work both writes decision records and changes code in more than one package or project, stop before the Fable planning', 'an estimate that couldn''t be made never counts as one that fits', 'size the plan again yourself right after reading `PLAN-CONTEXT.md`, before designing in detail or building any prototype', 'in comments that each start with `Autopilot: Fable report`', 'git -C <folder> diff --binary --src-prefix=a/ --dst-prefix=b/ --output=<file> <commit>', 'Post to no issue the request marks as related', 'quoting and summarizing none of a private epic''s security, direction, priority or timing text', 'or on the first of them when it names several', 'when it differs and saying so, naming the comment, when the same difference comes back', 'so before posting it, look through it for a credential', 'never quoting what they hold'))
+if ((Read-GeneratedText (Join-Path $repoRoot 'template\.claude\commands\replan-fable.md')).Contains('Size the work before Fable designs it')) { $m += 'template\.claude\commands\replan-fable.md: has the size check' }
+$m += @(Get-MissingText ($fableCommands | ForEach-Object { "template\.claude\commands\$_.md" }) ('that session made its Sonnet estimate already, so size the plan yourself first', 'then the Sonnet estimate of the size check, where this command has one', 'that it sizes the plan first and reports the split when the plan won''t fit', 'When it reports that the plan doesn''t fit, make no dry run, commit or snapshot'))
+Check 'workflow: /plan-fable sizes the work on Sonnet before any Fable planning, has its Fable planner size the plan again before it designs, and posts a stopped run''s report and prototype on its issue, and /replan-fable has no size check (ADR-0922)' (-not $m) ($m -join '; ')
+# decompose-issue takes the decisions a stopped /plan-fable run posted on its issue as made, from the project's own
+# people alone, and a failed read of the issue's comments is never read as no report (ADR-0922).
+$m = @(Get-MissingText ('template\.claude\commands\decompose-issue.md', 'template\.github\prompts\decompose-issue.prompt.md', 'template\.github\skills\decompose-issue\SKILL.md') ('hold one or more that start with `Autopilot: Fable report`', 'take each decision they record as made', 'so `plan-issue` plans that Task and no second Fable run decides it', 'a failed read is never read as no report'))
+Check 'workflow: decompose-issue takes the decisions a /plan-fable run''s posted report records as made, listing each in its Record decisions task, and stops when the read of the issue''s comments fails (ADR-0922)' (-not $m) ($m -join '; ')
 $both = Join-Path $Work 'installed-both'
 New-Item -ItemType Directory -Force $both | Out-Null
 $installed = & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $both | Out-String
 Check 'workflow: installer writes both variants for every tool' ($installed -match 'Wrote (\d+) files' -and [int]$Matches[1] -gt 37 -and (Test-Path (Join-Path $both '.github\agents\copilot-planner.agent.md')) -and (Test-Path (Join-Path $both '.github\skills\plan-feature\SKILL.md')))
+# The installer writes check-default-branch.mjs, which Stop the Line runs, beside the Get-PlanState.ps1 it writes.
+$installedCheck = Join-Path $both '.template\check-default-branch.mjs'
+Check 'workflow: the installer writes check-default-branch.mjs beside Get-PlanState.ps1, from workflow/check-default-branch.mjs' ((Test-Path -LiteralPath $installedCheck) -and (Read-GeneratedText $installedCheck) -ceq (Read-GeneratedText (Join-Path $workflow 'check-default-branch.mjs'))) $installedCheck
+# The installer fills {{CHECK_SCRIPT}} with the path of the check-default-branch.mjs it writes, in each tool's copy; a
+# copy of workflow/ renders a fixture command, and Get-HybridPromptText takes another path through -CheckScript.
+$checkRoot = Join-Path $Work 'check-script'
+New-Item -ItemType Directory -Force (Join-Path $checkRoot 'repo') | Out-Null
+Copy-Item -LiteralPath $workflow -Destination $checkRoot -Recurse
+[IO.File]::WriteAllText((Join-Path $checkRoot 'workflow\templates\check-script-fixture.md'), "---`ndescription: A fixture that runs the check`nargument-hint: Anything`nrole: executor`nappend-format: false`n---`nRun node `"{{CHECK_SCRIPT}}`" for {{INPUT}}.`n")
+& (Join-Path $checkRoot 'workflow\Install-HybridWorkflow.ps1') -Repo (Join-Path $checkRoot 'repo') | Out-Null
+Import-Module (Join-Path $checkRoot 'workflow\HybridWorkflow.psm1') -Force
+$checkFaults = @(
+    foreach ($p in '.claude\commands\check-script-fixture.md', '.github\prompts\check-script-fixture.prompt.md', '.github\skills\check-script-fixture\SKILL.md') {
+        $t = [IO.File]::ReadAllText((Join-Path $checkRoot "repo\$p"))
+        if (-not $t.Contains('Run node ".template/check-default-branch.mjs" for ') -or $t.Contains('{{CHECK_SCRIPT}}')) { "${p}: $t" }
+    }
+    $userText = (Get-HybridPromptText -Name 'check-script-fixture' -Placeholder 'a task' -CheckScript '$HOME/.claude/check-default-branch.mjs').Trim()
+    if ($userText -cne 'Run node "$HOME/.claude/check-default-branch.mjs" for a task.') { "-CheckScript: $userText" }
+)
+Import-Module (Join-Path $workflow 'HybridWorkflow.psm1') -Force
+Check 'workflow: the installer fills {{CHECK_SCRIPT}} with the path of the check-default-branch.mjs it writes, and Get-HybridPromptText takes another through -CheckScript' (-not $checkFaults) ($checkFaults -join '; ')
+# The installer's -User run writes check-default-branch.mjs beside the Get-PlanState.ps1 it writes in ~/.claude and
+# ~/.copilot, and fills {{CHECK_SCRIPT}} with that copy's $HOME path. A child pwsh takes $HOME from USERPROFILE on
+# Windows and from HOME elsewhere: both name a temporary home for that child alone, which every file it writes is in.
+$userHome = Join-Path $Work 'user-home'
+New-Item -ItemType Directory -Force $userHome | Out-Null
+$savedHome = $env:HOME
+$savedProfile = $env:USERPROFILE
+try {
+    $env:HOME = $userHome
+    $env:USERPROFILE = $userHome
+    $userInstall = @(pwsh -NoProfile -NonInteractive -File (Join-Path $checkRoot 'workflow\Install-HybridWorkflow.ps1') -User -NoVersionMarker)
+    $userExit = $LASTEXITCODE
+}
+finally {
+    $env:HOME = $savedHome
+    $env:USERPROFILE = $savedProfile
+}
+$userFaults = @(
+    if ($userExit -ne 0) { "the -User run exited $userExit" }
+    foreach ($line in $userInstall) { if ("$line".StartsWith('  ') -and -not "$line".Trim().StartsWith($userHome)) { "written outside the temporary home: $line" } }
+    foreach ($tool in '.claude', '.copilot') {
+        $check = Join-Path $userHome "$tool\check-default-branch.mjs"
+        if (-not (Test-Path -LiteralPath (Join-Path $userHome "$tool\Get-PlanState.ps1"))) { "${tool}: Get-PlanState.ps1 is missing" }
+        if (-not (Test-Path -LiteralPath $check) -or (Read-GeneratedText $check) -cne (Read-GeneratedText (Join-Path $workflow 'check-default-branch.mjs'))) { "${tool}: check-default-branch.mjs is missing or differs from workflow/check-default-branch.mjs" }
+    }
+    foreach ($p in @{ '.claude\commands\check-script-fixture.md' = '$HOME/.claude/check-default-branch.mjs'; '.copilot\skills\check-script-fixture\SKILL.md' = '$HOME/.copilot/check-default-branch.mjs' }.GetEnumerator()) {
+        $full = Join-Path $userHome $p.Key
+        $t = if (Test-Path -LiteralPath $full) { [IO.File]::ReadAllText($full) } else { '(missing)' }
+        if (-not $t.Contains("Run node `"$($p.Value)`" for ") -or $t.Contains('{{CHECK_SCRIPT}}')) { "$($p.Key): $t" }
+    }
+)
+Check 'workflow: the installer''s -User run writes check-default-branch.mjs beside Get-PlanState.ps1 in ~/.claude and ~/.copilot, and its commands run $HOME/.claude/check-default-branch.mjs or the .copilot one' (-not $userFaults) ($userFaults -join '; ')
 # The installer stops on a skill part whose file the target repository's ignore rules match: Git would never commit it.
 $ignoredRepo = Join-Path $Work 'installed-ignored-part'
 New-Item -ItemType Directory -Force $ignoredRepo | Out-Null
@@ -1435,6 +1515,208 @@ $noFileResults = foreach ($files in "- Files: none, it runs the check`n", "- Fil
     '{0}:{1}:{2}' -f $LASTEXITCODE, $out.Contains('changed no files'), (git -C $noFileRepo rev-list --count HEAD)
 }
 Check 'workflow: Invoke-PlanSteps passes a step whose Files line is none once its Done-when passes, with no commit, and fails a step that names a file or has no Files line and changes none' (($noFileResults -join ',') -eq '0:False:1,1:True:1,1:True:1') "exit code, changed-no-files refusal and commit count for Files none, Files a.txt and no Files line: $($noFileResults -join ',')"
+# An outside plan's step commits in the target's clone beside the main checkout, staging only the files its Files line
+# lists, and makes no commit in the plan's worktree; a changed file the step doesn't list, a clone on another branch and
+# a Target: line that isn't a plain owner/repo each stop it.
+$outsideRoot = Join-Path $Work 'runner-outside'
+$outsideMain = Join-Path $outsideRoot 'project'
+$outsideTree = Join-Path $outsideMain '.claude/worktrees/plan'
+$outsideClone = Join-Path $outsideRoot 'target'
+$outsideBin = Join-Path $Work 'runner-outside-bin'
+New-Item -ItemType Directory -Force $outsideMain, $outsideClone, $outsideBin | Out-Null
+foreach ($r in $outsideMain, $outsideClone) {
+    Invoke-Git -C $r init -q -b main
+    Invoke-Git -C $r config core.autocrlf false
+    Invoke-Git -C $r config user.name template-test
+    Invoke-Git -C $r config user.email template-test@example.invalid
+}
+Invoke-Git -C $outsideMain commit -q --allow-empty -m Start
+Invoke-Git -C $outsideMain worktree add -q -b worktree-plan $outsideTree
+Set-Content -LiteralPath (Join-Path $outsideClone 'a.txt') -Value 'one'
+Invoke-Git -C $outsideClone add a.txt
+Invoke-Git -C $outsideClone commit -q -m Start
+Invoke-Git -C $outsideClone switch -q -c worktree-plan
+# A stand-in executor that records its arguments and writes OUTSIDE_TEXT into each file OUTSIDE_FILES names in the
+# clone beside the main checkout.
+Set-Content -LiteralPath (Join-Path $outsideBin 'copilot.ps1') -Value @'
+Add-Content -LiteralPath (Join-Path $PSScriptRoot 'args.txt') -Value (@($args | Where-Object { "$_".StartsWith('--') }) -join ' ')
+$clone = Join-Path (Split-Path -Parent (Split-Path -Parent (git rev-parse --path-format=absolute --git-common-dir))) 'target'
+foreach ($name in ($env:OUTSIDE_FILES -split ',' | Where-Object { $_ })) { Set-Content -LiteralPath (Join-Path $clone $name) -Value $env:OUTSIDE_TEXT }
+if ($env:OUTSIDE_GIT) { git -C $clone @($env:OUTSIDE_GIT -split '\|') }
+'@
+if (-not $IsWindows) {
+    Set-Content (Join-Path $outsideBin 'copilot') "#!/usr/bin/env sh`nexec pwsh -NoProfile -File `"`$(dirname `"`$0`")/copilot.ps1`" `"`$@`"`n"
+    chmod +x (Join-Path $outsideBin 'copilot')
+}
+$outsideRun = {
+    param([string]$Target, [string]$Files, [string]$Text, [string]$Listed = '`a.txt` (edit)', [string]$Extra = '', [string]$Git = '', [string]$Bin = $outsideBin, [switch]$Crlf)
+    $check = "if ((Get-Content -Raw -LiteralPath '$(Join-Path $outsideClone 'a.txt')').Trim() -eq '$Text') { exit 0 } else { exit 1 }"
+    [IO.File]::WriteAllText((Join-Path $outsideTree 'PLAN.md'), "# Plan: outside`nIssue: #1`nTarget: $Target`n`n## Context for the executor`n- Build: ``none```n`n## Decisions`n- none`n`n## Steps`n`n### [ ] 1. Edit a`n- Files: $Listed`n- Done when: ``$check```n")
+    if ($Crlf) { $p = Join-Path $outsideTree 'PLAN.md'; [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace("`n", "`r`n")) }
+    $command = "`$env:OUTSIDE_FILES = '$Files'; `$env:OUTSIDE_GIT = '$Git'; `$env:OUTSIDE_TEXT = '$Text'; `$env:PATH = '$Bin' + [IO.Path]::PathSeparator + `$env:PATH; if ((Get-Command copilot | Select-Object -First 1).Source -notlike '$Bin*') { 'the stand-in copilot did not resolve'; exit 9 }; if ('$Extra' -like '*claude*' -and (Get-Command claude | Select-Object -First 1).Source -notlike '$Bin*') { 'the stand-in claude did not resolve'; exit 9 }; try { & '$(Join-Path $workflow 'Invoke-PlanSteps.ps1')' -Plan '$(Join-Path $outsideTree 'PLAN.md')' -MaxAttempts 1 $Extra; exit `$LASTEXITCODE } catch { 'stopped: ' + `$_.Exception.Message; exit 1 }"
+    $out = & pwsh -NoProfile -NonInteractive -Command $command 2>&1 | Out-String
+    [pscustomobject]@{ Code = $LASTEXITCODE; Output = $out }
+}
+$outsideFailures = @(
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'two'
+    $subjects = @(git -C $outsideClone log --format=%s) -join '|'
+    $stepFiles = @(git -C $outsideClone show --name-only --format= HEAD) -join ','
+    if ($run.Code -ne 0) { "a step that changes its listed file: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ($subjects -ne 'Plan step 1: Edit a|Start') { "the clone's commits are '$subjects', not the step's commit on Start" }
+    if ($stepFiles -ne 'a.txt') { "the step's commit in the clone holds '$stepFiles', not a.txt" }
+    if (@(Get-ChildItem -LiteralPath $outsideClone -Force | Where-Object Name -NE '.git').Count -ne 1 -or (git -C $outsideClone status --porcelain)) { 'the clone holds more than the committed a.txt' }
+    if ((git -C $outsideTree rev-list --count HEAD) -ne '1' -or (git -C $outsideTree status --porcelain --untracked-files=no)) { 'the plan''s worktree has a commit or a change beyond Start' }
+    if (-not (Get-Content -Raw -LiteralPath (Join-Path $outsideTree 'PLAN.md')).Contains('### [x] 1. Edit a')) { 'the step is not marked [x]' }
+    if (-not (Get-Content -Raw -LiteralPath (Join-Path $outsideBin 'args.txt')).Contains('--allow-all-paths')) { 'the executor was not given --allow-all-paths to reach the clone' }
+    $run = & $outsideRun 'fixture/target' 'a.txt,b.txt' 'three'
+    if ($run.Code -ne 1 -or -not $run.Output.Contains("changed files the step doesn't list")) { "a step that changes a file it doesn't list: exit $($run.Code), expected 1 with that reason" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne '2') { 'a step that changes a file it does not list was committed' }
+    Invoke-Git -C $outsideClone checkout -q -- a.txt
+    Remove-Item -LiteralPath (Join-Path $outsideClone 'b.txt')
+    Invoke-Git -C $outsideClone switch -q -c other
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'four'
+    if ($run.Code -ne 1 -or -not $run.Output.Contains("stopped: The target's clone isn't on the plan's branch")) { "a clone on another branch: exit $($run.Code), expected 1 with that reason" }
+    Invoke-Git -C $outsideClone switch -q worktree-plan
+    $run = & $outsideRun '-fixture/target' 'a.txt' 'five'
+    if ($run.Code -ne 1 -or -not $run.Output.Contains("stopped: The plan's Target: line names '-fixture/target', which isn't a plain owner/repo")) { "a Target: line that isn't a plain owner/repo: exit $($run.Code), expected 1 with that reason" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne '2' -or (git -C $outsideTree rev-list --count HEAD) -ne '1') { 'a stopped run made a commit' }
+)
+Check 'workflow: Invoke-PlanSteps commits an outside plan''s step in the target''s clone, staging only its listed files, with no commit in the plan''s worktree, and stops on an unlisted file, another branch or a Target: line that isn''t a plain owner/repo' (-not $outsideFailures) ($outsideFailures -join '; ')
+# An outside plan's clone holds only the plan's work: the run stops on a dirty clone even with -AllowDirty, on -NoCommit
+# and on a missing clone, stages a listed file only when it changed, and makes no commit for a step that lists no file.
+$outsideGuardFailures = @(
+    $strayPath = Join-Path $outsideClone 'stray.txt'
+    $countBefore = git -C $outsideClone rev-list --count HEAD
+    Set-Content -LiteralPath $strayPath -Value 'mine'
+    foreach ($extra in '', '-AllowDirty') {
+        $run = & $outsideRun 'fixture/target' 'a.txt' 'six' '`a.txt` (edit)' $extra
+        if ($run.Code -ne 1 -or -not $run.Output.Contains('stopped: Uncommitted changes in the target''s clone')) { "a dirty clone with '$extra': exit $($run.Code), expected 1 with that reason" }
+    }
+    if (-not (Test-Path -LiteralPath $strayPath)) { 'a stopped run lost the clone''s uncommitted file' }
+    Remove-Item -LiteralPath $strayPath
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'six' '`a.txt` (edit)' '-NoCommit'
+    if ($run.Code -ne 1 -or -not $run.Output.Contains('-NoCommit can''t run it')) { "-NoCommit on an outside plan: exit $($run.Code), expected 1 with that reason" }
+    $run = & $outsideRun 'fixture/nowhere' 'a.txt' 'six'
+    if ($run.Code -ne 1 -or -not $run.Output.Contains('has no clone at')) { "a target with no clone: exit $($run.Code), expected 1 with that reason" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne $countBefore) { 'a stopped run made a commit' }
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'six' '`a.txt` (edit), `b.txt` (new)'
+    if ($run.Code -ne 0) { "a listed file the step doesn't change: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne [string]([int]$countBefore + 1) -or ((@(git -C $outsideClone show --name-only --format= HEAD) -join ',') -ne 'a.txt') -or (git -C $outsideClone status --porcelain)) { 'the step with a listed file it did not change did not commit a.txt alone' }
+    $run = & $outsideRun 'fixture/target' '' 'six' 'none'
+    if ($run.Code -ne 0 -or -not $run.Output.Contains('no commit: the step changed no file')) { "a step that lists no file: exit $($run.Code), expected 0 with its summary row saying no commit" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne [string]([int]$countBefore + 1)) { 'a step that lists no file made a commit' }
+)
+Check 'workflow: Invoke-PlanSteps keeps an outside plan''s clone to the plan''s work: it stops on a dirty clone even with -AllowDirty, on -NoCommit and on a missing clone, stages a listed file only when it changed and makes no commit for a step that lists no file' (-not $outsideGuardFailures) ($outsideGuardFailures -join '; ')
+# An executor may stage its own work: the runner still commits a listed file the executor removed with git rm, reads a
+# renamed file's old path as changed, and takes a Files path written with a backslash or a leading ./ as git lists it.
+$outsideStagedFailures = @(
+    $run = & $outsideRun 'fixture/target' 'b.txt,old name.txt,old2.txt' 'six' '`b.txt` (new), `old name.txt` (new), `old2.txt` (new)'
+    if ($run.Code -ne 0) { "a step that creates three files, one with a space: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    $run = & $outsideRun 'fixture/target' '' 'six' '`b.txt` (deleted)' '' 'rm|-q|b.txt'
+    if ($run.Code -ne 0) { "a step whose executor removes a listed file with git rm: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ((@(git -C $outsideClone show --no-renames --name-status --format= HEAD) -join ',') -ne "D`tb.txt" -or (git -C $outsideClone status --porcelain)) { 'the step that removed b.txt with git rm did not commit its deletion alone' }
+    $run = & $outsideRun 'fixture/target' '' 'six' '`old name.txt` (deleted), `new name.txt` (new)' '' 'mv|old name.txt|new name.txt'
+    if ($run.Code -ne 0) { "a step whose executor renames a file with a space with git mv: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ((@(git -C $outsideClone show --no-renames --name-only --format= HEAD) -join ',') -ne 'new name.txt,old name.txt' -or (git -C $outsideClone status --porcelain)) { 'the git mv step did not commit the old and the new name alone' }
+    $before = git -C $outsideClone rev-list --count HEAD
+    $run = & $outsideRun 'fixture/target' '' 'six' '`new2.txt` (new)' '' 'mv|old2.txt|new2.txt'
+    if ($run.Code -ne 1 -or -not $run.Output.Contains("changed files the step doesn't list")) { "a rename whose old path the step doesn't list: exit $($run.Code), expected 1 with that reason" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne $before) { 'a rename of an unlisted file was committed' }
+    Invoke-Git -C $outsideClone reset -q --hard
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'seven' '`.\a.txt` (edit)'
+    if ($run.Code -ne 0) { "a Files path written as .\a.txt: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ((@(git -C $outsideClone show --name-only --format= HEAD) -join ',') -ne 'a.txt') { 'the step with a Files path written as .\a.txt did not commit a.txt' }
+)
+Check 'workflow: Invoke-PlanSteps commits an outside plan''s step when its executor stages the work, with git rm or git mv, stops on a rename whose old path the step doesn''t list and reads a Files path written with a backslash or a leading ./' (-not $outsideStagedFailures) ($outsideStagedFailures -join '; ')
+# A step the re-planning model completes itself commits its listed files in the clone, and a file it changed there that
+# the step doesn't list stops the run: a stand-in copilot escalates the step as the executor, then marks it [x] and
+# writes each file OUTSIDE_FILES names in the clone as the planner.
+$outsidePlannerBin = Join-Path $Work 'runner-outside-planner-bin'
+New-Item -ItemType Directory -Force $outsidePlannerBin | Out-Null
+Set-Content -LiteralPath (Join-Path $outsidePlannerBin 'copilot.ps1') -Value @'
+$plan = Join-Path (Get-Location) 'PLAN.md'
+$text = [IO.File]::ReadAllText($plan)
+if ($text -match '(?m)^### \[\?\] 1\. ') {
+    $clone = Join-Path (Split-Path -Parent (Split-Path -Parent (git rev-parse --path-format=absolute --git-common-dir))) 'target'
+    foreach ($name in ($env:OUTSIDE_FILES -split ',' | Where-Object { $_ })) { Set-Content -LiteralPath (Join-Path $clone $name) -Value $env:OUTSIDE_TEXT }
+    $text = ($text -replace '(?m)^### \[\?\] 1\. ', '### [x] 1. ') -replace '(?m)^- Escalation:.*\r?\n', ''
+}
+else { $text = $text -replace '(?m)^### \[ \] 1\. ', '### [?] 1. ' }
+[IO.File]::WriteAllText($plan, $text)
+'@
+if (-not $IsWindows) {
+    Set-Content (Join-Path $outsidePlannerBin 'copilot') "#!/usr/bin/env sh`nexec pwsh -NoProfile -File `"`$(dirname `"`$0`")/copilot.ps1`" `"`$@`"`n"
+    chmod +x (Join-Path $outsidePlannerBin 'copilot')
+}
+$outsidePlannerFailures = @(
+    $before = git -C $outsideClone rev-list --count HEAD
+    $run = & $outsideRun 'fixture/target' 'a.txt,c.txt' 'eight' '`a.txt` (edit)' '-Replan copilot' '' $outsidePlannerBin
+    if ($run.Code -ne 3 -or -not $run.Output.Contains("that the step doesn't list: c.txt")) { "a step the planner completed with a file it doesn't list: exit $($run.Code), expected 3 with that reason" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne $before) { 'a step the planner completed with an unlisted file was committed' }
+    Invoke-Git -C $outsideClone checkout -q -- a.txt
+    Remove-Item -LiteralPath (Join-Path $outsideClone 'c.txt')
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'eight' '`a.txt` (edit)' '-Replan copilot' '' $outsidePlannerBin
+    if ($run.Code -ne 0) { "a step the planner completed with its listed file: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ($run.Output -notmatch 're-planned \(copilot\) .*committed in \S') { 'the summary row of the step the planner completed does not say it was committed in the clone' }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne [string]([int]$before + 1) -or ((@(git -C $outsideClone show --name-only --format= HEAD) -join ',') -ne 'a.txt') -or (git -C $outsideClone status --porcelain)) { 'the step the planner completed did not commit a.txt alone in the clone' }
+    # A step the planner marks done with every listed file as it was commits nothing, and its row says so.
+    $before = git -C $outsideClone rev-list --count HEAD
+    $run = & $outsideRun 'fixture/target' '' 'eight' '`a.txt` (edit)' '-Replan copilot' '' $outsidePlannerBin
+    if ($run.Code -ne 0) { "a step the planner completed with no file changed: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ($run.Output -notmatch 're-planned \(copilot\) .*no commit: the step changed no file' -or $run.Output -match 're-planned \(copilot\) .*committed in') { 'the summary row of a step the planner completed with no file changed does not say no commit was made' }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne $before) { 'a step the planner completed with no file changed made a commit in the clone' }
+)
+Check 'workflow: Invoke-PlanSteps commits a step the planner completed in the outside plan''s clone, saying in its summary row whether it did, and stops on a file the planner changed there that the step doesn''t list' (-not $outsidePlannerFailures) ($outsidePlannerFailures -join '; ')
+# The runner stops an outside plan on a target folder that is a subfolder of a repository, not a clone's root, and on
+# a clone with no user.email, with the global and system Git configuration kept from giving one, and gives the claude
+# re-planner --add-dir <clone>: a stand-in claude first on PATH records its arguments after -p and the prompt.
+Set-Content -LiteralPath (Join-Path $outsideBin 'claude.ps1') -Value @'
+Set-Content -LiteralPath (Join-Path $PSScriptRoot 'claude-args.txt') -Value @($args | Select-Object -Skip 2)
+'@
+if (-not $IsWindows) {
+    Set-Content (Join-Path $outsideBin 'claude') "#!/usr/bin/env sh`nexec pwsh -NoProfile -File `"`$(dirname `"`$0`")/claude.ps1`" `"`$@`"`n"
+    chmod +x (Join-Path $outsideBin 'claude')
+}
+$outsideCaseFailures = @(
+    $before = git -C $outsideClone rev-list --count HEAD
+    # The folder beside the main checkout named after the target, inside a repository made of the fixture's root for
+    # this run alone.
+    Invoke-Git -C $outsideRoot init -q -b main
+    New-Item -ItemType Directory -Force (Join-Path $outsideRoot 'sub') | Out-Null
+    $run = & $outsideRun 'fixture/sub' 'a.txt' 'nine'
+    Remove-Item -LiteralPath (Join-Path $outsideRoot '.git'), (Join-Path $outsideRoot 'sub') -Recurse -Force
+    if ($run.Code -ne 1 -or -not $run.Output.Contains("isn't the root of a clone of the plan's target, fixture/sub")) { "a target folder that is a subfolder of a repository: exit $($run.Code), expected 1 with that reason" }
+    Invoke-Git -C $outsideClone config --unset user.email
+    $savedGlobal = $env:GIT_CONFIG_GLOBAL
+    $savedNoSystem = $env:GIT_CONFIG_NOSYSTEM
+    $env:GIT_CONFIG_GLOBAL = Join-Path $Work 'runner-outside-missing.gitconfig'
+    $env:GIT_CONFIG_NOSYSTEM = '1'
+    try { $run = & $outsideRun 'fixture/target' 'a.txt' 'nine' }
+    finally { $env:GIT_CONFIG_GLOBAL = $savedGlobal; $env:GIT_CONFIG_NOSYSTEM = $savedNoSystem }
+    Invoke-Git -C $outsideClone config user.email template-test@example.invalid
+    if ($run.Code -ne 1 -or $run.Output -notmatch 'stopped: Git has no user\.email for .*[\\/]target, so step commits would fail') { "a clone with no user.email: exit $($run.Code), expected 1 with that reason" }
+    $run = & $outsideRun 'fixture/target' '' 'nine' '`a.txt` (edit)' '-Replan claude'
+    $claudeArgs = @(Get-Content -LiteralPath (Join-Path $outsideBin 'claude-args.txt') -ErrorAction SilentlyContinue)
+    $at = [array]::IndexOf($claudeArgs, '--add-dir')
+    # The temporary folder may be a short 8.3 path, which git gives in full: compare the two as git reads them.
+    $dirOk = $at -ge 0 -and $at + 1 -lt $claudeArgs.Count -and (git -C $claudeArgs[$at + 1] rev-parse --show-toplevel) -eq (git -C $outsideClone rev-parse --show-toplevel)
+    if ($run.Code -ne 3 -or -not $dirOk) { "the claude re-planner of an outside plan: exit $($run.Code), expected 3, with --add-dir <clone> among its arguments: $($claudeArgs -join ' ')" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne $before -or (git -C $outsideClone status --porcelain)) { 'a stopped run made a commit or left a change in the clone' }
+)
+Check 'workflow: Invoke-PlanSteps stops an outside plan on a target folder that isn''t a clone''s root and on a clone with no user.email, and gives the claude re-planner --add-dir <clone>' (-not $outsideCaseFailures) ($outsideCaseFailures -join '; ')
+# A plan checked out with CRLF line endings, as core.autocrlf gives, reads its Target: and Files lines as one with LF
+# does: its step commits the same way in the clone, and the plan keeps its line endings.
+$outsideCrlfFailures = @(
+    $before = git -C $outsideClone rev-list --count HEAD
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'ten' -Crlf
+    if ($run.Code -ne 0) { "a plan with CRLF line endings: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    $subject = git -C $outsideClone log -1 --format=%s
+    $stepFiles = @(git -C $outsideClone show --name-only --format= HEAD) -join ','
+    if ((git -C $outsideClone rev-list --count HEAD) -ne [string]([int]$before + 1) -or $subject -ne 'Plan step 1: Edit a' -or $stepFiles -ne 'a.txt' -or (git -C $outsideClone status --porcelain)) { "the CRLF plan's step did not commit a.txt alone as 'Plan step 1: Edit a' in the clone: '$subject' with '$stepFiles'" }
+    $crlfText = Get-Content -Raw -LiteralPath (Join-Path $outsideTree 'PLAN.md')
+    if (-not $crlfText.Contains("### [x] 1. Edit a`r`n") -or $crlfText -match '(?<!\r)\n') { 'the CRLF plan is not marked [x] with its CRLF line endings kept' }
+)
+Check 'workflow: Invoke-PlanSteps reads an outside plan with CRLF line endings, as core.autocrlf checks it out, as one with LF and commits its step the same way in the clone' (-not $outsideCrlfFailures) ($outsideCrlfFailures -join '; ')
 
 ''
 $m = @(Get-MissingText $rulesJinja ('## Backlog', 'as ADR-0042 and ADR-0051 in `docs/decisions/project-template/` say', 'Epic › Story, Task or Bug › Sub-task', 'an issue of type Story, Task or Bug', 'takes `sub_issue_id`', 'takes `issue_id`', 'never pipe it into a shell variable'))
@@ -1628,6 +1910,9 @@ $m += @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') 'with eac
 Check 'workflow: a Template line names each template issue with the template repository, and ship-plan writes a bare issue number on one that way' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ('template\.claude\commands\orchestrate-plan.md', 'template\.github\skills\orchestrate-plan\SKILL.md', 'template\.github\agents\copilot-orchestrator.agent.md', 'template\.github\agents\hybrid-orchestrator.agent.md', '.claude\commands\orchestrate-plan.md') 'make no commit, and say `no commit: the step changed no file` in its row of the summary table')
 Check 'workflow: orchestrate-plan makes no commit for a step that changes no file and says so in its summary table' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ('template\.claude\commands\orchestrate-plan.md', 'template\.github\skills\orchestrate-plan\SKILL.md', 'template\.github\agents\copilot-orchestrator.agent.md', 'template\.github\agents\hybrid-orchestrator.agent.md', '.claude\commands\orchestrate-plan.md') ('it is an outside plan, whose steps commit in the target''s clone, the folder named after `<repo>` beside the main checkout', 'check that `git -C <clone> branch --show-current` prints the branch `git branch --show-current` prints in the plan''s folder', 'with `git -C <clone> add <those files>`, and commit `Plan step N: <title>` there. Make no commit in the plan''s worktree for the step', 'say `committed in <clone>; no commit in the worktree` in its row of the summary table'))
+$m += @(Get-MissingText ($doneWhenExecutors + '.claude\commands\execute-step.md') ('it is an outside plan, and you work in the target''s clone, the folder named after `<repo>` beside the main checkout', 'each path on the step''s `- Files:` line is relative to that clone''s root', 'or `git -C <clone> checkout -- <file>` for an outside plan''s file'))
+Check 'workflow: orchestrate-plan commits an outside plan''s step in the target''s clone, staging only its listed files, with no commit in the plan''s worktree, and says so in its summary table; every executor works in that clone' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($shipFiles + 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', '.claude\commands\ship-plan.md') 'apart from the two exceptions the plan format names: in a template update''s plan, the changelog step comes right before the gate, which stays last')
 Check 'workflow: the changelog rules name the plan format exceptions to the last step that writes the changelog entries' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($shipFiles + 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', '.claude\commands\ship-plan.md') 'then it keeps that step, in the same place, to set `version.json` alone, as the paragraph on it below says')
@@ -1806,7 +2091,7 @@ $m = @(Get-MissingText $epicCloudFiles ('When it is `blocked` and its `confirmed
 $m += @(Get-MissingText $epicRunnerFiles ('and `confirmed` or not, which is `true` where it is', 'the entry also has `"confirmed":true`'))
 Check 'workflow: a run-epic worker blocked after a result of its own needs the person, not the confirmation, and the pass takes its repository actions' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText $stopFiles ('Leave out too every run whose `event` is `issue_comment`, `issues`, `pull_request_target`', 'a list that kept it would never hold still'))
+$m = @(Get-MissingText $stopFiles ('every run GitHub files under the commit for an issue, a pull request, a review or a discussion', 'never the runs themselves'))
 Check 'workflow: Stop the Line leaves out the runs GitHub files under the newest commit for an issue, a pull request or a discussion' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($updatePlanFiles + $issuePlanFiles) ('When the request changes `package_manager`, the update moves `build_command` and `test_command`', 'whose Files line is `pnpm-lock.yaml` when the output names the lock file'))
@@ -2270,7 +2555,7 @@ $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When the failure is in t
 $m += @(Get-MissingText $stopFiles 'A failure the pull request causes whose fix lies only in another repository gets no fix step here')
 Check 'workflow: a failed check whose fix lies only in another repository stops the entry and names the issues it waits on' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText $stopFiles ('A failed run is superseded, and leaves the list too, when a later run of the same workflow on the same commit completed with `success`', 'the same `path` and a higher `run_number`'))
+$m = @(Get-MissingText $stopFiles ('`failed=<url><TAB><path><TAB><attempt>` for each run on the commit', 'that no later run of the same workflow on the commit superseded by passing'))
 Check 'workflow: Stop the Line leaves out a failed run that a later run of the same workflow passed on the same commit' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
