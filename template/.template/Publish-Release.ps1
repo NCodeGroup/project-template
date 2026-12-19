@@ -146,7 +146,7 @@
     Without AGENTS.md it runs as under release: none.
 
 .PARAMETER OutFile
-    The file -Notes writes, UTF-8 without a byte order mark.
+    The file -Notes writes, UTF-8 without a byte order mark, with LF line endings and one line feed at its end.
 
 .EXAMPLE
     ./.template/Publish-Release.ps1 -Commit $env:GITHUB_SHA
@@ -475,7 +475,8 @@ function Write-VersionNote([string]$Version, [string]$Path) {
         throw "$changelogName at $sha has no section for $number, and the project keeps no entry files in changelog.d/: there are no notes to write."
     }
     if (-not "$text".Trim()) { throw "The notes for $number at $sha are empty: nothing to write." }
-    Set-Content -LiteralPath $Path -Value $text -Encoding utf8NoBOM
+    # The notes keep the LF line endings of the text they come from and end with one line feed, on every platform.
+    Set-Content -LiteralPath $Path -Value ($text.TrimEnd() + "`n") -Encoding utf8NoBOM -NoNewline
     "Wrote the notes of $number, read at $(if ($tag) { "the tag $tag" } else { $sha }), to $Path."
 }
 
