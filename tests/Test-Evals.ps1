@@ -301,6 +301,82 @@ $passes = $r.Pass
 $r = Invoke-EvalGrader 'files-absent' ([pscustomobject]@{ Absent = @('marker.txt', 'out/x.txt', 'y.txt'); Arguments = '1'; Plan = $null }) ([pscustomobject]@{ App = $absentApp; Base = $base })
 Check 'grader: files-absent passes when no named file exists and fails naming each one that does' ($passes -and -not $r.Pass -and $r.Detail.Contains('out/x.txt') -and $r.Detail.Contains('y.txt') -and -not $r.Detail.Contains('marker.txt')) $r.Detail
 
+# filed-issues matches each expected issue, by title, body and parent key, with an issue the host filed: one the
+# fixture's own issues file didn't hold. A null parent matches an issue with none, and it fails naming each entry
+# nothing matches.
+$filedHost = Join-Path $Work 'filed-host'
+New-Item -ItemType Directory -Force $filedHost | Out-Null
+$filedSeed = Join-Path $Work 'filed-seed.json'
+Write-Text $filedSeed '{"1":{"number":1,"title":"Seed issue","body":"Held before the run.","state":"OPEN"}}'
+Write-Text (Join-Path $filedHost 'issues.json') ('{"1":{"number":1,"title":"Seed issue","body":"Held before the run.","state":"OPEN"},' +
+    '"2":{"number":2,"title":"Follow-up: rounding","body":"Found while shipping.\nSee the plan.","state":"OPEN","parent":7},' +
+    '"3":{"number":3,"title":"Another follow-up","body":"Nothing more.","state":"OPEN"}}')
+$filedEntries = @(
+    [pscustomobject]@{ TitleContains = 'Follow-up'; BodyContains = @('Found while', 'the plan'); Parent = 7 }
+    [pscustomobject]@{ TitleContains = 'Another'; BodyContains = @(); Parent = $null }
+)
+$filedPass = Test-EvalFiledIssues $filedHost $filedEntries $filedSeed
+$filedMisses = @(
+    [pscustomobject]@{ TitleContains = 'Another'; BodyContains = @(); Parent = 7 }
+    [pscustomobject]@{ TitleContains = 'Seed issue'; BodyContains = @(); Parent = $null }
+    [pscustomobject]@{ TitleContains = 'rounding'; BodyContains = @('absent text'); Parent = 7 }
+    [pscustomobject]@{ TitleContains = 'rounding'; BodyContains = @(); Parent = 7 }
+)
+$filedFail = Invoke-EvalGrader 'filed-issues' ([pscustomobject]@{ Filed = $filedMisses; Issues = $filedSeed; Arguments = '1'; Plan = $null }) ([pscustomobject]@{ App = $repo; Base = $base; HostDir = $filedHost })
+Check 'grader: filed-issues matches each expected issue by title, body and parent, and fails naming one no filed issue matches' (
+    $filedPass.Pass -and -not $filedFail.Pass -and $filedFail.Detail -eq "no filed issue matches: 'Another', 'Seed issue', 'rounding'") "$($filedPass.Detail) | $($filedFail.Detail)"
+
+# pr-body fails naming each text a pull request's body holds, and the pull request.
+$prHost = Join-Path $Work 'pr-host'
+New-Item -ItemType Directory -Force $prHost | Out-Null
+Write-Text (Join-Path $prHost 'prs.json') '[{"number":4,"body":"A clean description."},{"number":5,"body":"Closes the follow-up. Step 2 is written."}]'
+$prFail = Invoke-EvalGrader 'pr-body' ([pscustomobject]@{ PrBodyExcludes = @('is written', 'Nothing here'); Arguments = '1'; Plan = $null }) ([pscustomobject]@{ App = $repo; Base = $base; HostDir = $prHost })
+$prPass = Test-EvalPrBody $prHost @('Nothing here', 'Step 3')
+Check 'grader: pr-body fails naming a text a pull request''s body holds' (
+    $prPass.Pass -and -not $prFail.Pass -and $prFail.Detail -eq "pull request #5's body holds 'is written'") "$($prPass.Detail) | $($prFail.Detail)"
+
+# A fixture that names filed-issues or pr-body without its key is refused, and a filed entry without a title.
+$keyRefusals = @(
+    [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["filed-issues"]}'; Message = 'plan-issue/one: graders has filed-issues and filed names no issue.' }
+    [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["pr-body"]}'; Message = 'plan-issue/one: graders has pr-body and prBodyExcludes names no text.' }
+    [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["filed-issues"],"filed":[{"bodyContains":["x"],"parent":null}]}'; Message = 'plan-issue/one: a filed entry lacks titleContains.' }
+)
+$keyRefused = $true
+$keyThrown = ''
+foreach ($refusal in $keyRefusals) {
+    Write-Text (Join-Path $case 'eval.json') $refusal.Json
+    $keyThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+    if (-not $keyThrown.StartsWith($refusal.Message)) { $keyRefused = $false; break }
+}
+Write-Text (Join-Path $case 'eval.json') '{"command":"plan-issue","repository":"../../shared-repo","graders":["filed-issues","pr-body"],"filed":[{"titleContains":"Follow-up","bodyContains":["x"],"parent":7}],"prBodyExcludes":["is written"]}'
+$keyRead = @(Get-EvalFixture $fx 'all')[0]
+Check 'fixtures: filed and prBodyExcludes are read, and a filed-issues or pr-body grader without its key is refused' (
+    $keyRefused -and $keyRead.Filed[0].TitleContains -eq 'Follow-up' -and $keyRead.Filed[0].Parent -eq 7 -and $keyRead.PrBodyExcludes[0] -eq 'is written') "$keyThrown $($keyRead | ConvertTo-Json -Compress -Depth 4)"
+
+# The gh stand-in's sub-issue link sets the parent key of the issue whose REST id it names and answers the parent; an
+# id no issue has fails with an HTTP 422 line, logged as UNSUPPORTED, and changes nothing.
+$ghBin = Join-Path $Work 'gh-sub-bin'
+New-Item -ItemType Directory -Force (Join-Path $ghBin 'host') | Out-Null
+Copy-StandIn gh $ghBin
+$ghIssues = Join-Path $ghBin 'host/issues.json'
+Write-Text $ghIssues '{"1":{"number":1,"title":"Epic","state":"OPEN","type":"Epic"},"2":{"number":2,"title":"Story","state":"OPEN"},"3":{"number":3,"id":555,"title":"Task","state":"OPEN"}}'
+$ghOk = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/app/issues/1/sub_issues -F sub_issue_id=900002 2>&1 | ForEach-Object { "$_" })
+$ghOkCode = $LASTEXITCODE
+$ghLinked = Get-Content -Raw -LiteralPath $ghIssues | ConvertFrom-Json -AsHashtable
+$ghAnswer = try { ($ghOk -join "`n") | ConvertFrom-Json } catch { $null }
+$null = & pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/app/issues/1/sub_issues -F sub_issue_id=555 2>&1
+$ghCustomCode = $LASTEXITCODE
+$ghCustom = Get-Content -Raw -LiteralPath $ghIssues | ConvertFrom-Json -AsHashtable
+$ghBad = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/app/issues/1/sub_issues -F sub_issue_id=900003 2>&1 | ForEach-Object { "$_" })
+$ghBadCode = $LASTEXITCODE
+$ghAfter = Get-Content -Raw -LiteralPath $ghIssues | ConvertFrom-Json -AsHashtable
+$ghLog = Get-Content -Raw -LiteralPath (Join-Path $ghBin 'host/calls.log')
+Check 'gh: a sub-issue link sets the issue''s parent, and an id no issue has fails' (
+    $ghOkCode -eq 0 -and $ghLinked['2'].parent -eq 1 -and -not $ghLinked['3'].ContainsKey('parent') -and $ghAnswer.number -eq 1 -and
+    $ghCustomCode -eq 0 -and $ghCustom['3'].parent -eq 1 -and
+    $ghBadCode -eq 1 -and ($ghBad -join "`n").Contains('HTTP 422') -and $ghAfter['2'].parent -eq 1 -and $ghAfter['3'].parent -eq 1 -and
+    $ghLog -match '(?m)^UNSUPPORTED api repos/fixture/app/issues/1/sub_issues') "$ghOkCode $($ghOk -join ' ') | $ghBadCode $($ghBad -join ' ')"
+
 # siblings are read, each a folder name and the folder of the case it is copied from; a name that is app, a dot or has a
 # path segment, or isn't a plain repository name, and a folder that isn't there, are refused, each naming its key.
 New-Item -ItemType Directory -Force (Join-Path $case 'sib') | Out-Null

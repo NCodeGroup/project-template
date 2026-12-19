@@ -32,7 +32,7 @@ An optional alerts-unreadable.txt makes every read of both alert routes, with or
 An optional code-scanning-unanalyzed.txt stands for a repository whose code scanning runs but has no analysis of a pull request's merge ref: a code scanning read with a ref= query fails with exit 1 and an HTTP 404 line, no analysis found, on stderr (logged as NOTFOUND), a read of one alert by its number is not found, and a read without a ref lists no alert, so a test reaches a command's rule for a code scanning read that finds no analysis of the merge ref.
 api repos/<owner>/<repo>/pulls/<number>/files and its /commits (paged by per_page and page) list the files the pull request's branch on origin changes from its base branch, each with its filename and status, and its commits, oldest first, each with its sha and parents; when the base or head branch isn't on origin, or git can't read them, the call fails (logged as UNSUPPORTED) and never answers an empty list.
 api repos/<owner>/<repo>/issues/<number>/comments (GET paged, POST a body), pulls/<number>/comments/<id>/replies (POST, to a thread's first comment) save and answer comments and thread replies as the pr comment command and the GraphQL reply do; /ccr resolve, auto-merge and draft routes, and a PATCH of pulls/<number> under forbidden.txt's pr edit, are refused (FORBIDDEN).
-api repos/<owner>/<repo>/issues/<number> also gives an issue's REST id (900000 plus its number, unless its entry in issues.json has an id), its html_url, its type as type.name from the entry's type key (Epic, Story, Task or Bug, else null), its parent_issue_url from its parent key, its sub_issues_summary, counted over the issues whose parent key is its number, and its issue_dependencies_summary, counted over its blocked_by key, a list of issue numbers; api repos/<owner>/<repo>/issues/<number>/sub_issues and its /dependencies/blocked_by (paged by per_page and page) list those issues, each with its id, number, title, state and html_url; an entry whose blocked_by_fails key is true has its /dependencies/blocked_by read fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), so a test reaches a command's rule for a read that fails. api repos/<owner>/<repo> answers the repository fixture/app, as a command reads its full_name.
+api repos/<owner>/<repo>/issues/<number> also gives an issue's REST id (900000 plus its number, unless its entry in issues.json has an id), its html_url, its type as type.name from the entry's type key (Epic, Story, Task or Bug, else null), its parent_issue_url from its parent key, its sub_issues_summary, counted over the issues whose parent key is its number, and its issue_dependencies_summary, counted over its blocked_by key, a list of issue numbers; api repos/<owner>/<repo>/issues/<number>/sub_issues and its /dependencies/blocked_by (paged by per_page and page) list those issues, each with its id, number, title, state and html_url; a POST of api repos/<owner>/<repo>/issues/<number>/sub_issues with -F sub_issue_id=<id> sets the parent key of the issue in issues.json whose REST id is <id> to <number> and answers the parent issue as the issue route does, and an <id> no issue has fails with exit 1 and an HTTP 422 line on stderr (logged as UNSUPPORTED); an entry whose blocked_by_fails key is true has its /dependencies/blocked_by read fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), so a test reaches a command's rule for a read that fails. api repos/<owner>/<repo> answers the repository fixture/app, as a command reads its full_name.
 api -X GET search/issues answers the open issues of issues.json that carry the query's label:"<name>", for repo:fixture/app only, as the problems-and-lessons section searches for one that covers an item; a POST to api repos/<owner>/<repo>/issues files an issue there, with its title, body, type and labels[] fields, as that section files one.
 An optional board.json holds the organization's one GitHub Project, {"owner", "number", "fields", "items", "moves"}, which the REST Projects API routes serve: api orgs/<owner>/projectsV2/<number>/fields answers its fields (a page after the first is empty); a POST of orgs/<owner>/projectsV2/<number>/items with -f type=Issue -f owner=fixture -f repo=app -F number=<an issue in issues.json> adds the issue's item and answers it, or, when the board has it already, fails with exit 1 and `gh: Content already exists in this project (HTTP 422)` on stderr (logged as EXISTS), as GitHub's REST API does; a GET of orgs/<owner>/projectsV2/<number>/items with -f q=<filter> or ?q=<filter> lists the board's items, each with its content's number and repository_url, keeping those whose number the filter names, where the filter holds only repo:fixture/app and issue numbers (another term is unsupported); when board.json's items_fails key is true, that read fails with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), as an entry's blocked_by_fails does, so a test reaches a command's rule for a failed items read; and -X PATCH of .../items/<item id> --input <file>, whose first fields entry names the Status field's id and one of its options' id as its value, sets the item's status to that option's name.raw (each option's name is {raw, html}, as GitHub's REST API answers it), appends {number, status} to moves and logs MOVE #<number> <status>. A call for another project, or without board.json, fails as not found (NOTFOUND); any other projectsV2 call, or an edit that names another field or option, is unsupported (UNSUPPORTED).
 #>
@@ -322,6 +322,26 @@ function Get-SubIssueNumbers([string]$Number, $Issues) {
 function Get-BlockerNumbers([string]$Number, $Issues) {
     return @(@($Issues[$Number].blocked_by) | Where-Object { $null -ne $_ -and $Issues.ContainsKey("$_") } | ForEach-Object { "$_" })
 }
+# An issue as the issue route answers it: its list entry with its body, labels, type, parent and the summaries of its
+# sub-issues and of the issues it is blocked by and blocks.
+function Get-IssueDetail([string]$Number, $Issues) {
+    $issue = $Issues[$Number]
+    $result = Get-IssueEntry $Number $Issues
+    $result.body = $issue.body
+    $result.labels = $issue.labels
+    $result.type = $(if ($issue.type) { @{ name = "$($issue.type)" } } else { $null })
+    $result.parent_issue_url = $(if ($issue.parent) { "https://api.github.com/repos/fixture/app/issues/$($issue.parent)" } else { $null })
+    $subs = @(Get-SubIssueNumbers $Number $Issues)
+    $done = @($subs | Where-Object { "$($Issues[$_].state)" -ne 'OPEN' }).Count
+    $result.sub_issues_summary = @{ total = $subs.Count; completed = $done; percent_completed = $(if ($subs.Count) { [int](100 * $done / $subs.Count) } else { 0 }) }
+    $blockers = @(Get-BlockerNumbers $Number $Issues)
+    $blocking = @(@($Issues.Keys) | Where-Object { @(Get-BlockerNumbers $_ $Issues) -contains $Number })
+    $result.issue_dependencies_summary = @{
+        blocked_by = @($blockers | Where-Object { "$($Issues[$_].state)" -eq 'OPEN' }).Count; total_blocked_by = $blockers.Count
+        blocking = @($blocking | Where-Object { "$($Issues[$_].state)" -eq 'OPEN' }).Count; total_blocking = $blocking.Count
+    }
+    return $result
+}
 
 if ("$($args[0])" -eq '--version') { 'gh version 2.99.0 (stand-in)'; exit 0 }
 
@@ -549,22 +569,7 @@ if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/issues/(\d+)$') {
     $number = $Matches[1]
     $issues = Read-Json 'issues.json' @{}
     if (-not $issues.ContainsKey($number)) { Stop-Call NOTFOUND "gh stand-in: no issue $number" }
-    $issue = $issues[$number]
-    $result = Get-IssueEntry $number $issues
-    $result.body = $issue.body
-    $result.labels = $issue.labels
-    $result.type = $(if ($issue.type) { @{ name = "$($issue.type)" } } else { $null })
-    $result.parent_issue_url = $(if ($issue.parent) { "https://api.github.com/repos/fixture/app/issues/$($issue.parent)" } else { $null })
-    $subs = @(Get-SubIssueNumbers $number $issues)
-    $done = @($subs | Where-Object { "$($issues[$_].state)" -ne 'OPEN' }).Count
-    $result.sub_issues_summary = @{ total = $subs.Count; completed = $done; percent_completed = $(if ($subs.Count) { [int](100 * $done / $subs.Count) } else { 0 }) }
-    $blockers = @(Get-BlockerNumbers $number $issues)
-    $blocking = @(@($issues.Keys) | Where-Object { @(Get-BlockerNumbers $_ $issues) -contains $number })
-    $result.issue_dependencies_summary = @{
-        blocked_by = @($blockers | Where-Object { "$($issues[$_].state)" -eq 'OPEN' }).Count; total_blocked_by = $blockers.Count
-        blocking = @($blocking | Where-Object { "$($issues[$_].state)" -eq 'OPEN' }).Count; total_blocking = $blocking.Count
-    }
-    Write-Result $result
+    Write-Result (Get-IssueDetail $number $issues)
     exit 0
 }
 if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/issues/(\d+)/(sub_issues|dependencies/blocked_by)(\?.*)?$') {
@@ -575,6 +580,24 @@ if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/issues/(\d+)/(sub_issues|d
     if ($list -eq 'dependencies/blocked_by' -and $issues[$number].blocked_by_fails) { Stop-Call UNREADABLE "gh: HTTP 502: the stand-in fails the read of the issues #$number is blocked by (blocked_by_fails)" }
     $found = $(if ($list -eq 'sub_issues') { @(Get-SubIssueNumbers $number $issues) } else { @(Get-BlockerNumbers $number $issues) })
     Write-Result @(Get-Page @($found | ForEach-Object { Get-IssueEntry $_ $issues }))
+    exit 0
+}
+# The link of a filed issue under its epic: a POST of sub_issue_id, the REST id of an issue of issues.json, sets that
+# issue's parent key to the epic's number and answers the epic as the issue route does. An id no issue has fails as
+# GitHub's 422 does.
+if ("$($args[0])" -eq 'api' -and $apiPath -match '^repos/[^/]+/[^/]+/issues/(\d+)/sub_issues$' -and (Get-ApiMethod) -eq 'POST') {
+    $number = $Matches[1]
+    $issues = Read-Json 'issues.json' @{}
+    if (-not $issues.ContainsKey($number)) { Stop-Call NOTFOUND "gh stand-in: no issue $number" }
+    $subId = "$(Get-Field 'sub_issue_id')"
+    $linked = $null
+    if ($subId -match '^\d+$') {
+        $linked = @(@($issues.Keys) | Where-Object { (Get-IssueEntry $_ $issues).id -eq [long]$subId }) | Select-Object -First 1
+    }
+    if ($null -eq $linked) { Stop-Call UNSUPPORTED "gh: Validation Failed: no issue has the id '$subId' (HTTP 422)" }
+    $issues[$linked].parent = [int]$number
+    Write-Json 'issues.json' $issues
+    Write-Result (Get-IssueDetail $number $issues)
     exit 0
 }
 # The repository itself, as a command reads its owner and name with gh api repos/{owner}/{repo} --jq .full_name.
