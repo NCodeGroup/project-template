@@ -5,7 +5,10 @@
 .DESCRIPTION
     Builds a bare origin and a clone in a scratch folder, then walks a plan through its life: no plan, open steps, an
     escalated step, finished steps, a review, a stale review, the Landing section of AGENTS.md and its prelude, valid or not, a push to the default
-    branch, a release tag only the clone has, a tag, an upstream commit, an upstream commit read with and without -NoFetch, a second plan worktree, analysis worktrees, no plan, and uncommitted changes, then merged GitHub pull requests, one of them squash-merged with a head that merges the default branch into the plan's branch, as GitHub's Update branch does, which the clone never fetched and origin keeps only as refs/pull/<number>/head, with fixtures where origin lacks that ref, where one of two merged requests lacks it, and where -NoFetch leaves the head out, then the issues of a one-issue plan and a group plan, and an open issue on the Refs: line, then the follow-ups of a merged plan, filed or not, and with follow-ups: none, and whether the default branch takes changes only through pull requests, read through a stand-in for gh, with a gh that refuses GitHub's GraphQL API, as a Claude Code cloud session's does, and answers only the REST paths, then a published release and one gh api doesn't find, then a plan whose release another plan took, before and while its pull request is open, and whose version tag only the clone has or origin can't be asked about, and the version a pull request merged into the default branch names on its Release: line, in a body with CRLF line endings too, with origin's tag for that version, with tags without a v, and in a list gh api fails to read or that isn't JSON, which leave it unknown, and a version.json ahead of every tag, which names none, then Keep a Changelog headings, the changelog lines and the headings a section has twice, then the version tags merged into HEAD that the changelog has no section for, then the files that conflict with the default branch, before and while a pull request is open, then the decision records a plan adds whose number another plan's record took, before and while a pull request is open, with Get-DecisionRenumber called directly on a record numbered 0000, which it never renumbers, on a record in a folder the default branch lacks, which has no collision, on a branch Git can't find, and on a default branch whose copy of a record's folder Git can't read, which it answers unknown for, and on a record kept as a .md.jinja file whose number another plan's .md.jinja record took, which it names, then the plan an /address-feedback run leaves, which names its pull request on a Pull request: line, then a plan pushed through a session's push branch: the clone's plan.pushBranch setting, valid or not, the pull request found through that branch and through the branch the plan was pushed to, other plans' pull requests from it left out, and whether that branch is new, the plan's, landed, busy with another pull request, other work or unknown, then a new plan's empty Plan: commit on an earlier plan's pull request from that branch, merged with a merge commit or by squashing, and the plan's own pull request from it, merged with a merge commit, by squashing or by rebasing. After each move it runs
+    branch, a release tag only the clone has, a tag, an upstream commit, an upstream commit read with and without -NoFetch, a second plan worktree, analysis worktrees, no plan, and uncommitted changes, then merged GitHub pull requests, one of them squash-merged with a head that merges the default branch into the plan's branch, as GitHub's Update branch does, which the clone never fetched and origin keeps only as refs/pull/<number>/head, with fixtures where origin lacks that ref, where one of two merged requests lacks it, and where -NoFetch leaves the head out, then the issues of a one-issue plan and a group plan, and an open issue on the Refs: line, then the follow-ups of a merged plan, filed or not, and with follow-ups: none, and whether the default branch takes changes only through pull requests, read through a stand-in for gh, with a gh that refuses GitHub's GraphQL API, as a Claude Code cloud session's does, and answers only the REST paths, then a published release and one gh api doesn't find, then a plan whose release another plan took, before and while its pull request is open, and whose version tag only the clone has or origin can't be asked about, and the version a pull request merged into the default branch names on its Release: line, in a body with CRLF line endings too, with origin's tag for that version, with tags without a v, and in a list gh api fails to read or that isn't JSON, which leave it unknown, and a version.json ahead of every tag, which names none, then Keep a Changelog headings, the changelog lines and the headings a section has twice, then the version tags merged into HEAD that the changelog has no section for, then the files that conflict with the default branch, before and while a pull request is open, then the decision records a plan adds whose number another plan's record took, before and while a pull request is open, with Get-DecisionRenumber called directly on a record numbered 0000, which it never renumbers, on a record in a folder the default branch lacks, which has no collision, on a branch Git can't find, and on a default branch whose copy of a record's folder Git can't read, which it answers unknown for, and on a record kept as a .md.jinja file whose number another plan's .md.jinja record took, which it names, then the plan an /address-feedback run leaves, which names its pull request on a Pull request: line, then a plan pushed through a session's push branch: the clone's plan.pushBranch setting, valid or not, the pull request found through that branch and through the branch the plan was pushed to, other plans' pull requests from it left out, and whether that branch is new, the plan's, landed, busy with another pull request, other work or unknown, then a new plan's empty Plan: commit on an earlier plan's pull request from that branch, merged with a merge commit or by squashing, and the plan's own pull request from it, merged with a merge commit, by squashing or by rebasing,
+    then an outside plan, whose branch holds only empty Plan: and Re-plan step commits, done or not, reviewed or not,
+    or another commit, and its pull request into the target, from the target's own branch or the person's fork, open,
+    merged, closed, missing or unreadable. After each move it runs
     Get-PlanState.ps1, in a runspace of its own in this process that a check compares once with a pwsh of its own, and compares the key: value lines it prints with what the state should be. Prints PASS or FAIL
     per check and exits 1 on any failure.
 
@@ -2074,6 +2077,139 @@ try {
         $r = Test-State (Get-State $pRepo) @{ landed = 'yes'; pr = '10 MERGED'; merge = $pLandings[$how]; next = 'finish-plan' }
         Check "push: a plan whose pull request from the push branch merged $how is landed" $r.Ok $r.Detail
     }
+}
+finally { $env:PATH = $savedPath }
+
+# 24. An outside plan, whose steps commit in its target's clone: its own branch holds only empty Plan: and Re-plan
+# step commits, and its work lands through a pull request into the target, from the target's own branch or the
+# person's fork.
+$oDir = Join-Path $Work 'outside/github.com'
+$oRepo = Join-Path $oDir 'plan'
+$oClone = Join-Path $oDir 'target-clone'
+New-Item -ItemType Directory -Force $oDir | Out-Null
+Push-Location $oDir
+try {
+    Invoke-Git init -q --bare -b main (Join-Path $oDir 'origin.git')
+    Invoke-Git clone -q (Join-Path $oDir 'origin.git') $oRepo
+    Invoke-Git init -q -b main $oClone
+}
+finally { Pop-Location }
+[IO.File]::AppendAllText((Join-Path $oRepo '.git/info/exclude'), "PLAN.md`n")
+Add-Commit $oRepo 'README.md' 'Add README'
+Push-Location $oRepo
+try { Invoke-Git push -q origin HEAD:refs/heads/main; Invoke-Git switch -q -c worktree-outside; Invoke-Git commit -q --allow-empty -m 'Plan: Demo plan' }
+finally { Pop-Location }
+Add-Commit $oClone 'fix.txt' 'Plan step 1: Fix'
+$oPlan = Join-Path $oRepo 'PLAN.md'
+$oStray = 'none the branch holds a commit that is not an empty Plan: or Re-plan step commit, which an outside plan never lands'
+# Writes the outside plan with its second step marked Step2, reviewed at both heads as they stand.
+function Set-OutsidePlan([string]$Step2 = 'x', [string]$Issue = '#7', [string]$Extra = '') {
+    $text = (New-PlanText $Step2 "$(Get-Head $oRepo) $(Get-Head $oClone)" $Issue).Replace("Release: v0.2.0`n", "Target: octo-org/target-clone`n")
+    Write-Text $oPlan ($text + $Extra)
+}
+function New-TargetRequest([int]$Number, [string]$State, [switch]$Merged) {
+    $mergedAt = if ($Merged) { '2026-01-01T00:00:00Z' } else { $null }
+    @{ number = $Number; state = $State; merged_at = $mergedAt; head = @{ sha = (Get-Head $oClone); ref = 'worktree-outside' }; base = @{ ref = 'main' } }
+}
+$oTarget = @{ default_branch = 'main'; permissions = @{ push = $false } }
+$oUser = @{ login = 'octo-me' }
+$savedPath = $env:PATH
+$env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
+try {
+    Set-HostApi @{ 'repos/octo-org/target-clone' = $oTarget; user = $oUser }
+    Set-IssueStates @{ '7' = 'OPEN' }
+    Set-PushRequests @((New-TargetRequest 11 'closed'), (New-TargetRequest 12 'open'))
+    Set-OutsidePlan
+    $r = Test-State (Get-State $oRepo) @{ host = 'github'; target = 'octo-org/target-clone'; reviewed = 'current'; ahead = '1'; landed = 'yes'; pr = 'octo-org/target-clone#12 OPEN'; merge = '-'; 'pr-branch-state' = '-'; next = 'ship-plan' }
+    $oPath = [IO.File]::ReadAllText((Join-Path $bin 'pulls-path.txt'))
+    Check 'outside: an outside plan whose steps are done and reviewed and whose branch holds only its empty Plan: commit is landed' $r.Ok $r.Detail
+    Check 'outside: its pull request is the newest one from the person''s fork into the target while the session can''t push to the target' ($oPath -ceq 'repos/octo-org/target-clone/pulls?head=octo-me%3Aworktree-outside&state=all&per_page=100') "path: $oPath"
+
+    $oTarget.permissions.push = $true
+    Set-HostApi @{ 'repos/octo-org/target-clone' = $oTarget }
+    $r = Test-State (Get-State $oRepo) @{ pr = 'octo-org/target-clone#12 OPEN' }
+    $oPath = [IO.File]::ReadAllText((Join-Path $bin 'pulls-path.txt'))
+    Check 'outside: its pull request comes from the target''s own branch, with no read of the login, when the session can push to the target' ($r.Ok -and $oPath -ceq 'repos/octo-org/target-clone/pulls?head=octo-org%3Aworktree-outside&state=all&per_page=100') "$($r.Detail) path: $oPath"
+    $oTarget.permissions.push = $false
+    Set-HostApi @{ 'repos/octo-org/target-clone' = $oTarget; user = $oUser }
+
+    Push-Location $oRepo
+    try { Invoke-Git commit -q --allow-empty -m 'Re-plan step 2: Add b' }
+    finally { Pop-Location }
+    Set-OutsidePlan
+    $r = Test-State (Get-State $oRepo) @{ ahead = '2'; landed = 'yes'; next = 'ship-plan' }
+    Check 'outside: an empty Re-plan step commit leaves an outside plan landed' $r.Ok $r.Detail
+
+    Set-OutsidePlan ' '
+    $r = Test-State (Get-State $oRepo) @{ landed = 'no'; next = 'orchestrate-plan' }
+    Check 'outside: an outside plan with an open step is not landed' $r.Ok $r.Detail
+
+    Write-Text $oPlan (New-PlanText 'x' (Get-Head $oRepo)).Replace("Release: v0.2.0`n", "Target: octo-org/target-clone`n")
+    $r = Test-State (Get-State $oRepo) @{ reviewed = 'stale'; landed = 'no'; next = 'review-plan-diff' }
+    Check 'outside: an outside plan whose review is stale is not landed' $r.Ok $r.Detail
+
+    Set-PushRequests @((New-TargetRequest 12 'closed' -Merged))
+    Set-OutsidePlan
+    $r = Test-State (Get-State $oRepo) @{ pr = 'octo-org/target-clone#12 MERGED'; 'issue-state' = 'OPEN'; next = 'ship-plan' }
+    Check 'outside: once its pull request into the target merges, ship-plan comes next while an issue of this repository on the Issue: line is open' $r.Ok $r.Detail
+    Set-IssueStates @{ '7' = 'CLOSED'; '3' = 'OPEN' }
+    Set-OutsidePlan 'x' '#7 octo-org/target-clone#3'
+    $r = Test-State (Get-State $oRepo) @{ pr = 'octo-org/target-clone#12 MERGED'; 'issue-state' = 'OPEN'; next = 'finish-plan' }
+    Check 'outside: a merged pull request into the target names finish-plan once this repository''s issues are closed, whatever the target''s' $r.Ok $r.Detail
+
+    Set-PushRequests @((New-TargetRequest 12 'closed'))
+    Set-IssueStates @{ '7' = 'OPEN' }
+    Set-OutsidePlan 'x' '#7' "`n## Follow-ups`n`n- Add the stray check: make the state script name it.`n"
+    $r = Test-State (Get-State $oRepo) @{ pr = 'octo-org/target-clone#12 CLOSED'; 'issue-state' = 'OPEN'; unfiled = '1'; next = 'finish-plan' }
+    Check 'outside: a pull request into the target closed without merging names finish-plan, its issues open and its follow-ups unfiled' $r.Ok $r.Detail
+
+    Set-PushRequests @()
+    Set-OutsidePlan
+    $r = Test-State (Get-State $oRepo) @{ pr = '-'; landed = 'yes'; next = 'ship-plan' }
+    Check 'outside: an outside plan with no pull request into the target yet names ship-plan' $r.Ok $r.Detail
+
+    # A read that fails answers unknown, which finishes nothing, though the pull request merged and the issue is closed.
+    Set-IssueStates @{ '7' = 'CLOSED' }
+    Remove-Item -LiteralPath (Join-Path $bin 'pr.json')
+    $rList = Test-State (Get-State $oRepo) @{ pr = 'unknown'; next = 'ship-plan' }
+    Set-PushRequests @((New-TargetRequest 12 'closed' -Merged))
+    Set-HostApi @{ 'repos/octo-org/target-clone' = $oTarget }
+    $rUser = Test-State (Get-State $oRepo) @{ pr = 'unknown'; next = 'ship-plan' }
+    Set-HostApi @{ user = $oUser }
+    $rTarget = Test-State (Get-State $oRepo) @{ pr = 'unknown'; next = 'ship-plan' }
+    Set-HostApi @{ 'repos/octo-org/target-clone' = $oTarget; user = $oUser }
+    $rRead = Test-State (Get-State $oRepo) @{ pr = 'octo-org/target-clone#12 MERGED'; next = 'finish-plan' }
+    Check 'outside: a read of the target, the login or its pull requests that fails answers unknown and names ship-plan, never finish-plan' ($rList.Ok -and $rUser.Ok -and $rTarget.Ok -and $rRead.Ok) "list: $($rList.Detail); login: $($rUser.Detail); target: $($rTarget.Detail); read: $($rRead.Detail)"
+
+    Set-PushRequests @((New-TargetRequest 12 'open'))
+    Push-Location $oRepo
+    try { Invoke-Git commit -q --allow-empty -m 'Plan step 3: Nothing' }
+    finally { Pop-Location }
+    Set-OutsidePlan
+    $r = Test-State (Get-State $oRepo) @{ reviewed = 'current'; landed = 'no'; next = $oStray }
+    Check 'outside: an empty commit other than a Plan: or Re-plan step one leaves an outside plan not landed' $r.Ok $r.Detail
+    Push-Location $oRepo
+    try { Invoke-Git reset -q --hard HEAD~1 }
+    finally { Pop-Location }
+    Add-Commit $oRepo 'stray.txt' 'Plan: Stray'
+    Set-OutsidePlan
+    $r = Test-State (Get-State $oRepo) @{ reviewed = 'current'; landed = 'no'; pr = 'octo-org/target-clone#12 OPEN'; next = $oStray }
+    Check 'outside: a commit that changes a file leaves an outside plan not landed, even under a Plan: subject' $r.Ok $r.Detail
+
+    # A merge commit is no empty Plan: commit, though its subject is one and its tree is that of each of its parents.
+    Push-Location $oRepo
+    try {
+        Invoke-Git reset -q --hard HEAD~1
+        Invoke-Git switch -q -c outside-side
+        Invoke-Git commit -q --allow-empty -m 'Re-plan step 2: Add c'
+        Invoke-Git switch -q worktree-outside
+        Invoke-Git merge -q --no-ff -m 'Plan: Merge outside-side' outside-side
+        Invoke-Git branch -q -d outside-side
+    }
+    finally { Pop-Location }
+    Set-OutsidePlan
+    $r = Test-State (Get-State $oRepo) @{ reviewed = 'current'; landed = 'no'; pr = 'octo-org/target-clone#12 OPEN'; next = $oStray }
+    Check 'outside: a merge commit leaves an outside plan not landed, even under a Plan: subject and with its parents'' tree' $r.Ok $r.Detail
 }
 finally { $env:PATH = $savedPath }
 

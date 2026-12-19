@@ -194,6 +194,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `finish-plan` deletes a worktree folder that holds only folders and links with a command that never follows a link
   - **For:** Always
+- `finish-plan` finishes an outside plan once its pull request into the target has merged or closed, without asking whether to push, and stops while it is open or can't be read
+  - **For:** Always
 
 ## `offer-issues`
 
@@ -406,7 +408,9 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` and `run-issues-all-in` leave a follow-up only a session the run lacks can check, `run-issues` fast-forwards to a push it didn't make and reviews again, a summary job an earlier head's cancelled check run failed holds nothing back, and a delegated stage returns its problems and lessons for the run to file
   - **For:** Always
-- `run-issues` and `run-issues-all-in` leave out an issue whose files all lie in another repository, naming the `/plan-issue` command that plans it there
+- `run-issues` and `run-issues-all-in` leave out an issue whose files all lie in another repository that is a template project, naming the `/plan-issue` command that plans it there
+  - **For:** Always
+- `run-issues` and `run-issues-all-in` plan an issue whose files all lie in a repository that is no template project as an outside plan and end its entry once its draft pull request is open, and `run-epic` runs such a story from the main checkout it started in and waits on the person while that pull request is open
   - **For:** Always
 - `run-issues` appends no catch-up, merge or renumber step while NCode Review's review of the head is still running, and takes the step at a later check with that review's findings
   - **For:** Always
@@ -521,6 +525,11 @@ Each check is under the first command it names, or under Every Command when it n
 - `ship-plan` lists the protected paths the state script's `protected-paths` line names, edited by hand first, and stops when the line is `unknown`, and `run-issues-all-in` lists them the same way
   - **For:** Always
 - `ship-plan` shows the landing summary and goes on without asking when the extra instructions say `answered`, which also answers `run-feedback`'s question
+  - **For:** Always
+- `ship-plan` lands an outside plan through one draft pull request to its target
+  - It compares both commits on the `Reviewed:` line with the plan's head and the clone's, and pushes the clone's branch to the target or the person's fork, never creating one
+  - It opens the draft with the plan's own description and writes nothing else to another owner's repositories
+  - It runs no gate, writes no changelog entry, tags and publishes nothing, names the pull request in its report and stops with the commands to run when it can't push
   - **For:** Always
 
 ## `triage-issues`

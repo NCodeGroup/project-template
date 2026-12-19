@@ -276,7 +276,9 @@ It does the same when another pull request leaves a waiting pull request, or an 
 
 It does the same when the default branch takes a template update after the plan changed an answer in `.copier-answers.yml`: the steps merge the default branch in and render the plan's answers again at the new version.
 
-It leaves out an issue whose files all lie in another repository, as its Repositories callout or body says, and names the `/plan-issue <owner/repo>#<number>` that plans it from a session in that repository.
+It leaves out an issue whose files all lie in another repository that is a template project, as its Repositories callout or body says, and names the `/plan-issue <owner/repo>#<number>` that plans it from a session in that repository.
+
+When that repository is no template project, one without `.template/Get-PlanState.ps1`, it plans the issue as an outside plan and ends the entry once its draft pull request there is open, for you to read and mark ready ([ADR-0920](template/docs/decisions/project-template/0920-an-outside-plan-commits-in-its-targets-clone-and-lands-through-a-draft-pull-request.md)).
 
 It leaves out an issue you name whose change has already landed on the default branch, and closes it with an `Autopilot:` comment naming the commit that landed it; `/run-issues-all-in` does the same. It leaves out an issue you name that is already closed too, naming the commit that closed it, and makes no worktree for it.
 
@@ -449,6 +451,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - Once every story is Done, it posts the epic's retrospective, files the issues that record its lessons, each in the repository whose files it changes, and closes the epic: one Task in the epic's repository when every lesson belongs there, or else an Epic there with one Task per repository as its sub-issues.
     - A lesson for a repository the pass doesn't work in gets no issue: the retrospective names it for you to file.
   - It works only in the repositories the epic's Repositories callout names, and holds a story until its blocker's release is published, such as a library's version on nuget.org or an image's recorded digest in its registry ([ADR-0072](template/docs/decisions/project-template/0072-a-story-blocked-by-an-image-release-starts-once-the-registry-lists-its-digest.md)).
+    - A story in a repository that is no template project runs as an outside plan from the main checkout you started the run in: it waits on you once its draft pull request there is open, and is done once that pull request merges ([ADR-0920](template/docs/decisions/project-template/0920-an-outside-plan-commits-in-its-targets-clone-and-lands-through-a-draft-pull-request.md)).
   - In a Claude Code cloud session, each story's actions run in a child session of its own, so a repository's stories run side by side up to that limit, the session checks in every hour, and a stopped story is reported once ([ADR-0098](template/docs/decisions/project-template/0098-runs-watch-their-pull-requests-fix-what-blocks-them-and-run-independent-work-side-by-side.md)).
     - Each story's child session also attaches the other repositories its story needs that the epic's Repositories callout names, and every one of them for a merged story, so its plan reads their code and files its follow-ups there ([ADR-0099](template/docs/decisions/project-template/0099-epic-workers-reach-their-storys-repositories-and-person-only-work-stays-off-the-epic.md)).
     - Claude Code's auto mode may refuse to attach a repository even though `.claude/settings.json` allows it. The pass then stops before any action and names each repository it couldn't attach.
@@ -550,7 +553,12 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 - With `draft: yes` in the Landing section, or `/ship-plan draft`, it opens the pull request as a draft.
   - The default stays `draft: no`, so a template update never changes how an existing project lands.
   - `/run-issues` opens its pull requests as drafts either way.
+- For an outside plan, whose `Target:` line names another repository, it pushes the branch of that repository's clone to the repository, or to your fork of it when the session can't push there, and opens a draft pull request into its default branch with the plan's `## Pull request to the target` text.
+  - It creates no fork: when it needs one you haven't made, it stops and gives the command.
+  - It runs no gate, writes no changelog entry, tags and publishes nothing, and writes nothing else to another owner's repositories; when it can't push or open the pull request, it stops and gives the commands to run.
+  - You read the draft and mark it ready for review; once it merges, running `/ship-plan` again closes the plan's issues in this repository and files its follow-ups.
 - Once it has opened the pull request, or pushed to an open one, it watches it as `/run-feedback` does, until it merges or closes, or 24 hours pass with nothing to answer; `/run-issues`, which watches its pull requests itself, tells it not to.
+  - An outside plan's run watches nothing: its draft speaks to another project's maintainers, and you read it first.
 - With `merge: auto` in the Landing section, `/run-issues`, `/run-issues-all-in` and `/run-feedback` land a clean pull request themselves.
   - They run the default branch's copy of `.template/Test-MergeGate.ps1 -Landing -PullRequest <pr>` first, never the pull request's, and land only when it exits 0; otherwise they comment once with the parts it found missing or couldn't read, and leave the pull request for you.
   - Where they can't read NCode Review's approver secret, as in a Claude Code cloud session, the approver's approval of the pull request's head counts for it ([ADR-0091](template/docs/decisions/project-template/0091-the-landing-check-counts-the-approvers-approval-of-the-head-where-its-secret-cant-be-read.md)).
@@ -652,6 +660,9 @@ Once the work is upstream, run `/finish-plan` — in the plan's session, or `/fi
   - When a commit isn't on the default branch upstream, the script asks GitHub, with `gh`, for a merged pull request from the plan's branch.
   - The pull request's merge commit must be on the default branch, and its head must hold the branch's `HEAD` or have its tree, so a squash-merged or merge-queued pull request needs no answer.
 - When `landed` isn't `yes`, `/finish-plan` stops to ask.
+- For an outside plan, whose `Target:` line names another repository, `landed` is `yes` once its steps are done and reviewed and its branch holds only its empty `Plan:` and `Re-plan step` commits, which are never pushed.
+  - `/finish-plan` finishes it without asking once its pull request into that repository has merged or closed.
+  - It stops, without asking, while there is no such pull request or it is open, when its read fails, or when the branch holds another commit.
 - It also stops when Windows can't delete the folder because a terminal or VS Code window still has it open.
 
 To pull in template improvements, run `.\.template\Update-Project.ps1` ([Update-Project.ps1](docs/update-project.md)), or plan the update with `/plan-template-update`.

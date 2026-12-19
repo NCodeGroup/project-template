@@ -72,4 +72,7 @@
     - It reads as `stale` a review that names a commit the clone lacks and a target folder that is no clone's root
     - It reads a plan with CRLF line endings as it reads one with LF, and ignores a `Target:` line below the first `## ` heading
     - It finds the target's clone beside the main checkout when the plan's folder is a worktree under `.claude/worktrees/`
+    - It reads the branch as `landed: yes` once the steps are all done, the review is current and every commit after the default branch is an empty `Plan:` or `Re-plan step` commit, and as `no` with an open step, a stale review, an empty commit of another subject, a merge commit or a commit that changes a file
+    - It reads the newest pull request from the plan's branch into the target as `pr: <owner/repo>#<number> <state>`, from the target's own branch when the session can push to the target and from the person's fork otherwise, and as `unknown` when a read of the target, the login or the pull requests fails
+    - It names `ship-plan` until that pull request has merged or closed, `finish-plan` once it has, unless it merged while an issue of this repository on the `Issue:` line is open, and never `finish-plan` while the read is `unknown`
   - **For:** Always
