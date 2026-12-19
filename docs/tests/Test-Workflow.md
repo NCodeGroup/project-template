@@ -192,6 +192,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `finish-plan` deletes a worktree folder that holds only folders and links with a command that never follows a link
   - **For:** Always
+- `finish-plan` finishes an outside plan once its pull request into the target has merged or closed, without asking whether to push, and stops while it is open or can't be read
+  - **For:** Always
 
 ## `offer-issues`
 
