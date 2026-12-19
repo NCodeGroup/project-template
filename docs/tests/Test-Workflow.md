@@ -162,7 +162,7 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `decompose-issue` gives a story filed in its private epic's own repository a `Part of` line and keeps the visibility rule for a story filed in another repository, and files no story in a repository the epic hasn't created yet, naming the run that files the rest
   - **For:** Always
-- `decompose-issue` takes the decisions a `/plan-fable` run's posted report records as made, listing each in its `Record decisions` task, and stops when the read of the issue's comments fails (ADR-0921)
+- `decompose-issue` takes the decisions a `/plan-fable` run's posted report records as made, listing each in its `Record decisions` task, and stops when the read of the issue's comments fails (ADR-0922)
   - **For:** Always
 
 ## `execute-step`
@@ -205,7 +205,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `/plan-fable` and `/replan-fable` hand the planning to a subagent on Fable through the Agent tool when the session runs on another model, instead of stopping and saying to run `/model fable` (ADR-0909)
   - **For:** Always
-- `/plan-fable` sizes the work on Sonnet before any Fable planning, has its Fable planner size the plan again before it designs, and posts a stopped run's report and prototype on its issue, and `/replan-fable` has no size check (ADR-0921)
+- `/plan-fable` sizes the work on Sonnet before any Fable planning, has its Fable planner size the plan again before it designs, and posts a stopped run's report and prototype on its issue, and `/replan-fable` has no size check (ADR-0922)
   - **For:** Always
 
 ## `plan-feature`

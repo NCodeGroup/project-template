@@ -1,4 +1,4 @@
-# 0921. /plan-fable sizes the work before Fable designs it, and keeps a stopped run's design on the issue
+# 0922. /plan-fable sizes the work before Fable designs it, and keeps a stopped run's design on the issue
 
 - **Status:** Accepted
 - **Date:** 2026-12-18
