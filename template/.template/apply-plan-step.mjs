@@ -19,8 +19,8 @@
 // left, and the files are written only when every edit succeeded, so a failed step changes nothing.
 // Exit codes: 0 when every edit applied; 1 when one failed or a read failed; 2 for a missing or invalid step number or
 // an option it doesn't take; 3 when the step holds no edit in these shapes.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const usage = 'Usage: node .template/apply-plan-step.mjs <step number> [--plan <file>] [--root <folder>] [--check]';
@@ -143,14 +143,44 @@ export function parseEdits(stepLines, number, firstLine) {
   return edits;
 }
 
+// Whether an absolute path lies under the root, and isn't the root itself.
+function isUnder(root, absolute) {
+  const inside = relative(root, absolute);
+  return !(inside === '' || inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside));
+}
+
+// The real path of an absolute path: its nearest part that exists, with each symbolic link or junction in it resolved,
+// then the parts after it, which don't exist yet and so pass through no link. A part that can't be read, or a link
+// whose target is missing, throws, so a path that can't be resolved is refused.
+function realPath(absolute) {
+  const rest = [];
+  let at = absolute;
+  for (;;) {
+    try {
+      lstatSync(at);
+      break;
+    } catch (error) {
+      if (error.code !== 'ENOENT' || dirname(at) === at) throw new Error(`the path can't be resolved: ${error.message}`);
+    }
+    rest.unshift(basename(at));
+    at = dirname(at);
+  }
+  try {
+    return join(realpathSync(at), ...rest);
+  } catch (error) {
+    throw new Error(`the path can't be resolved: ${error.message}`);
+  }
+}
+
+// The absolute path of an edit's path. A path that is absolute, holds a .. segment or leads outside the root is
+// refused, also when it leads there through a symbolic link or junction in the root, so an edit reads and writes only
+// files under the root.
 function resolveInside(root, path) {
   if (isAbsolute(path) || /^[A-Za-z]:/.test(path) || /^[\\/]/.test(path)) throw new Error('the path is absolute');
   if (path.split(/[\\/]/).includes('..')) throw new Error('the path holds a .. segment');
   const absolute = resolve(root, path);
-  const inside = relative(root, absolute);
-  if (inside === '' || inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
-    throw new Error('the path resolves outside the root');
-  }
+  if (!isUnder(root, absolute)) throw new Error('the path resolves outside the root');
+  if (!isUnder(realPath(root), realPath(absolute))) throw new Error('the path resolves outside the root through a link');
   return absolute;
 }
 

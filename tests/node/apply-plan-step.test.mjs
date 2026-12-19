@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -192,6 +192,41 @@ test('a path that is absolute, holds .. or resolves outside the root is refused'
       assert.equal(existsSync(join(result.dir, '..', 'outside.txt')), false, path);
       assert.equal(existsSync(absolute), false, path);
     } finally { done(result); }
+  }
+});
+
+test('a path through a link in the root to a folder outside it is refused, and one through a link to a folder in it is not', (t) => {
+  const outside = mkdtempSync(join(tmpdir(), 'apply-plan-step-outside-'));
+  const dir = mkdtempSync(join(tmpdir(), 'apply-plan-step-'));
+  try {
+    writeFileSync(join(outside, 'a.txt'), 'one\n');
+    mkdirSync(join(dir, 'real'));
+    try {
+      // A junction needs no privilege on Windows; other platforms ignore the type and make a symbolic link.
+      symlinkSync(outside, join(dir, 'out'), 'junction');
+      symlinkSync(join(dir, 'real'), join(dir, 'in'), 'junction');
+    } catch (error) {
+      t.skip(`no link can be made here: ${error.message}`);
+      return;
+    }
+    const apply = (edit) => {
+      writeFileSync(join(dir, 'PLAN.md'), plan(step(1, edit)));
+      return spawnSync(process.execPath, [script, '1'], { cwd: dir, encoding: 'utf8' });
+    };
+    for (const [path, edit] of [['out/new.txt', create('out/new.txt', 'x')], ['out/a.txt', replace('out/a.txt', 'one', 'ONE')]]) {
+      const result = apply(edit);
+      assert.equal(result.status, 1, path);
+      assert.equal(result.stderr, `step 1: ${path}: the path resolves outside the root through a link\n`);
+    }
+    assert.deepEqual(readdirSync(outside), ['a.txt']);
+    assert.equal(readFileSync(join(outside, 'a.txt'), 'utf8'), 'one\n');
+    const inside = apply(create('in/new.txt', 'x'));
+    assert.equal(inside.status, 0, inside.stderr);
+    assert.equal(readFileSync(join(dir, 'real', 'new.txt'), 'utf8'), 'x\n');
+  } finally {
+    // rmSync removes a link without following it, so the folder outside is removed on its own.
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
   }
 });
 
