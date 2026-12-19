@@ -114,7 +114,7 @@ A protected path is a file in a folder named `.github`, `.gitlab`, `.template`, 
 
 ## Output: PLAN.md for the executor model
 
-Write the result to `PLAN.md` in the repository root. Change no other file.
+Write the result to `PLAN.md` in the repository root. Change no other file, but one the request has you write for a step to commit unchanged, such as an example plan a project's instructions ask for: name each such file in Context for the executor on a line `- Planner files: ` followed by each path in backticks, and on the Files line of the step that commits it. The state script leaves an untracked file that line names out of its `dirty` value, so `next` doesn't stop on it.
 
 `PLAN.md` is a local working file: never commit or push it, and never stage it. If `git check-ignore -q PLAN.md` exits non-zero, append the line `PLAN.md` to `info/exclude` in the folder that `git rev-parse --path-format=absolute --git-common-dir` prints, so no `git add -A` can pick it up.
 
