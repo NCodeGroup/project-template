@@ -14,12 +14,12 @@ session on another model gather those facts and hand the planning to one subagen
 `PLAN.md` to 65,000 characters, so its snapshot fits one GitHub comment, and has a planner whose plan would be longer
 write no plan and name the split instead.
 
-Nothing had a run size the work before Fable designed it. A Fable planner could design a whole story, build it as a
-prototype and run its tests before it estimated the plan's length, find it past the limit and stop with no plan. Its
-design and prototype were then only in the session's scratch space, which doesn't outlive the session, so the split's
-first story, a `Record decisions` task, made the same decisions again on a second Fable run. A plan's length follows
-from facts the legwork already gathers: the files the work creates and changes, its tests, documents and decision
-records, the packages it spans and the texts a plan copies whole.
+A planner that estimates the plan's length only once it has designed the work learns that the plan won't fit after it
+has spent the run: a Fable planner can design a whole story, build it as a prototype and run its tests before it finds
+the plan past the limit and stops with no plan. A design and a prototype kept only in the session's scratch space don't
+outlive the session, so the split's first story, a `Record decisions` task, makes the same decisions again on a second
+Fable run. A plan's length follows from facts the legwork already gathers: the files the work creates and changes, its
+tests, documents and decision records, the packages it spans and the texts a plan copies whole.
 
 ## Decision
 
