@@ -2578,6 +2578,10 @@ $m = @(Get-MissingText $reviewCopies ('Note `<reviewed>`, the commit `git rev-pa
 $m += @(Get-MissingText $followUpShipFiles 'set the plan''s `Reviewed:` line to `Reviewed: <the commit git rev-parse HEAD then prints>`')
 Check 'workflow: review-plan-diff records Reviewed: only for the unchanged head it read, and ship-plan moves the line after its rebase' (-not $m) ($m -join '; ')
 
+# An outside plan's work is in its target's clone, so its review reads the diff there and names both commits.
+$m = @(Get-MissingText $reviewCopies ('also note `<target reviewed>`, the commit `git -C <clone> rev-parse HEAD` prints', '`git -C <clone> diff (git -C <clone> merge-base HEAD FETCH_HEAD)`', 'stop the review without adding steps or a `Reviewed:` line and say so, naming the command: a failed read is never an empty diff', 'put the clone back with `git -C <clone> reset --hard <target reviewed>`', 'apply no fix step and say so in your reply, since the reset below would discard that work', '`Reviewed: <the commit git rev-parse HEAD prints> <the commit git -C <clone> rev-parse HEAD prints>`'))
+Check 'workflow: review-plan-diff reads an outside plan''s diff in the target''s clone, applies no fix step to a clone with uncommitted changes, puts the clone back after a fix step''s dry run and records both commits on its Reviewed: line' (-not $m) ($m -join '; ')
+
 $m = @(Get-MissingText $triageFiles ('That search finds when the rule''s current words first appeared in that file, not when the rule first shipped', 'name the earliest release that held the rule'))
 Check 'workflow: triage-issues checks the earlier wordings of a rule before it names the first release that shipped it' (-not $m) ($m -join '; ')
 

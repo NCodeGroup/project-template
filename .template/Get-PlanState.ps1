@@ -7,9 +7,9 @@
 
 .DESCRIPTION
     Reads the Git repository that contains the folder and prints one "key: value" line per fact, in a fixed order:
-    folder, worktree, branch, push-branch, pr-branch, default, host, plan, issue, refs, feedback, release, steps,
-    reviewed, landing, pre-release, protected, protected-paths, ahead, behind, landed, pr, pr-branch-state, merge, tag,
-    renumber, releasing, conflicts, decision-renumber, rerender, changelog-format, changelog-version,
+    folder, worktree, branch, push-branch, pr-branch, default, host, plan, issue, refs, target, feedback, release,
+    steps, reviewed, landing, pre-release, protected, protected-paths, ahead, behind, landed, pr, pr-branch-state,
+    merge, tag, renumber, releasing, conflicts, decision-renumber, rerender, changelog-format, changelog-version,
     changelog-backfill, changelog-duplicates, changelog-entries, version-file, unshipped-api, published, issue-state,
     issue-states, unfiled, dirty, plans, analyses and next. A fact that does not apply prints "-". With an origin
     remote, the script fetches it, ignoring a failure, unless -NoFetch is given. The calls that wait on the network
@@ -37,6 +37,13 @@
     run, then address-feedback <number> once its steps are done and reviewed, which pushes the fixes to that pull
     request's branch and replies, never ship-plan, wait or finish-plan; once that pull request is merged or closed, next
     is none pull request #<number> is merged (or closed): address-feedback <number> discards this run.
+    target is the owner/repo on the plan's Target: line above its first ## heading, which makes it an outside plan:
+    its steps commit in the target's clone, the folder named after that repository beside the main checkout (the
+    template's ADR-0920). It is invalid when it isn't a plain owner/repo, as planning reads one, and - without the line.
+    reviewed is current while the first commit on the plan's Reviewed: line has the tree of HEAD and, for an outside
+    plan, the second commit on that line, the clone's, has the tree of the clone's HEAD; stale otherwise, as when a
+    commit can't be read, the target is invalid or its clone is missing, an outside plan's line names one commit or
+    another plan's names two; and - without the line.
     push-branch is the clone's plan.pushBranch Git setting, the branch a session with a designated push branch, such as
     a Claude Code cloud session's claude/<words>-<id> branch, pushes each plan to, or -; it is invalid when it isn't a
     valid branch name or names the default branch. pr-branch is the branch on origin the plan's pull request comes from:
@@ -647,6 +654,25 @@ function Receive-Concurrent([object]$Call) {
     finally { Close-Concurrent $Call }
 }
 
+# Whether an outside plan's review still matches its target's clone, the folder named after the target's repository
+# beside the main checkout: current only when Sha, the second commit on the Reviewed: line, has the tree of the clone's
+# HEAD. A target that isn't a plain owner/repo, a missing commit, a missing clone or a read that fails is stale.
+function Get-TargetReview([string]$Folder, [string]$Target, [string]$Sha) {
+    if ($Target -in '-', 'invalid' -or -not $Sha) { return 'stale' }
+    $common = (& git -C $Folder rev-parse --path-format=absolute --git-common-dir 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -or -not $common) { return 'stale' }
+    $clone = Join-Path (Split-Path -Parent (Split-Path -Parent $common)) ($Target -split '/')[1]
+    if (-not (Test-Path -LiteralPath $clone -PathType Container)) { return 'stale' }
+    # A folder that is no clone's root would have Git read the repository above it.
+    $prefix = (& git -C $clone rev-parse --show-prefix 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -or $prefix) { return 'stale' }
+    $reviewTree = (& git -C $clone rev-parse --verify --quiet "${Sha}^{tree}" 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -or -not $reviewTree) { return 'stale' }
+    $headTree = (& git -C $clone rev-parse --verify --quiet 'HEAD^{tree}' 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -or -not $headTree) { return 'stale' }
+    if ($reviewTree -eq $headTree) { 'current' } else { 'stale' }
+}
+
 Push-Location -LiteralPath $Path
 try {
     $folder = (& git rev-parse --show-toplevel 2>$null | Out-String).Trim()
@@ -691,7 +717,9 @@ try {
     }
 
     # PLAN.md
-    $plan = '-'; $issue = '-'; $related = '-'; $feedback = '-'; $release = '-'; $steps = '-'; $reviewed = '-'; $unfiled = '-'
+    # A plain owner/repo, as GitHub allows its names; planning, template-feedback and a Target: line each take one.
+    $ownerRepoPattern = '^[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.\.?\z)[A-Za-z0-9._][A-Za-z0-9._-]{0,99}\z'
+    $plan = '-'; $issue = '-'; $related = '-'; $target = '-'; $feedback = '-'; $release = '-'; $steps = '-'; $reviewed = '-'; $unfiled = '-'
     $done = 0; $total = 0; $open = 0; $escalated = @(); $failed = @()
     $planFile = Join-Path $folder 'PLAN.md'
     $planFound = Test-Path -LiteralPath $planFile
@@ -700,6 +728,9 @@ try {
         foreach ($line in $lines) { if ($line -match '^# Plan:\s*(.+)$') { $plan = $Matches[1].Trim(); break } }
         foreach ($line in $lines) { if ($line -match '^Issue:\s*(\S.*)$') { $issue = $Matches[1].Trim(); break } }
         foreach ($line in $lines) { if ($line -match '^Refs:\s*(\S.*)$') { $related = $Matches[1].Trim(); break } }
+        # An outside plan names its target above its first ## heading.
+        foreach ($line in $lines) { if ($line -match '^## ') { break }; if ($line -match '^Target:\s*(\S.*)$') { $target = $Matches[1].Trim(); break } }
+        if ($target -ne '-' -and $target -cnotmatch $ownerRepoPattern) { $target = 'invalid' }
         foreach ($line in $lines) { if ($line -match '^## ') { break }; if ($line -match '^Pull request:\s*#([0-9]+)\s*$') { $feedback = $Matches[1]; break } }
         foreach ($line in $lines) { if ($line -match '^Release:\s*(\S+)') { $release = $Matches[1]; break } }
         $unfiled = Get-UnfiledFollowUps $lines
@@ -721,12 +752,14 @@ try {
         $steps = "$done/$total open=$open escalated=$escText failed=$failText"
 
         foreach ($line in $lines) {
-            if ($line -match '^Reviewed:\s*([0-9a-f]{7,40})\s*$') {
-                $sha = $Matches[1]
+            if ($line -match '^Reviewed:\s*([0-9a-f]{7,40})(?:\s+([0-9a-f]{7,40}))?\s*$') {
+                $sha = $Matches[1]; $targetSha = $Matches[2]
                 $reviewTree = (& git rev-parse "${sha}^{tree}" 2>$null | Out-String).Trim()
                 $reviewOk = -not $LASTEXITCODE
                 $headTree = (& git rev-parse 'HEAD^{tree}' 2>$null | Out-String).Trim()
                 $reviewed = if ($reviewOk -and $reviewTree -eq $headTree) { 'current' } else { 'stale' }
+                # An outside plan's review names the target clone's commit too, and only an outside plan's does.
+                if ($reviewed -eq 'current' -and ($target -ne '-' -or $targetSha)) { $reviewed = Get-TargetReview $folder $target $targetSha }
                 break
             }
         }
@@ -754,8 +787,6 @@ try {
     $policy['review-bots'] = if ($bots.Count) { $bots -join ',' } else { 'none' }
     if ($policy['max-review-rounds'] -notmatch '^[1-9]\d{0,2}\z') { $policy['max-review-rounds'] = '3' }
     if ($policy['board'] -ne 'none' -and $policy['board'] -cnotmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[1-9][0-9]{0,9}\z') { $policy['board'] = 'invalid' }
-    # A plain owner/repo, as GitHub allows its names; planning and template-feedback each take one.
-    $ownerRepoPattern = '^[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.\.?\z)[A-Za-z0-9._][A-Za-z0-9._-]{0,99}\z'
     if ($policy['planning'] -ne 'none' -and $policy['planning'] -cnotmatch $ownerRepoPattern) { $policy['planning'] = 'invalid' }
     if ($policy['template-feedback'] -ne 'none' -and $policy['template-feedback'] -cnotmatch $ownerRepoPattern) { $policy['template-feedback'] = 'invalid' }
     if ($policy['merge'] -cnotin 'person', 'auto') { $policy['merge'] = 'invalid' }
@@ -1108,6 +1139,7 @@ try {
     Write-Output "plan: $plan"
     Write-Output "issue: $issue"
     Write-Output "refs: $related"
+    Write-Output "target: $target"
     Write-Output "feedback: $feedback"
     Write-Output "release: $release"
     Write-Output "steps: $steps"

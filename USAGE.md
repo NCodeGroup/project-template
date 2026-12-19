@@ -542,6 +542,7 @@ For any other answer, a pull request that is open, merged or closed, `unknown`, 
 
 - `PLAN.md` is never committed, because it is gitignored.
 - When the review is clean and nothing was committed or changed while it read the work, it records the commit it reviewed in `PLAN.md` and names `/ship-plan`, which moves that line to the new head when it drops the plan's empty commits.
+  - For an outside plan, whose `Target:` line names another repository, it reads the diff in that repository's clone beside the main checkout and records both commits, `Reviewed: <plan commit> <target commit>`; the state script reads the review as current only while both still match.
 
 That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 
