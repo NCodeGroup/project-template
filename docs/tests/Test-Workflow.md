@@ -47,6 +47,7 @@ Each check is under the first command it names, or under Every Command when it n
 - The installer stops, naming `git check-ignore` and its exit code, when that command fails in a Git working tree, such as on an index Git can't read
   - **For:** Always
 - The installer writes `check-default-branch.mjs` beside each `Get-PlanState.ps1` it writes, from `workflow/check-default-branch.mjs`, and fills `{{CHECK_SCRIPT}}` with that copy's path in each tool's copy; `Get-HybridPromptText` takes another path through `-CheckScript`, and the copies in `template/.template/` and `.template/` match the source
+  - Its `-User` run, in a child `pwsh` whose `HOME` and `USERPROFILE` name a temporary home, writes every file in that home, the check beside `Get-PlanState.ps1` in `.claude/` and `.copilot/`, and commands that run `node "$HOME/.claude/check-default-branch.mjs"` or the `.copilot` one
   - **For:** Always
 - The installer writes the template version to `.template-version` at the repository root; `template/` and this repository's root have no installer-written copy
   - **For:** Always

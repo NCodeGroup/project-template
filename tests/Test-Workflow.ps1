@@ -1036,6 +1036,38 @@ $checkFaults = @(
 )
 Import-Module (Join-Path $workflow 'HybridWorkflow.psm1') -Force
 Check 'workflow: the installer fills {{CHECK_SCRIPT}} with the path of the check-default-branch.mjs it writes, and Get-HybridPromptText takes another through -CheckScript' (-not $checkFaults) ($checkFaults -join '; ')
+# The installer's -User run writes check-default-branch.mjs beside the Get-PlanState.ps1 it writes in ~/.claude and
+# ~/.copilot, and fills {{CHECK_SCRIPT}} with that copy's $HOME path. A child pwsh takes $HOME from USERPROFILE on
+# Windows and from HOME elsewhere: both name a temporary home for that child alone, which every file it writes is in.
+$userHome = Join-Path $Work 'user-home'
+New-Item -ItemType Directory -Force $userHome | Out-Null
+$savedHome = $env:HOME
+$savedProfile = $env:USERPROFILE
+try {
+    $env:HOME = $userHome
+    $env:USERPROFILE = $userHome
+    $userInstall = @(pwsh -NoProfile -NonInteractive -File (Join-Path $checkRoot 'workflow\Install-HybridWorkflow.ps1') -User -NoVersionMarker)
+    $userExit = $LASTEXITCODE
+}
+finally {
+    $env:HOME = $savedHome
+    $env:USERPROFILE = $savedProfile
+}
+$userFaults = @(
+    if ($userExit -ne 0) { "the -User run exited $userExit" }
+    foreach ($line in $userInstall) { if ("$line".StartsWith('  ') -and -not "$line".Trim().StartsWith($userHome)) { "written outside the temporary home: $line" } }
+    foreach ($tool in '.claude', '.copilot') {
+        $check = Join-Path $userHome "$tool\check-default-branch.mjs"
+        if (-not (Test-Path -LiteralPath (Join-Path $userHome "$tool\Get-PlanState.ps1"))) { "${tool}: Get-PlanState.ps1 is missing" }
+        if (-not (Test-Path -LiteralPath $check) -or (Read-GeneratedText $check) -cne (Read-GeneratedText (Join-Path $workflow 'check-default-branch.mjs'))) { "${tool}: check-default-branch.mjs is missing or differs from workflow/check-default-branch.mjs" }
+    }
+    foreach ($p in @{ '.claude\commands\check-script-fixture.md' = '$HOME/.claude/check-default-branch.mjs'; '.copilot\skills\check-script-fixture\SKILL.md' = '$HOME/.copilot/check-default-branch.mjs' }.GetEnumerator()) {
+        $full = Join-Path $userHome $p.Key
+        $t = if (Test-Path -LiteralPath $full) { [IO.File]::ReadAllText($full) } else { '(missing)' }
+        if (-not $t.Contains("Run node `"$($p.Value)`" for ") -or $t.Contains('{{CHECK_SCRIPT}}')) { "$($p.Key): $t" }
+    }
+)
+Check 'workflow: the installer''s -User run writes check-default-branch.mjs beside Get-PlanState.ps1 in ~/.claude and ~/.copilot, and its commands run $HOME/.claude/check-default-branch.mjs or the .copilot one' (-not $userFaults) ($userFaults -join '; ')
 # The installer stops on a skill part whose file the target repository's ignore rules match: Git would never commit it.
 $ignoredRepo = Join-Path $Work 'installed-ignored-part'
 New-Item -ItemType Directory -Force $ignoredRepo | Out-Null
