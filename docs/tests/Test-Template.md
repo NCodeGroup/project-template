@@ -198,11 +198,12 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render
 - The dev container:
   - the Dockerfile's one `FROM` names the stack's image by tag and digest
+  - the Dockerfile names its base image's own Ubuntu release, Ubuntu 24.04 for the `noble` tag, in the comment just above its `FROM` where the stack has no image of its own, and no runner's label, such as `ubuntu-latest` or the Copilot setup workflow's `runs-on`, whose release only a job's log gives (ADR-0924)
   - `devcontainer.json` pins each Feature to a version and runs `.template/Initialize-DevContainer.ps1`, which parses and whose help names `.template/Initialize-Nvs.ps1` and `build/Install-Dotnet.ps1` only where the render has them
   - Dependabot's docker and devcontainers entries
   - the pointers in `README.md` and `CONTRIBUTING.md`
   - every step of `copilot-setup-steps.yml` mirrored in the setup, which `tests/node/check-devcontainer.mjs` checks, on fixtures first
-  - **For:** Every stack; the mirror where Copilot is in `workflow_tools`
+  - **For:** Every stack, the Ubuntu release where the stack isn't Python; the mirror and the setup's `runs-on` where Copilot is in `workflow_tools`
 - The project rules' Node.js section tells a project to install with pnpm as ADR-0202 says, and a Node.js project on another manager that it keeps its answer
   - **For:** Every render that uses Node.js; no other
 - The rendered decision index has one row for each decision record the project has, and none for a record it doesn't

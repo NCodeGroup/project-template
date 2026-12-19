@@ -1307,6 +1307,15 @@ foreach ($case in $cases) {
     $devInstructions = @([IO.File]::ReadAllText((Join-Path $dest '.devcontainer/Dockerfile')) -split '\r?\n' | Where-Object { $_.Trim() -and -not $_.StartsWith('#') })
     $wantImage = if ($case.Stack -eq 'python') { 'mcr.microsoft.com/devcontainers/python:3' } else { 'mcr.microsoft.com/devcontainers/base:noble' }
     Check "${name}: .devcontainer/Dockerfile is one FROM line that names $wantImage by its tag and digest" ($devInstructions.Count -eq 1 -and $devInstructions[0] -cmatch "^FROM $([regex]::Escape($wantImage))@sha256:[0-9a-f]{64}$") ($devInstructions -join ' | ')
+    # The Dockerfile names its base image's own Ubuntu release, never a runner's (ADR-0924): where the
+    # stack has no image of its own, the comment just above FROM names Ubuntu 24.04, the release the noble tag gives,
+    # and no line names ubuntu-latest or the label the Copilot setup workflow's runs-on gives, which moves on its own.
+    $devLines = @([IO.File]::ReadAllText((Join-Path $dest '.devcontainer/Dockerfile')) -split '\r?\n')
+    $devFrom = @(for ($i = 0; $i -lt $devLines.Count; $i++) { if ($devLines[$i].StartsWith('FROM ')) { $i } })
+    $devRelease = $case.Stack -eq 'python' -or ($devFrom.Count -eq 1 -and $devFrom[0] -gt 0 -and $devLines[$devFrom[0] - 1] -cmatch '^# Ubuntu 24\.04\b.*\bnoble\b')
+    $setupRunners = @(if ($wantsSetup) { [regex]::Matches((Get-Content -LiteralPath $copilotSetup -Raw), '(?m)^    runs-on: (\S+)\r?$') | ForEach-Object { $_.Groups[1].Value } })
+    $devRunners = @(@('ubuntu-latest') + $setupRunners | Select-Object -Unique | Where-Object { ($devLines -join "`n").Contains($_) })
+    Check "${name}: .devcontainer/Dockerfile names its base image's own Ubuntu release and no runner's label (ADR-0924)" ($devRelease -and -not $devRunners) "release named: $devRelease; runner labels named: $($devRunners -join ', ')"
     $devJson = Get-Content -LiteralPath (Join-Path $dest '.devcontainer/devcontainer.json') -Raw | ConvertFrom-Json -AsHashtable
     $devFeatures = @(if ($devJson.features) { $devJson.features.Keys })
     $devJsonOk = $devJson.build.dockerfile -eq 'Dockerfile' -and $devFeatures.Count -gt 0 -and -not @($devFeatures | Where-Object { $_ -notmatch ':\d+\.\d+\.\d+$' }).Count -and @($devFeatures | Where-Object { $_ -like 'ghcr.io/devcontainers/features/powershell:*' }).Count -eq 1 -and $devJson.postCreateCommand -eq 'pwsh -NoProfile -File .template/Initialize-DevContainer.ps1' -and ($null -ne $devJson.remoteEnv) -eq ($case.Stack -eq 'dotnet')
