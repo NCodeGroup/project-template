@@ -1577,9 +1577,10 @@ $outsidePlannerFailures = @(
     Remove-Item -LiteralPath (Join-Path $outsideClone 'c.txt')
     $run = & $outsideRun 'fixture/target' 'a.txt' 'eight' '`a.txt` (edit)' '-Replan copilot' '' $outsidePlannerBin
     if ($run.Code -ne 0) { "a step the planner completed with its listed file: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ($run.Output -notmatch 're-planned \(copilot\) .*committed in \S') { 'the summary row of the step the planner completed does not say it was committed in the clone' }
     if ((git -C $outsideClone rev-list --count HEAD) -ne [string]([int]$before + 1) -or ((@(git -C $outsideClone show --name-only --format= HEAD) -join ',') -ne 'a.txt') -or (git -C $outsideClone status --porcelain)) { 'the step the planner completed did not commit a.txt alone in the clone' }
 )
-Check 'workflow: Invoke-PlanSteps commits a step the planner completed in the outside plan''s clone, and stops on a file the planner changed there that the step doesn''t list' (-not $outsidePlannerFailures) ($outsidePlannerFailures -join '; ')
+Check 'workflow: Invoke-PlanSteps commits a step the planner completed in the outside plan''s clone and says so in its summary row, and stops on a file the planner changed there that the step doesn''t list' (-not $outsidePlannerFailures) ($outsidePlannerFailures -join '; ')
 # The runner stops an outside plan on a target folder that is a subfolder of a repository, not a clone's root, and on
 # a clone with no user.email, with the global and system Git configuration kept from giving one, and gives the claude
 # re-planner --add-dir <clone>: a stand-in claude first on PATH records its arguments after -p and the prompt.

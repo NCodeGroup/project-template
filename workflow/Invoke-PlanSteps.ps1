@@ -432,6 +432,8 @@ while ($true) {
         Write-Host "The planner completed step $($s.Number) itself; its Done-when check passes." -ForegroundColor Green
         # An outside plan's step the planner completed commits in the target's clone, as the executor's would.
         if ($clone) { Save-Commit "Plan step $($s.Number): $($afterPlan.Title)" -Clone $clone -Files $afterPlan.Files }
+        # The re-plan's row says where the step was committed; Save-Replan records the re-plan itself in the worktree.
+        if ($clone) { $results[$results.Count - 1].Note = if ($afterPlan.NamesNoFile) { 'no commit: the step changed no file' } else { "committed in $clone" } }
     }
 }
 
