@@ -72,6 +72,7 @@ function check(answers, args = [], { bin = bothBin, path = `${bin}${delimiter}${
 }
 
 const runsCall = (page, sha = SHA) => `gh api repos/{owner}/{repo}/actions/runs?head_sha=${sha}&per_page=100&page=${page}`;
+const treeCall = (sha = SHA) => `git ls-tree -z --name-only ${sha} .github/workflows/`;
 const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 const url = (id) => `https://github.com/o/r/actions/runs/${id}`;
 function run(id, path, { event = 'push', status = 'completed', conclusion = 'success', number = 1, attempt = 1 } = {}) {
@@ -79,13 +80,14 @@ function run(id, path, { event = 'push', status = 'completed', conclusion = 'suc
 }
 const passing = (count, first = 1000) => Array.from({ length: count }, (_, i) => run(first + i, `.github/workflows/w${i}.yml`));
 
-// The answers for a check of SHA: the git calls, then one answer per page of runs; over replaces any of them.
+// The answers for a check of SHA: the git calls, one answer per page of runs and no workflow file; over replaces any.
 function answers({ pages = [[run(1, '.github/workflows/ci.yml')]], date = minutesAgo(180), sha = SHA, eol = '\n', over = {} } = {}) {
   const map = {
     'git fetch origin': { stdout: '' },
     'git symbolic-ref --short refs/remotes/origin/HEAD': { stdout: `origin/main${eol}` },
     'git rev-parse origin/main': { stdout: `${SHA}${eol}` },
     [`git log -1 --format=%cI ${sha}`]: { stdout: `${date}${eol}` },
+    [treeCall(sha)]: { stdout: '' },
   };
   pages.forEach((page, i) => { map[runsCall(i + 1, sha)] = { stdout: JSON.stringify({ total_count: 0, workflow_runs: page }) }; });
   return { ...map, ...over };
@@ -97,7 +99,7 @@ test('a commit whose runs all passed, with success, skipped or neutral, prints s
   const result = check(answers({ pages }));
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, `state=runs\ncommit=${SHA}\n`);
-  assert.deepEqual(result.calls, [...gitCalls, runsCall(1)]);
+  assert.deepEqual(result.calls, [...gitCalls, runsCall(1), treeCall()]);
 });
 
 test('each failed conclusion stops the line with a failed= line of the url, path and attempt, and exits 21', () => {
@@ -170,13 +172,13 @@ test('it reads a second page when the first holds 100 runs, and no page after on
   const failedOnTwo = check(answers({ pages: [passing(100), [run(1, '.github/workflows/late.yml', { conclusion: 'failure' })]] }));
   assert.equal(failedOnTwo.status, 21, failedOnTwo.stderr);
   assert.equal(failedOnTwo.stdout, `state=stopped\ncommit=${SHA}\nfailed=${url(1)}\t.github/workflows/late.yml\t1\n`);
-  assert.deepEqual(failedOnTwo.calls, [...gitCalls, runsCall(1), runsCall(2)]);
+  assert.deepEqual(failedOnTwo.calls, [...gitCalls, runsCall(1), runsCall(2), treeCall()]);
   const emptyTwo = check(answers({ pages: [passing(100), []] }));
   assert.equal(emptyTwo.stdout, `state=runs\ncommit=${SHA}\n`);
-  assert.deepEqual(emptyTwo.calls, [...gitCalls, runsCall(1), runsCall(2)]);
+  assert.deepEqual(emptyTwo.calls, [...gitCalls, runsCall(1), runsCall(2), treeCall()]);
   const ninetyNine = check(answers({ pages: [passing(99)] }));
   assert.equal(ninetyNine.stdout, `state=runs\ncommit=${SHA}\n`);
-  assert.deepEqual(ninetyNine.calls, [...gitCalls, runsCall(1)], 'a page of 99 runs is the last');
+  assert.deepEqual(ninetyNine.calls, [...gitCalls, runsCall(1), treeCall()], 'a page of 99 runs is the last');
 });
 
 test('a failed Dependabot update job listed on two pages is named once', () => {
@@ -190,7 +192,7 @@ test('it reads the lines git prints with CRLF line endings', () => {
   const result = check(answers({ eol: '\r\n' }));
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, `state=runs\ncommit=${SHA}\n`);
-  assert.deepEqual(result.calls, [...gitCalls, runsCall(1)]);
+  assert.deepEqual(result.calls, [...gitCalls, runsCall(1), treeCall()]);
 });
 
 test('a failed git fetch answers nothing: state=stopped, commit=-, its error= line, no other call, and exit 21', () => {
@@ -289,7 +291,7 @@ test('given a commit of 40 hexadecimal digits, in either case, it checks that co
   const result = check(answers({ sha: OTHER }), [OTHER.toUpperCase()]);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, `state=runs\ncommit=${OTHER}\n`);
-  assert.deepEqual(result.calls, ['git fetch origin', 'git symbolic-ref --short refs/remotes/origin/HEAD', `git log -1 --format=%cI ${OTHER}`, runsCall(1, OTHER)]);
+  assert.deepEqual(result.calls, ['git fetch origin', 'git symbolic-ref --short refs/remotes/origin/HEAD', `git log -1 --format=%cI ${OTHER}`, runsCall(1, OTHER), treeCall(OTHER)]);
 });
 
 test('any other argument is a usage error: exit 2, the usage on standard error, no state= line and no call', () => {
@@ -322,6 +324,25 @@ test('classifyRuns and decideState give the state from the runs, at the edges of
   assert.equal(decideState({ ...none, committed, now: committed + WAIT_MS - 1 }), 'waits');
   assert.equal(decideState({ ...none, committed, now: committed + WAIT_MS }), 'runs');
   assert.equal(decideState({ ...none, error: [['c', 'm']], committed, now: committed + WAIT_MS }), 'stopped');
+});
+
+test('classifyRuns lists once the path of each run that counts, whatever its event, and of no run it leaves out', () => {
+  const runs = [run(1, '.github/workflows/b.yml', { event: 'workflow_dispatch' }), run(2, '.github/workflows/a.yml', { conclusion: 'failure' }),
+    run(3, '.github/workflows/a.yml', { number: 2 }), run(4, '.github/workflows/c.yml', { event: 'issue_comment' }),
+    run(5, 'dynamic/dependabot/dependabot-updates', { event: 'dynamic' })];
+  assert.deepEqual(classifyRuns(runs).ran, ['.github/workflows/a.yml', '.github/workflows/b.yml']);
+});
+
+test('decideState: a missing workflow stops the line, a waiting one holds it, and an unreadable one holds it, then stops it', () => {
+  const committed = Date.parse('2026-01-01T00:00:00Z');
+  const passed = { ...classifyRuns([run(1, '.github/workflows/ci.yml')]), committed };
+  const [within, late] = [committed + WAIT_MS - 1, committed + WAIT_MS];
+  assert.equal(decideState({ ...passed, now: late }), 'runs');
+  assert.equal(decideState({ ...passed, missing: [['m.yml']], now: late }), 'stopped');
+  assert.equal(decideState({ ...passed, waiting: [['w.yml']], now: within }), 'waits');
+  assert.equal(decideState({ ...passed, unreadable: [['u.yml', 'r']], now: within }), 'waits');
+  assert.equal(decideState({ ...passed, unreadable: [['u.yml', 'r']], now: late }), 'stopped');
+  assert.equal(decideState({ ...passed, waiting: [['w.yml']], failed: [['f', 'p', '1']], now: within }), 'stopped');
 });
 
 test('compilePattern reads *, **, **/, ?, +, [...], \\ and a leading ! as the cheat sheet does, a name just inside and just outside each', () => {
@@ -625,4 +646,205 @@ test('every workflow the template ships and every workflow this repository runs 
   assert.equal(judge(read('.github/workflows/release.yml'), 'main', ['changelog.d/a.md']).answer, 'takes');
   assert.equal(judge(read('template/.github/workflows/merge-gate.yml.jinja'), 'main', ['AGENTS.md']).answer, 'takes');
   assert.equal(judge(read('template/.github/workflows/copilot-setup-steps.yml.jinja'), 'main', ['.node-version']).answer, 'takes');
+});
+
+const workflowsCall = (page) => `gh api repos/{owner}/{repo}/actions/workflows?per_page=100&page=${page}`;
+const diffCall = (base = `${SHA}^1`) => `git diff --no-renames --name-only -z ${base} ${SHA}`;
+const countCall = (base = `${SHA}^1`) => `git rev-list --count ${base}..${SHA}`;
+const showCall = (path) => `git show ${SHA}:${path}`;
+const ci = (name) => `.github/workflows/${name}`;
+const nul = (paths) => paths.map((path) => `${path}\0`).join('');
+const listed = (...names) => names.map((name) => ({ path: ci(name), state: 'active' }));
+const FIRST = 'abcdef0123456789abcdef0123456789abcdef01';
+const parentsCall = `git rev-list --parents -n 1 ${SHA}`;
+const pullsCall = (page, sha = SHA) => `gh api repos/{owner}/{repo}/commits/${sha}/pulls?per_page=100&page=${page}`;
+const pullCall = (number) => `gh api repos/{owner}/{repo}/pulls/${number}`;
+const skipCall = (skip) => `git rev-list --first-parent --skip=${skip} -n 1 ${SHA}`;
+const pull = (number, sha = null) => ({ number, merge_commit_sha: sha });
+
+// The answers for a check of SHA whose .github/workflows/ holds files, { <name>: <text> }, and a folder: GitHub lists
+// each file as active, unless states gives its state, or lists pages; runs are the commit's runs, and the diff lists
+// changed. over replaces any answer.
+function watched({ files, states = {}, pages, runs = [], changed = ['src/a.js'], date = minutesAgo(30), over = {} }) {
+  const names = Object.keys(files);
+  const map = {
+    [treeCall()]: { stdout: nul([...names.map(ci), ci('scripts')]) },
+    [parentsCall]: { stdout: `${SHA} ${OTHER} ${FIRST}\n` }, // a merge commit, so the diff runs from SHA^1
+    [diffCall()]: { stdout: nul(changed) },
+    [countCall()]: { stdout: '2\n' },
+  };
+  const workflows = pages ?? [names.map((name) => ({ path: ci(name), state: states[name] ?? 'active' }))];
+  workflows.forEach((page, i) => { map[workflowsCall(i + 1)] = { stdout: JSON.stringify({ total_count: 0, workflows: page }) }; });
+  for (const name of names) map[showCall(ci(name))] = { stdout: files[name] };
+  return answers({ pages: [runs], date, over: { ...map, ...over } });
+}
+// The calls that judge the workflows named, after the list of workflows.
+const judgeCalls = (...names) => [parentsCall, diffCall(), countCall(), ...names.map((name) => showCall(ci(name)))];
+const others = (count) => Array.from({ length: count }, (_, i) => ({ path: ci(`other-${i}.yml`), state: 'active' }));
+
+test('a workflow that watches the commit and has no run is waiting for two hours after the committer date, then missing', () => {
+  const files = { 'ci.yml': yaml('on: [push, pull_request]'), 'deploy.yaml': yaml('on:', '  push:', '    branches: [main]') };
+  const inside = check(watched({ files, date: minutesAgo(119) }));
+  assert.equal(inside.status, 20, inside.stderr);
+  assert.equal(inside.stdout, `state=waits\ncommit=${SHA}\nwaiting=${ci('ci.yml')}\nwaiting=${ci('deploy.yaml')}\n`);
+  assert.deepEqual(inside.calls, [...gitCalls, runsCall(1), treeCall(), workflowsCall(1), ...judgeCalls('ci.yml', 'deploy.yaml')]);
+  const outside = check(watched({ files, date: minutesAgo(121) }));
+  assert.equal(outside.status, 21, outside.stderr);
+  assert.equal(outside.stdout, `state=stopped\ncommit=${SHA}\nmissing=${ci('ci.yml')}\nmissing=${ci('deploy.yaml')}\n`);
+});
+
+test('a workflow with a run on the commit, whatever its event, is not read, and one whose only run is left out is', () => {
+  const files = { 'ci.yml': yaml('on: push'), 'nightly.yml': yaml('on: push') };
+  const runs = [run(1, ci('nightly.yml'), { event: 'workflow_dispatch' }), run(2, ci('ci.yml'), { event: 'issue_comment' })];
+  const one = check(watched({ files, runs }));
+  assert.equal(one.stdout, `state=waits\ncommit=${SHA}\nwaiting=${ci('ci.yml')}\n`);
+  assert.ok(!one.calls.includes(showCall(ci('nightly.yml'))), 'a workflow with a run is not read');
+  const all = check(watched({ files, runs: [run(1, ci('ci.yml')), run(2, ci('nightly.yml'), { event: 'schedule' })] }));
+  assert.equal(all.stdout, `state=runs\ncommit=${SHA}\n`);
+  assert.deepEqual(all.calls, [...gitCalls, runsCall(1), treeCall()], 'no list of workflows when every file has a run');
+});
+
+test('an inactive or unlisted workflow, a tags-only one, one with no push and one whose path filter skips do not watch', () => {
+  const files = {
+    'off.yml': yaml('on: push'), 'tags.yml': yaml('on:', '  push:', "    tags: ['v*']"), 'pr.yml': yaml('on: pull_request'),
+    'docs.yml': yaml('on:', '  push:', "    paths: ['docs/**']"), 'src.yml': yaml('on:', '  push:', "    paths-ignore: ['docs/**']"),
+  };
+  const states = { 'off.yml': 'disabled_manually' };
+  const src = check(watched({ files, states }));
+  assert.equal(src.stdout, `state=waits\ncommit=${SHA}\nwaiting=${ci('src.yml')}\n`);
+  assert.ok(!src.calls.includes(showCall(ci('off.yml'))), 'an inactive workflow is not read');
+  const docs = check(watched({ files, states, changed: ['docs/a.md'], date: minutesAgo(121) }));
+  assert.equal(docs.status, 21, docs.stderr);
+  assert.equal(docs.stdout, `state=stopped\ncommit=${SHA}\nmissing=${ci('docs.yml')}\n`);
+  const unlisted = check(watched({ files: { 'new.yml': yaml('on: push') }, pages: [[]], date: minutesAgo(121) }));
+  assert.equal(unlisted.stdout, `state=runs\ncommit=${SHA}\n`, 'a file GitHub does not list');
+});
+
+test('an unreadable workflow with no run is listed with its reason, holds the line for two hours, then stops it', () => {
+  const files = { 'odd.yml': yaml('on: &triggers push') };
+  const runs = [run(1, ci('other.yml'))];
+  const inside = check(watched({ files, runs, date: minutesAgo(119) }));
+  assert.equal(inside.status, 20, inside.stderr);
+  assert.equal(inside.stdout, `state=waits\ncommit=${SHA}\nunreadable=${ci('odd.yml')}\tline 1: an anchor\n`);
+  const outside = check(watched({ files, runs, date: minutesAgo(121) }));
+  assert.equal(outside.status, 21, outside.stderr);
+  assert.equal(outside.stdout, `state=stopped\ncommit=${SHA}\nunreadable=${ci('odd.yml')}\tline 1: an anchor\n`);
+  const ran = check(watched({ files, runs: [run(1, ci('odd.yml'))], date: minutesAgo(121) }));
+  assert.equal(ran.stdout, `state=runs\ncommit=${SHA}\n`, 'an unreadable workflow with a run is not read');
+});
+
+test('it reads a second page of workflows when the first holds 100, and no page after one that holds fewer', () => {
+  const files = { 'ci.yml': yaml('on: push') };
+  const two = check(watched({ files, pages: [others(100), listed('ci.yml')] }));
+  assert.equal(two.stdout, `state=waits\ncommit=${SHA}\nwaiting=${ci('ci.yml')}\n`);
+  assert.ok(two.calls.includes(workflowsCall(2)));
+  const one = check(watched({ files, pages: [[...others(98), ...listed('ci.yml')]] }));
+  assert.equal(one.stdout, `state=waits\ncommit=${SHA}\nwaiting=${ci('ci.yml')}\n`);
+  assert.ok(!one.calls.includes(workflowsCall(2)), 'a page of 99 workflows is the last');
+  const failed = check(watched({ files, pages: [others(100)], over: { [workflowsCall(2)]: { stderr: 'HTTP 500\n', status: 1 } } }));
+  assert.equal(failed.stdout, `state=stopped\ncommit=${SHA}\nerror=${workflowsCall(2)}\tHTTP 500\n`);
+});
+
+test('it reads a workflow file and a count that end their lines in CRLF', () => {
+  const files = { 'ci.yml': yaml('on:', '  push:', '    branches: [main]', "    paths: ['src/**']").replaceAll('\n', '\r\n') };
+  const result = check(watched({ files, over: { [countCall()]: { stdout: '2\r\n' } } }));
+  assert.equal(result.status, 20, result.stderr);
+  assert.equal(result.stdout, `state=waits\ncommit=${SHA}\nwaiting=${ci('ci.yml')}\n`);
+});
+
+test('a failed or unexpected read of the workflow files, the workflows, the diff, the count or a file answers nothing', () => {
+  const files = { 'ci.yml': yaml('on: push') };
+  const runs = [run(1, ci('old.yml'), { conclusion: 'failure' })];
+  for (const key of [treeCall(), workflowsCall(1), diffCall(), countCall(), showCall(ci('ci.yml'))]) {
+    const result = check(watched({ files, runs, over: { [key]: { stderr: 'fatal: boom\n', status: 128 } } }));
+    assert.equal(result.status, 21, result.stderr);
+    assert.equal(result.stdout, `state=stopped\ncommit=${SHA}\nfailed=${url(1)}\t${ci('old.yml')}\t1\nerror=${key}\tfatal: boom\n`, key);
+  }
+  for (const stdout of ['not json', '{"workflows":null}', JSON.stringify({ workflows: [{ path: ci('ci.yml') }] })]) {
+    const result = check(watched({ files, over: { [workflowsCall(1)]: { stdout } } }));
+    assert.equal(result.stdout, `state=stopped\ncommit=${SHA}\nerror=${workflowsCall(1)}\tunexpected answer: no workflows list of workflows\n`, stdout);
+  }
+  const count = check(watched({ files, over: { [countCall()]: { stdout: 'many\n' } } }));
+  assert.equal(count.stdout, `state=stopped\ncommit=${SHA}\nerror=${countCall()}\tunexpected output: "many"\n`);
+});
+
+// The answers for a check of SHA, a commit with one parent that pull request 7, of k commits, added: the commit k - 1
+// first parents back is FIRST, whose pull requests are firstPulls, and only a diff from base lists src/a.js.
+function rebased({ k = 3, firstPulls = [pull(7)], base = `${SHA}~3`, over = {} } = {}) {
+  return watched({ files: { 'src.yml': yaml('on:', '  push:', "    paths: ['src/**']") }, changed: [], over: {
+    [parentsCall]: { stdout: `${SHA} ${OTHER}\n` },
+    [pullsCall(1)]: { stdout: JSON.stringify([pull(6, OTHER), pull(7, SHA)]) },
+    [pullCall(7)]: { stdout: JSON.stringify({ number: 7, commits: k }) },
+    [skipCall(k - 1)]: { stdout: `${FIRST}\n` },
+    [pullsCall(1, FIRST)]: { stdout: JSON.stringify(firstPulls) },
+    [diffCall(base)]: { stdout: nul(['src/a.js']) },
+    [countCall(base)]: { stdout: `${k}\n` },
+    ...over,
+  } });
+}
+const waitingSrc = `state=waits\ncommit=${SHA}\nwaiting=${ci('src.yml')}\n`;
+const noLine = `state=waits\ncommit=${SHA}\n`;
+
+test('after a rebase merge of k commits, k more than 1, the diff and the count run from <commit>~<k>', () => {
+  const three = check(rebased());
+  assert.equal(three.stdout, waitingSrc, three.stderr);
+  assert.deepEqual(three.calls.slice(-8), [parentsCall, pullsCall(1), pullCall(7), skipCall(2), pullsCall(1, FIRST),
+    diffCall(`${SHA}~3`), countCall(`${SHA}~3`), showCall(ci('src.yml'))]);
+  const two = check(rebased({ k: 2, base: `${SHA}~2` }));
+  assert.equal(two.stdout, waitingSrc, 'a pull request of 2 commits');
+  const crlf = check(rebased({ over: { [parentsCall]: { stdout: `${SHA} ${OTHER}\r\n` }, [skipCall(2)]: { stdout: `${FIRST}\r\n` } } }));
+  assert.equal(crlf.stdout, waitingSrc, 'lines that end in CRLF');
+});
+
+test('a merge commit, a squash merge, a pull request of one commit and a history too short keep <commit>^1', () => {
+  const merge = check(rebased({ over: { [parentsCall]: { stdout: `${SHA} ${OTHER} ${FIRST}\n` } } }));
+  assert.equal(merge.stdout, noLine);
+  assert.ok(!merge.calls.includes(pullsCall(1)), 'a merge commit reads no pull request');
+  const squash = check(rebased({ firstPulls: [pull(5)] }));
+  assert.equal(squash.stdout, noLine, 'the first commit belongs to another pull request');
+  assert.ok(squash.calls.includes(diffCall()));
+  const one = check(rebased({ k: 1 }));
+  assert.equal(one.stdout, noLine);
+  assert.ok(!one.calls.some((key) => key.startsWith('git rev-list --first-parent')), 'a pull request of one commit');
+  const short = check(rebased({ over: { [skipCall(2)]: { stdout: '' } } }));
+  assert.equal(short.stdout, noLine);
+  assert.ok(!short.calls.includes(pullsCall(1, FIRST)), 'a history too short');
+  const unmerged = check(rebased({ over: { [pullsCall(1)]: { stdout: JSON.stringify([pull(7, OTHER)]) } } }));
+  assert.equal(unmerged.stdout, noLine, 'no pull request merged as the commit');
+});
+
+test('a root commit is judged over every file in it, as one commit', () => {
+  const tree = `git ls-tree -r -z --name-only ${SHA}`;
+  const root = check(rebased({ over: { [parentsCall]: { stdout: `${SHA}\n` }, [tree]: { stdout: nul(['README.md', 'src/a.js']) } } }));
+  assert.equal(root.stdout, waitingSrc);
+  assert.deepEqual(root.calls.slice(-3), [parentsCall, tree, showCall(ci('src.yml'))]);
+});
+
+test('it reads a second page of the pull requests of the commit and of its first commit when the first page holds 100', () => {
+  const many = Array.from({ length: 100 }, (_, i) => pull(100 + i, OTHER));
+  const page2 = { [pullsCall(1)]: { stdout: JSON.stringify(many) }, [pullsCall(2)]: { stdout: JSON.stringify([pull(7, SHA)]) } };
+  assert.equal(check(rebased({ over: page2 })).stdout, waitingSrc);
+  const first = check(rebased({ firstPulls: many, over: { [pullsCall(2, FIRST)]: { stdout: JSON.stringify([pull(7)]) } } }));
+  assert.equal(first.stdout, waitingSrc);
+  const ninetyNine = check(rebased({ firstPulls: many.slice(1) }));
+  assert.equal(ninetyNine.stdout, noLine);
+  assert.ok(!ninetyNine.calls.includes(pullsCall(2, FIRST)), 'a page of 99 pull requests is the last');
+});
+
+test('a failed or unexpected read of the parents, the pull requests, a pull request or the first commit answers nothing', () => {
+  for (const key of [parentsCall, pullsCall(1), pullCall(7), skipCall(2), pullsCall(1, FIRST), diffCall(`${SHA}~3`), countCall(`${SHA}~3`)]) {
+    const result = check(rebased({ over: { [key]: { stderr: 'fatal: boom\n', status: 128 } } }));
+    assert.equal(result.status, 21, result.stderr);
+    assert.equal(result.stdout, `state=stopped\ncommit=${SHA}\nerror=${key}\tfatal: boom\n`, key);
+  }
+  const unexpected = [
+    [parentsCall, 'not-a-commit\n', 'unexpected output: "not-a-commit"'], [skipCall(2), 'xyz\n', 'unexpected output: "xyz"'],
+    [pullsCall(1), '{"pulls":[]}', 'unexpected answer: no list of pull requests'],
+    [pullsCall(1, FIRST), JSON.stringify([{ number: '7' }]), 'unexpected answer: no list of pull requests'],
+    [pullCall(7), JSON.stringify({ commits: 0 }), 'unexpected answer: no commits count'], [pullCall(7), 'null', 'unexpected answer: no commits count'],
+  ];
+  for (const [key, stdout, message] of unexpected) {
+    const result = check(rebased({ over: { [key]: { stdout } } }));
+    assert.equal(result.stdout, `state=stopped\ncommit=${SHA}\nerror=${key}\t${message}\n`, `${key}: ${stdout}`);
+  }
 });

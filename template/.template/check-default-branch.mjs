@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 // Checks a commit on the default branch for Stop the Line, as the template's ADR-0918 says: it reads the Actions runs
-// on the commit and classifies them as ADR-0067 and ADR-0069 say. Its judgePush says whether a workflow's push trigger
-// takes a push, reading the trigger and its filters as ADR-0917 says.
+// on the commit and classifies them as ADR-0067 and ADR-0069 say, and lists each workflow that watches the commit and
+// has no run on it, as ADR-0080 says. Its judgePush says whether a workflow's push trigger takes a push, reading the
+// trigger and its filters as ADR-0917 says.
 // Usage: node .template/check-default-branch.mjs [<commit>]
 // Run in a clone, it runs git fetch origin and checks the newest commit of the default branch on origin, or the commit
 // of 40 hexadecimal digits it is given. It prints state=runs, state=waits or state=stopped, then commit=<id>, then one
@@ -68,26 +69,33 @@ const isRun = (run) => run !== null && typeof run === 'object' && typeof run.htm
   && (run.conclusion === null || typeof run.conclusion === 'string')
   && Number.isInteger(run.run_number) && Number.isInteger(run.run_attempt);
 
-// Every run on the commit, a page of 100 at a time until a page holds fewer. A page that fails, or that isn't a list
-// of runs with the fields the check reads, is a failed call, and the pages before it are dropped with it.
-export function readRuns(commit, cwd) {
-  const runs = [];
+// Every item of a list gh api reads at path, a page of 100 at a time until a page holds fewer. pick takes the list out
+// of a page's answer. A page that fails, or whose list isn't one of items that isItem passes, is a failed call whose
+// message says the answer holds no <what>, and the pages before it are dropped with it.
+function readPages(path, pick, isItem, what, cwd) {
+  const items = [];
   for (let page = 1; ; page += 1) {
-    const args = ['api', `repos/{owner}/{repo}/actions/runs?head_sha=${commit}&per_page=${PAGE_SIZE}&page=${page}`];
+    const args = ['api', `${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE_SIZE}&page=${page}`];
     const text = call('gh', args, cwd);
     let list;
-    try { list = JSON.parse(text).workflow_runs; } catch { list = undefined; }
-    if (!Array.isArray(list) || !list.every(isRun)) throw new CallError(['gh', ...args].join(' '), 'unexpected answer: no workflow_runs list of runs');
-    runs.push(...list);
-    if (list.length < PAGE_SIZE) return runs;
+    try { list = pick(JSON.parse(text)); } catch { list = undefined; }
+    if (!Array.isArray(list) || !list.every(isItem)) throw new CallError(['gh', ...args].join(' '), `unexpected answer: no ${what}`);
+    items.push(...list);
+    if (list.length < PAGE_SIZE) return items;
   }
+}
+
+// Every run on the commit, as readPages reads them.
+export function readRuns(commit, cwd) {
+  return readPages(`repos/{owner}/{repo}/actions/runs?head_sha=${commit}`, (answer) => answer.workflow_runs, isRun, 'workflow_runs list of runs', cwd);
 }
 
 const hasFailed = (run) => run.status === 'completed' && !PASSED.has(run.conclusion);
 
 // Classifies the runs as Stop the Line item 1 does. A Dependabot update job is left out of every list, and each failed
 // one is named once on its own. A run of a left-out event is dropped. A failed run is superseded when a run of the same
-// path with a higher run_number completed with success. Each finding is a list of its line's fields.
+// path with a higher run_number completed with success. Each finding is a list of its line's fields, and ran lists the
+// path of each run that counts, once, whatever its event.
 export function classifyRuns(runs) {
   const dependabot = new Set();
   const counted = [];
@@ -105,14 +113,22 @@ export function classifyRuns(runs) {
     failed: counted.filter((run) => hasFailed(run) && !superseded(run)).map((run) => [run.html_url, run.path, String(run.run_attempt)]),
     running: counted.filter((run) => run.status !== 'completed').map((run) => [run.html_url, run.path, run.status]),
     dependabot: [...dependabot].map((url) => [url]),
+    ran: [...new Set(counted.map((run) => run.path))].sort(),
   };
 }
 
-// The state ADR-0918 decision 3 gives: stopped on a failed call or run, else waits while a run hasn't completed or,
-// with no run that counts, until two hours after the commit's committer date, else runs.
-export function decideState({ error = [], failed = [], running = [], counted = 0, committed = 0, now = Date.now() }) {
-  if (error.length || failed.length) return 'stopped';
-  if (running.length || (counted === 0 && now < committed + WAIT_MS)) return 'waits';
+// Whether `now` is still within the two hours after the commit's committer date, as ADR-0918 decision 3 says.
+export const withinWait = (committed, now) => now < committed + WAIT_MS;
+
+// The state ADR-0918 decision 3 gives: stopped on a failed call or run, a missing workflow, or an unreadable one once
+// two hours have passed since the commit's committer date; else waits while a run hasn't completed, a workflow is
+// waiting, an unreadable one is within those two hours, or, with no run that counts, until they pass; else runs.
+export function decideState({
+  error = [], failed = [], running = [], waiting = [], missing = [], unreadable = [], counted = 0, committed = 0, now = Date.now(),
+}) {
+  const within = withinWait(committed, now);
+  if (error.length || failed.length || missing.length || (unreadable.length && !within)) return 'stopped';
+  if (running.length || waiting.length || unreadable.length || (counted === 0 && within)) return 'waits';
   return 'runs';
 }
 
@@ -465,8 +481,72 @@ export function judgePush(text, { branch, paths, commits } = {}) {
   return { answer: passes ? 'takes' : 'skips' };
 }
 
+const isWorkflow = (workflow) => workflow !== null && typeof workflow === 'object' && typeof workflow.path === 'string'
+  && typeof workflow.state === 'string';
+
+// Every workflow GitHub lists for the repository, with its path and its state, as readPages reads them.
+export function readWorkflows(cwd) {
+  return readPages('repos/{owner}/{repo}/actions/workflows', (answer) => answer.workflows, isWorkflow, 'workflows list of workflows', cwd);
+}
+
+const isPull = (pull) => pull !== null && typeof pull === 'object' && Number.isInteger(pull.number)
+  && (pull.merge_commit_sha === null || typeof pull.merge_commit_sha === 'string');
+
+// The pull requests GitHub associates with a commit, as readPages reads them.
+export function readPulls(commit, cwd) {
+  return readPages(`repos/{owner}/{repo}/commits/${commit}/pulls`, (answer) => answer, isPull, 'list of pull requests', cwd);
+}
+
+// The commit the push that brought commit started from, as Stop the Line item 1 says: <commit>~<k> after a rebase
+// merge that added a pull request's k commits, else <commit>^1, as after a merge commit or a squash merge. It was a
+// rebase merge when commit has one parent, the pull request whose merge_commit_sha is commit has a commits count k of
+// more than 1, and the commit k - 1 first parents back belongs to that pull request too; a history too short to hold
+// that commit rules it out. A root commit, which has no parent, gives null: the push brought every file in it.
+export function findBase(commit, cwd) {
+  const ids = readLine('git', ['rev-list', '--parents', '-n', '1', commit], cwd, /^[0-9a-f]{40}(?: [0-9a-f]{40})*$/).split(' ');
+  if (ids.length === 1) return null;
+  if (ids.length > 2) return `${commit}^1`;
+  const pull = readPulls(commit, cwd).find((item) => item.merge_commit_sha === commit);
+  if (!pull) return `${commit}^1`;
+  const args = ['api', `repos/{owner}/{repo}/pulls/${pull.number}`];
+  const text = call('gh', args, cwd);
+  let k;
+  try { k = JSON.parse(text).commits; } catch { k = undefined; }
+  if (!Number.isInteger(k) || k < 1) throw new CallError(['gh', ...args].join(' '), 'unexpected answer: no commits count');
+  if (k === 1) return `${commit}^1`;
+  const first = readLine('git', ['rev-list', '--first-parent', `--skip=${k - 1}`, '-n', '1', commit], cwd, /^(?:[0-9a-f]{40})?$/);
+  return first && readPulls(first, cwd).some((item) => item.number === pull.number) ? `${commit}~${k}` : `${commit}^1`;
+}
+
+// The workflows that watch commit and have no run on it, as Stop the Line item 1 says: each file in .github/workflows/
+// at commit that ends in .yml or .yaml, that ran doesn't list, that GitHub lists as active, and whose push trigger
+// takes a push of commit to branch, as judgePush says over the files the push changed and the commits it brought.
+// Returns watching, a [path] for each, and unreadable, a [path, reason] for each such workflow whose trigger judgePush
+// can't read. It reads no list of workflows when no file lacks a run, and no diff when no active workflow lacks one.
+export function findWatching({ commit, branch, ran, cwd }) {
+  const found = { watching: [], unreadable: [] };
+  const files = call('git', ['ls-tree', '-z', '--name-only', commit, '.github/workflows/'], cwd).split('\0')
+    .filter((path) => /\.ya?ml$/.test(path) && !ran.includes(path));
+  if (!files.length) return found;
+  const active = new Set(readWorkflows(cwd).filter((workflow) => workflow.state === 'active').map((workflow) => workflow.path));
+  const unseen = files.filter((path) => active.has(path));
+  if (!unseen.length) return found;
+  const base = findBase(commit, cwd);
+  const changed = base === null ? ['ls-tree', '-r', '-z', '--name-only', commit] : ['diff', '--no-renames', '--name-only', '-z', base, commit];
+  const paths = call('git', changed, cwd).split('\0').filter(Boolean);
+  const commits = base === null ? 1 : Number(readLine('git', ['rev-list', '--count', `${base}..${commit}`], cwd, /^\d+$/));
+  for (const path of unseen) {
+    const judged = judgePush(call('git', ['show', `${commit}:${path}`], cwd), { branch, paths, commits });
+    if (judged.answer === 'takes') found.watching.push([path]);
+    else if (judged.answer === 'unreadable') found.unreadable.push([path, judged.reason]);
+  }
+  return found;
+}
+
 // Fetches origin, reads the default branch's name and its newest commit, unless a commit is given, the commit's
-// committer date and its runs, in that order. The first call that fails ends the check: it answers nothing.
+// committer date, its runs and the workflows that watch it, in that order. The first call that fails ends the check: it
+// answers nothing. A workflow that watches the commit and has no run on it is waiting until two hours after the
+// commit's committer date, and missing from then on.
 export function checkDefaultBranch({ commit, cwd = process.cwd(), now = Date.now() } = {}) {
   const result = { state: 'stopped', commit: commit ?? null };
   try {
@@ -479,7 +559,10 @@ export function checkDefaultBranch({ commit, cwd = process.cwd(), now = Date.now
     if (Number.isNaN(committed)) throw new CallError(`git log -1 --format=%cI ${result.commit}`, `unexpected output: ${JSON.stringify(date)}`);
     const runs = classifyRuns(readRuns(result.commit, cwd));
     Object.assign(result, runs);
-    result.state = decideState({ ...runs, committed, now });
+    const { watching, unreadable } = findWatching({ commit: result.commit, branch: result.branch, ran: runs.ran, cwd });
+    result[withinWait(committed, now) ? 'waiting' : 'missing'] = watching;
+    result.unreadable = unreadable;
+    result.state = decideState({ ...result, committed, now });
   } catch (error) {
     if (!(error instanceof CallError)) throw error;
     result.error = [[error.call, error.message]];

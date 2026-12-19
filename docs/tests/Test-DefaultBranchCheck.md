@@ -10,9 +10,14 @@
   - A failed run is superseded only by a run of the same path with a higher `run_number` that completed with `success`
   - A run that hasn't completed prints a `running=` line with its status and `state=waits`, and exits 20
   - With no run that counts, the commit waits until two hours after its committer date, checked a minute either side
-  - It reads a second page when the first holds 100 runs, and no page after one that holds fewer
-  - It reads the lines `git` prints with CRLF line endings
+  - A workflow that watches the commit, a `.yml` or `.yaml` file in `.github/workflows/` that GitHub lists as active and whose `push` trigger takes the commit, and has no run on it prints a `waiting=` line and `state=waits` until two hours after the commit's committer date, and a `missing=` line and `state=stopped` from then on, checked a minute either side
+  - A workflow with a run on the commit, whatever its event, isn't read, and one whose only run is of an event Stop the Line leaves out is; an inactive workflow, one GitHub doesn't list, one with only a `tags` filter, one with no `push` event and one whose path filter skips the push don't watch the commit
+  - A workflow with no run on the commit whose trigger the reader can't read prints an `unreadable=` line with the reason, and holds the line with `state=waits` until two hours after the committer date, then stops it
+  - The changed paths and the count of commits run from `<commit>~<k>` after a rebase merge of a pull request of `<k>` commits, 2 or more, and from `<commit>^1` after a merge commit, a squash merge, a pull request of one commit, or when the history is too short to hold its first commit; a root commit is judged over every file in it, as one commit
+  - It reads a second page of runs, of workflows and of a commit's pull requests when the first holds 100, and no page after one that holds fewer
+  - It reads the lines `git` prints, and a workflow file, with CRLF line endings
   - A failed `git fetch`, a failed or unexpected read of the default branch, its newest commit, its committer date or a page of runs, and a `gh` that can't start each answer nothing: `state=stopped`, an `error=` line that names the call, and none of that call's lines
+  - A failed or unexpected read of the workflow files, a page of workflows, the commit's parents, a page of a commit's pull requests, a pull request's count of commits, its first commit, the diff, the count of commits or a workflow file answers nothing too, and keeps the lines of the reads before it
   - A failed call that prints nothing on standard error, or only blank lines, names its exit code on its `error=` line, `exited <code>`
   - A call to `git` or `gh` that runs past its timeout, two minutes unless the caller gives a shorter one, is stopped and fails with an error that names the call and says it timed out
   - Given a commit of 40 hexadecimal digits, in either case, it checks that commit; any other argument exits 2 with the usage and no `state=` line
