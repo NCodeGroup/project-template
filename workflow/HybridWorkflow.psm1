@@ -70,15 +70,15 @@ function Expand-HybridInclude([string]$Text) {
         })
 }
 
-# Full prompt text for a template; {{INPUT}} becomes $Placeholder (literal task text, $ARGUMENTS, ${input:...}) and {{STATE_SCRIPT}} becomes the command that runs Get-PlanState.ps1. With -TemplateFeedback, a template whose role isn't executor ends with _template-feedback.md; includes never pass it, so a command holds the section once. A template whose role is orchestrator opens with _coordinator-model.md. With -KeepParts, each part token stays, for the installer to split a Copilot skill by; without it, each part's text stays in place.
-function Get-HybridPromptText([string]$Name, [string]$Placeholder, [string]$StateScript = 'pwsh -NoProfile -File .template/Get-PlanState.ps1', [switch]$TemplateFeedback, [switch]$KeepParts) {
+# Full prompt text for a template; {{INPUT}} becomes $Placeholder (literal task text, $ARGUMENTS, ${input:...}), {{STATE_SCRIPT}} becomes the command that runs Get-PlanState.ps1 and {{CHECK_SCRIPT}} the path of the check-default-branch.mjs beside it. With -TemplateFeedback, a template whose role isn't executor ends with _template-feedback.md; includes never pass it, so a command holds the section once. A template whose role is orchestrator opens with _coordinator-model.md. With -KeepParts, each part token stays, for the installer to split a Copilot skill by; without it, each part's text stays in place.
+function Get-HybridPromptText([string]$Name, [string]$Placeholder, [string]$StateScript = 'pwsh -NoProfile -File .template/Get-PlanState.ps1', [string]$CheckScript = '.template/check-default-branch.mjs', [switch]$TemplateFeedback, [switch]$KeepParts) {
     $t = Get-HybridTemplate $Name
     $text = $t.Body
     if ($t.Role -eq 'orchestrator') { $text = (Read-HybridTemplateFile (Join-Path (Get-HybridTemplateDir) '_coordinator-model.md')).Body.TrimEnd() + "`n`n" + $text }
     if ($t.AppendFormat) { $text = $text.TrimEnd() + "`n`n" + (Read-HybridTemplateFile (Join-Path (Get-HybridTemplateDir) '_plan-format.md')).Body }
     if ($TemplateFeedback -and $t.Role -ne 'executor') { $text = $text.TrimEnd() + "`n`n" + (Read-HybridTemplateFile (Join-Path (Get-HybridTemplateDir) '_template-feedback.md')).Body }
     $text = $text.Replace('{{INPUT}}', $Placeholder)
-    $text = (Expand-HybridInclude $text).Replace('{{STATE_SCRIPT}}', $StateScript)
+    $text = (Expand-HybridInclude $text).Replace('{{STATE_SCRIPT}}', $StateScript).Replace('{{CHECK_SCRIPT}}', $CheckScript)
     if ($KeepParts) { $text } else { Expand-HybridPart $text }
 }
 

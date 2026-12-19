@@ -141,10 +141,10 @@ if ($Repo) {
     $root = (Resolve-Path $Repo).Path
     # Whether $root is in a Git working tree; the ignored-part check below asks Git at the first part it checks.
     $inWorkTree = $null
-    $dest += [pscustomobject]@{ Scope = 'repo'; Agents = "$root/.github/agents"; Prompts = "$root/.github/prompts"; Skills = "$root/.github/skills"; ClaudeCommands = "$root/.claude/commands"; ClaudeAgents = "$root/.claude/agents"; CopilotVersionFile = "$root/.template-version"; ClaudeVersionFile = "$root/.template-version"; ClaudeStateFile = "$root/.template/Get-PlanState.ps1"; CopilotStateFile = "$root/.template/Get-PlanState.ps1"; ClaudeStateScript = 'pwsh -NoProfile -File .template/Get-PlanState.ps1'; CopilotStateScript = 'pwsh -NoProfile -File .template/Get-PlanState.ps1' }
+    $dest += [pscustomobject]@{ Scope = 'repo'; Agents = "$root/.github/agents"; Prompts = "$root/.github/prompts"; Skills = "$root/.github/skills"; ClaudeCommands = "$root/.claude/commands"; ClaudeAgents = "$root/.claude/agents"; CopilotVersionFile = "$root/.template-version"; ClaudeVersionFile = "$root/.template-version"; ClaudeStateFile = "$root/.template/Get-PlanState.ps1"; CopilotStateFile = "$root/.template/Get-PlanState.ps1"; ClaudeStateScript = 'pwsh -NoProfile -File .template/Get-PlanState.ps1'; CopilotStateScript = 'pwsh -NoProfile -File .template/Get-PlanState.ps1'; ClaudeCheckScript = '.template/check-default-branch.mjs'; CopilotCheckScript = '.template/check-default-branch.mjs' }
 }
 if ($User) {
-    $dest += [pscustomobject]@{ Scope = 'user'; Agents = "$HOME/.copilot/agents"; Prompts = $null; Skills = "$HOME/.copilot/skills"; ClaudeCommands = "$HOME/.claude/commands"; ClaudeAgents = "$HOME/.claude/agents"; CopilotVersionFile = "$HOME/.copilot/.template-version"; ClaudeVersionFile = "$HOME/.claude/.template-version"; ClaudeStateFile = "$HOME/.claude/Get-PlanState.ps1"; CopilotStateFile = "$HOME/.copilot/Get-PlanState.ps1"; ClaudeStateScript = 'pwsh -NoProfile -File "$HOME/.claude/Get-PlanState.ps1"'; CopilotStateScript = 'pwsh -NoProfile -File "$HOME/.copilot/Get-PlanState.ps1"' }
+    $dest += [pscustomobject]@{ Scope = 'user'; Agents = "$HOME/.copilot/agents"; Prompts = $null; Skills = "$HOME/.copilot/skills"; ClaudeCommands = "$HOME/.claude/commands"; ClaudeAgents = "$HOME/.claude/agents"; CopilotVersionFile = "$HOME/.copilot/.template-version"; ClaudeVersionFile = "$HOME/.claude/.template-version"; ClaudeStateFile = "$HOME/.claude/Get-PlanState.ps1"; CopilotStateFile = "$HOME/.copilot/Get-PlanState.ps1"; ClaudeStateScript = 'pwsh -NoProfile -File "$HOME/.claude/Get-PlanState.ps1"'; CopilotStateScript = 'pwsh -NoProfile -File "$HOME/.copilot/Get-PlanState.ps1"'; ClaudeCheckScript = '$HOME/.claude/check-default-branch.mjs'; CopilotCheckScript = '$HOME/.copilot/check-default-branch.mjs' }
 }
 
 $version = if (-not $NoVersionMarker) { Get-TemplateVersion }
@@ -168,7 +168,7 @@ foreach ($d in $dest) {
                 $hint = $t.ArgumentHint
                 if ($t.Worktree -in 'join', 'finish') { $hint += "; the plan's worktree name when several are open" }
                 foreach ($m in $promptModels) {
-                    $body = Get-HybridPromptText -Name $t.Name -Placeholder "`${input:details:$hint}" -StateScript $d.CopilotStateScript -TemplateFeedback
+                    $body = Get-HybridPromptText -Name $t.Name -Placeholder "`${input:details:$hint}" -StateScript $d.CopilotStateScript -CheckScript $d.CopilotCheckScript -TemplateFeedback
                     if ($t.Worktree) { $body = (Get-WorktreeSection copilot $t.Worktree) + "`n`n## Task`n`n" + $body }
                     $fm = "---`ndescription: $(Q $t.Description)`nargument-hint: $(Q $hint)`nagent: agent`nmodel: $(Q $m.Model)`n---`n"
                     Write-Generated (Join-Path $d.Prompts "$($t.Command)$($m.Suffix).prompt.md") ($fm + $body)
@@ -179,7 +179,7 @@ foreach ($d in $dest) {
     if ('Claude' -in $Target) {
         foreach ($t in $templates) {
             if ('Claude' -notin $t.Targets) { continue }
-            $body = Get-HybridPromptText -Name $t.Name -Placeholder '$ARGUMENTS' -StateScript $d.ClaudeStateScript -TemplateFeedback
+            $body = Get-HybridPromptText -Name $t.Name -Placeholder '$ARGUMENTS' -StateScript $d.ClaudeStateScript -CheckScript $d.ClaudeCheckScript -TemplateFeedback
             $hint = $t.ArgumentHint
             if ($t.Worktree) { $body = (Get-WorktreeSection claude $t.Worktree) + "`n`n## Task`n`n" + $body }
             if ($t.Role -eq 'fable-planner') { $body = (Read-HybridTemplateFile (Join-Path $templateDir '_fable-model.md')).Body.TrimEnd() + "`n`n" + $body }
@@ -192,7 +192,7 @@ foreach ($d in $dest) {
     if ('CopilotCli' -in $Target) {
         foreach ($t in $templates) {
             if ('CopilotCli' -notin $t.Targets) { continue }
-            $body = Get-HybridPromptText -Name $t.Name -Placeholder $skillInput -StateScript $d.CopilotStateScript -TemplateFeedback -KeepParts
+            $body = Get-HybridPromptText -Name $t.Name -Placeholder $skillInput -StateScript $d.CopilotStateScript -CheckScript $d.CopilotCheckScript -TemplateFeedback -KeepParts
             if ($t.Worktree) { $body = (Get-WorktreeSection copilot $t.Worktree -KeepParts) + "`n`n## Task`n`n" + $body }
             $fm = "---`nname: $($t.Command)`ndescription: $(Q $t.Description)`n---`n"
             $references = Join-Path (Join-Path $d.Skills $t.Command) 'references'

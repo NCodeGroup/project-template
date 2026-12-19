@@ -1007,6 +1007,24 @@ Check 'workflow: installer writes both variants for every tool' ($installed -mat
 # The installer writes check-default-branch.mjs, which Stop the Line runs, beside the Get-PlanState.ps1 it writes.
 $installedCheck = Join-Path $both '.template\check-default-branch.mjs'
 Check 'workflow: the installer writes check-default-branch.mjs beside Get-PlanState.ps1, from workflow/check-default-branch.mjs' ((Test-Path -LiteralPath $installedCheck) -and (Read-GeneratedText $installedCheck) -ceq (Read-GeneratedText (Join-Path $workflow 'check-default-branch.mjs'))) $installedCheck
+# The installer fills {{CHECK_SCRIPT}} with the path of the check-default-branch.mjs it writes, in each tool's copy; a
+# copy of workflow/ renders a fixture command, and Get-HybridPromptText takes another path through -CheckScript.
+$checkRoot = Join-Path $Work 'check-script'
+New-Item -ItemType Directory -Force (Join-Path $checkRoot 'repo') | Out-Null
+Copy-Item -LiteralPath $workflow -Destination $checkRoot -Recurse
+[IO.File]::WriteAllText((Join-Path $checkRoot 'workflow\templates\check-script-fixture.md'), "---`ndescription: A fixture that runs the check`nargument-hint: Anything`nrole: executor`nappend-format: false`n---`nRun node `"{{CHECK_SCRIPT}}`" for {{INPUT}}.`n")
+& (Join-Path $checkRoot 'workflow\Install-HybridWorkflow.ps1') -Repo (Join-Path $checkRoot 'repo') | Out-Null
+Import-Module (Join-Path $checkRoot 'workflow\HybridWorkflow.psm1') -Force
+$checkFaults = @(
+    foreach ($p in '.claude\commands\check-script-fixture.md', '.github\prompts\check-script-fixture.prompt.md', '.github\skills\check-script-fixture\SKILL.md') {
+        $t = [IO.File]::ReadAllText((Join-Path $checkRoot "repo\$p"))
+        if (-not $t.Contains('Run node ".template/check-default-branch.mjs" for ') -or $t.Contains('{{CHECK_SCRIPT}}')) { "${p}: $t" }
+    }
+    $userText = (Get-HybridPromptText -Name 'check-script-fixture' -Placeholder 'a task' -CheckScript '$HOME/.claude/check-default-branch.mjs').Trim()
+    if ($userText -cne 'Run node "$HOME/.claude/check-default-branch.mjs" for a task.') { "-CheckScript: $userText" }
+)
+Import-Module (Join-Path $workflow 'HybridWorkflow.psm1') -Force
+Check 'workflow: the installer fills {{CHECK_SCRIPT}} with the path of the check-default-branch.mjs it writes, and Get-HybridPromptText takes another through -CheckScript' (-not $checkFaults) ($checkFaults -join '; ')
 # The installer stops on a skill part whose file the target repository's ignore rules match: Git would never commit it.
 $ignoredRepo = Join-Path $Work 'installed-ignored-part'
 New-Item -ItemType Directory -Force $ignoredRepo | Out-Null
