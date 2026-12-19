@@ -1135,9 +1135,11 @@ try {
     Check 'next: an open pull request at a free version waits' $r.Ok $r.Detail
 
     # A project that keeps its entries in changelog.d/ names the version a merge releases only on the merged pull
-    # request's Release: line. A body written on Windows ends its lines with CRLF.
+    # request's Release: line. A body written on Windows ends its lines with CRLF. A merged pull request names its
+    # merge commit, which the state script reads for a revert: here the commit origin's main is on.
+    $lateMerge = "$(git -C $lateRepo rev-parse refs/remotes/origin/main)".Trim()
     $merged = @(
-        @{ number = 11; state = 'closed'; merged_at = '2026-01-02T00:00:00Z'; base = @{ ref = 'main' }; body = "Adds a thing.`r`n`r`nRelease: v0.4.0`r`n" }
+        @{ number = 11; state = 'closed'; merged_at = '2026-01-02T00:00:00Z'; merge_commit_sha = $lateMerge; base = @{ ref = 'main' }; body = "Adds a thing.`r`n`r`nRelease: v0.4.0`r`n" }
         @{ number = 12; state = 'closed'; merged_at = $null; base = @{ ref = 'main' }; body = "Release: v0.8.0`n" }
         @{ number = 13; state = 'closed'; merged_at = '2026-01-03T00:00:00Z'; base = @{ ref = 'release' }; body = "Release: v0.9.0`n" }
         @{ number = 14; state = 'closed'; merged_at = '2026-01-04T00:00:00Z'; base = @{ ref = 'main' }; body = "Release: v0.7.0-rc.1`n" }
@@ -1199,6 +1201,16 @@ try {
     $missingState = Get-State $lateRepo
     $changed = @(Get-OtherChange $missingState $readState)
     Check 'releasing: unknown for a merged pull request whose merge commit git rev-list can''t read, with no other line changed' ($missingState['releasing'] -ceq 'unknown' -and $changed.Count -eq 0) "releasing='$($missingState['releasing'])'; $($changed -join '; ')"
+    # A merged pull request whose merge commit sha is missing, or isn't the 40 lowercase hex digits GitHub writes and
+    # a revert's message names, such as the upper-case form of a commit the clone has, which Git still reads: whether
+    # a commit reverted its merge can't be told, so releasing is unknown, with no other line changed.
+    $shaChanges = @(foreach ($sha in $null, $lateMerge.ToUpperInvariant()) {
+            Write-Text (Join-Path $bin 'merged.json') (ConvertTo-Json -InputObject @(@{ number = 17; state = 'closed'; merged_at = '2026-01-07T00:00:00Z'; merge_commit_sha = $sha; base = @{ ref = 'main' }; body = "Release: v0.5.0`n" }) -Depth 3)
+            $shaState = Get-State $lateRepo
+            if ($shaState['releasing'] -cne 'unknown') { "merge_commit_sha='$sha': releasing='$($shaState['releasing'])'" }
+            Get-OtherChange $shaState $readState | ForEach-Object { "merge_commit_sha='$sha': $_" }
+        })
+    Check 'releasing: unknown for a merged pull request whose merge commit sha is missing or isn''t 40 lowercase hex digits, with no other line changed' ($shaChanges.Count -eq 0) ($shaChanges -join '; ')
     Remove-Item -LiteralPath (Join-Path $bin 'merged.json')
 }
 finally { $env:PATH = $savedPath }

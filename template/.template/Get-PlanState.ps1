@@ -110,14 +110,15 @@
     (gh api "repos/{owner}/{repo}/pulls?state=closed&base=<default>&sort=updated&direction=desc&per_page=20"), read
     as .template/Publish-Release.ps1 reads that line, when that is newer than every version tag on origin (the
     clone's tags when the script didn't read origin's), with a v unless those tags have none; unknown when gh api
-    fails to read that list or answers with text that isn't JSON, or when Git can't read whether a later commit on
-    origin's default branch reverted a merge whose Release: line it read; - otherwise. A pull request whose merge
-    commit such a commit reverted, one whose message says This reverts commit <merge commit>, as git revert and
-    GitHub's Revert button write it, names no version, as .template/Publish-Release.ps1 skips its release. Its
-    version.json doesn't count: a plan that holds a breaking change for a later major release sets it to that
-    major's first version while nothing is releasing. A project that keeps its entries in changelog.d/ names that
-    version only on the pull request. A planner raises a new plan's version from it, and renumber counts it with
-    origin's tags, or, where it is unknown, the newest version the script could read.
+    fails to read that list or answers with text that isn't JSON, when a merged pull request in that list whose Release:
+    line it read names no merge commit of 40 lowercase hex digits, or when Git can't read whether a later commit on
+    origin's default branch reverted such a merge; - otherwise. A pull request whose merge commit such a commit
+    reverted, one whose message says This reverts commit <merge commit>, as git revert and GitHub's Revert button write
+    it, names no version, as .template/Publish-Release.ps1 skips its release. Its version.json doesn't count: a plan
+    that holds a breaking change for a later major release sets it to that major's first version while nothing is
+    releasing. A project that keeps its entries in changelog.d/ names that version only on the pull request. A planner
+    raises a new plan's version from it, and renumber counts it with origin's tags, or, where it is unknown, the newest
+    version the script could read.
     next is none, saying to write that line, when PLAN.md is there but has no "# Plan: <title>" line; plan is then -.
     next is ship-plan rather than wait while a pull request is open and renumber isn't -, so /ship-plan renumbers the
     plan.
@@ -345,12 +346,13 @@ function Get-PlannedVersion([string]$Json, [string]$Default) {
             $version = $Matches.version
             # A merge that a later commit on the default branch reverted releases nothing, as
             # .template/Publish-Release.ps1 skips it: a commit whose message says This reverts commit <merge>.
+            # GitHub names a merged pull request's merge commit in 40 lowercase hex digits, the form that message
+            # holds, so without them whether a commit reverted it can't be told either.
             $merge = "$($item.merge_commit_sha)"
-            if ($merge -match '^[0-9a-f]{40}\z') {
-                $reverts = @(& git rev-list --first-parent --fixed-strings --grep "This reverts commit $merge" "$merge..origin/$Default" 2>$null)
-                if ($LASTEXITCODE) { throw "Can't read the history of origin/$Default after $merge, so whether a commit reverted it can't be told." }
-                if ($reverts.Count) { continue }
-            }
+            if ($merge -cnotmatch '^[0-9a-f]{40}\z') { throw "Can't read the merge commit of pull request #$($item.number), '$merge', so whether a commit reverted it can't be told." }
+            $reverts = @(& git rev-list --first-parent --fixed-strings --grep "This reverts commit $merge" "$merge..origin/$Default" 2>$null)
+            if ($LASTEXITCODE) { throw "Can't read the history of origin/$Default after $merge, so whether a commit reverted it can't be told." }
+            if ($reverts.Count) { continue }
             $version
         })
 }
