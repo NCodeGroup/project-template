@@ -1547,6 +1547,38 @@ $outsideStagedFailures = @(
     if ((@(git -C $outsideClone show --name-only --format= HEAD) -join ',') -ne 'a.txt') { 'the step with a Files path written as .\a.txt did not commit a.txt' }
 )
 Check 'workflow: Invoke-PlanSteps commits an outside plan''s step when its executor stages the work, with git rm or git mv, stops on a rename whose old path the step doesn''t list and reads a Files path written with a backslash or a leading ./' (-not $outsideStagedFailures) ($outsideStagedFailures -join '; ')
+# A step the re-planning model completes itself commits its listed files in the clone, and a file it changed there that
+# the step doesn't list stops the run: a stand-in copilot escalates the step as the executor, then marks it [x] and
+# writes each file OUTSIDE_FILES names in the clone as the planner.
+$outsidePlannerBin = Join-Path $Work 'runner-outside-planner-bin'
+New-Item -ItemType Directory -Force $outsidePlannerBin | Out-Null
+Set-Content -LiteralPath (Join-Path $outsidePlannerBin 'copilot.ps1') -Value @'
+$plan = Join-Path (Get-Location) 'PLAN.md'
+$text = [IO.File]::ReadAllText($plan)
+if ($text -match '(?m)^### \[\?\] 1\. ') {
+    $clone = Join-Path (Split-Path -Parent (Split-Path -Parent (git rev-parse --path-format=absolute --git-common-dir))) 'target'
+    foreach ($name in ($env:OUTSIDE_FILES -split ',' | Where-Object { $_ })) { Set-Content -LiteralPath (Join-Path $clone $name) -Value $env:OUTSIDE_TEXT }
+    $text = ($text -replace '(?m)^### \[\?\] 1\. ', '### [x] 1. ') -replace '(?m)^- Escalation:.*\r?\n', ''
+}
+else { $text = $text -replace '(?m)^### \[ \] 1\. ', '### [?] 1. ' }
+[IO.File]::WriteAllText($plan, $text)
+'@
+if (-not $IsWindows) {
+    Set-Content (Join-Path $outsidePlannerBin 'copilot') "#!/usr/bin/env sh`nexec pwsh -NoProfile -File `"`$(dirname `"`$0`")/copilot.ps1`" `"`$@`"`n"
+    chmod +x (Join-Path $outsidePlannerBin 'copilot')
+}
+$outsidePlannerFailures = @(
+    $before = git -C $outsideClone rev-list --count HEAD
+    $run = & $outsideRun 'fixture/target' 'a.txt,c.txt' 'eight' '`a.txt` (edit)' '-Replan copilot' '' $outsidePlannerBin
+    if ($run.Code -ne 3 -or -not $run.Output.Contains("that the step doesn't list: c.txt")) { "a step the planner completed with a file it doesn't list: exit $($run.Code), expected 3 with that reason" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne $before) { 'a step the planner completed with an unlisted file was committed' }
+    Invoke-Git -C $outsideClone checkout -q -- a.txt
+    Remove-Item -LiteralPath (Join-Path $outsideClone 'c.txt')
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'eight' '`a.txt` (edit)' '-Replan copilot' '' $outsidePlannerBin
+    if ($run.Code -ne 0) { "a step the planner completed with its listed file: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne [string]([int]$before + 1) -or ((@(git -C $outsideClone show --name-only --format= HEAD) -join ',') -ne 'a.txt') -or (git -C $outsideClone status --porcelain)) { 'the step the planner completed did not commit a.txt alone in the clone' }
+)
+Check 'workflow: Invoke-PlanSteps commits a step the planner completed in the outside plan''s clone, and stops on a file the planner changed there that the step doesn''t list' (-not $outsidePlannerFailures) ($outsidePlannerFailures -join '; ')
 
 ''
 $m = @(Get-MissingText $rulesJinja ('## Backlog', 'as ADR-0042 and ADR-0051 in `docs/decisions/project-template/` say', 'Epic › Story, Task or Bug › Sub-task', 'an issue of type Story, Task or Bug', 'takes `sub_issue_id`', 'takes `issue_id`', 'never pipe it into a shell variable'))

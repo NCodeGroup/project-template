@@ -109,6 +109,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `Invoke-PlanSteps.ps1` commits an outside plan's step when its executor stages the work with `git rm` or `git mv`, stops on a rename whose old path the step doesn't list, and reads a Files path written with a backslash or a leading `./` as git lists it
   - **For:** Always
+- `Invoke-PlanSteps.ps1` commits a step the planner completed in the outside plan's clone, and stops on a file the planner changed there that the step doesn't list
+  - **For:** Always
 - `Invoke-PlanSteps.ps1` records a re-plan as an empty commit only when the state script exits 0 and reads no pull request, and otherwise as a line under the plan's Decisions, in a plan with LF or CRLF line endings, and then commits only a file the planner changed
   - **For:** Always
 - `run-epic.md` and `run-epic-copilot.md` reach Claude Code and Copilot through `_run-epic-body.md`, whose text each generated copy holds

@@ -423,6 +423,12 @@ while ($true) {
             Write-Host "The planner marked step $($s.Number) done, but its Done-when check fails; it needs you." -ForegroundColor Red
             $exitCode = 3; break
         }
+        $unlisted = @(if ($clone) { Get-ChangedFile $clone | Where-Object { $_ -notin $afterPlan.Files } })
+        if ($unlisted) {
+            Write-Plan (Set-StepMarker (Read-Plan) $s.Number '!')
+            Write-Host "The planner marked step $($s.Number) done, but changed files in ${clone} that the step doesn't list: $($unlisted -join ', '); it needs you." -ForegroundColor Red
+            $exitCode = 3; break
+        }
         Write-Host "The planner completed step $($s.Number) itself; its Done-when check passes." -ForegroundColor Green
         # An outside plan's step the planner completed commits in the target's clone, as the executor's would.
         if ($clone) { Save-Commit "Plan step $($s.Number): $($afterPlan.Title)" -Clone $clone -Files $afterPlan.Files }
