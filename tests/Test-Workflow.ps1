@@ -1579,6 +1579,43 @@ $outsidePlannerFailures = @(
     if ((git -C $outsideClone rev-list --count HEAD) -ne [string]([int]$before + 1) -or ((@(git -C $outsideClone show --name-only --format= HEAD) -join ',') -ne 'a.txt') -or (git -C $outsideClone status --porcelain)) { 'the step the planner completed did not commit a.txt alone in the clone' }
 )
 Check 'workflow: Invoke-PlanSteps commits a step the planner completed in the outside plan''s clone, and stops on a file the planner changed there that the step doesn''t list' (-not $outsidePlannerFailures) ($outsidePlannerFailures -join '; ')
+# The runner stops an outside plan on a target folder that is a subfolder of a repository, not a clone's root, and on
+# a clone with no user.email, with the global and system Git configuration kept from giving one, and gives the claude
+# re-planner --add-dir <clone>: a stand-in claude first on PATH records its arguments after -p and the prompt.
+Set-Content -LiteralPath (Join-Path $outsideBin 'claude.ps1') -Value @'
+Set-Content -LiteralPath (Join-Path $PSScriptRoot 'claude-args.txt') -Value @($args | Select-Object -Skip 2)
+'@
+if (-not $IsWindows) {
+    Set-Content (Join-Path $outsideBin 'claude') "#!/usr/bin/env sh`nexec pwsh -NoProfile -File `"`$(dirname `"`$0`")/claude.ps1`" `"`$@`"`n"
+    chmod +x (Join-Path $outsideBin 'claude')
+}
+$outsideCaseFailures = @(
+    $before = git -C $outsideClone rev-list --count HEAD
+    # The folder beside the main checkout named after the target, inside a repository made of the fixture's root for
+    # this run alone.
+    Invoke-Git -C $outsideRoot init -q -b main
+    New-Item -ItemType Directory -Force (Join-Path $outsideRoot 'sub') | Out-Null
+    $run = & $outsideRun 'fixture/sub' 'a.txt' 'nine'
+    Remove-Item -LiteralPath (Join-Path $outsideRoot '.git'), (Join-Path $outsideRoot 'sub') -Recurse -Force
+    if ($run.Code -ne 1 -or -not $run.Output.Contains("isn't the root of a clone of the plan's target, fixture/sub")) { "a target folder that is a subfolder of a repository: exit $($run.Code), expected 1 with that reason" }
+    Invoke-Git -C $outsideClone config --unset user.email
+    $savedGlobal = $env:GIT_CONFIG_GLOBAL
+    $savedNoSystem = $env:GIT_CONFIG_NOSYSTEM
+    $env:GIT_CONFIG_GLOBAL = Join-Path $Work 'runner-outside-missing.gitconfig'
+    $env:GIT_CONFIG_NOSYSTEM = '1'
+    try { $run = & $outsideRun 'fixture/target' 'a.txt' 'nine' }
+    finally { $env:GIT_CONFIG_GLOBAL = $savedGlobal; $env:GIT_CONFIG_NOSYSTEM = $savedNoSystem }
+    Invoke-Git -C $outsideClone config user.email template-test@example.invalid
+    if ($run.Code -ne 1 -or $run.Output -notmatch 'stopped: Git has no user\.email for .*[\\/]target, so step commits would fail') { "a clone with no user.email: exit $($run.Code), expected 1 with that reason" }
+    $run = & $outsideRun 'fixture/target' '' 'nine' '`a.txt` (edit)' '-Replan claude'
+    $claudeArgs = @(Get-Content -LiteralPath (Join-Path $outsideBin 'claude-args.txt') -ErrorAction SilentlyContinue)
+    $at = [array]::IndexOf($claudeArgs, '--add-dir')
+    # The temporary folder may be a short 8.3 path, which git gives in full: compare the two as git reads them.
+    $dirOk = $at -ge 0 -and $at + 1 -lt $claudeArgs.Count -and (git -C $claudeArgs[$at + 1] rev-parse --show-toplevel) -eq (git -C $outsideClone rev-parse --show-toplevel)
+    if ($run.Code -ne 3 -or -not $dirOk) { "the claude re-planner of an outside plan: exit $($run.Code), expected 3, with --add-dir <clone> among its arguments: $($claudeArgs -join ' ')" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne $before -or (git -C $outsideClone status --porcelain)) { 'a stopped run made a commit or left a change in the clone' }
+)
+Check 'workflow: Invoke-PlanSteps stops an outside plan on a target folder that isn''t a clone''s root and on a clone with no user.email, and gives the claude re-planner --add-dir <clone>' (-not $outsideCaseFailures) ($outsideCaseFailures -join '; ')
 
 ''
 $m = @(Get-MissingText $rulesJinja ('## Backlog', 'as ADR-0042 and ADR-0051 in `docs/decisions/project-template/` say', 'Epic › Story, Task or Bug › Sub-task', 'an issue of type Story, Task or Bug', 'takes `sub_issue_id`', 'takes `issue_id`', 'never pipe it into a shell variable'))

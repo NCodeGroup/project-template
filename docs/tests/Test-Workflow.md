@@ -111,6 +111,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `Invoke-PlanSteps.ps1` commits a step the planner completed in the outside plan's clone, and stops on a file the planner changed there that the step doesn't list
   - **For:** Always
+- `Invoke-PlanSteps.ps1` stops an outside plan on a target folder that isn't a clone's root and on a clone with no `user.email`, and gives the `claude` re-planner `--add-dir <clone>`
+  - **For:** Always
 - `Invoke-PlanSteps.ps1` records a re-plan as an empty commit only when the state script exits 0 and reads no pull request, and otherwise as a line under the plan's Decisions, in a plan with LF or CRLF line endings, and then commits only a file the planner changed
   - **For:** Always
 - `run-epic.md` and `run-epic-copilot.md` reach Claude Code and Copilot through `_run-epic-body.md`, whose text each generated copy holds
