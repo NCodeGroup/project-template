@@ -181,6 +181,9 @@
     the #, or "dropped". A line that says only None or Nothing doesn't count. It is 0 without the section and - without
     a plan. next is ship-plan rather than finish-plan for a landed plan while unfiled is above 0 and the Landing
     section's follow-ups isn't none, so /ship-plan files them.
+    dirty is yes when git status lists a change, apart from an untracked file that PLAN.md's first line starting with
+    - Planner files:, above its ## Steps heading, names in backticks, which the planner wrote for a step to commit;
+    else no. next is none while dirty is yes.
     analyses names the other worktrees under .claude/worktrees/ that hold no PLAN.md but an ANALYSIS.md, or whose newest
     commit's subject starts with "Record decision: ", as <name>=<title> sorted by name and joined by "; ", or -. The
     title is ANALYSIS.md's first # heading without an "Analysis:" prefix, else the subject after "Record decision: ".
@@ -376,6 +379,16 @@ function Get-UnfiledFollowUps([string[]]$Lines) {
         if ($inSection -and "$line" -match '^[-*] \S' -and "$line" -notmatch '^[-*] (?:none|nothing)\.?\s*$') { $last = "$line" }
     }
     $count
+}
+
+# The paths PLAN.md's first line that starts with "- Planner files:", above its ## Steps heading, gives in backticks:
+# the files the planner wrote for a step to commit unchanged, with / separators; none without the file or the line.
+function Get-PlannerFile([string]$PlanFile) {
+    if (-not (Test-Path -LiteralPath $PlanFile -PathType Leaf)) { return }
+    foreach ($line in (Read-Lines $PlanFile)) {
+        if ("$line" -cmatch '^## Steps\s*$') { return }
+        if ("$line" -cmatch '^- Planner files:') { return @([regex]::Matches("$line", '`([^`]+)`') | ForEach-Object { $_.Groups[1].Value -replace '\\', '/' }) }
+    }
 }
 
 # The lines git ls-remote prints for origin's tags, ^{} lines for annotated tags' commits included, or $null when origin
@@ -1087,8 +1100,11 @@ try {
         $issueState = if ($states -contains 'OPEN') { 'OPEN' } elseif (@($states | Where-Object { $_ -ne 'CLOSED' }).Count -eq 0) { 'CLOSED' } else { 'unknown' }
     }
 
-    $status = (& git status --porcelain 2>$null | Out-String).Trim()
-    $dirty = if ($status) { 'yes' } else { 'no' }
+    # A file the planner wrote for a step to commit, which the plan names on its Planner files line, is no uncommitted
+    # change while it is untracked.
+    $plannerFiles = @(Get-PlannerFile (Join-Path $folder 'PLAN.md'))
+    $status = @(& git -c core.quotePath=false status --porcelain --untracked-files=all 2>$null | Where-Object { "$_" -and -not ("$_".StartsWith('?? ') -and $plannerFiles -ccontains "$_".Substring(3)) })
+    $dirty = if ($status.Count) { 'yes' } else { 'no' }
 
     # Other plan worktrees
     $others = @()
