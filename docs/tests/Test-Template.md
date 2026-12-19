@@ -3,101 +3,89 @@
 > Part of [The Template's Tests](../tests.md).
 
 These checks run on the renders and on this repository. Some run in `tests/Test-TemplateDotnet.ps1`, `tests/Test-ProjectUpdate.ps1` or `tests/Test-ProjectUpdateHooks.ps1`, as their **For:** line says.
+Each check is under the section its **For:** line names: Always for a check of this repository, Every Render for one each render makes, then .NET, Python and Node.js for a stack's renders, and Other Answers for the rest.
+Each section's checks are in name order: add a check at its place in that order, never at the end of the page ([ADR-0904](../../template/docs/decisions/project-template/0904-a-public-repository-merges-through-a-merge-queue-and-a-high-churn-file-takes-the-paved-path.md)).
 
-- Common files present
-  - **For:** Every stack
-- The six Best Practices documents and the criteria map
-  - Their sections, among them CONTRIBUTING's Review Requirements and, only where `contributions` is `open`, `good first issue`, SECURITY's 14-day acknowledgement and the assurance case's Security Reviews, and the conduct contact
-  - The badge page with a blank line before its Where It Stands heading and, only where `contributions` is `open`, its `dco` row in the Toward Silver table
-  - The badge page and the criteria map citing what `CONTRIBUTING.md` says, which it says, never a heading or a list item by number
-  - `GOVERNANCE.md` and `docs/architecture.md` never saying the project starts with `release: none`
-  - `docs/best-practices-criteria.md` with all 145 criteria, what stops a level, the checks, whose Coverage check says CI doesn't gate on coverage only when `coverage_gate` is off, whose `dynamic_analysis_unsafe` rows check a .NET project for `unsafe` code with an Unsafe code check and answer N/A on another stack, and the registration prompt
-  - With `best_practices_project`, the answer recorded and the badge in `README.md`, `docs/best-practices-badge.md` and the criteria page; and Copier refusing a project number that isn't digits
-  - The `contributions` answer recorded, for `open`, `curated`, a library's default `curated` and the `maintainers` default:
-    - `CONTRIBUTING.md` opening with its policy's words and no other's, and `README.md` stating it
-    - `GOVERNANCE.md`'s Contributor row and Decisions line saying who contributes and who comments under it
-    - `AGENTS.md`'s Outside Contributions section naming it and only its rules, and `small_tasks` answered from it
-  - **For:** Every stack
-- Release follow-ups
-  - **For:** `provenance` and `baseline` call the follow-ups, which run on `workflow_call` and never `workflow_run`, with ADR-0151; a .NET library on GitHub
-- The template rules' Releases bullet: `publish.yml` publishing through trusted publishing in the `nuget` environment, `tag-release.yml` with `release: tag+release`, and `raise-baseline.yml` raising the validation baseline; the library's own publishing workflow in their place with `nuget_publisher`; no Releases bullet elsewhere
-  - **For:** A .NET library on GitHub, with and without `nuget_publisher`; every other render
-- The template rules name each `build/` file whose header says template updates replace it among the files the template owns
-  - **For:** Every render; a .NET render has such files
-- The template rules say how a project takes over a template-owned file it must change, with the `project_owned_files` answer
+## Always
+
+- `.github/workflows/test-template.yml` installs Copier with `uv tool install --constraints tests/requirements.txt copier`, `tests/requirements.txt` pins it with `copier==<version>`, and `.github/dependabot.yml` has a `pip` entry for `/tests` that moves the pin
+  - **For:** Always
+- `.github/workflows/test-template.yml` installs pnpm in its suite job with one `pnpm/action-setup` pinned to a commit, reading `tests/node/package.json`, after Node.js is set up and before the suites run
+  - **For:** Always
+- `.github/workflows/test-template.yml` sets up Node.js from `.node-version` with `actions/setup-node`, `tests/node/package.json` pins every package exactly and pnpm in `packageManager`, `pnpm-lock.yaml` is its only lock file, `pnpm-workspace.yaml` sets `minimumReleaseAge: 4320` and `strictDepBuilds: true`, and `.github/dependabot.yml` has an `npm` entry for `/tests/node` that moves them
+  - **For:** Always
+- `check-markdown.mjs` names a list item that only links a decision record, and passes one that names its title and a citation in a sentence
+  - **For:** Always
+- `docs/tests.md` links a page in `docs/tests/` that exists for every `tests/Test-*.ps1` script, and `docs/layout.md` gives each its own ``- `tests/<name>`:`` item, so every suite is described — after the same check names, on a fixture, a script with no layout item, one whose page is missing and one `docs/tests.md` links to no page
+  - **For:** Always
+- `New-Project.ps1` and `Update-Project.ps1` enable `.githooks`, with `pre-push` executable, keep a hooks path Git already has and warn with the command to run
+  - **For:** Always; the update check in `tests/Test-ProjectUpdateHooks.ps1`
+- `New-Project.ps1` passes a list answer in `-Data` to Copier
+  - **For:** Always
+- `tests/node/check-yaml.mjs` fails an invalid YAML file and one with a tag it doesn't know, such as `!custom`
+  - `check-exclude.mjs` fails:
+    - an `_exclude` pattern that renders without answers
+    - one that looks up an attribute of an unanswered question, as Jinja2 does
+    - a `copier.yml` without `_exclude`
+  - `check-exclude.mjs` passes a pattern guarded by `is defined`
+  - `pwsh-steps.mjs` lists a workflow's `pwsh` steps and not its `bash` ones
+  - **For:** Always
+- `tests/node/push-triggers.mjs` names a workflow whose push trigger `judgePush` can't read, and exits 1
+  - **For:** Always
+- `tests/requirements.txt` pins only the Python programs the tests run, Copier and pre-commit, and the repository has no Python file outside `template/`, as ADR-0021 says
+  - **For:** Always
+- `tests/Test-Markdown.ps1` passes, run in a child PowerShell whatever `-Only` names, so `README.md`, `USAGE.md`, `CONTRIBUTING.md` and every page in `docs/` keep every table row to 300 characters, every other line outside code to 400 and every relative link resolving before CI's Markdown job runs — after the same call fails on a fixture whose `README.md` has a 401-character line, naming that line
+  - **For:** Always
+- A `{{PART:<name>|<case>}}` token in a fixture command's source makes its section a part of the Copilot skill alone, rendered by copies of `workflow/` and `tools/Update-Template.ps1` ([ADR-0906](../../template/docs/decisions/project-template/0906-a-shipped-skill-longer-than-one-read-is-split-into-parts-in-its-own-folder.md))
+  - The skill's `SKILL.md` opens with the note and the list of its parts and holds the line that names the part where its text stood, and `references/<name>.md` holds the text
+  - The Claude Code command, both VS Code prompt files and `New-PlanPrompt.ps1` keep the section in place, word for word
+  - A regeneration deletes the part once its token is gone, and so does the installer where it writes the skill again
+  - **For:** Always, including CI
+- Each rendered command, prompt, skill and agent under `template/` stays within its size budget in `tests/command-size-budgets.json`, its size being its character count, as `tests/node/command-size.mjs check` measures it once its `node --test` cases pass
+  ([ADR-0902](../../template/docs/decisions/project-template/0902-the-shipped-commands-improve-through-measured-changes-to-their-text.md) decision 12)
+  - It fails on a file past its budget, a file with no budget, a budget whose file isn't rendered, no rendered file at all and a budget file whose `comment` isn't the one `write` writes, naming each, and prints the ten largest files with their budgets
+  - A change that grows a file past its budget raises that budget in the same step and says why under its plan's Decisions; `node tests/node/command-size.mjs raise` raises each budget a file has grown past to its size, and `write` adds a budget for each new file and drops each stale one
+  - Each file in a Copilot skill's folder under `.github/skills/`, its `SKILL.md` and each part in its `references/` folder, also fails past 16,000 bytes of UTF-8, with no exemption ([ADR-0907](../../template/docs/decisions/project-template/0907-a-split-skills-files-keep-within-a-read-limit-and-a-split-proves-its-text-unchanged.md) decision 3)
+  - A `node --test` case fails a skill's file one character past the limit and passes it at the limit, while Claude Code's commands, VS Code's prompt files and the agents, which stay whole, keep their budgets alone
+  - **For:** Always, including CI
+- Each split Copilot skill holds the text its unsplit render held ([ADR-0907](../../template/docs/decisions/project-template/0907-a-split-skills-files-keep-within-a-read-limit-and-a-split-proves-its-text-unchanged.md) decision 4)
+  - With each part back in place of the line that names it and the entry's note and list dropped, by `Join-HybridPart`, the skill is byte for byte what an install from copies of `workflow/` writes with every part token line dropped
+  - Every other file the two installs write, each Claude Code command, VS Code prompt file and agent, is the same
+  - A split skill that `Join-HybridPart` can't put back together fails with its path and the error that names its fault, such as a part with no file, without a byte comparison
+  - **For:** Always, including CI
+- Every `_exclude` pattern excludes nothing when `workflow_tools` is missing
+  - **For:** Always
+- Every `node --test` case of `tests/node/apply-plan-step.test.mjs` passes, which drive `template/.template/apply-plan-step.mjs` on fixture plans: each edit shape, a text to find that occurs no time or twice, fences, blank and under-indented lines, CRLF files and plans, paths outside the root, `--check` and its exit codes
+  - **For:** Always
+- Every `node --test` case of `tests/node/feedback-digest.test.mjs` passes, which drive `tools/feedback-digest.mjs` with seeded issues and a stand-in `gh`: it groups `feedback` issues by command and likely cause, flags a seeded fix that didn't hold, keeps only the issues the project's own people or the run's login wrote, stops on a failed read, and posts with `--comment`
+  - **For:** Always
+- Every `node --test` case of `tests/node/read-skill.test.mjs` passes, and `template/.template/read-skill.mjs` gives each rendered skill's text as `Join-HybridPart` joins it
+  - **For:** Always
+- Every `node --test` case of `tests/node/repeated-rules.test.mjs` passes, which drive `tools/repeated-rules.mjs` with two fixture repositories and a stand-in `gh`: a rule both add in other words files one issue naming both and the template file, one repository's rule files nothing, a private repository is never named or quoted, and a failed read stops it
+  - **For:** Always
+- Every `node --test` case of `tests/node/transcript-review.test.mjs` passes, which drive `tools/transcript-review.mjs` with seeded transcripts and a stand-in `gh`: it counts each seeded correction under its command, stops at an entry it can't read, offers only the kinds that came back, files or comments only on the person's yes, stops on a failed read, and files no transcript text, path or branch
+  - **For:** Always
+- Every `tests/Test-*.ps1` script has a `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, with `-Part <names>` after it for a suite that runs in parts, so CI runs it
+  - **For:** Always
+- Every entry in this repository's `.github/dependabot.yml` waits a three-day cooldown and gives security updates a group of its own
+  - **For:** Always
+- Every rendered `.gitignore` ignores `.claude/worktrees/`
+  - **For:** Always
+- Generated workflow files, under `template/` and at the repository root, match a fresh run of `workflow\Install-HybridWorkflow.ps1`
+  - **For:** Always, including CI
+- The template rules, and `CLAUDE.md` where the project has it, say a `protected:yes` word in the request authorizes protected paths from the start
+  - **For:** Always
+- The template rules, and `CLAUDE.md` where the project has it, say a filter run of `/run-issues-all-in` changes protected paths once you authorize them in the session
+  - **For:** Always
+- The template rules, and `CLAUDE.md` where the project has it, say the runs watch each pull request until it merges or closes and run independent entries side by side
+  - **For:** Always
+
+## Every Render
+
+- `.claude/settings.json` turns Claude Code's auto memory off, with `autoMemoryEnabled` set to the Boolean `false`
+  - **For:** Every render with `claude` in `workflow_tools`, and this repository
+- `.copier-answers.yml` and `.template-version` record the version
   - **For:** Every render
-- The template rules say a public document, such as `ROADMAP.md`, links an epic only when it is public, and a private epic's public issues instead
-  - **For:** Every render
-- NCode Review approval
-  - **For:** `approve: true` in the review job alone, an automatic review of a pull request Dependabot opened from the repository when it opens and after each push Dependabot makes and of no other bot's, `draft: yes` and CONTRIBUTING's `/review`; GitHub with `code_review`
-- .NET layer present, or absent
-  - **For:** .NET, or every other stack
-- NuGet package settings in `build/ProjectTemplate.props` only with `nuget_package`
-  - **For:** .NET
-- The analyzers, banned APIs and test-project suppressions in the build settings, the banned API analyzer in `Directory.Packages.props`
-  - `LICENSE.txt`, `COPYRIGHT.txt`, `NCodeGroup.png`, the C# file header and the library decisions for the license and icon answered, and no C# file header for an `author_name` holding `;` or `#`
-  - CI's NuGet cache, the SDK and runtimes it installs before the build, and test-result artifacts, and for a library its package artifacts
-  - On GitHub, the `.github/actions/install-dotnet` action, only for .NET:
-    - It installs the SDK `global.json` selects and then the runtimes with `actions/setup-dotnet` pinned to a full commit SHA
-    - Its runtimes step, run against stand-ins for `build/Get-TestRuntimes.ps1`, passes each channel printed and none when none is
-    - CI, `copilot-setup-steps.yml` and `publish.yml` call it with no `actions/setup-dotnet` step of their own
-  - `publish.yml` only for a library on GitHub, on a published release, packing only a tag whose commit the default branch or a protected release line holds, with no permission by default, trusted publishing in the `nuget` environment and every action pinned to a full commit SHA with its tag in a comment
-  - `raise-baseline.yml` only for a library on GitHub, following Publish packages with no permission by default, a checkout that keeps no credential and the tag only in an env value, and `build/Update-Baseline.ps1` for every library
-  - **For:** .NET, and .NET libraries under MIT with their own icon and under Apache-2.0 with the template's, and .NET with the author `C# Tools; Inc.`
-- The null-forgiving operator banned outside test projects, the public API tracked, `AssemblyVersion` pinned and `version.json` read through Nerdbank.GitVersioning only for a library, a library's builds fetching the full history, `AGENTS.md` naming the Definition of Done as the gate, CI running `build/dod.ps1` for the default commands, and CI checking the decision index
-  - **For:** .NET; the decision index for every stack
-- A library's pack, and only a library's, failing with PT0205 on a packable project without a description of its own, which the library's template rules say
-  - **For:** .NET, and .NET libraries
-- A fresh render of each case passes `dotnet csharpier check .` before anything formats it (`-FormatOnly` runs only this, after the offline installer checks)
-  - A probe that calls every banned method and property overload fails the build with RS0030 on each call
-  - Every banned entry is a documentation ID with a message
-  - `!` fails the build with NX000x
-  - `build/dod.ps1` passes on the root solution
-    - The solution also holds an xUnit v3 test project on `xunit.v3.mtp-off` with `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk`
-  - `build/Get-TestRuntimes.ps1` names an older LTS's channel for a test project that also targets it
-  - `build/Test-DotnetSupport.ps1` fails on that older LTS once a stand-in releases index says its support ended
-    - It only warns with `-WarnOnly`
-  - A target framework on a Standard Term Support release fails the build with PT0155 and builds with `ProjectTemplateLtsCheck` set to `false`
-    - PT0155's target, run alone, fails an odd major with a platform suffix, such as `-windows`
-    - It leaves an even major, with or without one, and a .NET Core target below the even/odd cadence alone
-  - `build/Install-Dotnet.ps1 -SkipSdk` installs nothing without one
-  - `build/Install-Dotnet.ps1` installs the SDK `global.json` selects, which the installation's `dotnet` runs, and that runtime into a scratch folder
-    - It skips both once they are there
-  - Before that, offline, with stand-ins for Microsoft's release metadata and downloads (`-InstallerOnly` runs only these), `build/Install-Dotnet.ps1`:
-    - refuses an archive whose SHA-512 differs from the metadata's and leaves nothing behind
-    - selects the exact version with no `rollForward`, with `disable` and for a prerelease version
-    - selects the newest release under `latestPatch`, `latestFeature`, `latestMinor` and `latestMajor`
-    - stops with its own error for an incomplete version, an unlisted SDK and a missing SDK or runtime archive
-    - adds a verified SDK archive's files without replacing one already there
-    - gives every request its 30- and 60-second timeouts
-    - tries a 503, a 408, a 429 and a stalled download again, 5 and then 10 seconds later
-    - waits out a 429's `Retry-After` of 20 seconds
-    - waits 60 seconds for a 503's `Retry-After` date an hour away
-    - adds up to a second at random to each wait
-    - gives up after three tries and fails at once on a 404
-    - without `-InstallDir`, adds to the installation `dotnet --list-runtimes` shows for `Microsoft.NETCore.App`, stopping when it shows none
-  - `build/Test-DotnetSupport.ps1`, offline against a stand-in releases index:
-    - passes an active LTS SDK
-    - warns for one in maintenance
-    - fails a Standard Term Support SDK, one past its end of support, one in a phase other than active or maintenance, such as preview, and one the index doesn't list
-    - writes GitHub annotations under GitHub Actions
-    - turns every failure into a warning with `-WarnOnly`
-    - passes without `global.json`
-  - `build/Test-DotnetSupport.ps1`, with the local `dotnet` reading a fixture solution:
-    - reports only the net channel of a project that also targets `netstandard2.0` and `net48`
-    - reads a project MSBuild warns about, as `build/Get-TestRuntimes.ps1` does for a test project, naming its channel
-  - For an Apache-2.0 library:
-    - the package's project page is the site `docs/site/site.config.json` names, with one trailing `/`, else the repository, also for a config without `site.url`, and a project file's own wins
-    - the release notes link `CHANGELOG.md` and the `changelog.d` entries no release section holds yet, each only where it exists
-    - `build/Update-PublicApi.ps1` records a new project's API
-    - `build/dod.ps1` packs it at `version.json`'s version with its symbols
-    - a pack with no description, or with the SDK's default `Package Description`, fails with PT0205, and one with `IsPackable` set to `false` doesn't
-    - an unrecorded public type fails with RS0016
-    - a package validation run with no package from `build/dod.ps1` to compare with fails its own check, and the checks after it still run
-    - IDE0073 raised to a warning matches a file that starts with the header `.editorconfig` sets and fails one without it
-    - a `version.json` at 2.5.0-rc.1 packs `2.5.0-rc.1` with `-p:PublicRelease=true` and `AssemblyVersion` 2.0.0.0
-    - without `version.json`, version 2.5.0-rc.1 builds as `AssemblyVersion` 2.0.0.0 with `FileVersion` 2.5.0
-  - **For:** .NET, in `tests/Test-TemplateDotnet.ps1` (skip with `-SkipDotnetBuild`)
 - `.github/workflows/ci.yml`, with no commit attribution job, a concurrency group that never cancels a default-branch commit's run, a timeout on every job and every action pinned to a full commit SHA
   - `.github/dependabot.yml`:
     - grouped, with a security-update group per ecosystem
@@ -172,23 +160,41 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
     - It turns on nothing, failing with its reason, where no method is left
     - It leaves the pull request for a person, turning on nothing and saying why, where the base branch's rules require no status check or the repository's plan offers no rulesets, and fails where the rules can't be read for another reason
   - **For:** Every render
-- The package manager:
-  - CI sets up and installs with the `package_manager` answer, pnpm by default, through `pnpm/action-setup` for pnpm and Corepack only for Yarn; the default commands run it and no other manager, and Dependabot uses its ecosystem
-  - `pnpm-workspace.yaml`, with `minimumReleaseAge: 4320`, exactly for pnpm, and in no render of another stack
-  - `CONTRIBUTING.md` installs pnpm with `npm install --global pnpm` and links ADR-0202 exactly for pnpm, and names Corepack only for Yarn
-  - `CONTRIBUTING.md` and the project rules have a pnpm project commit `pnpm-lock.yaml` before it lists a dependency
-  - **For:** Node.js with npm, pnpm, Yarn and Bun
-- `biome.json`, the CI lint step and the Landing gate exactly when `node_lint` isn't `false`, and every line of `biome.json` within the `lineWidth` it sets, which Biome's format check of its own configuration needs
-  - **For:** Node.js, with and without `node_lint`
-- The project rules' Node.js section tells a project to install with pnpm as ADR-0202 says, and a Node.js project on another manager that it keeps its answer
-  - **For:** Every render that uses Node.js; no other
-- ADR-0095, the frontend stack record, naming React and MUI for a page and Starlight for a documentation site; `/plan-feature`, and through it `/plan-issue`, and `/decompose-issue` name it
-  - **For:** Every render; the commands where Claude Code is in `workflow_tools`
-- `docs/decisions/README.md`'s Writing Rules name a pinned tool, package, action or template version by the file that pins it, never by its version number
+- `AGENTS.md`'s Landing section names `NCodeGroup/project-template` as `template-feedback`, and the template rules say every command files the problems of its run there (ADR-0092)
+  - **For:** Every render
+- `AGENTS.md`'s Landing section says that where `changelog.d/README.md` exists a plan writes its changelog entries to a file in `changelog.d/`, which a release or `-Fold` writes into the changelog
   - **For:** Every render
 - `docs/decisions/README.md` and `0000-template.md` keep each number of a record amended again, in ascending order, in its status note and index row, and date a record by the UTC day
   - **For:** Every render
 - `docs/decisions/README.md` says a record that one record replaces while another amends it, in the same change, names both on its status line and index row and drops its amended-by note
+  - **For:** Every render
+- `docs/decisions/README.md`'s Writing Rules name a pinned tool, package, action or template version by the file that pins it, never by its version number
+  - **For:** Every render
+- `project-template.instructions.md` says a list of decision records gives each one's title, and a citation in a sentence says its decision
+  - **For:** Every render
+- `project-template.instructions.md` says a project's check reads a split skill through `.template/read-skill.mjs`
+  - **For:** Every render
+- `project-template.instructions.md` says a rule a review must read goes in a project instruction file whose `applyTo` covers its files
+  - **For:** Every render
+- `project-template.instructions.md` says each update lists the files the template owns in `.template/template-owned.txt`
+  - **For:** Every render
+- ADR-0095, the frontend stack record, naming React and MUI for a page and Starlight for a documentation site; `/plan-feature`, and through it `/plan-issue`, and `/decompose-issue` name it
+  - **For:** Every render; the commands where Claude Code is in `workflow_tools`
+- Common files present
+  - **For:** Every stack
+- Every `ADR-0NNN` a rendered Markdown file cites names a decision record the project has, in `docs/decisions/` or `docs/decisions/project-template/`; ADR-0016 cites ADR-0137 only in a .NET library on GitHub
+  - **For:** Every render
+- Every `shell: pwsh` `run:` block of a workflow or action parses as PowerShell (`${{ }}` expressions set aside), in each render and in this repository's own `.github` workflows
+  - **For:** Every rendered file, and this repository
+- Every rendered workflow's push trigger is one the render's `.template/check-default-branch.mjs` can read
+  - **For:** Every render
+- LF line endings, no leftover Jinja, valid JSON, valid YAML
+  - **For:** Every rendered file
+- No comment line past 120 columns, apart from one that is a single unbreakable token, as `tests/node/comment-width.mjs` finds them, after its `node --test` cases pass
+  - **For:** Every rendered file
+- No line that joins two list items, such as `remains.- Secrets`
+  - **For:** Every rendered Markdown file
+- No template-owned Markdown page links a heading of a file `copier.yml`'s `_skip_if_exists` makes the project's, which the project may write without that heading
   - **For:** Every render
 - The dev container:
   - the Dockerfile's one `FROM` names the stack's image by tag and digest
@@ -197,101 +203,148 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - the pointers in `README.md` and `CONTRIBUTING.md`
   - every step of `copilot-setup-steps.yml` mirrored in the setup, which `tests/node/check-devcontainer.mjs` checks, on fixtures first
   - **For:** Every stack; the mirror where Copilot is in `workflow_tools`
-- LF line endings, no leftover Jinja, valid JSON, valid YAML
-  - **For:** Every rendered file
-- No comment line past 120 columns, apart from one that is a single unbreakable token, as `tests/node/comment-width.mjs` finds them, after its `node --test` cases pass
-  - **For:** Every rendered file
-- Every `node --test` case of `tests/node/transcript-review.test.mjs` passes, which drive `tools/transcript-review.mjs` with seeded transcripts and a stand-in `gh`: it counts each seeded correction under its command, stops at an entry it can't read, offers only the kinds that came back, files or comments only on the person's yes, stops on a failed read, and files no transcript text, path or branch
-  - **For:** Always
-- Every `node --test` case of `tests/node/feedback-digest.test.mjs` passes, which drive `tools/feedback-digest.mjs` with seeded issues and a stand-in `gh`: it groups `feedback` issues by command and likely cause, flags a seeded fix that didn't hold, keeps only the issues the project's own people or the run's login wrote, stops on a failed read, and posts with `--comment`
-  - **For:** Always
-- Every `node --test` case of `tests/node/repeated-rules.test.mjs` passes, which drive `tools/repeated-rules.mjs` with two fixture repositories and a stand-in `gh`: a rule both add in other words files one issue naming both and the template file, one repository's rule files nothing, a private repository is never named or quoted, and a failed read stops it
-  - **For:** Always
-- Every `shell: pwsh` `run:` block of a workflow or action parses as PowerShell (`${{ }}` expressions set aside), in each render and in this repository's own `.github` workflows
-  - **For:** Every rendered file, and this repository
-- No line that joins two list items, such as `remains.- Secrets`
-  - **For:** Every rendered Markdown file
-- Every `ADR-0NNN` a rendered Markdown file cites names a decision record the project has, in `docs/decisions/` or `docs/decisions/project-template/`; ADR-0016 cites ADR-0137 only in a .NET library on GitHub
-  - **For:** Every render
+- The project rules' Node.js section tells a project to install with pnpm as ADR-0202 says, and a Node.js project on another manager that it keeps its answer
+  - **For:** Every render that uses Node.js; no other
 - The rendered decision index has one row for each decision record the project has, and none for a record it doesn't
   - **For:** Every render
-- No template-owned Markdown page links a heading of a file `copier.yml`'s `_skip_if_exists` makes the project's, which the project may write without that heading
-  - **For:** Every render
-- Workflow files, editor settings, `.gitignore`, `AGENTS.md`, the template rules and `README.md` only for the chosen `workflow_tools`
-  - **For:** Every render
-- `.claude/settings.json` turns Claude Code's auto memory off, with `autoMemoryEnabled` set to the Boolean `false`
-  - **For:** Every render with `claude` in `workflow_tools`, and this repository
-- `AGENTS.md`'s Landing section names `NCodeGroup/project-template` as `template-feedback`, and the template rules say every command files the problems of its run there (ADR-0092)
-  - **For:** Every render
+- The six Best Practices documents and the criteria map
+  - Their sections, among them CONTRIBUTING's Review Requirements and, only where `contributions` is `open`, `good first issue`, SECURITY's 14-day acknowledgement and the assurance case's Security Reviews, and the conduct contact
+  - The badge page with a blank line before its Where It Stands heading and, only where `contributions` is `open`, its `dco` row in the Toward Silver table
+  - The badge page and the criteria map citing what `CONTRIBUTING.md` says, which it says, never a heading or a list item by number
+  - `GOVERNANCE.md` and `docs/architecture.md` never saying the project starts with `release: none`
+  - `docs/best-practices-criteria.md` with all 145 criteria, what stops a level, the checks, whose Coverage check says CI doesn't gate on coverage only when `coverage_gate` is off, whose `dynamic_analysis_unsafe` rows check a .NET project for `unsafe` code with an Unsafe code check and answer N/A on another stack, and the registration prompt
+  - With `best_practices_project`, the answer recorded and the badge in `README.md`, `docs/best-practices-badge.md` and the criteria page; and Copier refusing a project number that isn't digits
+  - The `contributions` answer recorded, for `open`, `curated`, a library's default `curated` and the `maintainers` default:
+    - `CONTRIBUTING.md` opening with its policy's words and no other's, and `README.md` stating it
+    - `GOVERNANCE.md`'s Contributor row and Decisions line saying who contributes and who comments under it
+    - `AGENTS.md`'s Outside Contributions section naming it and only its rules, and `small_tasks` answered from it
+  - **For:** Every stack
 - The template rules and `AGENTS.md` say planning runs on Opus and every other stage on Sonnet, and the rules' Copilot Cloud Agent section says to pick Sonnet only where the project uses Copilot (ADR-0097)
-  - **For:** Every render
-- `AGENTS.md`'s Landing section says that where `changelog.d/README.md` exists a plan writes its changelog entries to a file in `changelog.d/`, which a release or `-Fold` writes into the changelog
   - **For:** Every render
 - The template rules have a pre-release plan in a project with `changelog.d/` write what it adds to its own entry file and edit an entry it reshapes or removes where that entry is
   - **For:** Every render
-- The template rules name a template update's fold step as the other exception to a plan never editing the changelog, beside a pre-release project
-  - **For:** Every render
 - The template rules make the empty re-plan commit only when the state script exits 0 and reads no pull request, record any other re-plan under its Decisions, and say a pre-release renumber also sets the version file
   - **For:** Every render
+- The template rules name a template update's fold step as the other exception to a plan never editing the changelog, beside a pre-release project
+  - **For:** Every render
+- The template rules name each `build/` file whose header says template updates replace it among the files the template owns
+  - **For:** Every render; a .NET render has such files
 - The template rules quote every `gh api` path that holds `{owner}` and `{repo}`
   - **For:** Every render
 - The template rules say `/run-issues-all-in` asks for a review after every push but the one that opens the pull request
   - **For:** Every render
-- `.copier-answers.yml` and `.template-version` record the version
+- The template rules say a public document, such as `ROADMAP.md`, links an epic only when it is public, and a private epic's public issues instead
   - **For:** Every render
-- Every `_exclude` pattern excludes nothing when `workflow_tools` is missing
-  - **For:** Always
-- Every `tests/Test-*.ps1` script has a `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, with `-Part <names>` after it for a suite that runs in parts, so CI runs it
-  - **For:** Always
-- `docs/tests.md` links a page in `docs/tests/` that exists for every `tests/Test-*.ps1` script, and `docs/layout.md` gives each its own ``- `tests/<name>`:`` item, so every suite is described — after the same check names, on a fixture, a script with no layout item, one whose page is missing and one `docs/tests.md` links to no page
-  - **For:** Always
-- `tests/Test-Markdown.ps1` passes, run in a child PowerShell whatever `-Only` names, so `README.md`, `USAGE.md`, `CONTRIBUTING.md` and every page in `docs/` keep every table row to 300 characters, every other line outside code to 400 and every relative link resolving before CI's Markdown job runs — after the same call fails on a fixture whose `README.md` has a 401-character line, naming that line
-  - **For:** Always
-- `.github/workflows/test-template.yml` installs Copier with `uv tool install --constraints tests/requirements.txt copier`, `tests/requirements.txt` pins it with `copier==<version>`, and `.github/dependabot.yml` has a `pip` entry for `/tests` that moves the pin
-  - **For:** Always
-- `.github/workflows/test-template.yml` sets up Node.js from `.node-version` with `actions/setup-node`, `tests/node/package.json` pins every package exactly and pnpm in `packageManager`, `pnpm-lock.yaml` is its only lock file, `pnpm-workspace.yaml` sets `minimumReleaseAge: 4320` and `strictDepBuilds: true`, and `.github/dependabot.yml` has an `npm` entry for `/tests/node` that moves them
-  - **For:** Always
-- `.github/workflows/test-template.yml` installs pnpm in its suite job with one `pnpm/action-setup` pinned to a commit, reading `tests/node/package.json`, after Node.js is set up and before the suites run
-  - **For:** Always
-- `tests/requirements.txt` pins only the Python programs the tests run, Copier and pre-commit, and the repository has no Python file outside `template/`, as ADR-0021 says
-  - **For:** Always
-- `tests/node/check-yaml.mjs` fails an invalid YAML file and one with a tag it doesn't know, such as `!custom`
-  - `check-exclude.mjs` fails:
-    - an `_exclude` pattern that renders without answers
-    - one that looks up an attribute of an unanswered question, as Jinja2 does
-    - a `copier.yml` without `_exclude`
-  - `check-exclude.mjs` passes a pattern guarded by `is defined`
-  - `pwsh-steps.mjs` lists a workflow's `pwsh` steps and not its `bash` ones
-  - **For:** Always
-- Every entry in this repository's `.github/dependabot.yml` waits a three-day cooldown and gives security updates a group of its own
-  - **For:** Always
-- Generated workflow files, under `template/` and at the repository root, match a fresh run of `workflow\Install-HybridWorkflow.ps1`
-  - **For:** Always, including CI
-- A `{{PART:<name>|<case>}}` token in a fixture command's source makes its section a part of the Copilot skill alone, rendered by copies of `workflow/` and `tools/Update-Template.ps1` ([ADR-0906](../../template/docs/decisions/project-template/0906-a-shipped-skill-longer-than-one-read-is-split-into-parts-in-its-own-folder.md))
-  - The skill's `SKILL.md` opens with the note and the list of its parts and holds the line that names the part where its text stood, and `references/<name>.md` holds the text
-  - The Claude Code command, both VS Code prompt files and `New-PlanPrompt.ps1` keep the section in place, word for word
-  - A regeneration deletes the part once its token is gone, and so does the installer where it writes the skill again
-  - **For:** Always, including CI
-- Each split Copilot skill holds the text its unsplit render held ([ADR-0907](../../template/docs/decisions/project-template/0907-a-split-skills-files-keep-within-a-read-limit-and-a-split-proves-its-text-unchanged.md) decision 4)
-  - With each part back in place of the line that names it and the entry's note and list dropped, by `Join-HybridPart`, the skill is byte for byte what an install from copies of `workflow/` writes with every part token line dropped
-  - Every other file the two installs write, each Claude Code command, VS Code prompt file and agent, is the same
-  - A split skill that `Join-HybridPart` can't put back together fails with its path and the error that names its fault, such as a part with no file, without a byte comparison
-  - **For:** Always, including CI
-- Each rendered command, prompt, skill and agent under `template/` stays within its size budget in `tests/command-size-budgets.json`, its size being its character count, as `tests/node/command-size.mjs check` measures it once its `node --test` cases pass
-  ([ADR-0902](../../template/docs/decisions/project-template/0902-the-shipped-commands-improve-through-measured-changes-to-their-text.md) decision 12)
-  - It fails on a file past its budget, a file with no budget, a budget whose file isn't rendered, no rendered file at all and a budget file whose `comment` isn't the one `write` writes, naming each, and prints the ten largest files with their budgets
-  - A change that grows a file past its budget raises that budget in the same step and says why under its plan's Decisions; `node tests/node/command-size.mjs raise` raises each budget a file has grown past to its size, and `write` adds a budget for each new file and drops each stale one
-  - Each file in a Copilot skill's folder under `.github/skills/`, its `SKILL.md` and each part in its `references/` folder, also fails past 16,000 bytes of UTF-8, with no exemption ([ADR-0907](../../template/docs/decisions/project-template/0907-a-split-skills-files-keep-within-a-read-limit-and-a-split-proves-its-text-unchanged.md) decision 3)
-  - A `node --test` case fails a skill's file one character past the limit and passes it at the limit, while Claude Code's commands, VS Code's prompt files and the agents, which stay whole, keep their budgets alone
-  - **For:** Always, including CI
-- Every rendered `.gitignore` ignores `.claude/worktrees/`
-  - **For:** Always
-- `New-Project.ps1` passes a list answer in `-Data` to Copier
-  - **For:** Always
-- `New-Project.ps1` and `Update-Project.ps1` enable `.githooks`, with `pre-push` executable, keep a hooks path Git already has and warn with the command to run
-  - **For:** Always; the update check in `tests/Test-ProjectUpdateHooks.ps1`
+- The template rules say how a project takes over a template-owned file it must change, with the `project_owned_files` answer
+  - **For:** Every render
+- Workflow files, editor settings, `.gitignore`, `AGENTS.md`, the template rules and `README.md` only for the chosen `workflow_tools`
+  - **For:** Every render
+
+## .NET
+
+- .NET layer present, or absent
+  - **For:** .NET, or every other stack
+- `.template/Test-NestedCalls.ps1` names each call or `new` expression nested in another call's arguments, in an operand, an interpolation hole or an assertion too, by file, line and column, leaves a lambda, `nameof(...)` and an `obj` folder alone, and says none for a file without one
+  - It says none and exits 0 for a folder that holds no C# file, and exits 2, naming what it can't find, for a `-Path` entry or a `-Root` folder that doesn't exist
+  - With `-Base`, it names only the sites on the lines that differ from that commit, in a changed file and an untracked one, and exits 2 when Git can't read the commit, and it reads each path whichever prefix Git's `diff.mnemonicPrefix` or `diff.noprefix` gives it
+  - **For:** The `dotnet` and `dotnet-library` renders
+- `docs/api-compatibility.md` says an experimental API's entries start with its diagnostic ID in brackets, and that adding or removing the attribute replaces the shipped entries, whose `*REMOVED*` lines `Update-PublicApi.ps1` adds
+  - **For:** A .NET library
+- `docs/api-compatibility.md` says each extension-block member takes its member line and its static form, and that the release change runs `Update-PublicApi.ps1 -Release` from 1.0.0 on, while before 1.0 the whole surface may stay in `PublicAPI.Unshipped.txt`
+  - **For:** A .NET library
 - `dotnet new classlib` and `xunit`, added to a root solution, pass the default `dotnet build` and `dotnet test` under `Directory.Build.props` and `global.json`
   - **For:** .NET, in `tests/Test-TemplateDotnet.ps1` (skip with `-SkipDotnetBuild`)
+- A fresh render of each case passes `dotnet csharpier check .` before anything formats it (`-FormatOnly` runs only this, after the offline installer checks)
+  - A probe that calls every banned method and property overload fails the build with RS0030 on each call
+  - Every banned entry is a documentation ID with a message
+  - `!` fails the build with NX000x
+  - `build/dod.ps1` passes on the root solution
+    - The solution also holds an xUnit v3 test project on `xunit.v3.mtp-off` with `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk`
+  - `build/Get-TestRuntimes.ps1` names an older LTS's channel for a test project that also targets it
+  - `build/Test-DotnetSupport.ps1` fails on that older LTS once a stand-in releases index says its support ended
+    - It only warns with `-WarnOnly`
+  - A target framework on a Standard Term Support release fails the build with PT0155 and builds with `ProjectTemplateLtsCheck` set to `false`
+    - PT0155's target, run alone, fails an odd major with a platform suffix, such as `-windows`
+    - It leaves an even major, with or without one, and a .NET Core target below the even/odd cadence alone
+  - `build/Install-Dotnet.ps1 -SkipSdk` installs nothing without one
+  - `build/Install-Dotnet.ps1` installs the SDK `global.json` selects, which the installation's `dotnet` runs, and that runtime into a scratch folder
+    - It skips both once they are there
+  - Before that, offline, with stand-ins for Microsoft's release metadata and downloads (`-InstallerOnly` runs only these), `build/Install-Dotnet.ps1`:
+    - refuses an archive whose SHA-512 differs from the metadata's and leaves nothing behind
+    - selects the exact version with no `rollForward`, with `disable` and for a prerelease version
+    - selects the newest release under `latestPatch`, `latestFeature`, `latestMinor` and `latestMajor`
+    - stops with its own error for an incomplete version, an unlisted SDK and a missing SDK or runtime archive
+    - adds a verified SDK archive's files without replacing one already there
+    - gives every request its 30- and 60-second timeouts
+    - tries a 503, a 408, a 429 and a stalled download again, 5 and then 10 seconds later
+    - waits out a 429's `Retry-After` of 20 seconds
+    - waits 60 seconds for a 503's `Retry-After` date an hour away
+    - adds up to a second at random to each wait
+    - gives up after three tries and fails at once on a 404
+    - without `-InstallDir`, adds to the installation `dotnet --list-runtimes` shows for `Microsoft.NETCore.App`, stopping when it shows none
+  - `build/Test-DotnetSupport.ps1`, offline against a stand-in releases index:
+    - passes an active LTS SDK
+    - warns for one in maintenance
+    - fails a Standard Term Support SDK, one past its end of support, one in a phase other than active or maintenance, such as preview, and one the index doesn't list
+    - writes GitHub annotations under GitHub Actions
+    - turns every failure into a warning with `-WarnOnly`
+    - passes without `global.json`
+  - `build/Test-DotnetSupport.ps1`, with the local `dotnet` reading a fixture solution:
+    - reports only the net channel of a project that also targets `netstandard2.0` and `net48`
+    - reads a project MSBuild warns about, as `build/Get-TestRuntimes.ps1` does for a test project, naming its channel
+  - For an Apache-2.0 library:
+    - the package's project page is the site `docs/site/site.config.json` names, with one trailing `/`, else the repository, also for a config without `site.url`, and a project file's own wins
+    - the release notes link `CHANGELOG.md` and the `changelog.d` entries no release section holds yet, each only where it exists
+    - `build/Update-PublicApi.ps1` records a new project's API
+    - `build/dod.ps1` packs it at `version.json`'s version with its symbols
+    - a pack with no description, or with the SDK's default `Package Description`, fails with PT0205, and one with `IsPackable` set to `false` doesn't
+    - an unrecorded public type fails with RS0016
+    - a package validation run with no package from `build/dod.ps1` to compare with fails its own check, and the checks after it still run
+    - IDE0073 raised to a warning matches a file that starts with the header `.editorconfig` sets and fails one without it
+    - a `version.json` at 2.5.0-rc.1 packs `2.5.0-rc.1` with `-p:PublicRelease=true` and `AssemblyVersion` 2.0.0.0
+    - without `version.json`, version 2.5.0-rc.1 builds as `AssemblyVersion` 2.0.0.0 with `FileVersion` 2.5.0
+  - **For:** .NET, in `tests/Test-TemplateDotnet.ps1` (skip with `-SkipDotnetBuild`)
+- A library's pack, and only a library's, failing with PT0205 on a packable project without a description of its own, which the library's template rules say
+  - **For:** .NET, and .NET libraries
+- Neither rules file says `build/dod.ps1` checks the README layout as CI does, since CI checks it only through that gate
+  - **For:** .NET
+- NuGet package settings in `build/ProjectTemplate.props` only with `nuget_package`
+  - **For:** .NET
+- Release follow-ups
+  - **For:** `provenance` and `baseline` call the follow-ups, which run on `workflow_call` and never `workflow_run`, with ADR-0151; a .NET library on GitHub
+- The analyzers, banned APIs and test-project suppressions in the build settings, the banned API analyzer in `Directory.Packages.props`
+  - `LICENSE.txt`, `COPYRIGHT.txt`, `NCodeGroup.png`, the C# file header and the library decisions for the license and icon answered, and no C# file header for an `author_name` holding `;` or `#`
+  - CI's NuGet cache, the SDK and runtimes it installs before the build, and test-result artifacts, and for a library its package artifacts
+  - On GitHub, the `.github/actions/install-dotnet` action, only for .NET:
+    - It installs the SDK `global.json` selects and then the runtimes with `actions/setup-dotnet` pinned to a full commit SHA
+    - Its runtimes step, run against stand-ins for `build/Get-TestRuntimes.ps1`, passes each channel printed and none when none is
+    - CI, `copilot-setup-steps.yml` and `publish.yml` call it with no `actions/setup-dotnet` step of their own
+  - `publish.yml` only for a library on GitHub, on a published release, packing only a tag whose commit the default branch or a protected release line holds, with no permission by default, trusted publishing in the `nuget` environment and every action pinned to a full commit SHA with its tag in a comment
+  - `raise-baseline.yml` only for a library on GitHub, following Publish packages with no permission by default, a checkout that keeps no credential and the tag only in an env value, and `build/Update-Baseline.ps1` for every library
+  - **For:** .NET, and .NET libraries under MIT with their own icon and under Apache-2.0 with the template's, and .NET with the author `C# Tools; Inc.`
+- The C# conventions make a minor or patch upgrade a drop-in replacement only from the first stable release
+  - **For:** .NET
+- The C# conventions name `.template/Test-NestedCalls.ps1`, which finds the calls nested in another call's arguments that a change adds, and say `nameof(...)` isn't a call
+  - **For:** .NET
+- The C# conventions say a project scopes one of their rules in an instruction file of its own with the same `applyTo`
+  - **For:** .NET
+- The C# test rules say how a test whose calls carry no tag of its own finds its own spans and measurements
+  - **For:** .NET
+- The null-forgiving operator banned outside test projects, the public API tracked, `AssemblyVersion` pinned and `version.json` read through Nerdbank.GitVersioning only for a library, a library's builds fetching the full history, `AGENTS.md` naming the Definition of Done as the gate, CI running `build/dod.ps1` for the default commands, and CI checking the decision index
+  - **For:** .NET; the decision index for every stack
+- The template rules and the C# conventions say `build/dod.ps1` checks the Markdown links as CI does when Node.js is on `PATH`
+  - **For:** .NET
+- The template rules name each stage `build/dod.ps1` runs and its `-SkipCoverage` switch, and the README layout stage only for a library; the C# conventions limit the read-only interface rule to the members other code calls, name the argument forms a nested call takes, give a constant a region and give a new test project its first `.cs` file in the change that creates it
+  - **For:** .NET
+- The template rules say a breaking change held for a later bundled major takes no `Release:` line and sets `version.json` to that major's first version
+  - **For:** A .NET library; every other .NET render, which doesn't say it
+- The template rules say how to add a project to a `.slnx` without CRLF line endings
+  - **For:** .NET
+- The template rules' Releases bullet: `publish.yml` publishing through trusted publishing in the `nuget` environment, `tag-release.yml` with `release: tag+release`, and `raise-baseline.yml` raising the validation baseline; the library's own publishing workflow in their place with `nuget_publisher`; no Releases bullet elsewhere
+  - **For:** A .NET library on GitHub, with and without `nuget_publisher`; every other render
+
+## Python
+
 - A project's own `.template\Update-Project.ps1` hands the update over to the new version's script
   - It replaces template-owned files:
     - it discards and reports an edit to one, and restores a deleted one
@@ -307,55 +360,21 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - The root wrapper updates another project by `-Path`
   - The root wrapper's update keeps Copier's mirror out of the `COPIER_CACHE_DIR` it was given, in a folder of its own, and puts the variable back
   - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`; the root wrapper on a Node.js project, in `tests/Test-ProjectUpdateHooks.ps1`
-- The template rules say a breaking change held for a later bundled major takes no `Release:` line and sets `version.json` to that major's first version
-  - **For:** A .NET library; every other .NET render, which doesn't say it
-- The template rules, and `CLAUDE.md` where the project has it, say a filter run of `/run-issues-all-in` changes protected paths once you authorize them in the session
-  - **For:** Always
-- The template rules, and `CLAUDE.md` where the project has it, say a `protected:yes` word in the request authorizes protected paths from the start
-  - **For:** Always
-- The template rules, and `CLAUDE.md` where the project has it, say the runs watch each pull request until it merges or closes and run independent entries side by side
-  - **For:** Always
-- The template rules and the C# conventions say `build/dod.ps1` checks the Markdown links as CI does when Node.js is on `PATH`
-  - **For:** .NET
-- The template rules name each stage `build/dod.ps1` runs and its `-SkipCoverage` switch, and the README layout stage only for a library; the C# conventions limit the read-only interface rule to the members other code calls, name the argument forms a nested call takes, give a constant a region and give a new test project its first `.cs` file in the change that creates it
-  - **For:** .NET
-- The template rules say how to add a project to a `.slnx` without CRLF line endings
-  - **For:** .NET
-- The C# test rules say how a test whose calls carry no tag of its own finds its own spans and measurements
-  - **For:** .NET
-- The C# conventions name `.template/Test-NestedCalls.ps1`, which finds the calls nested in another call's arguments that a change adds, and say `nameof(...)` isn't a call
-  - **For:** .NET
-- `.template/Test-NestedCalls.ps1` names each call or `new` expression nested in another call's arguments, in an operand, an interpolation hole or an assertion too, by file, line and column, leaves a lambda, `nameof(...)` and an `obj` folder alone, and says none for a file without one
-  - It says none and exits 0 for a folder that holds no C# file, and exits 2, naming what it can't find, for a `-Path` entry or a `-Root` folder that doesn't exist
-  - With `-Base`, it names only the sites on the lines that differ from that commit, in a changed file and an untracked one, and exits 2 when Git can't read the commit, and it reads each path whichever prefix Git's `diff.mnemonicPrefix` or `diff.noprefix` gives it
-  - **For:** The `dotnet` and `dotnet-library` renders
-- The C# conventions make a minor or patch upgrade a drop-in replacement only from the first stable release
-  - **For:** .NET
-- `docs/api-compatibility.md` says each extension-block member takes its member line and its static form, and that the release change runs `Update-PublicApi.ps1 -Release` from 1.0.0 on, while before 1.0 the whole surface may stay in `PublicAPI.Unshipped.txt`
-  - **For:** A .NET library
-- `docs/api-compatibility.md` says an experimental API's entries start with its diagnostic ID in brackets, and that adding or removing the attribute replaces the shipped entries, whose `*REMOVED*` lines `Update-PublicApi.ps1` adds
-  - **For:** A .NET library
-- `project-template.instructions.md` says each update lists the files the template owns in `.template/template-owned.txt`
-  - **For:** Every render
 - An update commits `.template/template-owned.txt`, the files the template owns in the project in ordinal order, without a project-owned file
   - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`
-- `project-template.instructions.md` says a project's check reads a split skill through `.template/read-skill.mjs`
-  - **For:** Every render
-- Every `node --test` case of `tests/node/read-skill.test.mjs` passes, and `template/.template/read-skill.mjs` gives each rendered skill's text as `Join-HybridPart` joins it
-  - **For:** Always
-- Every `node --test` case of `tests/node/apply-plan-step.test.mjs` passes, which drive `template/.template/apply-plan-step.mjs` on fixture plans: each edit shape, a text to find that occurs no time or twice, fences, blank and under-indented lines, CRLF files and plans, paths outside the root, `--check` and its exit codes
-  - **For:** Always
-- `tests/node/push-triggers.mjs` names a workflow whose push trigger `judgePush` can't read, and exits 1
-  - **For:** Always
-- Every rendered workflow's push trigger is one the render's `.template/check-default-branch.mjs` can read
-  - **For:** Every render
-- The C# conventions say a project scopes one of their rules in an instruction file of its own with the same `applyTo`
-  - **For:** .NET
-- `project-template.instructions.md` says a rule a review must read goes in a project instruction file whose `applyTo` covers its files
-  - **For:** Every render
-- Neither rules file says `build/dod.ps1` checks the README layout as CI does, since CI checks it only through that gate
-  - **For:** .NET
-- `project-template.instructions.md` says a list of decision records gives each one's title, and a citation in a sentence says its decision
-  - **For:** Every render
-- `check-markdown.mjs` names a list item that only links a decision record, and passes one that names its title and a citation in a sentence
-  - **For:** Always
+
+## Node.js
+
+- `biome.json`, the CI lint step and the Landing gate exactly when `node_lint` isn't `false`, and every line of `biome.json` within the `lineWidth` it sets, which Biome's format check of its own configuration needs
+  - **For:** Node.js, with and without `node_lint`
+- The package manager:
+  - CI sets up and installs with the `package_manager` answer, pnpm by default, through `pnpm/action-setup` for pnpm and Corepack only for Yarn; the default commands run it and no other manager, and Dependabot uses its ecosystem
+  - `pnpm-workspace.yaml`, with `minimumReleaseAge: 4320`, exactly for pnpm, and in no render of another stack
+  - `CONTRIBUTING.md` installs pnpm with `npm install --global pnpm` and links ADR-0202 exactly for pnpm, and names Corepack only for Yarn
+  - `CONTRIBUTING.md` and the project rules have a pnpm project commit `pnpm-lock.yaml` before it lists a dependency
+  - **For:** Node.js with npm, pnpm, Yarn and Bun
+
+## Other Answers
+
+- NCode Review approval
+  - **For:** `approve: true` in the review job alone, an automatic review of a pull request Dependabot opened from the repository when it opens and after each push Dependabot makes and of no other bot's, `draft: yes` and CONTRIBUTING's `/review`; GitHub with `code_review`
