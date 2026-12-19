@@ -71,6 +71,9 @@
     .gitignore, an adopted project's kept lines included, so a folder the project ignores, such as node_modules/, is
     never staged, also when the updated .gitignore doesn't ignore it. The run then restores .git/info/exclude.
 
+    An update that changes the project also lists the files the template owns in it, one per line in ordinal order,
+    in .template/template-owned.txt and stages that file with the rest, for a project's own check to read.
+
     On the default branch (the branch origin/HEAD names) it refuses to run unless -NoCommit is given, because it
     commits. It enables the template's hooks (core.hooksPath .githooks) unless the clone already has a hooks path,
     hooks in .git/hooks, or uses pre-commit; then it leaves them as they are and warns, naming the command that runs
