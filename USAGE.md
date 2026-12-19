@@ -657,6 +657,9 @@ Once the work is upstream, run `/finish-plan` — in the plan's session, or `/fi
   - When a commit isn't on the default branch upstream, the script asks GitHub, with `gh`, for a merged pull request from the plan's branch.
   - The pull request's merge commit must be on the default branch, and its head must hold the branch's `HEAD` or have its tree, so a squash-merged or merge-queued pull request needs no answer.
 - When `landed` isn't `yes`, `/finish-plan` stops to ask.
+- For an outside plan, whose `Target:` line names another repository, `landed` is `yes` once its steps are done and reviewed and its branch holds only its empty `Plan:` and `Re-plan step` commits, which are never pushed.
+  - `/finish-plan` finishes it without asking once its pull request into that repository has merged or closed.
+  - It stops, without asking, while there is no such pull request or it is open, when its read fails, or when the branch holds another commit.
 - It also stops when Windows can't delete the folder because a terminal or VS Code window still has it open.
 
 To pull in template improvements, run `.\.template\Update-Project.ps1` ([Update-Project.ps1](docs/update-project.md)), or plan the update with `/plan-template-update`.
