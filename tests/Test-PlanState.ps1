@@ -517,6 +517,11 @@ Check 'next: a landed branch without a plan is finished' $r.Ok $r.Detail
 Write-Text (Join-Path $repo 'scratch.txt') "scratch`n"
 $state = Get-State $repo
 Check 'next: uncommitted changes stop everything' (($state['dirty'] -eq 'yes') -and ($state['next'] -like 'none *')) "dirty='$($state['dirty'])' next='$($state['next'])' expected dirty 'yes' and next 'none *'"
+# An untracked file the plan names on its Planner files line, which a step commits unchanged, is no uncommitted change.
+Write-Text $planFile ((New-PlanText ' ').Replace("## Steps`n", "- Planner files: ``scratch.txt```n`n## Steps`n"))
+$state = Get-State $repo
+Check 'dirty: an untracked file the plan''s Planner files line names is no uncommitted change' ($state['dirty'] -eq 'no') "dirty='$($state['dirty'])'"
+Remove-Item -LiteralPath $planFile -Force
 
 # A stand-in for gh. It refuses pr, issue and release as a Claude Code cloud session's proxy does, and answers the REST paths the state script calls.
 $bin = Join-Path $Work 'bin'
