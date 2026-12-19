@@ -117,7 +117,10 @@
     run's: a review can't change work already on the default branch, such as a plan whose pull request merged after
     a merge-only push to its branch.
     tag is present when origin has the plan's Release: version tag, local when only this clone has it, such as one a
-    failed push left, absent when neither has it, and unknown when git ls-remote can't read origin's tags. Without an
+    failed push left, absent when neither has it, and unknown when git ls-remote can't read origin's tags. Once the
+    plan's pull request merged, it is taken when origin's tag names a commit that neither is the merge commit nor
+    holds it or HEAD, as when another plan's merge landed the same version first, so this merge's release was never
+    tagged: next is then none, saying so; it is unknown when Git can't tell whether that commit holds them. Without an
     origin remote, it reads the clone's tags: present or absent. It is - for a plan without a Release: line, which a
     plan that changes nothing a release ships doesn't have; next then sends it to finish-plan once it has landed,
     without a tag.
@@ -394,6 +397,19 @@ function Get-MergeTag([string]$Merge, [string[]]$Lines) {
     })
     if ($found.Count -eq 0) { return $null }
     ($found | Sort-Object Version | Select-Object -Last 1).Tag
+}
+
+# The commit origin's tag $Tag names, from the lines Get-OriginTags returned: an annotated tag's ^{} line gives its
+# commit, a lightweight tag's own line gives it; $null when origin has no such tag.
+function Get-TagCommit([string]$Tag, [string[]]$Lines) {
+    $own = $null; $peeled = $null
+    foreach ($line in $Lines) {
+        $parts = "$line" -split "`t", 2
+        if ($parts.Count -ne 2) { continue }
+        if ($parts[1] -ceq "refs/tags/$Tag^{}") { $peeled = $parts[0] }
+        elseif ($parts[1] -ceq "refs/tags/$Tag") { $own = $parts[0] }
+    }
+    if ($peeled) { $peeled } else { $own }
 }
 
 function Get-IssueState([string]$Ref, [string]$HostName) {
@@ -937,6 +953,21 @@ try {
         }
     }
 
+    # A version tag on a commit that neither is the plan's merge commit nor holds it, and doesn't hold HEAD either, such
+    # as the commit of another plan that landed the same version first, is taken: the merge's own release was never
+    # tagged.
+    if ($merge -ne '-' -and $tag -eq 'present' -and $null -ne $originTagLines) {
+        $tagCommit = Get-TagCommit $release $originTagLines
+        if ($tagCommit -and $tagCommit -ne $merge) {
+            & git merge-base --is-ancestor $merge $tagCommit 2>$null
+            $holdsMerge = $LASTEXITCODE
+            & git merge-base --is-ancestor HEAD $tagCommit 2>$null
+            $holdsHead = $LASTEXITCODE
+            if ($holdsMerge -notin 0, 1 -or $holdsHead -notin 0, 1) { $tag = 'unknown' }
+            elseif ($holdsMerge -eq 1 -and $holdsHead -eq 1) { $tag = 'taken' }
+        }
+    }
+
     # Whether origin's copy of pr-branch can take this plan
     $prBranchState = '-'
     if ($prBranch -ne '-' -and $default -ne '-' -and $feedback -eq '-' -and $landed -ne 'yes') {
@@ -1117,6 +1148,7 @@ try {
             elseif ($prState -eq 'MERGED') { $next = "none pull request #$prNumber merged without this branch's HEAD: land the commits after it from a new branch" }
             else { $next = 'ship-plan' }
         }
+        elseif ($tag -eq 'taken') { $next = "none $release names a commit that holds neither this plan's merge $merge nor its HEAD: another plan landed that version first, so this merge's release was never tagged; a person releases it under the next free version" }
         elseif (($releasePolicy -ne 'none' -and $release -ne '-' -and $tag -ne 'present') -or $published -eq 'no' -or $issueState -eq 'OPEN' -or ($policy['follow-ups'] -ne 'none' -and $unfiled -gt 0)) { $next = 'ship-plan' }
         else { $next = 'finish-plan' }
     }
