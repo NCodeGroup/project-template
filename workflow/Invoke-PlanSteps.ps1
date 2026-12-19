@@ -107,11 +107,22 @@ function Get-TargetClone([string]$Text, [string]$Root) {
     $folder
 }
 
-# The files git status lists as changed in a folder's repository, each as a path from its root; a failed read stops.
-function Get-ChangedFile([string]$Folder) {
-    $lines = @(git -C $Folder status --porcelain --untracked-files=all)
+# The files git status lists as changed in a folder's repository, each as a path from its root, and the old path of a
+# renamed one too; a failed read stops. -z and core.quotePath=false give each path as it is, with no quotes. With
+# -Unstaged, only a path the working tree changed since the index, the paths git add can still stage: one already
+# staged, such as a deletion by git rm or a rename's old path, is in the commit as it is, and git add fails on it.
+function Get-ChangedFile([string]$Folder, [switch]$Unstaged) {
+    $out = (git -C $Folder -c core.quotePath=false status --porcelain -z --untracked-files=all) -join "`n"
     if ($LASTEXITCODE -ne 0) { throw "git status failed in $Folder." }
-    $lines | ForEach-Object { ($_.Substring(3) -replace '^.* -> ', '').Trim('"') }
+    $fields = $out -split "`0"
+    for ($i = 0; $i -lt $fields.Count; $i++) {
+        if ($fields[$i].Length -lt 4) { continue }
+        if (-not $Unstaged -or $fields[$i][1] -ne ' ') { $fields[$i].Substring(3) }
+        if ($fields[$i].Substring(0, 2) -match '[RC]') {
+            $i++
+            if (-not $Unstaged -and $i -lt $fields.Count) { $fields[$i] }
+        }
+    }
 }
 
 # Test-Prelude, the rule Get-PlanState.ps1 checks the Landing section's prelude by, also checks the plan's copy of it.
@@ -134,9 +145,10 @@ function Get-PlanStep([string]$Text) {
             $dw = $body | Where-Object { $_ -match '^\s*-\s*Done when:\s*`(.+)`\s*$' } | Select-Object -First 1
             if ($dw -and $dw -match '`(.+)`') { $s.DoneWhen = $Matches[1] }
             $s.NamesNoFile = [bool]($body | Where-Object { $_ -match '^\s*-\s*Files:\s*none\b' } | Select-Object -First 1)
-            # The paths a Files line gives in backticks, which an outside plan's step commits alone.
+            # The paths a Files line gives in backticks, which an outside plan's step commits alone, written as git
+            # lists them: with / and no leading ./ .
             $filesLine = $body | Where-Object { $_ -match '^\s*-\s*Files:' } | Select-Object -First 1
-            if ($filesLine) { $s.Files = @([regex]::Matches($filesLine, '`([^`]+)`') | ForEach-Object { $_.Groups[1].Value }) }
+            if ($filesLine) { $s.Files = @([regex]::Matches($filesLine, '`([^`]+)`') | ForEach-Object { ($_.Groups[1].Value -replace '\\', '/') -replace '^\./', '' }) }
             $s.Escalation = @($body | Where-Object { $_ -match '^\s*-\s*Escalation:' } | ForEach-Object { $_.Trim() })
             $steps += $s
         }
@@ -225,8 +237,9 @@ function Save-Commit([string]$Message, [switch]$AllowEmpty, [string]$Clone, [str
     if ($Clone) {
         # An outside plan's step commits in the target's clone, staging only the files its Files line lists.
         $at = $Clone
-        # Only a listed file that changed: git add fails on a listed path that is missing and unchanged.
-        $stage = @(Get-ChangedFile $Clone | Where-Object { $_ -in $Files })
+        # Only a listed file the working tree changed: git add fails on a listed path that is missing and unchanged, and
+        # on one already staged as deleted.
+        $stage = @(Get-ChangedFile $Clone -Unstaged | Where-Object { $_ -in $Files })
         if ($stage) {
             git -C $Clone --literal-pathspecs add -A -- @stage | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "git add failed in $Clone for $($stage -join ', ')." }
