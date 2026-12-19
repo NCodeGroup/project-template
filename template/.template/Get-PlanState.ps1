@@ -40,6 +40,15 @@
     target is the owner/repo on the plan's Target: line above its first ## heading, which makes it an outside plan:
     its steps commit in the target's clone, the folder named after that repository beside the main checkout (the
     template's ADR-0920). It is invalid when it isn't a plain owner/repo, as planning reads one, and - without the line.
+    An outside plan's work lands through a pull request into the target, so landed is also yes when its steps are all
+    done, its review is current and every commit after the default branch is an empty Plan: or Re-plan step commit,
+    one with one parent whose tree is its own; an open step, a stale review or any other commit leaves it no. pr then
+    names the newest pull request from the plan's branch into the target, as <owner/repo>#<number> <state>, from the
+    target's own branch when gh api "repos/<owner/repo>" says this session can push there, and else from the fork of
+    the login gh api user names (gh api "repos/<owner/repo>/pulls?head=<owner>%3A<branch>&state=all"); it is unknown
+    when one of those reads fails. Its next is ship-plan until that pull request has merged or closed, and
+    finish-plan once it has, unless it merged while an issue of this repository, one written #<number> on the
+    Issue: line, is open or a follow-up is unfiled; a branch with any other commit names a none that says so.
     reviewed is current while the first commit on the plan's Reviewed: line has the tree of HEAD and, for an outside
     plan, the second commit on that line, the clone's, has the tree of the clone's HEAD; stale otherwise, as when a
     commit can't be read, the target is invalid or its clone is missing, an outside plan's line names one commit or
@@ -416,6 +425,22 @@ function Test-PlanCommit([string]$Commit, [string]$Default) {
     $LASTEXITCODE -eq 0
 }
 
+# Whether every commit after the default branch is an empty Plan: or Re-plan step commit, one with one parent whose
+# tree is its own, as an outside plan's branch holds once its steps committed in the target's clone. A read that
+# fails answers no.
+function Test-EmptyPlanCommits([string]$Default) {
+    $lines = @(& git log --format='%T %P%x09%s' "origin/$Default..HEAD" 2>$null)
+    if ($LASTEXITCODE) { return $false }
+    foreach ($line in $lines) {
+        $ids, $subject = "$line" -split "`t", 2
+        $tree, $parents = "$ids" -split ' ', 2
+        if (-not $parents -or $parents.Contains(' ') -or "$subject" -cnotmatch '^(Plan: |Re-plan step )') { return $false }
+        $parentTree = (& git rev-parse -q --verify "${parents}^{tree}" 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -or $parentTree -ne $tree) { return $false }
+    }
+    $true
+}
+
 # Fetches the head of each merged pull request whose merge commit is on the default branch and whose head this clone
 # lacks, such as the merge of the default branch that GitHub's Update branch makes, which no fetch of origin's branches
 # brings in once GitHub deletes the branch. It fetches refs/pull/<number>/head, which GitHub keeps, into no ref of the
@@ -673,6 +698,26 @@ function Get-TargetReview([string]$Folder, [string]$Target, [string]$Sha) {
     if ($reviewTree -eq $headTree) { 'current' } else { 'stale' }
 }
 
+# The pull requests from an outside plan's branch into its target, as JSON text: from the target's own branch when
+# this session can push to the target, else from the person's fork, named by the login gh api user gives, as
+# ship-plan pushes the branch. $null when a read fails or answers with text that isn't JSON.
+function Get-TargetRequests([string]$Target, [string]$Branch) {
+    $repoJson = & gh api "repos/$Target" 2>$null
+    if ($LASTEXITCODE) { return $null }
+    try { $push = ($repoJson | Out-String | ConvertFrom-Json -ErrorAction Stop).permissions.push } catch { return $null }
+    $owner = ($Target -split '/')[0]
+    if ($push -ne $true) {
+        $userJson = & gh api user 2>$null
+        if ($LASTEXITCODE) { return $null }
+        try { $owner = "$(($userJson | Out-String | ConvertFrom-Json -ErrorAction Stop).login)" } catch { return $null }
+        if (-not $owner) { return $null }
+    }
+    # The colon is written %3A, as for the branch's own list, so gh fills no :name placeholder.
+    $json = & gh api "repos/$Target/pulls?head=$([uri]::EscapeDataString($owner))%3A$([uri]::EscapeDataString($Branch))&state=all&per_page=100" 2>$null
+    if ($LASTEXITCODE) { return $null }
+    $json | Out-String
+}
+
 Push-Location -LiteralPath $Path
 try {
     $folder = (& git rev-parse --show-toplevel 2>$null | Out-String).Trim()
@@ -813,6 +858,10 @@ try {
         # A feedback plan's commits go to the pull request it names: read that one by its number, not the branch's own.
         $requestsCall = Start-Concurrent $folder 'gh' @('api', "repos/{owner}/{repo}/pulls/$feedback")
     }
+    elseif ($hasCli -and $target -notin '-', 'invalid' -and $branch -ne '-' -and $branch -ne $default) {
+        # An outside plan's pull request goes into its target, from the branch of the same name in the target's clone.
+        $requestsCall = Start-Concurrent $folder 'Get-TargetRequests' @($target, $branch) -Functions 'Get-TargetRequests'
+    }
     elseif ($hasCli -and $prBranch -ne '-') {
         # The colon is written %3A: gh api fills :owner, :repo and :branch as well as {owner}, so a branch such as
         # repo-x would lose its name.
@@ -851,6 +900,10 @@ try {
         if (-not $behind) { $behind = '-' }
         & git merge-base --is-ancestor HEAD "origin/$default" 2>$null | Out-Null
         $landed = if ($LASTEXITCODE -eq 0) { 'yes' } else { 'no' }
+        # An outside plan's steps commit in its target's clone: once they are done and reviewed, its own branch holds
+        # nothing to land (the template's ADR-0920).
+        $outsideDone = $target -notin '-', 'invalid' -and $feedback -eq '-' -and $total -gt 0 -and $done -eq $total -and $reviewed -eq 'current'
+        if ($landed -eq 'no' -and $outsideDone -and (Test-EmptyPlanCommits $default)) { $landed = 'yes' }
     }
 
     $tag = '-'
@@ -866,7 +919,29 @@ try {
 
     # Pull request
     $pr = '-'; $prNumber = ''; $prState = ''; $prMerge = ''; $prBase = ''; $requests = @(); $requestsRead = $false
-    if ($hostName -eq 'github' -and ($feedback -ne '-' -or ($branch -ne '-' -and $branch -ne $default))) {
+    $outside = $target -notin '-', 'invalid' -and $feedback -eq '-'
+    if ($outside -and $hostName -eq 'github' -and $branch -ne '-' -and $branch -ne $default) {
+        # The target's pull request merges in the target, not on this clone's default branch: name the newest, as
+        # ship-plan takes it, by the target's name and its number.
+        $pr = 'unknown'
+        if ($requestsCall) {
+            $requestsResult = Receive-Concurrent $requestsCall
+            if ($null -ne $requestsResult.Value -and $requestsResult.ExitCode -eq 0) {
+                try {
+                    $items = @($requestsResult.Value | Out-String | ConvertFrom-Json -ErrorAction Stop)
+                    $newest = @($items | Sort-Object { [long]$_.number } -Descending) | Select-Object -First 1
+                    if ($newest) {
+                        $prNumber = "$($newest.number)"; $prBase = "$($newest.base.ref)"
+                        $prState = if ($newest.merged_at) { 'MERGED' } else { "$($newest.state)".ToUpperInvariant() }
+                        $pr = "$target#$prNumber $prState"
+                    }
+                    else { $pr = '-' }
+                }
+                catch { $pr = 'unknown'; $prNumber = ''; $prState = ''; $prBase = '' }
+            }
+        }
+    }
+    elseif ($hostName -eq 'github' -and ($feedback -ne '-' -or ($branch -ne '-' -and $branch -ne $default))) {
         $pr = 'unknown'
         if ($requestsCall) {
             $requestsResult = Receive-Concurrent $requestsCall
@@ -925,7 +1000,7 @@ try {
 
     # Whether origin's copy of pr-branch can take this plan
     $prBranchState = '-'
-    if ($prBranch -ne '-' -and $default -ne '-' -and $feedback -eq '-' -and $landed -ne 'yes') {
+    if ($prBranch -ne '-' -and $default -ne '-' -and $feedback -eq '-' -and $landed -ne 'yes' -and -not $outside) {
         $tip = (& git rev-parse -q --verify "refs/remotes/origin/${prBranch}^{commit}" 2>$null | Out-String).Trim()
         $tipOnDefault = $false
         if ($tip) { & git merge-base --is-ancestor $tip "origin/$default" 2>$null | Out-Null; $tipOnDefault = ($LASTEXITCODE -eq 0) }
@@ -1034,11 +1109,13 @@ try {
     }
 
     # State of the linked issue
-    $issueState = '-'; $issueStates = '-'
+    $issueState = '-'; $issueStates = '-'; $ownIssueOpen = $false
     if ($issue -ne '-') {
         $refs = $issueRefs
         $states = @(foreach ($call in $issueCalls) { (Receive-Concurrent $call).Value })
         $issueStates = @(for ($i = 0; $i -lt $refs.Count; $i++) { "$($refs[$i])=$($states[$i])" }) -join ' '
+        # An outside plan's pull request closes the target's issues; ship-plan closes only this repository's.
+        $ownIssueOpen = @(for ($i = 0; $i -lt $refs.Count; $i++) { if ($refs[$i] -cmatch '^#[0-9]+\z' -and $states[$i] -eq 'OPEN') { $refs[$i] } }).Count -gt 0
         $issueState = if ($states -contains 'OPEN') { 'OPEN' } elseif (@($states | Where-Object { $_ -ne 'CLOSED' }).Count -eq 0) { 'CLOSED' } else { 'unknown' }
     }
 
@@ -1094,6 +1171,14 @@ try {
         elseif ($total -eq 0) { $next = 'none the plan has no steps' }
         elseif ($reviewed -ne 'current' -and ($landed -ne 'yes' -or $feedback -ne '-')) { $next = 'review-plan-diff' }
         elseif ($feedback -ne '-') { $next = "address-feedback $feedback" }
+        elseif ($target -ne '-') {
+            # An outside plan lands through its pull request into the target: ship-plan opens it, reports on it and,
+            # once it merges, closes this repository's issues and files the follow-ups. unknown finishes nothing.
+            if ($landed -ne 'yes') { $next = 'none the branch holds a commit that is not an empty Plan: or Re-plan step commit, which an outside plan never lands' }
+            elseif ($prState -eq 'MERGED' -and ($ownIssueOpen -or ($policy['follow-ups'] -ne 'none' -and $unfiled -gt 0))) { $next = 'ship-plan' }
+            elseif ($prState -in 'MERGED', 'CLOSED') { $next = 'finish-plan' }
+            else { $next = 'ship-plan' }
+        }
         elseif ($landed -ne 'yes') {
             if ($hostName -eq 'none') { $next = 'none no origin remote to land on' }
             elseif ($prState -eq 'OPEN' -and ($renumber -ne '-' -or $conflicts -notin '-', 'none', 'unknown' -or $decisionRenumber -notin '-', 'none', 'unknown' -or $rerender -notin '-', 'none', 'unknown')) { $next = 'ship-plan' }
