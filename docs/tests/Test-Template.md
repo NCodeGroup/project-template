@@ -335,3 +335,27 @@ These checks run on the renders and on this repository. Some run in `tests/Test-
   - **For:** A .NET library
 - `docs/api-compatibility.md` says an experimental API's entries start with its diagnostic ID in brackets, and that adding or removing the attribute replaces the shipped entries, whose `*REMOVED*` lines `Update-PublicApi.ps1` adds
   - **For:** A .NET library
+- `project-template.instructions.md` says each update lists the files the template owns in `.template/template-owned.txt`
+  - **For:** Every render
+- An update commits `.template/template-owned.txt`, the files the template owns in the project in ordinal order, without a project-owned file
+  - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`
+- `project-template.instructions.md` says a project's check reads a split skill through `.template/read-skill.mjs`
+  - **For:** Every render
+- Every `node --test` case of `tests/node/read-skill.test.mjs` passes, and `template/.template/read-skill.mjs` gives each rendered skill's text as `Join-HybridPart` joins it
+  - **For:** Always
+- Every `node --test` case of `tests/node/apply-plan-step.test.mjs` passes, which drive `template/.template/apply-plan-step.mjs` on fixture plans: each edit shape, a text to find that occurs no time or twice, fences, blank and under-indented lines, CRLF files and plans, paths outside the root, `--check` and its exit codes
+  - **For:** Always
+- `tests/node/push-triggers.mjs` names a workflow whose push trigger `judgePush` can't read, and exits 1
+  - **For:** Always
+- Every rendered workflow's push trigger is one the render's `.template/check-default-branch.mjs` can read
+  - **For:** Every render
+- The C# conventions say a project scopes one of their rules in an instruction file of its own with the same `applyTo`
+  - **For:** .NET
+- `project-template.instructions.md` says a rule a review must read goes in a project instruction file whose `applyTo` covers its files
+  - **For:** Every render
+- Neither rules file says `build/dod.ps1` checks the README layout as CI does, since CI checks it only through that gate
+  - **For:** .NET
+- `project-template.instructions.md` says a list of decision records gives each one's title, and a citation in a sentence says its decision
+  - **For:** Every render
+- `check-markdown.mjs` names a list item that only links a decision record, and passes one that names its title and a citation in a sentence
+  - **For:** Always
