@@ -210,7 +210,7 @@ Check 'workflow: a session''s push branch: ship-plan, run-issues and address-fee
 # The Claude Code and Copilot copies of a feedback command each hold the whole text of its body partial, read with its part token lines dropped, as every render but a Copilot skill drops them.
 $sharedBodies = [ordered]@{ '_address-feedback-body' = 'address-feedback'; '_run-feedback-body' = 'run-feedback'; '_run-issues-all-in-body' = 'run-issues-all-in'; '_run-epic-body' = 'run-epic' }
 $m = @(foreach ($bodyName in $sharedBodies.Keys) {
-        $bodyText = (Expand-HybridPart (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow "templates\$bodyName.md")).Body)).Trim().Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1')
+        $bodyText = (Expand-HybridPart (Expand-HybridInclude (Read-HybridTemplateFile (Join-Path $workflow "templates\$bodyName.md")).Body)).Trim().Replace('{{STATE_SCRIPT}}', 'pwsh -NoProfile -File .template/Get-PlanState.ps1').Replace('{{CHECK_SCRIPT}}', '.template/check-default-branch.mjs')
         $bodyCommand = $sharedBodies[$bodyName]
         $bodyFiles = foreach ($bodyTree in 'template\', '') { "$bodyTree.claude\commands\$bodyCommand.md"; "$bodyTree.github\prompts\$bodyCommand.prompt.md"; "$bodyTree.github\skills\$bodyCommand\SKILL.md" }
         Get-MissingText $bodyFiles $bodyText | ForEach-Object { ($_ -split ': ', 2)[0] + ": the text of $bodyName.md is missing" }
@@ -384,6 +384,11 @@ $m = @(foreach ($p in 'template\.template\Get-PlanState.ps1', '.template\Get-Pla
     if (-not (Test-Path -LiteralPath $full) -or (Read-GeneratedText $full) -ne (Read-GeneratedText (Join-Path $repoRoot 'workflow\Get-PlanState.ps1'))) { $p }
 })
 Check 'workflow: the generated Get-PlanState.ps1 copies match workflow/Get-PlanState.ps1 (else run tools\Update-Template.ps1)' (-not $m) ($m -join ', ')
+$m = @(foreach ($p in 'template\.template\check-default-branch.mjs', '.template\check-default-branch.mjs') {
+    $full = Join-Path $repoRoot $p
+    if (-not (Test-Path -LiteralPath $full) -or (Read-GeneratedText $full) -cne (Read-GeneratedText (Join-Path $repoRoot 'workflow\check-default-branch.mjs'))) { $p }
+})
+Check 'workflow: the generated check-default-branch.mjs copies match workflow/check-default-branch.mjs (else run tools\Update-Template.ps1)' (-not $m) ($m -join ', ')
 $testHunk = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null).FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-HunkApplied' }, $true) | Select-Object -First 1
 $results = if ($testHunk) {
     & {
@@ -620,7 +625,7 @@ Check 'workflow: address-feedback''s, run-feedback''s and run-epic''s Copilot sk
 # Under merge: auto, run-issues, run-issues-all-in and run-feedback land a clean pull request through the landing check and auto-merge, never pressing merge, and stop the line on a failed run on the merge commit; under every merge value no run recommends a merge while the default branch is broken (#655, #666).
 # Each fragment is read with its part token lines dropped, as every render but a Copilot skill drops them.
 $landText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_land-auto.md')).Body).Trim()
-$lineText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body).Trim()
+$lineText = (Expand-HybridPart (Read-HybridTemplateFile (Join-Path $workflow 'templates\_stop-the-line.md')).Body).Trim().Replace('{{CHECK_SCRIPT}}', '.template/check-default-branch.mjs')
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ($landText, $lineText, '## Land the Pull Request', '## Stop the Line'))
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('Never merge it, mark it ready for review, turn on auto-merge, resolve a review thread, force-push, or push with `--no-verify`. Under the `landing` line''s `merge=auto`, Land the Pull Request below makes the only exceptions', 'confirm the entry''s merge commit as Stop the Line item 3 says'))
 $m += @(Get-MissingText ($feedbackFiles + $copilotFeedbackFiles) ('resolve a review thread, dismiss a review or an alert', 'Land the Pull Request below makes the only exceptions, between passes'))
@@ -649,8 +654,8 @@ $m += @(Get-MissingText 'template\docs\decisions\project-template\0065-under-mer
 $m += @(Get-MissingText 'decision-index\every-project\0089.md' '[0089](0089-a-pull-request-holding-a-merge-of-the-default-branch-never-lands-by-rebasing.md)') + @(Get-MissingText 'decision-index\every-project\0065.md' '(amends 0006, 0022 and 0033; amended by 0089 and 0913) |')
 Check 'workflow: after a renumber or merge step, a pull request lands with a merge commit or a squash, never by rebasing, and ADR-0089 records it (#778)' (-not $m) ($m -join '; ')
 # Stop the Line leaves Dependabot's update jobs out of the runs on the default branch's newest commit: they build, release, publish and deploy nothing of the commit and can't be re-run, as ADR-0069 records (#702).
-$m = @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('`id`, `html_url`, `path`, `status`, `conclusion` and `run_attempt`', 'Leave out of the list every run whose `path` starts with `dynamic/dependabot/`', 'as a Dependabot update that needs a person, never as a stopped line'))
-$m += @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'Leave out of the list every run whose `path` starts with `dynamic/dependabot/`')
+$m = @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('`dependabot=<url>` for each Dependabot update job that failed, which never stops the line (ADR-0069)', 'The check leaves out the Dependabot update jobs', 'as a Dependabot update that needs a person, never as a stopped line'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'The check leaves out the Dependabot update jobs')
 $m += @(Get-MissingText 'template\docs\decisions\project-template\0069-a-dependabot-update-job-doesnt-stop-the-line.md' ('- **Amends:** 0067', 'leave out every run whose `path` starts with `dynamic/dependabot/`'))
 $m += @(Get-MissingText 'template\docs\decisions\project-template\0067-a-failed-run-on-a-merge-commit-stops-the-line.md' '- **Status:** Accepted (amended by 0069, 0080 and 0912)')
 $m += @(Get-MissingText 'decision-index\every-project\0069.md' '[0069](0069-a-dependabot-update-job-doesnt-stop-the-line.md)') + @(Get-MissingText 'decision-index\every-project\0067.md' 'makes it green again (amended by 0069, 0080 and 0912) |')
@@ -658,14 +663,20 @@ $m += @(Get-MissingText 'USAGE.md' 'A Dependabot update job, a run whose `path` 
 Check 'workflow: Stop the Line leaves Dependabot''s update jobs out of the runs on the default branch''s newest commit, as ADR-0069 records (#702)' (-not $m) ($m -join '; ')
 # Stop the Line stops on a workflow whose push trigger takes the newest commit and that has no run on it two hours after the commit reached the default branch, never counting it as passed: GitHub can drop a push event, and a run that never starts can't fail, as ADR-0080 records (#737).
 $stopFiles = $runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles
-$m = @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('It is broken too while a workflow that watches that commit has had no run on it for two hours, as item 1 says (ADR-0080).', 'A workflow watches a commit when', 'actions/workflows?per_page=100&page=<n>"', 'git diff --no-renames --name-only "<base>" <commit>', 'then it is `<commit>~<k>`, the commit before the first one the merge added', 'until a page''s `workflows` holds fewer than 100', 'until a page''s `workflow_runs` holds fewer than 100', 'whatever its `event`', 'git log -1 --format=%cI <commit>', 'and is never counted as passed (ADR-0080).', 'A missing run, as item 1 says, has no run to re-run', 'Nor has one that lacks a run of a workflow that watches `<merged>`', 'and every workflow that watches `<merged>` has a run, say in the report that the merge commit is green', 'each missing workflow by its file', 'which never counts as passed (ADR-0080)', 'An empty list of a commit no workflow watches keeps it stopped too', 'is no fault of the merge, so it never makes this run revert it'))
-$m += @(Get-MissingText $stopFiles ('A workflow watches a commit when', 'which never counts as passed (ADR-0080)', 'then it is `<commit>~<k>`', 'until a page''s `workflows` holds fewer than 100'))
+$m = @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('It is broken too while a workflow that watches that commit has had no run on it for two hours, as item 1 says (ADR-0080).', '`waiting=<path>` for each workflow whose `push` trigger takes the commit', '`missing=<path>` for each such workflow that still has none two hours after the commit reached the default branch', 'and is never counted as passed (ADR-0080).', 'A missing run, as item 1 says, has no run to re-run', 'Nor has one that lacks a run of a workflow that watches `<merged>`', 'and every workflow that watches `<merged>` has a run, say in the report that the merge commit is green', 'each missing workflow by its file', 'which never counts as passed (ADR-0080)', 'An empty list of a commit no workflow watches keeps it stopped too', 'is no fault of the merge, so it never makes this run revert it'))
+$m += @(Get-MissingText $stopFiles ('`missing=<path>` for each such workflow', 'which never counts as passed (ADR-0080)', '`unreadable=<path><TAB><reason>`'))
 $m += @(foreach ($p in @('workflow\templates\_stop-the-line.md') + $stopFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('a commit no workflow has started a run on by then')) { "${p}: still counts a commit no run started on as passed, whatever workflow watches it" } })
 $m += @(Get-MissingText ('workflow\templates\_run-epic-body.md', 'template\.claude\commands\run-epic.md', '.claude\commands\run-epic.md', 'template\.github\prompts\run-epic.prompt.md', 'template\.github\skills\run-epic\SKILL.md', '.github\prompts\run-epic.prompt.md', '.github\skills\run-epic\SKILL.md') ('each failed run''s URL and each missing workflow''s file', 'a push workflow didn''t run on its merge commit', 'When every run passed and every workflow that watches the merge commit has a run', 'every Actions run on it passed and every workflow that watches it had a run'))
 $m += @(Get-MissingText 'template\docs\decisions\project-template\0080-a-push-workflow-that-doesnt-run-on-a-merge-commit-stops-the-line.md' ('- **Status:** Accepted', '- **Amends:** 0067', 'https://www.githubstatus.com/incidents/121bhnw0ptrb'))
 $m += @(Get-MissingText 'decision-index\every-project\0080.md' '[0080](0080-a-push-workflow-that-doesnt-run-on-a-merge-commit-stops-the-line.md)')
 $m += @(Get-MissingText 'USAGE.md' 'stops the line too, never counting as passed')
 Check 'workflow: Stop the Line stops on a push workflow that watches the newest commit and has no run on it two hours after the commit reached the default branch, never counting it as passed, and reverts nothing for it, as ADR-0080 records (#737)' (-not $m) ($m -join '; ')
+# Stop the Line reads the default branch through the check that ships with its command, after the prelude, and counts
+# the line stopped, naming the cause, where the check can't run, never reading the runs itself (ADR-0918, ADR-0919).
+$m = @(Get-MissingText 'workflow\templates\_stop-the-line.md' ('. <prelude>; node "{{CHECK_SCRIPT}}"', 'node "{{CHECK_SCRIPT}}" <merged>'))
+$m += @(Get-MissingText $stopFiles ('`. <prelude>; node ".template/check-default-branch.mjs"`', 'Its first line on standard output is `state=runs`, `state=waits` or `state=stopped`', '`failed=<url><TAB><path><TAB><attempt>`', '`error=<call><TAB><message>`', 'the run never reads the runs or the workflows itself in its place (ADR-0919)', '`node ".template/check-default-branch.mjs" <merged>`', 'until two checks in a row print `state=runs`'))
+$m += @(foreach ($p in $stopFiles) { $t = Read-GeneratedText (Join-Path $repoRoot $p); foreach ($x in '{{CHECK_SCRIPT}}', 'A workflow watches a commit when', 'actions/runs?head_sha=<newest>') { if ($t.Contains($x)) { "${p}: still has $x" } } })
+Check 'workflow: Stop the Line reads the default branch through the check that ships with its command, after the prelude, and counts the line stopped, naming the cause, where the check can''t run (ADR-0918, ADR-0919)' (-not $m) ($m -join '; ')
 # Stop the Line lets a run recommend, and under merge: auto land, a pull request whose plan names in its Goal each failed run on the newest commit as a run it fixes, and re-runs none of those runs, as ADR-0912 records, amending ADR-0067.
 $m = @(Get-MissingText (@('workflow\templates\_stop-the-line.md') + $stopFiles) ('apart from a pull request that fixes the line, as item 4 says', 'as a run it fixes isn''t re-run: its cause is known', 'A pull request that fixes the line is the one exception', 'never make a pull request one', 'and neither does a plan that names only some of the failed runs', 'a URL whose id only starts with', 'it turns on no auto-merge for any other pull request', 'so that item 4 lets its pull request land', 'but a pull request that fixes the line, as item 4 says, until every run'))
 $m += @(Get-MissingText (@('workflow\templates\_land-auto.md') + $stopFiles) ('but a pull request that fixes the line, as Stop the Line item 4 says', 'or the line is stopped and this pull request is not one that fixes it, as Stop the Line item 4 says', 'once its head is clean and the line runs or this pull request is one that fixes it'))
@@ -776,6 +787,11 @@ Check 'workflow: Stop the Line''s notice says the recommendation waits for runs 
 # run-epic's status comment says a line waits for runs, apart from a stopped one, naming each run that hasn't completed.
 $m = @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('`Line in <repository>: waits for runs.`', 'though the branch isn''t broken', 'each failed run''s URL and each missing workflow''s file'))
 Check 'workflow: run-epic''s status comment says a line waits for runs, naming each run that hasn''t completed, apart from a stopped line' (-not $m) ($m -join '; ')
+# run-epic runs its own clone's check, by its absolute path and after its own prelude, in each story repository's
+# clone, never that repository's own copy, and counts a clone it can't enter as a check that can't run (ADR-0919).
+$m = @(Get-MissingText 'workflow\templates\_run-epic-body.md' '(Resolve-Path -LiteralPath "{{CHECK_SCRIPT}}").Path')
+$m += @(Get-MissingText ($epicRunFiles + $copilotEpicRunFiles) ('(Resolve-Path -LiteralPath ".template/check-default-branch.mjs").Path', '. <prelude>; Push-Location -LiteralPath ''<clone>'' -ErrorAction Stop; node ''<check>''', 'Write each single-quote character of `<clone>` and `<check>`', 'such as when `Push-Location` can''t enter `<clone>`', 'never the story repository''s own copy', 'as the check''s `running=`, `waiting=` and `unreadable=` lines give them'))
+Check 'workflow: run-epic runs its own clone''s check, by its absolute path, in each story repository''s clone, never that repository''s copy, and counts a clone it can''t enter as a check that can''t run (ADR-0919)' (-not $m) ($m -join '; ')
 # A hooks path that names a .githooks folder runs the hooks only when that folder holds pre-push; one naming a missing folder runs none, and the agent says so with the fix.
 $m = @(Get-MissingText ('workflow\templates\_git-hooks.md', $rulesJinja) ('`.githooks/pre-push` doesn''t run because `core.hooksPath` names a folder that doesn''t exist, or that holds no `pre-push`, and that `git config core.hooksPath .githooks` fixes it', 'Git runs no `pre-push` hook from it'))
 $m += @(if ((Read-GeneratedText (Join-Path $repoRoot 'workflow\templates\_git-hooks.md')).Contains('When it names a folder called `.githooks`, they run.')) { 'workflow\templates\_git-hooks.md: still trusts a hooks path by its name alone' })
@@ -1010,6 +1026,59 @@ $both = Join-Path $Work 'installed-both'
 New-Item -ItemType Directory -Force $both | Out-Null
 $installed = & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $both | Out-String
 Check 'workflow: installer writes both variants for every tool' ($installed -match 'Wrote (\d+) files' -and [int]$Matches[1] -gt 37 -and (Test-Path (Join-Path $both '.github\agents\copilot-planner.agent.md')) -and (Test-Path (Join-Path $both '.github\skills\plan-feature\SKILL.md')))
+# The installer writes check-default-branch.mjs, which Stop the Line runs, beside the Get-PlanState.ps1 it writes.
+$installedCheck = Join-Path $both '.template\check-default-branch.mjs'
+Check 'workflow: the installer writes check-default-branch.mjs beside Get-PlanState.ps1, from workflow/check-default-branch.mjs' ((Test-Path -LiteralPath $installedCheck) -and (Read-GeneratedText $installedCheck) -ceq (Read-GeneratedText (Join-Path $workflow 'check-default-branch.mjs'))) $installedCheck
+# The installer fills {{CHECK_SCRIPT}} with the path of the check-default-branch.mjs it writes, in each tool's copy; a
+# copy of workflow/ renders a fixture command, and Get-HybridPromptText takes another path through -CheckScript.
+$checkRoot = Join-Path $Work 'check-script'
+New-Item -ItemType Directory -Force (Join-Path $checkRoot 'repo') | Out-Null
+Copy-Item -LiteralPath $workflow -Destination $checkRoot -Recurse
+[IO.File]::WriteAllText((Join-Path $checkRoot 'workflow\templates\check-script-fixture.md'), "---`ndescription: A fixture that runs the check`nargument-hint: Anything`nrole: executor`nappend-format: false`n---`nRun node `"{{CHECK_SCRIPT}}`" for {{INPUT}}.`n")
+& (Join-Path $checkRoot 'workflow\Install-HybridWorkflow.ps1') -Repo (Join-Path $checkRoot 'repo') | Out-Null
+Import-Module (Join-Path $checkRoot 'workflow\HybridWorkflow.psm1') -Force
+$checkFaults = @(
+    foreach ($p in '.claude\commands\check-script-fixture.md', '.github\prompts\check-script-fixture.prompt.md', '.github\skills\check-script-fixture\SKILL.md') {
+        $t = [IO.File]::ReadAllText((Join-Path $checkRoot "repo\$p"))
+        if (-not $t.Contains('Run node ".template/check-default-branch.mjs" for ') -or $t.Contains('{{CHECK_SCRIPT}}')) { "${p}: $t" }
+    }
+    $userText = (Get-HybridPromptText -Name 'check-script-fixture' -Placeholder 'a task' -CheckScript '$HOME/.claude/check-default-branch.mjs').Trim()
+    if ($userText -cne 'Run node "$HOME/.claude/check-default-branch.mjs" for a task.') { "-CheckScript: $userText" }
+)
+Import-Module (Join-Path $workflow 'HybridWorkflow.psm1') -Force
+Check 'workflow: the installer fills {{CHECK_SCRIPT}} with the path of the check-default-branch.mjs it writes, and Get-HybridPromptText takes another through -CheckScript' (-not $checkFaults) ($checkFaults -join '; ')
+# The installer's -User run writes check-default-branch.mjs beside the Get-PlanState.ps1 it writes in ~/.claude and
+# ~/.copilot, and fills {{CHECK_SCRIPT}} with that copy's $HOME path. A child pwsh takes $HOME from USERPROFILE on
+# Windows and from HOME elsewhere: both name a temporary home for that child alone, which every file it writes is in.
+$userHome = Join-Path $Work 'user-home'
+New-Item -ItemType Directory -Force $userHome | Out-Null
+$savedHome = $env:HOME
+$savedProfile = $env:USERPROFILE
+try {
+    $env:HOME = $userHome
+    $env:USERPROFILE = $userHome
+    $userInstall = @(pwsh -NoProfile -NonInteractive -File (Join-Path $checkRoot 'workflow\Install-HybridWorkflow.ps1') -User -NoVersionMarker)
+    $userExit = $LASTEXITCODE
+}
+finally {
+    $env:HOME = $savedHome
+    $env:USERPROFILE = $savedProfile
+}
+$userFaults = @(
+    if ($userExit -ne 0) { "the -User run exited $userExit" }
+    foreach ($line in $userInstall) { if ("$line".StartsWith('  ') -and -not "$line".Trim().StartsWith($userHome)) { "written outside the temporary home: $line" } }
+    foreach ($tool in '.claude', '.copilot') {
+        $check = Join-Path $userHome "$tool\check-default-branch.mjs"
+        if (-not (Test-Path -LiteralPath (Join-Path $userHome "$tool\Get-PlanState.ps1"))) { "${tool}: Get-PlanState.ps1 is missing" }
+        if (-not (Test-Path -LiteralPath $check) -or (Read-GeneratedText $check) -cne (Read-GeneratedText (Join-Path $workflow 'check-default-branch.mjs'))) { "${tool}: check-default-branch.mjs is missing or differs from workflow/check-default-branch.mjs" }
+    }
+    foreach ($p in @{ '.claude\commands\check-script-fixture.md' = '$HOME/.claude/check-default-branch.mjs'; '.copilot\skills\check-script-fixture\SKILL.md' = '$HOME/.copilot/check-default-branch.mjs' }.GetEnumerator()) {
+        $full = Join-Path $userHome $p.Key
+        $t = if (Test-Path -LiteralPath $full) { [IO.File]::ReadAllText($full) } else { '(missing)' }
+        if (-not $t.Contains("Run node `"$($p.Value)`" for ") -or $t.Contains('{{CHECK_SCRIPT}}')) { "$($p.Key): $t" }
+    }
+)
+Check 'workflow: the installer''s -User run writes check-default-branch.mjs beside Get-PlanState.ps1 in ~/.claude and ~/.copilot, and its commands run $HOME/.claude/check-default-branch.mjs or the .copilot one' (-not $userFaults) ($userFaults -join '; ')
 # The installer stops on a skill part whose file the target repository's ignore rules match: Git would never commit it.
 $ignoredRepo = Join-Path $Work 'installed-ignored-part'
 New-Item -ItemType Directory -Force $ignoredRepo | Out-Null
@@ -2022,7 +2091,7 @@ $m = @(Get-MissingText $epicCloudFiles ('When it is `blocked` and its `confirmed
 $m += @(Get-MissingText $epicRunnerFiles ('and `confirmed` or not, which is `true` where it is', 'the entry also has `"confirmed":true`'))
 Check 'workflow: a run-epic worker blocked after a result of its own needs the person, not the confirmation, and the pass takes its repository actions' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText $stopFiles ('Leave out too every run whose `event` is `issue_comment`, `issues`, `pull_request_target`', 'a list that kept it would never hold still'))
+$m = @(Get-MissingText $stopFiles ('every run GitHub files under the commit for an issue, a pull request, a review or a discussion', 'never the runs themselves'))
 Check 'workflow: Stop the Line leaves out the runs GitHub files under the newest commit for an issue, a pull request or a discussion' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($updatePlanFiles + $issuePlanFiles) ('When the request changes `package_manager`, the update moves `build_command` and `test_command`', 'whose Files line is `pnpm-lock.yaml` when the output names the lock file'))
@@ -2486,7 +2555,7 @@ $m = @(Get-MissingText ($runFiles + $copilotRunFiles) ('When the failure is in t
 $m += @(Get-MissingText $stopFiles 'A failure the pull request causes whose fix lies only in another repository gets no fix step here')
 Check 'workflow: a failed check whose fix lies only in another repository stops the entry and names the issues it waits on' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText $stopFiles ('A failed run is superseded, and leaves the list too, when a later run of the same workflow on the same commit completed with `success`', 'the same `path` and a higher `run_number`'))
+$m = @(Get-MissingText $stopFiles ('`failed=<url><TAB><path><TAB><attempt>` for each run on the commit', 'that no later run of the same workflow on the commit superseded by passing'))
 Check 'workflow: Stop the Line leaves out a failed run that a later run of the same workflow passed on the same commit' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $epicRunnerFiles 'Each backticked name on a list line before its first `: ` is an entry of its own')
