@@ -111,8 +111,8 @@
     release: tag+release published, or a newer version is tagged. It counts the clone's own tags, which a checkout with
     fetch-depth: 0 holds, since the job that runs it keeps no token. A release that a later commit on the first-parent
     history reverted before it was tagged, a commit whose message says This reverts commit <the release's commit>, as
-    git revert and GitHub's Revert button write it, gets nothing printed, with or without -RequireCommit, and the host
-    is told so.
+    git revert and GitHub's Revert button write it, sends nothing to the output stream, with or without -RequireCommit,
+    and a message to the host names the commit that reverted it.
 
 .PARAMETER RequireCommit
     With -Find, name the release's commit only when it is -Commit itself, and otherwise fail naming the version, the
