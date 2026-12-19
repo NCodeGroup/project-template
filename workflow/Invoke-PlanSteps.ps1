@@ -23,6 +23,8 @@
          files lie in that repository's clone, the folder named after <repo> beside the main checkout, on the plan's
          branch: a pass stages only the files its Files line lists there, commits "Plan step N: Title" there and
          makes no commit in the plan's worktree, and a file it doesn't list that changed there fails the attempt.
+         The clone must be clean before the run, even with -AllowDirty, which covers the plan's worktree alone, and
+         -NoCommit can't run an outside plan: a step's uncommitted files would fail the next step as unlisted.
       4. Re-plan: with -Replan claude|copilot|local, the planner model runs the replan-step prompt on the
          [?] or [!] step, the result is recorded as an empty "Re-plan step N" commit, and the loop continues — up to
          -MaxReplans per step. The empty commit is made only when Get-PlanState.ps1 exits 0 and its pr line is -, so the
@@ -109,7 +111,7 @@ function Get-TargetClone([string]$Text, [string]$Root) {
 function Get-ChangedFile([string]$Folder) {
     $lines = @(git -C $Folder status --porcelain --untracked-files=all)
     if ($LASTEXITCODE -ne 0) { throw "git status failed in $Folder." }
-    $lines | ForEach-Object { $_.Substring(3).Trim('"') -replace '^.* -> ', '' }
+    $lines | ForEach-Object { ($_.Substring(3) -replace '^.* -> ', '').Trim('"') }
 }
 
 # Test-Prelude, the rule Get-PlanState.ps1 checks the Landing section's prelude by, also checks the plan's copy of it.
@@ -223,9 +225,11 @@ function Save-Commit([string]$Message, [switch]$AllowEmpty, [string]$Clone, [str
     if ($Clone) {
         # An outside plan's step commits in the target's clone, staging only the files its Files line lists.
         $at = $Clone
-        if ($Files) {
-            git -C $Clone add -A -- @Files | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "git add failed in $Clone for $($Files -join ', ')." }
+        # Only a listed file that changed: git add fails on a listed path that is missing and unchanged.
+        $stage = @(Get-ChangedFile $Clone | Where-Object { $_ -in $Files })
+        if ($stage) {
+            git -C $Clone --literal-pathspecs add -A -- @stage | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "git add failed in $Clone for $($stage -join ', ')." }
         }
     }
     else {
@@ -345,14 +349,17 @@ if ($DryRun) {
 if (-not $AllowDirty) {
     $dirty = git -C $repo status --porcelain | Where-Object { $_.Substring(3).Trim('"') -ne $planRel }
     if ($dirty) { throw "Uncommitted changes besides $planRel. Commit or stash them, or pass -AllowDirty.`n$($dirty -join "`n")" }
-    $cloneDirty = @(if ($clone) { Get-ChangedFile $clone })
-    if ($cloneDirty) { throw "Uncommitted changes in the target's clone at $clone. Commit or stash them, or pass -AllowDirty.`n$($cloneDirty -join "`n")" }
 }
+# An outside plan's clone holds only the plan's work, so -AllowDirty, which covers the plan's worktree, never covers it,
+# and -NoCommit would leave one step's files to fail the next as files it doesn't list.
+$cloneDirty = @(if ($clone) { Get-ChangedFile $clone })
+if ($cloneDirty) { throw "Uncommitted changes in the target's clone at $clone. An outside plan's clone holds only the plan's work: commit, stash or discard them first, since -AllowDirty covers the plan's worktree alone.`n$($cloneDirty -join "`n")" }
+if ($clone -and $NoCommit) { throw "An outside plan's steps commit in the target's clone, so -NoCommit can't run it: a step's uncommitted files would fail the next step as files it doesn't list." }
 if (-not $NoCommit -and -not (git -C $repo config user.email)) {
     throw "Git has no user.email for $repo, so step commits would fail. Set one (git config --global user.name/user.email) or pass -NoCommit."
 }
-if (-not $NoCommit -and $clone -and -not (git -C $clone config user.email)) {
-    throw "Git has no user.email for $clone, so step commits would fail. Set one (git config --global user.name/user.email) or pass -NoCommit."
+if ($clone -and -not (git -C $clone config user.email)) {
+    throw "Git has no user.email for $clone, so step commits would fail. Set one (git config --global user.name/user.email)."
 }
 if ($Step) { $text = Read-Plan; foreach ($n in $Step) { $text = Set-StepMarker $text $n ' ' }; Write-Plan $text }
 

@@ -1458,17 +1458,17 @@ Invoke-Git -C $outsideClone switch -q -c worktree-plan
 Set-Content -LiteralPath (Join-Path $outsideBin 'copilot.ps1') -Value @'
 Add-Content -LiteralPath (Join-Path $PSScriptRoot 'args.txt') -Value (@($args | Where-Object { "$_".StartsWith('--') }) -join ' ')
 $clone = Join-Path (Split-Path -Parent (Split-Path -Parent (git rev-parse --path-format=absolute --git-common-dir))) 'target'
-foreach ($name in $env:OUTSIDE_FILES -split ',') { Set-Content -LiteralPath (Join-Path $clone $name) -Value $env:OUTSIDE_TEXT }
+foreach ($name in ($env:OUTSIDE_FILES -split ',' | Where-Object { $_ })) { Set-Content -LiteralPath (Join-Path $clone $name) -Value $env:OUTSIDE_TEXT }
 '@
 if (-not $IsWindows) {
     Set-Content (Join-Path $outsideBin 'copilot') "#!/usr/bin/env sh`nexec pwsh -NoProfile -File `"`$(dirname `"`$0`")/copilot.ps1`" `"`$@`"`n"
     chmod +x (Join-Path $outsideBin 'copilot')
 }
 $outsideRun = {
-    param([string]$Target, [string]$Files, [string]$Text)
+    param([string]$Target, [string]$Files, [string]$Text, [string]$Listed = '`a.txt` (edit)', [string]$Extra = '')
     $check = "if ((Get-Content -Raw -LiteralPath '$(Join-Path $outsideClone 'a.txt')').Trim() -eq '$Text') { exit 0 } else { exit 1 }"
-    [IO.File]::WriteAllText((Join-Path $outsideTree 'PLAN.md'), "# Plan: outside`nIssue: #1`nTarget: $Target`n`n## Context for the executor`n- Build: ``none```n`n## Steps`n`n### [ ] 1. Edit a`n- Files: ``a.txt`` (edit)`n- Done when: ``$check```n")
-    $command = "`$env:OUTSIDE_FILES = '$Files'; `$env:OUTSIDE_TEXT = '$Text'; `$env:PATH = '$outsideBin' + [IO.Path]::PathSeparator + `$env:PATH; if ((Get-Command copilot | Select-Object -First 1).Source -notlike '$outsideBin*') { 'the stand-in copilot did not resolve'; exit 9 }; try { & '$(Join-Path $workflow 'Invoke-PlanSteps.ps1')' -Plan '$(Join-Path $outsideTree 'PLAN.md')' -MaxAttempts 1; exit `$LASTEXITCODE } catch { 'stopped: ' + `$_.Exception.Message; exit 1 }"
+    [IO.File]::WriteAllText((Join-Path $outsideTree 'PLAN.md'), "# Plan: outside`nIssue: #1`nTarget: $Target`n`n## Context for the executor`n- Build: ``none```n`n## Steps`n`n### [ ] 1. Edit a`n- Files: $Listed`n- Done when: ``$check```n")
+    $command = "`$env:OUTSIDE_FILES = '$Files'; `$env:OUTSIDE_TEXT = '$Text'; `$env:PATH = '$outsideBin' + [IO.Path]::PathSeparator + `$env:PATH; if ((Get-Command copilot | Select-Object -First 1).Source -notlike '$outsideBin*') { 'the stand-in copilot did not resolve'; exit 9 }; try { & '$(Join-Path $workflow 'Invoke-PlanSteps.ps1')' -Plan '$(Join-Path $outsideTree 'PLAN.md')' -MaxAttempts 1 $Extra; exit `$LASTEXITCODE } catch { 'stopped: ' + `$_.Exception.Message; exit 1 }"
     $out = & pwsh -NoProfile -NonInteractive -Command $command 2>&1 | Out-String
     [pscustomobject]@{ Code = $LASTEXITCODE; Output = $out }
 }
@@ -1497,6 +1497,31 @@ $outsideFailures = @(
     if ((git -C $outsideClone rev-list --count HEAD) -ne '2' -or (git -C $outsideTree rev-list --count HEAD) -ne '1') { 'a stopped run made a commit' }
 )
 Check 'workflow: Invoke-PlanSteps commits an outside plan''s step in the target''s clone, staging only its listed files, with no commit in the plan''s worktree, and stops on an unlisted file, another branch or a Target: line that isn''t a plain owner/repo' (-not $outsideFailures) ($outsideFailures -join '; ')
+# An outside plan's clone holds only the plan's work: the run stops on a dirty clone even with -AllowDirty, on -NoCommit
+# and on a missing clone, stages a listed file only when it changed, and makes no commit for a step that lists no file.
+$outsideGuardFailures = @(
+    $strayPath = Join-Path $outsideClone 'stray.txt'
+    $countBefore = git -C $outsideClone rev-list --count HEAD
+    Set-Content -LiteralPath $strayPath -Value 'mine'
+    foreach ($extra in '', '-AllowDirty') {
+        $run = & $outsideRun 'fixture/target' 'a.txt' 'six' '`a.txt` (edit)' $extra
+        if ($run.Code -ne 1 -or -not $run.Output.Contains('stopped: Uncommitted changes in the target''s clone')) { "a dirty clone with '$extra': exit $($run.Code), expected 1 with that reason" }
+    }
+    if (-not (Test-Path -LiteralPath $strayPath)) { 'a stopped run lost the clone''s uncommitted file' }
+    Remove-Item -LiteralPath $strayPath
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'six' '`a.txt` (edit)' '-NoCommit'
+    if ($run.Code -ne 1 -or -not $run.Output.Contains('-NoCommit can''t run it')) { "-NoCommit on an outside plan: exit $($run.Code), expected 1 with that reason" }
+    $run = & $outsideRun 'fixture/nowhere' 'a.txt' 'six'
+    if ($run.Code -ne 1 -or -not $run.Output.Contains('has no clone at')) { "a target with no clone: exit $($run.Code), expected 1 with that reason" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne $countBefore) { 'a stopped run made a commit' }
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'six' '`a.txt` (edit), `b.txt` (new)'
+    if ($run.Code -ne 0) { "a listed file the step doesn't change: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne [string]([int]$countBefore + 1) -or ((@(git -C $outsideClone show --name-only --format= HEAD) -join ',') -ne 'a.txt') -or (git -C $outsideClone status --porcelain)) { 'the step with a listed file it did not change did not commit a.txt alone' }
+    $run = & $outsideRun 'fixture/target' '' 'six' 'none'
+    if ($run.Code -ne 0 -or -not $run.Output.Contains('no commit: the step changed no file')) { "a step that lists no file: exit $($run.Code), expected 0 with its summary row saying no commit" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne [string]([int]$countBefore + 1)) { 'a step that lists no file made a commit' }
+)
+Check 'workflow: Invoke-PlanSteps keeps an outside plan''s clone to the plan''s work: it stops on a dirty clone even with -AllowDirty, on -NoCommit and on a missing clone, stages a listed file only when it changed and makes no commit for a step that lists no file' (-not $outsideGuardFailures) ($outsideGuardFailures -join '; ')
 
 ''
 $m = @(Get-MissingText $rulesJinja ('## Backlog', 'as ADR-0042 and ADR-0051 in `docs/decisions/project-template/` say', 'Epic › Story, Task or Bug › Sub-task', 'an issue of type Story, Task or Bug', 'takes `sub_issue_id`', 'takes `issue_id`', 'never pipe it into a shell variable'))

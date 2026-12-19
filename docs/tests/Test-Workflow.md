@@ -105,6 +105,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `Invoke-PlanSteps.ps1` commits an outside plan's step in the target's clone beside the main checkout, staging only the files its Files line lists, with no commit in the plan's worktree, and stops on a changed file the step doesn't list, a clone on another branch or a `Target:` line that isn't a plain `owner/repo`
   - **For:** Always
+- `Invoke-PlanSteps.ps1` keeps an outside plan's clone to the plan's work: it stops on a dirty clone even with `-AllowDirty`, on `-NoCommit` and on a missing clone, stages a listed file only when it changed and makes no commit for a step that lists no file
+  - **For:** Always
 - `Invoke-PlanSteps.ps1` records a re-plan as an empty commit only when the state script exits 0 and reads no pull request, and otherwise as a line under the plan's Decisions, in a plan with LF or CRLF line endings, and then commits only a file the planner changed
   - **For:** Always
 - `run-epic.md` and `run-epic-copilot.md` reach Claude Code and Copilot through `_run-epic-body.md`, whose text each generated copy holds
