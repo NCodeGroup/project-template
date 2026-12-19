@@ -404,7 +404,9 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` and `run-issues-all-in` leave a follow-up only a session the run lacks can check, `run-issues` fast-forwards to a push it didn't make and reviews again, a summary job an earlier head's cancelled check run failed holds nothing back, and a delegated stage returns its problems and lessons for the run to file
   - **For:** Always
-- `run-issues` and `run-issues-all-in` leave out an issue whose files all lie in another repository, naming the `/plan-issue` command that plans it there
+- `run-issues` and `run-issues-all-in` leave out an issue whose files all lie in another repository that is a template project, naming the `/plan-issue` command that plans it there
+  - **For:** Always
+- `run-issues` and `run-issues-all-in` plan an issue whose files all lie in a repository that is no template project as an outside plan and end its entry once its draft pull request is open, and `run-epic` runs such a story from the main checkout it started in and waits on the person while that pull request is open
   - **For:** Always
 - `run-issues` appends no catch-up, merge or renumber step while NCode Review's review of the head is still running, and takes the step at a later check with that review's findings
   - **For:** Always
