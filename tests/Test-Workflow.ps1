@@ -1446,6 +1446,208 @@ $noFileResults = foreach ($files in "- Files: none, it runs the check`n", "- Fil
     '{0}:{1}:{2}' -f $LASTEXITCODE, $out.Contains('changed no files'), (git -C $noFileRepo rev-list --count HEAD)
 }
 Check 'workflow: Invoke-PlanSteps passes a step whose Files line is none once its Done-when passes, with no commit, and fails a step that names a file or has no Files line and changes none' (($noFileResults -join ',') -eq '0:False:1,1:True:1,1:True:1') "exit code, changed-no-files refusal and commit count for Files none, Files a.txt and no Files line: $($noFileResults -join ',')"
+# An outside plan's step commits in the target's clone beside the main checkout, staging only the files its Files line
+# lists, and makes no commit in the plan's worktree; a changed file the step doesn't list, a clone on another branch and
+# a Target: line that isn't a plain owner/repo each stop it.
+$outsideRoot = Join-Path $Work 'runner-outside'
+$outsideMain = Join-Path $outsideRoot 'project'
+$outsideTree = Join-Path $outsideMain '.claude/worktrees/plan'
+$outsideClone = Join-Path $outsideRoot 'target'
+$outsideBin = Join-Path $Work 'runner-outside-bin'
+New-Item -ItemType Directory -Force $outsideMain, $outsideClone, $outsideBin | Out-Null
+foreach ($r in $outsideMain, $outsideClone) {
+    Invoke-Git -C $r init -q -b main
+    Invoke-Git -C $r config core.autocrlf false
+    Invoke-Git -C $r config user.name template-test
+    Invoke-Git -C $r config user.email template-test@example.invalid
+}
+Invoke-Git -C $outsideMain commit -q --allow-empty -m Start
+Invoke-Git -C $outsideMain worktree add -q -b worktree-plan $outsideTree
+Set-Content -LiteralPath (Join-Path $outsideClone 'a.txt') -Value 'one'
+Invoke-Git -C $outsideClone add a.txt
+Invoke-Git -C $outsideClone commit -q -m Start
+Invoke-Git -C $outsideClone switch -q -c worktree-plan
+# A stand-in executor that records its arguments and writes OUTSIDE_TEXT into each file OUTSIDE_FILES names in the
+# clone beside the main checkout.
+Set-Content -LiteralPath (Join-Path $outsideBin 'copilot.ps1') -Value @'
+Add-Content -LiteralPath (Join-Path $PSScriptRoot 'args.txt') -Value (@($args | Where-Object { "$_".StartsWith('--') }) -join ' ')
+$clone = Join-Path (Split-Path -Parent (Split-Path -Parent (git rev-parse --path-format=absolute --git-common-dir))) 'target'
+foreach ($name in ($env:OUTSIDE_FILES -split ',' | Where-Object { $_ })) { Set-Content -LiteralPath (Join-Path $clone $name) -Value $env:OUTSIDE_TEXT }
+if ($env:OUTSIDE_GIT) { git -C $clone @($env:OUTSIDE_GIT -split '\|') }
+'@
+if (-not $IsWindows) {
+    Set-Content (Join-Path $outsideBin 'copilot') "#!/usr/bin/env sh`nexec pwsh -NoProfile -File `"`$(dirname `"`$0`")/copilot.ps1`" `"`$@`"`n"
+    chmod +x (Join-Path $outsideBin 'copilot')
+}
+$outsideRun = {
+    param([string]$Target, [string]$Files, [string]$Text, [string]$Listed = '`a.txt` (edit)', [string]$Extra = '', [string]$Git = '', [string]$Bin = $outsideBin, [switch]$Crlf)
+    $check = "if ((Get-Content -Raw -LiteralPath '$(Join-Path $outsideClone 'a.txt')').Trim() -eq '$Text') { exit 0 } else { exit 1 }"
+    [IO.File]::WriteAllText((Join-Path $outsideTree 'PLAN.md'), "# Plan: outside`nIssue: #1`nTarget: $Target`n`n## Context for the executor`n- Build: ``none```n`n## Decisions`n- none`n`n## Steps`n`n### [ ] 1. Edit a`n- Files: $Listed`n- Done when: ``$check```n")
+    if ($Crlf) { $p = Join-Path $outsideTree 'PLAN.md'; [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace("`n", "`r`n")) }
+    $command = "`$env:OUTSIDE_FILES = '$Files'; `$env:OUTSIDE_GIT = '$Git'; `$env:OUTSIDE_TEXT = '$Text'; `$env:PATH = '$Bin' + [IO.Path]::PathSeparator + `$env:PATH; if ((Get-Command copilot | Select-Object -First 1).Source -notlike '$Bin*') { 'the stand-in copilot did not resolve'; exit 9 }; if ('$Extra' -like '*claude*' -and (Get-Command claude | Select-Object -First 1).Source -notlike '$Bin*') { 'the stand-in claude did not resolve'; exit 9 }; try { & '$(Join-Path $workflow 'Invoke-PlanSteps.ps1')' -Plan '$(Join-Path $outsideTree 'PLAN.md')' -MaxAttempts 1 $Extra; exit `$LASTEXITCODE } catch { 'stopped: ' + `$_.Exception.Message; exit 1 }"
+    $out = & pwsh -NoProfile -NonInteractive -Command $command 2>&1 | Out-String
+    [pscustomobject]@{ Code = $LASTEXITCODE; Output = $out }
+}
+$outsideFailures = @(
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'two'
+    $subjects = @(git -C $outsideClone log --format=%s) -join '|'
+    $stepFiles = @(git -C $outsideClone show --name-only --format= HEAD) -join ','
+    if ($run.Code -ne 0) { "a step that changes its listed file: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ($subjects -ne 'Plan step 1: Edit a|Start') { "the clone's commits are '$subjects', not the step's commit on Start" }
+    if ($stepFiles -ne 'a.txt') { "the step's commit in the clone holds '$stepFiles', not a.txt" }
+    if (@(Get-ChildItem -LiteralPath $outsideClone -Force | Where-Object Name -NE '.git').Count -ne 1 -or (git -C $outsideClone status --porcelain)) { 'the clone holds more than the committed a.txt' }
+    if ((git -C $outsideTree rev-list --count HEAD) -ne '1' -or (git -C $outsideTree status --porcelain --untracked-files=no)) { 'the plan''s worktree has a commit or a change beyond Start' }
+    if (-not (Get-Content -Raw -LiteralPath (Join-Path $outsideTree 'PLAN.md')).Contains('### [x] 1. Edit a')) { 'the step is not marked [x]' }
+    if (-not (Get-Content -Raw -LiteralPath (Join-Path $outsideBin 'args.txt')).Contains('--allow-all-paths')) { 'the executor was not given --allow-all-paths to reach the clone' }
+    $run = & $outsideRun 'fixture/target' 'a.txt,b.txt' 'three'
+    if ($run.Code -ne 1 -or -not $run.Output.Contains("changed files the step doesn't list")) { "a step that changes a file it doesn't list: exit $($run.Code), expected 1 with that reason" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne '2') { 'a step that changes a file it does not list was committed' }
+    Invoke-Git -C $outsideClone checkout -q -- a.txt
+    Remove-Item -LiteralPath (Join-Path $outsideClone 'b.txt')
+    Invoke-Git -C $outsideClone switch -q -c other
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'four'
+    if ($run.Code -ne 1 -or -not $run.Output.Contains("stopped: The target's clone isn't on the plan's branch")) { "a clone on another branch: exit $($run.Code), expected 1 with that reason" }
+    Invoke-Git -C $outsideClone switch -q worktree-plan
+    $run = & $outsideRun '-fixture/target' 'a.txt' 'five'
+    if ($run.Code -ne 1 -or -not $run.Output.Contains("stopped: The plan's Target: line names '-fixture/target', which isn't a plain owner/repo")) { "a Target: line that isn't a plain owner/repo: exit $($run.Code), expected 1 with that reason" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne '2' -or (git -C $outsideTree rev-list --count HEAD) -ne '1') { 'a stopped run made a commit' }
+)
+Check 'workflow: Invoke-PlanSteps commits an outside plan''s step in the target''s clone, staging only its listed files, with no commit in the plan''s worktree, and stops on an unlisted file, another branch or a Target: line that isn''t a plain owner/repo' (-not $outsideFailures) ($outsideFailures -join '; ')
+# An outside plan's clone holds only the plan's work: the run stops on a dirty clone even with -AllowDirty, on -NoCommit
+# and on a missing clone, stages a listed file only when it changed, and makes no commit for a step that lists no file.
+$outsideGuardFailures = @(
+    $strayPath = Join-Path $outsideClone 'stray.txt'
+    $countBefore = git -C $outsideClone rev-list --count HEAD
+    Set-Content -LiteralPath $strayPath -Value 'mine'
+    foreach ($extra in '', '-AllowDirty') {
+        $run = & $outsideRun 'fixture/target' 'a.txt' 'six' '`a.txt` (edit)' $extra
+        if ($run.Code -ne 1 -or -not $run.Output.Contains('stopped: Uncommitted changes in the target''s clone')) { "a dirty clone with '$extra': exit $($run.Code), expected 1 with that reason" }
+    }
+    if (-not (Test-Path -LiteralPath $strayPath)) { 'a stopped run lost the clone''s uncommitted file' }
+    Remove-Item -LiteralPath $strayPath
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'six' '`a.txt` (edit)' '-NoCommit'
+    if ($run.Code -ne 1 -or -not $run.Output.Contains('-NoCommit can''t run it')) { "-NoCommit on an outside plan: exit $($run.Code), expected 1 with that reason" }
+    $run = & $outsideRun 'fixture/nowhere' 'a.txt' 'six'
+    if ($run.Code -ne 1 -or -not $run.Output.Contains('has no clone at')) { "a target with no clone: exit $($run.Code), expected 1 with that reason" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne $countBefore) { 'a stopped run made a commit' }
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'six' '`a.txt` (edit), `b.txt` (new)'
+    if ($run.Code -ne 0) { "a listed file the step doesn't change: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne [string]([int]$countBefore + 1) -or ((@(git -C $outsideClone show --name-only --format= HEAD) -join ',') -ne 'a.txt') -or (git -C $outsideClone status --porcelain)) { 'the step with a listed file it did not change did not commit a.txt alone' }
+    $run = & $outsideRun 'fixture/target' '' 'six' 'none'
+    if ($run.Code -ne 0 -or -not $run.Output.Contains('no commit: the step changed no file')) { "a step that lists no file: exit $($run.Code), expected 0 with its summary row saying no commit" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne [string]([int]$countBefore + 1)) { 'a step that lists no file made a commit' }
+)
+Check 'workflow: Invoke-PlanSteps keeps an outside plan''s clone to the plan''s work: it stops on a dirty clone even with -AllowDirty, on -NoCommit and on a missing clone, stages a listed file only when it changed and makes no commit for a step that lists no file' (-not $outsideGuardFailures) ($outsideGuardFailures -join '; ')
+# An executor may stage its own work: the runner still commits a listed file the executor removed with git rm, reads a
+# renamed file's old path as changed, and takes a Files path written with a backslash or a leading ./ as git lists it.
+$outsideStagedFailures = @(
+    $run = & $outsideRun 'fixture/target' 'b.txt,old name.txt,old2.txt' 'six' '`b.txt` (new), `old name.txt` (new), `old2.txt` (new)'
+    if ($run.Code -ne 0) { "a step that creates three files, one with a space: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    $run = & $outsideRun 'fixture/target' '' 'six' '`b.txt` (deleted)' '' 'rm|-q|b.txt'
+    if ($run.Code -ne 0) { "a step whose executor removes a listed file with git rm: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ((@(git -C $outsideClone show --no-renames --name-status --format= HEAD) -join ',') -ne "D`tb.txt" -or (git -C $outsideClone status --porcelain)) { 'the step that removed b.txt with git rm did not commit its deletion alone' }
+    $run = & $outsideRun 'fixture/target' '' 'six' '`old name.txt` (deleted), `new name.txt` (new)' '' 'mv|old name.txt|new name.txt'
+    if ($run.Code -ne 0) { "a step whose executor renames a file with a space with git mv: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ((@(git -C $outsideClone show --no-renames --name-only --format= HEAD) -join ',') -ne 'new name.txt,old name.txt' -or (git -C $outsideClone status --porcelain)) { 'the git mv step did not commit the old and the new name alone' }
+    $before = git -C $outsideClone rev-list --count HEAD
+    $run = & $outsideRun 'fixture/target' '' 'six' '`new2.txt` (new)' '' 'mv|old2.txt|new2.txt'
+    if ($run.Code -ne 1 -or -not $run.Output.Contains("changed files the step doesn't list")) { "a rename whose old path the step doesn't list: exit $($run.Code), expected 1 with that reason" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne $before) { 'a rename of an unlisted file was committed' }
+    Invoke-Git -C $outsideClone reset -q --hard
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'seven' '`.\a.txt` (edit)'
+    if ($run.Code -ne 0) { "a Files path written as .\a.txt: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ((@(git -C $outsideClone show --name-only --format= HEAD) -join ',') -ne 'a.txt') { 'the step with a Files path written as .\a.txt did not commit a.txt' }
+)
+Check 'workflow: Invoke-PlanSteps commits an outside plan''s step when its executor stages the work, with git rm or git mv, stops on a rename whose old path the step doesn''t list and reads a Files path written with a backslash or a leading ./' (-not $outsideStagedFailures) ($outsideStagedFailures -join '; ')
+# A step the re-planning model completes itself commits its listed files in the clone, and a file it changed there that
+# the step doesn't list stops the run: a stand-in copilot escalates the step as the executor, then marks it [x] and
+# writes each file OUTSIDE_FILES names in the clone as the planner.
+$outsidePlannerBin = Join-Path $Work 'runner-outside-planner-bin'
+New-Item -ItemType Directory -Force $outsidePlannerBin | Out-Null
+Set-Content -LiteralPath (Join-Path $outsidePlannerBin 'copilot.ps1') -Value @'
+$plan = Join-Path (Get-Location) 'PLAN.md'
+$text = [IO.File]::ReadAllText($plan)
+if ($text -match '(?m)^### \[\?\] 1\. ') {
+    $clone = Join-Path (Split-Path -Parent (Split-Path -Parent (git rev-parse --path-format=absolute --git-common-dir))) 'target'
+    foreach ($name in ($env:OUTSIDE_FILES -split ',' | Where-Object { $_ })) { Set-Content -LiteralPath (Join-Path $clone $name) -Value $env:OUTSIDE_TEXT }
+    $text = ($text -replace '(?m)^### \[\?\] 1\. ', '### [x] 1. ') -replace '(?m)^- Escalation:.*\r?\n', ''
+}
+else { $text = $text -replace '(?m)^### \[ \] 1\. ', '### [?] 1. ' }
+[IO.File]::WriteAllText($plan, $text)
+'@
+if (-not $IsWindows) {
+    Set-Content (Join-Path $outsidePlannerBin 'copilot') "#!/usr/bin/env sh`nexec pwsh -NoProfile -File `"`$(dirname `"`$0`")/copilot.ps1`" `"`$@`"`n"
+    chmod +x (Join-Path $outsidePlannerBin 'copilot')
+}
+$outsidePlannerFailures = @(
+    $before = git -C $outsideClone rev-list --count HEAD
+    $run = & $outsideRun 'fixture/target' 'a.txt,c.txt' 'eight' '`a.txt` (edit)' '-Replan copilot' '' $outsidePlannerBin
+    if ($run.Code -ne 3 -or -not $run.Output.Contains("that the step doesn't list: c.txt")) { "a step the planner completed with a file it doesn't list: exit $($run.Code), expected 3 with that reason" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne $before) { 'a step the planner completed with an unlisted file was committed' }
+    Invoke-Git -C $outsideClone checkout -q -- a.txt
+    Remove-Item -LiteralPath (Join-Path $outsideClone 'c.txt')
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'eight' '`a.txt` (edit)' '-Replan copilot' '' $outsidePlannerBin
+    if ($run.Code -ne 0) { "a step the planner completed with its listed file: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ($run.Output -notmatch 're-planned \(copilot\) .*committed in \S') { 'the summary row of the step the planner completed does not say it was committed in the clone' }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne [string]([int]$before + 1) -or ((@(git -C $outsideClone show --name-only --format= HEAD) -join ',') -ne 'a.txt') -or (git -C $outsideClone status --porcelain)) { 'the step the planner completed did not commit a.txt alone in the clone' }
+    # A step the planner marks done with every listed file as it was commits nothing, and its row says so.
+    $before = git -C $outsideClone rev-list --count HEAD
+    $run = & $outsideRun 'fixture/target' '' 'eight' '`a.txt` (edit)' '-Replan copilot' '' $outsidePlannerBin
+    if ($run.Code -ne 0) { "a step the planner completed with no file changed: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ($run.Output -notmatch 're-planned \(copilot\) .*no commit: the step changed no file' -or $run.Output -match 're-planned \(copilot\) .*committed in') { 'the summary row of a step the planner completed with no file changed does not say no commit was made' }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne $before) { 'a step the planner completed with no file changed made a commit in the clone' }
+)
+Check 'workflow: Invoke-PlanSteps commits a step the planner completed in the outside plan''s clone, saying in its summary row whether it did, and stops on a file the planner changed there that the step doesn''t list' (-not $outsidePlannerFailures) ($outsidePlannerFailures -join '; ')
+# The runner stops an outside plan on a target folder that is a subfolder of a repository, not a clone's root, and on
+# a clone with no user.email, with the global and system Git configuration kept from giving one, and gives the claude
+# re-planner --add-dir <clone>: a stand-in claude first on PATH records its arguments after -p and the prompt.
+Set-Content -LiteralPath (Join-Path $outsideBin 'claude.ps1') -Value @'
+Set-Content -LiteralPath (Join-Path $PSScriptRoot 'claude-args.txt') -Value @($args | Select-Object -Skip 2)
+'@
+if (-not $IsWindows) {
+    Set-Content (Join-Path $outsideBin 'claude') "#!/usr/bin/env sh`nexec pwsh -NoProfile -File `"`$(dirname `"`$0`")/claude.ps1`" `"`$@`"`n"
+    chmod +x (Join-Path $outsideBin 'claude')
+}
+$outsideCaseFailures = @(
+    $before = git -C $outsideClone rev-list --count HEAD
+    # The folder beside the main checkout named after the target, inside a repository made of the fixture's root for
+    # this run alone.
+    Invoke-Git -C $outsideRoot init -q -b main
+    New-Item -ItemType Directory -Force (Join-Path $outsideRoot 'sub') | Out-Null
+    $run = & $outsideRun 'fixture/sub' 'a.txt' 'nine'
+    Remove-Item -LiteralPath (Join-Path $outsideRoot '.git'), (Join-Path $outsideRoot 'sub') -Recurse -Force
+    if ($run.Code -ne 1 -or -not $run.Output.Contains("isn't the root of a clone of the plan's target, fixture/sub")) { "a target folder that is a subfolder of a repository: exit $($run.Code), expected 1 with that reason" }
+    Invoke-Git -C $outsideClone config --unset user.email
+    $savedGlobal = $env:GIT_CONFIG_GLOBAL
+    $savedNoSystem = $env:GIT_CONFIG_NOSYSTEM
+    $env:GIT_CONFIG_GLOBAL = Join-Path $Work 'runner-outside-missing.gitconfig'
+    $env:GIT_CONFIG_NOSYSTEM = '1'
+    try { $run = & $outsideRun 'fixture/target' 'a.txt' 'nine' }
+    finally { $env:GIT_CONFIG_GLOBAL = $savedGlobal; $env:GIT_CONFIG_NOSYSTEM = $savedNoSystem }
+    Invoke-Git -C $outsideClone config user.email template-test@example.invalid
+    if ($run.Code -ne 1 -or $run.Output -notmatch 'stopped: Git has no user\.email for .*[\\/]target, so step commits would fail') { "a clone with no user.email: exit $($run.Code), expected 1 with that reason" }
+    $run = & $outsideRun 'fixture/target' '' 'nine' '`a.txt` (edit)' '-Replan claude'
+    $claudeArgs = @(Get-Content -LiteralPath (Join-Path $outsideBin 'claude-args.txt') -ErrorAction SilentlyContinue)
+    $at = [array]::IndexOf($claudeArgs, '--add-dir')
+    # The temporary folder may be a short 8.3 path, which git gives in full: compare the two as git reads them.
+    $dirOk = $at -ge 0 -and $at + 1 -lt $claudeArgs.Count -and (git -C $claudeArgs[$at + 1] rev-parse --show-toplevel) -eq (git -C $outsideClone rev-parse --show-toplevel)
+    if ($run.Code -ne 3 -or -not $dirOk) { "the claude re-planner of an outside plan: exit $($run.Code), expected 3, with --add-dir <clone> among its arguments: $($claudeArgs -join ' ')" }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne $before -or (git -C $outsideClone status --porcelain)) { 'a stopped run made a commit or left a change in the clone' }
+)
+Check 'workflow: Invoke-PlanSteps stops an outside plan on a target folder that isn''t a clone''s root and on a clone with no user.email, and gives the claude re-planner --add-dir <clone>' (-not $outsideCaseFailures) ($outsideCaseFailures -join '; ')
+# A plan checked out with CRLF line endings, as core.autocrlf gives, reads its Target: and Files lines as one with LF
+# does: its step commits the same way in the clone, and the plan keeps its line endings.
+$outsideCrlfFailures = @(
+    $before = git -C $outsideClone rev-list --count HEAD
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'ten' -Crlf
+    if ($run.Code -ne 0) { "a plan with CRLF line endings: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    $subject = git -C $outsideClone log -1 --format=%s
+    $stepFiles = @(git -C $outsideClone show --name-only --format= HEAD) -join ','
+    if ((git -C $outsideClone rev-list --count HEAD) -ne [string]([int]$before + 1) -or $subject -ne 'Plan step 1: Edit a' -or $stepFiles -ne 'a.txt' -or (git -C $outsideClone status --porcelain)) { "the CRLF plan's step did not commit a.txt alone as 'Plan step 1: Edit a' in the clone: '$subject' with '$stepFiles'" }
+    $crlfText = Get-Content -Raw -LiteralPath (Join-Path $outsideTree 'PLAN.md')
+    if (-not $crlfText.Contains("### [x] 1. Edit a`r`n") -or $crlfText -match '(?<!\r)\n') { 'the CRLF plan is not marked [x] with its CRLF line endings kept' }
+)
+Check 'workflow: Invoke-PlanSteps reads an outside plan with CRLF line endings, as core.autocrlf checks it out, as one with LF and commits its step the same way in the clone' (-not $outsideCrlfFailures) ($outsideCrlfFailures -join '; ')
 
 ''
 $m = @(Get-MissingText $rulesJinja ('## Backlog', 'as ADR-0042 and ADR-0051 in `docs/decisions/project-template/` say', 'Epic › Story, Task or Bug › Sub-task', 'an issue of type Story, Task or Bug', 'takes `sub_issue_id`', 'takes `issue_id`', 'never pipe it into a shell variable'))
@@ -1639,6 +1841,9 @@ $m += @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') 'with eac
 Check 'workflow: a Template line names each template issue with the template repository, and ship-plan writes a bare issue number on one that way' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ('template\.claude\commands\orchestrate-plan.md', 'template\.github\skills\orchestrate-plan\SKILL.md', 'template\.github\agents\copilot-orchestrator.agent.md', 'template\.github\agents\hybrid-orchestrator.agent.md', '.claude\commands\orchestrate-plan.md') 'make no commit, and say `no commit: the step changed no file` in its row of the summary table')
 Check 'workflow: orchestrate-plan makes no commit for a step that changes no file and says so in its summary table' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText ('template\.claude\commands\orchestrate-plan.md', 'template\.github\skills\orchestrate-plan\SKILL.md', 'template\.github\agents\copilot-orchestrator.agent.md', 'template\.github\agents\hybrid-orchestrator.agent.md', '.claude\commands\orchestrate-plan.md') ('it is an outside plan, whose steps commit in the target''s clone, the folder named after `<repo>` beside the main checkout', 'check that `git -C <clone> branch --show-current` prints the branch `git branch --show-current` prints in the plan''s folder', 'with `git -C <clone> add <those files>`, and commit `Plan step N: <title>` there. Make no commit in the plan''s worktree for the step', 'say `committed in <clone>; no commit in the worktree` in its row of the summary table'))
+$m += @(Get-MissingText ($doneWhenExecutors + '.claude\commands\execute-step.md') ('it is an outside plan, and you work in the target''s clone, the folder named after `<repo>` beside the main checkout', 'each path on the step''s `- Files:` line is relative to that clone''s root', 'or `git -C <clone> checkout -- <file>` for an outside plan''s file'))
+Check 'workflow: orchestrate-plan commits an outside plan''s step in the target''s clone, staging only its listed files, with no commit in the plan''s worktree, and says so in its summary table; every executor works in that clone' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($shipFiles + 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', '.claude\commands\ship-plan.md') 'apart from the two exceptions the plan format names: in a template update''s plan, the changelog step comes right before the gate, which stays last')
 Check 'workflow: the changelog rules name the plan format exceptions to the last step that writes the changelog entries' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($shipFiles + 'template\.claude\commands\plan-feature.md', 'template\.github\skills\plan-template-update\SKILL.md', '.claude\commands\ship-plan.md') 'then it keeps that step, in the same place, to set `version.json` alone, as the paragraph on it below says')

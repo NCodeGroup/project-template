@@ -103,6 +103,18 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - Watch the Pull Request reads a code scanning read's HTTP 404 as no alerts only when the same read without the pull request's merge ref fails with HTTP 404 too
   - **For:** Always
+- `Invoke-PlanSteps.ps1` commits an outside plan's step in the target's clone beside the main checkout, staging only the files its Files line lists, with no commit in the plan's worktree, and stops on a changed file the step doesn't list, a clone on another branch or a `Target:` line that isn't a plain `owner/repo`
+  - **For:** Always
+- `Invoke-PlanSteps.ps1` keeps an outside plan's clone to the plan's work: it stops on a dirty clone even with `-AllowDirty`, on `-NoCommit` and on a missing clone, stages a listed file only when it changed and makes no commit for a step that lists no file
+  - **For:** Always
+- `Invoke-PlanSteps.ps1` commits an outside plan's step when its executor stages the work with `git rm` or `git mv`, stops on a rename whose old path the step doesn't list, and reads a Files path written with a backslash or a leading `./` as git lists it
+  - **For:** Always
+- `Invoke-PlanSteps.ps1` commits a step the planner completed in the outside plan's clone, saying in its summary row whether it did, and stops on a file the planner changed there that the step doesn't list
+  - **For:** Always
+- `Invoke-PlanSteps.ps1` stops an outside plan on a target folder that isn't a clone's root and on a clone with no `user.email`, and gives the `claude` re-planner `--add-dir <clone>`
+  - **For:** Always
+- `Invoke-PlanSteps.ps1` reads an outside plan with CRLF line endings, as `core.autocrlf` checks it out, as one with LF and commits its step the same way in the clone
+  - **For:** Always
 - `Invoke-PlanSteps.ps1` records a re-plan as an empty commit only when the state script exits 0 and reads no pull request, and otherwise as a line under the plan's Decisions, in a plan with LF or CRLF line endings, and then commits only a file the planner changed
   - **For:** Always
 - `run-epic.md` and `run-epic-copilot.md` reach Claude Code and Copilot through `_run-epic-body.md`, whose text each generated copy holds
@@ -193,6 +205,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `orchestrate-plan` and `run-issues` make the empty re-plan commit only when the state script exits 0 and reads no pull request, and `orchestrate-plan`, `replan-step` and `run-issues` record any other re-plan under Decisions
   - **For:** Always
 - `orchestrate-plan` and the Copilot coordinators start a general-purpose subagent on the model an agent's file names when the session's subagent tool takes a model but can't start that custom agent
+  - **For:** Always
+- `orchestrate-plan` commits an outside plan's step in the target's clone, staging only its listed files there, with no commit in the plan's worktree, and says so in its summary table, and every executor works in that clone
   - **For:** Always
 - `orchestrate-plan` makes no commit for a step that changes no file, and says so in its summary table
   - **For:** Always
