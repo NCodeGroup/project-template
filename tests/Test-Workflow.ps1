@@ -2894,7 +2894,7 @@ $m = @(Get-MissingText $shipFiles ('add the line `- Re-plan step <N>: <the rest 
 Check 'workflow: ship-plan names each re-planned step on a Re-planned steps: line of the pull request description' (-not $m) ($m -join '; ')
 
 # run-issues keeps the Re-planned steps: line when it rewrites the pull request description (ADR-0902 decision 8).
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'then the `Re-planned steps:` line, when lines of the plan''s `## Decisions` start with `- Re-plan step <N>:`, as `ship-plan` item 6 writes it')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'then the `Re-planned steps:` line, when lines of the plan''s `## Decisions` start with `- Re-plan step <N>:` and don''t end with ` (written)`, as `ship-plan` item 6 writes it')
 Check 'workflow: run-issues keeps the Re-planned steps: line when it rewrites the pull request description' (-not $m) ($m -join '; ')
 
 # run-feedback names each step a pass re-planned on the Re-planned steps: line of the description it saves (ADR-0902 decision 8).
