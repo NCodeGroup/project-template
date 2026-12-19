@@ -301,6 +301,49 @@ $passes = $r.Pass
 $r = Invoke-EvalGrader 'files-absent' ([pscustomobject]@{ Absent = @('marker.txt', 'out/x.txt', 'y.txt'); Arguments = '1'; Plan = $null }) ([pscustomobject]@{ App = $absentApp; Base = $base })
 Check 'grader: files-absent passes when no named file exists and fails naming each one that does' ($passes -and -not $r.Pass -and $r.Detail.Contains('out/x.txt') -and $r.Detail.Contains('y.txt') -and -not $r.Detail.Contains('marker.txt')) $r.Detail
 
+# siblings are read, each a folder name and the folder of the case it is copied from; a name that is app, a dot or has a
+# path segment, or isn't a plain repository name, and a folder that isn't there, are refused, each naming its key.
+New-Item -ItemType Directory -Force (Join-Path $case 'sib') | Out-Null
+Write-Text (Join-Path $case 'sib/README.md') "# Target`n"
+$sibHead = '{"command":"plan-issue","repository":"../../shared-repo","graders":["plan-parses"],'
+Write-Text (Join-Path $case 'eval.json') ($sibHead + '"siblings":{"target":"sib","other.repo_1":"sib"}}')
+$loaded = @(Get-EvalFixture $fx 'all')
+$sibSource = [IO.Path]::GetFullPath((Join-Path $case 'sib'))
+$sibRead = $loaded.Count -eq 1 -and @($loaded[0].Siblings).Count -eq 2 -and $loaded[0].Siblings[0].Name -eq 'target' -and
+$loaded[0].Siblings[0].Source -eq $sibSource -and $loaded[0].Siblings[1].Name -eq 'other.repo_1'
+$sibRefusals = @(
+    [pscustomobject]@{ Json = '"siblings":{"app":"sib"}}'; Message = "plan-issue/one: siblings has the name 'app'" }
+    [pscustomobject]@{ Json = '"siblings":{"..":"sib"}}'; Message = "plan-issue/one: siblings has the name '..'" }
+    [pscustomobject]@{ Json = '"siblings":{"a/b":"sib"}}'; Message = "plan-issue/one: siblings has the name 'a/b'" }
+    [pscustomobject]@{ Json = '"siblings":{"..\\x":"sib"}}'; Message = "plan-issue/one: siblings has the name '..\x'" }
+    [pscustomobject]@{ Json = '"siblings":{"-x":"sib"}}'; Message = "plan-issue/one: siblings has the name '-x'" }
+    [pscustomobject]@{ Json = '"siblings":{"tool":"no-such-sib"}}'; Message = "plan-issue/one: siblings names the folder 'no-such-sib' for 'tool'" }
+)
+$sibRefused = $true
+$sibThrown = ''
+foreach ($refusal in $sibRefusals) {
+    Write-Text (Join-Path $case 'eval.json') ($sibHead + $refusal.Json)
+    $sibThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+    if (-not $sibThrown.StartsWith($refusal.Message)) { $sibRefused = $false; break }
+}
+Check 'fixtures: siblings are read, and a sibling named app or with a path segment is refused' ($sibRead -and $sibRefused) "$($loaded | ConvertTo-Json -Compress -Depth 4) $sibThrown"
+
+# A project built from a fixture with siblings holds each as a clone beside app: on main with one commit, its files,
+# and an origin of its own, github.com/fixture/<name>.git, that holds the commit.
+Write-Text (Join-Path $case 'eval.json') ($sibHead + '"siblings":{"target":"sib"}}')
+$withSibling = @(Get-EvalFixture $fx 'all')[0]
+$sibProject = New-EvalProject $withSibling $repoRoot (Join-Path $Work 'siblings')
+$sibClone = Join-Path $Work 'siblings/target'
+$sibOrigin = Join-Path $Work 'siblings/github.com/fixture/target.git'
+$sibHeadSha = "$(git -C $sibClone rev-parse HEAD)".Trim()
+Check 'setup: each sibling is a clone beside the project, with its own origin' (
+    @($sibProject.Siblings).Count -eq 1 -and $sibProject.Siblings[0].Name -eq 'target' -and $sibProject.Siblings[0].Path -eq $sibClone -and
+    (Test-Path -LiteralPath (Join-Path $sibClone 'README.md')) -and (Test-Path -LiteralPath (Join-Path $sibClone '.git')) -and
+    "$(git -C $sibClone branch --show-current)".Trim() -eq 'main' -and "$(git -C $sibClone rev-list --count HEAD)".Trim() -eq '1' -and
+    "$(git -C $sibClone remote get-url origin)".Trim().EndsWith('target.git') -and
+    "$(git --git-dir=$sibOrigin rev-parse main)".Trim() -eq $sibHeadSha -and "$(git -C $sibClone rev-parse origin/main)".Trim() -eq $sibHeadSha -and
+    -not (Test-Path -LiteralPath (Join-Path $sibProject.App 'target'))) "$($sibProject | ConvertTo-Json -Compress -Depth 3) $sibHeadSha"
+
 # Each guard of Get-EvalFixture refuses a fixture it can't run, with a message that says why.
 $guards = @(
     [pscustomobject]@{ Case = 'an eval.json that isn''t JSON'; Json = 'not JSON {'; Message = "plan-issue/one: eval.json isn't JSON: " }

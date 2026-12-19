@@ -66,6 +66,24 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
                     Stay = [bool]$json.branch.stay; Reviewed = [bool]$json.branch.reviewed
                 }
             }
+            $siblings = @()
+            if ($null -ne $json.siblings) {
+                if ($json.siblings -isnot [pscustomobject]) { throw "${id}: siblings isn't an object of folder names." }
+                foreach ($property in $json.siblings.PSObject.Properties) {
+                    $key = $property.Name
+                    if ($key -cnotmatch '^[A-Za-z0-9._-]+\z' -or $key.StartsWith('-') -or $key -in 'app', '.', '..') {
+                        throw "${id}: siblings has the name '$key', which isn't a plain repository name other than app, . or .."
+                    }
+                    $source = $null
+                    if ($property.Value -is [string] -and $property.Value.Trim()) {
+                        $source = [IO.Path]::GetFullPath((Join-Path $caseDir.FullName $property.Value))
+                    }
+                    if (-not $source -or -not (Test-Path -LiteralPath $source -PathType Container)) {
+                        throw "${id}: siblings names the folder '$($property.Value)' for '$key', which doesn't exist."
+                    }
+                    $siblings += [pscustomobject]@{ Name = $key; Source = $source }
+                }
+            }
             $absent = @($json.absent | Where-Object { $_ })
             if ($null -ne $json.absent -and @($json.absent | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) {
                 throw "${id}: absent has an entry that isn't a path."
@@ -78,7 +96,7 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
             $fixtures += [pscustomobject]@{
                 Name = $id; Folder = $caseDir.FullName; Command = $json.command; Arguments = $json.arguments
                 Repository = $paths['repository']; Issues = $paths['issues']; Plan = $paths['plan']
-                HostSeed = $hostSeed; Branch = $branch; Absent = $absent
+                HostSeed = $hostSeed; Branch = $branch; Siblings = $siblings; Absent = $absent
                 Graders = $graders; Comment = $json.comment; Rubric = $rubric
             }
         }
@@ -304,6 +322,24 @@ function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
     Invoke-Git -C $app fetch -q origin
     Invoke-Git -C $app branch -q --set-upstream-to origin/main main
     Invoke-Git -C $app remote set-head origin main
+    # Each sibling is a clone beside app, as a person's checkout of another repository sits, with an origin of its own.
+    $siblings = @()
+    foreach ($sibling in $Fixture.Siblings) {
+        $clone = Join-Path $Folder $sibling.Name
+        $siblingOrigin = Join-Path $Folder "github.com/fixture/$($sibling.Name).git"
+        New-Item -ItemType Directory -Force $clone | Out-Null
+        Get-ChildItem -LiteralPath $sibling.Source -Force | Copy-Item -Destination $clone -Recurse -Force
+        Invoke-Git -C $clone init -q -b main
+        Invoke-Git -C $clone add -A
+        Invoke-Git -C $clone commit -q -m 'Fixture'
+        Invoke-Git init -q --bare -b main $siblingOrigin
+        Invoke-Git --git-dir=$siblingOrigin fetch -q $clone main:main
+        Invoke-Git -C $clone remote add origin $siblingOrigin
+        Invoke-Git -C $clone fetch -q origin
+        Invoke-Git -C $clone branch -q --set-upstream-to origin/main main
+        Invoke-Git -C $clone remote set-head origin main
+        $siblings += [pscustomobject]@{ Name = $sibling.Name; Path = $clone }
+    }
     Copy-StandIn gh $bin
     Write-Text (Join-Path $bin 'gh.cmd') "@pwsh -NoProfile -File ""%~dp0gh.ps1"" %*`r`n"
     Write-Text (Join-Path $bin 'gh') "#!/usr/bin/env sh`nexec pwsh -NoProfile -File ""`$(dirname ""`$0"")/gh.ps1"" ""`$@""`n"
@@ -339,7 +375,7 @@ function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
         }
         Add-Content -LiteralPath (Join-Path $app '.git/info/exclude') -Value 'PLAN.md'
     }
-    [pscustomobject]@{ Folder = $Folder; App = $app; Bin = $bin; HostDir = $hostDir; Base = "$(git -C $app rev-parse HEAD)".Trim() }
+    [pscustomobject]@{ Folder = $Folder; App = $app; Siblings = $siblings; Bin = $bin; HostDir = $hostDir; Base = "$(git -C $app rev-parse HEAD)".Trim() }
 }
 
 function Get-EvalStepNumber($Fixture) {
