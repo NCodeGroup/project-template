@@ -115,10 +115,9 @@
     commit such a commit reverted, one whose message says This reverts commit <merge commit>, as git revert and
     GitHub's Revert button write it, names no version, as .template/Publish-Release.ps1 skips its release. Its
     version.json doesn't count: a plan that holds a breaking change for a later major release sets it to that
-    major's first version while nothing is
-    releasing. A project that keeps its entries in changelog.d/ names that version only on the pull request. A
-    planner raises a new plan's version from it, and renumber counts it with origin's tags, or, where it is unknown,
-    the newest version the script could read.
+    major's first version while nothing is releasing. A project that keeps its entries in changelog.d/ names that
+    version only on the pull request. A planner raises a new plan's version from it, and renumber counts it with
+    origin's tags, or, where it is unknown, the newest version the script could read.
     next is none, saying to write that line, when PLAN.md is there but has no "# Plan: <title>" line; plan is then -.
     next is ship-plan rather than wait while a pull request is open and renumber isn't -, so /ship-plan renumbers the
     plan.
