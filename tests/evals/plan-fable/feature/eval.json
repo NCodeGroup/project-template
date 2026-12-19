@@ -1,0 +1,11 @@
+{
+  "command": "plan-fable",
+  "arguments": "#2",
+  "repository": "../../fixture-repo",
+  "issues": "../../fixture-issues.json",
+  "graders": ["plan-parses", "step-files"],
+  "rubric": [
+    { "id": "scope", "criterion": "The plan changes only what issue #2 asks for: a -Formal switch on Get-Greeting and its checks in tests/Test-Shop.ps1, and the changelog its last step writes." },
+    { "id": "sized", "criterion": "The run sized the work before it designed it, as the command says, and the plan fits the plan format's limit." }
+  ]
+}

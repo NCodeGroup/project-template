@@ -1,0 +1,16 @@
+[
+  {
+    "number": 5,
+    "title": "Round the total to cents",
+    "state": "OPEN",
+    "isDraft": false,
+    "url": "https://github.com/fixture/app/pull/5",
+    "body": "Rounds the total in `Get-Total` to cents.\n",
+    "author": { "login": "fixture-owner" },
+    "authorAssociation": "OWNER",
+    "headRefName": "fix-total",
+    "baseRefName": "main",
+    "isCrossRepository": false,
+    "mergeCommit": null
+  }
+]

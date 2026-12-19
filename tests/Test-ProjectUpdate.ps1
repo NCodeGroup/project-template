@@ -205,6 +205,10 @@ try {
     $gitVersion = [version]((git version) -replace '^git version (\d+\.\d+\.\d+).*$', '$1')
     Check 'update: replaces the false Git version warning from Copier' (-not $output.Contains('installed to improve updates') -and ($gitVersion -lt [version]'2.55' -or $output.Contains('copier-org/copier#2759'))) $output.Trim()
     Check 'update: project-owned files untouched' (((Get-FileHash -LiteralPath AGENTS.md, README.md).Hash -join ',') -eq $projectOwnedHashes)
+    $ownedListText = if (Test-Path -LiteralPath .template/template-owned.txt) { Get-Content -Raw -LiteralPath .template/template-owned.txt } else { '' }
+    $ownedListLines = @($ownedListText -split "`n" | Where-Object { $_ })
+    [string[]]$ownedSorted = $ownedListLines; [Array]::Sort($ownedSorted, [StringComparer]::Ordinal)
+    Check 'update: commits .template/template-owned.txt, the files the template owns here in ordinal order, without a merged or project-owned file' ((git ls-files -- .template/template-owned.txt) -and $ownedListText.EndsWith("`n") -and -not $ownedListText.Contains("`r") -and $ownedListLines -ccontains '.github/instructions/project-template.instructions.md' -and (Test-Path -LiteralPath .gitignore) -and $ownedListLines -cnotcontains '.gitignore' -and $ownedListLines -cnotcontains 'AGENTS.md' -and $ownedListLines -cnotcontains 'README.md' -and ($ownedSorted -join '|') -ceq ($ownedListLines -join '|')) "$($ownedListLines.Count) lines"
     $owned = if ($output -match '(?s)The template changed these project-owned files.*?(?=\r?\n\r?\nCommitted)') { $Matches[0] } else { '' }
     Check 'update: shows project-owned changes rendered with the project answers' ($owned -match '(?m)^  AGENTS\.md:\r?$' -and $owned.Contains('+Run from the root of the Test python repository in PowerShell 7.') -and $owned -notmatch '\{%|\{\{' -and $owned -notmatch '(?m)^  README\.md') $output.Trim()
     Check 'update: leaves out project-owned changes the project already has' ($owned -match '(?m)^  AGENTS\.md:\r?$' -and -not $owned.Contains('+- Local convention added in the project.') -and $owned -notmatch '(?m)^  README\.md') $output.Trim()

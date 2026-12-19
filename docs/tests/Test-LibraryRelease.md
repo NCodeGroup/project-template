@@ -11,6 +11,7 @@
   - They find nothing for a tracked one, one with a 1.0.0 tag, one whose line is outside the Landing section, one without `AGENTS.md` or one whose tags Git can't list
   - The baseline warning's gate in `.template/Update-Project.ps1` and `Adopt-Project.ps1`, run with stand-ins for nuget.org, names the published version for a tracked project and nothing for a pre-release one
   - They name the C# files without the .editorconfig header, skipping generated code
+  - Both copies of `Get-PublishedPackageVersion` read `IsPackable` through MSBuild, so a project an imported `Directory.Build.props` turns off isn't looked up on nuget.org
   - In both copies of `Get-PackageMetadataDrift`, they:
     - name a package `Description` or `PackageTags` that the newest published package has and the build leaves empty, or a `Description` that is the SDK's default
     - name nothing for equal metadata, metadata changed on purpose, a package never published or a project that can't be evaluated

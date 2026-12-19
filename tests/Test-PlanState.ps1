@@ -520,6 +520,11 @@ Check 'next: a landed branch without a plan is finished' $r.Ok $r.Detail
 Write-Text (Join-Path $repo 'scratch.txt') "scratch`n"
 $state = Get-State $repo
 Check 'next: uncommitted changes stop everything' (($state['dirty'] -eq 'yes') -and ($state['next'] -like 'none *')) "dirty='$($state['dirty'])' next='$($state['next'])' expected dirty 'yes' and next 'none *'"
+# An untracked file the plan names on its Planner files line, which a step commits unchanged, is no uncommitted change.
+Write-Text $planFile ((New-PlanText ' ').Replace("## Steps`n", "- Planner files: ``scratch.txt```n`n## Steps`n"))
+$state = Get-State $repo
+Check 'dirty: an untracked file the plan''s Planner files line names is no uncommitted change' ($state['dirty'] -eq 'no') "dirty='$($state['dirty'])'"
+Remove-Item -LiteralPath $planFile -Force
 
 # A stand-in for gh. It refuses pr, issue and release as a Claude Code cloud session's proxy does, and answers the REST paths the state script calls.
 $bin = Join-Path $Work 'bin'
@@ -975,7 +980,21 @@ try {
         Invoke-Git tag -d v0.3.0 | Out-Null
     }
     finally { Pop-Location }
+    # A version tag on a commit that neither is the plan's merge commit, nor holds it, nor holds the plan's HEAD, such as
+    # the commit of another plan that landed the same version first, is taken: the merge's own release was never tagged.
+    $takenAt = "$(git -C $gh.Repo merge-base HEAD $gh.Squash)".Trim()
+    Push-Location $gh.Repo
+    try {
+        Invoke-Git push -q origin :refs/tags/v0.2.0
+        Invoke-Git tag -d v0.2.0 | Out-Null
+        Invoke-Git tag v0.2.0 $takenAt
+        Invoke-Git push -q origin v0.2.0
+    }
+    finally { Pop-Location }
     Set-HostApi @{}
+    $takenState = Get-State $gh.Repo
+    $r = Test-State $takenState @{ release = 'v0.2.0'; tag = 'taken'; published = '-' }
+    Check 'tag: a version tag on a commit that holds neither the plan''s merge commit nor its HEAD is taken, and next stops' ($r.Ok -and "$($takenState['next'])".StartsWith('none ')) "$($r.Detail); next='$($takenState['next'])'"
     Push-Location $gh.Repo
     try {
         Invoke-Git push -q origin :refs/tags/v0.2.0
@@ -1131,6 +1150,23 @@ try {
     $r = Test-State (Get-State $lateRepo -NoFetch) @{ pr = '9 OPEN'; releasing = '0.4.0'; renumber = 'v0.4.1' }
     Check 'releasing: names its version without a v when origin''s version tags have none' $r.Ok $r.Detail
     Invoke-Git -C $lateRepo remote set-url origin $prOrigin
+
+    # A merged pull request whose merge a later commit on the default branch reverted names no version it releases.
+    $revertOrigin = Join-Path $Work 'late-revert/github.com/origin.git'
+    Invoke-Git clone -q --bare $prOrigin $revertOrigin
+    $revertSeed = Join-Path $Work 'late-revert-seed'
+    Invoke-Git clone -q $revertOrigin $revertSeed
+    Add-Commit $revertSeed 'reverted.txt' 'Reverted plan'
+    $revertedMerge = Get-Head $revertSeed
+    Invoke-Git -C $revertSeed revert --no-edit $revertedMerge
+    Invoke-Git -C $revertSeed push -q origin HEAD:main
+    Invoke-Git -C $lateRepo remote set-url origin $revertOrigin
+    Write-Text (Join-Path $bin 'merged.json') (ConvertTo-Json -InputObject @(@{ number = 15; state = 'closed'; merged_at = '2026-01-05T00:00:00Z'; merge_commit_sha = $revertedMerge; base = @{ ref = 'main' }; body = "Release: v0.5.0`n" }) -Depth 3)
+    $r = Test-State (Get-State $lateRepo) @{ releasing = '-' }
+    Check 'releasing: a merged pull request whose merge a later commit on the default branch reverted names no version' $r.Ok $r.Detail
+    Remove-Item -LiteralPath (Join-Path $bin 'merged.json')
+    Invoke-Git -C $lateRepo remote set-url origin $prOrigin
+    Invoke-Git -C $lateRepo fetch -q origin
 
     # A list of merged pull requests the script can't read: every line but releasing as with a list it read.
     function Get-OtherChange([hashtable]$State, [hashtable]$Read) {
@@ -1358,18 +1394,18 @@ $latePlanText = [IO.File]::ReadAllText($latePlan)
 
 Write-Text (Join-Path $lateRepo 'AGENTS.md') ($lateAgentsText + "- pre-release: untracked`n")
 Remove-Item -LiteralPath $lateLog
-$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'pre-release' = 'yes'; 'changelog-backfill' = '-' }
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'in-pre-release' = 'yes'; 'changelog-backfill' = '-' }
 $landing = (Get-State $lateRepo -NoFetch)['landing']
 Check 'pre-release: untracked without a stable tag is pre-release, and its tags below 1.0.0 need no changelog section' ($r.Ok -and $landing -like '* pre-release=untracked *') "$($r.Detail) landing='$landing'"
 
 Push-Location $lateRepo
 try { Invoke-Git tag v1.0.0 }
 finally { Pop-Location }
-$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'pre-release' = 'no'; 'changelog-backfill' = 'v1.0.0' }
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'in-pre-release' = 'no'; 'changelog-backfill' = 'v1.0.0' }
 Check 'pre-release: a stable tag merged into HEAD ends it, and the backfill counts the stable tag' $r.Ok $r.Detail
 Write-Text (Join-Path $lateRepo 'AGENTS.md') ($lateAgentsText + "- pre-release: tracked`n")
 Write-Text $lateLog "# Changelog`n`n## [Unreleased]`n`n## [1.0.0] - 2026-12-01`n"
-$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'pre-release' = 'no'; 'changelog-backfill' = '-' }
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'in-pre-release' = 'no'; 'changelog-backfill' = '-' }
 Check 'changelog-backfill: once the oldest release section is a stable version, a tag below 1.0.0 needs none, also when tracked' $r.Ok $r.Detail
 Remove-Item -LiteralPath $lateLog
 Write-Text (Join-Path $lateRepo 'AGENTS.md') ($lateAgentsText + "- pre-release: untracked`n")
@@ -1380,19 +1416,19 @@ finally { Pop-Location }
 Push-Location $lateRepo
 try { Invoke-Git tag 1.0.0 }
 finally { Pop-Location }
-$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'pre-release' = 'no'; 'changelog-backfill' = '1.0.0' }
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'in-pre-release' = 'no'; 'changelog-backfill' = '1.0.0' }
 Check 'pre-release: a stable tag without a leading v ends it too' $r.Ok $r.Detail
 Push-Location $lateRepo
 try { Invoke-Git tag -d 1.0.0 | Out-Null }
 finally { Pop-Location }
 
 Write-Text $latePlan $latePlanText.Replace('Release: v0.3.1', 'Release: v1.0.0')
-$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'pre-release' = 'no' }
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'in-pre-release' = 'no' }
 Check 'pre-release: a plan that releases the first stable version is not pre-release' $r.Ok $r.Detail
 Write-Text $latePlan $latePlanText
 
 Write-Text (Join-Path $lateRepo 'AGENTS.md') ($lateAgentsText + "- pre-release: maybe`n")
-$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'pre-release' = 'no' }
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'in-pre-release' = 'no' }
 $landing = (Get-State $lateRepo -NoFetch)['landing']
 Check 'pre-release: another value prints as invalid and is not pre-release' ($r.Ok -and $landing -like '* pre-release=invalid *') "$($r.Detail) landing='$landing'"
 

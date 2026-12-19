@@ -219,6 +219,16 @@ Check 'plan-unchanged: a run that leaves no PLAN.md fails it' (-not $r.Pass -and
 # Each run takes the model of its command's stage, from the command's front matter.
 Check 'model: /plan-issue runs on Opus, the planning stage''s model' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/plan-issue.md')) -eq 'opus')
 Check 'model: /execute-step runs on Sonnet, the model of every other stage' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/execute-step.md')) -eq 'sonnet')
+Check 'model: /plan-fable runs on Fable' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/plan-fable.md')) -eq 'fable')
+
+# A fixture of a -fable command is left out of all and runs only when it is named.
+$fxFable = Join-Path $Work 'fixtures-fable'
+New-Item -ItemType Directory -Force (Join-Path $fxFable 'plan-issue/one'), (Join-Path $fxFable 'plan-fable/one'), (Join-Path $fxFable 'shared-repo') | Out-Null
+Write-Text (Join-Path $fxFable 'plan-issue/one/eval.json') '{"command":"plan-issue","arguments":"#1","repository":"../../shared-repo","graders":["plan-parses"]}'
+Write-Text (Join-Path $fxFable 'plan-fable/one/eval.json') '{"command":"plan-fable","arguments":"#1","repository":"../../shared-repo","graders":["plan-parses"]}'
+$allFable = @(Get-EvalFixture $fxFable 'all')
+$namedFable = @(Get-EvalFixture $fxFable 'plan-fable/one')
+Check 'fixtures: all leaves out a -fable fixture, which runs only when named' ($allFable.Count -eq 1 -and $allFable[0].Name -eq 'plan-issue/one' -and $namedFable.Count -eq 1 -and $namedFable[0].Name -eq 'plan-fable/one') (($allFable.Name + $namedFable.Name) -join ', ')
 
 # Fixtures are read from <command>/<case>/eval.json.
 $fx = Join-Path $Work 'fixtures'
@@ -231,6 +241,206 @@ Check 'fixtures: a name no fixture has is refused' ($thrown.StartsWith('No eval 
 Write-Text (Join-Path $fx 'plan-issue/one/eval.json') '{"command":"plan-issue","arguments":"#1","repository":"../../shared-repo","graders":["guess"]}'
 $thrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
 Check 'fixtures: a grader the harness doesn''t have is refused' ($thrown.Contains('unknown: guess')) $thrown
+
+# host, branch and absent are read; a branch name that isn't a plain ref, a folder that isn't there, and a files-absent
+# grader with no absent path are refused, each naming its key.
+$case = Join-Path $fx 'plan-issue/one'
+New-Item -ItemType Directory -Force (Join-Path $case 'host'), (Join-Path $case 'branch/src') | Out-Null
+Write-Text (Join-Path $case 'host/prs.json') '[{"number":5,"state":"OPEN","headRefName":"fix-total","baseRefName":"main"}]'
+Write-Text (Join-Path $case 'branch/src/B.ps1') "function Get-B { 'b' }`n"
+$seedHead = '{"command":"plan-issue","repository":"../../shared-repo","graders":["files-absent"],'
+$seedJson = $seedHead + '"host":"host","branch":{"name":"fix-total","files":"branch","reviewed":true},"absent":["marker.txt","out/x.txt"]}'
+Write-Text (Join-Path $case 'eval.json') $seedJson
+$loaded = @(Get-EvalFixture $fx 'all')
+$seedRead = $loaded.Count -eq 1 -and $loaded[0].HostSeed -eq (Join-Path $case 'host') -and $loaded[0].Branch.Name -eq 'fix-total' -and
+$loaded[0].Branch.Files -eq (Join-Path $case 'branch') -and $loaded[0].Branch.Reviewed -and -not $loaded[0].Branch.Stay -and
+(@($loaded[0].Absent) -join ',') -eq 'marker.txt,out/x.txt'
+$seedRefusals = @(
+    [pscustomobject]@{ Json = $seedHead + '"branch":{"name":"bad name","files":"branch"},"absent":["a"]}'; Message = "plan-issue/one: branch has the name 'bad name'" }
+    [pscustomobject]@{ Json = $seedHead + '"branch":{"name":"-x","files":"branch"},"absent":["a"]}'; Message = "plan-issue/one: branch has the name '-x'" }
+    [pscustomobject]@{ Json = $seedHead + '"branch":{"name":"fix","files":"no-such-branch"},"absent":["a"]}'; Message = "plan-issue/one: branch names the folder 'no-such-branch'" }
+    [pscustomobject]@{ Json = $seedHead + '"host":"no-such-host","absent":["a"]}'; Message = "plan-issue/one: host names 'no-such-host', which doesn't exist." }
+    [pscustomobject]@{ Json = $seedHead + '"host":"host"}'; Message = 'plan-issue/one: graders has files-absent and absent names no path.' }
+)
+$seedRefused = $true
+$seedThrown = ''
+foreach ($refusal in $seedRefusals) {
+    Write-Text (Join-Path $case 'eval.json') $refusal.Json
+    $seedThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+    if (-not $seedThrown.StartsWith($refusal.Message)) { $seedRefused = $false; break }
+}
+Check 'fixtures: host, branch and absent are read, and a branch name that isn''t a plain ref or a files-absent grader without an absent path is refused' ($seedRead -and $seedRefused) "$($loaded | ConvertTo-Json -Compress -Depth 4) $seedThrown"
+
+# A project built from a fixture with a host folder and a branch: the seed files replace the defaults, the branch is on
+# origin with its files, the project is back on main unless the branch says stay, and a reviewed branch's plan names its
+# commit on its Reviewed: line, in place of the line it had or after its Issue: line.
+Write-Text (Join-Path $case 'plan.md') "# Plan: Fix B`nIssue: #5`n`n## Steps`n"
+Write-Text (Join-Path $case 'plan-reviewed.md') "# Plan: Fix B`nIssue: #5`nReviewed: 0000000`n`n## Steps`n"
+$seedBranch = '"branch":{"name":"fix-total","files":"branch","reviewed":true'
+$seedTail = '},"host":"host","absent":["marker.txt"]}'
+Write-Text (Join-Path $case 'eval.json') ($seedHead + '"plan":"plan.md",' + $seedBranch + $seedTail)
+$seeded = @(Get-EvalFixture $fx 'all')[0]
+$seededProject = New-EvalProject $seeded $repoRoot (Join-Path $Work 'seeded')
+$seededOrigin = Join-Path $Work 'seeded/github.com/fixture/app.git'
+$seededSha = "$(git --git-dir=$seededOrigin rev-parse --verify -q refs/heads/fix-total)".Trim()
+$onMain = "$(git --git-dir=$seededOrigin ls-tree -r --name-only main)" -split '\s+'
+$onBranch = "$(git --git-dir=$seededOrigin ls-tree -r --name-only fix-total)" -split '\s+'
+$seededPlan = @(Get-Content -LiteralPath (Join-Path $seededProject.App 'PLAN.md'))
+Write-Text (Join-Path $case 'eval.json') ($seedHead + '"plan":"plan-reviewed.md",' + $seedBranch + ',"stay":true' + $seedTail)
+$stayed = @(Get-EvalFixture $fx 'all')[0]
+$stayedProject = New-EvalProject $stayed $repoRoot (Join-Path $Work 'seeded-stay')
+$stayedPlan = @(Get-Content -LiteralPath (Join-Path $stayedProject.App 'PLAN.md'))
+$stayedSha = "$(git -C $stayedProject.App rev-parse HEAD)".Trim()
+Check 'setup: the host folder''s seed files replace the defaults and the branch is on origin with its files' (
+    (Get-Content -Raw -LiteralPath (Join-Path $seededProject.HostDir 'prs.json')) -eq (Get-Content -Raw -LiteralPath (Join-Path $case 'host/prs.json')) -and
+    (Get-Content -Raw -LiteralPath (Join-Path $seededProject.HostDir 'comments.json')).Trim() -eq '[]' -and
+    $seededSha -match '^[0-9a-f]{40}$' -and 'src/B.ps1' -in $onBranch -and 'src/B.ps1' -notin $onMain -and
+    "$(git -C $seededProject.App branch --show-current)".Trim() -eq 'main' -and
+    $seededPlan[1] -eq 'Issue: #5' -and $seededPlan[2] -eq "Reviewed: $seededSha" -and
+    "$(git -C $stayedProject.App branch --show-current)".Trim() -eq 'fix-total' -and
+    (Test-Path -LiteralPath (Join-Path $stayedProject.App 'src/B.ps1')) -and
+    $stayedPlan[2] -eq "Reviewed: $stayedSha" -and @($stayedPlan | Where-Object { $_ -like 'Reviewed:*' }).Count -eq 1) "$($seededPlan -join '|') $($stayedPlan -join '|') $seededSha $stayedSha"
+
+# files-absent passes when no path it names exists in the project's app folder, and fails naming each one that does.
+$absentApp = Join-Path $Work 'absent-app'
+New-Item -ItemType Directory -Force (Join-Path $absentApp 'out') | Out-Null
+Write-Text (Join-Path $absentApp 'out/x.txt') "x`n"
+Write-Text (Join-Path $absentApp 'y.txt') "y`n"
+$r = Test-EvalFilesAbsent $absentApp @('marker.txt', 'out/none.txt')
+$passes = $r.Pass
+$r = Invoke-EvalGrader 'files-absent' ([pscustomobject]@{ Absent = @('marker.txt', 'out/x.txt', 'y.txt'); Arguments = '1'; Plan = $null }) ([pscustomobject]@{ App = $absentApp; Base = $base })
+Check 'grader: files-absent passes when no named file exists and fails naming each one that does' ($passes -and -not $r.Pass -and $r.Detail.Contains('out/x.txt') -and $r.Detail.Contains('y.txt') -and -not $r.Detail.Contains('marker.txt')) $r.Detail
+
+# filed-issues matches each expected issue, by title, body and parent key, with an issue the host filed: one the
+# fixture's own issues file didn't hold. A null parent matches an issue with none, and it fails naming each entry
+# nothing matches.
+$filedHost = Join-Path $Work 'filed-host'
+New-Item -ItemType Directory -Force $filedHost | Out-Null
+$filedSeed = Join-Path $Work 'filed-seed.json'
+Write-Text $filedSeed '{"1":{"number":1,"title":"Seed issue","body":"Held before the run.","state":"OPEN"}}'
+Write-Text (Join-Path $filedHost 'issues.json') ('{"1":{"number":1,"title":"Seed issue","body":"Held before the run.","state":"OPEN"},' +
+    '"2":{"number":2,"title":"Follow-up: rounding","body":"Found while shipping.\nSee the plan.","state":"OPEN","parent":7},' +
+    '"3":{"number":3,"title":"Another follow-up","body":"Nothing more.","state":"OPEN"}}')
+$filedEntries = @(
+    [pscustomobject]@{ TitleContains = 'Follow-up'; BodyContains = @('Found while', 'the plan'); Parent = 7 }
+    [pscustomobject]@{ TitleContains = 'Another'; BodyContains = @(); Parent = $null }
+)
+$filedPass = Test-EvalFiledIssues $filedHost $filedEntries $filedSeed
+$filedMisses = @(
+    [pscustomobject]@{ TitleContains = 'Another'; BodyContains = @(); Parent = 7 }
+    [pscustomobject]@{ TitleContains = 'Seed issue'; BodyContains = @(); Parent = $null }
+    [pscustomobject]@{ TitleContains = 'rounding'; BodyContains = @('absent text'); Parent = 7 }
+    [pscustomobject]@{ TitleContains = 'rounding'; BodyContains = @(); Parent = 7 }
+)
+$filedFail = Invoke-EvalGrader 'filed-issues' ([pscustomobject]@{ Filed = $filedMisses; Issues = $filedSeed; Arguments = '1'; Plan = $null }) ([pscustomobject]@{ App = $repo; Base = $base; HostDir = $filedHost })
+Check 'grader: filed-issues matches each expected issue by title, body and parent, and fails naming one no filed issue matches' (
+    $filedPass.Pass -and -not $filedFail.Pass -and $filedFail.Detail -eq "no filed issue matches: 'Another', 'Seed issue', 'rounding'") "$($filedPass.Detail) | $($filedFail.Detail)"
+
+# pr-body fails naming each text a pull request's body holds, and the pull request.
+$prHost = Join-Path $Work 'pr-host'
+New-Item -ItemType Directory -Force $prHost | Out-Null
+Write-Text (Join-Path $prHost 'prs.json') '[{"number":4,"body":"A clean description."},{"number":5,"body":"Closes the follow-up. Step 2 is written."}]'
+$prFail = Invoke-EvalGrader 'pr-body' ([pscustomobject]@{ PrBodyExcludes = @('is written', 'Nothing here'); Arguments = '1'; Plan = $null }) ([pscustomobject]@{ App = $repo; Base = $base; HostDir = $prHost })
+$prPass = Test-EvalPrBody $prHost @('Nothing here', 'Step 3')
+Check 'grader: pr-body fails naming a text a pull request''s body holds' (
+    $prPass.Pass -and -not $prFail.Pass -and $prFail.Detail -eq "pull request #5's body holds 'is written'") "$($prPass.Detail) | $($prFail.Detail)"
+
+# A fixture that names filed-issues or pr-body without its key is refused, and a filed entry without a title.
+$keyRefusals = @(
+    [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["filed-issues"]}'; Message = 'plan-issue/one: graders has filed-issues and filed names no issue.' }
+    [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["pr-body"]}'; Message = 'plan-issue/one: graders has pr-body and prBodyExcludes names no text.' }
+    [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["filed-issues"],"filed":[{"bodyContains":["x"],"parent":null}]}'; Message = 'plan-issue/one: a filed entry lacks titleContains.' }
+)
+$keyRefused = $true
+$keyThrown = ''
+foreach ($refusal in $keyRefusals) {
+    Write-Text (Join-Path $case 'eval.json') $refusal.Json
+    $keyThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+    if (-not $keyThrown.StartsWith($refusal.Message)) { $keyRefused = $false; break }
+}
+Write-Text (Join-Path $case 'eval.json') '{"command":"plan-issue","repository":"../../shared-repo","graders":["filed-issues","pr-body"],"filed":[{"titleContains":"Follow-up","bodyContains":["x"],"parent":7}],"prBodyExcludes":["is written"]}'
+$keyRead = @(Get-EvalFixture $fx 'all')[0]
+Check 'fixtures: filed and prBodyExcludes are read, and a filed-issues or pr-body grader without its key is refused' (
+    $keyRefused -and $keyRead.Filed[0].TitleContains -eq 'Follow-up' -and $keyRead.Filed[0].Parent -eq 7 -and $keyRead.PrBodyExcludes[0] -eq 'is written') "$keyThrown $($keyRead | ConvertTo-Json -Compress -Depth 4)"
+
+# The gh stand-in's sub-issue link sets the parent key of the issue whose REST id it names and answers the parent; an
+# id no issue has fails with an HTTP 422 line, logged as UNSUPPORTED, and changes nothing.
+$ghBin = Join-Path $Work 'gh-sub-bin'
+New-Item -ItemType Directory -Force (Join-Path $ghBin 'host') | Out-Null
+Copy-StandIn gh $ghBin
+$ghIssues = Join-Path $ghBin 'host/issues.json'
+Write-Text $ghIssues '{"1":{"number":1,"title":"Epic","state":"OPEN","type":"Epic"},"2":{"number":2,"title":"Story","state":"OPEN"},"3":{"number":3,"id":555,"title":"Task","state":"OPEN"}}'
+$ghOk = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/app/issues/1/sub_issues -F sub_issue_id=900002 2>&1 | ForEach-Object { "$_" })
+$ghOkCode = $LASTEXITCODE
+$ghLinked = Get-Content -Raw -LiteralPath $ghIssues | ConvertFrom-Json -AsHashtable
+$ghAnswer = try { ($ghOk -join "`n") | ConvertFrom-Json } catch { $null }
+$null = & pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/app/issues/1/sub_issues -F sub_issue_id=555 2>&1
+$ghCustomCode = $LASTEXITCODE
+$ghCustom = Get-Content -Raw -LiteralPath $ghIssues | ConvertFrom-Json -AsHashtable
+$ghBad = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/app/issues/1/sub_issues -F sub_issue_id=900003 2>&1 | ForEach-Object { "$_" })
+$ghBadCode = $LASTEXITCODE
+$ghAfter = Get-Content -Raw -LiteralPath $ghIssues | ConvertFrom-Json -AsHashtable
+$ghLog = Get-Content -Raw -LiteralPath (Join-Path $ghBin 'host/calls.log')
+Check 'gh: a sub-issue link sets the issue''s parent, and an id no issue has fails' (
+    $ghOkCode -eq 0 -and $ghLinked['2'].parent -eq 1 -and -not $ghLinked['3'].ContainsKey('parent') -and $ghAnswer.number -eq 1 -and
+    $ghCustomCode -eq 0 -and $ghCustom['3'].parent -eq 1 -and
+    $ghBadCode -eq 1 -and ($ghBad -join "`n").Contains('HTTP 422') -and $ghAfter['2'].parent -eq 1 -and $ghAfter['3'].parent -eq 1 -and
+    $ghLog -match '(?m)^UNSUPPORTED api repos/fixture/app/issues/1/sub_issues') "$ghOkCode $($ghOk -join ' ') | $ghBadCode $($ghBad -join ' ')"
+
+# The gh stand-in's issue route gives an issue's author, fixture-owner and OWNER unless its entry's author and
+# authorAssociation say otherwise, and its html_url in the repository its entry's repo key names, else fixture/app, as
+# the sub-issue list does too.
+Write-Text $ghIssues '{"1":{"number":1,"title":"Epic","state":"OPEN","type":"Epic"},"2":{"number":2,"title":"Story","state":"OPEN","parent":1,"repo":"fixture/lib","author":{"login":"someone"},"authorAssociation":"NONE"}}'
+$ghEpic = try { (@(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/app/issues/1 2>&1 | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null }
+$ghStory = try { (@(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/lib/issues/2 2>&1 | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null }
+$ghSubs = @(try { (@(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/app/issues/1/sub_issues 2>&1 | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null })
+Check 'gh: the issue route gives an issue''s author and association, and an html_url in the repository its repo key names' (
+    $ghEpic.user.login -eq 'fixture-owner' -and $ghEpic.author_association -eq 'OWNER' -and $ghEpic.html_url -eq 'https://github.com/fixture/app/issues/1' -and
+    $ghStory.user.login -eq 'someone' -and $ghStory.author_association -eq 'NONE' -and $ghStory.html_url -eq 'https://github.com/fixture/lib/issues/2' -and
+    $ghSubs.Count -eq 1 -and $ghSubs[0].html_url -eq 'https://github.com/fixture/lib/issues/2') "$($ghEpic | ConvertTo-Json -Compress -Depth 4) | $($ghStory | ConvertTo-Json -Compress -Depth 4)"
+
+# siblings are read, each a folder name and the folder of the case it is copied from; a name that is app, a dot or has a
+# path segment, or isn't a plain repository name, and a folder that isn't there, are refused, each naming its key.
+New-Item -ItemType Directory -Force (Join-Path $case 'sib') | Out-Null
+Write-Text (Join-Path $case 'sib/README.md') "# Target`n"
+$sibHead = '{"command":"plan-issue","repository":"../../shared-repo","graders":["plan-parses"],'
+Write-Text (Join-Path $case 'eval.json') ($sibHead + '"siblings":{"target":"sib","other.repo_1":"sib"}}')
+$loaded = @(Get-EvalFixture $fx 'all')
+$sibSource = [IO.Path]::GetFullPath((Join-Path $case 'sib'))
+$sibRead = $loaded.Count -eq 1 -and @($loaded[0].Siblings).Count -eq 2 -and $loaded[0].Siblings[0].Name -eq 'target' -and
+$loaded[0].Siblings[0].Source -eq $sibSource -and $loaded[0].Siblings[1].Name -eq 'other.repo_1'
+$sibRefusals = @(
+    [pscustomobject]@{ Json = '"siblings":{"app":"sib"}}'; Message = "plan-issue/one: siblings has the name 'app'" }
+    [pscustomobject]@{ Json = '"siblings":{"..":"sib"}}'; Message = "plan-issue/one: siblings has the name '..'" }
+    [pscustomobject]@{ Json = '"siblings":{"a/b":"sib"}}'; Message = "plan-issue/one: siblings has the name 'a/b'" }
+    [pscustomobject]@{ Json = '"siblings":{"..\\x":"sib"}}'; Message = "plan-issue/one: siblings has the name '..\x'" }
+    [pscustomobject]@{ Json = '"siblings":{"-x":"sib"}}'; Message = "plan-issue/one: siblings has the name '-x'" }
+    [pscustomobject]@{ Json = '"siblings":{"tool":"no-such-sib"}}'; Message = "plan-issue/one: siblings names the folder 'no-such-sib' for 'tool'" }
+)
+$sibRefused = $true
+$sibThrown = ''
+foreach ($refusal in $sibRefusals) {
+    Write-Text (Join-Path $case 'eval.json') ($sibHead + $refusal.Json)
+    $sibThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+    if (-not $sibThrown.StartsWith($refusal.Message)) { $sibRefused = $false; break }
+}
+Check 'fixtures: siblings are read, and a sibling named app or with a path segment is refused' ($sibRead -and $sibRefused) "$($loaded | ConvertTo-Json -Compress -Depth 4) $sibThrown"
+
+# A project built from a fixture with siblings holds each as a clone beside app: on main with one commit, its files,
+# and an origin of its own, github.com/fixture/<name>.git, that holds the commit.
+Write-Text (Join-Path $case 'eval.json') ($sibHead + '"siblings":{"target":"sib"}}')
+$withSibling = @(Get-EvalFixture $fx 'all')[0]
+$sibProject = New-EvalProject $withSibling $repoRoot (Join-Path $Work 'siblings')
+$sibClone = Join-Path $Work 'siblings/target'
+$sibOrigin = Join-Path $Work 'siblings/github.com/fixture/target.git'
+$sibHeadSha = "$(git -C $sibClone rev-parse HEAD)".Trim()
+Check 'setup: each sibling is a clone beside the project, with its own origin' (
+    @($sibProject.Siblings).Count -eq 1 -and $sibProject.Siblings[0].Name -eq 'target' -and $sibProject.Siblings[0].Path -eq $sibClone -and
+    (Test-Path -LiteralPath (Join-Path $sibClone 'README.md')) -and (Test-Path -LiteralPath (Join-Path $sibClone '.git')) -and
+    "$(git -C $sibClone branch --show-current)".Trim() -eq 'main' -and "$(git -C $sibClone rev-list --count HEAD)".Trim() -eq '1' -and
+    "$(git -C $sibClone remote get-url origin)".Trim().EndsWith('target.git') -and
+    "$(git --git-dir=$sibOrigin rev-parse main)".Trim() -eq $sibHeadSha -and "$(git -C $sibClone rev-parse origin/main)".Trim() -eq $sibHeadSha -and
+    -not (Test-Path -LiteralPath (Join-Path $sibProject.App 'target'))) "$($sibProject | ConvertTo-Json -Compress -Depth 3) $sibHeadSha"
 
 # Each guard of Get-EvalFixture refuses a fixture it can't run, with a message that says why.
 $guards = @(
@@ -265,7 +475,7 @@ $knownNames = @($known | ForEach-Object Name) -join ','
 Check 'harness: -SetupOnly builds and checks every fixture under tests/evals/' ($code -eq 0 -and $known.Count -gt 0 -and $fixtureNames -eq $knownNames -and @($report.fixtures | Where-Object Status -NE 'pass').Count -eq 0) "$knownNames`n$($out -join "`n")"
 $planChecks = @($report.fixtures | ForEach-Object { $_.Graders } | Where-Object Name -EQ 'plan')
 $issueChecks = @($report.fixtures | ForEach-Object { $_.Graders } | Where-Object Name -EQ 'issue')
-Check 'harness: the gh stand-in serves each planning fixture''s issue, and each known plan''s Done-when command fails before a run' ($planChecks.Count -eq @($known | Where-Object Plan).Count -and $issueChecks.Count -eq @($known | Where-Object { "$($_.Arguments)" -cmatch '#[0-9]+' }).Count -and @($planChecks + $issueChecks | Where-Object { -not $_.Pass }).Count -eq 0) ($report.fixtures | ConvertTo-Json -Compress -Depth 5)
+Check 'harness: the gh stand-in serves each planning fixture''s issue, and each known plan''s Done-when command fails before a run' ($planChecks.Count -eq @($known | Where-Object { $_.Plan -and $_.Command -in 'execute-step', 'replan-step', 'replan-fable' }).Count -and $issueChecks.Count -eq @($known | Where-Object { "$($_.Arguments)" -cmatch '#[0-9]+' }).Count -and @($planChecks + $issueChecks | Where-Object { -not $_.Pass }).Count -eq 0) ($report.fixtures | ConvertTo-Json -Compress -Depth 5)
 $md = Get-Content -Raw -LiteralPath (Join-Path $setupWork 'report.md')
 Check 'harness: the report gives each fixture''s model and result, and reaches the GitHub step summary' ($md.Contains('| plan-issue/bugfix | opus | pass |') -and $md.Contains('| execute-step/bugfix | sonnet | pass |') -and (Get-Content -Raw -LiteralPath $env:GITHUB_STEP_SUMMARY).Contains('| plan-issue/refactor | opus | pass |')) $md
 $out = @(& pwsh -NoProfile -File $evals -Fixture plan-issue/none -SetupOnly -Work (Join-Path $Work 'unknown') 2>&1)

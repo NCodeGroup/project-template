@@ -15,7 +15,7 @@
     - It reads a prelude that names a script in the repository, a command with arguments, or something that isn't one command, which it prints as `invalid`
     - It reads the `template-feedback` key, `NCodeGroup/project-template` by default, `none` or a plain `<owner/repo>`, and prints any other value as `invalid`
     - It reads the `pre-release` key, `tracked` by default and `invalid` for another value
-    - It prints `pre-release: yes` only while the key is `untracked` and neither a tag merged into `HEAD` nor the plan's `Release:` version is 1.0.0 or later, with the changelog backfill skipping its tags below 1.0.0
+    - It prints `in-pre-release: yes` only while the key is `untracked` and neither a tag merged into `HEAD` nor the plan's `Release:` version is 1.0.0 or later, with the changelog backfill skipping its tags below 1.0.0
     - The changelog backfill also skips the tags below 1.0.0 once the changelog's oldest release section is a stable version, with `pre-release: tracked` too
     - It reads whether the default branch takes changes only through pull requests from a GitHub ruleset or branch protection, through the stand-in
     - It reports `protected: unknown`, not `no`, when GitHub's rules can't be read or the call fails with anything but not found
@@ -30,6 +30,7 @@
     - It prints `rerender`, the template version to render the plan's answers again at when the default branch took a template update after the plan changed another answer in `.copier-answers.yml`, `none` once the plan merged the default branch in or for a template update, and `ship-plan` for an open pull request that needs it
   - Changelog and release:
     - It names the version a plan moves to when a newer tag on `origin` or the default branch's changelog, with `## v1.4.0` or Keep a Changelog `## [1.4.0] - <date>` headings, took its release, by a minor or a patch raise
+    - It reads the plan's tag as `taken`, and names no next command but `none`, once its pull request merged and `origin`'s tag for the version names a commit that holds neither the merge commit nor the plan's `HEAD`
     - It reads the plan's tag as `local` when only the clone has it, which leaves its version free and ships a landed plan again, and as `unknown` when `origin` can't be read
     - It prints the changelog's format, its newest release and the version tags merged into `HEAD` it has no section for
     - It prints `version-file` as `match`, `mismatch <version>` or `-` for the root `version.json` against the plan's `Release:` version
@@ -38,6 +39,7 @@
     - It prints `renumber: invalid` for a `Release:` line with a prerelease label, such as `v0.2.0-alpha`, which `/ship-plan` stops on
     - It prints `releasing`, the version the default branch's changelog heading names before `origin` has its tag, and `-` once `origin` has it, and moves a plan's `renumber` past it; a `version.json` ahead of every tag names none
     - It counts in `releasing` the `Release:` line of a pull request merged into the default branch, read through the stand-in for `gh`, in a body with CRLF line endings too, and leaves out one merged into another branch, one closed unmerged and a line with a prerelease label
+    - It leaves out of `releasing` the version of a merged pull request whose merge a later commit on the default branch reverted
     - It prints `releasing` as `-` once `origin` has the tag of the version a merged pull request names, the version without a `v` where `origin`'s tags have none, and `unknown`, with no other line changed, for a list of merged pull requests `gh api` fails to read or that isn't JSON
   - Pull request and issue state:
     - It reads an `origin` that isn't on github.com as `host: other`, asking `gh` for none of its pull requests
@@ -48,6 +50,7 @@
   - Next command:
     - It names the base branch in `next` for a request merged into another branch, and `ship-plan` under `integrate: direct`
     - It names `ship-plan` as the next command for an open pull request that conflicts
+    - It leaves an untracked file the plan's `- Planner files:` line names out of `dirty`
     - It names the next command for open, escalated, unreviewed, stale, reviewed, landed, tagged and dirty states, and `finish-plan` for a landed plan without a `Release:` line, which needs no tag
     - It names `finish-plan` or `ship-plan`, never `review-plan-diff`, for a landed plan whose review went stale, as after a merge-only push to its pull request
   - For a plan whose `Pull request:` line names a pull request, as an `/address-feedback` run's plan does:

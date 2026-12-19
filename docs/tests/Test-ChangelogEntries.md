@@ -9,10 +9,10 @@
   - Order: a release, also from a shallow clone, lists the entry files of several merges in the order they reached the branch, not by name
   - Section: a release's section
   - Pre-release: a pre-release project
-  - Find: `-Find`
+  - Find: `-Find`, and a release that a later commit reverted before it was tagged, which it skips, also with `-RequireCommit`, saying so
   - Fold: `-Fold`
   - Fold without a changelog: `-Fold` creates the changelog, with its preamble and `## [Unreleased]`, in a project that keeps entry files
-  - Notes: `-Notes` writes a version's notes at its tag, or at `-Commit` for a version with no tag, from its section, its entry files or a pre-release catalog, and tags and publishes nothing; a version that isn't major.minor.patch, one with a capital V, a missing `-OutFile`, and a version with no notes or blank notes fail
+  - Notes: `-Notes` writes a version's notes at its tag, or at `-Commit` for a version with no tag, from its section, its entry files or a pre-release catalog, and tags and publishes nothing, writing the file with LF line endings alone and one line feed at its end; a version that isn't major.minor.patch, one with a capital V, a missing `-OutFile`, and a version with no notes or blank notes fail
   - Fold under `release: none`: `-Fold` also writes the entry files no release published into `## [Unreleased]`, in the order they reached the branch, beside a hand release's section
   - Fold of a changelog whose oldest release section is a stable version: a tag below 1.0.0 gets no section, also under `pre-release: tracked`
   - Without `AGENTS.md`: `-Notes` and `-Fold` run as under `release: none`, and a plain run still publishes nothing

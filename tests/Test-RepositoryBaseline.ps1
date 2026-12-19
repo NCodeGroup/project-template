@@ -131,7 +131,8 @@
     Runs only section 13, a private repository on GitHub Free, which takes seconds where the whole suite takes minutes.
 
 .PARAMETER MergeGateOnly
-    Runs only section 14, the merge queue and "Allow auto-merge" under merge: auto and merge: person, which takes seconds where the whole suite takes minutes.
+    Runs only section 14, the merge queue and "Allow auto-merge" under merge: auto and merge: person, which takes about
+    four minutes on Windows, where the whole suite takes longer.
 
 .PARAMETER ManifestOnly
     Runs only section 15, the required checks the repository's manifest implies, which takes seconds where the whole suite takes minutes.

@@ -342,6 +342,10 @@ $fixtureTag = Join-Path $nodeFixture 'tag.yml'
 [IO.File]::WriteAllText($fixtureTag, "value: !custom [a, b]`n")
 $fixtureOutput = node "$repoRoot/tests/node/check-yaml.mjs" $fixtureGood $fixtureBad $fixtureTag 2>&1 | Out-String
 Check 'tests/node/check-yaml.mjs: names an invalid YAML file and one with an unknown tag, and only them, and exits 1' ($LASTEXITCODE -eq 1 -and $fixtureOutput.Contains("${fixtureBad}: ") -and $fixtureOutput.Contains("${fixtureTag}: ") -and -not $fixtureOutput.Contains($fixtureGood)) $fixtureOutput.Trim()
+$fixtureFlowPush = Join-Path $nodeFixture 'flow-push.yml'
+[IO.File]::WriteAllText($fixtureFlowPush, "on: { push: { branches: [main] } }`njobs: {}`n")
+$fixtureOutput = node "$repoRoot/tests/node/push-triggers.mjs" "$repoRoot/template/.template/check-default-branch.mjs" $fixtureFlowPush 2>&1 | Out-String
+Check 'tests/node/push-triggers.mjs: names a workflow whose push trigger it can''t read and exits 1' ($LASTEXITCODE -eq 1 -and $fixtureOutput.Contains("${fixtureFlowPush}: unreadable")) $fixtureOutput.Trim()
 $fixtureOutput = node "$repoRoot/tests/node/pwsh-steps.mjs" $fixtureTag 2>&1 | Out-String
 Check 'tests/node/pwsh-steps.mjs: prints only the JSON for a file with an unknown tag' ($LASTEXITCODE -eq 0 -and $fixtureOutput.Trim() -eq '[]') $fixtureOutput.Trim()
 $fixtureCopier = Join-Path $nodeFixture 'copier-bad.yml'
@@ -398,6 +402,10 @@ $fixtureOutput = node $markdownScript $markdownA $markdownB 2>&1 | Out-String
 Check 'check-markdown.mjs: names a missing file and a missing heading, skips code, fenced code and links with a scheme, and exits 1' ($LASTEXITCODE -eq 1 -and $fixtureOutput.Contains('link to a missing file: missing.md') -and $fixtureOutput.Contains('link to a missing heading: b.md#nowhere') -and ([regex]::Matches($fixtureOutput, ': link to a missing').Count -eq 2) -and -not $fixtureOutput.Contains('missing-code.md') -and -not $fixtureOutput.Contains('missing-fence.md') -and -not $fixtureOutput.Contains('example.com') -and -not $fixtureOutput.Contains('mailto:')) $fixtureOutput.Trim()
 $fixtureOutput = node $markdownScript $markdownB 2>&1 | Out-String
 Check 'check-markdown.mjs: a file whose links resolve passes' ($LASTEXITCODE -eq 0 -and $fixtureOutput.Contains('every relative link resolves')) $fixtureOutput.Trim()
+$markdownC = Join-Path $markdownFixture 'c.md'
+[IO.File]::WriteAllText($markdownC, "# C`n`n- [ADR-0001](b.md)`n- [ADR-0002](b.md): A named record`n- See [ADR-0003](b.md), which decides it.`n")
+$fixtureOutput = node $markdownScript $markdownC 2>&1 | Out-String
+Check 'check-markdown.mjs: names a list item that only links a decision record, and passes one that names its title and a citation in a sentence' ($LASTEXITCODE -eq 1 -and $fixtureOutput.Contains('c.md:3: a list item that only links a decision record') -and ([regex]::Matches($fixtureOutput, 'only links a decision record').Count -eq 1)) $fixtureOutput.Trim()
 $markdownRepo = Join-Path $nodeFixture 'markdown-git'
 New-Item -ItemType Directory -Force (Join-Path $markdownRepo 'docs'), (Join-Path $markdownRepo 'ignored') | Out-Null
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'README.md'), "[guide](docs/guide.md)`n")
@@ -582,6 +590,28 @@ Check 'tools/feedback-digest.mjs: every node --test case passes' ($LASTEXITCODE 
 # tools/repeated-rules.mjs has no suite of its own either, so this suite runs its cases.
 $repeatedOutput = node --test "$repoRoot/tests/node/repeated-rules.test.mjs" 2>&1 | Out-String
 Check 'tools/repeated-rules.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $repeatedOutput.Trim()
+# template/.template/apply-plan-step.mjs has no suite of its own either, so this suite runs its cases.
+$applyOutput = node --test "$repoRoot/tests/node/apply-plan-step.test.mjs" 2>&1 | Out-String
+Check 'template/.template/apply-plan-step.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $applyOutput.Trim()
+# template/.template/read-skill.mjs has no suite of its own either, so this suite runs its cases.
+$readSkillOutput = node --test "$repoRoot/tests/node/read-skill.test.mjs" 2>&1 | Out-String
+Check 'template/.template/read-skill.mjs: every node --test case passes' ($LASTEXITCODE -eq 0) $readSkillOutput.Trim()
+# The script gives each rendered skill's text as Join-HybridPart joins it, so a project's check reads a split skill whole.
+Import-Module (Join-Path $repoRoot 'workflow/HybridWorkflow.psm1') -Force
+$readSkillScript = Join-Path $repoRoot 'template/.template/read-skill.mjs'
+$readSkillDir = Join-Path ([IO.Path]::GetTempPath()) "read-skill-$([guid]::NewGuid().ToString('N'))"
+New-Item -ItemType Directory -Force $readSkillDir | Out-Null
+$readSkillFaults = @(
+    foreach ($skillFolder in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template/.github/skills') -Directory) {
+        $readSkillFile = Join-Path $readSkillDir "$($skillFolder.Name).txt"
+        $readSkillError = node $readSkillScript $skillFolder.FullName --output $readSkillFile 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { "$($skillFolder.Name): $($readSkillError.Trim())"; continue }
+        try { $readSkillWant = Join-HybridPart $skillFolder.FullName } catch { "$($skillFolder.Name): $($_.Exception.Message)"; continue }
+        if ([IO.File]::ReadAllText($readSkillFile) -cne $readSkillWant) { $skillFolder.Name }
+    }
+)
+Remove-Item -LiteralPath $readSkillDir -Recurse -Force
+Check 'template/.template/read-skill.mjs: gives each rendered skill''s text as Join-HybridPart joins it' (-not $readSkillFaults) ($readSkillFaults -join '; ')
 $copierCommand = @(if (Get-Command copier -ErrorAction SilentlyContinue) { 'copier' } elseif (Get-Command uvx -ErrorAction SilentlyContinue) { 'uvx', '--from', 'copier', 'copier' } else { throw 'Copier not found. Install it with: uv tool install copier' })
 # Render every case at once, then check each: the renders don't depend on each other, and each takes seconds.
 $renders = @($cases | ForEach-Object -ThrottleLimit ([Environment]::ProcessorCount) -Parallel {
@@ -829,7 +859,11 @@ foreach ($case in $cases) {
     # Each build/ file whose header says template updates replace it is among the files the rules say the template owns.
     $ownedUnlisted = @(Get-ChildItem -LiteralPath (Join-Path $dest 'build') -File -ErrorAction SilentlyContinue | Where-Object { (Get-Content -LiteralPath $_.FullName -TotalCount 12 | Out-String).Contains('template updates replace this file') -and -not $rulesText.Contains("``build/$($_.Name)``") } | ForEach-Object Name)
     Check "${name}: project-template.instructions.md names each build/ file whose header says template updates replace it among the files the template owns" (-not $ownedUnlisted) ($ownedUnlisted -join ', ')
+    Check "${name}: project-template.instructions.md says a list of decision records gives each one's title, and a citation in a sentence says its decision" ($rulesText.Contains('a list of records gives each one''s title after its link') -and $rulesText.Contains('a citation in a sentence says the decision in words beside its link')) 'project-template.instructions.md'
+    Check "${name}: project-template.instructions.md says a rule a review must read goes in a project instruction file whose applyTo covers its files" ($rulesText.Contains('goes in a project instruction file whose `applyTo` covers those files')) 'project-template.instructions.md'
     Check "${name}: project-template.instructions.md says how a project takes over a template-owned file with the project_owned_files answer" ($rulesText.Contains('takes it over with the `project_owned_files` answer')) 'project-template.instructions.md'
+    Check "${name}: project-template.instructions.md says a project's check reads a split skill through .template/read-skill.mjs" ($rulesText.Contains('reads the skill through `node .template/read-skill.mjs <skill folder> --output <file>`')) 'project-template.instructions.md'
+    Check "${name}: project-template.instructions.md says each update lists the files the template owns in .template/template-owned.txt" ($rulesText.Contains('Each update lists the files the template owns in this project, one per line, in `.template/template-owned.txt`')) 'project-template.instructions.md'
     Check "${name}: project-template.instructions.md says a public document links a private epic's public issues, never the epic" (($rulesText -replace '\s+', ' ').Contains('links an epic only when it is public: for an epic in a private repository, such as the planning repository, it links the public issues that carry the direction instead')) 'project-template.instructions.md'
     if ($case.Stack -eq 'dotnet') {
         # The rules name each stage build/dod.ps1 runs, and the C# rules settle the members the read-only interface
@@ -839,8 +873,10 @@ foreach ($case in $cases) {
         $testRules = [IO.File]::ReadAllText((Join-Path $dest '.github\instructions\csharp-tests.instructions.md'))
         $dotnetRulesOk = $dodBullet.Contains('`-SkipCoverage`') -and ($dodBullet.Contains('README layout') -eq ($case.Data.nuget_package -eq 'true')) -and $csharpRules.Contains('as analyzer CA1859 asks') -and $csharpRules.Contains('a lambda body passed as an argument is left alone') -and $testRules.Contains('`{ConstantName} Property Tests`') -and $testRules.Contains('gets its first `.cs` file in the same change that creates it')
         Check "${name}: the .NET rules name each dod.ps1 stage and settle nested calls, read-only parameters, constant regions and a new test project's first file" $dotnetRulesOk $dodBullet
+        Check "${name}: the .NET rules never say build/dod.ps1 checks the README layout as CI does, since CI checks it only through that gate" (-not $csharpRules.Contains('README layout as CI does') -and -not $rulesText.Contains('README layout as CI does')) 'README layout as CI does'
         Check "${name}: the .NET rules say how to add a project to a .slnx without CRLF" (($rulesText -replace '\s+', ' ').Contains('run `dotnet csharpier format` on the `.slnx` after it, or add the project''s line to the `.slnx` as text')) ''
         Check "${name}: the C# test rules say how a test with no tag of its own finds its own telemetry" (($testRules -replace '\s+', ' ').Contains('starts an `Activity` of its own and keeps only the spans and measurements in that activity''s trace')) ''
+        Check "${name}: the C# conventions say a project scopes one of their rules in an instruction file of its own with the same applyTo" ($csharpRules.Contains('writes the scope in an instruction file of its own whose `applyTo` covers the same files')) 'csharp.instructions.md'
         Check "${name}: the C# conventions name .template/Test-NestedCalls.ps1, which finds the calls nested in another call's arguments that a change adds, and say nameof(...) isn't a call" ($csharpRules.Contains('`./.template/Test-NestedCalls.ps1 -Base <commit>` names each one a change adds since that commit') -and $csharpRules.Contains('and `nameof(...)` isn''t a call.')) 'csharp.instructions.md'
         if ($name -in 'dotnet', 'dotnet-library') {
             # .template/Test-NestedCalls.ps1 names each call or new expression an argument of another call holds, in an
@@ -1271,6 +1307,15 @@ foreach ($case in $cases) {
     $devInstructions = @([IO.File]::ReadAllText((Join-Path $dest '.devcontainer/Dockerfile')) -split '\r?\n' | Where-Object { $_.Trim() -and -not $_.StartsWith('#') })
     $wantImage = if ($case.Stack -eq 'python') { 'mcr.microsoft.com/devcontainers/python:3' } else { 'mcr.microsoft.com/devcontainers/base:noble' }
     Check "${name}: .devcontainer/Dockerfile is one FROM line that names $wantImage by its tag and digest" ($devInstructions.Count -eq 1 -and $devInstructions[0] -cmatch "^FROM $([regex]::Escape($wantImage))@sha256:[0-9a-f]{64}$") ($devInstructions -join ' | ')
+    # The Dockerfile names its base image's own Ubuntu release, never a runner's (ADR-0924): where the
+    # stack has no image of its own, the comment just above FROM names Ubuntu 24.04, the release the noble tag gives,
+    # and no line names ubuntu-latest or the label the Copilot setup workflow's runs-on gives, which moves on its own.
+    $devLines = @([IO.File]::ReadAllText((Join-Path $dest '.devcontainer/Dockerfile')) -split '\r?\n')
+    $devFrom = @(for ($i = 0; $i -lt $devLines.Count; $i++) { if ($devLines[$i].StartsWith('FROM ')) { $i } })
+    $devRelease = $case.Stack -eq 'python' -or ($devFrom.Count -eq 1 -and $devFrom[0] -gt 0 -and $devLines[$devFrom[0] - 1] -cmatch '^# Ubuntu 24\.04\b.*\bnoble\b')
+    $setupRunners = @(if ($wantsSetup) { [regex]::Matches((Get-Content -LiteralPath $copilotSetup -Raw), '(?m)^    runs-on: (\S+)\r?$') | ForEach-Object { $_.Groups[1].Value } })
+    $devRunners = @(@('ubuntu-latest') + $setupRunners | Select-Object -Unique | Where-Object { ($devLines -join "`n").Contains($_) })
+    Check "${name}: .devcontainer/Dockerfile names its base image's own Ubuntu release and no runner's label (ADR-0924)" ($devRelease -and -not $devRunners) "release named: $devRelease; runner labels named: $($devRunners -join ', ')"
     $devJson = Get-Content -LiteralPath (Join-Path $dest '.devcontainer/devcontainer.json') -Raw | ConvertFrom-Json -AsHashtable
     $devFeatures = @(if ($devJson.features) { $devJson.features.Keys })
     $devJsonOk = $devJson.build.dockerfile -eq 'Dockerfile' -and $devFeatures.Count -gt 0 -and -not @($devFeatures | Where-Object { $_ -notmatch ':\d+\.\d+\.\d+$' }).Count -and @($devFeatures | Where-Object { $_ -like 'ghcr.io/devcontainers/features/powershell:*' }).Count -eq 1 -and $devJson.postCreateCommand -eq 'pwsh -NoProfile -File .template/Initialize-DevContainer.ps1' -and ($null -ne $devJson.remoteEnv) -eq ($case.Stack -eq 'dotnet')
@@ -1765,6 +1810,9 @@ foreach ($case in $cases) {
     $yamlFiles = @($files | Where-Object Extension -In '.yml', '.yaml' | ForEach-Object FullName)
     $yamlOutput = node "$repoRoot/tests/node/check-yaml.mjs" @yamlFiles 2>&1 | Out-String
     Check "${name}: valid YAML ($($yamlFiles.Count) files)" ($LASTEXITCODE -eq 0) $yamlOutput.Trim()
+    $workflowFiles = @($yamlFiles | Where-Object { $_.StartsWith((Join-Path $dest '.github/workflows')) })
+    $triggerOutput = node "$repoRoot/tests/node/push-triggers.mjs" (Join-Path $dest '.template/check-default-branch.mjs') @workflowFiles 2>&1 | Out-String
+    Check "${name}: every rendered workflow's push trigger is one .template/check-default-branch.mjs can read" ($LASTEXITCODE -eq 0) $triggerOutput.Trim()
     $parseErrors = @(Get-PwshParseError $yamlFiles)
     Check "${name}: every pwsh run: block parses ($($yamlFiles.Count) files)" (-not $parseErrors) ($parseErrors -join '; ')
     $extensions = Get-Content -LiteralPath (Join-Path $dest '.vscode/extensions.json') -Raw

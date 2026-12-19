@@ -145,7 +145,8 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - In a Claude Code cloud session without `pwsh`, it installs the pinned PowerShell package from Microsoft's apt repository after checking its SHA-256 (Ubuntu 24.04 x86_64), so the session never stops to ask for PowerShell
   - It does nothing on a developer's machine or when `pwsh` is present
   - It never fails the session
-  - A cloud environment's setup script can install `pwsh` ahead of time, which makes the hook a no-op
+  - A cloud environment's setup script can install `pwsh` ahead of time, which makes the hook a no-op: that script serves every repository's sessions, so it holds only what they all share
+  - A tool only one repository uses gets that repository's own `.claude/hooks/ensure-<tool>.sh` instead ([ADR-0017](../template/docs/decisions/project-template/0017-cloud-sessions-bootstrap-their-tools-through-ensure-scripts.md))
 - `.claude/hooks/ensure-nvs.sh` (Node.js, when `uses_node`): Run by `session-start.sh`
   - In a Claude Code cloud session whose project has a `.node-version`:
     - It sources `use-node.sh`, which accepts the image's Node.js when it is that release
@@ -289,6 +290,9 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - `-Landing` exits 1 unless the gate is complete and no `merge-gate` issue is open, for the landing stage
   - `-KeepIssue` opens, updates or closes the one `merge-gate` issue, for `merge-gate.yml`
   - `-WithoutAutoMerge` leaves out the "Allow auto-merge" part, for `tools/Set-RepositoryBaseline.ps1`, which turns it on once every other part is present ([The Merge Gate](repository-baseline.md#the-merge-gate))
+- `.template/apply-plan-step.mjs`: Applies a step of `PLAN.md` to a folder, as an executor reads its edits: each text to find and its replacement, a whole new file, a whole file replaced and a text appended, in the shapes the plan format gives them
+  - `node .template/apply-plan-step.mjs <step number> [--plan <file>] [--root <folder>] [--check]`; a text to find that doesn't occur exactly once, a plan with a carriage return or a path outside the root fails it, and a step that fails writes nothing
+  - The planning commands' dry run applies each step with it, so every planner applies a step's text the same way
 - `.template/check-default-branch.mjs`: Checks a commit of the default branch for Stop the Line and prints its state, `commit=<id>`, its failed and running runs, and each workflow that watches it with no run, `waiting`, `missing` or `unreadable` ([ADR-0918](../template/docs/decisions/project-template/0918-the-default-branch-check-prints-its-state-and-one-line-per-finding.md))
   - It runs `git fetch origin` first, prints `state=runs`, `state=waits` or `state=stopped` on its first line and exits 0, 20 or 21 to match
   - Given a commit of 40 hexadecimal digits, such as a pull request's merge commit, it checks that commit, and otherwise the newest commit of the default branch on `origin`
@@ -302,10 +306,16 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - A call that fails, `git fetch` included, answers nothing: it prints `state=stopped` and an `error=` line that names the call
   - It exports `judgePush`, which says whether a workflow's `push` trigger takes a push to a branch, `takes`, `skips` or `unreadable`, reading the trigger and its branch and path filters as GitHub does, with a reader of its own ([ADR-0917](../template/docs/decisions/project-template/0917-the-default-branch-check-reads-workflow-triggers-without-a-package.md))
   - It needs Node.js, `git` and `gh`
-- `.template/check-markdown.mjs`: Checks that every relative link and heading anchor in the Markdown files Git tracks or would add, outside any `vendor/` folder, points to something that exists, skipping code and links with a scheme; CI's `Markdown checks` job runs it
+- `.template/check-markdown.mjs`: Checks that every relative link and heading anchor in the Markdown files Git tracks or would add, outside any `vendor/` folder, points to something that exists, and that no list item is only a link to a decision record, which names its title too, skipping code and links with a scheme; CI's `Markdown checks` job runs it
 - `.template/find-merge-hotspots.mjs`: Lists the files the merges into the default branch change most, and the files that merges of the default branch into a branch conflicted in
   - It takes `--merges <n>`, 100 by default, and `--branch <ref>`, and needs Git 2.36 or later
   - `/audit-conventions` runs it to find a file that needs the paved path for high-churn files ([ADR-0904](../template/docs/decisions/project-template/0904-a-public-repository-merges-through-a-merge-queue-and-a-high-churn-file-takes-the-paved-path.md))
+- `.template/read-skill.mjs`: Writes a Copilot skill's text as it stood before it was split into parts, its entry's note and list of parts left out and each part's text in place of the line that names it, as `workflow/HybridWorkflow.psm1`'s `Join-HybridPart` joins it
+  - It follows the rules a split skill keeps ([ADR-0906](../template/docs/decisions/project-template/0906-a-shipped-skill-longer-than-one-read-is-split-into-parts-in-its-own-folder.md))
+  - `node .template/read-skill.mjs <skill folder> [--output <file>]`; it fails, naming the rule, on an entry without the note or the list, a part with no file, a pointer line not there exactly once or a file the list doesn't name
+  - A check of the project's own that compares each skill with its prompt reads the skill through it
+- `.template/template-owned.txt`: Written by each update, not rendered: the files the template owns in the project, one per line in ordinal order, every file the template's version renders that the project has, but those `_skip_if_exists` or `_merged_files` lists and those its `project_owned_files` answer names
+  - A check of the project's own that skips the template's files reads it, rather than keep a list of its own
 
 Which generated files a project gets follows `workflow_tools`. A command, prompt file, skill or agent the project adds under a name the template doesn't use is the project's.
 

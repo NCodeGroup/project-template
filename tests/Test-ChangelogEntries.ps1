@@ -316,6 +316,16 @@ try {
     $findTag = (& git -C $find ls-remote origin 'refs/tags/v0.4.0^{}') -replace "`t.*$"
     Check 'find: a later entry release whose version another plan took is named and tagged with the next version' ($found.Code -eq 0 -and $found.Found -ceq $shaFindB -and $run.Code -eq 0 -and $findTag -eq $shaFindB) "$($found.Output) | found=$($found.Found) | $($run.Output) | tag=$findTag"
 
+    # A release whose merge a later commit on the default branch reverted before it was tagged is skipped, not failed,
+    # even by a run that tags only the commit it tested.
+    $reverted = New-EntryClone 'find-reverted'
+    $shaRevertedA = Add-Commit $reverted @{ 'changelog.d/plan-a.md' = "### Added`n`n- A thing.`n" } 'Plan A'
+    Set-Pulls $shaRevertedA 'Release: v0.3.0'
+    & git -C $reverted revert --no-edit $shaRevertedA 2>&1 | Out-Null
+    & git -C $reverted push -q origin HEAD:refs/heads/main 2>$null
+    $found = Invoke-Find $reverted @('-RequireCommit')
+    Check 'find: a release that a later commit reverted before it was tagged is skipped, not failed, and the run says so' ($found.Code -eq 0 -and $found.Found -ceq '' -and $found.Output -match 'reverted it on the default branch') "$($found.Output) | found=$($found.Found)"
+
     # A project with entry files and no changelog releases from its entry files, and -Find names the release.
     $noLog = New-EntryClone 'no-changelog'
     & git -C $noLog rm -q CHANGELOG.md
@@ -407,6 +417,8 @@ try {
     $run = Invoke-Publish $notes @('-Notes', 'v0.2.0', '-OutFile', $notesFile)
     $text = if (Test-Path -LiteralPath $notesFile) { Get-Content -Raw -LiteralPath $notesFile } else { '' }
     Check 'notes: a version with a changelog section has that section' ($run.Code -eq 0 -and $text -match '- The second thing\.' -and $text -notmatch 'The first thing') "$($run.Output) | $text"
+    $bytes = if (Test-Path -LiteralPath $notesFile) { [IO.File]::ReadAllBytes($notesFile) } else { [byte[]]@() }
+    Check 'notes: the notes file has LF line endings alone and ends with one line feed' ($bytes.Count -gt 1 -and $bytes -notcontains 13 -and $bytes[-1] -eq 10 -and $bytes[-2] -ne 10) "bytes: $($bytes.Count), carriage returns: $(@($bytes | Where-Object { $_ -eq 13 }).Count)"
 
     $preNotes = New-Clone 'notes-pre' "- release: none`n- pre-release: untracked" -Changelog $catalog -Files @{ 'changelog.d/README.md' = "# Changelog Entries`n"; 'changelog.d/plan-g.md' = "### Added`n`n- G thing.`n" }
     $notesFile = Join-Path $temp 'notes-pre.md'

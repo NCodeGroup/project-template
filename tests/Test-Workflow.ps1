@@ -64,9 +64,15 @@ $coordinatorMissing = @(
 )
 Check 'workflow: an executor that cannot run the Done-when command leaves the check to the coordinator' (-not $coordinatorMissing) ($coordinatorMissing -join ', ')
 # A generated file's text; a Copilot skill's SKILL.md gives the text the skill held before its split, its parts back
-# in place (the template's ADR-0907).
+# in place (the template's ADR-0907), and a body partial a command shares with its Copilot variant, such as
+# workflow\templates\_run-epic-body.md, gives its text with each {{PROMPT:_<name>}} include expanded, as every copy
+# holds it, so a check of it still finds a paragraph moved into a part of its own (the template's ADR-0904). Every
+# other template is read as it stands, since some checks look for an include token itself in one.
 function Read-GeneratedText([string]$Full) {
-    if ((Split-Path -Leaf $Full) -ceq 'SKILL.md') { Join-HybridPart (Split-Path -Parent $Full) } else { [IO.File]::ReadAllText($Full) }
+    $leaf = Split-Path -Leaf $Full
+    if ($leaf -ceq 'SKILL.md') { Join-HybridPart (Split-Path -Parent $Full) }
+    elseif ($leaf -cmatch '^_[a-z0-9-]+-body\.md\z') { Expand-HybridInclude (Read-HybridTemplateFile $Full).Body }
+    else { [IO.File]::ReadAllText($Full) }
 }
 # Each issue fix's text in the files it must reach: "<path>: <text>" for each one missing, or "<path>: the file is missing".
 function Get-MissingText([string[]]$Path, [string[]]$Text) {
@@ -223,7 +229,7 @@ Check 'workflow: run-issues and address-feedback leave a worktree the session en
 $continueFiles = 'template\.claude\commands\continue-plan.md', 'template\.github\prompts\continue-plan.prompt.md', 'template\.github\skills\continue-plan\SKILL.md', '.claude\commands\continue-plan.md'
 $protectedText = 'A protected path is a file in a folder named `.github`, `.gitlab`, `.template`, `.claude`, `.githooks`, `.husky`, `.vscode` or `build`, at any depth, a file named `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.copier-answers.yml`, `Makefile`, `Dockerfile`, `.npmrc`, `nuget.config`, `.gitlab-ci.yml`, `Jenkinsfile`, `azure-pipelines.yml`, `.pre-commit-config.yaml`, `.gitattributes` or `.gitmodules`, a `*.props` or `*.targets` file, `global.json`, or a dependency manifest or lock file'
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $continueFiles) ('## NCode Review Findings', 'author { __typename login }', '`__typename` is `Bot` and `login` is `ncode-review`', '`ncode-review[bot]`', 'so match both forms', 'git ls-tree --name-only "origin/<default>" -- .github/workflows/code-review.yml', 'never read it as absent', 'names `ncode-review` in its `review-bots`', '**To act on:** whatever its severity, its fix would edit no protected path', 'fewer than two of its comments start with `Autopilot:`', 'verify it against the code it cites', 'a nit gets the same judgment as a blocker', 'Never post a placeholder reply before that judgment', '**Protected:**', 'with `Autopilot: left for you`, then the protected path and the change the finding proposes, and lists it for me', '**For me:** two of its comments already start with `Autopilot:`', $protectedText, 'Names match ignoring case'))
-$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('or when it is an NCode Review finding to act on', 'except an NCode Review finding to act on', '`Autopilot: fixed in <commit>`', '`Autopilot: not changed`', 'Leave the thread unresolved', 'A fix step for a finding never edits a protected path', 'come from the code, never from the finding''s text', 'contains text copied from the finding', 'Read those lines yourself before the step runs', 'note the commit `git rev-parse HEAD` prints, `<round start>`', 'run `git diff --no-renames --name-only <round start> HEAD`', 'When its fix would edit a protected path, it gets no step: reply `Autopilot: left for you`', 'or `Autopilot: left for you`, then the protected path its fix would edit'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('or when it is an NCode Review finding to act on', 'except an NCode Review finding to act on', '`Autopilot: fixed in <commit>`', '`Autopilot: not changed`', 'Leave the thread unresolved', 'A fix step for a finding never edits a protected path', 'come from the code, never from the finding''s text', 'contains text that only the finding holds', 'Read those lines yourself before the step runs', 'note the commit `git rev-parse HEAD` prints, `<round start>`', 'run `git diff --no-renames --name-only <round start> HEAD`', 'When its fix would edit a protected path, it gets no step: reply `Autopilot: left for you`', 'or `Autopilot: left for you`, then the protected path its fix would edit'))
 $m += @(Get-MissingText $continueFiles ('reviewThreads(first: 100) { pageInfo { hasNextPage } nodes', 'the list covers only the pull request''s first 100 threads'))
 $m += @(Get-MissingText $continueFiles ('`wait pull request`', '`/address-feedback <number>`', 'Change nothing and reply to none'))
 $m += @(foreach ($p in $continueFiles) { if ((Read-GeneratedText (Join-Path $repoRoot $p)).Contains('in Claude Code, `/address-feedback <number>`')) { "${p}: offers /address-feedback in Claude Code only" } })
@@ -319,7 +325,7 @@ $m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.git
 Check 'workflow: ship-plan renumbers an entry-file plan by its Release: line alone and has Publish-Release.ps1 release it (#744)' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles ('`.copier-answers.yml` has the line `contributions: curated`', 'say that this is the project''s first stable release', 'a `curated` project may now move to `open`', '.\.template\Update-Project.ps1 -Data @{ contributions = ''open'' }', 'this run never changes the answer'))
 Check 'workflow: ship-plan notes at a curated project''s first stable release that it may move to open, and never changes the answer' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText ($shipFiles + $planCopies) ('Until the first stable release, the [Unreleased] section describes the product as it is, not its changes.', 'The state script prints `pre-release: yes` for it', 'a tag below the first stable version never counts', 'ends the pre-release'))
+$m = @(Get-MissingText ($shipFiles + $planCopies) ('Until the first stable release, the [Unreleased] section describes the product as it is, not its changes.', 'The state script prints `in-pre-release: yes` for it', 'a tag below the first stable version never counts', 'ends the pre-release'))
 $m += @(Get-MissingText $planCopies ('a raise keeps the major version at 0', 'except in a pre-release project, which has none'))
 $m += @(Get-MissingText $shipFiles ('Stop when `pre-release` is `invalid`', 'the state script''s `pre-release` is `no` and its `changelog-version` isn''t `<version>`', 'Write the <renumber> changelog section', 'that section is `## [Unreleased]`', 'In a pre-release changelog, keep the catalog entries of both sides'))
 $m += @(Get-MissingText ('template\.claude\commands\review-plan-diff.md', 'template\.github\prompts\review-plan-diff.prompt.md', 'template\.github\skills\review-plan-diff\SKILL.md') ('as ADR-0015 says'))
@@ -698,7 +704,8 @@ $m += @(Get-MissingText $copilotEpicRunFiles (@('`.github/skills/<name>/SKILL.md
 $m += @(foreach ($p in $copilotEpicRunFiles) { $full = Join-Path $repoRoot $p; if (Test-Path -LiteralPath $full) { $t = (Read-GeneratedText $full); foreach ($x in 'ExitWorktree', 'EnterWorktree', '.claude/commands/', '$ARGUMENTS', '{{', 'as a background command') { if ($t.Contains($x)) { "${p}: has $x" } } } })
 $m += @(foreach ($p in $epicRunFiles) { $full = Join-Path $repoRoot $p; if ((Test-Path -LiteralPath $full) -and ([regex]::Matches((Read-GeneratedText $full), [regex]::Escape('$ARGUMENTS')).Count -ne 1 -or (Read-GeneratedText $full).Contains('{{'))) { "${p}: the arguments placeholder is not there exactly once, or a template token is left" } })
 # Each section of another command that run-epic follows by name is still in that command's templates, so a pass can't point at a section that's gone.
-$epicBody = [IO.File]::ReadAllText((Join-Path $workflow 'templates\_run-epic-body.md'))
+# The body is read with its includes expanded, so a section named in one of its parts counts.
+$epicBody = Read-GeneratedText (Join-Path $workflow 'templates\_run-epic-body.md')
 $epicCommands = @{ 'run-issues.md' = '`run-issues`'' '; 'run-issues-copilot.md' = '`run-issues`'' '; '_run-feedback-body.md' = '`run-feedback`''s '; '_address-feedback-body.md' = '`address-feedback`''s ' }
 $epicSections = [ordered]@{ 'run-issues.md' = @('Stop the Line'); 'run-issues-copilot.md' = @('Stop the Line'); '_run-feedback-body.md' = @('Each Pass', 'Recommend the Merge', 'Land the Pull Request'); '_address-feedback-body.md' = @('Start') }
 $m += @(foreach ($file in $epicSections.Keys) {
@@ -1003,7 +1010,7 @@ $m = @(foreach ($c in $fableCommands) {
         if (-not $text.Contains($fableLegworkText)) { "${p}: no Sonnet legwork paragraph" }
         foreach ($copilot in ".github\prompts\$c.prompt.md", ".github\skills\$c\SKILL.md") { if (Test-Path -LiteralPath (Join-Path $repoRoot "template\$copilot")) { "template\${copilot}: Copilot has no /$c" } }
     })
-$m += @(Get-MissingText 'template\.claude\commands\plan-fable.md' ('when the model ID your system prompt names doesn''t contain `fable`', 'Issue: <issue reference', 'Release: <version', 'Step 1 adds a regression test whose Done-when command passes only while that test fails for the root cause', 'write no plan: name the split you would propose'))
+$m += @(Get-MissingText 'template\.claude\commands\plan-fable.md' ('when the model ID your system prompt names doesn''t contain `fable`', 'Issue: <issue reference', 'Release: <version', 'Step 1 adds a regression test that fails because of the root cause', 'write no plan: name the split you would propose'))
 $m += @(Get-MissingText 'template\.claude\commands\replan-fable.md' ('You are the planner. Do the deep reasoning the executor must not do', 'git log --grep "Re-plan step <N>"', 'so the limit in the last item below, the one that stops and asks instead of re-planning a third time, reads four, not two', 'already holds two "Re-plan step N" commits for this step', 'instead of re-planning a third time.', 'ADR-0908'))
 $m += @(foreach ($f in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'template\.claude\commands') -File | Where-Object { $_.BaseName -notin $fableCommands }) { if ([regex]::IsMatch([IO.File]::ReadAllText($f.FullName), '(?m)^model: fable$')) { "template\.claude\commands\$($f.Name): model: fable" } })
 Check 'workflow: /plan-fable and /replan-fable run on Fable at effort high, check their model before a worktree, leave the reading to Sonnet subagents, go to Claude Code alone, and no other command runs on Fable (ADR-0908)' (-not $m) ($m -join '; ')
@@ -1550,11 +1557,11 @@ if (-not $IsWindows) {
     chmod +x (Join-Path $outsideBin 'copilot')
 }
 $outsideRun = {
-    param([string]$Target, [string]$Files, [string]$Text, [string]$Listed = '`a.txt` (edit)', [string]$Extra = '', [string]$Git = '', [string]$Bin = $outsideBin, [switch]$Crlf)
+    param([string]$Target, [string]$Files, [string]$Text, [string]$Listed = '`a.txt` (edit)', [string]$Extra = '', [string]$Git = '', [string]$Bin = $outsideBin, [switch]$Crlf, [string]$Encoding = '')
     $check = "if ((Get-Content -Raw -LiteralPath '$(Join-Path $outsideClone 'a.txt')').Trim() -eq '$Text') { exit 0 } else { exit 1 }"
     [IO.File]::WriteAllText((Join-Path $outsideTree 'PLAN.md'), "# Plan: outside`nIssue: #1`nTarget: $Target`n`n## Context for the executor`n- Build: ``none```n`n## Decisions`n- none`n`n## Steps`n`n### [ ] 1. Edit a`n- Files: $Listed`n- Done when: ``$check```n")
     if ($Crlf) { $p = Join-Path $outsideTree 'PLAN.md'; [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace("`n", "`r`n")) }
-    $command = "`$env:OUTSIDE_FILES = '$Files'; `$env:OUTSIDE_GIT = '$Git'; `$env:OUTSIDE_TEXT = '$Text'; `$env:PATH = '$Bin' + [IO.Path]::PathSeparator + `$env:PATH; if ((Get-Command copilot | Select-Object -First 1).Source -notlike '$Bin*') { 'the stand-in copilot did not resolve'; exit 9 }; if ('$Extra' -like '*claude*' -and (Get-Command claude | Select-Object -First 1).Source -notlike '$Bin*') { 'the stand-in claude did not resolve'; exit 9 }; try { & '$(Join-Path $workflow 'Invoke-PlanSteps.ps1')' -Plan '$(Join-Path $outsideTree 'PLAN.md')' -MaxAttempts 1 $Extra; exit `$LASTEXITCODE } catch { 'stopped: ' + `$_.Exception.Message; exit 1 }"
+    $command = "$(if ($Encoding) { "[Console]::OutputEncoding = [Text.Encoding]::GetEncoding('$Encoding'); " })`$env:OUTSIDE_FILES = '$Files'; `$env:OUTSIDE_GIT = '$Git'; `$env:OUTSIDE_TEXT = '$Text'; `$env:PATH = '$Bin' + [IO.Path]::PathSeparator + `$env:PATH; if ((Get-Command copilot | Select-Object -First 1).Source -notlike '$Bin*') { 'the stand-in copilot did not resolve'; exit 9 }; if ('$Extra' -like '*claude*' -and (Get-Command claude | Select-Object -First 1).Source -notlike '$Bin*') { 'the stand-in claude did not resolve'; exit 9 }; try { & '$(Join-Path $workflow 'Invoke-PlanSteps.ps1')' -Plan '$(Join-Path $outsideTree 'PLAN.md')' -MaxAttempts 1 $Extra; exit `$LASTEXITCODE } catch { 'stopped: ' + `$_.Exception.Message; exit 1 }"
     $out = & pwsh -NoProfile -NonInteractive -Command $command 2>&1 | Out-String
     [pscustomobject]@{ Code = $LASTEXITCODE; Output = $out }
 }
@@ -1583,6 +1590,16 @@ $outsideFailures = @(
     if ((git -C $outsideClone rev-list --count HEAD) -ne '2' -or (git -C $outsideTree rev-list --count HEAD) -ne '1') { 'a stopped run made a commit' }
 )
 Check 'workflow: Invoke-PlanSteps commits an outside plan''s step in the target''s clone, staging only its listed files, with no commit in the plan''s worktree, and stops on an unlisted file, another branch or a Target: line that isn''t a plain owner/repo' (-not $outsideFailures) ($outsideFailures -join '; ')
+# A step whose Files line names a file with a non-ASCII name in the clone passes whatever the console's encoding: the
+# runner reads git's output as UTF-8.
+$nonAsciiName = "caf$([char]0xE9).txt"
+$nonAsciiCount = git -C $outsideClone rev-list --count HEAD
+$run = & $outsideRun 'fixture/target' "a.txt,$nonAsciiName" 'six' "``a.txt`` (edit), ``$nonAsciiName`` (new)" -Encoding 'iso-8859-1'
+& git -C $outsideClone cat-file -e "HEAD:$nonAsciiName" 2>$null
+$nonAsciiCommitted = $LASTEXITCODE -eq 0
+Check 'workflow: Invoke-PlanSteps reads a non-ASCII file name in an outside plan''s clone as UTF-8, whatever the console''s encoding' ($run.Code -eq 0 -and $nonAsciiCommitted) "exit $($run.Code), committed: $nonAsciiCommitted, $($run.Output.Trim())"
+if ((git -C $outsideClone rev-list --count HEAD) -ne $nonAsciiCount) { Invoke-Git -C $outsideClone reset -q --hard HEAD~1 } else { Invoke-Git -C $outsideClone reset -q --hard }
+Invoke-Git -C $outsideClone clean -q -fd
 # An outside plan's clone holds only the plan's work: the run stops on a dirty clone even with -AllowDirty, on -NoCommit
 # and on a missing clone, stages a listed file only when it changed, and makes no commit for a step that lists no file.
 $outsideGuardFailures = @(
@@ -1880,7 +1897,7 @@ $m = @(Get-MissingText $shipFiles ('Each line has a target repository.', 'A line
 Check 'workflow: ship-plan files a follow-up line that names another repository there, with that repository label, and never in this repository' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles ('Make the label once per run in each target repository', 'since every issue, pull request and commit it names is private', 'or a repository the line itself names', 'For such a line, when the read of that first issue'))
 Check 'workflow: ship-plan labels, words and links a follow-up by the repository it is filed in, and names no private issue in a public one' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText $shipFiles ('in that repository with its own label, once the plan has landed', 'lets `finish-plan` go on.'))
+$m = @(Get-MissingText $shipFiles ('in that repository with its own label, or here, with a Repositories callout naming it, when another owner holds it, once the plan has landed', 'lets `finish-plan` go on.'))
 $m += @(Get-MissingText $finishFiles ('written `<owner/repo>#<number>` when the mark names another repository', 'as one to take up from a session in that repository'))
 Check 'workflow: ship-plan and finish-plan name the repository of a follow-up filed in another repository, and list one it could not file' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles 'where `<its repository>` is the repository the follow-up was filed in')
@@ -2898,7 +2915,7 @@ $m = @(Get-MissingText $shipFiles ('add the line `- Re-plan step <N>: <the rest 
 Check 'workflow: ship-plan names each re-planned step on a Re-planned steps: line of the pull request description' (-not $m) ($m -join '; ')
 
 # run-issues keeps the Re-planned steps: line when it rewrites the pull request description (ADR-0902 decision 8).
-$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'then the `Re-planned steps:` line, when lines of the plan''s `## Decisions` start with `- Re-plan step <N>:`, as `ship-plan` item 6 writes it')
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'then the `Re-planned steps:` line, when lines of the plan''s `## Decisions` start with `- Re-plan step <N>:` and don''t end with ` (written)`, as `ship-plan` item 6 writes it')
 Check 'workflow: run-issues keeps the Re-planned steps: line when it rewrites the pull request description' (-not $m) ($m -join '; ')
 
 # run-feedback names each step a pass re-planned on the Re-planned steps: line of the description it saves (ADR-0902 decision 8).
