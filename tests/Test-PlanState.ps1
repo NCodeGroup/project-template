@@ -972,7 +972,21 @@ try {
         Invoke-Git tag -d v0.3.0 | Out-Null
     }
     finally { Pop-Location }
+    # A version tag on a commit that neither is the plan's merge commit, nor holds it, nor holds the plan's HEAD, such as
+    # the commit of another plan that landed the same version first, is taken: the merge's own release was never tagged.
+    $takenAt = "$(git -C $gh.Repo merge-base HEAD $gh.Squash)".Trim()
+    Push-Location $gh.Repo
+    try {
+        Invoke-Git push -q origin :refs/tags/v0.2.0
+        Invoke-Git tag -d v0.2.0 | Out-Null
+        Invoke-Git tag v0.2.0 $takenAt
+        Invoke-Git push -q origin v0.2.0
+    }
+    finally { Pop-Location }
     Set-HostApi @{}
+    $takenState = Get-State $gh.Repo
+    $r = Test-State $takenState @{ release = 'v0.2.0'; tag = 'taken'; published = '-' }
+    Check 'tag: a version tag on a commit that holds neither the plan''s merge commit nor its HEAD is taken, and next stops' ($r.Ok -and "$($takenState['next'])".StartsWith('none ')) "$($r.Detail); next='$($takenState['next'])'"
     Push-Location $gh.Repo
     try {
         Invoke-Git push -q origin :refs/tags/v0.2.0
