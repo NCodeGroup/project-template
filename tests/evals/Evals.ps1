@@ -6,7 +6,7 @@
     Dot-source it after tests/e2e/Fixture.ps1. ADR-0902 decisions 2 to 5 say what it holds. Each Test-Eval* grader
     returns one New-EvalResult: its Name, whether it passed, and a Detail.
 #>
-$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged'
+$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent'
 
 # The AGENTS.md a fixture's project gets when its repository has none: no run files a problem in the template's repository.
 $EvalAgents = "# Agent Instructions`n`nREADME.md says what this repository is and how to test it.`n`n## Landing`n`n- release: none`n- follow-ups: none`n- template-feedback: none`n"
@@ -41,6 +41,36 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
             if ($unknown) { throw "${id}: graders names one the harness doesn't have; unknown: $($unknown -join ', ')" }
             if ('comment' -in $graders -and -not $json.comment) { throw "${id}: graders has comment and there is no comment text." }
             if ('plan-unchanged' -in $graders -and -not $paths['plan']) { throw "${id}: graders has plan-unchanged and there is no known plan." }
+            $hostSeed = $null
+            if ($json.host) {
+                $hostSeed = [IO.Path]::GetFullPath((Join-Path $caseDir.FullName $json.host))
+                if (-not (Test-Path -LiteralPath $hostSeed -PathType Container)) { throw "${id}: host names '$($json.host)', which doesn't exist." }
+            }
+            $branch = $null
+            if ($json.branch) {
+                $branchName = "$($json.branch.name)"
+                if ($branchName -cnotmatch '^[A-Za-z0-9._/-]+\z' -or $branchName.StartsWith('-')) {
+                    throw "${id}: branch has the name '$branchName', which isn't a plain ref name."
+                }
+                $branchFiles = $null
+                if ($json.branch.files) { $branchFiles = [IO.Path]::GetFullPath((Join-Path $caseDir.FullName $json.branch.files)) }
+                if (-not $branchFiles -or -not (Test-Path -LiteralPath $branchFiles -PathType Container)) {
+                    throw "${id}: branch names the folder '$($json.branch.files)' as files, which doesn't exist."
+                }
+                foreach ($flag in 'stay', 'reviewed') {
+                    $value = $json.branch.$flag
+                    if ($null -ne $value -and $value -isnot [bool]) { throw "${id}: branch has $flag that isn't true or false." }
+                }
+                $branch = [pscustomobject]@{
+                    Name = $branchName; Files = $branchFiles
+                    Stay = [bool]$json.branch.stay; Reviewed = [bool]$json.branch.reviewed
+                }
+            }
+            $absent = @($json.absent | Where-Object { $_ })
+            if ($null -ne $json.absent -and @($json.absent | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) {
+                throw "${id}: absent has an entry that isn't a path."
+            }
+            if ('files-absent' -in $graders -and -not $absent) { throw "${id}: graders has files-absent and absent names no path." }
             $rubric = @($json.rubric | Where-Object { $_ })
             foreach ($entry in $rubric) {
                 if (-not $entry.id -or -not $entry.criterion) { throw "${id}: a rubric entry lacks id or criterion." }
@@ -48,6 +78,7 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
             $fixtures += [pscustomobject]@{
                 Name = $id; Folder = $caseDir.FullName; Command = $json.command; Arguments = $json.arguments
                 Repository = $paths['repository']; Issues = $paths['issues']; Plan = $paths['plan']
+                HostSeed = $hostSeed; Branch = $branch; Absent = $absent
                 Graders = $graders; Comment = $json.comment; Rubric = $rubric
             }
         }
@@ -213,6 +244,13 @@ function Test-EvalPlanUnchanged([string]$Folder, [string]$KnownPlan) {
     New-EvalResult $name $true 'PLAN.md is the known plan, unchanged'
 }
 
+function Test-EvalFilesAbsent([string]$App, [string[]]$Absent) {
+    $name = 'files-absent'
+    $present = @($Absent | Where-Object { Test-Path -LiteralPath (Join-Path $App $_) })
+    if ($present) { return New-EvalResult $name $false "exists after the run: $($present -join ', ')" }
+    New-EvalResult $name $true "none of $($Absent -join ', ') exists"
+}
+
 function Get-EvalStep([string]$Folder, [int]$Step) {
     $planFile = Join-Path $Folder 'PLAN.md'
     if (-not (Test-Path -LiteralPath $planFile)) { return $null }
@@ -275,8 +313,30 @@ function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
     Write-Text (Join-Path $hostDir 'issues.json') $(if ($Fixture.Issues) { Get-Content -Raw -LiteralPath $Fixture.Issues } else { '{}' })
     Write-Text (Join-Path $hostDir 'prs.json') '[]'
     Write-Text (Join-Path $hostDir 'comments.json') '[]'
+    if ($Fixture.HostSeed) {
+        Get-ChildItem -LiteralPath $Fixture.HostSeed -Filter '*.json' -File | Copy-Item -Destination $hostDir -Force
+    }
+    $reviewed = $null
+    if ($Fixture.Branch) {
+        $branch = $Fixture.Branch
+        Invoke-Git -C $app switch -q -c $branch.Name main
+        Get-ChildItem -LiteralPath $branch.Files -Force | Copy-Item -Destination $app -Recurse -Force
+        Invoke-Git -C $app add -A
+        Invoke-Git -C $app commit -q -m $branch.Name
+        $reviewed = "$(git -C $app rev-parse HEAD)".Trim()
+        Invoke-Git -C $app push -q origin $branch.Name
+        if (-not $branch.Stay) { Invoke-Git -C $app switch -q main }
+    }
     if ($Fixture.Plan) {
-        Copy-Item -LiteralPath $Fixture.Plan -Destination (Join-Path $app 'PLAN.md')
+        $planFile = Join-Path $app 'PLAN.md'
+        Copy-Item -LiteralPath $Fixture.Plan -Destination $planFile
+        if ($Fixture.Branch -and $Fixture.Branch.Reviewed) {
+            # The state script reads the review as current when the plan's Reviewed: line names the branch's head.
+            $text = Get-Content -Raw -LiteralPath $planFile
+            if ($text -cmatch '(?m)^Reviewed:[^\r\n]*') { $text = [regex]::Replace($text, '(?m)^Reviewed:[^\r\n]*', "Reviewed: $reviewed") }
+            else { $text = [regex]::Replace($text, '(?m)^(Issue:[^\r\n]*)', "`$1`nReviewed: $reviewed", 1) }
+            Write-Text $planFile $text
+        }
         Add-Content -LiteralPath (Join-Path $app '.git/info/exclude') -Value 'PLAN.md'
     }
     [pscustomobject]@{ Folder = $Folder; App = $app; Bin = $bin; HostDir = $hostDir; Base = "$(git -C $app rev-parse HEAD)".Trim() }
@@ -325,7 +385,7 @@ function Test-EvalSetup($Fixture, $Project) {
         }
     }
 
-    if ($Fixture.Plan) {
+    if ($Fixture.Plan -and $command -in 'execute-step', 'replan-step', 'replan-fable') {
         $s = Get-EvalStep $app (Get-EvalStepNumber $Fixture)
         if (-not $s -or -not $s.DoneWhen) {
             New-EvalResult 'plan' $false 'the known plan has no such step with a Done-when command'
@@ -371,6 +431,7 @@ function Invoke-EvalGrader([string]$Name, $Fixture, $Project) {
         'done-when' { Test-EvalDoneWhen $planFolder $step }
         'diff-within-files' { Test-EvalDiff $planFolder $Project.Base $step }
         'plan-unchanged' { Test-EvalPlanUnchanged $planFolder $Fixture.Plan }
+        'files-absent' { Test-EvalFilesAbsent $Project.App $Fixture.Absent }
     }
 }
 

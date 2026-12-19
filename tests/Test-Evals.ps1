@@ -232,6 +232,75 @@ Write-Text (Join-Path $fx 'plan-issue/one/eval.json') '{"command":"plan-issue","
 $thrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
 Check 'fixtures: a grader the harness doesn''t have is refused' ($thrown.Contains('unknown: guess')) $thrown
 
+# host, branch and absent are read; a branch name that isn't a plain ref, a folder that isn't there, and a files-absent
+# grader with no absent path are refused, each naming its key.
+$case = Join-Path $fx 'plan-issue/one'
+New-Item -ItemType Directory -Force (Join-Path $case 'host'), (Join-Path $case 'branch/src') | Out-Null
+Write-Text (Join-Path $case 'host/prs.json') '[{"number":5,"state":"OPEN","headRefName":"fix-total","baseRefName":"main"}]'
+Write-Text (Join-Path $case 'branch/src/B.ps1') "function Get-B { 'b' }`n"
+$seedHead = '{"command":"plan-issue","repository":"../../shared-repo","graders":["files-absent"],'
+$seedJson = $seedHead + '"host":"host","branch":{"name":"fix-total","files":"branch","reviewed":true},"absent":["marker.txt","out/x.txt"]}'
+Write-Text (Join-Path $case 'eval.json') $seedJson
+$loaded = @(Get-EvalFixture $fx 'all')
+$seedRead = $loaded.Count -eq 1 -and $loaded[0].HostSeed -eq (Join-Path $case 'host') -and $loaded[0].Branch.Name -eq 'fix-total' -and
+$loaded[0].Branch.Files -eq (Join-Path $case 'branch') -and $loaded[0].Branch.Reviewed -and -not $loaded[0].Branch.Stay -and
+(@($loaded[0].Absent) -join ',') -eq 'marker.txt,out/x.txt'
+$seedRefusals = @(
+    [pscustomobject]@{ Json = $seedHead + '"branch":{"name":"bad name","files":"branch"},"absent":["a"]}'; Message = "plan-issue/one: branch has the name 'bad name'" }
+    [pscustomobject]@{ Json = $seedHead + '"branch":{"name":"-x","files":"branch"},"absent":["a"]}'; Message = "plan-issue/one: branch has the name '-x'" }
+    [pscustomobject]@{ Json = $seedHead + '"branch":{"name":"fix","files":"no-such-branch"},"absent":["a"]}'; Message = "plan-issue/one: branch names the folder 'no-such-branch'" }
+    [pscustomobject]@{ Json = $seedHead + '"host":"no-such-host","absent":["a"]}'; Message = "plan-issue/one: host names 'no-such-host', which doesn't exist." }
+    [pscustomobject]@{ Json = $seedHead + '"host":"host"}'; Message = 'plan-issue/one: graders has files-absent and absent names no path.' }
+)
+$seedRefused = $true
+$seedThrown = ''
+foreach ($refusal in $seedRefusals) {
+    Write-Text (Join-Path $case 'eval.json') $refusal.Json
+    $seedThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+    if (-not $seedThrown.StartsWith($refusal.Message)) { $seedRefused = $false; break }
+}
+Check 'fixtures: host, branch and absent are read, and a branch name that isn''t a plain ref or a files-absent grader without an absent path is refused' ($seedRead -and $seedRefused) "$($loaded | ConvertTo-Json -Compress -Depth 4) $seedThrown"
+
+# A project built from a fixture with a host folder and a branch: the seed files replace the defaults, the branch is on
+# origin with its files, the project is back on main unless the branch says stay, and a reviewed branch's plan names its
+# commit on its Reviewed: line, in place of the line it had or after its Issue: line.
+Write-Text (Join-Path $case 'plan.md') "# Plan: Fix B`nIssue: #5`n`n## Steps`n"
+Write-Text (Join-Path $case 'plan-reviewed.md') "# Plan: Fix B`nIssue: #5`nReviewed: 0000000`n`n## Steps`n"
+$seedBranch = '"branch":{"name":"fix-total","files":"branch","reviewed":true'
+$seedTail = '},"host":"host","absent":["marker.txt"]}'
+Write-Text (Join-Path $case 'eval.json') ($seedHead + '"plan":"plan.md",' + $seedBranch + $seedTail)
+$seeded = @(Get-EvalFixture $fx 'all')[0]
+$seededProject = New-EvalProject $seeded $repoRoot (Join-Path $Work 'seeded')
+$seededOrigin = Join-Path $Work 'seeded/github.com/fixture/app.git'
+$seededSha = "$(git --git-dir=$seededOrigin rev-parse --verify -q refs/heads/fix-total)".Trim()
+$onMain = "$(git --git-dir=$seededOrigin ls-tree -r --name-only main)" -split '\s+'
+$onBranch = "$(git --git-dir=$seededOrigin ls-tree -r --name-only fix-total)" -split '\s+'
+$seededPlan = @(Get-Content -LiteralPath (Join-Path $seededProject.App 'PLAN.md'))
+Write-Text (Join-Path $case 'eval.json') ($seedHead + '"plan":"plan-reviewed.md",' + $seedBranch + ',"stay":true' + $seedTail)
+$stayed = @(Get-EvalFixture $fx 'all')[0]
+$stayedProject = New-EvalProject $stayed $repoRoot (Join-Path $Work 'seeded-stay')
+$stayedPlan = @(Get-Content -LiteralPath (Join-Path $stayedProject.App 'PLAN.md'))
+$stayedSha = "$(git -C $stayedProject.App rev-parse HEAD)".Trim()
+Check 'setup: the host folder''s seed files replace the defaults and the branch is on origin with its files' (
+    (Get-Content -Raw -LiteralPath (Join-Path $seededProject.HostDir 'prs.json')) -eq (Get-Content -Raw -LiteralPath (Join-Path $case 'host/prs.json')) -and
+    (Get-Content -Raw -LiteralPath (Join-Path $seededProject.HostDir 'comments.json')).Trim() -eq '[]' -and
+    $seededSha -match '^[0-9a-f]{40}$' -and 'src/B.ps1' -in $onBranch -and 'src/B.ps1' -notin $onMain -and
+    "$(git -C $seededProject.App branch --show-current)".Trim() -eq 'main' -and
+    $seededPlan[1] -eq 'Issue: #5' -and $seededPlan[2] -eq "Reviewed: $seededSha" -and
+    "$(git -C $stayedProject.App branch --show-current)".Trim() -eq 'fix-total' -and
+    (Test-Path -LiteralPath (Join-Path $stayedProject.App 'src/B.ps1')) -and
+    $stayedPlan[2] -eq "Reviewed: $stayedSha" -and @($stayedPlan | Where-Object { $_ -like 'Reviewed:*' }).Count -eq 1) "$($seededPlan -join '|') $($stayedPlan -join '|') $seededSha $stayedSha"
+
+# files-absent passes when no path it names exists in the project's app folder, and fails naming each one that does.
+$absentApp = Join-Path $Work 'absent-app'
+New-Item -ItemType Directory -Force (Join-Path $absentApp 'out') | Out-Null
+Write-Text (Join-Path $absentApp 'out/x.txt') "x`n"
+Write-Text (Join-Path $absentApp 'y.txt') "y`n"
+$r = Test-EvalFilesAbsent $absentApp @('marker.txt', 'out/none.txt')
+$passes = $r.Pass
+$r = Invoke-EvalGrader 'files-absent' ([pscustomobject]@{ Absent = @('marker.txt', 'out/x.txt', 'y.txt'); Arguments = '1'; Plan = $null }) ([pscustomobject]@{ App = $absentApp; Base = $base })
+Check 'grader: files-absent passes when no named file exists and fails naming each one that does' ($passes -and -not $r.Pass -and $r.Detail.Contains('out/x.txt') -and $r.Detail.Contains('y.txt') -and -not $r.Detail.Contains('marker.txt')) $r.Detail
+
 # Each guard of Get-EvalFixture refuses a fixture it can't run, with a message that says why.
 $guards = @(
     [pscustomobject]@{ Case = 'an eval.json that isn''t JSON'; Json = 'not JSON {'; Message = "plan-issue/one: eval.json isn't JSON: " }

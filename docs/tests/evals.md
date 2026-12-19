@@ -53,8 +53,11 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
 - `repository`: the folder of plain files the harness builds the fixture's repository from, relative to the fixture's folder, `repo` by default, such as `../../fixture-repo`
 - `issues`: the issues the `gh` stand-in serves, in the shape `tests/e2e/gh.ps1` reads `issues.json`, relative to the fixture's folder, such as `../../fixture-issues.json`
 - `plan`: for `/execute-step` and `/replan-step`, the known plan the harness puts in the repository as an untracked `PLAN.md`, relative to the fixture's folder, such as `known-plan.md`: this repository's `.gitignore` leaves out every file named `PLAN.md`
-- `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when`, `diff-within-files` and `plan-unchanged`
+- `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when`, `diff-within-files`, `plan-unchanged` and `files-absent`
 - `comment`: for the `comment` grader, the text an issue comment must start with, such as `Plan snapshot.`
+- `host`: a folder, relative to the fixture's folder, that must exist: each `*.json` file in it, such as `prs.json`, `threads.json`, `reviews.json`, `comments.json` or `issues.json`, in the shapes `tests/e2e/gh.ps1` serves them, replaces the default the `gh` stand-in starts with
+- `branch`: an object `{ "name": "<branch>", "files": "<folder>", "stay": <true or false>, "reviewed": <true or false> }`: its `name` is a plain ref name of letters, digits, `.`, `_`, `/` and `-` that doesn't start with `-`, and its `files` a folder, relative to the fixture's folder, that must exist. After the fixture's first commit is on `origin`, the harness creates the branch from `main`, copies the folder's files over the project, commits them, pushes the branch to `origin` and switches back to `main`; with `stay` true it leaves the project on the branch, as a plan's checkout is, and with `reviewed` true the known plan it copies gets the line `Reviewed: <the branch's commit>` in place of its `Reviewed:` line, or after its `Issue:` line when it has none, so the state script reads the review as current. `stay` and `reviewed` are false by default
+- `absent`: for the `files-absent` grader, a list of paths relative to the fixture's project, none of which may exist after the run: the grader fails naming each one that does, and a fixture that names it with no `absent` path is refused
 - `rubric`: the judge's criteria, each an `id` and a `criterion`, one sentence a reader can check against the run
 
 To add one:
