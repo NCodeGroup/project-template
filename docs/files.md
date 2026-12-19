@@ -306,6 +306,10 @@ Replaced on every update. A project never edits them; an edit is discarded by th
 - `.template/find-merge-hotspots.mjs`: Lists the files the merges into the default branch change most, and the files that merges of the default branch into a branch conflicted in
   - It takes `--merges <n>`, 100 by default, and `--branch <ref>`, and needs Git 2.36 or later
   - `/audit-conventions` runs it to find a file that needs the paved path for high-churn files ([ADR-0904](../template/docs/decisions/project-template/0904-a-public-repository-merges-through-a-merge-queue-and-a-high-churn-file-takes-the-paved-path.md))
+- `.template/read-skill.mjs`: Writes a Copilot skill's text as it stood before it was split into parts, its entry's note and list of parts left out and each part's text in place of the line that names it, as `workflow/HybridWorkflow.psm1`'s `Join-HybridPart` joins it
+  - It follows the rules a split skill keeps ([ADR-0906](../template/docs/decisions/project-template/0906-a-shipped-skill-longer-than-one-read-is-split-into-parts-in-its-own-folder.md))
+  - `node .template/read-skill.mjs <skill folder> [--output <file>]`; it fails, naming the rule, on an entry without the note or the list, a part with no file, a pointer line not there exactly once or a file the list doesn't name
+  - A check of the project's own that compares each skill with its prompt reads the skill through it
 - `.template/template-owned.txt`: Written by each update, not rendered: the files the template owns in the project, one per line in ordinal order, every file the template's version renders that the project has, but those `_skip_if_exists` or `_merged_files` lists and those its `project_owned_files` answer names
   - A check of the project's own that skips the template's files reads it, rather than keep a list of its own
 
