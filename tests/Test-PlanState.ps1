@@ -1386,18 +1386,18 @@ $latePlanText = [IO.File]::ReadAllText($latePlan)
 
 Write-Text (Join-Path $lateRepo 'AGENTS.md') ($lateAgentsText + "- pre-release: untracked`n")
 Remove-Item -LiteralPath $lateLog
-$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'pre-release' = 'yes'; 'changelog-backfill' = '-' }
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'in-pre-release' = 'yes'; 'changelog-backfill' = '-' }
 $landing = (Get-State $lateRepo -NoFetch)['landing']
 Check 'pre-release: untracked without a stable tag is pre-release, and its tags below 1.0.0 need no changelog section' ($r.Ok -and $landing -like '* pre-release=untracked *') "$($r.Detail) landing='$landing'"
 
 Push-Location $lateRepo
 try { Invoke-Git tag v1.0.0 }
 finally { Pop-Location }
-$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'pre-release' = 'no'; 'changelog-backfill' = 'v1.0.0' }
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'in-pre-release' = 'no'; 'changelog-backfill' = 'v1.0.0' }
 Check 'pre-release: a stable tag merged into HEAD ends it, and the backfill counts the stable tag' $r.Ok $r.Detail
 Write-Text (Join-Path $lateRepo 'AGENTS.md') ($lateAgentsText + "- pre-release: tracked`n")
 Write-Text $lateLog "# Changelog`n`n## [Unreleased]`n`n## [1.0.0] - 2026-12-01`n"
-$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'pre-release' = 'no'; 'changelog-backfill' = '-' }
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'in-pre-release' = 'no'; 'changelog-backfill' = '-' }
 Check 'changelog-backfill: once the oldest release section is a stable version, a tag below 1.0.0 needs none, also when tracked' $r.Ok $r.Detail
 Remove-Item -LiteralPath $lateLog
 Write-Text (Join-Path $lateRepo 'AGENTS.md') ($lateAgentsText + "- pre-release: untracked`n")
@@ -1408,19 +1408,19 @@ finally { Pop-Location }
 Push-Location $lateRepo
 try { Invoke-Git tag 1.0.0 }
 finally { Pop-Location }
-$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'pre-release' = 'no'; 'changelog-backfill' = '1.0.0' }
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'in-pre-release' = 'no'; 'changelog-backfill' = '1.0.0' }
 Check 'pre-release: a stable tag without a leading v ends it too' $r.Ok $r.Detail
 Push-Location $lateRepo
 try { Invoke-Git tag -d 1.0.0 | Out-Null }
 finally { Pop-Location }
 
 Write-Text $latePlan $latePlanText.Replace('Release: v0.3.1', 'Release: v1.0.0')
-$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'pre-release' = 'no' }
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'in-pre-release' = 'no' }
 Check 'pre-release: a plan that releases the first stable version is not pre-release' $r.Ok $r.Detail
 Write-Text $latePlan $latePlanText
 
 Write-Text (Join-Path $lateRepo 'AGENTS.md') ($lateAgentsText + "- pre-release: maybe`n")
-$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'pre-release' = 'no' }
+$r = Test-State (Get-State $lateRepo -NoFetch) @{ 'in-pre-release' = 'no' }
 $landing = (Get-State $lateRepo -NoFetch)['landing']
 Check 'pre-release: another value prints as invalid and is not pre-release' ($r.Ok -and $landing -like '* pre-release=invalid *') "$($r.Detail) landing='$landing'"
 

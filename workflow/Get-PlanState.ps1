@@ -8,7 +8,7 @@
 .DESCRIPTION
     Reads the Git repository that contains the folder and prints one "key: value" line per fact, in a fixed order:
     folder, worktree, branch, push-branch, pr-branch, default, host, plan, issue, refs, target, feedback, release,
-    steps, reviewed, landing, pre-release, protected, protected-paths, ahead, behind, landed, pr, pr-branch-state,
+    steps, reviewed, landing, in-pre-release, protected, protected-paths, ahead, behind, landed, pr, pr-branch-state,
     merge, tag, renumber, releasing, conflicts, decision-renumber, rerender, changelog-format, changelog-version,
     changelog-backfill, changelog-duplicates, changelog-entries, version-file, unshipped-api, published, issue-state,
     issue-states, unfiled, dirty, plans, analyses and next. A fact that does not apply prints "-". With an origin
@@ -63,8 +63,8 @@
     the section leaves it out; a value may be written in backticks, and a value with a space is printed in double
     quotes.
     The Landing section's pre-release is tracked, the default, or untracked; any other value prints as invalid.
-    pre-release is yes while it is untracked, no tag merged into HEAD is a stable version (shaped like v1.2.3 or 1.2.3,
-    with a major version of 1 or more) and the plan's Release: version, when it has one, isn't stable; else no.
+    in-pre-release is yes while it is untracked, no tag merged into HEAD is a stable version (shaped like v1.2.3 or
+    1.2.3, with a major version of 1 or more) and the plan's Release: version, when it has one, isn't stable; else no.
     gate is the command /ship-plan runs before it pushes, or none.
     prelude is the PowerShell command that sets up the shell, such as putting a tool on PATH, before the gate and each
     Done-when command, or none. It is invalid unless it is one command on one line, with no ;, |, &, &&, || or #
@@ -1191,7 +1191,7 @@ try {
     Write-Output "steps: $steps"
     Write-Output "reviewed: $reviewed"
     Write-Output "landing: $landing"
-    Write-Output "pre-release: $preRelease"
+    Write-Output "in-pre-release: $preRelease"
     Write-Output "protected: $protected"
     Write-Output "protected-paths: $protectedPaths"
     Write-Output "ahead: $ahead"
