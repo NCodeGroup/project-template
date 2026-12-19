@@ -109,7 +109,10 @@
     and its number is the one a push would give it: the version the pull request names, raised past a version tag
     another plan took first (the template's ADR-0081). It prints nothing when that version is tagged, and with
     release: tag+release published, or a newer version is tagged. It counts the clone's own tags, which a checkout with
-    fetch-depth: 0 holds, since the job that runs it keeps no token.
+    fetch-depth: 0 holds, since the job that runs it keeps no token. A release that a later commit on the first-parent
+    history reverted before it was tagged, a commit whose message says This reverts commit <the release's commit>, as
+    git revert and GitHub's Revert button write it, gets nothing printed, with or without -RequireCommit, and the host
+    is told so.
 
 .PARAMETER RequireCommit
     With -Find, name the release's commit only when it is -Commit itself, and otherwise fail naming the version, the
@@ -581,6 +584,16 @@ function Find-ReleaseCommit([switch]$RequireCommit) {
             $landed = $sha
         }
         $landed = Get-PullMergeCommit $landed $tip
+    }
+    if ($landed -ne $tip) {
+        # A release whose change a later commit on the default branch reverted was never tagged and never will be: the
+        # run skips it rather than failing on it at every run until a newer release lands.
+        $revert = @(& git rev-list --first-parent --fixed-strings --grep "This reverts commit $landed" "$landed..$tip")
+        if ($LASTEXITCODE) { throw "Can't read the history from $landed to $tip (git rev-list exited $LASTEXITCODE), so whether a commit reverted the release $version can't be told." }
+        if ($revert.Count) {
+            Write-Host "The release $version landed in $landed, but $($revert[-1]) reverted it on the default branch before it was tagged: nothing is tagged or published."
+            return
+        }
     }
     if ($RequireCommit -and $landed -ne $tip) {
         $message = "The release $version landed in $landed, but the default branch has moved on to $tip since, and this run tags only the commit it tested, ${tip}: nothing is tagged or published."
