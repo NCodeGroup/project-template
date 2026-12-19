@@ -2159,6 +2159,21 @@ try {
     Set-OutsidePlan
     $r = Test-State (Get-State $oRepo) @{ reviewed = 'current'; landed = 'no'; pr = 'octo-org/target-clone#12 OPEN'; next = $oStray }
     Check 'outside: a commit that changes a file leaves an outside plan not landed, even under a Plan: subject' $r.Ok $r.Detail
+
+    # A merge commit is no empty Plan: commit, though its subject is one and its tree is that of each of its parents.
+    Push-Location $oRepo
+    try {
+        Invoke-Git reset -q --hard HEAD~1
+        Invoke-Git switch -q -c outside-side
+        Invoke-Git commit -q --allow-empty -m 'Re-plan step 2: Add c'
+        Invoke-Git switch -q worktree-outside
+        Invoke-Git merge -q --no-ff -m 'Plan: Merge outside-side' outside-side
+        Invoke-Git branch -q -d outside-side
+    }
+    finally { Pop-Location }
+    Set-OutsidePlan
+    $r = Test-State (Get-State $oRepo) @{ reviewed = 'current'; landed = 'no'; pr = 'octo-org/target-clone#12 OPEN'; next = $oStray }
+    Check 'outside: a merge commit leaves an outside plan not landed, even under a Plan: subject and with its parents'' tree' $r.Ok $r.Detail
 }
 finally { $env:PATH = $savedPath }
 

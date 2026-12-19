@@ -713,6 +713,7 @@ function Get-TargetRequests([string]$Target, [string]$Branch) {
         if (-not $owner) { return $null }
     }
     # The colon is written %3A, as for the branch's own list, so gh fills no :name placeholder.
+    # One page of 100, as for the branch's own list: the pull requests from one branch into the target are far fewer.
     $json = & gh api "repos/$Target/pulls?head=$([uri]::EscapeDataString($owner))%3A$([uri]::EscapeDataString($Branch))&state=all&per_page=100" 2>$null
     if ($LASTEXITCODE) { return $null }
     $json | Out-String
@@ -851,6 +852,9 @@ try {
     $fetchCall = $null; $tagsCall = $null
     $hasCli = $hostName -eq 'github' -and [bool](Get-Command gh -ErrorAction SilentlyContinue)
     $requestsCall = $null; $releaseCall = $null
+    # An outside plan, one with a valid Target: line and no Pull request: line, lands through a pull request into its
+    # target: the read of that pull request, landed, pr, pr-branch-state and next each take it from here.
+    $outside = $target -notin '-', 'invalid' -and $feedback -eq '-'
     if ($hostName -ne 'none' -and -not $NoFetch) { $fetchCall = Start-Concurrent $folder 'git' @('fetch', 'origin', '--prune', '--tags', '--quiet') }
     if ($hostName -ne 'none' -and $release -ne '-') { $tagsCall = Start-Concurrent $folder 'Get-OriginTags' -Functions 'Get-OriginTags' }
     $protectedCall = Start-Concurrent $folder 'Get-Protected' @($hostName, $default, $policy['protect']) -Functions 'Get-Protected', 'Invoke-HostApi'
@@ -858,7 +862,7 @@ try {
         # A feedback plan's commits go to the pull request it names: read that one by its number, not the branch's own.
         $requestsCall = Start-Concurrent $folder 'gh' @('api', "repos/{owner}/{repo}/pulls/$feedback")
     }
-    elseif ($hasCli -and $target -notin '-', 'invalid' -and $branch -ne '-' -and $branch -ne $default) {
+    elseif ($hasCli -and $outside -and $branch -ne '-' -and $branch -ne $default) {
         # An outside plan's pull request goes into its target, from the branch of the same name in the target's clone.
         $requestsCall = Start-Concurrent $folder 'Get-TargetRequests' @($target, $branch) -Functions 'Get-TargetRequests'
     }
@@ -902,7 +906,7 @@ try {
         $landed = if ($LASTEXITCODE -eq 0) { 'yes' } else { 'no' }
         # An outside plan's steps commit in its target's clone: once they are done and reviewed, its own branch holds
         # nothing to land (the template's ADR-0920).
-        $outsideDone = $target -notin '-', 'invalid' -and $feedback -eq '-' -and $total -gt 0 -and $done -eq $total -and $reviewed -eq 'current'
+        $outsideDone = $outside -and $total -gt 0 -and $done -eq $total -and $reviewed -eq 'current'
         if ($landed -eq 'no' -and $outsideDone -and (Test-EmptyPlanCommits $default)) { $landed = 'yes' }
     }
 
@@ -919,7 +923,6 @@ try {
 
     # Pull request
     $pr = '-'; $prNumber = ''; $prState = ''; $prMerge = ''; $prBase = ''; $requests = @(); $requestsRead = $false
-    $outside = $target -notin '-', 'invalid' -and $feedback -eq '-'
     if ($outside -and $hostName -eq 'github' -and $branch -ne '-' -and $branch -ne $default) {
         # The target's pull request merges in the target, not on this clone's default branch: name the newest, as
         # ship-plan takes it, by the target's name and its number.
