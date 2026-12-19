@@ -64,9 +64,15 @@ $coordinatorMissing = @(
 )
 Check 'workflow: an executor that cannot run the Done-when command leaves the check to the coordinator' (-not $coordinatorMissing) ($coordinatorMissing -join ', ')
 # A generated file's text; a Copilot skill's SKILL.md gives the text the skill held before its split, its parts back
-# in place (the template's ADR-0907).
+# in place (the template's ADR-0907), and a body partial a command shares with its Copilot variant, such as
+# workflow\templates\_run-epic-body.md, gives its text with each {{PROMPT:_<name>}} include expanded, as every copy
+# holds it, so a check of it still finds a paragraph moved into a part of its own (the template's ADR-0904). Every
+# other template is read as it stands, since some checks look for an include token itself in one.
 function Read-GeneratedText([string]$Full) {
-    if ((Split-Path -Leaf $Full) -ceq 'SKILL.md') { Join-HybridPart (Split-Path -Parent $Full) } else { [IO.File]::ReadAllText($Full) }
+    $leaf = Split-Path -Leaf $Full
+    if ($leaf -ceq 'SKILL.md') { Join-HybridPart (Split-Path -Parent $Full) }
+    elseif ($leaf -cmatch '^_[a-z0-9-]+-body\.md\z') { Expand-HybridInclude (Read-HybridTemplateFile $Full).Body }
+    else { [IO.File]::ReadAllText($Full) }
 }
 # Each issue fix's text in the files it must reach: "<path>: <text>" for each one missing, or "<path>: the file is missing".
 function Get-MissingText([string[]]$Path, [string[]]$Text) {
@@ -697,7 +703,8 @@ $m += @(Get-MissingText $copilotEpicRunFiles (@('`.github/skills/<name>/SKILL.md
 $m += @(foreach ($p in $copilotEpicRunFiles) { $full = Join-Path $repoRoot $p; if (Test-Path -LiteralPath $full) { $t = (Read-GeneratedText $full); foreach ($x in 'ExitWorktree', 'EnterWorktree', '.claude/commands/', '$ARGUMENTS', '{{', 'as a background command') { if ($t.Contains($x)) { "${p}: has $x" } } } })
 $m += @(foreach ($p in $epicRunFiles) { $full = Join-Path $repoRoot $p; if ((Test-Path -LiteralPath $full) -and ([regex]::Matches((Read-GeneratedText $full), [regex]::Escape('$ARGUMENTS')).Count -ne 1 -or (Read-GeneratedText $full).Contains('{{'))) { "${p}: the arguments placeholder is not there exactly once, or a template token is left" } })
 # Each section of another command that run-epic follows by name is still in that command's templates, so a pass can't point at a section that's gone.
-$epicBody = [IO.File]::ReadAllText((Join-Path $workflow 'templates\_run-epic-body.md'))
+# The body is read with its includes expanded, so a section named in one of its parts counts.
+$epicBody = Read-GeneratedText (Join-Path $workflow 'templates\_run-epic-body.md')
 $epicCommands = @{ 'run-issues.md' = '`run-issues`'' '; 'run-issues-copilot.md' = '`run-issues`'' '; '_run-feedback-body.md' = '`run-feedback`''s '; '_address-feedback-body.md' = '`address-feedback`''s ' }
 $epicSections = [ordered]@{ 'run-issues.md' = @('Stop the Line'); 'run-issues-copilot.md' = @('Stop the Line'); '_run-feedback-body.md' = @('Each Pass', 'Recommend the Merge', 'Land the Pull Request'); '_address-feedback-body.md' = @('Start') }
 $m += @(foreach ($file in $epicSections.Keys) {
