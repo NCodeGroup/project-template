@@ -1549,11 +1549,11 @@ if (-not $IsWindows) {
     chmod +x (Join-Path $outsideBin 'copilot')
 }
 $outsideRun = {
-    param([string]$Target, [string]$Files, [string]$Text, [string]$Listed = '`a.txt` (edit)', [string]$Extra = '', [string]$Git = '', [string]$Bin = $outsideBin, [switch]$Crlf)
+    param([string]$Target, [string]$Files, [string]$Text, [string]$Listed = '`a.txt` (edit)', [string]$Extra = '', [string]$Git = '', [string]$Bin = $outsideBin, [switch]$Crlf, [string]$Encoding = '')
     $check = "if ((Get-Content -Raw -LiteralPath '$(Join-Path $outsideClone 'a.txt')').Trim() -eq '$Text') { exit 0 } else { exit 1 }"
     [IO.File]::WriteAllText((Join-Path $outsideTree 'PLAN.md'), "# Plan: outside`nIssue: #1`nTarget: $Target`n`n## Context for the executor`n- Build: ``none```n`n## Decisions`n- none`n`n## Steps`n`n### [ ] 1. Edit a`n- Files: $Listed`n- Done when: ``$check```n")
     if ($Crlf) { $p = Join-Path $outsideTree 'PLAN.md'; [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace("`n", "`r`n")) }
-    $command = "`$env:OUTSIDE_FILES = '$Files'; `$env:OUTSIDE_GIT = '$Git'; `$env:OUTSIDE_TEXT = '$Text'; `$env:PATH = '$Bin' + [IO.Path]::PathSeparator + `$env:PATH; if ((Get-Command copilot | Select-Object -First 1).Source -notlike '$Bin*') { 'the stand-in copilot did not resolve'; exit 9 }; if ('$Extra' -like '*claude*' -and (Get-Command claude | Select-Object -First 1).Source -notlike '$Bin*') { 'the stand-in claude did not resolve'; exit 9 }; try { & '$(Join-Path $workflow 'Invoke-PlanSteps.ps1')' -Plan '$(Join-Path $outsideTree 'PLAN.md')' -MaxAttempts 1 $Extra; exit `$LASTEXITCODE } catch { 'stopped: ' + `$_.Exception.Message; exit 1 }"
+    $command = "$(if ($Encoding) { "[Console]::OutputEncoding = [Text.Encoding]::GetEncoding('$Encoding'); " })`$env:OUTSIDE_FILES = '$Files'; `$env:OUTSIDE_GIT = '$Git'; `$env:OUTSIDE_TEXT = '$Text'; `$env:PATH = '$Bin' + [IO.Path]::PathSeparator + `$env:PATH; if ((Get-Command copilot | Select-Object -First 1).Source -notlike '$Bin*') { 'the stand-in copilot did not resolve'; exit 9 }; if ('$Extra' -like '*claude*' -and (Get-Command claude | Select-Object -First 1).Source -notlike '$Bin*') { 'the stand-in claude did not resolve'; exit 9 }; try { & '$(Join-Path $workflow 'Invoke-PlanSteps.ps1')' -Plan '$(Join-Path $outsideTree 'PLAN.md')' -MaxAttempts 1 $Extra; exit `$LASTEXITCODE } catch { 'stopped: ' + `$_.Exception.Message; exit 1 }"
     $out = & pwsh -NoProfile -NonInteractive -Command $command 2>&1 | Out-String
     [pscustomobject]@{ Code = $LASTEXITCODE; Output = $out }
 }
@@ -1582,6 +1582,16 @@ $outsideFailures = @(
     if ((git -C $outsideClone rev-list --count HEAD) -ne '2' -or (git -C $outsideTree rev-list --count HEAD) -ne '1') { 'a stopped run made a commit' }
 )
 Check 'workflow: Invoke-PlanSteps commits an outside plan''s step in the target''s clone, staging only its listed files, with no commit in the plan''s worktree, and stops on an unlisted file, another branch or a Target: line that isn''t a plain owner/repo' (-not $outsideFailures) ($outsideFailures -join '; ')
+# A step whose Files line names a file with a non-ASCII name in the clone passes whatever the console's encoding: the
+# runner reads git's output as UTF-8.
+$nonAsciiName = "caf$([char]0xE9).txt"
+$nonAsciiCount = git -C $outsideClone rev-list --count HEAD
+$run = & $outsideRun 'fixture/target' "a.txt,$nonAsciiName" 'six' "``a.txt`` (edit), ``$nonAsciiName`` (new)" -Encoding 'iso-8859-1'
+& git -C $outsideClone cat-file -e "HEAD:$nonAsciiName" 2>$null
+$nonAsciiCommitted = $LASTEXITCODE -eq 0
+Check 'workflow: Invoke-PlanSteps reads a non-ASCII file name in an outside plan''s clone as UTF-8, whatever the console''s encoding' ($run.Code -eq 0 -and $nonAsciiCommitted) "exit $($run.Code), committed: $nonAsciiCommitted, $($run.Output.Trim())"
+if ((git -C $outsideClone rev-list --count HEAD) -ne $nonAsciiCount) { Invoke-Git -C $outsideClone reset -q --hard HEAD~1 } else { Invoke-Git -C $outsideClone reset -q --hard }
+Invoke-Git -C $outsideClone clean -q -fd
 # An outside plan's clone holds only the plan's work: the run stops on a dirty clone even with -AllowDirty, on -NoCommit
 # and on a missing clone, stages a listed file only when it changed, and makes no commit for a step that lists no file.
 $outsideGuardFailures = @(
