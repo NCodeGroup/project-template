@@ -520,6 +520,11 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` shows the landing summary and goes on without asking when the extra instructions say `answered`, which also answers `run-feedback`'s question
   - **For:** Always
+- `ship-plan` lands an outside plan through one draft pull request to its target
+  - It compares both commits on the `Reviewed:` line with the plan's head and the clone's, and pushes the clone's branch to the target or the person's fork, never creating one
+  - It opens the draft with the plan's own description and writes nothing else to another owner's repositories
+  - It runs no gate, writes no changelog entry, tags and publishes nothing, names the pull request in its report and stops with the commands to run when it can't push
+  - **For:** Always
 
 ## `triage-issues`
 

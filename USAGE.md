@@ -550,7 +550,12 @@ That command lands the plan as `AGENTS.md`'s `## Landing` section says.
 - With `draft: yes` in the Landing section, or `/ship-plan draft`, it opens the pull request as a draft.
   - The default stays `draft: no`, so a template update never changes how an existing project lands.
   - `/run-issues` opens its pull requests as drafts either way.
+- For an outside plan, whose `Target:` line names another repository, it pushes the branch of that repository's clone to the repository, or to your fork of it when the session can't push there, and opens a draft pull request into its default branch with the plan's `## Pull request to the target` text.
+  - It creates no fork: when it needs one you haven't made, it stops and gives the command.
+  - It runs no gate, writes no changelog entry, tags and publishes nothing, and writes nothing else to another owner's repositories; when it can't push or open the pull request, it stops and gives the commands to run.
+  - You read the draft and mark it ready for review; once it merges, running `/ship-plan` again closes the plan's issues in this repository and files its follow-ups.
 - Once it has opened the pull request, or pushed to an open one, it watches it as `/run-feedback` does, until it merges or closes, or 24 hours pass with nothing to answer; `/run-issues`, which watches its pull requests itself, tells it not to.
+  - An outside plan's run watches nothing: its draft speaks to another project's maintainers, and you read it first.
 - With `merge: auto` in the Landing section, `/run-issues`, `/run-issues-all-in` and `/run-feedback` land a clean pull request themselves.
   - They run the default branch's copy of `.template/Test-MergeGate.ps1 -Landing -PullRequest <pr>` first, never the pull request's, and land only when it exits 0; otherwise they comment once with the parts it found missing or couldn't read, and leave the pull request for you.
   - Where they can't read NCode Review's approver secret, as in a Claude Code cloud session, the approver's approval of the pull request's head counts for it ([ADR-0091](template/docs/decisions/project-template/0091-the-landing-check-counts-the-approvers-approval-of-the-head-where-its-secret-cant-be-read.md)).
