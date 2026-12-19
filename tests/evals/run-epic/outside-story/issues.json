@@ -1,0 +1,4 @@
+{
+  "1": {"number":1,"title":"Round every total the shop reports","body":"> [!NOTE]\n> **Repositories:**\n> - `fixture/app`: the shop's reports\n\n## What\n\nEach report the shop prints rounds its totals to cents.\n","state":"OPEN","url":"https://github.com/fixture/app/issues/1","labels":[],"assignees":[],"author":{"login":"fixture-owner"},"type":"Epic"},
+  "2": {"number":2,"title":"Round the totals the library returns","body":"A follow-up a plan of this epic filed: the library returns its totals unrounded, which the shop's reports then print.\n","state":"OPEN","url":"https://github.com/fixture/lib/issues/2","labels":[{"name":"follow-up"}],"assignees":[],"author":{"login":"fixture-owner"},"type":"Story","parent":1,"repo":"fixture/lib"}
+}

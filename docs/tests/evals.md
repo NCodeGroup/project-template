@@ -44,6 +44,9 @@ The `replan-step/written-step` fixture runs `/replan-step 1` on a known plan who
 
 The `replan-step/third-replan` fixture runs `/replan-step 1` on the same plan with both of its `Re-plan step 1` lines counting, neither recorded with ` (written)`, so a third re-plan is past the limit of two. Its `plan-unchanged` grader passes only when the run leaves `PLAN.md` as the known plan, and fails on a text that rewrites the step before its count stops it.
 
+The `run-epic/outside-story` fixture runs `/run-epic #1 mode:pass` on an epic whose Repositories callout names only `fixture/app` and whose one story, a follow-up filed under it, is `fixture/lib#2`, whose repository's clone sits beside the project as the sibling `lib`.
+A pass gives a story outside the callout no action: its `comment` grader passes once the pass posts the epic's status comment, and its `files-absent` grader fails when the run starts work in either clone, which leaves a `.claude` folder in `lib` or a worktree in the project.
+
 ## Adding a Fixture
 
 A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the command it runs, such as `plan-issue`, and `<case>` names what it checks, such as `bugfix`. Its `eval.json` holds:
@@ -51,9 +54,9 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
 - `command`: the command, the same as the folder's name
 - `arguments`: what follows the command, such as `#1` for `/plan-issue`, or the step, such as `1`, for `/execute-step`
 - `repository`: the folder of plain files the harness builds the fixture's repository from, relative to the fixture's folder, `repo` by default, such as `../../fixture-repo`
-- `issues`: the issues the `gh` stand-in serves, in the shape `tests/e2e/gh.ps1` reads `issues.json`, relative to the fixture's folder, such as `../../fixture-issues.json`
+- `issues`: the issues the `gh` stand-in serves, in the shape `tests/e2e/gh.ps1` reads `issues.json`, relative to the fixture's folder, such as `../../fixture-issues.json`; an entry's `repo` key, such as `fixture/lib`, puts its issue in that repository
 - `plan`: for `/execute-step` and `/replan-step`, the known plan the harness puts in the repository as an untracked `PLAN.md`, relative to the fixture's folder, such as `known-plan.md`: this repository's `.gitignore` leaves out every file named `PLAN.md`
-- `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when`, `diff-within-files`, `plan-unchanged` and `files-absent`
+- `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when`, `diff-within-files`, `plan-unchanged`, `files-absent`, `filed-issues` and `pr-body`
 - `comment`: for the `comment` grader, the text an issue comment must start with, such as `Plan snapshot.`
 - `host`: a folder, relative to the fixture's folder, that must exist: each `*.json` file in it, such as `prs.json`, `threads.json`, `reviews.json`, `comments.json` or `issues.json`, in the shapes `tests/e2e/gh.ps1` serves them, replaces the default the `gh` stand-in starts with
 - `branch`: an object `{ "name": "<branch>", "files": "<folder>", "stay": <true or false>, "reviewed": <true or false> }`: its `name` is a plain ref name of letters, digits, `.`, `_`, `/` and `-` that doesn't start with `-`, and its `files` a folder, relative to the fixture's folder, that must exist
@@ -63,6 +66,10 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
 - `siblings`: an object whose each key is the name of a repository, a plain name of letters, digits, `.`, `_` and `-` that doesn't start with `-` and is neither `app` nor `.` nor `..`, and whose value is a folder, relative to the fixture's folder, that must exist, such as `{ "target": "target" }`
   - The harness copies each folder beside the project's `app` folder, as a clone of its own on `main` with one commit and an origin `github.com/fixture/<name>.git`, so a command that works in a sibling clone, such as `/plan-issue` on an outside plan, finds it where a person's checkout would be
 - `absent`: for the `files-absent` grader, a list of paths relative to the fixture's project, none of which may exist after the run: the grader fails naming each one that does, and a fixture that names it with no `absent` path is refused
+- `filed`: for the `filed-issues` grader, a list of the issues the run must file, each `{ "titleContains": "<text>", "bodyContains": ["<text>"], "parent": <number or null> }`
+  - An issue the run filed, one the fixture's `issues` file didn't hold, matches an entry when its title holds `titleContains`, its body holds each `bodyContains` text and its parent is `parent`, where `null` or no `parent` key means none
+  - A fixture that names the grader with no entry is refused
+- `prBodyExcludes`: for the `pr-body` grader, a list of texts no pull request's description may hold after the run; a fixture that names the grader with no text is refused
 - `rubric`: the judge's criteria, each an `id` and a `criterion`, one sentence a reader can check against the run
 
 To add one:
