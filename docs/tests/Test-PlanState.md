@@ -62,4 +62,8 @@
     - It leaves out the pull requests other plans opened from it
     - It finds a merged one so the plan reads as landed
     - It prints `pr-branch-state` as `new`, `ours`, `landed` for a tip on the default branch or a merged pull request's head, `busy <number>`, `other` or `unknown`
+  - For an outside plan, whose `Target:` line names another repository:
+    - It prints that line as `target`, `invalid` for a value that isn't a plain `owner/repo` and `-` without the line
+    - It reads the review as `current` only while both commits on its `Reviewed:` line match, the plan's and that of the target's clone beside the checkout, and as `stale` once the clone moves
+    - It reads as `stale` a review that names only the plan's commit, a target with no clone, and a plan without a `Target:` line whose review names two commits
   - **For:** Always
