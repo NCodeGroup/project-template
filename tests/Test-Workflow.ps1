@@ -1473,7 +1473,7 @@ $outsideRun = {
     $check = "if ((Get-Content -Raw -LiteralPath '$(Join-Path $outsideClone 'a.txt')').Trim() -eq '$Text') { exit 0 } else { exit 1 }"
     [IO.File]::WriteAllText((Join-Path $outsideTree 'PLAN.md'), "# Plan: outside`nIssue: #1`nTarget: $Target`n`n## Context for the executor`n- Build: ``none```n`n## Decisions`n- none`n`n## Steps`n`n### [ ] 1. Edit a`n- Files: $Listed`n- Done when: ``$check```n")
     if ($Crlf) { $p = Join-Path $outsideTree 'PLAN.md'; [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace("`n", "`r`n")) }
-    $command = "`$env:OUTSIDE_FILES = '$Files'; `$env:OUTSIDE_GIT = '$Git'; `$env:OUTSIDE_TEXT = '$Text'; `$env:PATH = '$Bin' + [IO.Path]::PathSeparator + `$env:PATH; if ((Get-Command copilot | Select-Object -First 1).Source -notlike '$Bin*') { 'the stand-in copilot did not resolve'; exit 9 }; try { & '$(Join-Path $workflow 'Invoke-PlanSteps.ps1')' -Plan '$(Join-Path $outsideTree 'PLAN.md')' -MaxAttempts 1 $Extra; exit `$LASTEXITCODE } catch { 'stopped: ' + `$_.Exception.Message; exit 1 }"
+    $command = "`$env:OUTSIDE_FILES = '$Files'; `$env:OUTSIDE_GIT = '$Git'; `$env:OUTSIDE_TEXT = '$Text'; `$env:PATH = '$Bin' + [IO.Path]::PathSeparator + `$env:PATH; if ((Get-Command copilot | Select-Object -First 1).Source -notlike '$Bin*') { 'the stand-in copilot did not resolve'; exit 9 }; if ('$Extra' -like '*claude*' -and (Get-Command claude | Select-Object -First 1).Source -notlike '$Bin*') { 'the stand-in claude did not resolve'; exit 9 }; try { & '$(Join-Path $workflow 'Invoke-PlanSteps.ps1')' -Plan '$(Join-Path $outsideTree 'PLAN.md')' -MaxAttempts 1 $Extra; exit `$LASTEXITCODE } catch { 'stopped: ' + `$_.Exception.Message; exit 1 }"
     $out = & pwsh -NoProfile -NonInteractive -Command $command 2>&1 | Out-String
     [pscustomobject]@{ Code = $LASTEXITCODE; Output = $out }
 }
@@ -1579,8 +1579,14 @@ $outsidePlannerFailures = @(
     if ($run.Code -ne 0) { "a step the planner completed with its listed file: exit $($run.Code), expected 0: $($run.Output.Trim())" }
     if ($run.Output -notmatch 're-planned \(copilot\) .*committed in \S') { 'the summary row of the step the planner completed does not say it was committed in the clone' }
     if ((git -C $outsideClone rev-list --count HEAD) -ne [string]([int]$before + 1) -or ((@(git -C $outsideClone show --name-only --format= HEAD) -join ',') -ne 'a.txt') -or (git -C $outsideClone status --porcelain)) { 'the step the planner completed did not commit a.txt alone in the clone' }
+    # A step the planner marks done with every listed file as it was commits nothing, and its row says so.
+    $before = git -C $outsideClone rev-list --count HEAD
+    $run = & $outsideRun 'fixture/target' '' 'eight' '`a.txt` (edit)' '-Replan copilot' '' $outsidePlannerBin
+    if ($run.Code -ne 0) { "a step the planner completed with no file changed: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    if ($run.Output -notmatch 're-planned \(copilot\) .*no commit: the step changed no file' -or $run.Output -match 're-planned \(copilot\) .*committed in') { 'the summary row of a step the planner completed with no file changed does not say no commit was made' }
+    if ((git -C $outsideClone rev-list --count HEAD) -ne $before) { 'a step the planner completed with no file changed made a commit in the clone' }
 )
-Check 'workflow: Invoke-PlanSteps commits a step the planner completed in the outside plan''s clone and says so in its summary row, and stops on a file the planner changed there that the step doesn''t list' (-not $outsidePlannerFailures) ($outsidePlannerFailures -join '; ')
+Check 'workflow: Invoke-PlanSteps commits a step the planner completed in the outside plan''s clone, saying in its summary row whether it did, and stops on a file the planner changed there that the step doesn''t list' (-not $outsidePlannerFailures) ($outsidePlannerFailures -join '; ')
 # The runner stops an outside plan on a target folder that is a subfolder of a repository, not a clone's root, and on
 # a clone with no user.email, with the global and system Git configuration kept from giving one, and gives the claude
 # re-planner --add-dir <clone>: a stand-in claude first on PATH records its arguments after -p and the prompt.

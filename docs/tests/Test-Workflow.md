@@ -109,7 +109,7 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `Invoke-PlanSteps.ps1` commits an outside plan's step when its executor stages the work with `git rm` or `git mv`, stops on a rename whose old path the step doesn't list, and reads a Files path written with a backslash or a leading `./` as git lists it
   - **For:** Always
-- `Invoke-PlanSteps.ps1` commits a step the planner completed in the outside plan's clone and says so in its summary row, and stops on a file the planner changed there that the step doesn't list
+- `Invoke-PlanSteps.ps1` commits a step the planner completed in the outside plan's clone, saying in its summary row whether it did, and stops on a file the planner changed there that the step doesn't list
   - **For:** Always
 - `Invoke-PlanSteps.ps1` stops an outside plan on a target folder that isn't a clone's root and on a clone with no `user.email`, and gives the `claude` re-planner `--add-dir <clone>`
   - **For:** Always
