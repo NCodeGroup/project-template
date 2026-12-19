@@ -34,7 +34,7 @@
     ".claude/commands/run-issues-all-in.md": 36356,
     ".claude/commands/run-issues.md": 169198,
     ".claude/commands/ship-plan.md": 147263,
-    ".claude/commands/triage-issues.md": 52909,
+    ".claude/commands/triage-issues.md": 53543,
     ".github/agents/copilot-implementer.agent.md": 10284,
     ".github/agents/copilot-orchestrator.agent.md": 33637,
     ".github/agents/copilot-planner.agent.md": 150998,
@@ -79,7 +79,7 @@
     ".github/prompts/run-issues-all-in.prompt.md": 37013,
     ".github/prompts/run-issues.prompt.md": 172926,
     ".github/prompts/ship-plan.prompt.md": 149088,
-    ".github/prompts/triage-issues.prompt.md": 53091,
+    ".github/prompts/triage-issues.prompt.md": 53725,
     ".github/skills/address-feedback/SKILL.md": 12701,
     ".github/skills/address-feedback/references/checkout.md": 7236,
     ".github/skills/address-feedback/references/plan-fixes.md": 9214,
@@ -390,7 +390,7 @@
     ".github/skills/triage-issues/references/issue-links.md": 4469,
     ".github/skills/triage-issues/references/open-pull-requests.md": 1574,
     ".github/skills/triage-issues/references/steps-1.md": 12673,
-    ".github/skills/triage-issues/references/steps-2.md": 15063,
+    ".github/skills/triage-issues/references/steps-2.md": 15697,
     ".github/skills/triage-issues/references/template-feedback.md": 8908
   }
 }
