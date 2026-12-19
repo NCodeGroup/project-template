@@ -212,6 +212,31 @@ Add-Commit $targetClone 'more.txt' 'Plan step 2: More'
 $r = Test-State (Get-State $targetPlan -NoFetch) @{ target = 'octo-org/target-clone'; reviewed = 'stale'; next = 'review-plan-diff' }
 Check 'target: an outside plan reads stale once the target''s clone moves' $r.Ok $r.Detail
 
+# 6b. Reads that fail answer stale, and the plan's text is read as the state script says: a plan with CRLF line
+# endings, a Target: line below the first ## heading and a target folder that is no clone's root.
+$targetCurrent = "$(Get-Head $targetPlan) $(Get-Head $targetClone)"
+$targetText = (New-PlanText 'x' $targetCurrent).Replace("Release: v0.2.0`n", "Target: octo-org/target-clone`n")
+[IO.File]::WriteAllText($targetPlanFile, $targetText.Replace("`n", "`r`n"))
+$r = Test-State (Get-State $targetPlan -NoFetch) @{ target = 'octo-org/target-clone'; reviewed = 'current' }
+Check 'target: an outside plan whose PLAN.md has CRLF line endings reads current' $r.Ok $r.Detail
+Write-Text $targetPlanFile (New-PlanText 'x' "$(Get-Head $targetPlan) $('0' * 40)").Replace("Release: v0.2.0`n", "Target: octo-org/target-clone`n")
+$r = Test-State (Get-State $targetPlan -NoFetch) @{ target = 'octo-org/target-clone'; reviewed = 'stale' }
+Check 'target: an outside plan whose Reviewed: line names a commit the clone lacks reads stale' $r.Ok $r.Detail
+Write-Text $targetPlanFile (New-PlanText 'x' (Get-Head $targetPlan)).Replace("## Steps`n", "## Steps`nTarget: octo-org/target-clone`n")
+$r = Test-State (Get-State $targetPlan -NoFetch) @{ target = '-'; reviewed = 'current' }
+Check 'target: a Target: line below the first ## heading is not read' $r.Ok $r.Detail
+# The target's folder is a plain folder inside another repository, whose HEAD Git would read without the root check.
+$nested = Join-Path $Work 'nested'
+$nestedPlan = Join-Path $nested 'plan'
+New-Item -ItemType Directory -Force (Join-Path $nested 'folder-only') | Out-Null
+Push-Location $nested
+try { Invoke-Git init -q -b main; Invoke-Git clone -q $origin $nestedPlan }
+finally { Pop-Location }
+Add-Commit $nested 'outer.txt' 'Outer'
+Write-Text (Join-Path $nestedPlan 'PLAN.md') (New-PlanText 'x' "$(Get-Head $nestedPlan) $(Get-Head $nested)").Replace("Release: v0.2.0`n", "Target: octo-org/folder-only`n")
+$r = Test-State (Get-State $nestedPlan -NoFetch) @{ target = 'octo-org/folder-only'; reviewed = 'stale' }
+Check 'target: an outside plan whose target folder is no clone''s root reads stale' $r.Ok $r.Detail
+
 # 7. AGENTS.md with a Landing section, review at the new HEAD, then an empty commit.
 Write-Text (Join-Path $repo 'AGENTS.md') @'
 # Demo

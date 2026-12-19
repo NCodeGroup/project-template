@@ -66,4 +66,6 @@
     - It prints that line as `target`, `invalid` for a value that isn't a plain `owner/repo` and `-` without the line
     - It reads the review as `current` only while both commits on its `Reviewed:` line match, the plan's and that of the target's clone beside the checkout, and as `stale` once the clone moves
     - It reads as `stale` a review that names only the plan's commit, a target with no clone, and a plan without a `Target:` line whose review names two commits
+    - It reads as `stale` a review that names a commit the clone lacks and a target folder that is no clone's root
+    - It reads a plan with CRLF line endings as it reads one with LF, and ignores a `Target:` line below the first `## ` heading
   - **For:** Always
