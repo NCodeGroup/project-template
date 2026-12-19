@@ -112,7 +112,14 @@ function Get-TargetClone([string]$Text, [string]$Root) {
 # -Unstaged, only a path the working tree changed since the index, the paths git add can still stage: one already
 # staged, such as a deletion by git rm or a rename's old path, is in the commit as it is, and git add fails on it.
 function Get-ChangedFile([string]$Folder, [switch]$Unstaged) {
-    $out = (git -C $Folder -c core.quotePath=false status --porcelain -z --untracked-files=all) -join "`n"
+    # Git writes paths as UTF-8, while PowerShell decodes a command's output with the console's encoding, which on a
+    # Windows console is an OEM code page: read this call's output as UTF-8.
+    $encoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+        $out = (git -C $Folder -c core.quotePath=false status --porcelain -z --untracked-files=all) -join "`n"
+    }
+    finally { [Console]::OutputEncoding = $encoding }
     if ($LASTEXITCODE -ne 0) { throw "git status failed in $Folder." }
     $fields = $out -split "`0"
     for ($i = 0; $i -lt $fields.Count; $i++) {
