@@ -276,7 +276,9 @@ It does the same when another pull request leaves a waiting pull request, or an 
 
 It does the same when the default branch takes a template update after the plan changed an answer in `.copier-answers.yml`: the steps merge the default branch in and render the plan's answers again at the new version.
 
-It leaves out an issue whose files all lie in another repository, as its Repositories callout or body says, and names the `/plan-issue <owner/repo>#<number>` that plans it from a session in that repository.
+It leaves out an issue whose files all lie in another repository that is a template project, as its Repositories callout or body says, and names the `/plan-issue <owner/repo>#<number>` that plans it from a session in that repository.
+
+When that repository is no template project, one without `.template/Get-PlanState.ps1`, it plans the issue as an outside plan and ends the entry once its draft pull request there is open, for you to read and mark ready ([ADR-0920](template/docs/decisions/project-template/0920-an-outside-plan-commits-in-its-targets-clone-and-lands-through-a-draft-pull-request.md)).
 
 It leaves out an issue you name whose change has already landed on the default branch, and closes it with an `Autopilot:` comment naming the commit that landed it; `/run-issues-all-in` does the same. It leaves out an issue you name that is already closed too, naming the commit that closed it, and makes no worktree for it.
 
@@ -449,6 +451,7 @@ The levels are Jira's: Epic › Story, Task or Bug › Sub-task ([ADR-0051](temp
   - Once every story is Done, it posts the epic's retrospective, files the issues that record its lessons, each in the repository whose files it changes, and closes the epic: one Task in the epic's repository when every lesson belongs there, or else an Epic there with one Task per repository as its sub-issues.
     - A lesson for a repository the pass doesn't work in gets no issue: the retrospective names it for you to file.
   - It works only in the repositories the epic's Repositories callout names, and holds a story until its blocker's release is published, such as a library's version on nuget.org or an image's recorded digest in its registry ([ADR-0072](template/docs/decisions/project-template/0072-a-story-blocked-by-an-image-release-starts-once-the-registry-lists-its-digest.md)).
+    - A story in a repository that is no template project runs as an outside plan from the main checkout you started the run in: it waits on you once its draft pull request there is open, and is done once that pull request merges ([ADR-0920](template/docs/decisions/project-template/0920-an-outside-plan-commits-in-its-targets-clone-and-lands-through-a-draft-pull-request.md)).
   - In a Claude Code cloud session, each story's actions run in a child session of its own, so a repository's stories run side by side up to that limit, the session checks in every hour, and a stopped story is reported once ([ADR-0098](template/docs/decisions/project-template/0098-runs-watch-their-pull-requests-fix-what-blocks-them-and-run-independent-work-side-by-side.md)).
     - Each story's child session also attaches the other repositories its story needs that the epic's Repositories callout names, and every one of them for a merged story, so its plan reads their code and files its follow-ups there ([ADR-0099](template/docs/decisions/project-template/0099-epic-workers-reach-their-storys-repositories-and-person-only-work-stays-off-the-epic.md)).
     - Claude Code's auto mode may refuse to attach a repository even though `.claude/settings.json` allows it. The pass then stops before any action and names each repository it couldn't attach.
