@@ -342,6 +342,10 @@ $fixtureTag = Join-Path $nodeFixture 'tag.yml'
 [IO.File]::WriteAllText($fixtureTag, "value: !custom [a, b]`n")
 $fixtureOutput = node "$repoRoot/tests/node/check-yaml.mjs" $fixtureGood $fixtureBad $fixtureTag 2>&1 | Out-String
 Check 'tests/node/check-yaml.mjs: names an invalid YAML file and one with an unknown tag, and only them, and exits 1' ($LASTEXITCODE -eq 1 -and $fixtureOutput.Contains("${fixtureBad}: ") -and $fixtureOutput.Contains("${fixtureTag}: ") -and -not $fixtureOutput.Contains($fixtureGood)) $fixtureOutput.Trim()
+$fixtureFlowPush = Join-Path $nodeFixture 'flow-push.yml'
+[IO.File]::WriteAllText($fixtureFlowPush, "on: { push: { branches: [main] } }`njobs: {}`n")
+$fixtureOutput = node "$repoRoot/tests/node/push-triggers.mjs" "$repoRoot/template/.template/check-default-branch.mjs" $fixtureFlowPush 2>&1 | Out-String
+Check 'tests/node/push-triggers.mjs: names a workflow whose push trigger it can''t read and exits 1' ($LASTEXITCODE -eq 1 -and $fixtureOutput.Contains("${fixtureFlowPush}: unreadable")) $fixtureOutput.Trim()
 $fixtureOutput = node "$repoRoot/tests/node/pwsh-steps.mjs" $fixtureTag 2>&1 | Out-String
 Check 'tests/node/pwsh-steps.mjs: prints only the JSON for a file with an unknown tag' ($LASTEXITCODE -eq 0 -and $fixtureOutput.Trim() -eq '[]') $fixtureOutput.Trim()
 $fixtureCopier = Join-Path $nodeFixture 'copier-bad.yml'
@@ -1789,6 +1793,9 @@ foreach ($case in $cases) {
     $yamlFiles = @($files | Where-Object Extension -In '.yml', '.yaml' | ForEach-Object FullName)
     $yamlOutput = node "$repoRoot/tests/node/check-yaml.mjs" @yamlFiles 2>&1 | Out-String
     Check "${name}: valid YAML ($($yamlFiles.Count) files)" ($LASTEXITCODE -eq 0) $yamlOutput.Trim()
+    $workflowFiles = @($yamlFiles | Where-Object { $_.StartsWith((Join-Path $dest '.github/workflows')) })
+    $triggerOutput = node "$repoRoot/tests/node/push-triggers.mjs" (Join-Path $dest '.template/check-default-branch.mjs') @workflowFiles 2>&1 | Out-String
+    Check "${name}: every rendered workflow's push trigger is one .template/check-default-branch.mjs can read" ($LASTEXITCODE -eq 0) $triggerOutput.Trim()
     $parseErrors = @(Get-PwshParseError $yamlFiles)
     Check "${name}: every pwsh run: block parses ($($yamlFiles.Count) files)" (-not $parseErrors) ($parseErrors -join '; ')
     $extensions = Get-Content -LiteralPath (Join-Path $dest '.vscode/extensions.json') -Raw
