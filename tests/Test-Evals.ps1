@@ -387,6 +387,18 @@ Check 'gh: a sub-issue link sets the issue''s parent, and an id no issue has fai
     $ghBadCode -eq 1 -and ($ghBad -join "`n").Contains('HTTP 422') -and $ghAfter['2'].parent -eq 1 -and $ghAfter['3'].parent -eq 1 -and
     $ghLog -match '(?m)^UNSUPPORTED api repos/fixture/app/issues/1/sub_issues') "$ghOkCode $($ghOk -join ' ') | $ghBadCode $($ghBad -join ' ')"
 
+# The gh stand-in's issue route gives an issue's author, fixture-owner and OWNER unless its entry's author and
+# authorAssociation say otherwise, and its html_url in the repository its entry's repo key names, else fixture/app, as
+# the sub-issue list does too.
+Write-Text $ghIssues '{"1":{"number":1,"title":"Epic","state":"OPEN","type":"Epic"},"2":{"number":2,"title":"Story","state":"OPEN","parent":1,"repo":"fixture/lib","author":{"login":"someone"},"authorAssociation":"NONE"}}'
+$ghEpic = try { (@(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/app/issues/1 2>&1 | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null }
+$ghStory = try { (@(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/lib/issues/2 2>&1 | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null }
+$ghSubs = @(try { (@(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/app/issues/1/sub_issues 2>&1 | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null })
+Check 'gh: the issue route gives an issue''s author and association, and an html_url in the repository its repo key names' (
+    $ghEpic.user.login -eq 'fixture-owner' -and $ghEpic.author_association -eq 'OWNER' -and $ghEpic.html_url -eq 'https://github.com/fixture/app/issues/1' -and
+    $ghStory.user.login -eq 'someone' -and $ghStory.author_association -eq 'NONE' -and $ghStory.html_url -eq 'https://github.com/fixture/lib/issues/2' -and
+    $ghSubs.Count -eq 1 -and $ghSubs[0].html_url -eq 'https://github.com/fixture/lib/issues/2') "$($ghEpic | ConvertTo-Json -Compress -Depth 4) | $($ghStory | ConvertTo-Json -Compress -Depth 4)"
+
 # siblings are read, each a folder name and the folder of the case it is copied from; a name that is app, a dot or has a
 # path segment, or isn't a plain repository name, and a folder that isn't there, are refused, each naming its key.
 New-Item -ItemType Directory -Force (Join-Path $case 'sib') | Out-Null
