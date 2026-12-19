@@ -402,6 +402,10 @@ $fixtureOutput = node $markdownScript $markdownA $markdownB 2>&1 | Out-String
 Check 'check-markdown.mjs: names a missing file and a missing heading, skips code, fenced code and links with a scheme, and exits 1' ($LASTEXITCODE -eq 1 -and $fixtureOutput.Contains('link to a missing file: missing.md') -and $fixtureOutput.Contains('link to a missing heading: b.md#nowhere') -and ([regex]::Matches($fixtureOutput, ': link to a missing').Count -eq 2) -and -not $fixtureOutput.Contains('missing-code.md') -and -not $fixtureOutput.Contains('missing-fence.md') -and -not $fixtureOutput.Contains('example.com') -and -not $fixtureOutput.Contains('mailto:')) $fixtureOutput.Trim()
 $fixtureOutput = node $markdownScript $markdownB 2>&1 | Out-String
 Check 'check-markdown.mjs: a file whose links resolve passes' ($LASTEXITCODE -eq 0 -and $fixtureOutput.Contains('every relative link resolves')) $fixtureOutput.Trim()
+$markdownC = Join-Path $markdownFixture 'c.md'
+[IO.File]::WriteAllText($markdownC, "# C`n`n- [ADR-0001](b.md)`n- [ADR-0002](b.md): A named record`n- See [ADR-0003](b.md), which decides it.`n")
+$fixtureOutput = node $markdownScript $markdownC 2>&1 | Out-String
+Check 'check-markdown.mjs: names a list item that only links a decision record, and passes one that names its title and a citation in a sentence' ($LASTEXITCODE -eq 1 -and $fixtureOutput.Contains('c.md:3: a list item that only links a decision record') -and ([regex]::Matches($fixtureOutput, 'only links a decision record').Count -eq 1)) $fixtureOutput.Trim()
 $markdownRepo = Join-Path $nodeFixture 'markdown-git'
 New-Item -ItemType Directory -Force (Join-Path $markdownRepo 'docs'), (Join-Path $markdownRepo 'ignored') | Out-Null
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'README.md'), "[guide](docs/guide.md)`n")
