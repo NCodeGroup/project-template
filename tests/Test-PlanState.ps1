@@ -236,6 +236,15 @@ Add-Commit $nested 'outer.txt' 'Outer'
 Write-Text (Join-Path $nestedPlan 'PLAN.md') (New-PlanText 'x' "$(Get-Head $nestedPlan) $(Get-Head $nested)").Replace("Release: v0.2.0`n", "Target: octo-org/folder-only`n")
 $r = Test-State (Get-State $nestedPlan -NoFetch) @{ target = 'octo-org/folder-only'; reviewed = 'stale' }
 Check 'target: an outside plan whose target folder is no clone''s root reads stale' $r.Ok $r.Detail
+# 6c. The plan's folder is a linked worktree under .claude/worktrees/, as every plan's is: the clone is found beside the
+# main checkout, from the common Git folder, not beside the worktree's own Git folder.
+$targetWorktree = Join-Path $targetPlan '.claude/worktrees/issue-9'
+Push-Location $targetPlan
+try { Invoke-Git worktree add -q --no-track -b worktree-issue-9 .claude/worktrees/issue-9 HEAD }
+finally { Pop-Location }
+Write-Text (Join-Path $targetWorktree 'PLAN.md') (New-PlanText 'x' "$(Get-Head $targetWorktree) $(Get-Head $targetClone)").Replace("Release: v0.2.0`n", "Target: octo-org/target-clone`n")
+$r = Test-State (Get-State $targetWorktree -NoFetch) @{ target = 'octo-org/target-clone'; reviewed = 'current' }
+Check 'target: an outside plan in a worktree under .claude/worktrees finds its target''s clone beside the main checkout' $r.Ok $r.Detail
 
 # 7. AGENTS.md with a Landing section, review at the new HEAD, then an empty commit.
 Write-Text (Join-Path $repo 'AGENTS.md') @'

@@ -68,4 +68,5 @@
     - It reads as `stale` a review that names only the plan's commit, a target with no clone, and a plan without a `Target:` line whose review names two commits
     - It reads as `stale` a review that names a commit the clone lacks and a target folder that is no clone's root
     - It reads a plan with CRLF line endings as it reads one with LF, and ignores a `Target:` line below the first `## ` heading
+    - It finds the target's clone beside the main checkout when the plan's folder is a worktree under `.claude/worktrees/`
   - **For:** Always
