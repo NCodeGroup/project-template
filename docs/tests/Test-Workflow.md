@@ -116,6 +116,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `Invoke-PlanSteps.ps1` stops an outside plan on a target folder that isn't a clone's root and on a clone with no `user.email`, and gives the `claude` re-planner `--add-dir <clone>`
   - **For:** Always
+- `Invoke-PlanSteps.ps1` reads a non-ASCII file name in an outside plan's clone as UTF-8, whatever the console's encoding, and commits a step that lists it
+  - **For:** Always
 - `Invoke-PlanSteps.ps1` reads an outside plan with CRLF line endings, as `core.autocrlf` checks it out, as one with LF and commits its step the same way in the clone
   - **For:** Always
 - `Invoke-PlanSteps.ps1` records a re-plan as an empty commit only when the state script exits 0 and reads no pull request, and otherwise as a line under the plan's Decisions, in a plan with LF or CRLF line endings, and then commits only a file the planner changed
