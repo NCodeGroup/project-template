@@ -1435,7 +1435,9 @@ $noFileResults = foreach ($files in "- Files: none, it runs the check`n", "- Fil
     '{0}:{1}:{2}' -f $LASTEXITCODE, $out.Contains('changed no files'), (git -C $noFileRepo rev-list --count HEAD)
 }
 Check 'workflow: Invoke-PlanSteps passes a step whose Files line is none once its Done-when passes, with no commit, and fails a step that names a file or has no Files line and changes none' (($noFileResults -join ',') -eq '0:False:1,1:True:1,1:True:1') "exit code, changed-no-files refusal and commit count for Files none, Files a.txt and no Files line: $($noFileResults -join ',')"
-# An outside plan's step commits in the target's clone beside the main checkout, staging only the files its Files line lists, and makes no commit in the plan's worktree; a changed file the step doesn't list, a clone on another branch and a Target: line that isn't a plain owner/repo each stop it.
+# An outside plan's step commits in the target's clone beside the main checkout, staging only the files its Files line
+# lists, and makes no commit in the plan's worktree; a changed file the step doesn't list, a clone on another branch and
+# a Target: line that isn't a plain owner/repo each stop it.
 $outsideRoot = Join-Path $Work 'runner-outside'
 $outsideMain = Join-Path $outsideRoot 'project'
 $outsideTree = Join-Path $outsideMain '.claude/worktrees/plan'
@@ -1454,7 +1456,8 @@ Set-Content -LiteralPath (Join-Path $outsideClone 'a.txt') -Value 'one'
 Invoke-Git -C $outsideClone add a.txt
 Invoke-Git -C $outsideClone commit -q -m Start
 Invoke-Git -C $outsideClone switch -q -c worktree-plan
-# A stand-in executor that records its arguments and writes OUTSIDE_TEXT into each file OUTSIDE_FILES names in the clone beside the main checkout.
+# A stand-in executor that records its arguments and writes OUTSIDE_TEXT into each file OUTSIDE_FILES names in the
+# clone beside the main checkout.
 Set-Content -LiteralPath (Join-Path $outsideBin 'copilot.ps1') -Value @'
 Add-Content -LiteralPath (Join-Path $PSScriptRoot 'args.txt') -Value (@($args | Where-Object { "$_".StartsWith('--') }) -join ' ')
 $clone = Join-Path (Split-Path -Parent (Split-Path -Parent (git rev-parse --path-format=absolute --git-common-dir))) 'target'
