@@ -145,7 +145,8 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - In a Claude Code cloud session without `pwsh`, it installs the pinned PowerShell package from Microsoft's apt repository after checking its SHA-256 (Ubuntu 24.04 x86_64), so the session never stops to ask for PowerShell
   - It does nothing on a developer's machine or when `pwsh` is present
   - It never fails the session
-  - A cloud environment's setup script can install `pwsh` ahead of time, which makes the hook a no-op
+  - A cloud environment's setup script can install `pwsh` ahead of time, which makes the hook a no-op: that script serves every repository's sessions, so it holds only what they all share
+  - A tool only one repository uses gets that repository's own `.claude/hooks/ensure-<tool>.sh` instead ([ADR-0017](../template/docs/decisions/project-template/0017-cloud-sessions-bootstrap-their-tools-through-ensure-scripts.md))
 - `.claude/hooks/ensure-nvs.sh` (Node.js, when `uses_node`): Run by `session-start.sh`
   - In a Claude Code cloud session whose project has a `.node-version`:
     - It sources `use-node.sh`, which accepts the image's Node.js when it is that release
