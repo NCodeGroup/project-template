@@ -10,8 +10,13 @@
     - `done-when`: the step is marked `[x]` and its Done-when command exits 0
     - `diff-within-files`: the run changed only the files the step's `- Files:` line lists, or files in a folder it names, such as `src/`
     - `plan-unchanged`: the run left `PLAN.md` as the fixture's known plan, line for line, whatever its line endings
+    - `files-absent`: no file the fixture's `absent` key names exists after the run
+    - `filed-issues`: each issue the fixture's `filed` key describes was filed, by its title, its body and its parent
+    - `pr-body`: no pull request's description holds a text the fixture's `prBodyExcludes` key names
+  - A fixture's `host` folder seeds the `gh` stand-in's files, its `branch` is pushed to `origin`, left checked out with `stay` and marked reviewed with `reviewed`, and each of its `siblings` is a clone beside the project, with its own `origin`; a key that breaks its rule is refused
+  - The `gh` stand-in links a sub-issue to its parent, and fails an id no issue has
   - A plan's steps and its `## Decisions` section are read outside its fenced code blocks: a `# comment` in a fence ends neither a step nor the section, a step heading or a `## Decisions` heading quoted in one starts neither, and a plan with CRLF line endings reads as one with LF
-  - `/plan-issue` runs on Opus and `/execute-step` on Sonnet, as their front matter gives their stages
+  - `/plan-issue` runs on Opus, `/execute-step` on Sonnet and `/plan-fable` on Fable, as their front matter gives their stages, and `all` leaves out a `-fable` fixture, which runs only when named
   - A fixture is read from `tests/evals/<command>/<case>/eval.json`, and an unknown fixture or grader is refused, as is an `eval.json` that isn't JSON, names another command or a path that doesn't exist, has no graders, has the `comment` grader with no text or the `plan-unchanged` grader with no known plan, or has a rubric entry without its `id` or `criterion`, each with a message that says which
   - `-SetupOnly` builds every fixture `Get-EvalFixture` finds under `tests/evals/`, serves its issue through the `gh` stand-in and checks that its known plan's Done-when command fails before a run
   - `-SetupOnly` fails a project that lacks its command's files or the `template-feedback: none` line, an issue the `gh` stand-in serves no title for, giving what `gh` printed on stderr, and a known plan whose Done-when command already exits 0
