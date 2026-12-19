@@ -1129,6 +1129,23 @@ try {
     Check 'releasing: names its version without a v when origin''s version tags have none' $r.Ok $r.Detail
     Invoke-Git -C $lateRepo remote set-url origin $prOrigin
 
+    # A merged pull request whose merge a later commit on the default branch reverted names no version it releases.
+    $revertOrigin = Join-Path $Work 'late-revert/github.com/origin.git'
+    Invoke-Git clone -q --bare $prOrigin $revertOrigin
+    $revertSeed = Join-Path $Work 'late-revert-seed'
+    Invoke-Git clone -q $revertOrigin $revertSeed
+    Add-Commit $revertSeed 'reverted.txt' 'Reverted plan'
+    $revertedMerge = Get-Head $revertSeed
+    Invoke-Git -C $revertSeed revert --no-edit $revertedMerge
+    Invoke-Git -C $revertSeed push -q origin HEAD:main
+    Invoke-Git -C $lateRepo remote set-url origin $revertOrigin
+    Write-Text (Join-Path $bin 'merged.json') (ConvertTo-Json -InputObject @(@{ number = 15; state = 'closed'; merged_at = '2026-01-05T00:00:00Z'; merge_commit_sha = $revertedMerge; base = @{ ref = 'main' }; body = "Release: v0.5.0`n" }) -Depth 3)
+    $r = Test-State (Get-State $lateRepo) @{ releasing = '-' }
+    Check 'releasing: a merged pull request whose merge a later commit on the default branch reverted names no version' $r.Ok $r.Detail
+    Remove-Item -LiteralPath (Join-Path $bin 'merged.json')
+    Invoke-Git -C $lateRepo remote set-url origin $prOrigin
+    Invoke-Git -C $lateRepo fetch -q origin
+
     # A list of merged pull requests the script can't read: every line but releasing as with a list it read.
     function Get-OtherChange([hashtable]$State, [hashtable]$Read) {
         @(foreach ($key in $Read.Keys) { if ($key -ne 'releasing' -and "$($State[$key])" -cne "$($Read[$key])") { "$key='$($State[$key])' read '$($Read[$key])'" } })
