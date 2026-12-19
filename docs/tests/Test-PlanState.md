@@ -30,7 +30,7 @@
     - It prints `rerender`, the template version to render the plan's answers again at when the default branch took a template update after the plan changed another answer in `.copier-answers.yml`, `none` once the plan merged the default branch in or for a template update, and `ship-plan` for an open pull request that needs it
   - Changelog and release:
     - It names the version a plan moves to when a newer tag on `origin` or the default branch's changelog, with `## v1.4.0` or Keep a Changelog `## [1.4.0] - <date>` headings, took its release, by a minor or a patch raise
-    - It reads the plan's tag as `taken`, and names no next command but `none`, once its pull request merged and `origin`'s tag for the version names a commit that holds neither the merge commit nor the plan's `HEAD`
+    - It reads the plan's tag as `taken`, and names no next command but `none`, once its pull request merged and `origin`'s tag for the version names a commit that holds neither the merge commit nor the plan's `HEAD`, and as `unknown`, naming `ship-plan` with no other line changed, when the clone lacks that commit, which `git merge-base` then can't read
     - It reads the plan's tag as `local` when only the clone has it, which leaves its version free and ships a landed plan again, and as `unknown` when `origin` can't be read
     - It prints the changelog's format, its newest release and the version tags merged into `HEAD` it has no section for
     - It prints `version-file` as `match`, `mismatch <version>` or `-` for the root `version.json` against the plan's `Release:` version
@@ -40,7 +40,7 @@
     - It prints `releasing`, the version the default branch's changelog heading names before `origin` has its tag, and `-` once `origin` has it, and moves a plan's `renumber` past it; a `version.json` ahead of every tag names none
     - It counts in `releasing` the `Release:` line of a pull request merged into the default branch, read through the stand-in for `gh`, in a body with CRLF line endings too, and leaves out one merged into another branch, one closed unmerged and a line with a prerelease label
     - It leaves out of `releasing` the version of a merged pull request whose merge a later commit on the default branch reverted
-    - It prints `releasing` as `-` once `origin` has the tag of the version a merged pull request names, the version without a `v` where `origin`'s tags have none, and `unknown`, with no other line changed, for a list of merged pull requests `gh api` fails to read or that isn't JSON
+    - It prints `releasing` as `-` once `origin` has the tag of the version a merged pull request names, the version without a `v` where `origin`'s tags have none, and `unknown`, with no other line changed, for a list of merged pull requests `gh api` fails to read or that isn't JSON, or for a merged pull request whose merge commit the clone lacks, which `git rev-list` then can't read
   - Pull request and issue state:
     - It reads an `origin` that isn't on github.com as `host: other`, asking `gh` for none of its pull requests
     - It counts a merged GitHub pull request, read through a stand-in for `gh`, as landed only when its merge commit is on the default branch and its head holds `HEAD` or has its tree, also when an older one merged under a newer open or closed one, and prints its merge commit on the `merge` line

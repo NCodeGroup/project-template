@@ -995,6 +995,17 @@ try {
     $takenState = Get-State $gh.Repo
     $r = Test-State $takenState @{ release = 'v0.2.0'; tag = 'taken'; published = '-' }
     Check 'tag: a version tag on a commit that holds neither the plan''s merge commit nor its HEAD is taken, and next stops' ($r.Ok -and "$($takenState['next'])".StartsWith('none ')) "$($r.Detail); next='$($takenState['next'])'"
+    # A version tag on a commit the clone lacks, such as one origin took after the clone's last fetch, read with
+    # -NoFetch, can't be compared with the plan's merge commit or HEAD: git merge-base exits 128, so the tag is
+    # unknown, never taken, and next goes back to ship-plan, with no other line changed.
+    $takenRead = Get-State $gh.Repo -NoFetch
+    $tagSeed = Join-Path $Work 'github.com/tag-seed'
+    Invoke-Git clone -q (Join-Path $Work 'github.com/origin.git') $tagSeed
+    Add-Commit $tagSeed 'tagged.txt' 'Tagged elsewhere'
+    Invoke-Git -C $tagSeed push -q -f origin HEAD:refs/tags/v0.2.0
+    $missingState = Get-State $gh.Repo -NoFetch
+    $changed = @(foreach ($key in $takenRead.Keys) { if ($key -cnotin 'tag', 'next' -and "$($missingState[$key])" -cne "$($takenRead[$key])") { "$key='$($missingState[$key])' read '$($takenRead[$key])'" } })
+    Check 'tag: unknown for a version tag on a commit the clone lacks, which git merge-base can''t read, with no other line changed' ($takenRead['tag'] -ceq 'taken' -and $missingState['tag'] -ceq 'unknown' -and $missingState['next'] -ceq 'ship-plan' -and $changed.Count -eq 0) "tag='$($missingState['tag'])' read '$($takenRead['tag'])'; next='$($missingState['next'])'; $($changed -join '; ')"
     Push-Location $gh.Repo
     try {
         Invoke-Git push -q origin :refs/tags/v0.2.0
@@ -1182,6 +1193,12 @@ try {
     $textState = Get-State $lateRepo
     $changed = @(Get-OtherChange $textState $readState)
     Check 'releasing: unknown for a list of merged pull requests that isn''t JSON, with no other line changed' ($textState['releasing'] -ceq 'unknown' -and $changed.Count -eq 0) "releasing='$($textState['releasing'])'; $($changed -join '; ')"
+    # A merged pull request whose merge commit the clone lacks: git rev-list can't read the history after it, so
+    # whether a commit reverted it can't be told, and releasing is unknown, with no other line changed.
+    Write-Text (Join-Path $bin 'merged.json') (ConvertTo-Json -InputObject @(@{ number = 16; state = 'closed'; merged_at = '2026-01-06T00:00:00Z'; merge_commit_sha = '0123456789abcdef0123456789abcdef01234567'; base = @{ ref = 'main' }; body = "Release: v0.5.0`n" }) -Depth 3)
+    $missingState = Get-State $lateRepo
+    $changed = @(Get-OtherChange $missingState $readState)
+    Check 'releasing: unknown for a merged pull request whose merge commit git rev-list can''t read, with no other line changed' ($missingState['releasing'] -ceq 'unknown' -and $changed.Count -eq 0) "releasing='$($missingState['releasing'])'; $($changed -join '; ')"
     Remove-Item -LiteralPath (Join-Path $bin 'merged.json')
 }
 finally { $env:PATH = $savedPath }
