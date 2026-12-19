@@ -125,7 +125,7 @@ Write-Text (Join-Path $others '.github/workflows/ci.yml') "- run: dotnet pack`n"
 
 $updateFunctions = @{}
 $updateAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
-foreach ($function in 'Get-AssemblyVersionFloor', 'Get-NuGetPublisher', 'Get-PublishedPackageVersion', 'Get-PackageMetadataDrift', 'Update-VersionFile', 'Get-CSharpFileWithoutHeader', 'Test-PackageValidationBaseline', 'Get-PreReleaseAnswer', 'Test-PreReleaseProject') {
+foreach ($function in 'Get-AssemblyVersionFloor', 'Get-NuGetPublisher', 'Test-ProjectPackable', 'Get-PublishedPackageVersion', 'Get-PackageMetadataDrift', 'Update-VersionFile', 'Get-CSharpFileWithoutHeader', 'Test-PackageValidationBaseline', 'Get-PreReleaseAnswer', 'Test-PreReleaseProject') {
     $updateFunctions[$function] = $updateAst.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $function }, $true) | Select-Object -First 1
 }
 Import-Module (Join-Path $repoRoot 'tools\adopt\Adoption.psm1') -Force
@@ -227,7 +227,9 @@ Write-Text (Join-Path $published 'src/Named/Named.csproj') '<Project Sdk="Micros
 Write-Text (Join-Path $published '.claude/worktrees/wt/src/Ghost/Ghost.csproj') '<Project Sdk="Microsoft.NET.Sdk" />'
 $nestedPublished = Join-Path $Work 'bin/repo/.claude/worktrees/wt'
 Write-Text (Join-Path $nestedPublished 'src/Foo/Foo.csproj') '<Project Sdk="Microsoft.NET.Sdk" />'
-. ([scriptblock]::Create($updateFunctions['Get-PublishedPackageVersion'].Extent.Text))
+# The update's copies of the package lookups and the helper they read IsPackable through: without them, an update call
+# below would reach the Adoption module's exported function of the same name.
+foreach ($function in 'Test-ProjectPackable', 'Get-PublishedPackageVersion', 'Get-PackageMetadataDrift') { . ([scriptblock]::Create($updateFunctions[$function].Extent.Text)) }
 $queried = [Collections.Generic.List[string]]::new()
 $fetch = {
     param($Uri)

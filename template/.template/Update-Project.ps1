@@ -1615,17 +1615,22 @@ function Get-AssemblyVersionFloor {
     if ($best -gt [version]::new($major, 0, 0, 0)) { [pscustomobject]@{ Tag = $bestTag; AssemblyVersion = $best.ToString(); Major = $major } }
 }
 
+# Whether MSBuild evaluates a project's IsPackable as anything but false, so a project a Directory.Build.props or
+# another imported file turns off is no package; $null when MSBuild can't read it. Get-PublishedPackageVersion and
+# Get-PackageMetadataDrift read it through their Packable parameter, so a fix to how it is read reaches both.
+# tools/adopt/Adoption.psm1 has a deliberate copy of this function for the template's Adopt-Project.ps1. Change both
+# together, or tests\Test-LibraryRelease.ps1 fails.
+function Test-ProjectPackable([string]$Project) {
+    $output = @(& dotnet msbuild $Project -getProperty:IsPackable -nologo 2>&1)
+    if ($LASTEXITCODE) { return $null }
+    (@($output | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] }) -join "`n").Trim() -ne 'false'
+}
+
 function Get-PublishedPackageVersion {
     param(
         [scriptblock]$Fetch = { param($Uri) Invoke-RestMethod -Uri $Uri -TimeoutSec 20 },
-        # IsPackable as MSBuild evaluates it, so a project a Directory.Build.props or another imported file turns off
-        # is no package; $null when MSBuild can't read it.
-        [scriptblock]$Packable = {
-            param($Project)
-            $output = @(& dotnet msbuild $Project -getProperty:IsPackable -nologo 2>&1)
-            if ($LASTEXITCODE) { return $null }
-            (@($output | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] }) -join "`n").Trim() -ne 'false'
-        }
+        # Whether the project is a package, as Test-ProjectPackable reads it; $null when MSBuild can't read it.
+        [scriptblock]$Packable = { param($Project) Test-ProjectPackable $Project }
     )
     $root = (Get-Location).ProviderPath
     foreach ($file in Get-ChildItem -LiteralPath . -Filter *.csproj -File -Recurse -ErrorAction SilentlyContinue) {
@@ -1646,13 +1651,8 @@ function Get-PublishedPackageVersion {
 function Get-PackageMetadataDrift {
     param(
         [scriptblock]$Fetch = { param($Uri) Invoke-RestMethod -Uri $Uri -TimeoutSec 20 },
-        # IsPackable as MSBuild evaluates it, as Get-PublishedPackageVersion reads it; $null when MSBuild can't read it.
-        [scriptblock]$Packable = {
-            param($Project)
-            $output = @(& dotnet msbuild $Project -getProperty:IsPackable -nologo 2>&1)
-            if ($LASTEXITCODE) { return $null }
-            (@($output | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] }) -join "`n").Trim() -ne 'false'
-        },
+        # Whether the project is a package, as Test-ProjectPackable reads it; $null when MSBuild can't read it.
+        [scriptblock]$Packable = { param($Project) Test-ProjectPackable $Project },
         [scriptblock]$Evaluate = {
             param($Project)
             try {
