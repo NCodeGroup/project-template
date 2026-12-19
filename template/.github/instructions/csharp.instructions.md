@@ -5,7 +5,7 @@ applyTo: "**/*.cs"
 
 # C# Conventions
 
-These conventions come from the project template, for every `.cs` file. Test projects also follow `.github/instructions/csharp-tests.instructions.md`. The build enforces what a machine can check: warnings are errors, the .NET analyzers run at `latest-recommended`, code style is enforced in the build, and `build/BannedSymbols.txt` bans APIs (RS0030). The reasons behind the rules are in `docs/decisions/project-template/`. Where the project's own instruction files differ, they win.
+These conventions come from the project template, for every `.cs` file. Test projects also follow `.github/instructions/csharp-tests.instructions.md`. The build enforces what a machine can check: warnings are errors, the .NET analyzers run at `latest-recommended`, code style is enforced in the build, and `build/BannedSymbols.txt` bans APIs (RS0030). The reasons behind the rules are in `docs/decisions/project-template/`. Where the project's own instruction files differ, they win: a project that scopes or narrows one of these rules, such as the rule on nested calls for its tests, writes the scope in an instruction file of its own whose `applyTo` covers the same files, such as `.github/instructions/project-csharp.instructions.md` with `applyTo: "**/*.cs"`, and lists it in `AGENTS.md`. Template updates replace this file and never touch that one, and a review, an agent's or a bot's, that loads the instruction files whose `applyTo` matches a file reads both.
 
 ## Code Style
 

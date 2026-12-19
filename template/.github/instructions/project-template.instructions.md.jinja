@@ -5,7 +5,7 @@ applyTo: "**"
 
 # Project Template Rules
 
-These rules come from the project template. Template updates replace this file, so never edit it: to change a rule for this project, override it in `AGENTS.md` or in a project instruction file `AGENTS.md` lists. Where they differ, the project's instruction wins.
+These rules come from the project template. Template updates replace this file, so never edit it: to change a rule for this project, override it in `AGENTS.md` or in a project instruction file `AGENTS.md` lists. Where they differ, the project's instruction wins. A rule that a review must read where it reads the template's rules for a set of files, such as a scope for one of the C# rules, goes in a project instruction file whose `applyTo` covers those files, since a review that loads instruction files by their `applyTo` may never read `AGENTS.md`.
 
 ## Plan-then-execute
 
