@@ -316,6 +316,16 @@ try {
     $findTag = (& git -C $find ls-remote origin 'refs/tags/v0.4.0^{}') -replace "`t.*$"
     Check 'find: a later entry release whose version another plan took is named and tagged with the next version' ($found.Code -eq 0 -and $found.Found -ceq $shaFindB -and $run.Code -eq 0 -and $findTag -eq $shaFindB) "$($found.Output) | found=$($found.Found) | $($run.Output) | tag=$findTag"
 
+    # A release whose merge a later commit on the default branch reverted before it was tagged is skipped, not failed,
+    # even by a run that tags only the commit it tested.
+    $reverted = New-EntryClone 'find-reverted'
+    $shaRevertedA = Add-Commit $reverted @{ 'changelog.d/plan-a.md' = "### Added`n`n- A thing.`n" } 'Plan A'
+    Set-Pulls $shaRevertedA 'Release: v0.3.0'
+    & git -C $reverted revert --no-edit $shaRevertedA 2>&1 | Out-Null
+    & git -C $reverted push -q origin HEAD:refs/heads/main 2>$null
+    $found = Invoke-Find $reverted @('-RequireCommit')
+    Check 'find: a release that a later commit reverted before it was tagged is skipped, not failed, and the run says so' ($found.Code -eq 0 -and $found.Found -ceq '' -and $found.Output -match 'reverted it on the default branch') "$($found.Output) | found=$($found.Found)"
+
     # A project with entry files and no changelog releases from its entry files, and -Find names the release.
     $noLog = New-EntryClone 'no-changelog'
     & git -C $noLog rm -q CHANGELOG.md
