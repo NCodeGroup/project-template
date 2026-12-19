@@ -46,6 +46,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The installer stops, naming `git check-ignore` and its exit code, when that command fails in a Git working tree, such as on an index Git can't read
   - **For:** Always
+- The installer writes `check-default-branch.mjs` beside each `Get-PlanState.ps1` it writes, from `workflow/check-default-branch.mjs`, and fills `{{CHECK_SCRIPT}}` with that copy's path in each tool's copy; `Get-HybridPromptText` takes another path through `-CheckScript`, and the copies in `template/.template/` and `.template/` match the source
+  - **For:** Always
 - The installer writes the template version to `.template-version` at the repository root; `template/` and this repository's root have no installer-written copy
   - **For:** Always
 - The part parser in `workflow/HybridWorkflow.psm1` stops on each malformed part token with its own message, passes a valid part, and lists two parts in the order they stand (ADR-0906)
@@ -114,6 +116,7 @@ Each check is under the first command it names, or under Every Command when it n
   - A blocked worker waits on that confirmation, which the pass asks for at once with the worker's session and the sentence to send; a `create_session` that starts no worker leaves the action to the pass; and ADR-0079 is in the decision index
   - Each copy asks once, before its first action, whether to run one pass or run on autopilot, unless `mode:pass` or `mode:autopilot` answers it; autopilot repeats the pass until the epic closes or every story left waits on a person; the Claude Code copies' check-in runs with `mode:pass`; and ADR-0088 is in the decision index
   - Each copy's status comment says `Line in <repository>: waits for runs.`, naming each run on the newest commit that hasn't completed, apart from a stopped line
+  - Each copy runs its own clone's check, by its absolute path and after its own prelude, in each story repository's clone, never that repository's copy, so a repository on an older template version is still checked (ADR-0919)
   - Each copy files no lesson issue in a repository whose Landing section says `follow-ups: none`, names that lesson in the retrospective, and files each issue with its own repository's `follow-ups` and `follow-up-label`
   - Each copy names a story's pull request on the epic as `<pr ref>`, which is `<story repo>#<pr>` for a story outside the epic's repository
   - Each copy gives a pull request in the merge queue the stage Queued and takes no Clean action on it, and takes it out of the queue when the line or the `autopilot: stop` label stops it
@@ -354,6 +357,7 @@ Each check is under the first command it names, or under Every Command when it n
   - Under every `merge` value, no generated copy of `run-issues`, `run-issues-all-in` or `run-feedback` recommends a merge while an Actions run on the default branch's newest commit has failed
   - Stop the Line leaves out every run whose `path` starts with `dynamic/dependabot/`, a Dependabot update job, which never breaks the line (ADR-0069)
   - Stop the Line stops on a workflow whose `push` trigger takes the newest commit and that has no run on it two hours after the commit reached the default branch, never counting it as passed, and reverts nothing for it (ADR-0080)
+  - Stop the Line reads the default branch through the check that ships with its command, `.template/check-default-branch.mjs`, after the prelude, holds or stops the line by its `state=` line, names runs and workflows from its finding lines, and counts the line stopped, naming the cause, where the check can't run, never reading the runs itself (ADR-0918, ADR-0919)
   - Stop the Line lets a run recommend, and under `merge: auto` land, a pull request whose plan names in its Goal each failed run on the newest commit as a run it fixes, never one only a title, description, label or comment names, and re-runs none of those runs, and Land the Pull Request keeps checking for it while the line is stopped (ADR-0912)
   - Stop the Line's notice says the merge recommendation waits for the runs on the newest commit that haven't completed, naming each, and never calls the branch broken while only such runs hold the line
   - Under `merge: auto`, a pull request in the merge queue counts as landing, as one whose `auto_merge` isn't `null` does: Land the Pull Request reads `isInMergeQueue`, or the queue's events where GraphQL is refused, never reads the `removed_from_merge_queue` that follows a merge as auto-merge turned off, and Stop the Line takes such a pull request out of the queue
