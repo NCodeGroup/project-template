@@ -115,7 +115,8 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
         }
     }
     $wanted = @($Name | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-    if (-not $wanted -or 'all' -in $wanted) { return $fixtures }
+    # A Fable run spends the most of a person's allowance, so a fixture of a -fable command runs only when named.
+    if (-not $wanted -or 'all' -in $wanted) { return @($fixtures | Where-Object { -not $_.Command.EndsWith('-fable') }) }
     foreach ($want in $wanted) {
         $match = $fixtures | Where-Object { $_.Name -eq $want } | Select-Object -First 1
         if (-not $match) { throw "No eval fixture is named $want; the fixtures are $(($fixtures.Name) -join ', ')." }
@@ -128,6 +129,7 @@ function Get-EvalModel([string]$CommandFile) {
     $dashes = @(for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -eq '---') { $i } })
     if ($dashes.Count -ge 2) {
         $front = $lines[($dashes[0] + 1)..($dashes[1] - 1)]
+        if ($front | Where-Object { $_ -match '^model:\s*fable\s*$' }) { return 'fable' }
         if ($front | Where-Object { $_ -match '^model:\s*opus\s*$' }) { return 'opus' }
     }
     'sonnet'

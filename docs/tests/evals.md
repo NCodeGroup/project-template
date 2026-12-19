@@ -15,7 +15,7 @@
 - It writes `report.json` and `report.md` in `-Work`: each fixture's graders, the judge's scores, the model each stage ran on and the cost. Under GitHub Actions it adds `report.md` to the run's summary.
 - `-Work` may hold files of your own: a run removes from it only each fixture's folder, `<command>-<case>`, and the two reports, and writes them again.
 - It exits 1 when a fixture fails or is skipped, or when it finds no fixture.
-- `-Fixture` takes the fixtures as `<command>/<case>`, one per value or joined by commas, or `all`, the default.
+- `-Fixture` takes the fixtures as `<command>/<case>`, one per value or joined by commas, or `all`, the default. `all` leaves out a fixture of a `-fable` command, such as `/plan-fable`: a Fable run spends the most of a person's allowance, so it runs only when `-Fixture` names it.
 - `-SetupOnly` builds each fixture and checks it without a model: its command is installed, its `AGENTS.md` says `template-feedback: none`, the stand-in serves its issue, and its known plan's Done-when command fails before a run.
 - `-Tool copilot` runs the commands in the Copilot CLI instead, in a person's run. The judge still runs in Claude Code.
 - `-NoJudge` runs no judge, and `-TimeoutMinutes`, 30 by default, stops a call that runs longer.

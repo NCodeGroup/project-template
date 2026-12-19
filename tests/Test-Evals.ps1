@@ -219,6 +219,16 @@ Check 'plan-unchanged: a run that leaves no PLAN.md fails it' (-not $r.Pass -and
 # Each run takes the model of its command's stage, from the command's front matter.
 Check 'model: /plan-issue runs on Opus, the planning stage''s model' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/plan-issue.md')) -eq 'opus')
 Check 'model: /execute-step runs on Sonnet, the model of every other stage' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/execute-step.md')) -eq 'sonnet')
+Check 'model: /plan-fable runs on Fable' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/plan-fable.md')) -eq 'fable')
+
+# A fixture of a -fable command is left out of all and runs only when it is named.
+$fxFable = Join-Path $Work 'fixtures-fable'
+New-Item -ItemType Directory -Force (Join-Path $fxFable 'plan-issue/one'), (Join-Path $fxFable 'plan-fable/one'), (Join-Path $fxFable 'shared-repo') | Out-Null
+Write-Text (Join-Path $fxFable 'plan-issue/one/eval.json') '{"command":"plan-issue","arguments":"#1","repository":"../../shared-repo","graders":["plan-parses"]}'
+Write-Text (Join-Path $fxFable 'plan-fable/one/eval.json') '{"command":"plan-fable","arguments":"#1","repository":"../../shared-repo","graders":["plan-parses"]}'
+$allFable = @(Get-EvalFixture $fxFable 'all')
+$namedFable = @(Get-EvalFixture $fxFable 'plan-fable/one')
+Check 'fixtures: all leaves out a -fable fixture, which runs only when named' ($allFable.Count -eq 1 -and $allFable[0].Name -eq 'plan-issue/one' -and $namedFable.Count -eq 1 -and $namedFable[0].Name -eq 'plan-fable/one') (($allFable.Name + $namedFable.Name) -join ', ')
 
 # Fixtures are read from <command>/<case>/eval.json.
 $fx = Join-Path $Work 'fixtures'
@@ -453,7 +463,7 @@ $knownNames = @($known | ForEach-Object Name) -join ','
 Check 'harness: -SetupOnly builds and checks every fixture under tests/evals/' ($code -eq 0 -and $known.Count -gt 0 -and $fixtureNames -eq $knownNames -and @($report.fixtures | Where-Object Status -NE 'pass').Count -eq 0) "$knownNames`n$($out -join "`n")"
 $planChecks = @($report.fixtures | ForEach-Object { $_.Graders } | Where-Object Name -EQ 'plan')
 $issueChecks = @($report.fixtures | ForEach-Object { $_.Graders } | Where-Object Name -EQ 'issue')
-Check 'harness: the gh stand-in serves each planning fixture''s issue, and each known plan''s Done-when command fails before a run' ($planChecks.Count -eq @($known | Where-Object Plan).Count -and $issueChecks.Count -eq @($known | Where-Object { "$($_.Arguments)" -cmatch '#[0-9]+' }).Count -and @($planChecks + $issueChecks | Where-Object { -not $_.Pass }).Count -eq 0) ($report.fixtures | ConvertTo-Json -Compress -Depth 5)
+Check 'harness: the gh stand-in serves each planning fixture''s issue, and each known plan''s Done-when command fails before a run' ($planChecks.Count -eq @($known | Where-Object { $_.Plan -and $_.Command -in 'execute-step', 'replan-step', 'replan-fable' }).Count -and $issueChecks.Count -eq @($known | Where-Object { "$($_.Arguments)" -cmatch '#[0-9]+' }).Count -and @($planChecks + $issueChecks | Where-Object { -not $_.Pass }).Count -eq 0) ($report.fixtures | ConvertTo-Json -Compress -Depth 5)
 $md = Get-Content -Raw -LiteralPath (Join-Path $setupWork 'report.md')
 Check 'harness: the report gives each fixture''s model and result, and reaches the GitHub step summary' ($md.Contains('| plan-issue/bugfix | opus | pass |') -and $md.Contains('| execute-step/bugfix | sonnet | pass |') -and (Get-Content -Raw -LiteralPath $env:GITHUB_STEP_SUMMARY).Contains('| plan-issue/refactor | opus | pass |')) $md
 $out = @(& pwsh -NoProfile -File $evals -Fixture plan-issue/none -SetupOnly -Work (Join-Path $Work 'unknown') 2>&1)
