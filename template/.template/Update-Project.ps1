@@ -2009,6 +2009,7 @@ try {
     $projectOwned = @($skipFrom | ForEach-Object { $_.TrimStart('/') })
     $skipTo = @(Get-TemplateList $TemplateClone $to '_skip_if_exists')
     $merged = @(Get-TemplateList $TemplateClone $from '_merged_files')
+    $mergedTo = @(Get-TemplateList $TemplateClone $to '_merged_files')
     # Files the project owns (its project_owned_files answer), merged or template-owned: updates leave them alone and
     # show the template's change, as for project-owned files.
     # -Data wins, because this update records it, and a single file becomes the list the answer must be.
@@ -2340,7 +2341,6 @@ try {
     # copy of it, such as a build/dod.ps1 the template now adds: the project_owned_files answer keeps that copy.
     $ownedConflicts = @()
     if ($conflicts) {
-        $mergedTo = @(Get-TemplateList $TemplateClone $to '_merged_files')
         $ownedConflicts = @($conflicts | Where-Object { $_ -in $ownable -and $_ -notin $mergedTo -and -not (Test-CopierPattern $_ $skipTo) })
     }
     $ownedCommand = "  .\.template\Update-Project.ps1 -Data @{ project_owned_files = $((@($ownedFiles) + $rewritten + $ownedConflicts | Select-Object -Unique | ForEach-Object { "'$_'" }) -join ', ') }"
@@ -2488,6 +2488,14 @@ try {
         "Version tags without a section in $($backfill.File): $($backfill.Range). To give the changelog the project's full release history, in the repository, run:"
         "  /plan-migration Backfill $($backfill.File) from the releases $($backfill.Range)"
     }
+    # The files the template owns in this project, which a project's own check reads rather than keep a list of its own
+    # that drifts: each file template $to renders that the project has, but the files it skips or merges and those the
+    # project owns, one per line in ordinal order.
+    [string[]]$templateOwned = @(Get-RenderedFile $TemplateClone $to | Where-Object { -not $_.Contains('{') -and $_ -notin $mergedTo -and $_ -notin $ownedFiles -and -not (Test-CopierPattern $_ $skipTo) -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -Unique)
+    [Array]::Sort($templateOwned, [StringComparer]::Ordinal)
+    [IO.File]::WriteAllText((Join-Path (Get-Location).ProviderPath '.template/template-owned.txt'), ((@($templateOwned) + '') -join "`n"), [Text.UTF8Encoding]::new($false))
+    git add -- .template/template-owned.txt
+    if ($LASTEXITCODE) { throw 'Staging .template/template-owned.txt failed.' }
     $message = "Update from project-template $to"
     if ($conflicts) {
         ''
