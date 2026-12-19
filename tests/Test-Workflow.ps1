@@ -1469,9 +1469,10 @@ if (-not $IsWindows) {
     chmod +x (Join-Path $outsideBin 'copilot')
 }
 $outsideRun = {
-    param([string]$Target, [string]$Files, [string]$Text, [string]$Listed = '`a.txt` (edit)', [string]$Extra = '', [string]$Git = '', [string]$Bin = $outsideBin)
+    param([string]$Target, [string]$Files, [string]$Text, [string]$Listed = '`a.txt` (edit)', [string]$Extra = '', [string]$Git = '', [string]$Bin = $outsideBin, [switch]$Crlf)
     $check = "if ((Get-Content -Raw -LiteralPath '$(Join-Path $outsideClone 'a.txt')').Trim() -eq '$Text') { exit 0 } else { exit 1 }"
     [IO.File]::WriteAllText((Join-Path $outsideTree 'PLAN.md'), "# Plan: outside`nIssue: #1`nTarget: $Target`n`n## Context for the executor`n- Build: ``none```n`n## Decisions`n- none`n`n## Steps`n`n### [ ] 1. Edit a`n- Files: $Listed`n- Done when: ``$check```n")
+    if ($Crlf) { $p = Join-Path $outsideTree 'PLAN.md'; [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace("`n", "`r`n")) }
     $command = "`$env:OUTSIDE_FILES = '$Files'; `$env:OUTSIDE_GIT = '$Git'; `$env:OUTSIDE_TEXT = '$Text'; `$env:PATH = '$Bin' + [IO.Path]::PathSeparator + `$env:PATH; if ((Get-Command copilot | Select-Object -First 1).Source -notlike '$Bin*') { 'the stand-in copilot did not resolve'; exit 9 }; try { & '$(Join-Path $workflow 'Invoke-PlanSteps.ps1')' -Plan '$(Join-Path $outsideTree 'PLAN.md')' -MaxAttempts 1 $Extra; exit `$LASTEXITCODE } catch { 'stopped: ' + `$_.Exception.Message; exit 1 }"
     $out = & pwsh -NoProfile -NonInteractive -Command $command 2>&1 | Out-String
     [pscustomobject]@{ Code = $LASTEXITCODE; Output = $out }
@@ -1616,6 +1617,19 @@ $outsideCaseFailures = @(
     if ((git -C $outsideClone rev-list --count HEAD) -ne $before -or (git -C $outsideClone status --porcelain)) { 'a stopped run made a commit or left a change in the clone' }
 )
 Check 'workflow: Invoke-PlanSteps stops an outside plan on a target folder that isn''t a clone''s root and on a clone with no user.email, and gives the claude re-planner --add-dir <clone>' (-not $outsideCaseFailures) ($outsideCaseFailures -join '; ')
+# A plan checked out with CRLF line endings, as core.autocrlf gives, reads its Target: and Files lines as one with LF
+# does: its step commits the same way in the clone, and the plan keeps its line endings.
+$outsideCrlfFailures = @(
+    $before = git -C $outsideClone rev-list --count HEAD
+    $run = & $outsideRun 'fixture/target' 'a.txt' 'ten' -Crlf
+    if ($run.Code -ne 0) { "a plan with CRLF line endings: exit $($run.Code), expected 0: $($run.Output.Trim())" }
+    $subject = git -C $outsideClone log -1 --format=%s
+    $stepFiles = @(git -C $outsideClone show --name-only --format= HEAD) -join ','
+    if ((git -C $outsideClone rev-list --count HEAD) -ne [string]([int]$before + 1) -or $subject -ne 'Plan step 1: Edit a' -or $stepFiles -ne 'a.txt' -or (git -C $outsideClone status --porcelain)) { "the CRLF plan's step did not commit a.txt alone as 'Plan step 1: Edit a' in the clone: '$subject' with '$stepFiles'" }
+    $crlfText = Get-Content -Raw -LiteralPath (Join-Path $outsideTree 'PLAN.md')
+    if (-not $crlfText.Contains("### [x] 1. Edit a`r`n") -or $crlfText -match '(?<!\r)\n') { 'the CRLF plan is not marked [x] with its CRLF line endings kept' }
+)
+Check 'workflow: Invoke-PlanSteps reads an outside plan with CRLF line endings, as core.autocrlf checks it out, as one with LF and commits its step the same way in the clone' (-not $outsideCrlfFailures) ($outsideCrlfFailures -join '; ')
 
 ''
 $m = @(Get-MissingText $rulesJinja ('## Backlog', 'as ADR-0042 and ADR-0051 in `docs/decisions/project-template/` say', 'Epic › Story, Task or Bug › Sub-task', 'an issue of type Story, Task or Bug', 'takes `sub_issue_id`', 'takes `issue_id`', 'never pipe it into a shell variable'))
