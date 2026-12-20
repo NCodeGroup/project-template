@@ -7,7 +7,7 @@ A sub-issue in a repository the pass doesn't work in, as Repositories says, is r
 3. **Merged**: its pull request merged.
 4. **Queued**: its pull request is open, it is landing, as `run-feedback`'s Land the Pull Request defines it, its `auto_merge` not `null` or it in the merge queue, read as that section says, and nothing on it awaits an answer. A pull request in the merge queue is Queued even when its `auto_merge` is `null`, so the pass takes no Clean action on it.
 5. **Clean**: its pull request is open, nothing on it awaits an answer, and the first three conditions of `run-feedback`'s Land the Pull Request item 2 hold for its head, under every `merge` value: no check run on it failed, the approval that item counts, the review bot's own or its approver app's, is in for it when its repository runs NCode Review, and no `blocker` or `should-fix` finding is open.
-6. **In progress**: any one of these holds: its pull request is open; it has a comment that starts with `Plan snapshot.` whose author is the login `gh api user --jq .login` prints or whose `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`; or its `started` isn't `null`.
+6. **In progress**: any one of these holds: its pull request is open; it has a comment that starts with `Plan snapshot.` or `Autopilot: Plan snapshot.` whose author is the login `gh api user --jq .login` prints or whose `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`; or its `started` isn't `null`.
 7. **Waiting**: it is blocked by an open issue, by a sub-issue of this epic that isn't Done, or by a closed issue whose release isn't published yet, as Releases says.
 8. **Ready**: every other story.
 
