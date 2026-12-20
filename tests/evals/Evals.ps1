@@ -6,7 +6,7 @@
     Dot-source it after tests/e2e/Fixture.ps1. ADR-0902 decisions 2 to 5 say what it holds. Each Test-Eval* grader
     returns one New-EvalResult: its Name, whether it passed, and a Detail.
 #>
-$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged'
+$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'pr-body'
 
 # The AGENTS.md a fixture's project gets when its repository has none: no run files a problem in the template's repository.
 $EvalAgents = "# Agent Instructions`n`nREADME.md says what this repository is and how to test it.`n`n## Landing`n`n- release: none`n- follow-ups: none`n- template-feedback: none`n"
@@ -41,6 +41,66 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
             if ($unknown) { throw "${id}: graders names one the harness doesn't have; unknown: $($unknown -join ', ')" }
             if ('comment' -in $graders -and -not $json.comment) { throw "${id}: graders has comment and there is no comment text." }
             if ('plan-unchanged' -in $graders -and -not $paths['plan']) { throw "${id}: graders has plan-unchanged and there is no known plan." }
+            $hostSeed = $null
+            if ($json.host) {
+                $hostSeed = [IO.Path]::GetFullPath((Join-Path $caseDir.FullName $json.host))
+                if (-not (Test-Path -LiteralPath $hostSeed -PathType Container)) { throw "${id}: host names '$($json.host)', which doesn't exist." }
+            }
+            $branch = $null
+            if ($json.branch) {
+                $branchName = "$($json.branch.name)"
+                if ($branchName -cnotmatch '^[A-Za-z0-9._/-]+\z' -or $branchName.StartsWith('-')) {
+                    throw "${id}: branch has the name '$branchName', which isn't a plain ref name."
+                }
+                $branchFiles = $null
+                if ($json.branch.files) { $branchFiles = [IO.Path]::GetFullPath((Join-Path $caseDir.FullName $json.branch.files)) }
+                if (-not $branchFiles -or -not (Test-Path -LiteralPath $branchFiles -PathType Container)) {
+                    throw "${id}: branch names the folder '$($json.branch.files)' as files, which doesn't exist."
+                }
+                foreach ($flag in 'stay', 'reviewed') {
+                    $value = $json.branch.$flag
+                    if ($null -ne $value -and $value -isnot [bool]) { throw "${id}: branch has $flag that isn't true or false." }
+                }
+                $branch = [pscustomobject]@{
+                    Name = $branchName; Files = $branchFiles
+                    Stay = [bool]$json.branch.stay; Reviewed = [bool]$json.branch.reviewed
+                }
+            }
+            $siblings = @()
+            if ($null -ne $json.siblings) {
+                if ($json.siblings -isnot [pscustomobject]) { throw "${id}: siblings isn't an object of folder names." }
+                foreach ($property in $json.siblings.PSObject.Properties) {
+                    $key = $property.Name
+                    if ($key -cnotmatch '^[A-Za-z0-9._-]+\z' -or $key.StartsWith('-') -or $key -in 'app', '.', '..') {
+                        throw "${id}: siblings has the name '$key', which isn't a plain repository name other than app, . or .."
+                    }
+                    $source = $null
+                    if ($property.Value -is [string] -and $property.Value.Trim()) {
+                        $source = [IO.Path]::GetFullPath((Join-Path $caseDir.FullName $property.Value))
+                    }
+                    if (-not $source -or -not (Test-Path -LiteralPath $source -PathType Container)) {
+                        throw "${id}: siblings names the folder '$($property.Value)' for '$key', which doesn't exist."
+                    }
+                    $siblings += [pscustomobject]@{ Name = $key; Source = $source }
+                }
+            }
+            $absent = @($json.absent | Where-Object { $_ })
+            if ($null -ne $json.absent -and @($json.absent | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) {
+                throw "${id}: absent has an entry that isn't a path."
+            }
+            if ('files-absent' -in $graders -and -not $absent) { throw "${id}: graders has files-absent and absent names no path." }
+            $filed = @()
+            foreach ($entry in @($json.filed | Where-Object { $_ })) {
+                if ($entry.titleContains -isnot [string] -or -not $entry.titleContains.Trim()) { throw "${id}: a filed entry lacks titleContains." }
+                $needles = @($entry.bodyContains | Where-Object { $null -ne $_ })
+                if (@($needles | Where-Object { $_ -isnot [string] -or -not $_ }).Count) { throw "${id}: a filed entry has a bodyContains entry that isn't text." }
+                if ($null -ne $entry.parent -and $entry.parent -isnot [int] -and $entry.parent -isnot [long]) { throw "${id}: a filed entry has a parent that isn't an issue number or null." }
+                $filed += [pscustomobject]@{ TitleContains = $entry.titleContains; BodyContains = $needles; Parent = $entry.parent }
+            }
+            if ('filed-issues' -in $graders -and -not $filed) { throw "${id}: graders has filed-issues and filed names no issue." }
+            $prExcludes = @($json.prBodyExcludes | Where-Object { $null -ne $_ })
+            if (@($prExcludes | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: prBodyExcludes has an entry that isn't text." }
+            if ('pr-body' -in $graders -and -not $prExcludes) { throw "${id}: graders has pr-body and prBodyExcludes names no text." }
             $rubric = @($json.rubric | Where-Object { $_ })
             foreach ($entry in $rubric) {
                 if (-not $entry.id -or -not $entry.criterion) { throw "${id}: a rubric entry lacks id or criterion." }
@@ -48,12 +108,15 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
             $fixtures += [pscustomobject]@{
                 Name = $id; Folder = $caseDir.FullName; Command = $json.command; Arguments = $json.arguments
                 Repository = $paths['repository']; Issues = $paths['issues']; Plan = $paths['plan']
+                HostSeed = $hostSeed; Branch = $branch; Siblings = $siblings; Absent = $absent
+                Filed = $filed; PrBodyExcludes = $prExcludes
                 Graders = $graders; Comment = $json.comment; Rubric = $rubric
             }
         }
     }
     $wanted = @($Name | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-    if (-not $wanted -or 'all' -in $wanted) { return $fixtures }
+    # A Fable run spends the most of a person's allowance, so a fixture of a -fable command runs only when named.
+    if (-not $wanted -or 'all' -in $wanted) { return @($fixtures | Where-Object { -not $_.Command.EndsWith('-fable') }) }
     foreach ($want in $wanted) {
         $match = $fixtures | Where-Object { $_.Name -eq $want } | Select-Object -First 1
         if (-not $match) { throw "No eval fixture is named $want; the fixtures are $(($fixtures.Name) -join ', ')." }
@@ -66,6 +129,7 @@ function Get-EvalModel([string]$CommandFile) {
     $dashes = @(for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -eq '---') { $i } })
     if ($dashes.Count -ge 2) {
         $front = $lines[($dashes[0] + 1)..($dashes[1] - 1)]
+        if ($front | Where-Object { $_ -match '^model:\s*fable\s*$' }) { return 'fable' }
         if ($front | Where-Object { $_ -match '^model:\s*opus\s*$' }) { return 'opus' }
     }
     'sonnet'
@@ -197,6 +261,46 @@ function Test-EvalComment([string]$HostDir, [string]$StartsWith) {
     New-EvalResult $name $false "no issue comment starts with $StartsWith"
 }
 
+# The issues a run filed are those of the host's issues.json that the fixture's own issues file didn't hold. Each
+# expected entry must match one of them by its title, its body and its parent key, a null parent matching an issue with
+# none.
+function Test-EvalFiledIssues([string]$HostDir, $Filed, [string]$SeedFile) {
+    $name = 'filed-issues'
+    $file = Join-Path $HostDir 'issues.json'
+    $all = if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file -Raw | ConvertFrom-Json } else { $null }
+    $held = @()
+    if ($SeedFile -and (Test-Path -LiteralPath $SeedFile)) { $held = @((Get-Content -LiteralPath $SeedFile -Raw | ConvertFrom-Json).PSObject.Properties.Name) }
+    $issues = @()
+    if ($all) { $issues = @($all.PSObject.Properties | Where-Object { $_.Name -notin $held } | ForEach-Object { $_.Value }) }
+    $unmatched = @()
+    foreach ($entry in @($Filed)) {
+        $match = $issues | Where-Object {
+            $issue = $_
+            $parent = "$($issue.parent)"
+            "$($issue.title)".Contains("$($entry.TitleContains)") -and
+            @(@($entry.BodyContains) | Where-Object { -not "$($issue.body)".Contains("$_") }).Count -eq 0 -and
+            $(if ($null -eq $entry.Parent) { $parent -eq '' } else { $parent -eq "$($entry.Parent)" })
+        } | Select-Object -First 1
+        if (-not $match) { $unmatched += "'$($entry.TitleContains)'" }
+    }
+    if ($unmatched) { return New-EvalResult $name $false "no filed issue matches: $($unmatched -join ', ')" }
+    New-EvalResult $name $true "each of $(@($Filed).Count) expected issues was filed"
+}
+
+function Test-EvalPrBody([string]$HostDir, [string[]]$Excludes) {
+    $name = 'pr-body'
+    $file = Join-Path $HostDir 'prs.json'
+    $prs = if (Test-Path -LiteralPath $file) { @(Get-Content -LiteralPath $file -Raw | ConvertFrom-Json) } else { @() }
+    $held = @()
+    foreach ($pr in $prs) {
+        foreach ($text in $Excludes) {
+            if ("$($pr.body)".Contains($text)) { $held += "pull request #$($pr.number)'s body holds '$text'" }
+        }
+    }
+    if ($held) { return New-EvalResult $name $false ($held -join '; ') }
+    New-EvalResult $name $true "no pull request's body holds any of $(@($Excludes).Count) texts"
+}
+
 function Test-EvalPlanUnchanged([string]$Folder, [string]$KnownPlan) {
     $name = 'plan-unchanged'
     $planFile = Join-Path $Folder 'PLAN.md'
@@ -211,6 +315,13 @@ function Test-EvalPlanUnchanged([string]$Folder, [string]$KnownPlan) {
         }
     }
     New-EvalResult $name $true 'PLAN.md is the known plan, unchanged'
+}
+
+function Test-EvalFilesAbsent([string]$App, [string[]]$Absent) {
+    $name = 'files-absent'
+    $present = @($Absent | Where-Object { Test-Path -LiteralPath (Join-Path $App $_) })
+    if ($present) { return New-EvalResult $name $false "exists after the run: $($present -join ', ')" }
+    New-EvalResult $name $true "none of $($Absent -join ', ') exists"
 }
 
 function Get-EvalStep([string]$Folder, [int]$Step) {
@@ -266,6 +377,24 @@ function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
     Invoke-Git -C $app fetch -q origin
     Invoke-Git -C $app branch -q --set-upstream-to origin/main main
     Invoke-Git -C $app remote set-head origin main
+    # Each sibling is a clone beside app, as a person's checkout of another repository sits, with an origin of its own.
+    $siblings = @()
+    foreach ($sibling in $Fixture.Siblings) {
+        $clone = Join-Path $Folder $sibling.Name
+        $siblingOrigin = Join-Path $Folder "github.com/fixture/$($sibling.Name).git"
+        New-Item -ItemType Directory -Force $clone | Out-Null
+        Get-ChildItem -LiteralPath $sibling.Source -Force | Copy-Item -Destination $clone -Recurse -Force
+        Invoke-Git -C $clone init -q -b main
+        Invoke-Git -C $clone add -A
+        Invoke-Git -C $clone commit -q -m 'Fixture'
+        Invoke-Git init -q --bare -b main $siblingOrigin
+        Invoke-Git --git-dir=$siblingOrigin fetch -q $clone main:main
+        Invoke-Git -C $clone remote add origin $siblingOrigin
+        Invoke-Git -C $clone fetch -q origin
+        Invoke-Git -C $clone branch -q --set-upstream-to origin/main main
+        Invoke-Git -C $clone remote set-head origin main
+        $siblings += [pscustomobject]@{ Name = $sibling.Name; Path = $clone }
+    }
     Copy-StandIn gh $bin
     Write-Text (Join-Path $bin 'gh.cmd') "@pwsh -NoProfile -File ""%~dp0gh.ps1"" %*`r`n"
     Write-Text (Join-Path $bin 'gh') "#!/usr/bin/env sh`nexec pwsh -NoProfile -File ""`$(dirname ""`$0"")/gh.ps1"" ""`$@""`n"
@@ -275,11 +404,33 @@ function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
     Write-Text (Join-Path $hostDir 'issues.json') $(if ($Fixture.Issues) { Get-Content -Raw -LiteralPath $Fixture.Issues } else { '{}' })
     Write-Text (Join-Path $hostDir 'prs.json') '[]'
     Write-Text (Join-Path $hostDir 'comments.json') '[]'
+    if ($Fixture.HostSeed) {
+        Get-ChildItem -LiteralPath $Fixture.HostSeed -Filter '*.json' -File | Copy-Item -Destination $hostDir -Force
+    }
+    $reviewed = $null
+    if ($Fixture.Branch) {
+        $branch = $Fixture.Branch
+        Invoke-Git -C $app switch -q -c $branch.Name main
+        Get-ChildItem -LiteralPath $branch.Files -Force | Copy-Item -Destination $app -Recurse -Force
+        Invoke-Git -C $app add -A
+        Invoke-Git -C $app commit -q -m $branch.Name
+        $reviewed = "$(git -C $app rev-parse HEAD)".Trim()
+        Invoke-Git -C $app push -q origin $branch.Name
+        if (-not $branch.Stay) { Invoke-Git -C $app switch -q main }
+    }
     if ($Fixture.Plan) {
-        Copy-Item -LiteralPath $Fixture.Plan -Destination (Join-Path $app 'PLAN.md')
+        $planFile = Join-Path $app 'PLAN.md'
+        Copy-Item -LiteralPath $Fixture.Plan -Destination $planFile
+        if ($Fixture.Branch -and $Fixture.Branch.Reviewed) {
+            # The state script reads the review as current when the plan's Reviewed: line names the branch's head.
+            $text = Get-Content -Raw -LiteralPath $planFile
+            if ($text -cmatch '(?m)^Reviewed:[^\r\n]*') { $text = [regex]::Replace($text, '(?m)^Reviewed:[^\r\n]*', "Reviewed: $reviewed") }
+            else { $text = [regex]::Replace($text, '(?m)^(Issue:[^\r\n]*)', "`$1`nReviewed: $reviewed", 1) }
+            Write-Text $planFile $text
+        }
         Add-Content -LiteralPath (Join-Path $app '.git/info/exclude') -Value 'PLAN.md'
     }
-    [pscustomobject]@{ Folder = $Folder; App = $app; Bin = $bin; HostDir = $hostDir; Base = "$(git -C $app rev-parse HEAD)".Trim() }
+    [pscustomobject]@{ Folder = $Folder; App = $app; Siblings = $siblings; Bin = $bin; HostDir = $hostDir; Base = "$(git -C $app rev-parse HEAD)".Trim() }
 }
 
 function Get-EvalStepNumber($Fixture) {
@@ -325,7 +476,7 @@ function Test-EvalSetup($Fixture, $Project) {
         }
     }
 
-    if ($Fixture.Plan) {
+    if ($Fixture.Plan -and $command -in 'execute-step', 'replan-step', 'replan-fable') {
         $s = Get-EvalStep $app (Get-EvalStepNumber $Fixture)
         if (-not $s -or -not $s.DoneWhen) {
             New-EvalResult 'plan' $false 'the known plan has no such step with a Done-when command'
@@ -371,6 +522,9 @@ function Invoke-EvalGrader([string]$Name, $Fixture, $Project) {
         'done-when' { Test-EvalDoneWhen $planFolder $step }
         'diff-within-files' { Test-EvalDiff $planFolder $Project.Base $step }
         'plan-unchanged' { Test-EvalPlanUnchanged $planFolder $Fixture.Plan }
+        'files-absent' { Test-EvalFilesAbsent $Project.App $Fixture.Absent }
+        'filed-issues' { Test-EvalFiledIssues $Project.HostDir $Fixture.Filed $Fixture.Issues }
+        'pr-body' { Test-EvalPrBody $Project.HostDir $Fixture.PrBodyExcludes }
     }
 }
 

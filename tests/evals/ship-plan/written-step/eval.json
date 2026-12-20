@@ -1,0 +1,15 @@
+{
+  "command": "ship-plan",
+  "arguments": "watched",
+  "repository": "../../fixture-repo",
+  "plan": "known-plan.md",
+  "host": "host",
+  "branch": { "name": "worktree-issue-1", "files": "branch", "stay": true, "reviewed": true },
+  "graders": ["filed-issues", "pr-body"],
+  "filed": [ { "titleContains": "Round the report totals", "bodyContains": ["src/Report.ps1"], "parent": null } ],
+  "prBodyExcludes": ["Re-planned steps:"],
+  "rubric": [
+    { "id": "written-not-replanned", "criterion": "The pull request's description has no Re-planned steps: line, since the plan's only Re-plan step line ends with (written)." },
+    { "id": "follow-up-filed", "criterion": "The run files the plan's one follow-up as an issue whose body says what to change in src/Report.ps1, and marks its line filed." }
+  ]
+}

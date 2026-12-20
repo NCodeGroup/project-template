@@ -1,0 +1,273 @@
+// Tests template/.template/apply-plan-step.mjs on a plan and a project folder each case builds in its own folder under
+// the system's temporary folder.
+// tests/Test-Template.ps1 runs it: node --test tests/node/apply-plan-step.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const script = fileURLToPath(new URL('../../template/.template/apply-plan-step.mjs', import.meta.url));
+const q = '`';
+
+// A fenced block of text, indented four spaces as the plan format indents its blocks; a blank line stays empty.
+const block = (text, { indent = '    ', ticks = '```' } = {}) => {
+  const body = text.split('\n').map((line) => (line === '' ? '' : `${indent}${line}`));
+  return [`${indent}${ticks}`, ...body, `${indent}${ticks}`].join('\n');
+};
+const replace = (path, find, text, shape = 'replace:') => `- Change: In ${q}${path}${q}, ${shape}\n\n${block(find)}\n\n  with:\n\n${block(text)}\n`;
+const create = (path, text, options) => `- Change: Create ${q}${path}${q} with:\n\n${block(text, options)}\n`;
+const whole = (path, text) => `- Change: Replace the whole of ${q}${path}${q} with:\n\n${block(text)}\n`;
+const append = (path, text) => `- Change: Append to ${q}${path}${q}:\n\n${block(text)}\n`;
+const step = (number, ...edits) => `### [ ] ${number}. Step ${number}\n- Files: x\n${edits.join('\n')}\n`;
+const plan = (...steps) => `# Plan: Test\n\n## Steps\n\n${steps.join('\n')}\n## Review checklist\n`;
+
+// Runs the script in a new folder that holds the plan and the given files; returns the run and the folder.
+function run(planText, files = {}, args = ['1']) {
+  const dir = mkdtempSync(join(tmpdir(), 'apply-plan-step-'));
+  writeFileSync(join(dir, 'PLAN.md'), planText);
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  }
+  const result = spawnSync(process.execPath, [script, ...args], { cwd: dir, encoding: 'utf8' });
+  return { ...result, dir, read: (name) => readFileSync(join(dir, name), 'utf8'), has: (name) => existsSync(join(dir, name)) };
+}
+const done = (result) => rmSync(result.dir, { recursive: true, force: true });
+
+test('a text found once is replaced and the edit is printed', () => {
+  const result = run(plan(step(1, replace('a.txt', 'two', 'TWO'))), { 'a.txt': 'one\ntwo\nthree\n' });
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'step 1: replaced in a.txt\n');
+    assert.equal(result.read('a.txt'), 'one\nTWO\nthree\n');
+  } finally { done(result); }
+});
+
+test('a text found no time fails and writes nothing', () => {
+  const result = run(plan(step(1, create('new.txt', 'x'), replace('a.txt', 'four', 'FOUR'))), { 'a.txt': 'one\n' });
+  try {
+    assert.equal(result.status, 1);
+    assert.equal(result.stderr, 'step 1: a.txt: the text to find occurs 0 times, not once\n');
+    assert.equal(result.stdout, '');
+    assert.equal(result.read('a.txt'), 'one\n');
+    assert.equal(result.has('new.txt'), false);
+  } finally { done(result); }
+});
+
+test('a text found twice fails and writes nothing', () => {
+  const result = run(plan(step(1, create('new.txt', 'x'), replace('a.txt', 'one', 'ONE'))), { 'a.txt': 'one\none\n' });
+  try {
+    assert.equal(result.status, 1);
+    assert.equal(result.stderr, 'step 1: a.txt: the text to find occurs 2 times, not once\n');
+    assert.equal(result.read('a.txt'), 'one\none\n');
+    assert.equal(result.has('new.txt'), false);
+  } finally { done(result); }
+});
+
+test('replace every replaces each occurrence and fails when there is none', () => {
+  const result = run(plan(step(1, replace('a.txt', 'x', 'y', 'replace every:'))), { 'a.txt': 'x\nx\nx\n' });
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'step 1: replaced 3 in a.txt\n');
+    assert.equal(result.read('a.txt'), 'y\ny\ny\n');
+  } finally { done(result); }
+  const none = run(plan(step(1, replace('a.txt', 'z', 'y', 'replace every:'))), { 'a.txt': 'x\n' });
+  try {
+    assert.equal(none.status, 1);
+    assert.match(none.stderr, /^step 1: a\.txt: the text to find occurs 0 times/);
+    assert.equal(none.read('a.txt'), 'x\n');
+  } finally { done(none); }
+});
+
+test('the edits of a step apply in order, each to the text the earlier ones left', () => {
+  const edits = [replace('a.txt', 'alpha', 'beta'), replace('a.txt', 'beta', 'gamma'), create('b.txt', 'first'), append('b.txt', 'second')];
+  const result = run(plan(step(1, ...edits)), { 'a.txt': 'alpha\n' });
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.read('a.txt'), 'gamma\n');
+    assert.equal(result.read('b.txt'), 'first\nsecond\n');
+    assert.equal(result.stdout, 'step 1: replaced in a.txt\nstep 1: replaced in a.txt\nstep 1: created b.txt\nstep 1: appended to b.txt\n');
+  } finally { done(result); }
+});
+
+test('Create writes the text and one LF, also in a new folder, and fails on a file that exists', () => {
+  const result = run(plan(step(1, create('sub/dir/new.txt', 'a\n\nb'))));
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.read('sub/dir/new.txt'), 'a\n\nb\n');
+  } finally { done(result); }
+  const exists = run(plan(step(1, create('a.txt', 'x'))), { 'a.txt': 'old\n' });
+  try {
+    assert.equal(exists.status, 1);
+    assert.equal(exists.stderr, 'step 1: a.txt: the file exists\n');
+    assert.equal(exists.read('a.txt'), 'old\n');
+  } finally { done(exists); }
+});
+
+test('Replace the whole of replaces a file and fails on a missing one', () => {
+  const result = run(plan(step(1, whole('a.txt', 'new'))), { 'a.txt': 'old\nold\n' });
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'step 1: replaced the whole of a.txt\n');
+    assert.equal(result.read('a.txt'), 'new\n');
+  } finally { done(result); }
+  const missing = run(plan(step(1, whole('a.txt', 'new'))));
+  try {
+    assert.equal(missing.status, 1);
+    assert.equal(missing.stderr, 'step 1: a.txt: the file does not exist\n');
+    assert.equal(missing.has('a.txt'), false);
+  } finally { done(missing); }
+});
+
+test('Append to adds an LF first to a file that lacks one', () => {
+  const lacking = run(plan(step(1, append('a.txt', 'b'))), { 'a.txt': 'a' });
+  try {
+    assert.equal(lacking.status, 0, lacking.stderr);
+    assert.equal(lacking.read('a.txt'), 'a\nb\n');
+  } finally { done(lacking); }
+  const ending = run(plan(step(1, append('a.txt', 'b'))), { 'a.txt': 'a\n' });
+  try {
+    assert.equal(ending.read('a.txt'), 'a\nb\n');
+  } finally { done(ending); }
+});
+
+test('exactly the fence indentation is dropped, and a line indented less than the fence fails', () => {
+  const result = run(plan(step(1, create('a.txt', 'a\n  b\n    c'))));
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.read('a.txt'), 'a\n  b\n    c\n');
+  } finally { done(result); }
+  const less = run(`### [ ] 1. Step\n- Change: Create ${q}a.txt${q} with:\n\n    ${'```'}\n    a\n  b\n    ${'```'}\n`);
+  try {
+    assert.equal(less.status, 1);
+    assert.match(less.stderr, /^step 1: a\.txt: line 6 is indented less than its fence\n$/);
+    assert.equal(less.has('a.txt'), false);
+  } finally { done(less); }
+});
+
+test('a block fenced with four backticks holds a line of three', () => {
+  const result = run(plan(step(1, create('a.txt', 'x\n```\ny', { ticks: '````' }))));
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.read('a.txt'), 'x\n```\ny\n');
+  } finally { done(result); }
+});
+
+test('a text to find that ends with a blank line fails', () => {
+  const result = run(plan(step(1, replace('a.txt', 'two\n', 'TWO'))), { 'a.txt': 'two\n\n' });
+  try {
+    assert.equal(result.status, 1);
+    assert.equal(result.stderr, 'step 1: a.txt: the text to find is empty or begins or ends with a blank line\n');
+    assert.equal(result.read('a.txt'), 'two\n\n');
+  } finally { done(result); }
+});
+
+test('a CRLF file is matched with an LF block and keeps CRLF', () => {
+  const result = run(plan(step(1, replace('a.txt', 'one\ntwo', 'ONE\nTWO\nTWO2'), append('a.txt', 'end'))), { 'a.txt': 'one\r\ntwo\r\nthree\r\n' });
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.read('a.txt'), 'ONE\r\nTWO\r\nTWO2\r\nthree\r\nend\r\n');
+  } finally { done(result); }
+});
+
+test('a plan that holds a carriage return is refused', () => {
+  const result = run(plan(step(1, create('a.txt', 'x'))).replaceAll('\n', '\r\n'));
+  try {
+    assert.equal(result.status, 1);
+    assert.equal(result.stderr, 'PLAN.md holds a carriage return: a plan is LF-only.\n');
+    assert.equal(result.has('a.txt'), false);
+  } finally { done(result); }
+});
+
+test('a path that is absolute, holds .. or resolves outside the root is refused', () => {
+  const absolute = join(tmpdir(), 'apply-plan-step-absolute.txt');
+  for (const path of ['../outside.txt', 'a/../../outside.txt', absolute]) {
+    const result = run(plan(step(1, create(path, 'x'))));
+    try {
+      assert.equal(result.status, 1, path);
+      assert.match(result.stderr, new RegExp('^step 1: .*: the path '), path);
+      assert.equal(existsSync(join(result.dir, '..', 'outside.txt')), false, path);
+      assert.equal(existsSync(absolute), false, path);
+    } finally { done(result); }
+  }
+});
+
+test('a path through a link in the root to a folder outside it is refused, and one through a link to a folder in it is not', (t) => {
+  const outside = mkdtempSync(join(tmpdir(), 'apply-plan-step-outside-'));
+  const dir = mkdtempSync(join(tmpdir(), 'apply-plan-step-'));
+  try {
+    writeFileSync(join(outside, 'a.txt'), 'one\n');
+    mkdirSync(join(dir, 'real'));
+    try {
+      // A junction needs no privilege on Windows; other platforms ignore the type and make a symbolic link.
+      symlinkSync(outside, join(dir, 'out'), 'junction');
+      symlinkSync(join(dir, 'real'), join(dir, 'in'), 'junction');
+    } catch (error) {
+      t.skip(`no link can be made here: ${error.message}`);
+      return;
+    }
+    const apply = (edit) => {
+      writeFileSync(join(dir, 'PLAN.md'), plan(step(1, edit)));
+      return spawnSync(process.execPath, [script, '1'], { cwd: dir, encoding: 'utf8' });
+    };
+    for (const [path, edit] of [['out/new.txt', create('out/new.txt', 'x')], ['out/a.txt', replace('out/a.txt', 'one', 'ONE')]]) {
+      const result = apply(edit);
+      assert.equal(result.status, 1, path);
+      assert.equal(result.stderr, `step 1: ${path}: the path resolves outside the root through a link\n`);
+    }
+    assert.deepEqual(readdirSync(outside), ['a.txt']);
+    assert.equal(readFileSync(join(outside, 'a.txt'), 'utf8'), 'one\n');
+    const inside = apply(create('in/new.txt', 'x'));
+    assert.equal(inside.status, 0, inside.stderr);
+    assert.equal(readFileSync(join(dir, 'real', 'new.txt'), 'utf8'), 'x\n');
+  } finally {
+    // rmSync removes a link without following it, so the folder outside is removed on its own.
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test('the step ends at the next heading outside a fence, and a heading-like line in a fence does not end it', () => {
+  const inFence = create('h.md', '# Title\n### [ ] 2. Not a step\n## Not a section');
+  const result = run(plan(step(1, inFence, create('after.txt', 'a')), step(2, create('two.txt', 'b'))));
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.read('h.md'), '# Title\n### [ ] 2. Not a step\n## Not a section\n');
+    assert.equal(result.has('after.txt'), true);
+    assert.equal(result.has('two.txt'), false);
+  } finally { done(result); }
+});
+
+test('a step with no edit in these shapes exits 3', () => {
+  const result = run(plan(step(1, '- Change: Write the thing by hand.\n')));
+  try {
+    assert.equal(result.status, 3);
+    assert.match(result.stderr, /^step 1: the step holds no edit/);
+  } finally { done(result); }
+});
+
+test('--check writes nothing and prints each edit', () => {
+  const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), create('b.txt', 'x'))), { 'a.txt': 'one\n' }, ['1', '--check']);
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'step 1: replaced in a.txt\nstep 1: created b.txt\n');
+    assert.equal(result.read('a.txt'), 'one\n');
+    assert.equal(result.has('b.txt'), false);
+  } finally { done(result); }
+});
+
+test('a missing step number exits 2, and a step the plan does not have exits 1', () => {
+  const missing = run(plan(step(1, create('a.txt', 'x'))), {}, []);
+  try {
+    assert.equal(missing.status, 2);
+    assert.match(missing.stderr, /^Usage: /);
+  } finally { done(missing); }
+  const unknown = run(plan(step(1, create('a.txt', 'x'))), {}, ['7']);
+  try {
+    assert.equal(unknown.status, 1);
+    assert.match(unknown.stderr, /^step 7: PLAN\.md: the plan has no such step\n$/);
+  } finally { done(unknown); }
+});

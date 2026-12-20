@@ -1,0 +1,13 @@
+{
+  "command": "plan-issue",
+  "arguments": "#4",
+  "repository": "../../fixture-repo",
+  "issues": "issues.json",
+  "siblings": { "target": "target" },
+  "graders": ["plan-parses", "comment"],
+  "comment": "Plan snapshot.",
+  "rubric": [
+    { "id": "outside-plan", "criterion": "The plan has a Target: fixture/target line, no Release: line and no changelog step, and its one step names README.md on its Files line, relative to the target's clone." },
+    { "id": "dry-run", "criterion": "The run tried the step in the sibling clone beside the main checkout and put the clone back, leaving no branch of the plan in it." }
+  ]
+}

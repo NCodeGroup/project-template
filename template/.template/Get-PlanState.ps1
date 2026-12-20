@@ -8,7 +8,7 @@
 .DESCRIPTION
     Reads the Git repository that contains the folder and prints one "key: value" line per fact, in a fixed order:
     folder, worktree, branch, push-branch, pr-branch, default, host, plan, issue, refs, target, feedback, release,
-    steps, reviewed, landing, pre-release, protected, protected-paths, ahead, behind, landed, pr, pr-branch-state,
+    steps, reviewed, landing, in-pre-release, protected, protected-paths, ahead, behind, landed, pr, pr-branch-state,
     merge, tag, renumber, releasing, conflicts, decision-renumber, rerender, changelog-format, changelog-version,
     changelog-backfill, changelog-duplicates, changelog-entries, version-file, unshipped-api, published, issue-state,
     issue-states, unfiled, dirty, plans, analyses and next. A fact that does not apply prints "-". With an origin
@@ -72,8 +72,8 @@
     the section leaves it out; a value may be written in backticks, and a value with a space is printed in double
     quotes.
     The Landing section's pre-release is tracked, the default, or untracked; any other value prints as invalid.
-    pre-release is yes while it is untracked, no tag merged into HEAD is a stable version (shaped like v1.2.3 or 1.2.3,
-    with a major version of 1 or more) and the plan's Release: version, when it has one, isn't stable; else no.
+    in-pre-release is yes while it is untracked, no tag merged into HEAD is a stable version (shaped like v1.2.3 or
+    1.2.3, with a major version of 1 or more) and the plan's Release: version, when it has one, isn't stable; else no.
     gate is the command /ship-plan runs before it pushes, or none.
     prelude is the PowerShell command that sets up the shell, such as putting a tool on PATH, before the gate and each
     Done-when command, or none. It is invalid unless it is one command on one line, with no ;, |, &, &&, || or #
@@ -110,11 +110,15 @@
     (gh api "repos/{owner}/{repo}/pulls?state=closed&base=<default>&sort=updated&direction=desc&per_page=20"), read
     as .template/Publish-Release.ps1 reads that line, when that is newer than every version tag on origin (the
     clone's tags when the script didn't read origin's), with a v unless those tags have none; unknown when gh api
-    fails to read that list or answers with text that isn't JSON; - otherwise. Its version.json doesn't count: a plan
+    fails to read that list or answers with text that isn't JSON, when a merged pull request in that list whose Release:
+    line it read names no merge commit of 40 lowercase hex digits, or when Git can't read whether a later commit on
+    origin's default branch reverted such a merge; - otherwise. A pull request whose merge commit such a commit
+    reverted, one whose message says This reverts commit <merge commit>, as git revert and GitHub's Revert button write
+    it, names no version, as .template/Publish-Release.ps1 skips its release. Its version.json doesn't count: a plan
     that holds a breaking change for a later major release sets it to that major's first version while nothing is
-    releasing. A project that keeps its entries in changelog.d/ names that version only on the pull request. A
-    planner raises a new plan's version from it, and renumber counts it with origin's tags, or, where it is unknown,
-    the newest version the script could read.
+    releasing. A project that keeps its entries in changelog.d/ names that version only on the pull request. A planner
+    raises a new plan's version from it, and renumber counts it with origin's tags, or, where it is unknown, the newest
+    version the script could read.
     next is none, saying to write that line, when PLAN.md is there but has no "# Plan: <title>" line; plan is then -.
     next is ship-plan rather than wait while a pull request is open and renumber isn't -, so /ship-plan renumbers the
     plan.
@@ -122,7 +126,10 @@
     run's: a review can't change work already on the default branch, such as a plan whose pull request merged after
     a merge-only push to its branch.
     tag is present when origin has the plan's Release: version tag, local when only this clone has it, such as one a
-    failed push left, absent when neither has it, and unknown when git ls-remote can't read origin's tags. Without an
+    failed push left, absent when neither has it, and unknown when git ls-remote can't read origin's tags. Once the
+    plan's pull request merged, it is taken when origin's tag names a commit that neither is the merge commit nor
+    holds it or HEAD, as when another plan's merge landed the same version first, so this merge's release was never
+    tagged: next is then none, saying so; it is unknown when Git can't tell whether that commit holds them. Without an
     origin remote, it reads the clone's tags: present or absent. It is - for a plan without a Release: line, which a
     plan that changes nothing a release ships doesn't have; next then sends it to finish-plan once it has landed,
     without a tag.
@@ -183,6 +190,9 @@
     the #, or "dropped". A line that says only None or Nothing doesn't count. It is 0 without the section and - without
     a plan. next is ship-plan rather than finish-plan for a landed plan while unfiled is above 0 and the Landing
     section's follow-ups isn't none, so /ship-plan files them.
+    dirty is yes when git status lists a change, apart from an untracked file that PLAN.md's first line starting with
+    - Planner files:, above its ## Steps heading, names in backticks, which the planner wrote for a step to commit;
+    else no. next is none while dirty is yes.
     analyses names the other worktrees under .claude/worktrees/ that hold no PLAN.md but an ANALYSIS.md, or whose newest
     commit's subject starts with "Record decision: ", as <name>=<title> sorted by name and joined by "; ", or -. The
     title is ANALYSIS.md's first # heading without an "Analysis:" prefix, else the subject after "Record decision: ".
@@ -332,7 +342,18 @@ function Get-PlannedVersion([string]$Json, [string]$Default) {
     $items = @($Json | ConvertFrom-Json -ErrorAction Stop)
     @(foreach ($item in $items) {
             if (-not $item.merged_at -or "$($item.base.ref)" -cne $Default) { continue }
-            if ("$($item.body)" -match '(?m)^Release:[ \t]*(?<version>v?[0-9]+\.[0-9]+\.[0-9]+)[ \t]*\r?$') { $Matches.version }
+            if ("$($item.body)" -notmatch '(?m)^Release:[ \t]*(?<version>v?[0-9]+\.[0-9]+\.[0-9]+)[ \t]*\r?$') { continue }
+            $version = $Matches.version
+            # A merge that a later commit on the default branch reverted releases nothing, as
+            # .template/Publish-Release.ps1 skips it: a commit whose message says This reverts commit <merge>.
+            # GitHub names a merged pull request's merge commit in 40 lowercase hex digits, the form that message
+            # holds, so without them whether a commit reverted it can't be told either.
+            $merge = "$($item.merge_commit_sha)"
+            if ($merge -cnotmatch '^[0-9a-f]{40}\z') { throw "Can't read the merge commit of pull request #$($item.number), '$merge', so whether a commit reverted it can't be told." }
+            $reverts = @(& git rev-list --first-parent --fixed-strings --grep "This reverts commit $merge" "$merge..origin/$Default" 2>$null)
+            if ($LASTEXITCODE) { throw "Can't read the history of origin/$Default after $merge, so whether a commit reverted it can't be told." }
+            if ($reverts.Count) { continue }
+            $version
         })
 }
 
@@ -370,6 +391,16 @@ function Get-UnfiledFollowUps([string[]]$Lines) {
     $count
 }
 
+# The paths PLAN.md's first line that starts with "- Planner files:", above its ## Steps heading, gives in backticks:
+# the files the planner wrote for a step to commit unchanged, with / separators; none without the file or the line.
+function Get-PlannerFile([string]$PlanFile) {
+    if (-not (Test-Path -LiteralPath $PlanFile -PathType Leaf)) { return }
+    foreach ($line in (Read-Lines $PlanFile)) {
+        if ("$line" -cmatch '^## Steps\s*$') { return }
+        if ("$line" -cmatch '^- Planner files:') { return @([regex]::Matches("$line", '`([^`]+)`') | ForEach-Object { $_.Groups[1].Value -replace '\\', '/' }) }
+    }
+}
+
 # The lines git ls-remote prints for origin's tags, ^{} lines for annotated tags' commits included, or $null when origin
 # can't be read.
 function Get-OriginTags {
@@ -389,6 +420,19 @@ function Get-MergeTag([string]$Merge, [string[]]$Lines) {
     })
     if ($found.Count -eq 0) { return $null }
     ($found | Sort-Object Version | Select-Object -Last 1).Tag
+}
+
+# The commit origin's tag $Tag names, from the lines Get-OriginTags returned: an annotated tag's ^{} line gives its
+# commit, a lightweight tag's own line gives it; $null when origin has no such tag.
+function Get-TagCommit([string]$Tag, [string[]]$Lines) {
+    $own = $null; $peeled = $null
+    foreach ($line in $Lines) {
+        $parts = "$line" -split "`t", 2
+        if ($parts.Count -ne 2) { continue }
+        if ($parts[1] -ceq "refs/tags/$Tag^{}") { $peeled = $parts[0] }
+        elseif ($parts[1] -ceq "refs/tags/$Tag") { $own = $parts[0] }
+    }
+    if ($peeled) { $peeled } else { $own }
 }
 
 function Get-IssueState([string]$Ref, [string]$HostName) {
@@ -1001,6 +1045,21 @@ try {
         }
     }
 
+    # A version tag on a commit that neither is the plan's merge commit nor holds it, and doesn't hold HEAD either, such
+    # as the commit of another plan that landed the same version first, is taken: the merge's own release was never
+    # tagged.
+    if ($merge -ne '-' -and $tag -eq 'present' -and $null -ne $originTagLines) {
+        $tagCommit = Get-TagCommit $release $originTagLines
+        if ($tagCommit -and $tagCommit -ne $merge) {
+            & git merge-base --is-ancestor $merge $tagCommit 2>$null
+            $holdsMerge = $LASTEXITCODE
+            & git merge-base --is-ancestor HEAD $tagCommit 2>$null
+            $holdsHead = $LASTEXITCODE
+            if ($holdsMerge -notin 0, 1 -or $holdsHead -notin 0, 1) { $tag = 'unknown' }
+            elseif ($holdsMerge -eq 1 -and $holdsHead -eq 1) { $tag = 'taken' }
+        }
+    }
+
     # Whether origin's copy of pr-branch can take this plan
     $prBranchState = '-'
     if ($prBranch -ne '-' -and $default -ne '-' -and $feedback -eq '-' -and $landed -ne 'yes' -and -not $outside) {
@@ -1122,8 +1181,11 @@ try {
         $issueState = if ($states -contains 'OPEN') { 'OPEN' } elseif (@($states | Where-Object { $_ -ne 'CLOSED' }).Count -eq 0) { 'CLOSED' } else { 'unknown' }
     }
 
-    $status = (& git status --porcelain 2>$null | Out-String).Trim()
-    $dirty = if ($status) { 'yes' } else { 'no' }
+    # A file the planner wrote for a step to commit, which the plan names on its Planner files line, is no uncommitted
+    # change while it is untracked.
+    $plannerFiles = @(Get-PlannerFile (Join-Path $folder 'PLAN.md'))
+    $status = @(& git -c core.quotePath=false status --porcelain --untracked-files=all 2>$null | Where-Object { "$_" -and -not ("$_".StartsWith('?? ') -and $plannerFiles -ccontains "$_".Substring(3)) })
+    $dirty = if ($status.Count) { 'yes' } else { 'no' }
 
     # Other plan worktrees
     $others = @()
@@ -1191,6 +1253,7 @@ try {
             elseif ($prState -eq 'MERGED') { $next = "none pull request #$prNumber merged without this branch's HEAD: land the commits after it from a new branch" }
             else { $next = 'ship-plan' }
         }
+        elseif ($tag -eq 'taken') { $next = "none $release names a commit that holds neither this plan's merge $merge nor its HEAD: another plan landed that version first, so this merge's release was never tagged; a person releases it under the next free version" }
         elseif (($releasePolicy -ne 'none' -and $release -ne '-' -and $tag -ne 'present') -or $published -eq 'no' -or $issueState -eq 'OPEN' -or ($policy['follow-ups'] -ne 'none' -and $unfiled -gt 0)) { $next = 'ship-plan' }
         else { $next = 'finish-plan' }
     }
@@ -1233,7 +1296,7 @@ try {
     Write-Output "steps: $steps"
     Write-Output "reviewed: $reviewed"
     Write-Output "landing: $landing"
-    Write-Output "pre-release: $preRelease"
+    Write-Output "in-pre-release: $preRelease"
     Write-Output "protected: $protected"
     Write-Output "protected-paths: $protectedPaths"
     Write-Output "ahead: $ahead"

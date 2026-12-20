@@ -1,0 +1,3 @@
+{
+  "4": {"number":4,"title":"Fix the typo in the target's README","body":"> [!NOTE]\n> **Repositories:**\n> - `fixture/app`: this issue\n> - `fixture/target`: its README holds the typo\n>\n> Attach or clone each before working on this issue.\n\n## What\n\nThe last line of `README.md` in `fixture/target` starts with `Teh`. It should start with `The`.\n\n## Done when\n\n- `README.md` in `fixture/target` starts its last line with `The target's files`\n","state":"OPEN","url":"https://github.com/fixture/app/issues/4","labels":[{"name":"documentation"}],"assignees":[],"author":{"login":"fixture-owner"},"type":"Task"}
+}

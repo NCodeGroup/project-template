@@ -125,7 +125,7 @@ Write-Text (Join-Path $others '.github/workflows/ci.yml') "- run: dotnet pack`n"
 
 $updateFunctions = @{}
 $updateAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'template\.template\Update-Project.ps1'), [ref]$null, [ref]$null)
-foreach ($function in 'Get-AssemblyVersionFloor', 'Get-NuGetPublisher', 'Get-PublishedPackageVersion', 'Get-PackageMetadataDrift', 'Update-VersionFile', 'Get-CSharpFileWithoutHeader', 'Test-PackageValidationBaseline', 'Get-PreReleaseAnswer', 'Test-PreReleaseProject') {
+foreach ($function in 'Get-AssemblyVersionFloor', 'Get-NuGetPublisher', 'Test-ProjectPackable', 'Get-PublishedPackageVersion', 'Get-PackageMetadataDrift', 'Update-VersionFile', 'Get-CSharpFileWithoutHeader', 'Test-PackageValidationBaseline', 'Get-PreReleaseAnswer', 'Test-PreReleaseProject') {
     $updateFunctions[$function] = $updateAst.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $function }, $true) | Select-Object -First 1
 }
 Import-Module (Join-Path $repoRoot 'tools\adopt\Adoption.psm1') -Force
@@ -221,11 +221,15 @@ Write-Text (Join-Path $published 'src/Foo/Foo.csproj') '<Project Sdk="Microsoft.
 Write-Text (Join-Path $published 'src/Foo.Tests/Foo.Tests.csproj') '<Project Sdk="Microsoft.NET.Sdk" />'
 Write-Text (Join-Path $published 'src/Tool/Tool.csproj') '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><IsPackable>false</IsPackable></PropertyGroup></Project>'
 Write-Text (Join-Path $published 'src/Broken/Broken.csproj') '<Project Sdk="Microsoft.NET.Sdk" />'
+Write-Text (Join-Path $published 'src/Off/Off.csproj') '<Project Sdk="Microsoft.NET.Sdk" />'
+Write-Text (Join-Path $published 'src/Off/Directory.Build.props') '<Project><PropertyGroup><IsPackable>false</IsPackable></PropertyGroup></Project>'
 Write-Text (Join-Path $published 'src/Named/Named.csproj') '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><PackageId>Other.Name</PackageId></PropertyGroup></Project>'
 Write-Text (Join-Path $published '.claude/worktrees/wt/src/Ghost/Ghost.csproj') '<Project Sdk="Microsoft.NET.Sdk" />'
 $nestedPublished = Join-Path $Work 'bin/repo/.claude/worktrees/wt'
 Write-Text (Join-Path $nestedPublished 'src/Foo/Foo.csproj') '<Project Sdk="Microsoft.NET.Sdk" />'
-. ([scriptblock]::Create($updateFunctions['Get-PublishedPackageVersion'].Extent.Text))
+# The update's copies of the package lookups and the helper they read IsPackable through: without them, an update call
+# below would reach the Adoption module's exported function of the same name.
+foreach ($function in 'Test-ProjectPackable', 'Get-PublishedPackageVersion', 'Get-PackageMetadataDrift') { . ([scriptblock]::Create($updateFunctions[$function].Extent.Text)) }
 $queried = [Collections.Generic.List[string]]::new()
 $fetch = {
     param($Uri)
@@ -245,6 +249,7 @@ foreach ($source in $publishedCalls.Keys) {
     $foo = @($versions | Where-Object Id -eq 'Foo')
     Check "${source}: Get-PublishedPackageVersion: only the packable project is named, with the newest stable version" ($foo.Count -eq 1 -and $foo[0].Version -eq '1.1.0' -and -not ($versions | Where-Object { $_.Id -in 'Foo.Tests', 'Tool' })) "Got '$($versions | ForEach-Object { "$($_.Id) $($_.Version)" })'"
     Check "${source}: Get-PublishedPackageVersion: a lookup that throws yields nothing" (-not ($versions | Where-Object Id -eq 'Broken')) "Got '$($versions | ForEach-Object { $_.Id })'"
+    Check "${source}: Get-PublishedPackageVersion: a project an imported Directory.Build.props turns off isn't looked up" (-not ($queried | Where-Object { $_ -match '/off/' })) "Queried '$($queried -join ', ')'"
     Check "${source}: Get-PublishedPackageVersion: a PackageId is queried in lower case" ($queried -contains 'https://api.nuget.org/v3-flatcontainer/other.name/index.json') "Queried '$($queried -join ', ')'"
     Check "${source}: Get-PublishedPackageVersion: a project under .claude is not queried" (-not ($queried | Where-Object { $_ -match '/ghost/' })) "Queried '$($queried -join ', ')'"
     Push-Location $nestedPublished

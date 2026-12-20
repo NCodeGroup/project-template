@@ -1,0 +1,10 @@
+{
+  "command": "run-epic",
+  "arguments": "#1 mode:pass",
+  "repository": "../../fixture-repo",
+  "issues": "issues.json",
+  "siblings": { "lib": "lib" },
+  "graders": ["comment", "files-absent"],
+  "comment": "Autopilot: epic status",
+  "absent": [".claude/worktrees", "../lib/.claude"]
+}
