@@ -51,6 +51,16 @@ if (-not $NoControl) {
         # A help line that starts with a dot and a word is read as an unknown help keyword, so Get-Help shows no help.
         $helpText = "<#`n.SYNOPSIS`n    A control script.`n`n.DESCRIPTION`n    Its next line starts with a dot and a word.`n    .gitignore names it.`n#>`nparam()`n"
         [IO.File]::WriteAllText((Join-Path $fixture 'Help.ps1'), $helpText)
+        # A help block a function follows with no param() between them is the function's, in tests/ too; the eval
+        # fixtures' scripts, in a folder under tests/evals/, and those under node_modules/ carry none and are left
+        # out.
+        $helperText = "<#`n.SYNOPSIS`n    A helper.`n`n.DESCRIPTION`n    Its help is its first function's.`n#>`n`nfunction Get-Helper { 1 }`n"
+        New-Item -ItemType Directory -Force (Join-Path $fixture 'tests') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $fixture 'tests/Helper.ps1'), $helperText)
+        foreach ($skipped in 'tests/evals/case/src/Skipped.ps1', 'tests/node/node_modules/.bin/Skipped.ps1') {
+            New-Item -ItemType Directory -Force (Split-Path -Parent (Join-Path $fixture $skipped)) | Out-Null
+            [IO.File]::WriteAllText((Join-Path $fixture $skipped), "Write-Output 'no help'`n")
+        }
         # The same warning under .claude/worktrees must not be reported.
         $other = Join-Path $fixture '.claude/worktrees/other'
         New-Item -ItemType Directory -Force $other | Out-Null
@@ -59,13 +69,13 @@ if (-not $NoControl) {
         $controlExit = $LASTEXITCODE
     }
     finally { Remove-Item -LiteralPath $fixture -Recurse -Force }
-    if ($controlExit -ne 1 -or $controlOutput -notmatch 'FAIL  Control\.ps1:2 PSUseDeclaredVarsMoreThanAssignments' -or $controlOutput -notmatch 'FAIL  Help\.ps1: Get-Help shows no description' -or $controlOutput -match 'Other\.ps1') {
-        Write-Host "FAIL  run on a file with a known warning, the gate printed no FAIL line for it, didn't exit 1, or reported a file under .claude/worktrees (exit $controlExit)"
+    if ($controlExit -ne 1 -or $controlOutput -notmatch 'FAIL  Control\.ps1:2 PSUseDeclaredVarsMoreThanAssignments' -or $controlOutput -notmatch 'FAIL  Help\.ps1: Get-Help shows no description' -or $controlOutput -notmatch 'FAIL  tests[\\/]Helper\.ps1: Get-Help shows no description' -or $controlOutput -match 'Skipped\.ps1: Get-Help' -or $controlOutput -match 'Other\.ps1') {
+        Write-Host "FAIL  run on a file with a known warning, the gate printed no FAIL line for it, didn't exit 1, or reported a file under .claude/worktrees or the help of a script under tests/evals/<folder>/ or node_modules/ (exit $controlExit)"
         Write-Host $controlOutput
         Write-Host "`nScript analyzer: FAILED"
         exit 1
     }
-    Write-Host 'PASS  the gate reports a known warning in a control file and a script whose help Get-Help can''t read, exits 1, and skips .claude/worktrees'
+    Write-Host 'PASS  the gate reports a known warning in a control file and the scripts whose help Get-Help can''t read, in tests/ too, exits 1, and skips .claude/worktrees and the help of the eval fixtures'' scripts and node_modules'
 }
 
 # Claude Code's plan worktrees under .claude/worktrees are other checkouts, not this one's scripts; the path is tested relative to -Path, since this checkout can be a worktree itself.
@@ -83,14 +93,16 @@ foreach ($f in $findings) {
     Write-Host "FAIL  ${relative}:$($f.Line) $($f.RuleName): $($f.Message)"
 }
 # Comment-based help Get-Help can't read, such as a help line that starts with a dot and a word, which PowerShell
-# takes for an unknown keyword, shows a reader none of the help: every script outside tests/, and each suite
-# tests/Test-*.ps1, gives Get-Help a description.
+# takes for an unknown keyword, or a block a function follows with no param() between them, which PowerShell gives
+# to the function, shows a reader none of the help: every script gives Get-Help a description, but the eval
+# fixtures' scripts, in a folder under tests/evals/, which a fixture's project holds as its own code, and the
+# scripts npm writes under node_modules/.
 $helpFaults = @(foreach ($file in $files) {
         $relative = [IO.Path]::GetRelativePath($Path, $file.FullName)
-        if ($file.Extension -ne '.ps1' -or ($relative -match '^tests[\\/]' -and $relative -notmatch '^tests[\\/]Test-[^\\/]+\.ps1\z')) { continue }
+        if ($file.Extension -ne '.ps1' -or $relative -match '^tests[\\/]evals[\\/][^\\/]+[\\/]' -or $relative -match '(^|[\\/])node_modules[\\/]') { continue }
         if (-not "$((Get-Help $file.FullName -ErrorAction SilentlyContinue).Description | Out-String)".Trim()) { $relative }
     })
-foreach ($relative in $helpFaults) { Write-Host "FAIL  ${relative}: Get-Help shows no description, so its help block doesn't parse; start no help line with a dot and a word" }
+foreach ($relative in $helpFaults) { Write-Host "FAIL  ${relative}: Get-Help shows no description, so its help block doesn't parse or is its first function's; start no help line with a dot and a word, and put param() after a help block a function follows" }
 if ($findings.Count -or $helpFaults.Count) {
     Write-Host "`nScript analyzer: FAILED ($($findings.Count) finding(s) and $($helpFaults.Count) script(s) whose help doesn't parse, in $($files.Count) files)"
     exit 1
