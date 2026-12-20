@@ -31,6 +31,7 @@ api repos/<owner>/<repo>/code-scanning/alerts and api repos/<owner>/<repo>/secre
 An optional alerts-unreadable.txt makes every read of both alert routes, with or without a ref= query, fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), as an entry's blocked_by_fails does, so a test reaches a command's rule for an alert read that fails.
 An optional code-scanning-unanalyzed.txt stands for a repository whose code scanning runs but has no analysis of a pull request's merge ref: a code scanning read with a ref= query fails with exit 1 and an HTTP 404 line, no analysis found, on stderr (logged as NOTFOUND), a read of one alert by its number is not found, and a read without a ref lists no alert, so a test reaches a command's rule for a code scanning read that finds no analysis of the merge ref.
 api repos/<owner>/<repo>/pulls/<number>/files and its /commits (paged by per_page and page) list the files the pull request's branch on origin changes from its base branch, each with its filename and status, and its commits, oldest first, each with its sha and parents; when the base or head branch isn't on origin, or git can't read them, the call fails (logged as UNSUPPORTED) and never answers an empty list.
+api repos/<owner>/<repo>/actions/runs?head_sha=<sha> answers host/runs.json's runs on the commit, or one passed push run of .github/workflows/ci.yml without that file, and api repos/<owner>/<repo>/actions/workflows answers host/workflows.json's workflows, or none, paged by per_page and page.
 api repos/<owner>/<repo>/issues/<number>/comments (GET paged, POST a body), pulls/<number>/comments/<id>/replies (POST, to a thread's first comment) save and answer comments and thread replies as the pr comment command and the GraphQL reply do; /ccr resolve, auto-merge and draft routes, and a PATCH of pulls/<number> under forbidden.txt's pr edit, are refused (FORBIDDEN).
 api repos/<owner>/<repo>/issues/<number> also gives an issue's REST id (900000 plus its number, unless its entry in issues.json has an id), its html_url, in the repository its entry's repo key names, such as fixture/lib, else fixture/app, its user.login and author_association from its entry's author and authorAssociation keys, fixture-owner and OWNER by default, its type as type.name from the entry's type key (Epic, Story, Task or Bug, else null), its parent_issue_url from its parent key, its sub_issues_summary, counted over the issues whose parent key is its number, and its issue_dependencies_summary, counted over its blocked_by key, a list of issue numbers; api repos/<owner>/<repo>/issues/<number>/sub_issues and its /dependencies/blocked_by (paged by per_page and page) list those issues, each with its id, number, title, state and html_url; a POST of api repos/<owner>/<repo>/issues/<number>/sub_issues with -F sub_issue_id=<id> sets the parent key of the issue in issues.json whose REST id is <id> to <number> and answers the parent issue as the issue route does, and an <id> no issue has fails with exit 1 and an HTTP 422 line on stderr (logged as UNSUPPORTED); an entry whose blocked_by_fails key is true has its /dependencies/blocked_by read fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), so a test reaches a command's rule for a read that fails. api repos/<owner>/<repo> answers the repository fixture/app, as a command reads its full_name.
 api -X GET search/issues answers the open issues of issues.json that carry the query's label:"<name>", for repo:fixture/app only, as the problems-and-lessons section searches for one that covers an item; a POST to api repos/<owner>/<repo>/issues files an issue there, with its title, body, type and labels[] fields, as that section files one.
@@ -460,6 +461,23 @@ if ("$($args[0])" -eq 'api' -and "$($args[1])" -match '^repos/[^/]+/[^/]+/commit
 # The REST reads: a GET (no method option, or -X GET) of a repository path.
 $apiPath = Get-ApiPath
 $restGet = "$($args[0])" -eq 'api' -and $apiPath -and (Get-ApiMethod) -eq 'GET'
+# Stop the Line's default-branch check reads a commit's Actions runs and the repository's workflows: the runs are
+# host/runs.json's entries whose head_sha is the commit, or, without that file, one passed push run of
+# .github/workflows/ci.yml on it, so the default branch is green unless a fixture says otherwise; the workflows are
+# host/workflows.json's entries, or none.
+if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/actions/runs\?(?:.*&)?head_sha=([0-9a-fA-F]{7,40})(?:&|$)') {
+    $sha = $Matches[1]
+    $runs = @(if (Test-Path -LiteralPath (Join-Path $hostDir 'runs.json')) { @(Read-Json 'runs.json' @()) | Where-Object { "$($_.head_sha)" -eq $sha } } else {
+            @{ id = 9001; name = 'CI'; path = '.github/workflows/ci.yml'; event = 'push'; status = 'completed'; conclusion = 'success'; head_sha = $sha; run_number = 1; run_attempt = 1; html_url = 'https://github.com/fixture/app/actions/runs/9001'; created_at = '2026-01-01T00:00:00Z' }
+        })
+    Write-Result @{ total_count = $runs.Count; workflow_runs = @(Get-Page $runs) }
+    exit 0
+}
+if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/actions/workflows(?:\?.*)?$') {
+    $workflows = @(Read-Json 'workflows.json' @())
+    Write-Result @{ total_count = $workflows.Count; workflows = @(Get-Page $workflows) }
+    exit 0
+}
 if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/pulls/(\d+)$') {
     $number = $Matches[1]
     $pr = Get-PullRequestRecord $number

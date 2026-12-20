@@ -399,6 +399,27 @@ Check 'gh: the issue route gives an issue''s author and association, and an html
     $ghStory.user.login -eq 'someone' -and $ghStory.author_association -eq 'NONE' -and $ghStory.html_url -eq 'https://github.com/fixture/lib/issues/2' -and
     $ghSubs.Count -eq 1 -and $ghSubs[0].html_url -eq 'https://github.com/fixture/lib/issues/2') "$($ghEpic | ConvertTo-Json -Compress -Depth 4) | $($ghStory | ConvertTo-Json -Compress -Depth 4)"
 
+# The gh stand-in's Actions routes answer a commit's runs and the workflows from host/runs.json and host/workflows.json,
+# and without runs.json one passed push run on the commit asked for, so Stop the Line's check reads a green branch.
+function Invoke-GhJson([string[]]$GhArgs) {
+    try { (@(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') @GhArgs 2>&1 | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null }
+}
+$shaA = 'a' * 40
+$shaB = 'b' * 40
+$runsA = Invoke-GhJson @('api', "repos/fixture/app/actions/runs?head_sha=$shaA&per_page=100&page=1")
+$flows = Invoke-GhJson @('api', 'repos/fixture/app/actions/workflows?per_page=100&page=1')
+Write-Text (Join-Path $ghBin 'host/runs.json') ('[{"head_sha":"' + $shaB + '","path":".github/workflows/ci.yml","event":"push","status":"completed","conclusion":"failure","run_number":2,"run_attempt":1,"html_url":"https://github.com/fixture/app/actions/runs/2"}]')
+Write-Text (Join-Path $ghBin 'host/workflows.json') '[{"path":".github/workflows/ci.yml","state":"active"}]'
+$seededA = Invoke-GhJson @('api', "repos/fixture/app/actions/runs?head_sha=$shaA&per_page=100&page=1")
+$seededB = Invoke-GhJson @('api', "repos/fixture/app/actions/runs?head_sha=$shaB&per_page=100&page=1")
+$seededFlows = Invoke-GhJson @('api', 'repos/fixture/app/actions/workflows?per_page=100&page=1')
+Remove-Item -LiteralPath (Join-Path $ghBin 'host/runs.json'), (Join-Path $ghBin 'host/workflows.json')
+Check 'gh: the Actions routes answer a commit''s runs and the workflows from the host''s files, and one passed push run without runs.json' (
+    @($runsA.workflow_runs).Count -eq 1 -and $runsA.workflow_runs[0].head_sha -eq $shaA -and $runsA.workflow_runs[0].status -eq 'completed' -and
+    $runsA.workflow_runs[0].conclusion -eq 'success' -and $runsA.workflow_runs[0].event -eq 'push' -and $null -ne $flows -and @($flows.workflows).Count -eq 0 -and
+    $null -ne $seededA -and @($seededA.workflow_runs).Count -eq 0 -and @($seededB.workflow_runs).Count -eq 1 -and $seededB.workflow_runs[0].conclusion -eq 'failure' -and
+    @($seededFlows.workflows).Count -eq 1) "$($runsA | ConvertTo-Json -Compress -Depth 4) | $($seededB | ConvertTo-Json -Compress -Depth 4)"
+
 # siblings are read, each a folder name and the folder of the case it is copied from; a name that is app, a dot or has a
 # path segment, or isn't a plain repository name, and a folder that isn't there, are refused, each naming its key.
 New-Item -ItemType Directory -Force (Join-Path $case 'sib') | Out-Null

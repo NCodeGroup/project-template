@@ -15,6 +15,7 @@
     - `pr-body`: no pull request's description holds a text the fixture's `prBodyExcludes` key names
   - A fixture's `host` folder seeds the `gh` stand-in's files, its `branch` is pushed to `origin`, left checked out with `stay` and marked reviewed with `reviewed`, and each of its `siblings` is a clone beside the project, with its own `origin`; a key that breaks its rule is refused
   - The `gh` stand-in links a sub-issue to its parent, and fails an id no issue has
+  - The `gh` stand-in's Actions routes answer a commit's runs from `host/runs.json`, or one passed `push` run of `.github/workflows/ci.yml` without it, and the workflows from `host/workflows.json`, or none, so Stop the Line's check reads a green default branch in every scenario that doesn't say otherwise
   - The `gh` stand-in's issue route gives an issue's author and its association, `fixture-owner` and `OWNER` unless its entry's `author` and `authorAssociation` keys say otherwise, and its `html_url`, as its sub-issue list does too, in the repository its entry's `repo` key names, such as `fixture/lib`, else `fixture/app`
   - A plan's steps and its `## Decisions` section are read outside its fenced code blocks: a `# comment` in a fence ends neither a step nor the section, a step heading or a `## Decisions` heading quoted in one starts neither, and a plan with CRLF line endings reads as one with LF
   - `/plan-issue` runs on Opus, `/execute-step` on Sonnet and `/plan-fable` on Fable, as their front matter gives their stages, and `all` leaves out a `-fable` fixture, which runs only when named
