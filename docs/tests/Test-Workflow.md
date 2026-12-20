@@ -90,6 +90,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format has a step that changes part of a wrapped paragraph give the whole paragraph as its text to find and its replacement, rewrapped to the file's width
   - **For:** Always
+- The plan format has a step that makes a file larger give the room left under the size limit the project's tests set, where they set one, and check that size in its Done-when
+  - **For:** Always
 - The plan format has an outside plan name its target on a `Target:` line, only once it is a plain `owner/repo`, commit its steps in the target's clone once every read shows it holds no other plan, on a branch of the plan's name, and name each step's files there
   - **For:** Always
 - The plan format has each Done-when pass on its step's uncommitted work, keeps from a step any other line the step runner reads as a heading or a Done-when, and gives a text a step copies whole, or finds and replaces, in fenced blocks

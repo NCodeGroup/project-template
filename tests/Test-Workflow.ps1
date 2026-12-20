@@ -2599,6 +2599,8 @@ Check 'workflow: plan-template-update targets the project''s own version for a p
 
 $m = @(Get-MissingText $planFormatFiles 'A test can also look for a shorter piece of that text, which a search for the whole text misses')
 Check 'workflow: the plan format has the handoff check read each text the tests look for in a file a step edits' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles ('For each file a step makes larger, such as a copy that a generator writes from a source the step edits', 'where they set one: give the room left under Gotchas in Context for the executor and run that size check in the step''s Done-when'))
+Check 'workflow: the plan format has a step that makes a file larger give the room left under the size limit the project''s tests set, where they set one, and check that size in its Done-when' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $reviewCopies 'there is nothing to regenerate, so this check passes')
 Check 'workflow: review-plan-diff passes the generator check in a project that names no generator' (-not $m) ($m -join '; ')
