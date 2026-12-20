@@ -538,7 +538,7 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `triage-issues`
 
-- `triage-issues`' Copilot skill reads its steps from the parts `steps-1` and `steps-2`, which every run reads, and each section after them, from The Definition of Ready to Choosing the Kind of Plan, from a part of its own, which its entry's list names with the case a run reads it in (ADR-0906)
+- `triage-issues`' Copilot skill reads its steps from the parts `steps-1`, `steps-2` and `steps-3`, which every run reads, and each section after them, from The Definition of Ready to Choosing the Kind of Plan, from a part of its own, which its entry's list names with the case a run reads it in (ADR-0906)
   - **For:** Always
 - `triage-issues` judges an issue done once every change it asks for has landed; Issue Links has a repository whose owner offers other issue types use the stand-ins its instructions name, and `run-epic`, `triage-issues` and `plan-issue` count an epic's stand-in as an Epic
   - **For:** Always

@@ -1791,6 +1791,7 @@ $issuePartCases = [ordered]@{
     'triage-issues' = [ordered]@{
         'steps-1' = 'every run'
         'steps-2' = 'every run'
+        'steps-3' = 'every run'
         'definition-of-ready' = 'when step 4 judges an issue''s readiness'
         'issue-links' = 'every run'
         'open-pull-requests' = 'before step 4 judges any issue'

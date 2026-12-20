@@ -383,7 +383,7 @@
     ".github/skills/ship-plan/references/task-8.md": 14564,
     ".github/skills/ship-plan/references/template-feedback.md": 8908,
     ".github/skills/ship-plan/references/version-file-step.md": 1097,
-    ".github/skills/triage-issues/SKILL.md": 2298,
+    ".github/skills/triage-issues/SKILL.md": 2417,
     ".github/skills/triage-issues/references/board.md": 2882,
     ".github/skills/triage-issues/references/community-labels.md": 784,
     ".github/skills/triage-issues/references/definition-of-ready.md": 1590,
@@ -392,6 +392,7 @@
     ".github/skills/triage-issues/references/open-pull-requests.md": 1574,
     ".github/skills/triage-issues/references/steps-1.md": 12673,
     ".github/skills/triage-issues/references/steps-2.md": 15697,
+    ".github/skills/triage-issues/references/steps-3.md": 6304,
     ".github/skills/triage-issues/references/template-feedback.md": 8908
   }
 }
