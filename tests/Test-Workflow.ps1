@@ -83,6 +83,9 @@ function Get-MissingText([string[]]$Path, [string[]]$Text) {
         foreach ($t in $Text) { if (-not $content.Contains($t)) { "${p}: $t" } }
     }
 }
+# A check whose path list is empty or unset checks nothing, so Get-MissingText reports that as a missing text.
+$m = @(Get-MissingText @() 'x') + @(Get-MissingText $null 'x')
+Check 'workflow: Get-MissingText fails a check whose path list is empty or unset' ($m.Count -eq 2 -and @($m | Where-Object { $_ -ceq 'Get-MissingText: no file to check, since the path list is empty or unset' }).Count -eq 2) ($m -join '; ')
 $m = @(Get-MissingText 'template\.claude\agents\plan-executor.md' ('tools: Read, Edit, Write, Bash, PowerShell, Grep, Glob', 'with the PowerShell tool'))
 Check 'workflow: the Claude Code plan-executor has the PowerShell tool and runs commands with it' (-not $m) ($m -join '; ')
 $doneWhenExecutors = 'template\.claude\agents\plan-executor.md', 'template\.claude\commands\execute-step.md', 'template\.github\agents\plan-executor.agent.md', 'template\.github\agents\copilot-implementer.agent.md', 'template\.github\agents\local-implementer.agent.md', 'template\.github\prompts\execute-step.prompt.md', 'template\.github\prompts\execute-step-local.prompt.md', 'template\.github\skills\execute-step\SKILL.md'
