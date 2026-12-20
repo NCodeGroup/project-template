@@ -173,6 +173,13 @@ function Get-NextNumber {
     foreach ($pr in @(Read-Json 'prs.json' @())) { if ([int]$pr.number -gt $max) { $max = [int]$pr.number } }
     return $max + 1
 }
+# The bare origin a repository's branches are read from: host/origin.txt names fixture/app's, and any other repository
+# is a sibling, whose origin is <owner>/<name>.git in the github.com folder that holds the app's.
+function Get-OriginPath([string]$Repo) {
+    $path = ([IO.File]::ReadAllText((Join-Path $hostDir 'origin.txt'))).Trim()
+    if ($Repo -ne 'fixture/app') { $path = Join-Path (Split-Path -Parent (Split-Path -Parent $path)) "$Repo.git" }
+    return $path
+}
 function Add-Comment([string]$Kind, [int]$Number, [string]$Path, [string]$Body) {
     $comments = @(Read-Json 'comments.json' @())
     $id = Get-NextCommentId $comments
@@ -741,8 +748,7 @@ if ("$($args[0])" -eq 'api' -and $apiPath -match '^repos/([^/]+/[^/]+)/pulls$' -
     if ($head.Contains(':')) { $head = $head.Substring($head.IndexOf(':') + 1) }
     $base = "$(Get-Field 'base')"
     if (-not $base) { $base = 'main' }
-    $originPath = ([IO.File]::ReadAllText((Join-Path $hostDir 'origin.txt'))).Trim()
-    if ($repo -ne 'fixture/app') { $originPath = Join-Path (Split-Path -Parent (Split-Path -Parent $originPath)) "$repo.git" }
+    $originPath = Get-OriginPath $repo
     $oid = git --git-dir=$originPath rev-parse --verify -q "refs/heads/$head"
     if ($LASTEXITCODE -ne 0) { Stop-Call UNSUPPORTED "gh: Validation Failed: head branch $head is not on $repo (HTTP 422)" }
     $number = Get-NextNumber
@@ -948,8 +954,7 @@ switch ("$($args[0]) $($args[1])") {
         $oid = ''
         $originFile = Join-Path $hostDir 'origin.txt'
         if (Test-Path -LiteralPath $originFile) {
-            $originPath = ([IO.File]::ReadAllText($originFile)).Trim()
-            if ($repo -ne 'fixture/app') { $originPath = Join-Path (Split-Path -Parent (Split-Path -Parent $originPath)) "$repo.git" }
+            $originPath = Get-OriginPath $repo
             $oid = git --git-dir=$originPath rev-parse --verify -q "refs/heads/$head"
             if ($LASTEXITCODE -ne 0) { Stop-Call UNSUPPORTED "head branch $head is not on origin" }
         }

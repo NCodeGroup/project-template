@@ -431,8 +431,9 @@ Check 'gh: the issue route gives an issue''s author and association, and an html
 
 # The gh stand-in's Actions routes answer a commit's runs and the workflows from host/runs.json and host/workflows.json,
 # and without runs.json one passed push run on the commit asked for, so Stop the Line's check reads a green branch.
+# The answer is the stand-in's standard output alone: a line on stderr, such as one git writes, stays out of the JSON.
 function Invoke-GhJson([string[]]$GhArgs) {
-    try { (@(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') @GhArgs 2>&1 | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null }
+    try { (@(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') @GhArgs 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null }
 }
 $shaA = 'a' * 40
 $shaB = 'b' * 40
@@ -451,7 +452,9 @@ Check 'gh: the Actions routes answer a commit''s runs and the workflows from the
     @($seededFlows.workflows).Count -eq 1) "$($runsA | ConvertTo-Json -Compress -Depth 4) | $($seededB | ConvertTo-Json -Compress -Depth 4)"
 
 # The gh stand-in's repository route answers the repository its path names, and {owner}/{repo} as fixture/app; a pull
-# request opened in a sibling repository, whose origin lies beside the app's, is listed in that repository alone.
+# request opened in a sibling repository, whose origin lies beside the app's, by gh pr create --repo or a POST to its
+# pulls, is listed in that repository alone, and a POST for a head branch that origin doesn't hold is refused with an
+# HTTP 422 line and opens none. The good POST runs while git writes trace lines to stderr, which its answer leaves out.
 $ghRepo = Invoke-GhJson @('api', 'repos/fixture/target')
 $ghApp = Invoke-GhJson @('api', 'repos/{owner}/{repo}')
 $ghSeed = Join-Path $Work 'gh-sibling-seed'
@@ -463,15 +466,25 @@ Invoke-Git --git-dir=$ghTargetOrigin fetch -q $ghSeed worktree-issue-4:worktree-
 Write-Text (Join-Path $ghBin 'host/origin.txt') (Join-Path $Work 'gh-sibling/github.com/fixture/app.git')
 Write-Text (Join-Path $ghBin 'host/prs.json') '[]'
 $null = & pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') pr create --repo fixture/target --base main --head fixture:worktree-issue-4 --draft --title T --body B 2>&1
+$savedTrace = $env:GIT_TRACE
+$env:GIT_TRACE = '1'
+try { $ghPosted = Invoke-GhJson @('api', 'repos/fixture/target/pulls', '-f', 'base=main', '-f', 'head=fixture:worktree-issue-4', '-f', 'title=T', '-f', 'body=B', '-F', 'draft=true') }
+finally { $env:GIT_TRACE = $savedTrace }
+$ghMissing = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/target/pulls -f base=main -f head=fixture:no-such-branch -f title=T -f body=B 2>&1 | ForEach-Object { "$_" })
+$ghMissingCode = $LASTEXITCODE
+$ghPostLog = Get-Content -Raw -LiteralPath (Join-Path $ghBin 'host/calls.log')
 $ghPrs = @(Get-Content -Raw -LiteralPath (Join-Path $ghBin 'host/prs.json') | ConvertFrom-Json)
 $ghTargetList = @(Invoke-GhJson @('api', 'repos/fixture/target/pulls?state=all&head=fixture:worktree-issue-4&per_page=100'))
 $ghAppList = @(Invoke-GhJson @('api', 'repos/fixture/app/pulls?state=all&per_page=100'))
 Remove-Item -LiteralPath (Join-Path $ghBin 'host/origin.txt'), (Join-Path $ghBin 'host/prs.json')
-Check 'gh: the repository route answers the repository it names, and a pull request opened in a sibling repository is listed there alone' (
+Check 'gh: the repository route answers the repository it names, and a pull request opened in a sibling repository, by pr create or a POST, is listed there alone, and a POST for a head its origin lacks is refused' (
     $ghRepo.full_name -eq 'fixture/target' -and $ghRepo.default_branch -eq 'main' -and $ghRepo.permissions.push -eq $true -and $ghApp.full_name -eq 'fixture/app' -and
-    $ghPrs.Count -eq 1 -and $ghPrs[0].repo -eq 'fixture/target' -and $ghPrs[0].isDraft -eq $true -and
+    $ghPrs.Count -eq 2 -and $ghPrs[0].repo -eq 'fixture/target' -and $ghPrs[0].isDraft -eq $true -and
     $ghPrs[0].headRefOid -eq "$(git --git-dir=$ghTargetOrigin rev-parse worktree-issue-4)".Trim() -and
-    $ghTargetList.Count -eq 1 -and $ghAppList.Count -eq 0) "$($ghRepo | ConvertTo-Json -Compress -Depth 3) | $($ghPrs | ConvertTo-Json -Compress -Depth 3)"
+    $ghPrs[1].repo -eq 'fixture/target' -and $ghPrs[1].isDraft -eq $true -and $ghPrs[1].headRefOid -eq $ghPrs[0].headRefOid -and
+    $ghPosted.html_url -eq "https://github.com/fixture/target/pull/$($ghPrs[1].number)" -and $ghPosted.head.sha -eq $ghPrs[0].headRefOid -and
+    $ghMissingCode -eq 1 -and ($ghMissing -join "`n").Contains('HTTP 422') -and $ghPostLog -match '(?m)^UNSUPPORTED api repos/fixture/target/pulls .*head=fixture:no-such-branch' -and
+    $ghTargetList.Count -eq 2 -and $ghAppList.Count -eq 0) "$($ghRepo | ConvertTo-Json -Compress -Depth 3) | $($ghPrs | ConvertTo-Json -Compress -Depth 3) | $($ghPosted | ConvertTo-Json -Compress -Depth 3) | $ghMissingCode $($ghMissing -join ' ')"
 
 # siblings are read, each a folder name and the folder of the case it is copied from; a name that is app, a dot or has a
 # path segment, or isn't a plain repository name, and a folder that isn't there, are refused, each naming its key.
