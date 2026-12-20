@@ -6,5 +6,5 @@
   - Each has no PSScriptAnalyzer warning or error under `PSScriptAnalyzerSettings.psd1`
   - A finding that can't be fixed is suppressed where it is, with a justification
   - Get-Help gives every script a description, but the eval fixtures' scripts, in a folder under `tests/evals/`, and those under `node_modules/`: a help line that starts with a dot and a word, such as `.gitignore`, takes it away, and so does a help block that a function follows with no `param()` between them, which PowerShell gives to the function
-  - A control file with a known warning must be reported, and the same file under `.claude/worktrees/` must not, so a pass proves something; so must a helper in `tests/` whose help is its function's, and a script with no help under `tests/evals/<folder>/` or `node_modules/` must not
+  - A control file with a known warning must be reported, and the same file under `.claude/worktrees/` must not, so a pass proves something; so must a helper in `tests/` whose help is its function's, one directly in `tests/evals/` included, and a script with no help under `tests/evals/<folder>/` or `node_modules/` must not
   - **For:** Always

@@ -57,6 +57,9 @@ if (-not $NoControl) {
         $helperText = "<#`n.SYNOPSIS`n    A helper.`n`n.DESCRIPTION`n    Its help is its first function's.`n#>`n`nfunction Get-Helper { 1 }`n"
         New-Item -ItemType Directory -Force (Join-Path $fixture 'tests') | Out-Null
         [IO.File]::WriteAllText((Join-Path $fixture 'tests/Helper.ps1'), $helperText)
+        # A script directly in tests/evals/, not in a fixture's folder under it, is checked like any other.
+        New-Item -ItemType Directory -Force (Join-Path $fixture 'tests/evals') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $fixture 'tests/evals/Direct.ps1'), $helperText)
         foreach ($skipped in 'tests/evals/case/src/Skipped.ps1', 'tests/node/node_modules/.bin/Skipped.ps1') {
             New-Item -ItemType Directory -Force (Split-Path -Parent (Join-Path $fixture $skipped)) | Out-Null
             [IO.File]::WriteAllText((Join-Path $fixture $skipped), "Write-Output 'no help'`n")
@@ -69,8 +72,8 @@ if (-not $NoControl) {
         $controlExit = $LASTEXITCODE
     }
     finally { Remove-Item -LiteralPath $fixture -Recurse -Force }
-    if ($controlExit -ne 1 -or $controlOutput -notmatch 'FAIL  Control\.ps1:2 PSUseDeclaredVarsMoreThanAssignments' -or $controlOutput -notmatch 'FAIL  Help\.ps1: Get-Help shows no description' -or $controlOutput -notmatch 'FAIL  tests[\\/]Helper\.ps1: Get-Help shows no description' -or $controlOutput -match 'Skipped\.ps1: Get-Help' -or $controlOutput -match 'Other\.ps1') {
-        Write-Host "FAIL  run on a file with a known warning, the gate printed no FAIL line for it, didn't exit 1, or reported a file under .claude/worktrees or the help of a script under tests/evals/<folder>/ or node_modules/ (exit $controlExit)"
+    if ($controlExit -ne 1 -or $controlOutput -notmatch 'FAIL  Control\.ps1:2 PSUseDeclaredVarsMoreThanAssignments' -or $controlOutput -notmatch 'FAIL  Help\.ps1: Get-Help shows no description' -or $controlOutput -notmatch 'FAIL  tests[\\/]Helper\.ps1: Get-Help shows no description' -or $controlOutput -notmatch 'FAIL  tests[\\/]evals[\\/]Direct\.ps1: Get-Help shows no description' -or $controlOutput -match 'Skipped\.ps1: Get-Help' -or $controlOutput -match 'Other\.ps1') {
+        Write-Host "FAIL  run on a file with a known warning, the gate printed no FAIL line for it, didn't exit 1, missed a script directly in tests/evals/, or reported a file under .claude/worktrees or the help of a script under tests/evals/<folder>/ or node_modules/ (exit $controlExit)"
         Write-Host $controlOutput
         Write-Host "`nScript analyzer: FAILED"
         exit 1
