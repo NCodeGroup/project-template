@@ -930,6 +930,10 @@ foreach ($case in $cases) {
             $nestedEmptyOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'empty') 2>&1 | ForEach-Object { "$_" })
             $nestedEmptyCode = $LASTEXITCODE
             Check "${name}: .template/Test-NestedCalls.ps1 says none and exits 0 for a folder that holds no C# file" ($nestedEmptyCode -eq 0 -and ($nestedEmptyOut -join "`n") -ceq 'Nested calls: none') ($nestedEmptyOut -join ' | ')
+            # pwsh -File passes -Path a,b as one string, which the script reads as a list of paths.
+            $nestedListOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path "$(Join-Path $nestedFolder 'src'),$(Join-Path $nestedFolder 'clean')" 2>&1 | ForEach-Object { "$_" })
+            $nestedListCode = $LASTEXITCODE
+            Check "${name}: .template/Test-NestedCalls.ps1 reads a -Path that pwsh -File passes as one comma-separated string as a list of paths" ($nestedListCode -eq 1 -and ($nestedListOut -join "`n") -ceq $nestedWant) ($nestedListOut -join ' | ')
             $nestedMissingPath = Join-Path $nestedFolder 'missing'
             $nestedMissingOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path $nestedMissingPath 2>&1 | ForEach-Object { "$_" })
             $nestedMissingCode = $LASTEXITCODE
