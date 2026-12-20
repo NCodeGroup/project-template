@@ -268,9 +268,23 @@ jobs:{% raw %}
           $digest = Get-TagDigest
           if ($digest) { "$($env:CHART):$($env:VERSION) is in the registry already, at ${digest}: nothing is pushed." }
           else {
-            helm push "package/$($env:NAME)-$($env:VERSION).tgz" "oci://$($env:CHART.Substring(0, $env:CHART.LastIndexOf('/')))"; if ($LASTEXITCODE) { throw "helm push failed with exit code $LASTEXITCODE for $($env:CHART):$($env:VERSION)." }
-            $digest = Get-TagDigest
-            if (-not $digest) { throw "The registry doesn't list $($env:CHART):$($env:VERSION) after the push." }
+            # A failed push is tried again, three tries in all, reading the registry before each later try, since a
+            # push that failed may still have stored the version.
+            foreach ($try in 1..3) {
+              if ($try -gt 1) {
+                Start-Sleep -Seconds (15 * ($try - 1))
+                $digest = Get-TagDigest
+                if ($digest) { "$($env:CHART):$($env:VERSION) is in the registry after try $($try - 1), at ${digest}."; break }
+              }
+              helm push "package/$($env:NAME)-$($env:VERSION).tgz" "oci://$($env:CHART.Substring(0, $env:CHART.LastIndexOf('/')))"
+              if (-not $LASTEXITCODE) { break }
+              if ($try -eq 3) { throw "helm push failed with exit code $LASTEXITCODE for $($env:CHART):$($env:VERSION), three times." }
+              "helm push failed with exit code $LASTEXITCODE for $($env:CHART):$($env:VERSION): reading the registry again before try $($try + 1) of 3."
+            }
+            if (-not $digest) {
+              $digest = Get-TagDigest
+              if (-not $digest) { throw "The registry doesn't list $($env:CHART):$($env:VERSION) after the push." }
+            }
           }
           "digest=$digest" >> $env:GITHUB_OUTPUT
       # The sign and record jobs read the chart's digest from this entry, since a job that runs once for each chart
