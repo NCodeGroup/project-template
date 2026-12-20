@@ -155,6 +155,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `address-feedback` gives an item an earlier commit on the branch already fixed the verdict `fix` with no step, names that commit in its reply, and stops on a `fix` with no `PLAN.md` only when it needs a step
   - **For:** Always
+- `address-feedback` reads every page of a pull request's comments, review summaries and review threads, instead of stopping past the first 100
+  - **For:** Always
 - `address-feedback` says that a pass never lands a pull request under `merge: auto`, and that `run-feedback` lands it between passes
   - **For:** Always
 - `address-feedback` tells `plan-bugfix` to make no `Plan:` commit, and `plan-bugfix` plans a list of review items one step per fix, with a regression test first only for a change of behavior
@@ -279,6 +281,10 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - A step that changes no file, such as a check step or a template update's gate, writes its Files line as `- Files: none` in the plan format and `plan-template-update`, and `Invoke-PlanSteps.ps1` runs such a step's Done-when and passes it with no commit, while a step that names a file, or has no Files line, and changes none still fails
   - **For:** Always
+- A template update's project-file step that a check of the update needs comes before the check step, before the update step when the old checks accept its text and no `Take` step leads, and the plan says why under Decisions
+  - **For:** Always
+- A template update's step lists each file the trial staged that the update's listing leaves out, such as `.copier-answers.yml` and `.template/template-owned.txt`
+  - **For:** Always
 - `plan-template-update` reads the release notes of version-shaped tags only, those the pattern that picks the target keeps, so each tag is one segment of the path it reads
   - **For:** Always
 - `plan-template-update` targets the project's own version for an answers-only plan, the plan format's handoff check reads shorter texts a test looks for, `review-plan-diff` passes its generator check where no generator is named, and The Required Approval reads a branch-rules refusal that asks to upgrade as no rules
@@ -302,6 +308,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 
 - `replan-step` writes a queued brief, a step with only its heading and an `- Escalation:` line, as no re-plan: it posts nothing for it, `orchestrate-plan` and `run-issues` record its writing with ` (written)` after the title, and the limit of two re-plans leaves that line or commit out
+  - **For:** Always
+- `replan-step` posts no comment for a re-plan that only records its verdict on an edit the step's Change didn't ask for, or for the decisions a written brief records
   - **For:** Always
 - `replan-step` reads `PLAN.md` itself, since `git status` and `git diff` show only the partial work in other files
   - **For:** Always
@@ -341,6 +349,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-epic` and `run-feedback` hand `ship-plan` the extra instructions `answered` when they finish a merged pull request's plan, so it shows the landing summary and asks nothing
   - **For:** Always
 - `run-epic` attaches a sibling clone whose `origin` names the repository, whatever its folder's name, and clones one only when none does
+  - **For:** Always
+- `run-epic` counts a story whose open pull request waits only on a person's thread resolutions as waiting on `my thread resolutions`, a person
   - **For:** Always
 - `run-epic` names in its report each follow-up that a merged story's `ship-plan` filed, and where it went
   - **For:** Always
@@ -432,6 +442,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` merges the default branch in when its rules require an up-to-date branch, fixes code scanning alerts on a pull request's changes, and holds the recommendation for a secret scanning alert
   - **For:** Always
+- `run-issues` reads every page of a pull request's review threads, top-level comments and review summaries
+  - **For:** Always
 - `run-issues` runs up to `parallel:<n>` entries side by side through `_side-by-side.md`, keeps an entry blocked by another until that one lands, and no Copilot copy names a Claude Code worktree tool
   - **For:** Always
 - `run-issues`, `run-feedback` and `continue-plan` document NCode Review's finding marker with more attributes after `severity`, and read `severity` by its name
@@ -439,6 +451,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `run-issues`, `run-issues-all-in` and `run-feedback` recommend no merge until every check run on the pull request's head has completed and none failed, and `run-issues` gives a failed one a fix step from its job's log
   - **For:** Always
 - `run-issues`, `run-issues-all-in` and `run-feedback` recommend no merge while the approval the default branch's rules require isn't in for the head, naming the findings that hold it back, and a resolved NCode Review finding the bot comments on after the run's last reply awaits an answer again
+  - **For:** Always
+- `run-issues`, `run-issues-all-in` and `run-feedback` recommend the merge under a `merge` value other than `auto` when only a person's resolving of threads holds the approval back, fixed findings included
   - **For:** Always
 - `run-issues`, `run-issues-all-in`, `run-feedback` and `run-epic` turn each open step of a plan whose pull request merged into a follow-up before `ship-plan`
   - **For:** Always
