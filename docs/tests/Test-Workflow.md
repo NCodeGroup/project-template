@@ -61,6 +61,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `Get-MissingText`, which most checks here use, fails a check whose list of files is empty or unset, which would otherwise check nothing and pass
   - **For:** Always
+- Every copy of `run-epic`, `run-issues`, `run-issues-all-in`, `replan-step`, `plan-issue`, `ship-plan` and `triage-issues` holds its rules on an outside plan's target, a prefixed snapshot, the issues a plan leaves out, the merge step's own edits, the re-plan's cut and an open pull request an issue waits for
+  - **For:** Always
 - `Join-HybridPart` in `workflow/HybridWorkflow.psm1` gives the text a split skill held before its split, each part back in place of the line in its entry that names it and the entry's note and list dropped (ADR-0907)
   - It gives a skill with no `references/` folder as it is, and stops, each with its own message, on an entry without the note on its parts, an empty list or one with no blank line after it, a part its entry names twice or nowhere, a file the list doesn't name and a listed part with no file
   - Each check that reads a Copilot skill's `SKILL.md` by its path, for a rule's text or for a text it must no longer hold, reads it through `Join-HybridPart`, so a text that stands in a part counts; a check that walks a folder reads each part as a file of its own
