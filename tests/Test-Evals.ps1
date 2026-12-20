@@ -454,7 +454,8 @@ Check 'gh: the Actions routes answer a commit''s runs and the workflows from the
 # The gh stand-in's GraphQL read of a pull request answers its comments, reviews and review threads one page at a time,
 # by the first: and after: the query gives each connection, so run-issues' own read in Review the Pull Request, run
 # again with each connection's last endCursor while one has a next page, reads each one past the hundredth, and a
-# thread's own comments(first: 50) is no page of the pull request's comments; a cursor it never gave fails the call.
+# thread's own comments(first: 50) is no page of the pull request's comments; a cursor it never gave, for any of the
+# three, fails the call with a message that names that connection.
 $pageHost = Join-Path $ghBin 'host'
 Write-Text (Join-Path $pageHost 'prs.json') '[{"number":7,"state":"OPEN","isDraft":true,"headRefName":"worktree-issue-7","baseRefName":"main","url":"https://github.com/fixture/app/pull/7"}]'
 $pageBot = @{ __typename = 'Bot'; login = 'ncode-review' }
@@ -483,16 +484,22 @@ do {
         if ($connection.pageInfo.hasNextPage) { $pageMore = $true }
     }
 } while ($pageMore -and $pageCalls -lt 5)
-$pageBad = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api graphql -F owner=fixture -F name=app -F number=7 -f "query=$pageQuery" -f threads=elsewhere 2>&1 | ForEach-Object { "$_" })
-$pageBadCode = $LASTEXITCODE
-$pageLog = Get-Content -Raw -LiteralPath (Join-Path $pageHost 'calls.log')
+$pageBad = @()
+foreach ($pair in ([ordered]@{ comments = 'comments'; reviews = 'reviews'; threads = 'reviewThreads' }).GetEnumerator()) {
+    $badOut = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api graphql -F owner=fixture -F name=app -F number=7 -f "query=$pageQuery" -f "$($pair.Key)=elsewhere" 2>&1 | ForEach-Object { "$_" })
+    $badCode = $LASTEXITCODE
+    $badLog = Get-Content -Raw -LiteralPath (Join-Path $pageHost 'calls.log')
+    if ($badCode -ne 1 -or -not ($badOut -join ' ').Contains("no $($pair.Value) page after the cursor elsewhere") -or $badLog -notmatch "(?m)^UNSUPPORTED api graphql .*$($pair.Key)=elsewhere") {
+        $pageBad += "$($pair.Key)=elsewhere: exit $badCode $($badOut -join ' ')"
+    }
+}
 Remove-Item -LiteralPath (Join-Path $pageHost 'prs.json'), (Join-Path $pageHost 'threads.json'), (Join-Path $pageHost 'comments.json'), (Join-Path $pageHost 'reviews.json')
 $pageIds = @($pageRead.reviewThreads | ForEach-Object { "$($_.id)" })
-Check 'gh: a GraphQL read of a pull request pages its comments, reviews and review threads by cursor, so run-issues'' read of every page gets each past the hundredth, and a cursor it never gave fails' (
+Check 'gh: a GraphQL read of a pull request pages its comments, reviews and review threads by cursor, so run-issues'' read of every page gets each past the hundredth, and a cursor it never gave for any of them fails, naming its connection' (
     [bool]$pageQuery -and $pageCalls -eq 2 -and @($pageFirst.reviewThreads.nodes).Count -eq 100 -and $pageFirst.reviewThreads.pageInfo.hasNextPage -eq $true -and
     ($pageIds -join ',') -eq ((1..150 | ForEach-Object { "PRRT_$_" }) -join ',') -and @($pageRead.reviewThreads | Where-Object { -not $_.isResolved }).Count -eq 50 -and
     @($pageRead.comments).Count -eq 120 -and @($pageRead.reviews).Count -eq 101 -and
-    $pageBadCode -eq 1 -and $pageLog -match '(?m)^UNSUPPORTED api graphql .*threads=elsewhere') "query found: $([bool]$pageQuery) calls=$pageCalls threads=$($pageIds.Count) comments=$(@($pageRead.comments).Count) reviews=$(@($pageRead.reviews).Count) bad=$pageBadCode $($pageBad -join ' ')"
+    $pageBad.Count -eq 0) "query found: $([bool]$pageQuery) calls=$pageCalls threads=$($pageIds.Count) comments=$(@($pageRead.comments).Count) reviews=$(@($pageRead.reviews).Count) bad: $($pageBad -join ' | ')"
 
 # The gh stand-in's repository route answers the repository its path names, and {owner}/{repo} as fixture/app; a pull
 # request opened in a sibling repository, whose origin lies beside the app's, by gh pr create --repo or a POST to its
