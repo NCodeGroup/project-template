@@ -2282,7 +2282,6 @@ try {
         if ($hooksSetup.HooksPath) { git config core.hooksPath .githooks }
         elseif ($hooksSetup.Note) { Write-Warning $hooksSetup.Note }
     }
-    $changes = @(Get-Change)
     $projectOwnedChanged = @(if ($from -ne $to) {
             $changedOwned = @(foreach ($source in git -C $TemplateClone diff --name-only $from $to -- template/ 2>$null) {
                     $file = ConvertTo-ProjectName $source
