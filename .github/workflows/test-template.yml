@@ -129,7 +129,7 @@ jobs:
             run: ./tests/Test-Workflow.ps1
           - name: Test the image workflows' steps
             run: ./tests/Test-PublishImage.ps1
-          # The suites whose job takes under a minute run a few to a job, one after another, so they share one setup.
+          # The suites that are quick next to the others run a few to a job, one after another, so they share one setup.
           - name: Test the short suites (1 of 6)
             run: ./tests/Invoke-AllTests.ps1 -Serial -Name Test-AgentRunner.ps1,Test-ChangelogHeadings.ps1,Test-EnsureTools.ps1,Test-Markdown.ps1,Test-NewProjectRemote.ps1,Test-SignOff.ps1,Test-UpdateWindowsCheckout.ps1
           - name: Test the short suites (2 of 6)

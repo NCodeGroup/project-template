@@ -12,7 +12,7 @@ A run that passes deletes its folder through `tests/Remove-TestWork.ps1`, which 
 A suite that builds a template snapshot keeps Copier's mirrors in a `copier-cache` folder in its work folder instead of the user's Copier cache, unless `COPIER_CACHE_DIR` is already set, as `tests/Invoke-AllTests.ps1` sets it to its own folder for the suites it runs. `tests/Test-Template.ps1` gives each render a folder of its own there.
 
 Every `tests/Test-*.ps1` suite runs on every push to `main` and every pull request, from its own `run: ./tests/<name>` line in the matrix of `.github/workflows/test-template.yml`, as do the end-to-end tests' `-SetupOnly` fixture setups.
-A suite whose job takes under a minute is named instead in a grouped job's `run: ./tests/Invoke-AllTests.ps1 -Serial -Name <names>` line, which runs a few such suites one after another, so they share one job's setup. Each suite's checks are on a page of its own, or on the page of the suite it is grouped with, as The Suites below says.
+A suite that is quick next to the others is named instead in a grouped job's `run: ./tests/Invoke-AllTests.ps1 -Serial -Name <names>` line, which runs a few such suites one after another, so they share one job's setup. Each suite's checks are on a page of its own, or on the page of the suite it is grouped with, as The Suites below says.
 
 `tests/Test-RepositoryBaseline.ps1` runs from five lines, each with `-Part` and the parts it runs, so that no one job takes as long as the whole suite.
 
