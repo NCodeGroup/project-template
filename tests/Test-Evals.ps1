@@ -420,6 +420,29 @@ Check 'gh: the Actions routes answer a commit''s runs and the workflows from the
     $null -ne $seededA -and @($seededA.workflow_runs).Count -eq 0 -and @($seededB.workflow_runs).Count -eq 1 -and $seededB.workflow_runs[0].conclusion -eq 'failure' -and
     @($seededFlows.workflows).Count -eq 1) "$($runsA | ConvertTo-Json -Compress -Depth 4) | $($seededB | ConvertTo-Json -Compress -Depth 4)"
 
+# The gh stand-in's repository route answers the repository its path names, and {owner}/{repo} as fixture/app; a pull
+# request opened in a sibling repository, whose origin lies beside the app's, is listed in that repository alone.
+$ghRepo = Invoke-GhJson @('api', 'repos/fixture/target')
+$ghApp = Invoke-GhJson @('api', 'repos/{owner}/{repo}')
+$ghSeed = Join-Path $Work 'gh-sibling-seed'
+$ghTargetOrigin = Join-Path $Work 'gh-sibling/github.com/fixture/target.git'
+Invoke-Git -c core.autocrlf=false init -q -b worktree-issue-4 $ghSeed
+Invoke-Git -C $ghSeed commit -q --allow-empty -m 'Step'
+Invoke-Git init -q --bare $ghTargetOrigin
+Invoke-Git --git-dir=$ghTargetOrigin fetch -q $ghSeed worktree-issue-4:worktree-issue-4
+Write-Text (Join-Path $ghBin 'host/origin.txt') (Join-Path $Work 'gh-sibling/github.com/fixture/app.git')
+Write-Text (Join-Path $ghBin 'host/prs.json') '[]'
+$null = & pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') pr create --repo fixture/target --base main --head fixture:worktree-issue-4 --draft --title T --body B 2>&1
+$ghPrs = @(Get-Content -Raw -LiteralPath (Join-Path $ghBin 'host/prs.json') | ConvertFrom-Json)
+$ghTargetList = @(Invoke-GhJson @('api', 'repos/fixture/target/pulls?state=all&head=fixture:worktree-issue-4&per_page=100'))
+$ghAppList = @(Invoke-GhJson @('api', 'repos/fixture/app/pulls?state=all&per_page=100'))
+Remove-Item -LiteralPath (Join-Path $ghBin 'host/origin.txt'), (Join-Path $ghBin 'host/prs.json')
+Check 'gh: the repository route answers the repository it names, and a pull request opened in a sibling repository is listed there alone' (
+    $ghRepo.full_name -eq 'fixture/target' -and $ghRepo.default_branch -eq 'main' -and $ghRepo.permissions.push -eq $true -and $ghApp.full_name -eq 'fixture/app' -and
+    $ghPrs.Count -eq 1 -and $ghPrs[0].repo -eq 'fixture/target' -and $ghPrs[0].isDraft -eq $true -and
+    $ghPrs[0].headRefOid -eq "$(git --git-dir=$ghTargetOrigin rev-parse worktree-issue-4)".Trim() -and
+    $ghTargetList.Count -eq 1 -and $ghAppList.Count -eq 0) "$($ghRepo | ConvertTo-Json -Compress -Depth 3) | $($ghPrs | ConvertTo-Json -Compress -Depth 3)"
+
 # siblings are read, each a folder name and the folder of the case it is copied from; a name that is app, a dot or has a
 # path segment, or isn't a plain repository name, and a folder that isn't there, are refused, each naming its key.
 New-Item -ItemType Directory -Force (Join-Path $case 'sib') | Out-Null

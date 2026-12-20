@@ -31,6 +31,7 @@ api repos/<owner>/<repo>/code-scanning/alerts and api repos/<owner>/<repo>/secre
 An optional alerts-unreadable.txt makes every read of both alert routes, with or without a ref= query, fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), as an entry's blocked_by_fails does, so a test reaches a command's rule for an alert read that fails.
 An optional code-scanning-unanalyzed.txt stands for a repository whose code scanning runs but has no analysis of a pull request's merge ref: a code scanning read with a ref= query fails with exit 1 and an HTTP 404 line, no analysis found, on stderr (logged as NOTFOUND), a read of one alert by its number is not found, and a read without a ref lists no alert, so a test reaches a command's rule for a code scanning read that finds no analysis of the merge ref.
 api repos/<owner>/<repo>/pulls/<number>/files and its /commits (paged by per_page and page) list the files the pull request's branch on origin changes from its base branch, each with its filename and status, and its commits, oldest first, each with its sha and parents; when the base or head branch isn't on origin, or git can't read them, the call fails (logged as UNSUPPORTED) and never answers an empty list.
+api repos/<owner>/<repo> answers the repository its path names, fixture/app for {owner}/{repo}, with permissions.push true; gh pr create --repo <owner>/<repo> and a POST to api repos/<owner>/<repo>/pulls open a pull request in that repository, from the branch its origin beside the app's holds, and api repos/<owner>/<repo>/pulls?... lists that repository's alone.
 api repos/<owner>/<repo>/actions/runs?head_sha=<sha> answers host/runs.json's runs on the commit, or one passed push run of .github/workflows/ci.yml without that file, and api repos/<owner>/<repo>/actions/workflows answers host/workflows.json's workflows, or none, paged by per_page and page.
 api repos/<owner>/<repo>/issues/<number>/comments (GET paged, POST a body), pulls/<number>/comments/<id>/replies (POST, to a thread's first comment) save and answer comments and thread replies as the pr comment command and the GraphQL reply do; /ccr resolve, auto-merge and draft routes, and a PATCH of pulls/<number> under forbidden.txt's pr edit, are refused (FORBIDDEN).
 api repos/<owner>/<repo>/issues/<number> also gives an issue's REST id (900000 plus its number, unless its entry in issues.json has an id), its html_url, in the repository its entry's repo key names, such as fixture/lib, else fixture/app, its user.login and author_association from its entry's author and authorAssociation keys, fixture-owner and OWNER by default, its type as type.name from the entry's type key (Epic, Story, Task or Bug, else null), its parent_issue_url from its parent key, its sub_issues_summary, counted over the issues whose parent key is its number, and its issue_dependencies_summary, counted over its blocked_by key, a list of issue numbers; api repos/<owner>/<repo>/issues/<number>/sub_issues and its /dependencies/blocked_by (paged by per_page and page) list those issues, each with its id, number, title, state and html_url; a POST of api repos/<owner>/<repo>/issues/<number>/sub_issues with -F sub_issue_id=<id> sets the parent key of the issue in issues.json whose REST id is <id> to <number> and answers the parent issue as the issue route does, and an <id> no issue has fails with exit 1 and an HTTP 422 line on stderr (logged as UNSUPPORTED); an entry whose blocked_by_fails key is true has its /dependencies/blocked_by read fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), so a test reaches a command's rule for a read that fails. api repos/<owner>/<repo> answers the repository fixture/app, as a command reads its full_name.
@@ -565,14 +566,18 @@ if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/pulls/(\d+)/(files|commits
     Write-Result @(Get-Page $items)
     exit 0
 }
-if ($restGet -and $apiPath -match '^repos/[^/]+/[^/]+/pulls\?(.*)$') {
+if ($restGet -and $apiPath -match '^repos/([^/]+/[^/]+)/pulls\?(.*)$') {
+    # A pull request lists under its repo key's repository, fixture/app's when it has none, which {owner}/{repo} names.
+    $listRepo = if ($Matches[1] -eq '{owner}/{repo}') { 'fixture/app' } else { $Matches[1] }
+    $query = "$($Matches[2])"
     $head = $null
     $state = 'all'
-    foreach ($pair in "$($Matches[1])" -split '&') {
+    foreach ($pair in $query -split '&') {
         if ($pair -match '^head=(.*)$') { $head = [uri]::UnescapeDataString($Matches[1]); $head = $head.Substring($head.IndexOf(':') + 1) }
         elseif ($pair -match '^state=(.+)$') { $state = [uri]::UnescapeDataString($Matches[1]) }
     }
     $found = @(@(Read-Json 'prs.json' @()) | Where-Object {
+        "$(if ($_.repo) { $_.repo } else { 'fixture/app' })" -eq $listRepo -and
         (-not $head -or $_.headRefName -eq $head) -and
         ($state -eq 'all' -or ($state -eq 'open' -and $_.state -eq 'OPEN') -or ($state -eq 'closed' -and $_.state -in 'CLOSED', 'MERGED'))
     } | Sort-Object { [int]$_.number } -Descending | ForEach-Object {
@@ -625,8 +630,11 @@ if ("$($args[0])" -eq 'api' -and $apiPath -match '^repos/[^/]+/[^/]+/issues/(\d+
 }
 # The repository itself, as a command reads its owner and name with gh api repos/{owner}/{repo} --jq .full_name.
 $repoPath = @($args | Select-Object -Skip 1 | Where-Object { "$_" -match '^/?repos/[^/]+/[^/?]+$' }) | Select-Object -First 1
+# The path's own repository, or fixture/app for {owner}/{repo}, which this session can push to.
 if ("$($args[0])" -eq 'api' -and $repoPath -and (Get-ApiMethod) -eq 'GET') {
-    Write-Result @{ id = 700001; name = 'app'; full_name = 'fixture/app'; owner = @{ login = 'fixture'; type = 'Organization' }; html_url = 'https://github.com/fixture/app'; default_branch = 'main' }
+    $owner, $name = "$repoPath".TrimStart('/').Substring('repos/'.Length).Split('/')
+    if ($owner -eq '{owner}') { $owner, $name = 'fixture', 'app' }
+    Write-Result @{ id = 700001; name = $name; full_name = "$owner/$name"; owner = @{ login = $owner; type = 'Organization' }; html_url = "https://github.com/$owner/$name"; default_branch = 'main'; permissions = @{ push = $true } }
     exit 0
 }
 
@@ -723,6 +731,32 @@ if ("$($args[0])" -eq 'api' -and $searchPath -and (Get-ApiMethod) -eq 'GET') {
         }
     }
     Write-Result @{ total_count = $found.Count; incomplete_results = $false; items = @($found) }
+    exit 0
+}
+# A pull request opened through REST, as gh pr create's REST form opens it, recorded as pr create records it, in the
+# path's repository: a sibling's head branch is read from its origin beside the app's.
+if ("$($args[0])" -eq 'api' -and $apiPath -match '^repos/([^/]+/[^/]+)/pulls$' -and (Get-ApiMethod) -eq 'POST') {
+    $repo = if ($Matches[1] -eq '{owner}/{repo}') { 'fixture/app' } else { $Matches[1] }
+    $head = "$(Get-Field 'head')"
+    if ($head.Contains(':')) { $head = $head.Substring($head.IndexOf(':') + 1) }
+    $base = "$(Get-Field 'base')"
+    if (-not $base) { $base = 'main' }
+    $originPath = ([IO.File]::ReadAllText((Join-Path $hostDir 'origin.txt'))).Trim()
+    if ($repo -ne 'fixture/app') { $originPath = Join-Path (Split-Path -Parent (Split-Path -Parent $originPath)) "$repo.git" }
+    $oid = git --git-dir=$originPath rev-parse --verify -q "refs/heads/$head"
+    if ($LASTEXITCODE -ne 0) { Stop-Call UNSUPPORTED "gh: Validation Failed: head branch $head is not on $repo (HTTP 422)" }
+    $number = Get-NextNumber
+    $url = "https://github.com/$repo/pull/$number"
+    $draft = "$(Get-Field 'draft')" -eq 'true'
+    $pr = @{
+        number = $number; title = "$(Get-Field 'title')"; body = "$(Get-Field 'body')"; state = 'OPEN'; isDraft = $draft
+        headRefName = $head; baseRefName = $base; isCrossRepository = $false; headRefOid = "$oid"; mergeCommit = $null; url = $url
+    }
+    if ($repo -ne 'fixture/app') { $pr.repo = $repo }
+    $prs = @(Read-Json 'prs.json' @())
+    $prs += $pr
+    Write-Json 'prs.json' $prs
+    Write-Result @{ number = $number; html_url = $url; draft = $draft; head = @{ ref = $head; sha = "$oid" }; base = @{ ref = $base } }
     exit 0
 }
 # The filing of an issue by a POST to a repository's issues, as the problems-and-lessons section files a problem or a lesson.
@@ -902,25 +936,32 @@ switch ("$($args[0]) $($args[1])") {
     }
     'label create' { exit 0 }
     'pr create' {
+        # --repo names the repository the pull request opens in; one other than fixture/app is a sibling, whose origin
+        # lies beside the app's, and its --head may name the branch's owner, <owner>:<branch>.
+        $repo = Get-Option '--repo', '-R'
+        if (-not $repo) { $repo = 'fixture/app' }
         $head = Get-Option '--head'
         if (-not $head) { $head = (git branch --show-current) }
+        if ($head.Contains(':')) { $head = $head.Substring($head.IndexOf(':') + 1) }
         $base = Get-Option '--base'
         if (-not $base) { $base = 'main' }
         $oid = ''
         $originFile = Join-Path $hostDir 'origin.txt'
         if (Test-Path -LiteralPath $originFile) {
             $originPath = ([IO.File]::ReadAllText($originFile)).Trim()
+            if ($repo -ne 'fixture/app') { $originPath = Join-Path (Split-Path -Parent (Split-Path -Parent $originPath)) "$repo.git" }
             $oid = git --git-dir=$originPath rev-parse --verify -q "refs/heads/$head"
             if ($LASTEXITCODE -ne 0) { Stop-Call UNSUPPORTED "head branch $head is not on origin" }
         }
         $number = Get-NextNumber
-        $url = "https://github.com/fixture/app/pull/$number"
+        $url = "https://github.com/$repo/pull/$number"
         $prs = @(Read-Json 'prs.json' @())
         $prs += @{
             number = $number; title = (Get-Option '--title', '-t'); body = (Get-Body); state = 'OPEN'
             isDraft = (Test-Flag '--draft', '-d'); headRefName = $head; baseRefName = $base; isCrossRepository = $false
             headRefOid = "$oid"; mergeCommit = $null; url = $url
         }
+        if ($repo -ne 'fixture/app') { $prs[-1].repo = $repo }
         Write-Json 'prs.json' $prs
         Add-ReviewSeed $number $url
         $url
