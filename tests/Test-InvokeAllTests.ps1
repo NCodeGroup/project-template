@@ -209,6 +209,14 @@ $okLogs = (Test-Path -LiteralPath $logA) -and (Test-Path -LiteralPath $logB) -an
 ([IO.File]::ReadAllText($logB).Contains("setup: b True $(Join-Path $logs 'e2e-2')"))
 Check 'setups: each setup logs and works in a -Work folder of its own in the run''s folder' $okLogs $r.Text
 Push-Location $setups; try { $rel = Invoke-Runner 'tests' } finally { Pop-Location }
+# With -Name the runner runs only the suites it names, none of the workflow's setups, and a name no suite has stops it.
+New-Fixture (Join-Path $setups 'tests') @{ 'Test-Other.ps1' = $passScript }
+$named = Invoke-Runner (Join-Path $setups 'tests') @('-Name', 'Test-Other.ps1')
+$unknownName = Invoke-Runner (Join-Path $setups 'tests') @('-Name', 'Test-None.ps1')
+Check '-Name runs only the suites it names and no fixture setup, and a name no suite has stops the run' (
+    $named.ExitCode -eq 0 -and @($named.Lines -match '^PASS  Test-Other\.ps1  \d+:\d\d$').Count -eq 1 -and -not $named.Text.Contains('Test-Pass.ps1') -and
+    -not $named.Text.Contains('e2e/') -and $unknownName.ExitCode -eq 1 -and $unknownName.Text.Contains('No Test-*.ps1 script in') -and
+    -not $unknownName.Text.Contains('PASS  ')) "$($named.Text) | $($unknownName.Text)"
 Check 'setups: a relative -Path finds the workflow in its parent' (($rel.Lines -contains '  FAIL  b broke') -and ($rel.Lines[-1] -eq 'All tests: FAILED (1)')) $rel.Text
 
 # Two runs at once without -Work, as from two worktrees: each must log to a folder of its own and delete it.
