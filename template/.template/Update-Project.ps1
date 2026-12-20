@@ -66,11 +66,10 @@
     as it is in the working tree, deletions included, so staging the resolved files stages the whole update. On any
     other failure the project is reset to where it was.
 
-    It stages only what the update changed: the tracked files with git add -u and each file it added by name, never
-    with git add -A. From the reset to the end of the run, .git/info/exclude holds a copy of the project's
-    whole .gitignore, an adopted project's kept lines included, so a folder the project ignores, such as
-    node_modules/, is
-    never staged, also when the updated .gitignore doesn't ignore it. The run then restores .git/info/exclude.
+    It stages only what the update changed: the tracked files with git add -u and each file it added by name, never with
+    git add -A. From the reset to the end of the run, .git/info/exclude holds a copy of the project's whole .gitignore,
+    an adopted project's kept lines included, so a folder the project ignores, such as node_modules/, is never staged,
+    also when the updated .gitignore doesn't ignore it. The run then restores .git/info/exclude.
 
     An update that changes the project also lists the files the template owns in it, one per line in ordinal order,
     in .template/template-owned.txt and stages that file with the rest, for a project's own check to read.
