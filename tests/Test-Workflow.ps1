@@ -2885,6 +2885,9 @@ Check 'workflow: run-issues, run-issues-all-in and run-feedback recommend the me
 # run-epic counts a story whose pull request waits only on a person's thread resolutions as one that waits on a person.
 $m = @(Get-MissingText $epicRunnerFiles ('`me`, `my merge`, `my thread resolutions`, `the line`, `my review of its draft pull request`', 'else `my thread resolutions` when it has an open pull request under its repository''s `merge` other than `auto`'))
 Check 'workflow: run-epic counts a story whose pull request waits only on a person''s thread resolutions as one that waits on a person' (-not $m) ($m -join '; ')
+# replan-step posts nothing for a re-plan that only records its verdict on an unrequested edit, or a brief's decisions.
+$m = @(Get-MissingText $replanCopies ('Writing a queued brief, item 4''s first case, posts nothing either, whatever it records under Decisions', 'Neither does a re-plan that only records under Decisions item 4''s verdict on an edit the step''s Change didn''t ask for'))
+Check 'workflow: replan-step posts no comment for a re-plan that only records its verdict on an unrequested edit, or the decisions a written brief records' (-not $m) ($m -join '; ')
 # replan-step reads PLAN.md itself: git status and git diff never show an untracked plan.
 $m = @(Get-MissingText $replanCopies ('1. Read `PLAN.md` itself, the step and its Escalation note', 'so `git status` and `git diff` never show it or your own edits to it'))
 Check 'workflow: replan-step reads PLAN.md itself, since git status and git diff show only the partial work in other files' (-not $m) ($m -join '; ')
