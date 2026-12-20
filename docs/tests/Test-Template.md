@@ -14,7 +14,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always
 - `.github/workflows/test-template.yml` sets up Node.js from `.node-version` with `actions/setup-node`, `tests/node/package.json` pins every package exactly and pnpm in `packageManager`, `pnpm-lock.yaml` is its only lock file, `pnpm-workspace.yaml` sets `minimumReleaseAge: 4320` and `strictDepBuilds: true`, and `.github/dependabot.yml` has an `npm` entry for `/tests/node` that moves them
   - **For:** Always
-- `check-markdown.mjs` names a list item that only links a decision record, and passes one that names its title and a citation in a sentence
+- `check-markdown.mjs` names a list item that only links a decision record, also one whose next line is a nested item, and passes one that names its title, a citation in a sentence and one whose indented next line goes on with its text
   - **For:** Always
 - `docs/tests.md` links a page in `docs/tests/` that exists for every `tests/Test-*.ps1` script, and `docs/layout.md` gives each its own ``- `tests/<name>`:`` item, so every suite is described — after the same check names, on a fixture, a script with no layout item, one whose page is missing and one `docs/tests.md` links to no page
   - **For:** Always
