@@ -2882,6 +2882,9 @@ Check 'workflow: replan-step writes a queued brief as no re-plan, which posts no
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + 'template\.github\skills\run-feedback\SKILL.md') ('one this run answered with `Autopilot: fixed in <commit>`, for a `<commit>` the head holds, or with `Autopilot: not changed` or `Autopilot: left for you`', 'since a run resolves no thread under that value'))
 $m += @(Get-MissingText ($allInFiles + 'template\.github\skills\run-issues-all-in\SKILL.md') 'or, under a `merge` other than `auto`, only a person''s resolving of the threads of the findings that hold it back can bring it')
 Check 'workflow: run-issues, run-issues-all-in and run-feedback recommend the merge under a merge value other than auto when only a person''s thread resolutions hold the approval back, fixed findings included' (-not $m) ($m -join '; ')
+# run-epic counts a story whose pull request waits only on a person's thread resolutions as one that waits on a person.
+$m = @(Get-MissingText $epicRunnerFiles ('`me`, `my merge`, `my thread resolutions`, `the line`, `my review of its draft pull request`', 'else `my thread resolutions` when it has an open pull request under its repository''s `merge` other than `auto`'))
+Check 'workflow: run-epic counts a story whose pull request waits only on a person''s thread resolutions as one that waits on a person' (-not $m) ($m -join '; ')
 # replan-step reads PLAN.md itself: git status and git diff never show an untracked plan.
 $m = @(Get-MissingText $replanCopies ('1. Read `PLAN.md` itself, the step and its Escalation note', 'so `git status` and `git diff` never show it or your own edits to it'))
 Check 'workflow: replan-step reads PLAN.md itself, since git status and git diff show only the partial work in other files' (-not $m) ($m -join '; ')
