@@ -9,7 +9,7 @@
   - It logs each suite's output
   - It counts a suite that throws as failed
   - It passes `-SkipDotnetBuild` only to suites that take it
-  - With `-Name`, it runs only the suites it names and no fixture setup, and stops with exit code 1 on a name no suite has
+  - With `-Name`, it runs only the suites it names, given as a list or as one comma-joined argument, as `pwsh -File` passes `a,b`, and no fixture setup, and stops with exit code 1 on a name no suite has
   - It points the suites' Copier cache at the run's own folder
   - It exits 1 when a suite fails or none is found
   - It prints the run's wall-clock time as `Time: <m:ss>` and ends with `All tests: PASSED` or `All tests: FAILED (<n>)`
