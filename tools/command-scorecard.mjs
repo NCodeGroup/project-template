@@ -349,7 +349,7 @@ export async function main(argv, { gh, log, now = () => Date.now(), write = (pat
       .sort((a, b) => a.number - b.number);
     for (const pull of kept) {
       const closed = closingIssues(pull.body, repo).map((number) => ({ number, comments: readAll(`repos/${repo}/issues/${number}/comments`) }));
-      if (!closed.some(({ comments }) => comments.some((comment) => isOwn(comment, login) && String(comment.body ?? '').startsWith('Plan snapshot.')))) continue;
+      if (!closed.some(({ comments }) => comments.some((comment) => isOwn(comment, login) && /^(?:Autopilot: )?Plan snapshot\./.test(String(comment.body ?? ''))))) continue;
       const subjects = readAll(`repos/${repo}/pulls/${pull.number}/commits`).map((commit) => String(commit.commit?.message ?? '').split(/\r?\n/)[0]);
       const issueComments = readAll(`repos/${repo}/issues/${pull.number}/comments`);
       const reviewComments = readAll(`repos/${repo}/pulls/${pull.number}/comments`);
