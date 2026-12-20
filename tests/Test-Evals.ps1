@@ -451,6 +451,49 @@ Check 'gh: the Actions routes answer a commit''s runs and the workflows from the
     $null -ne $seededA -and @($seededA.workflow_runs).Count -eq 0 -and @($seededB.workflow_runs).Count -eq 1 -and $seededB.workflow_runs[0].conclusion -eq 'failure' -and
     @($seededFlows.workflows).Count -eq 1) "$($runsA | ConvertTo-Json -Compress -Depth 4) | $($seededB | ConvertTo-Json -Compress -Depth 4)"
 
+# The gh stand-in's GraphQL read of a pull request answers its comments, reviews and review threads one page at a time,
+# by the first: and after: the query gives each connection, so run-issues' own read in Review the Pull Request, run
+# again with each connection's last endCursor while one has a next page, reads each one past the hundredth, and a
+# thread's own comments(first: 50) is no page of the pull request's comments; a cursor it never gave fails the call.
+$pageHost = Join-Path $ghBin 'host'
+Write-Text (Join-Path $pageHost 'prs.json') '[{"number":7,"state":"OPEN","isDraft":true,"headRefName":"worktree-issue-7","baseRefName":"main","url":"https://github.com/fixture/app/pull/7"}]'
+$pageBot = @{ __typename = 'Bot'; login = 'ncode-review' }
+$pageThreads = @(1..150 | ForEach-Object { @{ id = "PRRT_$_"; number = 7; isResolved = $_ -le 100; isOutdated = $false; path = 'src/A.ps1'; line = 1; comments = @(@{ author = $pageBot; authorAssociation = 'NONE'; body = "Finding $_"; url = "https://github.com/fixture/app/pull/7#discussion_r$_" }) } })
+Write-Text (Join-Path $pageHost 'threads.json') (ConvertTo-Json -InputObject $pageThreads -Depth 6)
+Write-Text (Join-Path $pageHost 'comments.json') (ConvertTo-Json -InputObject @(1..120 | ForEach-Object { @{ kind = 'pr'; number = 7; body = "Comment $_"; url = "https://github.com/fixture/app/pull/7#issuecomment-$_" } }) -Depth 4)
+Write-Text (Join-Path $pageHost 'reviews.json') (ConvertTo-Json -InputObject @(1..101 | ForEach-Object { @{ number = 7; body = "Review $_"; url = "https://github.com/fixture/app/pull/7#pullrequestreview-$_" } }) -Depth 4)
+$pageText = Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.claude/commands/run-issues.md')
+$pageQuery = if ($pageText -match '-f query=''(query[^'']*reviewThreads\(first: 100, after: \$threads\)[^'']*)''') { $Matches[1] } else { '' }
+$pageRead = @{ comments = @(); reviews = @(); reviewThreads = @() }
+$pageCursors = [ordered]@{}
+$pageFirst = $null
+$pageCalls = 0
+do {
+    $pageArgs = @('api', 'graphql', '-F', 'owner=fixture', '-F', 'name=app', '-F', 'number=7', '-f', "query=$pageQuery")
+    foreach ($key in $pageCursors.Keys) { $pageArgs += @('-f', "$key=$($pageCursors[$key])") }
+    $pagePull = (Invoke-GhJson $pageArgs).data.repository.pullRequest
+    $pageCalls++
+    if ($null -eq $pagePull) { break }
+    if ($null -eq $pageFirst) { $pageFirst = $pagePull }
+    $pageMore = $false
+    foreach ($pair in ([ordered]@{ comments = 'comments'; reviews = 'reviews'; reviewThreads = 'threads' }).GetEnumerator()) {
+        $connection = $pagePull.($pair.Key)
+        $pageRead[$pair.Key] += @($connection.nodes)
+        if ($connection.pageInfo.endCursor) { $pageCursors[$pair.Value] = $connection.pageInfo.endCursor }
+        if ($connection.pageInfo.hasNextPage) { $pageMore = $true }
+    }
+} while ($pageMore -and $pageCalls -lt 5)
+$pageBad = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api graphql -F owner=fixture -F name=app -F number=7 -f "query=$pageQuery" -f threads=elsewhere 2>&1 | ForEach-Object { "$_" })
+$pageBadCode = $LASTEXITCODE
+$pageLog = Get-Content -Raw -LiteralPath (Join-Path $pageHost 'calls.log')
+Remove-Item -LiteralPath (Join-Path $pageHost 'prs.json'), (Join-Path $pageHost 'threads.json'), (Join-Path $pageHost 'comments.json'), (Join-Path $pageHost 'reviews.json')
+$pageIds = @($pageRead.reviewThreads | ForEach-Object { "$($_.id)" })
+Check 'gh: a GraphQL read of a pull request pages its comments, reviews and review threads by cursor, so run-issues'' read of every page gets each past the hundredth, and a cursor it never gave fails' (
+    [bool]$pageQuery -and $pageCalls -eq 2 -and @($pageFirst.reviewThreads.nodes).Count -eq 100 -and $pageFirst.reviewThreads.pageInfo.hasNextPage -eq $true -and
+    ($pageIds -join ',') -eq ((1..150 | ForEach-Object { "PRRT_$_" }) -join ',') -and @($pageRead.reviewThreads | Where-Object { -not $_.isResolved }).Count -eq 50 -and
+    @($pageRead.comments).Count -eq 120 -and @($pageRead.reviews).Count -eq 101 -and
+    $pageBadCode -eq 1 -and $pageLog -match '(?m)^UNSUPPORTED api graphql .*threads=elsewhere') "query found: $([bool]$pageQuery) calls=$pageCalls threads=$($pageIds.Count) comments=$(@($pageRead.comments).Count) reviews=$(@($pageRead.reviews).Count) bad=$pageBadCode $($pageBad -join ' ')"
+
 # The gh stand-in's repository route answers the repository its path names, and {owner}/{repo} as fixture/app; a pull
 # request opened in a sibling repository, whose origin lies beside the app's, by gh pr create --repo or a POST to its
 # pulls, is listed in that repository alone, and a POST for a head branch that origin doesn't hold is refused with an
