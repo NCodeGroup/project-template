@@ -16,6 +16,7 @@
     - `reviewed-both`: the plan's `Reviewed:` line names the plan's commit and the commit of the clone the fixture's `target` names
     - `target-pr`: one draft pull request in `fixture/<target>` comes from the fixture's branch at the target clone's commit
   - A fixture's `host` folder seeds the `gh` stand-in's files, its `branch` is pushed to `origin`, left checked out with `stay` and marked reviewed with `reviewed`, and each of its `siblings` is a clone beside the project, with its own `origin`, which its `https://github.com/fixture/<name>.git` reaches; a key that breaks its rule is refused
+  - A fixture's `branch` and `target` files are copied with the time now, so `git add` stages a copy over a tracked file of the same size, which Git on Windows reads as unchanged when both were written in one second, as a fresh checkout's files are
   - A fixture's `target` names a sibling that holds an outside plan's step: a `branch` without `files` is one empty `Plan:` commit, the target's clone holds the step's commit on a branch of the same name, and a reviewed branch's plan names both commits on its `Reviewed:` line
   - The `gh` stand-in links a sub-issue to its parent, and fails an id no issue has
   - The `gh` stand-in's repository route answers the repository its path names, which the session can push to, and a pull request opened in a sibling repository, with `gh pr create --repo` or a POST to its pulls, is listed in that repository alone

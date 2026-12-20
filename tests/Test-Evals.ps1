@@ -577,6 +577,25 @@ foreach ($g in $guards) {
     Check "fixtures: $($g.Case) is refused with its own message" ($thrown.StartsWith($g.Message)) $thrown
 }
 
+# Copy-EvalFiles gives each file it copies the time now, so git add stages a copy over a tracked file of the same size
+# and the same time, which Git on Windows reads as unchanged otherwise.
+$copyFrom = Join-Path $Work 'copy-from'
+$copyTo = Join-Path $Work 'copy-to'
+$copyTime = [datetime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+foreach ($pair in @(@{ Dir = $copyTo; Text = 'Teh' }, @{ Dir = $copyFrom; Text = 'The' })) {
+    New-Item -ItemType Directory -Force (Join-Path $pair.Dir 'sub') | Out-Null
+    Write-Text (Join-Path $pair.Dir 'sub/a.txt') $pair.Text
+    (Get-Item -LiteralPath (Join-Path $pair.Dir 'sub/a.txt')).LastWriteTimeUtc = $copyTime
+}
+Invoke-Git -C $copyTo init -q -b main
+Invoke-Git -C $copyTo add -A
+Invoke-Git -C $copyTo commit -q -m 'Fixture'
+Copy-EvalFiles $copyFrom $copyTo
+Invoke-Git -C $copyTo add -A
+$copyStaged = @(git -C $copyTo diff --cached --name-only)
+$copyStamp = (Get-Item -LiteralPath (Join-Path $copyTo 'sub/a.txt')).LastWriteTimeUtc
+Check 'harness: a file copied over a tracked file of the same size and time is staged by git add' ($copyStaged.Count -eq 1 -and $copyStaged[0] -ceq 'sub/a.txt' -and $copyStamp -gt $copyTime.AddDays(1)) "staged: $($copyStaged -join ', '); time: $copyStamp"
+
 # The harness builds every fixture, installs its command and serves its issue, with no model (-SetupOnly).
 $evals = Join-Path $PSScriptRoot 'evals/Invoke-Evals.ps1'
 $env:GITHUB_STEP_SUMMARY = Join-Path $Work 'step-summary.md'

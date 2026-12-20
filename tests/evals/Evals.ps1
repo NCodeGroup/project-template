@@ -394,6 +394,16 @@ function Test-EvalDiff([string]$Folder, [string]$Base, [int]$Step) {
     New-EvalResult $name $true "the run changed $($changed -join ', ')"
 }
 
+# Copy-Item keeps each file's modification time, and Git on Windows reads a tracked file of the same size and second
+# as unchanged, as a fresh checkout's files are, so git add would stage nothing: each copy gets the time now.
+function Copy-EvalFiles([string]$From, [string]$To) {
+    Get-ChildItem -LiteralPath $From -Force | Copy-Item -Destination $To -Recurse -Force
+    foreach ($file in Get-ChildItem -LiteralPath $From -Force -Recurse -File) {
+        $copy = Join-Path $To ([IO.Path]::GetRelativePath($From, $file.FullName))
+        (Get-Item -LiteralPath $copy -Force).LastWriteTimeUtc = [datetime]::UtcNow
+    }
+}
+
 function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
     $app = Join-Path $Folder 'app'
     $origin = Join-Path $Folder 'github.com/fixture/app.git'
@@ -449,7 +459,7 @@ function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
         $branch = $Fixture.Branch
         Invoke-Git -C $app switch -q -c $branch.Name main
         if ($branch.Files) {
-            Get-ChildItem -LiteralPath $branch.Files -Force | Copy-Item -Destination $app -Recurse -Force
+            Copy-EvalFiles $branch.Files $app
             Invoke-Git -C $app add -A
             Invoke-Git -C $app commit -q -m $branch.Name
         } else { Invoke-Git -C $app commit -q --allow-empty -m "Plan: $($branch.Name)" }
@@ -458,7 +468,7 @@ function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
             # The outside plan's step is committed in the target's clone, on a branch of the same name, left checked out.
             $targetClone = Join-Path $Folder $Fixture.Target.Sibling
             Invoke-Git -C $targetClone switch -q -c $branch.Name main
-            Get-ChildItem -LiteralPath $Fixture.Target.Files -Force | Copy-Item -Destination $targetClone -Recurse -Force
+            Copy-EvalFiles $Fixture.Target.Files $targetClone
             Invoke-Git -C $targetClone add -A
             Invoke-Git -C $targetClone commit -q -m "Plan step 1: $($branch.Name)"
             $reviewed = "$reviewed $("$(git -C $targetClone rev-parse HEAD)".Trim())"
