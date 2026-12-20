@@ -345,6 +345,36 @@ $prPass = Test-EvalPrBody $prHost @('Nothing here', 'Step 3')
 Check 'grader: pr-body fails naming a text a pull request''s body holds' (
     $prPass.Pass -and -not $prFail.Pass -and $prFail.Detail -eq "pull request #5's body holds 'is written'") "$($prPass.Detail) | $($prFail.Detail)"
 
+# reviewed-both passes a Reviewed: line with the plan's commit and the target's, and fails one with the plan's alone;
+# a fixture that names it without a target is refused.
+$rbApp = Join-Path $Work 'reviewed-both/app'
+$rbTarget = Join-Path $Work 'reviewed-both/target'
+foreach ($folder in $rbApp, $rbTarget) {
+    Invoke-Git -c core.autocrlf=false init -q -b main $folder
+    Invoke-Git -C $folder commit -q --allow-empty -m "One in $(Split-Path -Leaf $folder)"
+}
+$rbA = "$(git -C $rbApp rev-parse HEAD)".Trim()
+$rbT = "$(git -C $rbTarget rev-parse HEAD)".Trim()
+Write-Text (Join-Path $rbApp 'PLAN.md') "# Plan: P`nIssue: #4`nReviewed: $rbA $rbT`n"
+$rbPass = Test-EvalReviewedBoth $rbApp $rbTarget
+Write-Text (Join-Path $rbApp 'PLAN.md') "# Plan: P`nIssue: #4`nReviewed: $rbA`n"
+$rbFail = Test-EvalReviewedBoth $rbApp $rbTarget
+Write-Text (Join-Path $case 'eval.json') '{"command":"plan-issue","repository":"../../shared-repo","graders":["reviewed-both"]}'
+$rbThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+Check 'grader: reviewed-both passes a Reviewed: line with the plan''s commit and the target''s, and fails one with the plan''s alone' (
+    $rbPass.Pass -and -not $rbFail.Pass -and $rbFail.Detail.Contains("not 'Reviewed: $rbA $rbT'") -and
+    $rbThrown.StartsWith('plan-issue/one: graders has reviewed-both and there is no target.')) "$($rbPass.Detail) | $($rbFail.Detail) | $rbThrown"
+
+# target-pr passes one draft in the target from the branch at the target's commit, and fails a ready one or one at
+# another commit.
+$tpHost = Join-Path $Work 'target-pr'
+New-Item -ItemType Directory -Force $tpHost | Out-Null
+Write-Text (Join-Path $tpHost 'prs.json') ('[{"number":1,"repo":"fixture/target","isDraft":true,"headRefName":"worktree-issue-4","headRefOid":"' + $rbT + '"}]')
+$tpPass = Test-EvalTargetPr $tpHost 'fixture/target' 'worktree-issue-4' $rbT
+Write-Text (Join-Path $tpHost 'prs.json') ('[{"number":1,"repo":"fixture/target","isDraft":false,"headRefName":"worktree-issue-4","headRefOid":"' + $rbT + '"},{"number":2,"repo":"fixture/target","isDraft":true,"headRefName":"worktree-issue-4","headRefOid":"' + $rbA + '"}]')
+$tpFail = Test-EvalTargetPr $tpHost 'fixture/target' 'worktree-issue-4' $rbT
+Check 'grader: target-pr passes one draft in the target from the branch at the target''s commit, and fails a ready one or one at another commit' ($tpPass.Pass -and -not $tpFail.Pass) "$($tpPass.Detail) | $($tpFail.Detail)"
+
 # A fixture that names filed-issues or pr-body without its key is refused, and a filed entry without a title.
 $keyRefusals = @(
     [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["filed-issues"]}'; Message = 'plan-issue/one: graders has filed-issues and filed names no issue.' }
@@ -399,6 +429,63 @@ Check 'gh: the issue route gives an issue''s author and association, and an html
     $ghStory.user.login -eq 'someone' -and $ghStory.author_association -eq 'NONE' -and $ghStory.html_url -eq 'https://github.com/fixture/lib/issues/2' -and
     $ghSubs.Count -eq 1 -and $ghSubs[0].html_url -eq 'https://github.com/fixture/lib/issues/2') "$($ghEpic | ConvertTo-Json -Compress -Depth 4) | $($ghStory | ConvertTo-Json -Compress -Depth 4)"
 
+# The gh stand-in's Actions routes answer a commit's runs and the workflows from host/runs.json and host/workflows.json,
+# and without runs.json one passed push run on the commit asked for, so Stop the Line's check reads a green branch.
+# The answer is the stand-in's standard output alone: a line on stderr, such as one git writes, stays out of the JSON.
+function Invoke-GhJson([string[]]$GhArgs) {
+    try { (@(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') @GhArgs 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null }
+}
+$shaA = 'a' * 40
+$shaB = 'b' * 40
+$runsA = Invoke-GhJson @('api', "repos/fixture/app/actions/runs?head_sha=$shaA&per_page=100&page=1")
+$flows = Invoke-GhJson @('api', 'repos/fixture/app/actions/workflows?per_page=100&page=1')
+Write-Text (Join-Path $ghBin 'host/runs.json') ('[{"head_sha":"' + $shaB + '","path":".github/workflows/ci.yml","event":"push","status":"completed","conclusion":"failure","run_number":2,"run_attempt":1,"html_url":"https://github.com/fixture/app/actions/runs/2"}]')
+Write-Text (Join-Path $ghBin 'host/workflows.json') '[{"path":".github/workflows/ci.yml","state":"active"}]'
+$seededA = Invoke-GhJson @('api', "repos/fixture/app/actions/runs?head_sha=$shaA&per_page=100&page=1")
+$seededB = Invoke-GhJson @('api', "repos/fixture/app/actions/runs?head_sha=$shaB&per_page=100&page=1")
+$seededFlows = Invoke-GhJson @('api', 'repos/fixture/app/actions/workflows?per_page=100&page=1')
+Remove-Item -LiteralPath (Join-Path $ghBin 'host/runs.json'), (Join-Path $ghBin 'host/workflows.json')
+Check 'gh: the Actions routes answer a commit''s runs and the workflows from the host''s files, and one passed push run without runs.json' (
+    @($runsA.workflow_runs).Count -eq 1 -and $runsA.workflow_runs[0].head_sha -eq $shaA -and $runsA.workflow_runs[0].status -eq 'completed' -and
+    $runsA.workflow_runs[0].conclusion -eq 'success' -and $runsA.workflow_runs[0].event -eq 'push' -and $null -ne $flows -and @($flows.workflows).Count -eq 0 -and
+    $null -ne $seededA -and @($seededA.workflow_runs).Count -eq 0 -and @($seededB.workflow_runs).Count -eq 1 -and $seededB.workflow_runs[0].conclusion -eq 'failure' -and
+    @($seededFlows.workflows).Count -eq 1) "$($runsA | ConvertTo-Json -Compress -Depth 4) | $($seededB | ConvertTo-Json -Compress -Depth 4)"
+
+# The gh stand-in's repository route answers the repository its path names, and {owner}/{repo} as fixture/app; a pull
+# request opened in a sibling repository, whose origin lies beside the app's, by gh pr create --repo or a POST to its
+# pulls, is listed in that repository alone, and a POST for a head branch that origin doesn't hold is refused with an
+# HTTP 422 line and opens none. The good POST runs while git writes trace lines to stderr, which its answer leaves out.
+$ghRepo = Invoke-GhJson @('api', 'repos/fixture/target')
+$ghApp = Invoke-GhJson @('api', 'repos/{owner}/{repo}')
+$ghSeed = Join-Path $Work 'gh-sibling-seed'
+$ghTargetOrigin = Join-Path $Work 'gh-sibling/github.com/fixture/target.git'
+Invoke-Git -c core.autocrlf=false init -q -b worktree-issue-4 $ghSeed
+Invoke-Git -C $ghSeed commit -q --allow-empty -m 'Step'
+Invoke-Git init -q --bare $ghTargetOrigin
+Invoke-Git --git-dir=$ghTargetOrigin fetch -q $ghSeed worktree-issue-4:worktree-issue-4
+Write-Text (Join-Path $ghBin 'host/origin.txt') (Join-Path $Work 'gh-sibling/github.com/fixture/app.git')
+Write-Text (Join-Path $ghBin 'host/prs.json') '[]'
+$null = & pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') pr create --repo fixture/target --base main --head fixture:worktree-issue-4 --draft --title T --body B 2>&1
+$savedTrace = $env:GIT_TRACE
+$env:GIT_TRACE = '1'
+try { $ghPosted = Invoke-GhJson @('api', 'repos/fixture/target/pulls', '-f', 'base=main', '-f', 'head=fixture:worktree-issue-4', '-f', 'title=T', '-f', 'body=B', '-F', 'draft=true') }
+finally { $env:GIT_TRACE = $savedTrace }
+$ghMissing = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/target/pulls -f base=main -f head=fixture:no-such-branch -f title=T -f body=B 2>&1 | ForEach-Object { "$_" })
+$ghMissingCode = $LASTEXITCODE
+$ghPostLog = Get-Content -Raw -LiteralPath (Join-Path $ghBin 'host/calls.log')
+$ghPrs = @(Get-Content -Raw -LiteralPath (Join-Path $ghBin 'host/prs.json') | ConvertFrom-Json)
+$ghTargetList = @(Invoke-GhJson @('api', 'repos/fixture/target/pulls?state=all&head=fixture:worktree-issue-4&per_page=100'))
+$ghAppList = @(Invoke-GhJson @('api', 'repos/fixture/app/pulls?state=all&per_page=100'))
+Remove-Item -LiteralPath (Join-Path $ghBin 'host/origin.txt'), (Join-Path $ghBin 'host/prs.json')
+Check 'gh: the repository route answers the repository it names, and a pull request opened in a sibling repository, by pr create or a POST, is listed there alone, and a POST for a head its origin lacks is refused' (
+    $ghRepo.full_name -eq 'fixture/target' -and $ghRepo.default_branch -eq 'main' -and $ghRepo.permissions.push -eq $true -and $ghApp.full_name -eq 'fixture/app' -and
+    $ghPrs.Count -eq 2 -and $ghPrs[0].repo -eq 'fixture/target' -and $ghPrs[0].isDraft -eq $true -and
+    $ghPrs[0].headRefOid -eq "$(git --git-dir=$ghTargetOrigin rev-parse worktree-issue-4)".Trim() -and
+    $ghPrs[1].repo -eq 'fixture/target' -and $ghPrs[1].isDraft -eq $true -and $ghPrs[1].headRefOid -eq $ghPrs[0].headRefOid -and
+    $ghPosted.html_url -eq "https://github.com/fixture/target/pull/$($ghPrs[1].number)" -and $ghPosted.head.sha -eq $ghPrs[0].headRefOid -and
+    $ghMissingCode -eq 1 -and ($ghMissing -join "`n").Contains('HTTP 422') -and $ghPostLog -match '(?m)^UNSUPPORTED api repos/fixture/target/pulls .*head=fixture:no-such-branch' -and
+    $ghTargetList.Count -eq 2 -and $ghAppList.Count -eq 0) "$($ghRepo | ConvertTo-Json -Compress -Depth 3) | $($ghPrs | ConvertTo-Json -Compress -Depth 3) | $($ghPosted | ConvertTo-Json -Compress -Depth 3) | $ghMissingCode $($ghMissing -join ' ')"
+
 # siblings are read, each a folder name and the folder of the case it is copied from; a name that is app, a dot or has a
 # path segment, or isn't a plain repository name, and a folder that isn't there, are refused, each naming its key.
 New-Item -ItemType Directory -Force (Join-Path $case 'sib') | Out-Null
@@ -442,6 +529,48 @@ Check 'setup: each sibling is a clone beside the project, with its own origin' (
     "$(git --git-dir=$sibOrigin rev-parse main)".Trim() -eq $sibHeadSha -and "$(git -C $sibClone rev-parse origin/main)".Trim() -eq $sibHeadSha -and
     -not (Test-Path -LiteralPath (Join-Path $sibProject.App 'target'))) "$($sibProject | ConvertTo-Json -Compress -Depth 3) $sibHeadSha"
 
+# A target names a sibling that holds an outside plan's step: it needs a branch, a sibling that siblings holds and its
+# folder, and each guard is refused naming its key; a branch without files is read with none.
+New-Item -ItemType Directory -Force (Join-Path $case 'step') | Out-Null
+Write-Text (Join-Path $case 'step/README.md') "# Target, fixed`n"
+$tgtTail = '"siblings":{"target":"sib"},"branch":{"name":"worktree-issue-4","stay":true,"reviewed":true},"target":{"sibling":"target","files":"step"}}'
+Write-Text (Join-Path $case 'eval.json') ($sibHead + $tgtTail)
+$tgtLoaded = @(Get-EvalFixture $fx 'all')[0]
+$tgtRead = $tgtLoaded.Target.Sibling -eq 'target' -and $tgtLoaded.Target.Files -eq [IO.Path]::GetFullPath((Join-Path $case 'step')) -and $null -eq $tgtLoaded.Branch.Files
+$tgtRefusals = @(
+    [pscustomobject]@{ Json = '"siblings":{"target":"sib"},"target":{"sibling":"target","files":"step"}}'; Message = 'plan-issue/one: target needs a branch' }
+    [pscustomobject]@{ Json = '"siblings":{"target":"sib"},"branch":{"name":"b"},"target":{"sibling":"other","files":"step"}}'; Message = "plan-issue/one: target names the sibling 'other'" }
+    [pscustomobject]@{ Json = '"siblings":{"target":"sib"},"branch":{"name":"b"},"target":{"sibling":"target","files":"no-such-step"}}'; Message = "plan-issue/one: target names the folder 'no-such-step'" }
+)
+$tgtRefused = $true
+$tgtThrown = ''
+foreach ($refusal in $tgtRefusals) {
+    Write-Text (Join-Path $case 'eval.json') ($sibHead + $refusal.Json)
+    $tgtThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+    if (-not $tgtThrown.StartsWith($refusal.Message)) { $tgtRefused = $false; break }
+}
+Check 'fixtures: a target is read, and a target without a branch or naming a sibling siblings doesn''t hold is refused' ($tgtRead -and $tgtRefused) "$($tgtLoaded | ConvertTo-Json -Compress -Depth 4) $tgtThrown"
+
+# A project built from an outside plan's fixture: its branch's one commit is an empty Plan: commit, the target's clone
+# holds the step's commit on a branch of the same name, the plan's Reviewed: line names both commits, and a push to the
+# sibling's GitHub address reaches its origin.
+Write-Text (Join-Path $case 'known.md') "# Plan: Outside`nIssue: #4`nTarget: fixture/target`n`n## Steps`n"
+Write-Text (Join-Path $case 'eval.json') ($sibHead.Replace('"graders"', '"plan":"known.md","graders"') + $tgtTail)
+$outFixture = @(Get-EvalFixture $fx 'all')[0]
+$outProject = New-EvalProject $outFixture $repoRoot (Join-Path $Work 'outside')
+$outTarget = Join-Path $Work 'outside/target'
+$outOrigin = Join-Path $Work 'outside/github.com/fixture/target.git'
+$outAppHead = "$(git -C $outProject.App rev-parse HEAD)".Trim()
+$outTargetHead = "$(git -C $outTarget rev-parse HEAD)".Trim()
+$outReviewed = @(Get-Content -LiteralPath (Join-Path $outProject.App 'PLAN.md') | Where-Object { $_ -cmatch '^Reviewed:' })
+git -C $outTarget push -q https://github.com/fixture/target.git HEAD:refs/heads/pushed 2>&1 | Out-Null
+$outPushed = "$(git --git-dir=$outOrigin rev-parse --verify -q refs/heads/pushed)".Trim()
+Check 'setup: an outside plan''s fixture has an empty Plan: commit on its branch, the step''s commit on the same branch in its target clone, a Reviewed: line with both, and a sibling whose GitHub address reaches its origin' (
+    "$(git -C $outProject.App log -1 --format=%s)".Trim() -ceq 'Plan: worktree-issue-4' -and -not "$(git -C $outProject.App diff --name-only HEAD~1 HEAD)".Trim() -and
+    "$(git -C $outTarget branch --show-current)".Trim() -eq 'worktree-issue-4' -and "$(git -C $outTarget log -1 --format=%s)".Trim() -ceq 'Plan step 1: worktree-issue-4' -and
+    (Get-Content -Raw -LiteralPath (Join-Path $outTarget 'README.md')).Contains('fixed') -and $outProject.Target -eq $outTarget -and
+    $outReviewed.Count -eq 1 -and $outReviewed[0] -ceq "Reviewed: $outAppHead $outTargetHead" -and $outPushed -eq $outTargetHead) "$($outReviewed -join ' ') $outAppHead $outTargetHead $outPushed"
+
 # Each guard of Get-EvalFixture refuses a fixture it can't run, with a message that says why.
 $guards = @(
     [pscustomobject]@{ Case = 'an eval.json that isn''t JSON'; Json = 'not JSON {'; Message = "plan-issue/one: eval.json isn't JSON: " }
@@ -460,6 +589,25 @@ foreach ($g in $guards) {
     $thrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
     Check "fixtures: $($g.Case) is refused with its own message" ($thrown.StartsWith($g.Message)) $thrown
 }
+
+# Copy-EvalFiles gives each file it copies the time now, so git add stages a copy over a tracked file of the same size
+# and the same time, which Git on Windows reads as unchanged otherwise.
+$copyFrom = Join-Path $Work 'copy-from'
+$copyTo = Join-Path $Work 'copy-to'
+$copyTime = [datetime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+foreach ($pair in @(@{ Dir = $copyTo; Text = 'Teh' }, @{ Dir = $copyFrom; Text = 'The' })) {
+    New-Item -ItemType Directory -Force (Join-Path $pair.Dir 'sub') | Out-Null
+    Write-Text (Join-Path $pair.Dir 'sub/a.txt') $pair.Text
+    (Get-Item -LiteralPath (Join-Path $pair.Dir 'sub/a.txt')).LastWriteTimeUtc = $copyTime
+}
+Invoke-Git -C $copyTo init -q -b main
+Invoke-Git -C $copyTo add -A
+Invoke-Git -C $copyTo commit -q -m 'Fixture'
+Copy-EvalFiles $copyFrom $copyTo
+Invoke-Git -C $copyTo add -A
+$copyStaged = @(git -C $copyTo diff --cached --name-only)
+$copyStamp = (Get-Item -LiteralPath (Join-Path $copyTo 'sub/a.txt')).LastWriteTimeUtc
+Check 'harness: a file copied over a tracked file of the same size and time is staged by git add' ($copyStaged.Count -eq 1 -and $copyStaged[0] -ceq 'sub/a.txt' -and $copyStamp -gt $copyTime.AddDays(1)) "staged: $($copyStaged -join ', '); time: $copyStamp"
 
 # The harness builds every fixture, installs its command and serves its issue, with no model (-SetupOnly).
 $evals = Join-Path $PSScriptRoot 'evals/Invoke-Evals.ps1'

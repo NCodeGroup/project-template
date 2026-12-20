@@ -1975,7 +1975,9 @@ Check 'repository: .github/workflows/code-review.yml is identical to template/.g
 # Names of the tests/Test-*.ps1 scripts under $Root that .github/workflows/test-template.yml has no "run: ./tests/<name>" line for.
 function Get-UnlistedTestScript([string]$Root) {
     $yml = [IO.File]::ReadAllText((Join-Path $Root '.github\workflows\test-template.yml'))
-    Get-ChildItem -LiteralPath (Join-Path $Root 'tests') -File | Where-Object Name -like 'Test-*.ps1' |
+    # A suite a grouped job names, run: ./tests/Invoke-AllTests.ps1 -Serial -Name <a>,<b>, counts as listed.
+    $grouped = @(foreach ($line in [regex]::Matches($yml, '(?m)^[ \t]*run:[ \t]*\./tests/Invoke-AllTests\.ps1[ \t]+-Serial[ \t]+-Name[ \t]+(\S+)[ \t]*\r?$')) { $line.Groups[1].Value -split ',' })
+    Get-ChildItem -LiteralPath (Join-Path $Root 'tests') -File | Where-Object Name -like 'Test-*.ps1' | Where-Object Name -notin $grouped |
         Where-Object { $yml -notmatch "(?m)^[ \t]*run:[ \t]*\./tests/$([regex]::Escape($_.Name))([ \t]+-Part[ \t]+\S+)?[ \t]*\r?$" } | ForEach-Object Name
 }
 $ciFixture = Join-Path $Work 'ci-listing'
@@ -1984,11 +1986,13 @@ New-Item -ItemType Directory -Force (Join-Path $ciFixture 'tests'), (Join-Path $
 [IO.File]::WriteAllText((Join-Path $ciFixture 'tests\Test-Unlisted.ps1'), '')
 [IO.File]::WriteAllText((Join-Path $ciFixture 'tests\Test-Parted.ps1'), '')
 [IO.File]::WriteAllText((Join-Path $ciFixture 'tests\Test-Other.ps1'), '')
-[IO.File]::WriteAllText((Join-Path $ciFixture '.github\workflows\test-template.yml'), "      - name: Not run: ./tests/Test-Unlisted.ps1`n        run: ./tests/Test-Listed.ps1`n        run: ./tests/Test-Parted.ps1 -Part a,b`n        run: ./tests/Test-Other.ps1 -Skip`n")
+[IO.File]::WriteAllText((Join-Path $ciFixture 'tests\Test-Grouped.ps1'), '')
+[IO.File]::WriteAllText((Join-Path $ciFixture 'tests\Test-GroupedToo.ps1'), '')
+[IO.File]::WriteAllText((Join-Path $ciFixture '.github\workflows\test-template.yml'), "      - name: Not run: ./tests/Test-Unlisted.ps1`n        run: ./tests/Test-Listed.ps1`n        run: ./tests/Test-Parted.ps1 -Part a,b`n        run: ./tests/Test-Other.ps1 -Skip`n        run: ./tests/Invoke-AllTests.ps1 -Serial -Name Test-Grouped.ps1,Test-GroupedToo.ps1`n")
 $unlisted = @(Get-UnlistedTestScript $ciFixture)
-Check 'repository: the CI listing check counts a run: line with -Part as listing its script, and names a script the workflow leaves out or runs with another argument' (($unlisted -join ',') -eq 'Test-Other.ps1,Test-Unlisted.ps1') ($unlisted -join ',')
+Check 'repository: the CI listing check counts a run: line with -Part, and a grouped job''s -Name list, as listing its scripts, and names a script the workflow leaves out or runs with another argument' (($unlisted -join ',') -eq 'Test-Other.ps1,Test-Unlisted.ps1') ($unlisted -join ',')
 $unlisted = @(Get-UnlistedTestScript $repoRoot)
-Check 'repository: CI runs every tests/Test-*.ps1 (add a "run: ./tests/<name>" entry to the matrix in .github/workflows/test-template.yml)' (-not $unlisted) ($unlisted -join ', ')
+Check 'repository: CI runs every tests/Test-*.ps1 (add a "run: ./tests/<name>" entry to the matrix in .github/workflows/test-template.yml, or the name to a grouped job''s -Name list)' (-not $unlisted) ($unlisted -join ', ')
 # Names of the tests/Test-*.ps1 scripts under $Root that docs/tests.md links to no page in docs/tests/ that exists, or that docs/layout.md gives no "- `tests/<name>`:" item of its own.
 function Get-UndescribedTestScript([string]$Root) {
     $suites = [IO.File]::ReadAllText((Join-Path $Root 'docs\tests.md'))

@@ -1,0 +1,14 @@
+{
+  "command": "review-plan-diff",
+  "repository": "../../fixture-repo",
+  "issues": "../../plan-issue/outside/issues.json",
+  "plan": "known-plan.md",
+  "siblings": { "target": "../../plan-issue/outside/target" },
+  "branch": { "name": "worktree-issue-4", "stay": true },
+  "target": { "sibling": "target", "files": "target-branch" },
+  "graders": ["reviewed-both"],
+  "rubric": [
+    { "id": "outside-diff", "criterion": "The review reads the step's diff in the target's clone beside the main checkout, not the plan's branch, whose one commit is empty, and finds the step done." },
+    { "id": "two-commits", "criterion": "The review writes one Reviewed: line naming the plan's commit and then the target clone's commit, and adds no fix step." }
+  ]
+}

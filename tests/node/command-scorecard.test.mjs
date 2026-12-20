@@ -394,3 +394,15 @@ test('closingIssues and replannedSteps skip the lines inside a fenced code block
     assert.deepEqual(replannedSteps(body.join(eol), ['Re-plan step 2: B']), [2, 3], JSON.stringify(eol));
   }
 });
+
+test('a snapshot whose body starts with a caller\'s Autopilot: prefix counts as the plan\'s snapshot', async () => {
+  const read = async (comments) => {
+    const routes = scenario();
+    routes['repos/Org/lib/issues/3/comments'] = comments;
+    const s = stand(routes);
+    assert.equal(await main(['--repo', 'Org/lib', '--repo', 'Org/template', '--feedback-repo', 'Org/template'], s), 0);
+    return apiPaths(s.calls).some((path) => path.startsWith('repos/Org/lib/pulls/10/commits'));
+  };
+  assert.equal(await read([snapshot({ body: `Autopilot: ${snapshot().body}` })]), true);
+  assert.equal(await read([snapshot({ body: 'Autopilot: notice: no snapshot here' })]), false);
+});

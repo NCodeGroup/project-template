@@ -32,8 +32,8 @@
                       template hasn't made yet, is kept and listed as kept, so an update never downgrades it.
       Merged          Files whose tools can't include a second file (copier.yml's _merged_files). The template's
                       changes are merged with the project's edits, like a Git merge; the same lines changed on
-                      both sides conflict. An adopted project's own lines at the end of .gitignore,
-                      .gitattributes and .editorconfig are set aside while Copier merges, so they never
+                      both sides conflict. An adopted project's own lines at the end of .gitignore, of
+                      the .gitattributes and of .editorconfig are set aside while Copier merges, so they never
                       conflict. A catch-all text rule among .gitattributes' kept lines, such as * text eol=lf,
                       is left out, as the template's Adopt-Project.ps1 leaves it out, and the script says so: it came
                       after the template's binary rules and overrode them.
@@ -46,8 +46,8 @@
                       A merged or template-owned file that the project's project_owned_files answer names
                       is project-owned too; a project that replaced one sets it with -Data @{ project_owned_files
                       = '.github/workflows/ci.yml', 'build/dod.ps1' }. The answer can name any file the version
-                      the update moves to renders, except .copier-answers.yml, .template-version and the files in
-                      .template/; any other name stops the update before it changes anything.
+                      the update moves to renders, except .copier-answers.yml, .template-version and the
+                      files in .template/; any other name stops the update before it changes anything.
                       When the template changed a merged file that shares less than half its lines with the
                       template's version, the script suggests that answer, with the -Data to run;
                       it doesn't stop the update. When Copier can't render the project's version, it warns
@@ -66,10 +66,10 @@
     as it is in the working tree, deletions included, so staging the resolved files stages the whole update. On any
     other failure the project is reset to where it was.
 
-    It stages only what the update changed: the tracked files with git add -u and each file it added by name, never
-    with git add -A. From the reset to the end of the run, .git/info/exclude holds a copy of the project's whole
-    .gitignore, an adopted project's kept lines included, so a folder the project ignores, such as node_modules/, is
-    never staged, also when the updated .gitignore doesn't ignore it. The run then restores .git/info/exclude.
+    It stages only what the update changed: the tracked files with git add -u and each file it added by name, never with
+    git add -A. From the reset to the end of the run, .git/info/exclude holds a copy of the project's whole .gitignore,
+    an adopted project's kept lines included, so a folder the project ignores, such as node_modules/, is never staged,
+    also when the updated .gitignore doesn't ignore it. The run then restores .git/info/exclude.
 
     An update that changes the project also lists the files the template owns in it, one per line in ordinal order,
     in .template/template-owned.txt and stages that file with the rest, for a project's own check to read.
@@ -84,8 +84,8 @@
     CHANGELOG.md by default) has no section for, it ends with a /plan-migration request to backfill them.
 
     For a .NET library, it names the AssemblyVersion to set in Directory.Build.props when a release of the current major
-    was built with a higher one than build/ProjectTemplate.props pins (the library's ADR-0136). It leaves
-    .github/workflows/publish.yml out of a library whose own workflow already runs nuget push, and warns when both
+    was built with a higher one than build/ProjectTemplate.props pins (the library's ADR-0136). It leaves out
+    the .github/workflows/publish.yml of a library whose own workflow already runs nuget push, and warns when both
     publish. When the project has .github/workflows/tag-release.yml and a publish.yml without a workflow_dispatch
     trigger, it says what to add. With release: tag+release, it also names each workflow the nuget_publisher answer
     names that has no workflow_dispatch trigger or doesn't exist, which tag-release.yml starts the same way. It also

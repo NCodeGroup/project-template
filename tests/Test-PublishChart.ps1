@@ -199,8 +199,9 @@ function helm {
     # The push step, from the repository path to the digest line, run with stand-ins for the registry and helm, defined
     # before its lines: the token request answers a token; each manifest read answers the next status in
     # PUBLISH_CHART_TEST_ANSWERS, a comma-separated list, with PUBLISH_CHART_TEST_DIGEST as its Docker-Content-Digest;
-    # helm exits 1 for the command that PUBLISH_CHART_TEST_HELM_FAIL names (registry or push); every call is logged to
-    # PUBLISH_CHART_TEST_LOG.
+    # helm exits 1 for the command that PUBLISH_CHART_TEST_HELM_FAIL names (registry or push), and for each of the first
+    # PUBLISH_CHART_TEST_PUSH_FAILS pushes; Start-Sleep sleeps not at all, and Get-Random gives the largest number it
+    # can, so each wait, with its random part, is known; every call is logged to PUBLISH_CHART_TEST_LOG.
     $pushStep = Get-Block $chartLines '$path = $env:CHART.Substring(' '"digest=$digest"'
     Check 'push step: publish-chart.yml has the lines this test runs' ($pushStep.Count -gt 0 -and @($pushStep | Where-Object { $_.StartsWith('helm push ') }).Count -eq 1) "lines: $($pushStep.Count)"
     $pushLog = Join-Path $temp 'push.log'
@@ -218,18 +219,22 @@ function Invoke-WebRequest([string]$Method, [int]$TimeoutSec, [switch]$SkipHttpE
     $global:reads++
     [pscustomobject]@{ StatusCode = $status; Headers = @{ 'Docker-Content-Digest' = @($env:PUBLISH_CHART_TEST_DIGEST) } }
 }
+$global:pushes = 0
 function helm {
     Add-Content -LiteralPath $env:PUBLISH_CHART_TEST_LOG -Value "helm $($args -join ' ')"
     $global:LASTEXITCODE = if ($args[0] -eq $env:PUBLISH_CHART_TEST_HELM_FAIL) { 1 } else { 0 }
+    if ($args[0] -eq 'push' -and $global:pushes++ -lt [int]$env:PUBLISH_CHART_TEST_PUSH_FAILS) { $global:LASTEXITCODE = 1 }
 }
+function Start-Sleep([int]$Seconds) { Add-Content -LiteralPath $env:PUBLISH_CHART_TEST_LOG -Value "sleep $Seconds" }
+function Get-Random([int]$Maximum) { $Maximum - 1 }
 '@ -split "`n"
     $chartDigest = "sha256:$('c' * 64)"
-    function Invoke-PushStep([string]$Answers, [string]$Digest = $chartDigest, [string]$HelmFail = '') {
+    function Invoke-PushStep([string]$Answers, [string]$Digest = $chartDigest, [string]$HelmFail = '', [int]$PushFails = 0) {
         if (Test-Path -LiteralPath $pushLog) { Remove-Item -LiteralPath $pushLog }
         $variables = @{
             ACTOR = 'octocat'; TOKEN = 'run-token'; CHART = 'ghcr.io/ncodegroup/charts/api'; NAME = 'api'; VERSION = '1.2.3'
             PUBLISH_CHART_TEST_LOG = $pushLog; PUBLISH_CHART_TEST_ANSWERS = $Answers; PUBLISH_CHART_TEST_DIGEST = $Digest
-            PUBLISH_CHART_TEST_HELM_FAIL = $HelmFail
+            PUBLISH_CHART_TEST_HELM_FAIL = $HelmFail; PUBLISH_CHART_TEST_PUSH_FAILS = "$PushFails"
         }
         $result = Invoke-StepLine ($pushStandIns + $pushStep) $variables
         $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $pushLog) { Get-Content -LiteralPath $pushLog })
@@ -259,9 +264,17 @@ function helm {
     $detail = "exit $($failedLogin.Code); calls: $($failedLogin.Calls -join ' | '); output: $($failedLogin.Output)"
     Check 'push step: a failed helm registry login fails naming it, reading and pushing nothing and writing no digest' ($failedLogin.Code -ne 0 -and $failedLogin.Output.Contains('helm registry login failed with exit code 1') -and (& $callsStarting $failedLogin 'helm push') -eq 0 -and (& $callsStarting $failedLogin 'Head ') -eq 0 -and -not $failedLogin.GitHubOutput.Trim()) $detail
 
-    $failedPush = Invoke-PushStep '404,200' -HelmFail 'push'
+    $failedPush = Invoke-PushStep '404,404,404' -HelmFail 'push'
     $detail = "exit $($failedPush.Code); calls: $($failedPush.Calls -join ' | '); output: $($failedPush.Output)"
-    Check 'push step: a failed helm push fails naming it and the chart, writing no digest' ($failedPush.Code -ne 0 -and $failedPush.Output.Contains('helm push failed with exit code 1 for ghcr.io/ncodegroup/charts/api:1.2.3') -and -not $failedPush.GitHubOutput.Trim()) $detail
+    Check 'push step: a helm push that fails three times fails naming it and the chart, after waiting 15 and then 30 seconds and a random part of under 5 and reading the registry before each later try, writing no digest' ($failedPush.Code -ne 0 -and $failedPush.Output.Contains('helm push failed with exit code 1 for ghcr.io/ncodegroup/charts/api:1.2.3, 3 times.') -and (& $callsStarting $failedPush 'helm push') -eq 3 -and (& $callsStarting $failedPush 'Head ') -eq 3 -and $failedPush.Calls -ccontains 'sleep 19' -and $failedPush.Calls -ccontains 'sleep 34' -and -not $failedPush.GitHubOutput.Trim()) $detail
+
+    $retried = Invoke-PushStep '404,404,200' -PushFails 1
+    $detail = "exit $($retried.Code); calls: $($retried.Calls -join ' | '); output: $($retried.Output); GITHUB_OUTPUT: $($retried.GitHubOutput)"
+    Check 'push step: a helm push that fails once is tried again once the registry answers 404, saying it reads the registry before try 2 of 3, and its digest is written' ($retried.Code -eq 0 -and (& $callsStarting $retried 'helm push') -eq 2 -and @($retried.Calls | Where-Object { $_ -ceq 'sleep 19' }).Count -eq 1 -and $retried.Output.Contains('reading the registry again before try 2 of 3.') -and $retried.GitHubOutput.Trim() -ceq $digestLine) $detail
+
+    $stored = Invoke-PushStep '404,200' -PushFails 1
+    $detail = "exit $($stored.Code); calls: $($stored.Calls -join ' | '); output: $($stored.Output); GITHUB_OUTPUT: $($stored.GitHubOutput)"
+    Check 'push step: a failed push that stored the version stops at the registry''s digest' ($stored.Code -eq 0 -and (& $callsStarting $stored 'helm push') -eq 1 -and $stored.Output.Contains('after try 1') -and $stored.GitHubOutput.Trim() -ceq $digestLine) $detail
 
     $unlisted = Invoke-PushStep '404,404'
     $detail = "exit $($unlisted.Code); calls: $($unlisted.Calls -join ' | '); output: $($unlisted.Output)"

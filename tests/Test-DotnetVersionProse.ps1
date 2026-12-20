@@ -11,9 +11,9 @@
     offending line as <path>:<line>: <match>. Prints PASS or FAIL per check and exits 1 on any failure.
 
     It also reads the full-line comments of every script, workflow and project file Git tracks outside tests/: PowerShell # lines
-    and block comments, YAML and shell # lines, and XML <!-- --> comments, in .ps1, .psm1, .psd1, .yml, .yaml, .sh, .props,
-    .targets and .csproj files and their .jinja versions. Code lines and comments that trail code on the same line are not
-    read: code may pin a version.
+    and block comments, YAML and shell # lines, and XML <!-- --> comments, in .ps1, .psm1, .psd1, .yml, .yaml, .sh,
+    .props, .targets and .csproj files and their .jinja versions. Code lines and comments that trail code on the
+    same line are not read: code may pin a version.
 
 .EXAMPLE
     .\tests\Test-DotnetVersionProse.ps1

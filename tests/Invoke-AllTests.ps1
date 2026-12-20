@@ -31,6 +31,10 @@
 .PARAMETER Serial
     Run one suite or setup at a time, as -ThrottleLimit 1 does.
 
+.PARAMETER Name
+    Run only the Test-*.ps1 scripts it names, such as Test-Markdown.ps1, and none of the fixture setups, as CI's jobs
+    for the short suites do. A name that matches no script stops the run with exit code 1 before any suite runs.
+
 .EXAMPLE
     .\tests\Invoke-AllTests.ps1
 
@@ -39,6 +43,9 @@
 
 .EXAMPLE
     .\tests\Invoke-AllTests.ps1 -Serial
+
+.EXAMPLE
+    .\tests\Invoke-AllTests.ps1 -Serial -Name Test-Markdown.ps1,Test-GitHooks.ps1
 #>
 [CmdletBinding()]
 param(
@@ -46,7 +53,8 @@ param(
     [string]$Work = (Join-Path ([IO.Path]::GetTempPath()) "project-template-all-tests-$PID"),
     [switch]$SkipDotnetBuild,
     [ValidateRange(1, 1024)][int]$ThrottleLimit = [Environment]::ProcessorCount,
-    [switch]$Serial
+    [switch]$Serial,
+    [string[]]$Name
 )
 $ErrorActionPreference = 'Stop'
 $ownWork = -not $PSBoundParameters.ContainsKey('Work')
@@ -64,7 +72,20 @@ if (-not $scripts.Count) {
     exit 1
 }
 
-# The runs: the suites in name order, then the fixture setups CI runs, in the workflow's order.
+if ($Name) {
+    # A list may come as one argument, such as a,b from pwsh -File.
+    $Name = @($Name -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $unknown = @($Name | Where-Object { $_ -notin $scripts.Name })
+    if ($unknown) {
+        "No Test-*.ps1 script in $Path is named $($unknown -join ', ')."
+        if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
+        exit 1
+    }
+    $scripts = @($scripts | Where-Object { $_.Name -in $Name })
+}
+
+# The runs: the suites in name order, then the fixture setups CI runs, in the workflow's order; with -Name, only the
+# suites it names.
 $jobs = [Collections.Generic.List[object]]::new()
 foreach ($script in $scripts) {
     $jobArguments = @()
@@ -73,7 +94,7 @@ foreach ($script in $scripts) {
 }
 $root = Split-Path -Parent (Get-Item -LiteralPath $Path).FullName
 $workflow = Join-Path $root '.github/workflows/test-template.yml'
-if (Test-Path -LiteralPath $workflow -PathType Leaf) {
+if (-not $Name -and (Test-Path -LiteralPath $workflow -PathType Leaf)) {
     $n = 0
     foreach ($match in [regex]::Matches([IO.File]::ReadAllText($workflow), '(?m)^\s*run: \./(?<script>tests/e2e/[\w.-]+\.ps1)(?<args>(?: [\w-]+)*)\s*$')) {
         $file = $match.Groups['script'].Value

@@ -11,6 +11,9 @@
     tests/e2e/Fixture.ps1 copies it with each end-to-end stand-in, and tests/Test-PlanState.ps1 copies it into the
     folder it writes its stand-ins to.
 #>
+param()
+# The empty param() makes the help above this script's: without it, PowerShell gives the help to the first function,
+# and Get-Help on this script shows none of it.
 
 function Add-StandInLog([string]$Path, [string]$Line) {
     $file = [IO.Path]::GetFullPath($Path)

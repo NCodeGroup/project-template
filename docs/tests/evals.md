@@ -38,6 +38,7 @@ In GitHub, run the Evals workflow, `.github/workflows/evals.yml`, from the Actio
 The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixture-issues.json`, a bug, a small feature and a refactor of `tests/evals/fixture-repo/`, a small PowerShell repository, and `/execute-step 1` on a known plan for each.
 
 - `/plan-issue` is graded by `plan-parses`, `step-files` and `comment`, then the judge on scope, step size and invented paths.
+- `review-plan-diff/outside-plan` and `ship-plan/outside-plan` run those commands on an outside plan whose step lies in a sibling clone, `target`: the first is graded by `reviewed-both`, the second by `target-pr` and `pr-body`, then the judge on reading the target's diff and on comparing both commits.
 - `/execute-step` is graded by `done-when` and `diff-within-files`, then the judge on whether the run did only the step.
 
 The `replan-step/written-step` fixture runs `/replan-step 1` on a known plan whose step 1 was written from a queued brief, recorded with ` (written)`, re-planned once and escalated again. Its `plan-parses` grader passes only when the run re-plans the step, since the limit of two re-plans leaves the writing out, and fails on a text that counts it and stops to ask.

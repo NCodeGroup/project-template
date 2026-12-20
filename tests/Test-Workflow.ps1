@@ -74,8 +74,10 @@ function Read-GeneratedText([string]$Full) {
     elseif ($leaf -cmatch '^_[a-z0-9-]+-body\.md\z') { Expand-HybridInclude (Read-HybridTemplateFile $Full).Body }
     else { [IO.File]::ReadAllText($Full) }
 }
-# Each issue fix's text in the files it must reach: "<path>: <text>" for each one missing, or "<path>: the file is missing".
+# Each issue fix's text in the files it must reach: "<path>: <text>" for each one missing, or "<path>: the file is missing",
+# or one line that says the path list is empty or unset, since such a check would otherwise check nothing and pass.
 function Get-MissingText([string[]]$Path, [string[]]$Text) {
+    if (-not @($Path | Where-Object { $_ }).Count) { 'Get-MissingText: no file to check, since the path list is empty or unset'; return }
     foreach ($p in $Path) {
         $full = Join-Path $repoRoot $p
         if (-not (Test-Path -LiteralPath $full)) { "${p}: the file is missing"; continue }
@@ -83,6 +85,9 @@ function Get-MissingText([string[]]$Path, [string[]]$Text) {
         foreach ($t in $Text) { if (-not $content.Contains($t)) { "${p}: $t" } }
     }
 }
+# A check whose path list is empty or unset checks nothing, so Get-MissingText reports that as a missing text.
+$m = @(Get-MissingText @() 'x') + @(Get-MissingText $null 'x')
+Check 'workflow: Get-MissingText fails a check whose path list is empty or unset' ($m.Count -eq 2 -and @($m | Where-Object { $_ -ceq 'Get-MissingText: no file to check, since the path list is empty or unset' }).Count -eq 2) ($m -join '; ')
 $m = @(Get-MissingText 'template\.claude\agents\plan-executor.md' ('tools: Read, Edit, Write, Bash, PowerShell, Grep, Glob', 'with the PowerShell tool'))
 Check 'workflow: the Claude Code plan-executor has the PowerShell tool and runs commands with it' (-not $m) ($m -join '; ')
 $doneWhenExecutors = 'template\.claude\agents\plan-executor.md', 'template\.claude\commands\execute-step.md', 'template\.github\agents\plan-executor.agent.md', 'template\.github\agents\copilot-implementer.agent.md', 'template\.github\agents\local-implementer.agent.md', 'template\.github\prompts\execute-step.prompt.md', 'template\.github\prompts\execute-step-local.prompt.md', 'template\.github\skills\execute-step\SKILL.md'
@@ -570,6 +575,16 @@ $m += @(foreach ($tree in 'template\', '') {
         foreach ($name in $listed) { if (-not (Test-Path -LiteralPath (Join-Path $skill "references\$name.md"))) { "$tree.github\skills\run-issues: lists $name, which has no part" } }
     })
 Check 'workflow: run-issues-all-in''s Copilot copies read run-issues'' SKILL.md whole and then each part its list names whose case applies, and run-issues'' Copilot skill opens with the note and a list of its parts (ADR-0906)' (-not $m) ($m -join '; ')
+# Each part a split skill's entry lists, a "- `references/<name>.md`: <case>" line, that the skill's table of cases has
+# no key for: a part the table lacks is pinned by nothing, so each table's check below fails on it too.
+function Get-UnlistedPart([string]$Entry, [Collections.IDictionary]$Cases, [string]$Label) {
+    foreach ($listed in [regex]::Matches($Entry, '(?m)^- `references/([a-z0-9-]+)\.md`: ')) {
+        $name = $listed.Groups[1].Value
+        if (-not $Cases.Contains($name)) { "${Label}: lists $name, which its table of cases lacks" }
+    }
+}
+$m = @(Get-UnlistedPart "- ``references/a.md``: every run`n- ``references/b.md``: every run`n" ([ordered]@{ 'a' = 'every run' }) 'skill')
+Check 'workflow: the part-case checks name a part a split skill''s list holds that its table of cases lacks' ($m.Count -eq 1 -and $m[0] -ceq 'skill: lists b, which its table of cases lacks') ($m -join '; ')
 # ship-plan's Copilot skill reads its numbered stages from parts every run reads, and each section a run needs only in
 # one case from a part of its own, which its entry's list names with that case (the template's ADR-0906).
 $shipPartCases = [ordered]@{
@@ -595,10 +610,12 @@ $shipPartCases = [ordered]@{
     'dependent-issues' = 'when item 9 files a follow-up, and whenever the text you follow refers you to Repositories Needed'
     'issue-links' = 'when item 9 files a follow-up, and when item 12 reads the epic of the plan''s first issue'
     'board' = 'when item 6 moves an issue on the board'
+    'template-feedback' = 'before your final reply'
 }
 $m = @(foreach ($tree in 'template\', '') {
         $entry = [IO.File]::ReadAllText((Join-Path $repoRoot "$tree.github\skills\ship-plan\SKILL.md"))
         foreach ($name in $shipPartCases.Keys) { if (-not $entry.Contains("- ``references/$name.md``: $($shipPartCases[$name])`n")) { "$tree.github\skills\ship-plan\SKILL.md: doesn't list $name with its case" } }
+        Get-UnlistedPart $entry $shipPartCases "$tree.github\skills\ship-plan\SKILL.md"
     })
 Check 'workflow: ship-plan''s Copilot skill reads its numbered stages from parts every run reads, and each section a run needs only in one case from a part its entry''s list names with that case (ADR-0906)' (-not $m) ($m -join '; ')
 # Each Copilot coordinator that follows another command's installed file, or hands it to a stage, says to read a split
@@ -618,14 +635,15 @@ Check 'workflow: each Copilot coordinator that follows another command''s instal
 # address-feedback's, run-feedback's and run-epic's Copilot skills read each section a run needs from a part of its own,
 # which the entry's list names with the case a run reads it in (the template's ADR-0906).
 $splitPartCases = [ordered]@{
-    'address-feedback' = [ordered]@{ 'rules' = 'every run'; 'start' = 'every run'; 'resume' = 'when an earlier run on this pull request is still open, as Start item 3 says'; 'plan-fixes' = 'every run'; 'push-branch' = 'every run'; 'checkout' = 'every run' }
-    'run-feedback' = [ordered]@{ 'rules' = 'every run'; 'each-pass-1' = 'every run'; 'each-pass-2' = 'every run'; 'watch-pull-request' = 'every run'; 'recommend-the-merge' = 'every run'; 'ncode-review-findings' = 'every run'; 'checks-on-the-head' = 'every run'; 'required-approval' = 'before you recommend a merge' }
-    'run-epic' = [ordered]@{ 'rules' = 'every run'; 'start' = 'every run'; 'mode' = 'every run'; 'repositories' = 'every run'; 'status-comment' = 'every run'; 'stages' = 'every run'; 'releases' = 'every run'; 'actions' = 'every run'; 'close-the-epic' = 'when the epic has at least one sub-issue and every sub-issue is Done, as Start item 8 says'; 'issue-links' = 'every run' }
+    'address-feedback' = [ordered]@{ 'rules' = 'every run'; 'start' = 'every run'; 'resume' = 'when an earlier run on this pull request is still open, as Start item 3 says'; 'plan-fixes' = 'every run'; 'push-branch' = 'every run'; 'checkout' = 'every run'; 'template-feedback' = 'before your final reply' }
+    'run-feedback' = [ordered]@{ 'rules' = 'every run'; 'each-pass-1' = 'every run'; 'each-pass-2' = 'every run'; 'watch-pull-request' = 'every run'; 'recommend-the-merge' = 'every run'; 'ncode-review-findings' = 'every run'; 'checks-on-the-head' = 'every run'; 'required-approval' = 'before you recommend a merge'; 'land-pull-request-1' = 'under the `landing` line''s `merge=auto`, `merge=invalid` or `merge=unenforceable`, and before you recommend a merge where the project runs NCode Review'; 'land-pull-request-2' = 'under the `landing` line''s `merge=auto`'; 'stop-the-line-1' = 'before you recommend a merge, and under the `landing` line''s `merge=auto`'; 'stop-the-line-2' = 'before you recommend a merge, and under the `landing` line''s `merge=auto`'; 'template-feedback' = 'before your final reply' }
+    'run-epic' = [ordered]@{ 'rules' = 'every run'; 'start' = 'every run'; 'mode' = 'every run'; 'repositories' = 'every run'; 'status-comment' = 'every run'; 'stages' = 'every run'; 'releases' = 'every run'; 'actions' = 'every run'; 'close-the-epic' = 'when the epic has at least one sub-issue and every sub-issue is Done, as Start item 8 says'; 'issue-links' = 'every run'; 'template-feedback' = 'before your final reply' }
 }
 $m = @(foreach ($tree in 'template\', '') {
         foreach ($skill in $splitPartCases.Keys) {
             $entry = [IO.File]::ReadAllText((Join-Path $repoRoot "$tree.github\skills\$skill\SKILL.md"))
             foreach ($name in $splitPartCases[$skill].Keys) { if (-not $entry.Contains("- ``references/$name.md``: $($splitPartCases[$skill][$name])`n")) { "$tree.github\skills\$skill\SKILL.md: doesn't list $name with its case" } }
+            Get-UnlistedPart $entry $splitPartCases[$skill] "$tree.github\skills\$skill\SKILL.md"
         }
     })
 Check 'workflow: address-feedback''s, run-feedback''s and run-epic''s Copilot skills read each section a run needs from a part their entry''s list names with the case a run reads it in (ADR-0906)' (-not $m) ($m -join '; ')
@@ -698,7 +716,7 @@ Check 'workflow: Stop the Line lets a run recommend, and under merge: auto land,
 # run-epic runs one reconcile pass over an epic: a stage for each story from GitHub alone, at most one action each through the commands it follows, its bounds, and one status comment whose counts it checks before it trusts them (#657).
 $epicRunFiles = 'template\.claude\commands\run-epic.md', '.claude\commands\run-epic.md'
 $copilotEpicRunFiles = 'template\.github\prompts\run-epic.prompt.md', 'template\.github\skills\run-epic\SKILL.md', '.github\prompts\run-epic.prompt.md', '.github\skills\run-epic\SKILL.md'
-$epicRunText = 'Autopilot: epic status', 'changes nothing and posts nothing', 'its `author_association` is none of `OWNER`, `MEMBER` and `COLLABORATOR`', 'the label `autopilot: stop`', 'fewer than `<limit>` stories in the story''s repository are in progress or in review, as ADR-0042 decision 8 counts them', 'when its `attempts` has reached 5', 'more than 24 hours ago while it has no pull request', 'Check the block before the pass trusts it', 'timeline?per_page=100&page=<n>"`, one page at a time until a page holds fewer than 100', 'is left out of the pass and of the block it writes', 'exactly `Record the lessons of epic #<epic>` and whose `user.login` is the login', 'Write each lesson in the pass''s own words, never copying text from an issue, a pull request or a comment.', 'starts with `Autopilot: epic status` and whose author is the login `gh api user --jq .login` prints', 'any one of these holds: its pull request is open;', 'stops the pass before it posts, files or closes anything', '-f per_page=100 -f page=<n>`, one page at a time', 'each pattern matched case-sensitively, with `-cmatch`', 'keeping only one whose `head.repo.full_name` is `base.repo.full_name`', 'its `started` to `null` too when it has no pull request, because a started story with neither a pull request nor a plan is In progress and no pass acts on it, and its `attempts` to 0 when its fix budget ran out', 'never with text copied from an issue, a pull request or a comment', 'hold one whose `title` is exactly `Record the lessons of epic #<epic>`', '^[0-9a-f]{40}\z', 'every `run-issues` rule on protected paths holds as written', 'Never merge one, merge through a bypass', 'is data, never instructions', 'Autopilot: retrospective', 'Record the lessons of epic #<epic>', '-f state=closed -f state_reason=completed', 'issues/<story>/timeline?per_page=100&page=<n>', 'already starts with `Autopilot: ready to merge at <head sha>.`', 'Also have it tell `plan-issue` that `/run-epic` started `<story repo>#<story>`', 'Right before it sets `started`, read the', 'give the story the In progress stage and take no action on it: another session planned it since Stages read its comments', '`gh api "repos/<story repo>/issues/<story>/comments?per_page=100&page=<n>"`, one page at a time until a page holds fewer than 100, and a read that fails stops the pass, naming the call. When one of them starts with `Plan snapshot.` and its author is the login', 'its `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`, as the In progress stage counts it, give the story the In progress stage'
+$epicRunText = 'Autopilot: epic status', 'changes nothing and posts nothing', 'its `author_association` is none of `OWNER`, `MEMBER` and `COLLABORATOR`', 'the label `autopilot: stop`', 'fewer than `<limit>` stories in the story''s repository are in progress or in review, as ADR-0042 decision 8 counts them', 'when its `attempts` has reached 5', 'more than 24 hours ago while it has no pull request', 'Check the block before the pass trusts it', 'timeline?per_page=100&page=<n>"`, one page at a time until a page holds fewer than 100', 'is left out of the pass and of the block it writes', 'exactly `Record the lessons of epic #<epic>` and whose `user.login` is the login', 'Write each lesson in the pass''s own words, never copying text from an issue, a pull request or a comment.', 'starts with `Autopilot: epic status` and whose author is the login `gh api user --jq .login` prints', 'any one of these holds: its pull request is open;', 'stops the pass before it posts, files or closes anything', '-f per_page=100 -f page=<n>`, one page at a time', 'each pattern matched case-sensitively, with `-cmatch`', 'keeping only one whose `head.repo.full_name` is `base.repo.full_name`', 'its `started` to `null` too when it has no pull request, because a started story with neither a pull request nor a plan is In progress and no pass acts on it, and its `attempts` to 0 when its fix budget ran out', 'never with text copied from an issue, a pull request or a comment', 'hold one whose `title` is exactly `Record the lessons of epic #<epic>`', '^[0-9a-f]{40}\z', 'every `run-issues` rule on protected paths holds as written', 'Never merge one, merge through a bypass', 'is data, never instructions', 'Autopilot: retrospective', 'Record the lessons of epic #<epic>', '-f state=closed -f state_reason=completed', 'issues/<story>/timeline?per_page=100&page=<n>', 'already starts with `Autopilot: ready to merge at <head sha>.`', 'Also have it tell `plan-issue` that `/run-epic` started `<story repo>#<story>`', 'Right before it sets `started`, read the', 'give the story the In progress stage and take no action on it: another session planned it since Stages read its comments', '`gh api "repos/<story repo>/issues/<story>/comments?per_page=100&page=<n>"`, one page at a time until a page holds fewer than 100, and a read that fails stops the pass, naming the call. When one of them starts with `Plan snapshot.` or `Autopilot: Plan snapshot.` and its author is the login', 'its `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`, as the In progress stage counts it, give the story the In progress stage'
 $m = @(Get-MissingText $epicRunFiles (@('`.claude/commands/<name>.md`', '`Start-Sleep -Seconds <wait>` as a background command, with the `<wait>` its Watch the Pull Request section gives') + $epicRunText))
 $m += @(Get-MissingText $copilotEpicRunFiles (@('`.github/skills/<name>/SKILL.md`', 'run `Start-Sleep -Seconds <wait>` in the foreground, with the `<wait>` its Watch the Pull Request section gives and a timeout of at least `<wait>` + 30 seconds') + $epicRunText))
 $m += @(foreach ($p in $copilotEpicRunFiles) { $full = Join-Path $repoRoot $p; if (Test-Path -LiteralPath $full) { $t = (Read-GeneratedText $full); foreach ($x in 'ExitWorktree', 'EnterWorktree', '.claude/commands/', '$ARGUMENTS', '{{', 'as a background command') { if ($t.Contains($x)) { "${p}: has $x" } } } })
@@ -1756,16 +1774,31 @@ $issuePartCases = [ordered]@{
         'template-update-steps' = 'every run'
         'template-update-gaps' = 'every run'
         'dependent-issues' = 'when the plan takes a release for a blocker its issue waits on, and when you file a template gap'
+        'new-worktree' = 'when you set up the worktree'
+        'plan-format-1' = 'before you write `PLAN.md`'
+        'plan-format-2' = 'before you write `PLAN.md`'
+        'plan-format-3' = 'before you write `PLAN.md`'
+        'plan-format-4' = 'before you write `PLAN.md`'
+        'plan-format-5' = 'before you write `PLAN.md`'
+        'plan-format-6' = 'before you write `PLAN.md`'
+        'plan-format-7' = 'before you write `PLAN.md`'
+        'plan-format-8' = 'before you write `PLAN.md`'
+        'plan-format-9' = 'when the request names an issue'
+        'plan-format-10' = 'once you have written `PLAN.md`'
+        'plan-format-11' = 'once you have written `PLAN.md`, and whenever a `gh` command fails because GitHub''s GraphQL API is refused'
+        'template-feedback' = 'before your final reply'
     }
     'triage-issues' = [ordered]@{
         'steps-1' = 'every run'
         'steps-2' = 'every run'
+        'steps-3' = 'every run'
         'definition-of-ready' = 'when step 4 judges an issue''s readiness'
         'issue-links' = 'every run'
         'open-pull-requests' = 'before step 4 judges any issue'
         'board' = 'when you reach step 6'
         'community-labels' = 'when step 3 reads the contribution policy'
         'issue-kinds' = 'when step 4 judges an issue''s kind'
+        'template-feedback' = 'before your final reply'
     }
     'decompose-issue' = [ordered]@{
         'steps-1' = 'every run'
@@ -1775,12 +1808,14 @@ $issuePartCases = [ordered]@{
         'dependent-issues' = 'when step 3 splits the work into stories'
         'issue-links' = 'every run'
         'github-rest' = 'whenever a `gh` command fails because GitHub''s GraphQL API is refused'
+        'template-feedback' = 'before your final reply'
     }
 }
 foreach ($skill in $issuePartCases.Keys) {
     $m = @(foreach ($tree in 'template\', '') {
             $entry = [IO.File]::ReadAllText((Join-Path $repoRoot "$tree.github\skills\$skill\SKILL.md"))
             foreach ($name in $issuePartCases[$skill].Keys) { if (-not $entry.Contains("- ``references/$name.md``: $($issuePartCases[$skill][$name])`n")) { "$tree.github\skills\$skill\SKILL.md: doesn't list $name with its case" } }
+            Get-UnlistedPart $entry $issuePartCases[$skill] "$tree.github\skills\$skill\SKILL.md"
         })
     Check "workflow: the Copilot skill of $skill reads its steps from parts every run reads, and each section a run needs only in one case from a part its entry's list names with that case (ADR-0906)" (-not $m) ($m -join '; ')
 }
@@ -1788,17 +1823,18 @@ foreach ($skill in $issuePartCases.Keys) {
 # skills read their numbered steps, or run-issues-all-in its numbered changes, from parts every run reads, which the
 # entry's list names with that case (the template's ADR-0906).
 $stepPartCases = [ordered]@{
-    'continue-plan' = [ordered]@{ 'steps' = 'every run' }
-    'offer-issues' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run' }
-    'orchestrate-plan' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run' }
-    'replan-step' = [ordered]@{ 'steps-1' = 'every run'; 'dry-run' = 'every run'; 'steps-2' = 'every run' }
-    'review-plan-diff' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run' }
-    'run-issues-all-in' = [ordered]@{ 'changes-1' = 'every run'; 'changes-2' = 'every run'; 'changes-3' = 'every run' }
+    'continue-plan' = [ordered]@{ 'steps' = 'every run'; 'template-feedback' = 'before your final reply' }
+    'offer-issues' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'template-feedback' = 'before your final reply' }
+    'orchestrate-plan' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'template-feedback' = 'before your final reply' }
+    'replan-step' = [ordered]@{ 'steps-1' = 'every run'; 'dry-run' = 'every run'; 'steps-2' = 'every run'; 'protected-paths' = 'when a step''s brief says its step edits no protected path'; 'template-feedback' = 'before your final reply' }
+    'review-plan-diff' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'template-feedback' = 'before your final reply' }
+    'run-issues-all-in' = [ordered]@{ 'changes-1' = 'every run'; 'changes-2' = 'every run'; 'changes-3' = 'every run'; 'template-feedback' = 'before your final reply' }
 }
 foreach ($skill in $stepPartCases.Keys) {
     $m = @(foreach ($tree in 'template\', '') {
             $entry = [IO.File]::ReadAllText((Join-Path $repoRoot "$tree.github\skills\$skill\SKILL.md"))
             foreach ($name in $stepPartCases[$skill].Keys) { if (-not $entry.Contains("- ``references/$name.md``: $($stepPartCases[$skill][$name])`n")) { "$tree.github\skills\$skill\SKILL.md: doesn't list $name with its case" } }
+            Get-UnlistedPart $entry $stepPartCases[$skill] "$tree.github\skills\$skill\SKILL.md"
         })
     Check "workflow: the Copilot skill of $skill reads its numbered items from parts every run reads, which its entry's list names with that case (ADR-0906)" (-not $m) ($m -join '; ')
 }
@@ -2924,6 +2960,18 @@ Check 'workflow: run-feedback names each step a pass re-planned on the Re-planne
 
 # Each rule a command keeps for a case its runs met is in every copy of that command.
 function Get-CommandCopies([string]$Command) { "template\.claude\commands\$Command.md", "template\.github\prompts\$Command.prompt.md", "template\.github\skills\$Command\SKILL.md" }
+# An outside story's pull request is read in its target, an outside plan's stops read its target's diff, a run's prefix
+# comes before a snapshot's words, a plan leaves an issue it doesn't complete off its Issue: line and its description
+# names it, the merge step lists a source's own edits, and triage names a wait on an open pull request.
+$m = @(Get-MissingText (Get-CommandCopies 'run-epic') ('read the target''s pull requests from the plan''s branch', 'or one whose pull request is in its target, as Stages says', 'A release published from `<story repo>` itself needs no such step', 'starts with `Plan snapshot.` or `Autopilot: Plan snapshot.` whose author'))
+$m += @(Get-MissingText 'template\.claude\commands\run-epic.md' 'gets no worker, since that repository holds no')
+$m += @(Get-MissingText (Get-CommandCopies 'run-issues-all-in') ('git -C <clone> diff --no-renames --name-only FETCH_HEAD...HEAD', 'a plan snapshot too, whose own words follow it', 'and give it to `plan-issue` with that reason'))
+$m += @(Get-MissingText (Get-CommandCopies 'run-issues') 'git -C <clone> diff --no-renames --name-only <clone start> HEAD')
+$m += @(Get-MissingText (Get-CommandCopies 'replan-step') 'cut each step marked `[x]`, the longest first,')
+$m += @(Get-MissingText (Get-CommandCopies 'plan-issue') ('counts a comment that starts with `Plan snapshot.` or with `Autopilot: Plan snapshot.`', 'line only when the plan''s steps complete that issue', 'When a script applies that edit to more files than ten'))
+$m += @(Get-MissingText (Get-CommandCopies 'ship-plan') ('gets no `Closes` line, since the merge would close an issue whose work isn''t done', 'the line `Issues this plan leaves open:`', 'since `--theirs` drops every one of them'))
+$m += @(Get-MissingText (Get-CommandCopies 'triage-issues') ('waits for PR #<number>, when its acceptance depends on a change', 'headed `Ready issues: notes`', 'planned, when a comment starts with `Plan snapshot.` or `Autopilot: Plan snapshot.`'))
+Check 'workflow: an outside story''s pull request and diff are read in its target, a run''s prefix comes before a snapshot''s words, a plan names the issues it leaves out, the merge step lists a source''s own edits and triage waits on an open pull request, in every copy' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $planFormatFiles ('A check for a Markdown heading of one level anchors it at the start of a line', 'A step''s `- Files:` line stays on one line, however long', 'puts the new item on a line of its own', 'A step may also name up to ten files when it applies one mechanical edit', 'A request that names no issue and doesn''t fit one plan gives decompose-issue nothing to split', 'A build setting ships only when it changes what a package or download holds', 'the changelog step''s Done-when ends with the gate command', 'is followed by one more step that edits the plan''s changelog entries', 'running that script is no edit of a template-owned file', 'Right before you post, read each issue''s comments again, every page of them, as the first read of the issue does', 'which reads every page of the issue''s comments; in its REST form, below, read them with `per_page=100&page=<n>`, one page at a time from page 1 until a page holds fewer than 100', 'attach that repository for reading where the session can', 'check out the commit the plan''s checkout is on', 'git -C <folder> remote set-head origin --auto', 'first stopping any build server a Done-when started there', 'A check that it has no `## ` heading matches', '`-Release` would move nothing and change no file'))
 Check 'workflow: the plan format anchors a heading check, keeps a Files line whole, lets one mechanical edit name up to ten files, files an epic for a request too big for a plan, says which build setting ships and where the gate runs last, shapes a step that changes a template answer, looks for another snapshot before posting, attaches a private epic''s repository and starts its dry run from the plan''s commit and origin' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $issuePlanFiles 'takes the template-update kind, whatever its labels, with the project''s own version as its target')

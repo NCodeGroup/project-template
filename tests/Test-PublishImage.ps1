@@ -440,8 +440,9 @@ exit 2
     # PUBLISH_IMAGE_TEST_DIGEST as its Docker-Content-Digest; docker exits 1 for the command that
     # PUBLISH_IMAGE_TEST_DOCKER_FAIL names (login, create or inspect) and 0 for the rest, and prints
     # PUBLISH_IMAGE_TEST_INDEX for inspect; crane digest prints PUBLISH_IMAGE_TEST_CRANE_DIGEST or a digest of its
-    # platform, and exits 1 for the command PUBLISH_IMAGE_TEST_CRANE_FAIL names; every call is logged to
-    # PUBLISH_IMAGE_TEST_LOG.
+    # platform, and exits 1 for the command PUBLISH_IMAGE_TEST_CRANE_FAIL names and for each of the first
+    # PUBLISH_IMAGE_TEST_PUSH_FAILS pushes; Start-Sleep sleeps not at all, and Get-Random gives the largest number it
+    # can, so each wait, with its random part, is known; every call is logged to PUBLISH_IMAGE_TEST_LOG.
     $pushLog = Join-Path $temp 'push.log'
     $pushStandIns = @'
 $ErrorActionPreference = 'Stop'
@@ -463,9 +464,13 @@ function docker {
     $global:LASTEXITCODE = if ($sub -eq $env:PUBLISH_IMAGE_TEST_DOCKER_FAIL) { 1 } else { 0 }
     if ($sub -eq 'inspect') { $env:PUBLISH_IMAGE_TEST_INDEX }
 }
+$global:pushes = 0
+function Start-Sleep([int]$Seconds) { Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value "sleep $Seconds" }
+function Get-Random([int]$Maximum) { $Maximum - 1 }
 function crane {
     Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value "crane $($args -join ' ')"
     $global:LASTEXITCODE = if ($args[0] -eq $env:PUBLISH_IMAGE_TEST_CRANE_FAIL) { 1 } else { 0 }
+    if ($args[0] -eq 'push' -and $global:pushes++ -lt [int]$env:PUBLISH_IMAGE_TEST_PUSH_FAILS) { $global:LASTEXITCODE = 1 }
     if ($args[0] -eq 'digest') {
         if ($env:PUBLISH_IMAGE_TEST_CRANE_DIGEST) { $env:PUBLISH_IMAGE_TEST_CRANE_DIGEST }
         elseif ("$($args[2])".Contains('-amd64/')) { "sha256:$('a' * 64)" } else { "sha256:$('b' * 64)" }
@@ -483,14 +488,14 @@ function crane {
     }
     $twoImages = @((New-TestManifest 'amd64' $amdDigest), (New-TestManifest 'arm64' $armDigest))
     $goodIndex = New-TestIndex $twoImages
-    function Invoke-PushStep([string]$Answers, [string]$Digest = $imageDigest, [string]$DockerFail = '', [string]$Index = $goodIndex, [string]$CraneFail = '', [string]$CraneDigest = '') {
+    function Invoke-PushStep([string]$Answers, [string]$Digest = $imageDigest, [string]$DockerFail = '', [string]$Index = $goodIndex, [string]$CraneFail = '', [string]$CraneDigest = '', [int]$PushFails = 0) {
         if (Test-Path -LiteralPath $pushLog) { Remove-Item -LiteralPath $pushLog }
         $variables = @{
             ACTOR = 'octocat'; TOKEN = 'run-token'; IMAGE = 'ghcr.io/o/platform/api'; VERSION = '1.2.3'
             KEY = 'api'; IMAGE_PLATFORMS = 'linux/amd64,linux/arm64'
             PUBLISH_IMAGE_TEST_LOG = $pushLog; PUBLISH_IMAGE_TEST_ANSWERS = $Answers; PUBLISH_IMAGE_TEST_DIGEST = $Digest
             PUBLISH_IMAGE_TEST_DOCKER_FAIL = $DockerFail; PUBLISH_IMAGE_TEST_INDEX = $Index
-            PUBLISH_IMAGE_TEST_CRANE_FAIL = $CraneFail; PUBLISH_IMAGE_TEST_CRANE_DIGEST = $CraneDigest
+            PUBLISH_IMAGE_TEST_CRANE_FAIL = $CraneFail; PUBLISH_IMAGE_TEST_CRANE_DIGEST = $CraneDigest; PUBLISH_IMAGE_TEST_PUSH_FAILS = "$PushFails"
         }
         $result = Invoke-StepLine ($pushStandIns + $pushStep) $variables
         $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path -LiteralPath $pushLog) { Get-Content -LiteralPath $pushLog })
@@ -504,8 +509,8 @@ function crane {
 
     $pushed = Invoke-PushStep '404,200'
     $want = @('token https://ghcr.io/token?service=ghcr.io&scope=repository:o/platform/api:pull,push', 'docker login ghcr.io --username octocat --password-stdin', $manifest,
-        'crane digest --tarball container-image/container-image-api-amd64/image.tar', "crane push container-image/container-image-api-amd64/image.tar $ref@$amdDigest",
-        'crane digest --tarball container-image/container-image-api-arm64/image.tar', "crane push container-image/container-image-api-arm64/image.tar $ref@$armDigest",
+        'crane digest --tarball container-image/container-image-api-amd64/image.tar', 'crane digest --tarball container-image/container-image-api-arm64/image.tar',
+        "crane push container-image/container-image-api-amd64/image.tar $ref@$amdDigest", "crane push container-image/container-image-api-arm64/image.tar $ref@$armDigest",
         "docker buildx imagetools create --tag ${ref}:1.2.3 $ref@$amdDigest $ref@$armDigest", $manifest, $inspectCall) -join ' | '
     $detail = "exit $($pushed.Code); calls: $($pushed.Calls -join ' | '); output: $($pushed.Output); GITHUB_OUTPUT: $($pushed.GitHubOutput)"
     Check 'image gates: the push step pushes each platform by digest and then one index under a tag the registry answers 404 for, and writes the digest and platforms' ($pushed.Code -eq 0 -and ($pushed.Calls -join ' | ') -ceq $want -and (@($pushed.GitHubOutput -split "`r?`n" | Where-Object { $_ }) -join '|') -ceq "digest=$imageDigest|$platformsOutput") $detail
@@ -536,13 +541,21 @@ function crane {
     $detail = "exit $($badCrane.Code); calls: $($badCrane.Calls -join ' | '); output: $($badCrane.Output)"
     Check 'image gates: the push step fails on a platform digest that isn''t sha256, pushing nothing' ($badCrane.Code -ne 0 -and (& $callsStarting $badCrane 'crane push') -eq 0 -and $badCrane.Output.Contains('isn''t a sha256 digest') -and -not $badCrane.GitHubOutput.Trim()) $detail
 
-    $failedCranePush = Invoke-PushStep '404' $imageDigest '' $goodIndex 'push'
+    $failedCranePush = Invoke-PushStep '404,404,404' $imageDigest '' $goodIndex 'push'
     $detail = "exit $($failedCranePush.Code); calls: $($failedCranePush.Calls -join ' | '); output: $($failedCranePush.Output)"
-    Check 'image gates: the push step fails naming a failed crane push and its platform, creating no index and writing no digest' ($failedCranePush.Code -ne 0 -and $failedCranePush.Output.Contains('crane push failed with exit code 1 for linux/amd64') -and (& $callsStarting $failedCranePush 'docker buildx imagetools create') -eq 0 -and -not $failedCranePush.GitHubOutput.Trim()) $detail
+    Check 'image gates: the push step fails naming a failed crane push and its platform after three tries, waiting 15 and then 30 seconds and a random part of under 5 between them, creating no index and writing no digest' ($failedCranePush.Code -ne 0 -and $failedCranePush.Output.Contains('crane push failed with exit code 1 for linux/amd64. It failed 3 times.') -and (& $callsStarting $failedCranePush 'crane push') -eq 3 -and $failedCranePush.Calls -ccontains 'sleep 19' -and $failedCranePush.Calls -ccontains 'sleep 34' -and (& $callsStarting $failedCranePush 'docker buildx imagetools create') -eq 0 -and -not $failedCranePush.GitHubOutput.Trim()) $detail
 
-    $failedCreate = Invoke-PushStep '404' $imageDigest 'create'
+    $failedCreate = Invoke-PushStep '404,404,404' $imageDigest 'create'
     $detail = "exit $($failedCreate.Code); calls: $($failedCreate.Calls -join ' | '); output: $($failedCreate.Output)"
-    Check 'image gates: the push step fails naming a failed index creation, reading the registry once and writing no digest' ($failedCreate.Code -ne 0 -and $failedCreate.Output.Contains('imagetools create failed with exit code 1') -and @($failedCreate.Calls | Where-Object { $_ -ceq $manifest }).Count -eq 1 -and -not $failedCreate.GitHubOutput.Trim()) $detail
+    Check 'image gates: the push step fails naming a failed index creation after three tries, reading the registry before each and writing no digest' ($failedCreate.Code -ne 0 -and $failedCreate.Output.Contains('imagetools create failed with exit code 1. It failed 3 times.') -and @($failedCreate.Calls | Where-Object { $_ -ceq $manifest }).Count -eq 3 -and -not $failedCreate.GitHubOutput.Trim()) $detail
+
+    $retried = Invoke-PushStep '404,404,200' -PushFails 1
+    $detail = "exit $($retried.Code); calls: $($retried.Calls -join ' | '); output: $($retried.Output); GITHUB_OUTPUT: $($retried.GitHubOutput)"
+    Check 'image gates: the push step tries a failed crane push again once the registry answers 404, saying it reads the registry before try 2 of 3, and writes the index''s digest' ($retried.Code -eq 0 -and (& $callsStarting $retried 'crane push') -eq 3 -and @($retried.Calls | Where-Object { $_ -ceq 'sleep 19' }).Count -eq 1 -and $retried.Output.Contains('Reading the registry again before try 2 of 3.') -and $retried.GitHubOutput.Contains("digest=$imageDigest")) $detail
+
+    $stored = Invoke-PushStep '404,200' -PushFails 1
+    $detail = "exit $($stored.Code); calls: $($stored.Calls -join ' | '); output: $($stored.Output); GITHUB_OUTPUT: $($stored.GitHubOutput)"
+    Check 'image gates: the push step stops at the digest of a tag a failed push stored' ($stored.Code -eq 0 -and (& $callsStarting $stored 'crane push') -eq 1 -and $stored.Output.Contains('after try 1') -and $stored.GitHubOutput.Contains("digest=$imageDigest")) $detail
 
     $failedLogin = Invoke-PushStep '404' $imageDigest 'login'
     $detail = "exit $($failedLogin.Code); calls: $($failedLogin.Calls -join ' | '); output: $($failedLogin.Output)"

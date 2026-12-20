@@ -7,6 +7,9 @@
     set $Work: New-TestFolder and New-Fixture create their folders in it. $png is a 1x1 PNG image, base64-encoded, for
     a fixture file whose name ends in .png.
 #>
+param()
+# The empty param() makes the help above this script's: without it, PowerShell gives the help to the first function,
+# and Get-Help on this script shows none of it.
 
 function Invoke-Git {
     git -c user.name=template-test -c user.email=template-test@example.invalid @args

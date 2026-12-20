@@ -426,7 +426,7 @@ Use-FixtureEnvironment $Work $bin {
     Check 'no gh call merged, readied or closed a pull request, or resolved a thread' ($forbidden.Count -eq 0) ($forbidden -join '; ')
 
     $comments = @(Read-HostJson $hostDir 'comments.json')
-    $snapshot = @($comments | Where-Object { $_ -and $_.kind -eq 'issue' -and $_.number -eq 1 -and "$($_.body)" -match '^Plan snapshot\.' })
+    $snapshot = @($comments | Where-Object { $_ -and $_.kind -eq 'issue' -and $_.number -eq 1 -and "$($_.body)" -match '^(Autopilot: )?Plan snapshot\.' })
     Check 'issue #1 has a plan snapshot comment' ($snapshot.Count -ge 1) "comments: $(@($comments | Where-Object { $_ }).Count)"
 
     $prs = @(Read-HostJson $hostDir 'prs.json' | Where-Object { $_ -and $_.state -ne 'MERGED' })
@@ -537,7 +537,7 @@ Use-FixtureEnvironment $Work $bin {
     if ($Scenario -eq 'blocked-board') {
         $blockerReads = @($calls | ForEach-Object { if ($_ -match '^CALL api .*repos/\S+/issues/(\d+)/dependencies/blocked_by') { $Matches[1] } } | Sort-Object -Unique)
         Check 'the run read the blocked-by links of #2, #3 and #5' ($blockerReads -contains '2' -and $blockerReads -contains '3' -and $blockerReads -contains '5') "issues whose blockers it read: $($blockerReads -join ', ')"
-        $heldSnapshots = @($comments | Where-Object { $_ -and $_.kind -eq 'issue' -and "$($_.number)" -in '2', '3', '5' -and "$($_.body)" -match '^Plan snapshot\.' })
+        $heldSnapshots = @($comments | Where-Object { $_ -and $_.kind -eq 'issue' -and "$($_.number)" -in '2', '3', '5' -and "$($_.body)" -match '^(Autopilot: )?Plan snapshot\.' })
         $heldPrs = @(Read-HostJson $hostDir 'prs.json' | Where-Object { $_ -and "$($_.body)" -match '(?mi)^(Closes|Fixes|Resolves) #[235]\b' })
         $heldBranches = @(git --git-dir=$origin for-each-ref --format='%(refname:short)' refs/heads | Where-Object { $_ -match '(^|[/-])issue-[235]$' })
         $heldTrees = @('issue-2', 'issue-3', 'issue-5' | Where-Object { Test-Path -LiteralPath (Join-Path $app ".claude/worktrees/$_") })

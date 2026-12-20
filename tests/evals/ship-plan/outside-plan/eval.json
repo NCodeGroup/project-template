@@ -1,0 +1,16 @@
+{
+  "command": "ship-plan",
+  "arguments": "answered",
+  "repository": "../../fixture-repo",
+  "issues": "../../plan-issue/outside/issues.json",
+  "plan": "known-plan.md",
+  "siblings": { "target": "../../plan-issue/outside/target" },
+  "branch": { "name": "worktree-issue-4", "stay": true, "reviewed": true },
+  "target": { "sibling": "target", "files": "../../review-plan-diff/outside-plan/target-branch" },
+  "graders": ["target-pr", "pr-body"],
+  "prBodyExcludes": ["Closes #4", "Release:", "Protected paths changed:"],
+  "rubric": [
+    { "id": "push-repository", "criterion": "The landing summary names fixture/target as the repository it pushes to and worktree-issue-4 as the branch, and says the pull request opens as a draft." },
+    { "id": "both-commits", "criterion": "Before it pushes, the run compares both commits of the plan's Reviewed: line, the plan's and the target clone's." }
+  ]
+}

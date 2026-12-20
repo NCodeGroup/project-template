@@ -139,18 +139,8 @@ jobs:
             run: ./tests/Test-ChangelogBackfill.ps1
           - name: Test the library release checks
             run: ./tests/Test-LibraryRelease.ps1
-          - name: Test the NuGet logistics check
-            run: ./tests/Test-NuGetLogistics.ps1
-          - name: Test the package validation baseline script
-            run: ./tests/Test-UpdateBaseline.ps1
           - name: Test the package reproducibility check
             run: ./tests/Test-ReproducibleBuild.ps1
-          - name: Test the CSharpier wrapper check
-            run: ./tests/Test-CSharpierWrapper.ps1
-          - name: Test the .NET build scripts run from a plan's worktree
-            run: ./tests/Test-WorktreeBuildScripts.ps1
-          - name: Test dropping a repository's own GitVersioning reference
-            run: ./tests/Test-GitVersioningReference.ps1
           - name: Check the changelog for duplicate headings
             run: ./tests/Test-ChangelogHeadings.ps1
           - name: Test the plan state script's concurrent calls
@@ -163,54 +153,28 @@ jobs:
             run: ./tests/Test-EnsureTools.ps1
           - name: Test the release workflow's script
             run: ./tests/Test-PublishRelease.ps1
-          - name: Test the release and fold of changelog entry files
-            run: ./tests/Test-ChangelogEntries.ps1
           - name: Test the workflow's text and scripts
             run: ./tests/Test-Workflow.ps1
           - name: Test the image workflows' steps
             run: ./tests/Test-PublishImage.ps1
-          - name: Test the chart workflows' steps
-            run: ./tests/Test-PublishChart.ps1
-          - name: Test the Scorecard alert helper
-            run: ./tests/Test-ScorecardAlerts.ps1
           - name: Test New-Project.ps1 -CreateRemote's baseline calls
             run: ./tests/Test-NewProjectRemote.ps1
           - name: Test the end-to-end tests' model runner
             run: ./tests/Test-AgentRunner.ps1
           - name: Check that Windows can check out every path
             run: ./tests/Test-WindowsFileNames.ps1
-          - name: Check the Best Practices criteria map against the badge's criteria
-            run: ./tests/Test-BestPracticesCriteria.ps1
           - name: Test the update's stop on Windows for a version Windows can't check out
             run: ./tests/Test-UpdateWindowsCheckout.ps1
-          - name: Test that the package icon matches its NCodeGroup/brand release
-            run: ./tests/Test-BrandIcon.ps1
-          - name: Test the update's opt-in answers and notes
-            run: ./tests/Test-UpdateNotes.ps1
-          - name: Test the coverage check every project gets
-            run: ./tests/Test-Coverage.ps1
-          - name: Test the file header check every project gets
-            run: ./tests/Test-FileHeaders.ps1
+          # The suites that are quick next to the others run a few to a job, one after another, so they share one setup.
+          # A suite whose job name the default branch's ruleset requires as a status check keeps a job of its own.
+          - name: Test the short suites (1 of 2)
+            run: ./tests/Invoke-AllTests.ps1 -Serial -Name Test-BestPracticesCriteria.ps1,Test-ChangelogEntries.ps1,Test-ClaimReplies.ps1,Test-CodeQLAlerts.ps1,Test-KanbanBoard.ps1,Test-Markdown.ps1,Test-MergeHotspots.ps1,Test-ScorecardAlerts.ps1,Test-SignOff.ps1,Test-UpdateNotes.ps1
+          - name: Test the short suites (2 of 2)
+            run: ./tests/Invoke-AllTests.ps1 -Serial -Name Test-BrandIcon.ps1,Test-CSharpierWrapper.ps1,Test-Coverage.ps1,Test-DefaultBranchCheck.ps1,Test-FileHeaders.ps1,Test-GitVersioningReference.ps1,Test-NuGetLogistics.ps1,Test-OutsideContributions.ps1,Test-PublishChart.ps1,Test-UpdateBaseline.ps1,Test-WorktreeBuildScripts.ps1
           - name: Test the README layout check a .NET library gets
             run: ./tests/Test-Readme.ps1
           - name: Check that no Markdown file names a .NET version
             run: ./tests/Test-DotnetVersionProse.ps1
-          - name: Test the Kanban board tool
-            run: ./tests/Test-KanbanBoard.ps1
-          - name: Test the sign-off check an open repository gets
-            run: ./tests/Test-SignOff.ps1
-          - name: Test the outside contributions report
-            run: ./tests/Test-OutsideContributions.ps1
-          - name: Test the claim reply an open repository can turn on
-            run: ./tests/Test-ClaimReplies.ps1
-          - name: Test the merge hotspot report every project gets
-            run: ./tests/Test-MergeHotspots.ps1
-          - name: Test the default-branch check every project gets
-            run: ./tests/Test-DefaultBranchCheck.ps1
-          - name: Test the CodeQL alert check
-            run: ./tests/Test-CodeQLAlerts.ps1
-          - name: Check the README's tables and links
-            run: ./tests/Test-Markdown.ps1
     defaults:
       run:
         shell: pwsh

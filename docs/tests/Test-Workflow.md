@@ -19,6 +19,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - Each tool's planning commands create the plan's worktree, and the commands that execute, re-plan, review or finish a plan join it; no Copilot file uses Claude Code's worktree tools
   - **For:** Always
+- Each table of a split Copilot skill's part cases in `tests/Test-Workflow.ps1` has a key for every part the skill's list names, and each table's check names a listed part the table lacks
+  - **For:** Always
 - Every `gh api` path that holds `{owner}` and `{repo}`, in the command sources, their copies in `template/`, the state script and the template rules, is quoted, so PowerShell passes it to `gh` whole
   - **For:** Always
 - Every command that posts comments and replies from files includes `workflow/templates/_reply-check.md`, which reads each post back by its id and writes the file's text over it once when it differs
@@ -56,6 +58,10 @@ Each check is under the first command it names, or under Every Command when it n
   - It reads a token line in a fenced code block as a token
   - **For:** Always
 - The part token makes a part of the Copilot skill in a prompt that a `{{BODY:name|input}}` include brings and in a fragment, and a `{{PROMPT:name|input}}` include of a prompt keeps the part's text in place, as an agent does (ADR-0906)
+  - **For:** Always
+- `Get-MissingText`, which most checks here use, fails a check whose list of files is empty or unset, which would otherwise check nothing and pass
+  - **For:** Always
+- Every copy of `run-epic`, `run-issues`, `run-issues-all-in`, `replan-step`, `plan-issue`, `ship-plan` and `triage-issues` holds its rules on an outside plan's target, a prefixed snapshot, the issues a plan leaves out, the merge step's own edits, the re-plan's cut and an open pull request an issue waits for
   - **For:** Always
 - `Join-HybridPart` in `workflow/HybridWorkflow.psm1` gives the text a split skill held before its split, each part back in place of the line in its entry that names it and the entry's note and list dropped (ADR-0907)
   - It gives a skill with no `references/` folder as it is, and stops, each with its own message, on an entry without the note on its parts, an empty list or one with no blank line after it, a part its entry names twice or nowhere, a file the list doesn't name and a listed part with no file
@@ -534,7 +540,7 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `triage-issues`
 
-- `triage-issues`' Copilot skill reads its steps from the parts `steps-1` and `steps-2`, which every run reads, and each section after them, from The Definition of Ready to Choosing the Kind of Plan, from a part of its own, which its entry's list names with the case a run reads it in (ADR-0906)
+- `triage-issues`' Copilot skill reads its steps from the parts `steps-1`, `steps-2` and `steps-3`, which every run reads, and each section after them, from The Definition of Ready to Choosing the Kind of Plan, from a part of its own, which its entry's list names with the case a run reads it in (ADR-0906)
   - **For:** Always
 - `triage-issues` judges an issue done once every change it asks for has landed; Issue Links has a repository whose owner offers other issue types use the stand-ins its instructions name, and `run-epic`, `triage-issues` and `plan-issue` count an epic's stand-in as an Epic
   - **For:** Always
