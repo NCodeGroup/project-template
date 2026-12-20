@@ -934,6 +934,12 @@ foreach ($case in $cases) {
             $nestedListOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path "$(Join-Path $nestedFolder 'src'),$(Join-Path $nestedFolder 'clean')" 2>&1 | ForEach-Object { "$_" })
             $nestedListCode = $LASTEXITCODE
             Check "${name}: .template/Test-NestedCalls.ps1 reads a -Path that pwsh -File passes as one comma-separated string as a list of paths" ($nestedListCode -eq 1 -and ($nestedListOut -join "`n") -ceq $nestedWant) ($nestedListOut -join ' | ')
+            # A -Path entry that names an existing folder is kept whole, also when the folder's name holds a comma.
+            New-Item -ItemType Directory -Force (Join-Path $nestedFolder 'with,comma') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $nestedFolder 'with,comma\Comma.cs'), "class Comma`n{`n    void M() => A(B());`n}`n")
+            $nestedCommaOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'with,comma') 2>&1 | ForEach-Object { "$_" })
+            $nestedCommaCode = $LASTEXITCODE
+            Check "${name}: .template/Test-NestedCalls.ps1 keeps whole a -Path entry that names an existing folder whose name holds a comma" ($nestedCommaCode -eq 1 -and ($nestedCommaOut -join "`n") -ceq "with,comma/Comma.cs:3:19: B() in an argument of A`nNested calls: 1 found") ($nestedCommaOut -join ' | ')
             $nestedMissingPath = Join-Path $nestedFolder 'missing'
             $nestedMissingOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path $nestedMissingPath 2>&1 | ForEach-Object { "$_" })
             $nestedMissingCode = $LASTEXITCODE
