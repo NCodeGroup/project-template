@@ -48,6 +48,9 @@ if (-not $NoControl) {
     try {
         $controlText = "function Get-Control {`n    `$unused = 1`n}`n"
         [IO.File]::WriteAllText((Join-Path $fixture 'Control.ps1'), $controlText)
+        # A help line that starts with a dot and a word is read as an unknown help keyword, so Get-Help shows no help.
+        $helpText = "<#`n.SYNOPSIS`n    A control script.`n`n.DESCRIPTION`n    Its next line starts with a dot and a word.`n    .gitignore names it.`n#>`nparam()`n"
+        [IO.File]::WriteAllText((Join-Path $fixture 'Help.ps1'), $helpText)
         # The same warning under .claude/worktrees must not be reported.
         $other = Join-Path $fixture '.claude/worktrees/other'
         New-Item -ItemType Directory -Force $other | Out-Null
@@ -56,13 +59,13 @@ if (-not $NoControl) {
         $controlExit = $LASTEXITCODE
     }
     finally { Remove-Item -LiteralPath $fixture -Recurse -Force }
-    if ($controlExit -ne 1 -or $controlOutput -notmatch 'FAIL  Control\.ps1:2 PSUseDeclaredVarsMoreThanAssignments' -or $controlOutput -match 'Other\.ps1') {
+    if ($controlExit -ne 1 -or $controlOutput -notmatch 'FAIL  Control\.ps1:2 PSUseDeclaredVarsMoreThanAssignments' -or $controlOutput -notmatch 'FAIL  Help\.ps1: Get-Help shows no description' -or $controlOutput -match 'Other\.ps1') {
         Write-Host "FAIL  run on a file with a known warning, the gate printed no FAIL line for it, didn't exit 1, or reported a file under .claude/worktrees (exit $controlExit)"
         Write-Host $controlOutput
         Write-Host "`nScript analyzer: FAILED"
         exit 1
     }
-    Write-Host 'PASS  the gate reports a known warning in a control file and exits 1, and skips .claude/worktrees'
+    Write-Host 'PASS  the gate reports a known warning in a control file and a script whose help Get-Help can''t read, exits 1, and skips .claude/worktrees'
 }
 
 # Claude Code's plan worktrees under .claude/worktrees are other checkouts, not this one's scripts; the path is tested relative to -Path, since this checkout can be a worktree itself.
@@ -79,8 +82,17 @@ foreach ($f in $findings) {
     $relative = [IO.Path]::GetRelativePath($Path, $f.ScriptPath)
     Write-Host "FAIL  ${relative}:$($f.Line) $($f.RuleName): $($f.Message)"
 }
-if ($findings.Count) {
-    Write-Host "`nScript analyzer: FAILED ($($findings.Count) finding(s) in $($files.Count) files)"
+# Comment-based help Get-Help can't read, such as a help line that starts with a dot and a word, which PowerShell
+# takes for an unknown keyword, shows a reader none of the help: every script outside tests/, and each suite
+# tests/Test-*.ps1, gives Get-Help a description.
+$helpFaults = @(foreach ($file in $files) {
+        $relative = [IO.Path]::GetRelativePath($Path, $file.FullName)
+        if ($file.Extension -ne '.ps1' -or ($relative -match '^tests[\\/]' -and $relative -notmatch '^tests[\\/]Test-[^\\/]+\.ps1\z')) { continue }
+        if (-not "$((Get-Help $file.FullName -ErrorAction SilentlyContinue).Description | Out-String)".Trim()) { $relative }
+    })
+foreach ($relative in $helpFaults) { Write-Host "FAIL  ${relative}: Get-Help shows no description, so its help block doesn't parse; start no help line with a dot and a word" }
+if ($findings.Count -or $helpFaults.Count) {
+    Write-Host "`nScript analyzer: FAILED ($($findings.Count) finding(s) and $($helpFaults.Count) script(s) whose help doesn't parse, in $($files.Count) files)"
     exit 1
 }
 Write-Host "PASS  $($files.Count) files, no warnings or errors"
