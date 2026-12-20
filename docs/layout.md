@@ -146,7 +146,7 @@
 - `tests/Test-NewProjectRemote.ps1`: Test the repository name check and the baseline calls `New-Project.ps1 -CreateRemote` makes, against stand-ins
 - `tests/Test-ScriptAnalyzer.ps1`: Run PSScriptAnalyzer on every script and fail on any warning or error
 - `tests/Test-Markdown.ps1`: Check that `README.md`, `USAGE.md`, `CONTRIBUTING.md` and every page in `docs/` keep every table row to 300 characters, every other line to 400 and every relative link resolving
-- `tests/Invoke-AllTests.ps1`: Run every test suite and every `-SetupOnly` fixture setup the CI workflow runs, and print one line per run
+- `tests/Invoke-AllTests.ps1`: Run every test suite and every `-SetupOnly` fixture setup the CI workflow runs, and print one line per run, or with `-Name` only the suites it names, as CI's grouped jobs run them
 - `tests/Measure-Suites.ps1`: Time the test suites it names, one at a time, against a limit
 - `tests/Measure-SuiteParts.ps1`: Run the parts of one test suite at once, as CI's jobs do, and time each against a limit
 - `tests/Compare-Renders.ps1`: Render the template at a base commit and from the working tree with six answer sets, update each base render to the working tree's, and fail on any difference: the check for a change that must not alter what projects get
