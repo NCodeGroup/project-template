@@ -55,7 +55,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always, including CI
 - Every `_exclude` pattern excludes nothing when `workflow_tools` is missing
   - **For:** Always
-- Every `node --test` case of `tests/node/apply-plan-step.test.mjs` passes, which drive `template/.template/apply-plan-step.mjs` on fixture plans: each edit shape, a text to find that occurs no time or twice, fences, blank and under-indented lines, CRLF files and plans, paths outside the root, `--check` and its exit codes
+- Every `node --test` case of `tests/node/apply-plan-step.test.mjs` passes, which drive `template/.template/apply-plan-step.mjs` on fixture plans: each edit shape, a text to find that occurs no time or twice, fences, blank and under-indented lines, CRLF files and plans, paths outside the root, a line that opens an edit in a shape the plan format doesn't give, `--check` and its exit codes
   - **For:** Always
 - Every `node --test` case of `tests/node/feedback-digest.test.mjs` passes, which drive `tools/feedback-digest.mjs` with seeded issues and a stand-in `gh`: it groups `feedback` issues by command and likely cause, flags a seeded fix that didn't hold, keeps only the issues the project's own people or the run's login wrote, stops on a failed read, and posts with `--comment`
   - **For:** Always

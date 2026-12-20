@@ -249,6 +249,26 @@ test('a step with no edit in these shapes exits 3', () => {
   } finally { done(result); }
 });
 
+test('a line that opens an edit in a shape the plan format does not give fails, names the line and writes nothing', () => {
+  const other = `- Change: In ${q}b.txt${q}, change:\n\n${block('one')}\n\n  to:\n\n${block('ONE')}\n`;
+  const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), other)), { 'a.txt': 'one\n', 'b.txt': 'one\n' });
+  try {
+    assert.equal(result.status, 1, 'an edit in another shape is skipped without a word');
+    assert.match(result.stderr, /^step 1: line \d+ opens an edit in no shape the plan format gives: - Change: In `b\.txt`, change:\n$/);
+    assert.equal(result.read('a.txt'), 'one\n');
+    assert.equal(result.read('b.txt'), 'one\n');
+  } finally { done(result); }
+});
+
+test('a line that ends with a colon before a fenced block but names no file to edit is no edit', () => {
+  const command = `- Change: Run this command:\n\n${block('npm test')}\n`;
+  const result = run(plan(step(1, create('a.txt', 'x'), command)));
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.read('a.txt'), 'x\n');
+  } finally { done(result); }
+});
+
 test('--check writes nothing and prints each edit', () => {
   const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), create('b.txt', 'x'))), { 'a.txt': 'one\n' }, ['1', '--check']);
   try {
