@@ -35,6 +35,6 @@
     - With a stand-in for `gh`, its release check passes a mutable release and refuses an immutable one, saying nothing is pushed, and a missing one
     - With stand-ins for the registry and `docker`, its push step pushes only after a 404 and then writes the digest it reads, and pushes nothing for a tag the registry holds, writing the digest it holds; it pushes each platform's image by digest with `crane` and then creates one index under the tag, and reads the index back
     - It fails and writes no digest on a 401 or a 500, pushing nothing, on a tag the registry doesn't list after the push, on a 200 whose digest is missing or isn't `sha256:` and 64 lowercase hex digits, pushing nothing over the tag, and on a failed `docker load`, `docker login`, `docker tag`, `crane push` or index creation, and on a platform digest that isn't `sha256`
-    - Its push step reads every platform's digest first, then tries a failed `crane push` or index creation again, three tries in all, reading the registry before each later try, and stops at the digest of a tag a failed push stored
+    - Its push step reads every platform's digest first, then tries a failed `crane push` or index creation again, three tries in all, waiting 15 and then 30 seconds and a random part of under 5 and reading the registry before each later try, and stops at the digest of a tag a failed push stored
     - Its push step also fails, writing no platforms, on an index that misses a platform, has an extra image or is a plain manifest
   - **For:** Always

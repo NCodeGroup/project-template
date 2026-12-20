@@ -349,11 +349,16 @@ jobs:{% raw %}
               if ($platformDigest -cnotmatch '^sha256:[0-9a-f]{64}\z') { throw "crane digest answered '$platformDigest' for $platform, which isn't a sha256 digest: nothing is pushed." }
               [pscustomobject]@{ Platform = $platform; Tarball = $tarball; Ref = "$($env:IMAGE)@$platformDigest" }
             })
-            # A failed push is tried again, three tries in all, reading the registry before each later try, since a
-            # push that failed may still have stored the tag.
-            foreach ($try in 1..3) {
+            # A failed push is tried again, $maxTries tries in all, reading the registry before each later try, since a
+            # push that failed may still have stored the tag: that read is what makes a resend safe. Each wait is
+            # $delaySeconds seconds for each try so far, plus a random part of under 5 seconds, so that the matrix's
+            # jobs a registry fault failed together don't all try again at once. The template's publish-chart.yml
+            # retries its push in a loop of the same shape: a change to one belongs in the other.
+            $maxTries = 3
+            $delaySeconds = 15
+            foreach ($try in 1..$maxTries) {
               if ($try -gt 1) {
-                Start-Sleep -Seconds (15 * ($try - 1))
+                Start-Sleep -Seconds ($delaySeconds * ($try - 1) + (Get-Random -Maximum 5))
                 $digest = Get-TagDigest
                 if ($digest) { "$($env:IMAGE):$($env:VERSION) is in the registry after try $($try - 1), at ${digest}."; break }
               }
@@ -368,8 +373,8 @@ jobs:{% raw %}
                 if ($LASTEXITCODE) { $failed = "docker buildx imagetools create failed with exit code $LASTEXITCODE." }
               }
               if (-not $failed) { break }
-              if ($try -eq 3) { throw "$failed It failed three times." }
-              "$failed Reading the registry again before try $($try + 1) of 3."
+              if ($try -eq $maxTries) { throw "$failed It failed $maxTries times." }
+              "$failed Reading the registry again before try $($try + 1) of $maxTries."
             }
             if (-not $digest) {
               $digest = Get-TagDigest

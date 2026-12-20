@@ -441,8 +441,8 @@ exit 2
     # PUBLISH_IMAGE_TEST_DOCKER_FAIL names (login, create or inspect) and 0 for the rest, and prints
     # PUBLISH_IMAGE_TEST_INDEX for inspect; crane digest prints PUBLISH_IMAGE_TEST_CRANE_DIGEST or a digest of its
     # platform, and exits 1 for the command PUBLISH_IMAGE_TEST_CRANE_FAIL names and for each of the first
-    # PUBLISH_IMAGE_TEST_PUSH_FAILS pushes; Start-Sleep sleeps not at all; every call is logged to
-    # PUBLISH_IMAGE_TEST_LOG.
+    # PUBLISH_IMAGE_TEST_PUSH_FAILS pushes; Start-Sleep sleeps not at all, and Get-Random gives the largest number it
+    # can, so each wait, with its random part, is known; every call is logged to PUBLISH_IMAGE_TEST_LOG.
     $pushLog = Join-Path $temp 'push.log'
     $pushStandIns = @'
 $ErrorActionPreference = 'Stop'
@@ -466,6 +466,7 @@ function docker {
 }
 $global:pushes = 0
 function Start-Sleep([int]$Seconds) { Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value "sleep $Seconds" }
+function Get-Random([int]$Maximum) { $Maximum - 1 }
 function crane {
     Add-Content -LiteralPath $env:PUBLISH_IMAGE_TEST_LOG -Value "crane $($args -join ' ')"
     $global:LASTEXITCODE = if ($args[0] -eq $env:PUBLISH_IMAGE_TEST_CRANE_FAIL) { 1 } else { 0 }
@@ -542,15 +543,15 @@ function crane {
 
     $failedCranePush = Invoke-PushStep '404,404,404' $imageDigest '' $goodIndex 'push'
     $detail = "exit $($failedCranePush.Code); calls: $($failedCranePush.Calls -join ' | '); output: $($failedCranePush.Output)"
-    Check 'image gates: the push step fails naming a failed crane push and its platform after three tries, creating no index and writing no digest' ($failedCranePush.Code -ne 0 -and $failedCranePush.Output.Contains('crane push failed with exit code 1 for linux/amd64. It failed three times.') -and (& $callsStarting $failedCranePush 'crane push') -eq 3 -and $failedCranePush.Calls -ccontains 'sleep 15' -and $failedCranePush.Calls -ccontains 'sleep 30' -and (& $callsStarting $failedCranePush 'docker buildx imagetools create') -eq 0 -and -not $failedCranePush.GitHubOutput.Trim()) $detail
+    Check 'image gates: the push step fails naming a failed crane push and its platform after three tries, waiting 15 and then 30 seconds and a random part of under 5 between them, creating no index and writing no digest' ($failedCranePush.Code -ne 0 -and $failedCranePush.Output.Contains('crane push failed with exit code 1 for linux/amd64. It failed 3 times.') -and (& $callsStarting $failedCranePush 'crane push') -eq 3 -and $failedCranePush.Calls -ccontains 'sleep 19' -and $failedCranePush.Calls -ccontains 'sleep 34' -and (& $callsStarting $failedCranePush 'docker buildx imagetools create') -eq 0 -and -not $failedCranePush.GitHubOutput.Trim()) $detail
 
     $failedCreate = Invoke-PushStep '404,404,404' $imageDigest 'create'
     $detail = "exit $($failedCreate.Code); calls: $($failedCreate.Calls -join ' | '); output: $($failedCreate.Output)"
-    Check 'image gates: the push step fails naming a failed index creation after three tries, reading the registry before each and writing no digest' ($failedCreate.Code -ne 0 -and $failedCreate.Output.Contains('imagetools create failed with exit code 1. It failed three times.') -and @($failedCreate.Calls | Where-Object { $_ -ceq $manifest }).Count -eq 3 -and -not $failedCreate.GitHubOutput.Trim()) $detail
+    Check 'image gates: the push step fails naming a failed index creation after three tries, reading the registry before each and writing no digest' ($failedCreate.Code -ne 0 -and $failedCreate.Output.Contains('imagetools create failed with exit code 1. It failed 3 times.') -and @($failedCreate.Calls | Where-Object { $_ -ceq $manifest }).Count -eq 3 -and -not $failedCreate.GitHubOutput.Trim()) $detail
 
     $retried = Invoke-PushStep '404,404,200' -PushFails 1
     $detail = "exit $($retried.Code); calls: $($retried.Calls -join ' | '); output: $($retried.Output); GITHUB_OUTPUT: $($retried.GitHubOutput)"
-    Check 'image gates: the push step tries a failed crane push again once the registry answers 404, and writes the index''s digest' ($retried.Code -eq 0 -and (& $callsStarting $retried 'crane push') -eq 3 -and @($retried.Calls | Where-Object { $_ -ceq 'sleep 15' }).Count -eq 1 -and $retried.GitHubOutput.Contains("digest=$imageDigest")) $detail
+    Check 'image gates: the push step tries a failed crane push again once the registry answers 404, saying it reads the registry before try 2 of 3, and writes the index''s digest' ($retried.Code -eq 0 -and (& $callsStarting $retried 'crane push') -eq 3 -and @($retried.Calls | Where-Object { $_ -ceq 'sleep 19' }).Count -eq 1 -and $retried.Output.Contains('Reading the registry again before try 2 of 3.') -and $retried.GitHubOutput.Contains("digest=$imageDigest")) $detail
 
     $stored = Invoke-PushStep '404,200' -PushFails 1
     $detail = "exit $($stored.Code); calls: $($stored.Calls -join ' | '); output: $($stored.Output); GITHUB_OUTPUT: $($stored.GitHubOutput)"
