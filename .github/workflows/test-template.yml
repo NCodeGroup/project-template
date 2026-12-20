@@ -59,8 +59,12 @@ jobs:
             run: ./tests/Test-PlanState.ps1
           - name: Test adopting existing repositories
             run: ./tests/Test-Adoption.ps1
+          - name: Test the test runner
+            run: ./tests/Test-InvokeAllTests.ps1
           - name: Test the suggestion for a rewritten merged file
             run: ./tests/Test-UpdateRewrittenFiles.ps1
+          - name: Test the template update notice
+            run: ./tests/Test-TemplateUpdate.ps1
           - name: Test the merge gate check
             run: ./tests/Test-MergeGate.ps1
           - name: Analyze the PowerShell scripts
@@ -71,6 +75,8 @@ jobs:
             run: ./tests/Test-ProjectUpdateHooks.ps1
           - name: Test updating an adopted project's kept lines
             run: ./tests/Test-UpdateKeptLines.ps1
+          - name: Test the index an update leaves on a conflict
+            run: ./tests/Test-UpdateConflictStaging.ps1
           - name: Test the update's exit code
             run: ./tests/Test-UpdateExitCode.ps1
           - name: Test updating a project whose template folder isn't here
@@ -97,6 +103,12 @@ jobs:
             run: ./tests/e2e/Test-RunFeedback.ps1 -SetupOnly -Scenario alerts-unreadable
           - name: Set up the run-feedback end-to-end fixture for code scanning with no analysis of the merge ref
             run: ./tests/e2e/Test-RunFeedback.ps1 -SetupOnly -Scenario code-scanning-unanalyzed
+          - name: Test the Git hooks
+            run: ./tests/Test-GitHooks.ps1
+          - name: Test the Node.js setup scripts
+            run: ./tests/Test-NodeSetup.ps1
+          - name: Test updating a project that ignores a large folder
+            run: ./tests/Test-UpdateIgnoredFiles.ps1
           - name: Test updating a project that owns a merged file
             run: ./tests/Test-UpdateOwnedFiles.ps1
           - name: Test updating a project that owns a template-owned file
@@ -121,27 +133,44 @@ jobs:
             run: ./tests/e2e/Test-RunIssues.ps1 -SetupOnly -Scenario fix-now
           - name: Set up the run-issues end-to-end fixture for a blocked entry and a board
             run: ./tests/e2e/Test-RunIssues.ps1 -SetupOnly -Scenario blocked-board
+          - name: Test adopting a repository that owns a merged file
+            run: ./tests/Test-AdoptOwnedFiles.ps1
+          - name: Test the changelog backfill check
+            run: ./tests/Test-ChangelogBackfill.ps1
+          - name: Test the library release checks
+            run: ./tests/Test-LibraryRelease.ps1
           - name: Test the package reproducibility check
             run: ./tests/Test-ReproducibleBuild.ps1
+          - name: Check the changelog for duplicate headings
+            run: ./tests/Test-ChangelogHeadings.ps1
+          - name: Test the plan state script's concurrent calls
+            run: ./tests/Test-PlanStateConcurrency.ps1
+          - name: Test the decision index check
+            run: ./tests/Test-DecisionIndex.ps1
+          - name: Test the hook that makes pwsh available in a cloud session
+            run: ./tests/Test-EnsurePwsh.ps1
+          - name: Test the hooks that bootstrap a cloud session's tools
+            run: ./tests/Test-EnsureTools.ps1
           - name: Test the release workflow's script
             run: ./tests/Test-PublishRelease.ps1
           - name: Test the workflow's text and scripts
             run: ./tests/Test-Workflow.ps1
           - name: Test the image workflows' steps
             run: ./tests/Test-PublishImage.ps1
+          - name: Test New-Project.ps1 -CreateRemote's baseline calls
+            run: ./tests/Test-NewProjectRemote.ps1
+          - name: Test the end-to-end tests' model runner
+            run: ./tests/Test-AgentRunner.ps1
+          - name: Check that Windows can check out every path
+            run: ./tests/Test-WindowsFileNames.ps1
+          - name: Test the update's stop on Windows for a version Windows can't check out
+            run: ./tests/Test-UpdateWindowsCheckout.ps1
           # The suites that are quick next to the others run a few to a job, one after another, so they share one setup.
-          - name: Test the short suites (1 of 6)
-            run: ./tests/Invoke-AllTests.ps1 -Serial -Name Test-AgentRunner.ps1,Test-ChangelogHeadings.ps1,Test-EnsureTools.ps1,Test-Markdown.ps1,Test-NewProjectRemote.ps1,Test-SignOff.ps1,Test-UpdateWindowsCheckout.ps1
-          - name: Test the short suites (2 of 6)
-            run: ./tests/Invoke-AllTests.ps1 -Serial -Name Test-BestPracticesCriteria.ps1,Test-ChangelogEntries.ps1,Test-ClaimReplies.ps1,Test-GitHooks.ps1,Test-LibraryRelease.ps1,Test-NuGetLogistics.ps1,Test-UpdateBaseline.ps1
-          - name: Test the short suites (3 of 6)
-            run: ./tests/Invoke-AllTests.ps1 -Serial -Name Test-ChangelogBackfill.ps1,Test-CodeQLAlerts.ps1,Test-Coverage.ps1,Test-DefaultBranchCheck.ps1,Test-GitVersioningReference.ps1,Test-TemplateUpdate.ps1,Test-WindowsFileNames.ps1
-          - name: Test the short suites (4 of 6)
-            run: ./tests/Invoke-AllTests.ps1 -Serial -Name Test-AdoptOwnedFiles.ps1,Test-CSharpierWrapper.ps1,Test-DecisionIndex.ps1,Test-InvokeAllTests.ps1,Test-MergeHotspots.ps1,Test-ScorecardAlerts.ps1
-          - name: Test the short suites (5 of 6)
-            run: ./tests/Invoke-AllTests.ps1 -Serial -Name Test-KanbanBoard.ps1,Test-OutsideContributions.ps1,Test-PlanStateConcurrency.ps1,Test-PublishChart.ps1,Test-UpdateIgnoredFiles.ps1,Test-UpdateNotes.ps1
-          - name: Test the short suites (6 of 6)
-            run: ./tests/Invoke-AllTests.ps1 -Serial -Name Test-BrandIcon.ps1,Test-EnsurePwsh.ps1,Test-FileHeaders.ps1,Test-NodeSetup.ps1,Test-UpdateConflictStaging.ps1,Test-WorktreeBuildScripts.ps1
+          # A suite whose job name the default branch's ruleset requires as a status check keeps a job of its own.
+          - name: Test the short suites (1 of 2)
+            run: ./tests/Invoke-AllTests.ps1 -Serial -Name Test-BestPracticesCriteria.ps1,Test-ChangelogEntries.ps1,Test-ClaimReplies.ps1,Test-CodeQLAlerts.ps1,Test-KanbanBoard.ps1,Test-Markdown.ps1,Test-MergeHotspots.ps1,Test-ScorecardAlerts.ps1,Test-SignOff.ps1,Test-UpdateNotes.ps1
+          - name: Test the short suites (2 of 2)
+            run: ./tests/Invoke-AllTests.ps1 -Serial -Name Test-BrandIcon.ps1,Test-CSharpierWrapper.ps1,Test-Coverage.ps1,Test-DefaultBranchCheck.ps1,Test-FileHeaders.ps1,Test-GitVersioningReference.ps1,Test-NuGetLogistics.ps1,Test-OutsideContributions.ps1,Test-PublishChart.ps1,Test-UpdateBaseline.ps1,Test-WorktreeBuildScripts.ps1
           - name: Test the README layout check a .NET library gets
             run: ./tests/Test-Readme.ps1
           - name: Check that no Markdown file names a .NET version
