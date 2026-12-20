@@ -13,8 +13,9 @@
     differs again, which must make that move after the hand-over too. The last three pass -TemplateClone with a GitHub
     ssh:// origin, a local path as its origin and no origin, which must move the project to
     https://github.com/fork/project-template.git, then twice to https://github.com/NCodeGroup/project-template.git.
-    Each of the first three runs, at the newest version already, must commit only the _src_path line; the fourth and
-    the fifth must commit the move with the v0.2.0 and v0.3.0 updates, and the last three only the _src_path line.
+    Each of the first three runs, at the newest version already, must commit only the _src_path line and, when it
+    changes, the list .template/template-owned.txt that every update writes; the fourth and the fifth must commit the
+    move with the v0.2.0 and v0.3.0 updates, and the last three only the _src_path line and that list.
     Prints PASS or FAIL per check and exits 1 on any failure.
 
 .PARAMETER Work
@@ -114,11 +115,13 @@ function Invoke-AddressUpdate([hashtable]$Extra = @{}, [string]$Source = $missin
 function Test-MovedTo($Result, [string]$Address) {
     Push-Location $project
     try {
+        # Every update writes and stages its list of template-owned files; besides that list, only the answers change.
+        $changed = @($Result.Changed | Where-Object { $_ -ne '.template/template-owned.txt' })
         ($Result.ExitCode -eq 0) -and
         $Result.Output.Contains("a folder that isn't on this PC; it now names $Address") -and
         ($Result.AnswersAfter -match "(?m)^_src_path: $([regex]::Escape($Address))\r?$") -and
         ((git rev-parse HEAD) -ne $Result.Before) -and
-        ($Result.Changed.Count -eq 1) -and ($Result.Changed[0] -eq '.copier-answers.yml') -and
+        ($changed.Count -eq 1) -and ($changed[0] -eq '.copier-answers.yml') -and
         -not (git status --porcelain)
     }
     finally { Pop-Location }
