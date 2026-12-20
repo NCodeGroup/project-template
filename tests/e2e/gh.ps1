@@ -292,7 +292,7 @@ function Get-Connection([string]$Query, [string]$Name, $Nodes) {
     $start = 0
     $cursor = if ($arguments -match '\bafter:\s*\$(\w+)') { "$(Get-Field $Matches[1])" } else { '' }
     if ($cursor) {
-        if ($cursor -match '^cursor:(\d+)$') { $start = [int]$Matches[1] }
+        if ($cursor -cmatch '^cursor:([0-9]+)\z') { $start = [int]$Matches[1] }
         else { Stop-Call UNSUPPORTED "gh stand-in: no $Name page after the cursor $cursor" }
     }
     $page = @($all | Select-Object -Skip $start -First $first)

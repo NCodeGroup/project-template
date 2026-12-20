@@ -455,7 +455,8 @@ Check 'gh: the Actions routes answer a commit''s runs and the workflows from the
 # by the first: and after: the query gives each connection, so run-issues' own read in Review the Pull Request, run
 # again with each connection's last endCursor while one has a next page, reads each one past the hundredth, and a
 # thread's own comments(first: 50) is no page of the pull request's comments; a cursor it never gave, for any of the
-# three, fails the call with a message that names that connection.
+# three, fails the call with a message that names that connection, as does its own cursor:<n> with a non-ASCII digit,
+# a line break after it or in capitals.
 $pageHost = Join-Path $ghBin 'host'
 Write-Text (Join-Path $pageHost 'prs.json') '[{"number":7,"state":"OPEN","isDraft":true,"headRefName":"worktree-issue-7","baseRefName":"main","url":"https://github.com/fixture/app/pull/7"}]'
 $pageBot = @{ __typename = 'Bot'; login = 'ncode-review' }
@@ -485,17 +486,21 @@ do {
     }
 } while ($pageMore -and $pageCalls -lt 5)
 $pageBad = @()
-foreach ($pair in ([ordered]@{ comments = 'comments'; reviews = 'reviews'; threads = 'reviewThreads' }).GetEnumerator()) {
-    $badOut = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api graphql -F owner=fixture -F name=app -F number=7 -f "query=$pageQuery" -f "$($pair.Key)=elsewhere" 2>&1 | ForEach-Object { "$_" })
+$pageBadCursors = @(
+    @('comments', 'comments', 'elsewhere'), @('reviews', 'reviews', 'elsewhere'), @('threads', 'reviewThreads', 'elsewhere'),
+    @('threads', 'reviewThreads', ('cursor:' + [char]0x0663)), @('threads', 'reviewThreads', ('cursor:100' + [char]10)),
+    @('threads', 'reviewThreads', 'CURSOR:100'))
+foreach ($bad in $pageBadCursors) {
+    $badOut = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api graphql -F owner=fixture -F name=app -F number=7 -f "query=$pageQuery" -f "$($bad[0])=$($bad[2])" 2>&1 | ForEach-Object { "$_" })
     $badCode = $LASTEXITCODE
     $badLog = Get-Content -Raw -LiteralPath (Join-Path $pageHost 'calls.log')
-    if ($badCode -ne 1 -or -not ($badOut -join ' ').Contains("no $($pair.Value) page after the cursor elsewhere") -or $badLog -notmatch "(?m)^UNSUPPORTED api graphql .*$($pair.Key)=elsewhere") {
-        $pageBad += "$($pair.Key)=elsewhere: exit $badCode $($badOut -join ' ')"
+    if ($badCode -ne 1 -or -not ($badOut -join ' ').Contains("no $($bad[1]) page after the cursor ") -or $badLog -cnotmatch ("(?m)^UNSUPPORTED api graphql .*$($bad[0])=" + [regex]::Escape($bad[2]))) {
+        $pageBad += "$($bad[0])=$($bad[2].Trim()): exit $badCode $($badOut -join ' ')"
     }
 }
 Remove-Item -LiteralPath (Join-Path $pageHost 'prs.json'), (Join-Path $pageHost 'threads.json'), (Join-Path $pageHost 'comments.json'), (Join-Path $pageHost 'reviews.json')
 $pageIds = @($pageRead.reviewThreads | ForEach-Object { "$($_.id)" })
-Check 'gh: a GraphQL read of a pull request pages its comments, reviews and review threads by cursor, so run-issues'' read of every page gets each past the hundredth, and a cursor it never gave for any of them fails, naming its connection' (
+Check 'gh: a GraphQL read of a pull request pages its comments, reviews and review threads by cursor, so run-issues'' read of every page gets each past the hundredth, and a cursor it never gave for any of them fails, naming its connection, as does its own with a non-ASCII digit, a line break or capitals' (
     [bool]$pageQuery -and $pageCalls -eq 2 -and @($pageFirst.reviewThreads.nodes).Count -eq 100 -and $pageFirst.reviewThreads.pageInfo.hasNextPage -eq $true -and
     ($pageIds -join ',') -eq ((1..150 | ForEach-Object { "PRRT_$_" }) -join ',') -and @($pageRead.reviewThreads | Where-Object { -not $_.isResolved }).Count -eq 50 -and
     @($pageRead.comments).Count -eq 120 -and @($pageRead.reviews).Count -eq 101 -and
