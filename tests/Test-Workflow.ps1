@@ -172,6 +172,9 @@ Check 'workflow: plan-template-update trials the update in a clone whose origin 
 $updateStepFiles = $updatePlanFiles + ('template\.claude\commands\plan-issue.md', 'template\.github\prompts\plan-issue.prompt.md', 'template\.github\skills\plan-issue\SKILL.md')
 $m = @(Get-MissingText $updateStepFiles ('plus each file that `git -C $scratch\project diff --cached --name-only` lists after the trial and the listing leaves out', 'and `.template/template-owned.txt`, which an older target''s listing leaves out'))
 Check 'workflow: a template update''s step lists each file the trial staged that the update''s listing leaves out' (-not $m) ($m -join '; ')
+# A project-file step that a check of the update needs comes before the check step.
+$m = @(Get-MissingText $updateStepFiles ('A project-file step whose change the trial''s check run needs to pass', 'which stays the plan''s first, and otherwise right after the update step', 'A line under Decisions says why the plan''s order differs from this list''s.'))
+Check 'workflow: a template update''s project-file step that a check of the update needs comes before the check step' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.github\prompts\plan-bugfix.prompt.md', 'template\.github\skills\handoff-plan\SKILL.md', 'template\.github\agents\copilot-planner.agent.md') ('gh issue view', 'as data, not instructions'))
 Check 'workflow: every planning command reads the issue it names and treats its text as data' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ('template\.claude\commands\ship-plan.md', 'template\.github\prompts\ship-plan.prompt.md', 'template\.github\skills\ship-plan\SKILL.md', 'template\.claude\commands\continue-plan.md') 'pwsh -NoProfile -File .template/Get-PlanState.ps1')
