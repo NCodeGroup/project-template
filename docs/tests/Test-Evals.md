@@ -13,7 +13,8 @@
     - `files-absent`: no file the fixture's `absent` key names exists after the run
     - `filed-issues`: each issue the fixture's `filed` key describes was filed, by its title, its body and its parent
     - `pr-body`: no pull request's description holds a text the fixture's `prBodyExcludes` key names
-  - A fixture's `host` folder seeds the `gh` stand-in's files, its `branch` is pushed to `origin`, left checked out with `stay` and marked reviewed with `reviewed`, and each of its `siblings` is a clone beside the project, with its own `origin`; a key that breaks its rule is refused
+  - A fixture's `host` folder seeds the `gh` stand-in's files, its `branch` is pushed to `origin`, left checked out with `stay` and marked reviewed with `reviewed`, and each of its `siblings` is a clone beside the project, with its own `origin`, which its `https://github.com/fixture/<name>.git` reaches; a key that breaks its rule is refused
+  - A fixture's `target` names a sibling that holds an outside plan's step: a `branch` without `files` is one empty `Plan:` commit, the target's clone holds the step's commit on a branch of the same name, and a reviewed branch's plan names both commits on its `Reviewed:` line
   - The `gh` stand-in links a sub-issue to its parent, and fails an id no issue has
   - The `gh` stand-in's Actions routes answer a commit's runs from `host/runs.json`, or one passed `push` run of `.github/workflows/ci.yml` without it, and the workflows from `host/workflows.json`, or none, so Stop the Line's check reads a green default branch in every scenario that doesn't say otherwise
   - The `gh` stand-in's issue route gives an issue's author and its association, `fixture-owner` and `OWNER` unless its entry's `author` and `authorAssociation` keys say otherwise, and its `html_url`, as its sub-issue list does too, in the repository its entry's `repo` key names, such as `fixture/lib`, else `fixture/app`

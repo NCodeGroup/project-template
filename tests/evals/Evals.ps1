@@ -52,10 +52,13 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
                 if ($branchName -cnotmatch '^[A-Za-z0-9._/-]+\z' -or $branchName.StartsWith('-')) {
                     throw "${id}: branch has the name '$branchName', which isn't a plain ref name."
                 }
+                # A branch without files is one empty Plan: commit, as an outside plan's worktree holds.
                 $branchFiles = $null
-                if ($json.branch.files) { $branchFiles = [IO.Path]::GetFullPath((Join-Path $caseDir.FullName $json.branch.files)) }
-                if (-not $branchFiles -or -not (Test-Path -LiteralPath $branchFiles -PathType Container)) {
-                    throw "${id}: branch names the folder '$($json.branch.files)' as files, which doesn't exist."
+                if ($json.branch.files) {
+                    $branchFiles = [IO.Path]::GetFullPath((Join-Path $caseDir.FullName $json.branch.files))
+                    if (-not (Test-Path -LiteralPath $branchFiles -PathType Container)) {
+                        throw "${id}: branch names the folder '$($json.branch.files)' as files, which doesn't exist."
+                    }
                 }
                 foreach ($flag in 'stay', 'reviewed') {
                     $value = $json.branch.$flag
@@ -84,6 +87,16 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
                     $siblings += [pscustomobject]@{ Name = $key; Source = $source }
                 }
             }
+            # target: the sibling clone that holds an outside plan's step, on the fixture's branch, with its files.
+            $target = $null
+            if ($null -ne $json.target) {
+                if (-not $branch) { throw "${id}: target needs a branch, whose name its sibling's branch takes." }
+                $targetName = "$($json.target.sibling)"
+                if ($targetName -notin @($siblings | ForEach-Object { $_.Name })) { throw "${id}: target names the sibling '$targetName', which siblings doesn't hold." }
+                $targetFiles = if ($json.target.files) { [IO.Path]::GetFullPath((Join-Path $caseDir.FullName $json.target.files)) } else { $null }
+                if (-not $targetFiles -or -not (Test-Path -LiteralPath $targetFiles -PathType Container)) { throw "${id}: target names the folder '$($json.target.files)' as files, which doesn't exist." }
+                $target = [pscustomobject]@{ Sibling = $targetName; Files = $targetFiles }
+            }
             $absent = @($json.absent | Where-Object { $_ })
             if ($null -ne $json.absent -and @($json.absent | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) {
                 throw "${id}: absent has an entry that isn't a path."
@@ -108,7 +121,7 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
             $fixtures += [pscustomobject]@{
                 Name = $id; Folder = $caseDir.FullName; Command = $json.command; Arguments = $json.arguments
                 Repository = $paths['repository']; Issues = $paths['issues']; Plan = $paths['plan']
-                HostSeed = $hostSeed; Branch = $branch; Siblings = $siblings; Absent = $absent
+                HostSeed = $hostSeed; Branch = $branch; Siblings = $siblings; Target = $target; Absent = $absent
                 Filed = $filed; PrBodyExcludes = $prExcludes
                 Graders = $graders; Comment = $json.comment; Rubric = $rubric
             }
@@ -393,6 +406,8 @@ function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
         Invoke-Git -C $clone fetch -q origin
         Invoke-Git -C $clone branch -q --set-upstream-to origin/main main
         Invoke-Git -C $clone remote set-head origin main
+        # A push or fetch by the sibling's GitHub address, as ship-plan makes for an outside plan, reaches its origin.
+        Invoke-Git -C $clone config "url.$siblingOrigin.insteadOf" "https://github.com/fixture/$($sibling.Name).git"
         $siblings += [pscustomobject]@{ Name = $sibling.Name; Path = $clone }
     }
     Copy-StandIn gh $bin
@@ -411,10 +426,21 @@ function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
     if ($Fixture.Branch) {
         $branch = $Fixture.Branch
         Invoke-Git -C $app switch -q -c $branch.Name main
-        Get-ChildItem -LiteralPath $branch.Files -Force | Copy-Item -Destination $app -Recurse -Force
-        Invoke-Git -C $app add -A
-        Invoke-Git -C $app commit -q -m $branch.Name
+        if ($branch.Files) {
+            Get-ChildItem -LiteralPath $branch.Files -Force | Copy-Item -Destination $app -Recurse -Force
+            Invoke-Git -C $app add -A
+            Invoke-Git -C $app commit -q -m $branch.Name
+        } else { Invoke-Git -C $app commit -q --allow-empty -m "Plan: $($branch.Name)" }
         $reviewed = "$(git -C $app rev-parse HEAD)".Trim()
+        if ($Fixture.Target) {
+            # The outside plan's step is committed in the target's clone, on a branch of the same name, left checked out.
+            $targetClone = Join-Path $Folder $Fixture.Target.Sibling
+            Invoke-Git -C $targetClone switch -q -c $branch.Name main
+            Get-ChildItem -LiteralPath $Fixture.Target.Files -Force | Copy-Item -Destination $targetClone -Recurse -Force
+            Invoke-Git -C $targetClone add -A
+            Invoke-Git -C $targetClone commit -q -m "Plan step 1: $($branch.Name)"
+            $reviewed = "$reviewed $("$(git -C $targetClone rev-parse HEAD)".Trim())"
+        }
         Invoke-Git -C $app push -q origin $branch.Name
         if (-not $branch.Stay) { Invoke-Git -C $app switch -q main }
     }
@@ -430,7 +456,8 @@ function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
         }
         Add-Content -LiteralPath (Join-Path $app '.git/info/exclude') -Value 'PLAN.md'
     }
-    [pscustomobject]@{ Folder = $Folder; App = $app; Siblings = $siblings; Bin = $bin; HostDir = $hostDir; Base = "$(git -C $app rev-parse HEAD)".Trim() }
+    $targetPath = if ($Fixture.Target) { Join-Path $Folder $Fixture.Target.Sibling } else { $null }
+    [pscustomobject]@{ Folder = $Folder; App = $app; Siblings = $siblings; Target = $targetPath; Bin = $bin; HostDir = $hostDir; Base = "$(git -C $app rev-parse HEAD)".Trim() }
 }
 
 function Get-EvalStepNumber($Fixture) {

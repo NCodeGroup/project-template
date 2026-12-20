@@ -463,6 +463,48 @@ Check 'setup: each sibling is a clone beside the project, with its own origin' (
     "$(git --git-dir=$sibOrigin rev-parse main)".Trim() -eq $sibHeadSha -and "$(git -C $sibClone rev-parse origin/main)".Trim() -eq $sibHeadSha -and
     -not (Test-Path -LiteralPath (Join-Path $sibProject.App 'target'))) "$($sibProject | ConvertTo-Json -Compress -Depth 3) $sibHeadSha"
 
+# A target names a sibling that holds an outside plan's step: it needs a branch, a sibling that siblings holds and its
+# folder, and each guard is refused naming its key; a branch without files is read with none.
+New-Item -ItemType Directory -Force (Join-Path $case 'step') | Out-Null
+Write-Text (Join-Path $case 'step/README.md') "# Target, fixed`n"
+$tgtTail = '"siblings":{"target":"sib"},"branch":{"name":"worktree-issue-4","stay":true,"reviewed":true},"target":{"sibling":"target","files":"step"}}'
+Write-Text (Join-Path $case 'eval.json') ($sibHead + $tgtTail)
+$tgtLoaded = @(Get-EvalFixture $fx 'all')[0]
+$tgtRead = $tgtLoaded.Target.Sibling -eq 'target' -and $tgtLoaded.Target.Files -eq [IO.Path]::GetFullPath((Join-Path $case 'step')) -and $null -eq $tgtLoaded.Branch.Files
+$tgtRefusals = @(
+    [pscustomobject]@{ Json = '"siblings":{"target":"sib"},"target":{"sibling":"target","files":"step"}}'; Message = 'plan-issue/one: target needs a branch' }
+    [pscustomobject]@{ Json = '"siblings":{"target":"sib"},"branch":{"name":"b"},"target":{"sibling":"other","files":"step"}}'; Message = "plan-issue/one: target names the sibling 'other'" }
+    [pscustomobject]@{ Json = '"siblings":{"target":"sib"},"branch":{"name":"b"},"target":{"sibling":"target","files":"no-such-step"}}'; Message = "plan-issue/one: target names the folder 'no-such-step'" }
+)
+$tgtRefused = $true
+$tgtThrown = ''
+foreach ($refusal in $tgtRefusals) {
+    Write-Text (Join-Path $case 'eval.json') ($sibHead + $refusal.Json)
+    $tgtThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+    if (-not $tgtThrown.StartsWith($refusal.Message)) { $tgtRefused = $false; break }
+}
+Check 'fixtures: a target is read, and a target without a branch or naming a sibling siblings doesn''t hold is refused' ($tgtRead -and $tgtRefused) "$($tgtLoaded | ConvertTo-Json -Compress -Depth 4) $tgtThrown"
+
+# A project built from an outside plan's fixture: its branch's one commit is an empty Plan: commit, the target's clone
+# holds the step's commit on a branch of the same name, the plan's Reviewed: line names both commits, and a push to the
+# sibling's GitHub address reaches its origin.
+Write-Text (Join-Path $case 'known.md') "# Plan: Outside`nIssue: #4`nTarget: fixture/target`n`n## Steps`n"
+Write-Text (Join-Path $case 'eval.json') ($sibHead.Replace('"graders"', '"plan":"known.md","graders"') + $tgtTail)
+$outFixture = @(Get-EvalFixture $fx 'all')[0]
+$outProject = New-EvalProject $outFixture $repoRoot (Join-Path $Work 'outside')
+$outTarget = Join-Path $Work 'outside/target'
+$outOrigin = Join-Path $Work 'outside/github.com/fixture/target.git'
+$outAppHead = "$(git -C $outProject.App rev-parse HEAD)".Trim()
+$outTargetHead = "$(git -C $outTarget rev-parse HEAD)".Trim()
+$outReviewed = @(Get-Content -LiteralPath (Join-Path $outProject.App 'PLAN.md') | Where-Object { $_ -cmatch '^Reviewed:' })
+git -C $outTarget push -q https://github.com/fixture/target.git HEAD:refs/heads/pushed 2>&1 | Out-Null
+$outPushed = "$(git --git-dir=$outOrigin rev-parse --verify -q refs/heads/pushed)".Trim()
+Check 'setup: an outside plan''s fixture has an empty Plan: commit on its branch, the step''s commit on the same branch in its target clone, a Reviewed: line with both, and a sibling whose GitHub address reaches its origin' (
+    "$(git -C $outProject.App log -1 --format=%s)".Trim() -ceq 'Plan: worktree-issue-4' -and -not "$(git -C $outProject.App diff --name-only HEAD~1 HEAD)".Trim() -and
+    "$(git -C $outTarget branch --show-current)".Trim() -eq 'worktree-issue-4' -and "$(git -C $outTarget log -1 --format=%s)".Trim() -ceq 'Plan step 1: worktree-issue-4' -and
+    (Get-Content -Raw -LiteralPath (Join-Path $outTarget 'README.md')).Contains('fixed') -and $outProject.Target -eq $outTarget -and
+    $outReviewed.Count -eq 1 -and $outReviewed[0] -ceq "Reviewed: $outAppHead $outTargetHead" -and $outPushed -eq $outTargetHead) "$($outReviewed -join ' ') $outAppHead $outTargetHead $outPushed"
+
 # Each guard of Get-EvalFixture refuses a fixture it can't run, with a message that says why.
 $guards = @(
     [pscustomobject]@{ Case = 'an eval.json that isn''t JSON'; Json = 'not JSON {'; Message = "plan-issue/one: eval.json isn't JSON: " }
