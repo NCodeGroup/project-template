@@ -17,8 +17,10 @@
 // A block's text is its lines between the fences, each less the opening fence's indentation. A file that holds CRLF
 // line endings is matched and written with CRLF. The edits apply in order, in memory, each to the text the earlier ones
 // left, and the files are written only when every edit succeeded, so a failed step changes nothing.
-// Exit codes: 0 when every edit applied; 1 when one failed or a read failed; 2 for a missing or invalid step number or
-// an option it doesn't take; 3 when the step holds no edit in these shapes.
+// Exit codes: 0 when every edit applied; 1 when one failed, a read failed or a line names a file in backticks after In,
+// Create, Replace the whole of or Append to and ends with a colon before a fenced block, as an edit opens, in none of
+// these shapes; 2 for a missing or invalid step number or an option it doesn't take; 3 when the step holds no edit in
+// these shapes.
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -32,6 +34,17 @@ const shapes = [
   { kind: 'whole', pattern: /Replace the whole of `([^`]+)` with:\s*$/ },
   { kind: 'append', pattern: /Append to `([^`]+)`:\s*$/ },
 ];
+
+// A line that reads as an edit's opening, a file in backticks after In, Create, Replace the whole of or Append to and
+// a colon at its end: followed by a fenced block but in none of the shapes, it fails the step instead of being skipped.
+const EDIT_LIKE = /\b(?:In|Create|Replace the whole of|Append to) `[^`]+`.*:\s*$/;
+
+// Whether the first line at or after start that isn't blank opens a fenced block.
+function opensFence(lines, start) {
+  let i = start;
+  while (i < lines.length && lines[i].trim() === '') i += 1;
+  return i < lines.length && fenceOpen(lines[i]) !== null;
+}
 
 // The fence a line opens, or null: three or more backticks or tildes after any indentation; a backtick fence's
 // info text holds no backtick.
@@ -102,6 +115,9 @@ export function parseEdits(stepLines, number, firstLine) {
     }
     const shape = shapes.find((candidate) => candidate.pattern.test(stepLines[i]));
     if (!shape) {
+      if (EDIT_LIKE.test(stepLines[i]) && opensFence(stepLines, i + 1)) {
+        throw new Error(`step ${number}: line ${lineNumber(i)} opens an edit in no shape the plan format gives: ${stepLines[i].trim()}`);
+      }
       i += 1;
       continue;
     }
