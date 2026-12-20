@@ -575,6 +575,16 @@ $m += @(foreach ($tree in 'template\', '') {
         foreach ($name in $listed) { if (-not (Test-Path -LiteralPath (Join-Path $skill "references\$name.md"))) { "$tree.github\skills\run-issues: lists $name, which has no part" } }
     })
 Check 'workflow: run-issues-all-in''s Copilot copies read run-issues'' SKILL.md whole and then each part its list names whose case applies, and run-issues'' Copilot skill opens with the note and a list of its parts (ADR-0906)' (-not $m) ($m -join '; ')
+# Each part a split skill's entry lists, a "- `references/<name>.md`: <case>" line, that the skill's table of cases has
+# no key for: a part the table lacks is pinned by nothing, so each table's check below fails on it too.
+function Get-UnlistedPart([string]$Entry, [Collections.IDictionary]$Cases, [string]$Label) {
+    foreach ($listed in [regex]::Matches($Entry, '(?m)^- `references/([a-z0-9-]+)\.md`: ')) {
+        $name = $listed.Groups[1].Value
+        if (-not $Cases.Contains($name)) { "${Label}: lists $name, which its table of cases lacks" }
+    }
+}
+$m = @(Get-UnlistedPart "- ``references/a.md``: every run`n- ``references/b.md``: every run`n" ([ordered]@{ 'a' = 'every run' }) 'skill')
+Check 'workflow: the part-case checks name a part a split skill''s list holds that its table of cases lacks' ($m.Count -eq 1 -and $m[0] -ceq 'skill: lists b, which its table of cases lacks') ($m -join '; ')
 # ship-plan's Copilot skill reads its numbered stages from parts every run reads, and each section a run needs only in
 # one case from a part of its own, which its entry's list names with that case (the template's ADR-0906).
 $shipPartCases = [ordered]@{
@@ -600,10 +610,12 @@ $shipPartCases = [ordered]@{
     'dependent-issues' = 'when item 9 files a follow-up, and whenever the text you follow refers you to Repositories Needed'
     'issue-links' = 'when item 9 files a follow-up, and when item 12 reads the epic of the plan''s first issue'
     'board' = 'when item 6 moves an issue on the board'
+    'template-feedback' = 'before your final reply'
 }
 $m = @(foreach ($tree in 'template\', '') {
         $entry = [IO.File]::ReadAllText((Join-Path $repoRoot "$tree.github\skills\ship-plan\SKILL.md"))
         foreach ($name in $shipPartCases.Keys) { if (-not $entry.Contains("- ``references/$name.md``: $($shipPartCases[$name])`n")) { "$tree.github\skills\ship-plan\SKILL.md: doesn't list $name with its case" } }
+        Get-UnlistedPart $entry $shipPartCases "$tree.github\skills\ship-plan\SKILL.md"
     })
 Check 'workflow: ship-plan''s Copilot skill reads its numbered stages from parts every run reads, and each section a run needs only in one case from a part its entry''s list names with that case (ADR-0906)' (-not $m) ($m -join '; ')
 # Each Copilot coordinator that follows another command's installed file, or hands it to a stage, says to read a split
@@ -623,14 +635,15 @@ Check 'workflow: each Copilot coordinator that follows another command''s instal
 # address-feedback's, run-feedback's and run-epic's Copilot skills read each section a run needs from a part of its own,
 # which the entry's list names with the case a run reads it in (the template's ADR-0906).
 $splitPartCases = [ordered]@{
-    'address-feedback' = [ordered]@{ 'rules' = 'every run'; 'start' = 'every run'; 'resume' = 'when an earlier run on this pull request is still open, as Start item 3 says'; 'plan-fixes' = 'every run'; 'push-branch' = 'every run'; 'checkout' = 'every run' }
-    'run-feedback' = [ordered]@{ 'rules' = 'every run'; 'each-pass-1' = 'every run'; 'each-pass-2' = 'every run'; 'watch-pull-request' = 'every run'; 'recommend-the-merge' = 'every run'; 'ncode-review-findings' = 'every run'; 'checks-on-the-head' = 'every run'; 'required-approval' = 'before you recommend a merge' }
-    'run-epic' = [ordered]@{ 'rules' = 'every run'; 'start' = 'every run'; 'mode' = 'every run'; 'repositories' = 'every run'; 'status-comment' = 'every run'; 'stages' = 'every run'; 'releases' = 'every run'; 'actions' = 'every run'; 'close-the-epic' = 'when the epic has at least one sub-issue and every sub-issue is Done, as Start item 8 says'; 'issue-links' = 'every run' }
+    'address-feedback' = [ordered]@{ 'rules' = 'every run'; 'start' = 'every run'; 'resume' = 'when an earlier run on this pull request is still open, as Start item 3 says'; 'plan-fixes' = 'every run'; 'push-branch' = 'every run'; 'checkout' = 'every run'; 'template-feedback' = 'before your final reply' }
+    'run-feedback' = [ordered]@{ 'rules' = 'every run'; 'each-pass-1' = 'every run'; 'each-pass-2' = 'every run'; 'watch-pull-request' = 'every run'; 'recommend-the-merge' = 'every run'; 'ncode-review-findings' = 'every run'; 'checks-on-the-head' = 'every run'; 'required-approval' = 'before you recommend a merge'; 'land-pull-request-1' = 'under the `landing` line''s `merge=auto`, `merge=invalid` or `merge=unenforceable`, and before you recommend a merge where the project runs NCode Review'; 'land-pull-request-2' = 'under the `landing` line''s `merge=auto`'; 'stop-the-line-1' = 'before you recommend a merge, and under the `landing` line''s `merge=auto`'; 'stop-the-line-2' = 'before you recommend a merge, and under the `landing` line''s `merge=auto`'; 'template-feedback' = 'before your final reply' }
+    'run-epic' = [ordered]@{ 'rules' = 'every run'; 'start' = 'every run'; 'mode' = 'every run'; 'repositories' = 'every run'; 'status-comment' = 'every run'; 'stages' = 'every run'; 'releases' = 'every run'; 'actions' = 'every run'; 'close-the-epic' = 'when the epic has at least one sub-issue and every sub-issue is Done, as Start item 8 says'; 'issue-links' = 'every run'; 'template-feedback' = 'before your final reply' }
 }
 $m = @(foreach ($tree in 'template\', '') {
         foreach ($skill in $splitPartCases.Keys) {
             $entry = [IO.File]::ReadAllText((Join-Path $repoRoot "$tree.github\skills\$skill\SKILL.md"))
             foreach ($name in $splitPartCases[$skill].Keys) { if (-not $entry.Contains("- ``references/$name.md``: $($splitPartCases[$skill][$name])`n")) { "$tree.github\skills\$skill\SKILL.md: doesn't list $name with its case" } }
+            Get-UnlistedPart $entry $splitPartCases[$skill] "$tree.github\skills\$skill\SKILL.md"
         }
     })
 Check 'workflow: address-feedback''s, run-feedback''s and run-epic''s Copilot skills read each section a run needs from a part their entry''s list names with the case a run reads it in (ADR-0906)' (-not $m) ($m -join '; ')
@@ -1761,6 +1774,19 @@ $issuePartCases = [ordered]@{
         'template-update-steps' = 'every run'
         'template-update-gaps' = 'every run'
         'dependent-issues' = 'when the plan takes a release for a blocker its issue waits on, and when you file a template gap'
+        'new-worktree' = 'when you set up the worktree'
+        'plan-format-1' = 'before you write `PLAN.md`'
+        'plan-format-2' = 'before you write `PLAN.md`'
+        'plan-format-3' = 'before you write `PLAN.md`'
+        'plan-format-4' = 'before you write `PLAN.md`'
+        'plan-format-5' = 'before you write `PLAN.md`'
+        'plan-format-6' = 'before you write `PLAN.md`'
+        'plan-format-7' = 'before you write `PLAN.md`'
+        'plan-format-8' = 'before you write `PLAN.md`'
+        'plan-format-9' = 'when the request names an issue'
+        'plan-format-10' = 'once you have written `PLAN.md`'
+        'plan-format-11' = 'once you have written `PLAN.md`, and whenever a `gh` command fails because GitHub''s GraphQL API is refused'
+        'template-feedback' = 'before your final reply'
     }
     'triage-issues' = [ordered]@{
         'steps-1' = 'every run'
@@ -1771,6 +1797,7 @@ $issuePartCases = [ordered]@{
         'board' = 'when you reach step 6'
         'community-labels' = 'when step 3 reads the contribution policy'
         'issue-kinds' = 'when step 4 judges an issue''s kind'
+        'template-feedback' = 'before your final reply'
     }
     'decompose-issue' = [ordered]@{
         'steps-1' = 'every run'
@@ -1780,12 +1807,14 @@ $issuePartCases = [ordered]@{
         'dependent-issues' = 'when step 3 splits the work into stories'
         'issue-links' = 'every run'
         'github-rest' = 'whenever a `gh` command fails because GitHub''s GraphQL API is refused'
+        'template-feedback' = 'before your final reply'
     }
 }
 foreach ($skill in $issuePartCases.Keys) {
     $m = @(foreach ($tree in 'template\', '') {
             $entry = [IO.File]::ReadAllText((Join-Path $repoRoot "$tree.github\skills\$skill\SKILL.md"))
             foreach ($name in $issuePartCases[$skill].Keys) { if (-not $entry.Contains("- ``references/$name.md``: $($issuePartCases[$skill][$name])`n")) { "$tree.github\skills\$skill\SKILL.md: doesn't list $name with its case" } }
+            Get-UnlistedPart $entry $issuePartCases[$skill] "$tree.github\skills\$skill\SKILL.md"
         })
     Check "workflow: the Copilot skill of $skill reads its steps from parts every run reads, and each section a run needs only in one case from a part its entry's list names with that case (ADR-0906)" (-not $m) ($m -join '; ')
 }
@@ -1793,17 +1822,18 @@ foreach ($skill in $issuePartCases.Keys) {
 # skills read their numbered steps, or run-issues-all-in its numbered changes, from parts every run reads, which the
 # entry's list names with that case (the template's ADR-0906).
 $stepPartCases = [ordered]@{
-    'continue-plan' = [ordered]@{ 'steps' = 'every run' }
-    'offer-issues' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run' }
-    'orchestrate-plan' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run' }
-    'replan-step' = [ordered]@{ 'steps-1' = 'every run'; 'dry-run' = 'every run'; 'steps-2' = 'every run' }
-    'review-plan-diff' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run' }
-    'run-issues-all-in' = [ordered]@{ 'changes-1' = 'every run'; 'changes-2' = 'every run'; 'changes-3' = 'every run' }
+    'continue-plan' = [ordered]@{ 'steps' = 'every run'; 'template-feedback' = 'before your final reply' }
+    'offer-issues' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'template-feedback' = 'before your final reply' }
+    'orchestrate-plan' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'template-feedback' = 'before your final reply' }
+    'replan-step' = [ordered]@{ 'steps-1' = 'every run'; 'dry-run' = 'every run'; 'steps-2' = 'every run'; 'protected-paths' = 'when a step''s brief says its step edits no protected path'; 'template-feedback' = 'before your final reply' }
+    'review-plan-diff' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'template-feedback' = 'before your final reply' }
+    'run-issues-all-in' = [ordered]@{ 'changes-1' = 'every run'; 'changes-2' = 'every run'; 'changes-3' = 'every run'; 'template-feedback' = 'before your final reply' }
 }
 foreach ($skill in $stepPartCases.Keys) {
     $m = @(foreach ($tree in 'template\', '') {
             $entry = [IO.File]::ReadAllText((Join-Path $repoRoot "$tree.github\skills\$skill\SKILL.md"))
             foreach ($name in $stepPartCases[$skill].Keys) { if (-not $entry.Contains("- ``references/$name.md``: $($stepPartCases[$skill][$name])`n")) { "$tree.github\skills\$skill\SKILL.md: doesn't list $name with its case" } }
+            Get-UnlistedPart $entry $stepPartCases[$skill] "$tree.github\skills\$skill\SKILL.md"
         })
     Check "workflow: the Copilot skill of $skill reads its numbered items from parts every run reads, which its entry's list names with that case (ADR-0906)" (-not $m) ($m -join '; ')
 }
