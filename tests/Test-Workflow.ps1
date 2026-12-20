@@ -74,8 +74,10 @@ function Read-GeneratedText([string]$Full) {
     elseif ($leaf -cmatch '^_[a-z0-9-]+-body\.md\z') { Expand-HybridInclude (Read-HybridTemplateFile $Full).Body }
     else { [IO.File]::ReadAllText($Full) }
 }
-# Each issue fix's text in the files it must reach: "<path>: <text>" for each one missing, or "<path>: the file is missing".
+# Each issue fix's text in the files it must reach: "<path>: <text>" for each one missing, or "<path>: the file is missing",
+# or one line that says the path list is empty or unset, since such a check would otherwise check nothing and pass.
 function Get-MissingText([string[]]$Path, [string[]]$Text) {
+    if (-not @($Path | Where-Object { $_ }).Count) { 'Get-MissingText: no file to check, since the path list is empty or unset'; return }
     foreach ($p in $Path) {
         $full = Join-Path $repoRoot $p
         if (-not (Test-Path -LiteralPath $full)) { "${p}: the file is missing"; continue }
