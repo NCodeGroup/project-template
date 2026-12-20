@@ -72,7 +72,9 @@
     also when the updated .gitignore doesn't ignore it. The run then restores .git/info/exclude.
 
     An update that changes the project also lists the files the template owns in it, one per line in ordinal order,
-    in .template/template-owned.txt and stages that file with the rest, for a project's own check to read.
+    in .template/template-owned.txt and stages that file with the rest, for a project's own check to read. The list
+    leaves itself out, as a file no template version renders, and the listing under Template <from> -> <to>: names
+    it when the update adds or changes it.
 
     On the default branch (the branch origin/HEAD names) it refuses to run unless -NoCommit is given, because it
     commits. It enables the template's hooks (core.hooksPath .githooks) unless the clone already has a hooks path,
@@ -2293,6 +2295,16 @@ try {
     # A success ends with exit 0, not return, which would hand a caller that runs this with & the exit code of the last
     # git command, such as git apply --check's 1 for a hunk the project lacks.
     if (-not (git status --porcelain)) { "Already up to date: template $to."; if ($requestedData.Count) { "-Data changed no answer: .copier-answers.yml already held each value it gives, so no file was rendered again. A file those answers gate keeps the version it was rendered from, which is older than template $to when a merge, not an update, moved the _commit in .copier-answers.yml." }; Get-ReleasePolicyNote; Get-LicenseWarning; Get-BadgeReminder; Get-ReadmeNote; Get-ImmutableReleaseNote $false; Get-CodeReviewNote $originRepository; Get-CodeQLVisibilityNote $originRepository; exit 0 }
+    # The files the template owns in this project, which a project's own check reads rather than keep a list of its own
+    # that drifts: each file template $to renders that the project has, but the files it skips or merges and those the
+    # project owns, one per line in ordinal order. It is written and staged before the listing, which then names it as
+    # it names every other file the update stages; the list leaves itself out, as a file no template version renders.
+    [string[]]$templateOwned = @(Get-RenderedFile $TemplateClone $to | Where-Object { -not $_.Contains('{') -and $_ -notin $mergedTo -and $_ -notin $ownedFiles -and -not (Test-CopierPattern $_ $skipTo) -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -Unique)
+    [Array]::Sort($templateOwned, [StringComparer]::Ordinal)
+    [IO.File]::WriteAllText((Join-Path (Get-Location).ProviderPath '.template/template-owned.txt'), ((@($templateOwned) + '') -join "`n"), [Text.UTF8Encoding]::new($false))
+    git add -- .template/template-owned.txt
+    if ($LASTEXITCODE) { throw 'Staging .template/template-owned.txt failed.' }
+    $changes = @(Get-Change)
     "Template $from -> ${to}:"
     $changes | Sort-Object Kind, File | ForEach-Object { '  {0,-9} {1}' -f $_.Kind, $_.File }
     # A file the update leaves as the project had it lost nothing, such as a local edit the new version also makes or a
@@ -2498,14 +2510,6 @@ try {
         "Version tags without a section in $($backfill.File): $($backfill.Range). To give the changelog the project's full release history, in the repository, run:"
         "  /plan-migration Backfill $($backfill.File) from the releases $($backfill.Range)"
     }
-    # The files the template owns in this project, which a project's own check reads rather than keep a list of its own
-    # that drifts: each file template $to renders that the project has, but the files it skips or merges and those the
-    # project owns, one per line in ordinal order.
-    [string[]]$templateOwned = @(Get-RenderedFile $TemplateClone $to | Where-Object { -not $_.Contains('{') -and $_ -notin $mergedTo -and $_ -notin $ownedFiles -and -not (Test-CopierPattern $_ $skipTo) -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -Unique)
-    [Array]::Sort($templateOwned, [StringComparer]::Ordinal)
-    [IO.File]::WriteAllText((Join-Path (Get-Location).ProviderPath '.template/template-owned.txt'), ((@($templateOwned) + '') -join "`n"), [Text.UTF8Encoding]::new($false))
-    git add -- .template/template-owned.txt
-    if ($LASTEXITCODE) { throw 'Staging .template/template-owned.txt failed.' }
     $message = "Update from project-template $to"
     if ($conflicts) {
         ''
