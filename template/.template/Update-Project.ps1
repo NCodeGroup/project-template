@@ -201,7 +201,8 @@ param(
     [string]$Ref,
     [hashtable]$Data = @{},
     [switch]$NoCommit,
-    # A clone of the template to read instead of cloning one; the version that hands the update over passes it.
+    # A clone of the template to read instead of cloning one, relative to the folder the update starts in; the version
+    # that hands the update over passes it.
     [string]$TemplateClone,
     # Set by the version that hands the update over; not for direct use.
     [switch]$HandedOff
@@ -1901,6 +1902,12 @@ function Get-CSharpierWrapper([string[]]$TemplateFiles) {
 }
 
 $project = (Resolve-Path -LiteralPath $Path).Path
+# The update reads -TemplateClone with git -C once it has moved into the project's folder, so a relative path is
+# resolved first, against the folder the update starts in, as -Path is.
+if ($TemplateClone) {
+    if (-not (Test-Path -LiteralPath $TemplateClone -PathType Container)) { throw "-TemplateClone names $TemplateClone, which is no folder from $((Get-Location).ProviderPath). Give it the folder of a clone of the template." }
+    $TemplateClone = (Resolve-Path -LiteralPath $TemplateClone).ProviderPath
+}
 $ownClone = -not $TemplateClone
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "project-template-update-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
 # Copier keeps a template it reads over a URL as a mirror in the user's cache and adds a worktree of it for each
