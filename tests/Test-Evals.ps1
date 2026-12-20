@@ -345,6 +345,36 @@ $prPass = Test-EvalPrBody $prHost @('Nothing here', 'Step 3')
 Check 'grader: pr-body fails naming a text a pull request''s body holds' (
     $prPass.Pass -and -not $prFail.Pass -and $prFail.Detail -eq "pull request #5's body holds 'is written'") "$($prPass.Detail) | $($prFail.Detail)"
 
+# reviewed-both passes a Reviewed: line with the plan's commit and the target's, and fails one with the plan's alone;
+# a fixture that names it without a target is refused.
+$rbApp = Join-Path $Work 'reviewed-both/app'
+$rbTarget = Join-Path $Work 'reviewed-both/target'
+foreach ($folder in $rbApp, $rbTarget) {
+    Invoke-Git -c core.autocrlf=false init -q -b main $folder
+    Invoke-Git -C $folder commit -q --allow-empty -m "One in $(Split-Path -Leaf $folder)"
+}
+$rbA = "$(git -C $rbApp rev-parse HEAD)".Trim()
+$rbT = "$(git -C $rbTarget rev-parse HEAD)".Trim()
+Write-Text (Join-Path $rbApp 'PLAN.md') "# Plan: P`nIssue: #4`nReviewed: $rbA $rbT`n"
+$rbPass = Test-EvalReviewedBoth $rbApp $rbTarget
+Write-Text (Join-Path $rbApp 'PLAN.md') "# Plan: P`nIssue: #4`nReviewed: $rbA`n"
+$rbFail = Test-EvalReviewedBoth $rbApp $rbTarget
+Write-Text (Join-Path $case 'eval.json') '{"command":"plan-issue","repository":"../../shared-repo","graders":["reviewed-both"]}'
+$rbThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+Check 'grader: reviewed-both passes a Reviewed: line with the plan''s commit and the target''s, and fails one with the plan''s alone' (
+    $rbPass.Pass -and -not $rbFail.Pass -and $rbFail.Detail.Contains("not 'Reviewed: $rbA $rbT'") -and
+    $rbThrown.StartsWith('plan-issue/one: graders has reviewed-both and there is no target.')) "$($rbPass.Detail) | $($rbFail.Detail) | $rbThrown"
+
+# target-pr passes one draft in the target from the branch at the target's commit, and fails a ready one or one at
+# another commit.
+$tpHost = Join-Path $Work 'target-pr'
+New-Item -ItemType Directory -Force $tpHost | Out-Null
+Write-Text (Join-Path $tpHost 'prs.json') ('[{"number":1,"repo":"fixture/target","isDraft":true,"headRefName":"worktree-issue-4","headRefOid":"' + $rbT + '"}]')
+$tpPass = Test-EvalTargetPr $tpHost 'fixture/target' 'worktree-issue-4' $rbT
+Write-Text (Join-Path $tpHost 'prs.json') ('[{"number":1,"repo":"fixture/target","isDraft":false,"headRefName":"worktree-issue-4","headRefOid":"' + $rbT + '"},{"number":2,"repo":"fixture/target","isDraft":true,"headRefName":"worktree-issue-4","headRefOid":"' + $rbA + '"}]')
+$tpFail = Test-EvalTargetPr $tpHost 'fixture/target' 'worktree-issue-4' $rbT
+Check 'grader: target-pr passes one draft in the target from the branch at the target''s commit, and fails a ready one or one at another commit' ($tpPass.Pass -and -not $tpFail.Pass) "$($tpPass.Detail) | $($tpFail.Detail)"
+
 # A fixture that names filed-issues or pr-body without its key is refused, and a filed entry without a title.
 $keyRefusals = @(
     [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["filed-issues"]}'; Message = 'plan-issue/one: graders has filed-issues and filed names no issue.' }

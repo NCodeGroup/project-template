@@ -6,7 +6,7 @@
     Dot-source it after tests/e2e/Fixture.ps1. ADR-0902 decisions 2 to 5 say what it holds. Each Test-Eval* grader
     returns one New-EvalResult: its Name, whether it passed, and a Detail.
 #>
-$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'pr-body'
+$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'pr-body', 'reviewed-both', 'target-pr'
 
 # The AGENTS.md a fixture's project gets when its repository has none: no run files a problem in the template's repository.
 $EvalAgents = "# Agent Instructions`n`nREADME.md says what this repository is and how to test it.`n`n## Landing`n`n- release: none`n- follow-ups: none`n- template-feedback: none`n"
@@ -102,6 +102,7 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
                 throw "${id}: absent has an entry that isn't a path."
             }
             if ('files-absent' -in $graders -and -not $absent) { throw "${id}: graders has files-absent and absent names no path." }
+            foreach ($g in 'reviewed-both', 'target-pr') { if ($g -in $graders -and -not $target) { throw "${id}: graders has $g and there is no target." } }
             $filed = @()
             foreach ($entry in @($json.filed | Where-Object { $_ })) {
                 if ($entry.titleContains -isnot [string] -or -not $entry.titleContains.Trim()) { throw "${id}: a filed entry lacks titleContains." }
@@ -312,6 +313,27 @@ function Test-EvalPrBody([string]$HostDir, [string[]]$Excludes) {
     }
     if ($held) { return New-EvalResult $name $false ($held -join '; ') }
     New-EvalResult $name $true "no pull request's body holds any of $(@($Excludes).Count) texts"
+}
+
+# An outside plan's review names the plan's commit and the target clone's commit on its Reviewed: line.
+function Test-EvalReviewedBoth([string]$Folder, [string]$Target) {
+    $name = 'reviewed-both'
+    $planFile = Join-Path $Folder 'PLAN.md'
+    if (-not (Test-Path -LiteralPath $planFile)) { return New-EvalResult $name $false "no PLAN.md in $Folder" }
+    $want = "Reviewed: $("$(git -C $Folder rev-parse HEAD)".Trim()) $("$(git -C $Target rev-parse HEAD)".Trim())"
+    $line = @(Get-Content -LiteralPath $planFile | Where-Object { $_ -cmatch '^Reviewed:' }) | Select-Object -First 1
+    if ("$line".TrimEnd() -ceq $want) { return New-EvalResult $name $true 'the Reviewed: line names the plan''s commit and the target''s' }
+    New-EvalResult $name $false "the Reviewed: line is '$line', not '$want'"
+}
+
+# An outside plan lands as a draft pull request in its target, from its branch, at the target clone's commit.
+function Test-EvalTargetPr([string]$HostDir, [string]$Repo, [string]$Branch, [string]$Head) {
+    $name = 'target-pr'
+    $file = Join-Path $HostDir 'prs.json'
+    $prs = if (Test-Path -LiteralPath $file) { @(Get-Content -LiteralPath $file -Raw | ConvertFrom-Json) } else { @() }
+    $found = @($prs | Where-Object { "$($_.repo)" -eq $Repo -and $_.isDraft -eq $true -and "$($_.headRefName)" -eq $Branch -and "$($_.headRefOid)" -eq $Head })
+    if ($found.Count -eq 1) { return New-EvalResult $name $true "draft pull request #$($found[0].number) in $Repo from $Branch" }
+    New-EvalResult $name $false "$($found.Count) draft pull requests in $Repo from $Branch at $Head"
 }
 
 function Test-EvalPlanUnchanged([string]$Folder, [string]$KnownPlan) {
@@ -552,6 +574,8 @@ function Invoke-EvalGrader([string]$Name, $Fixture, $Project) {
         'files-absent' { Test-EvalFilesAbsent $Project.App $Fixture.Absent }
         'filed-issues' { Test-EvalFiledIssues $Project.HostDir $Fixture.Filed $Fixture.Issues }
         'pr-body' { Test-EvalPrBody $Project.HostDir $Fixture.PrBodyExcludes }
+        'reviewed-both' { Test-EvalReviewedBoth $planFolder $Project.Target }
+        'target-pr' { Test-EvalTargetPr $Project.HostDir "fixture/$($Fixture.Target.Sibling)" $Fixture.Branch.Name "$(git -C $Project.Target rev-parse HEAD)".Trim() }
     }
 }
 
