@@ -26,7 +26,7 @@ Every repository's figures go to the private planning repository.
 
 ## What It Counts
 
-A plan pull request is a merged pull request from the repository's own branch, by one of its own people, whose description closes an issue that holds a `Plan snapshot.` comment.
+A plan pull request is a merged pull request from the repository's own branch, by one of its own people, whose description closes an issue that holds a `Plan snapshot.` comment, or an `Autopilot: Plan snapshot.` comment, which a run whose every comment starts with `Autopilot:` posts.
 
 - **Template version:** `_commit` in `.copier-answers.yml` at the merge commit, up to its first dash; in a repository without that file, such as the template's own, the newest release published before the merge.
 - **`plan-issue`, re-planned steps:** the steps on the description's `Re-planned steps:` line, which `/ship-plan` writes, and each `Re-plan step <N>` commit in the pull request, each step once.
@@ -35,7 +35,7 @@ A plan pull request is a merged pull request from the repository's own branch, b
 - **Stops:** `Autopilot: this needs a decision from the maintainer:` and `Autopilot: left for you` count for `address-feedback`, `Autopilot: notice:` for `run-feedback`, and a `run-epic` result that says `stopped`, on the closed issue, for `run-epic`.
 - **Feedback issues:** each `feedback` issue filed in the period, for the command its title names and the first version its body gives.
 - **Escalations:** a step's `[?]` escalation is no signal of its own. It is a mark in the plan's local `PLAN.md` and leaves nothing on GitHub, so it counts only through the re-plan that answers it, as one of `plan-issue`'s re-planned steps; an escalation no re-plan answers is not counted.
-- **Commands that ran:** the script reads no count of each command's runs. It infers which commands ran from the signals: the `Plan snapshot.` comment marks the planning run behind each plan pull request, each signal counts against the command it names, and each figure is divided by the plan pull requests merged at its version, not by the runs of its command.
+- **Commands that ran:** the script reads no count of each command's runs. It infers which commands ran from the signals: the `Plan snapshot.` or `Autopilot: Plan snapshot.` comment marks the planning run behind each plan pull request, each signal counts against the command it names, and each figure is divided by the plan pull requests merged at its version, not by the runs of its command.
 
 ## What It Prints
 
