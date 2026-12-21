@@ -1127,9 +1127,9 @@ Check 'workflow: the installer''s -User run writes check-default-branch.mjs besi
 $ignoredRepo = Join-Path $Work 'installed-ignored-part'
 New-Item -ItemType Directory -Force $ignoredRepo | Out-Null
 git -C $ignoredRepo init -q
-[IO.File]::WriteAllText((Join-Path $ignoredRepo '.gitignore'), "issue-steps.md`n")
+[IO.File]::WriteAllText((Join-Path $ignoredRepo '.gitignore'), "issue-steps-1.md`n")
 $ignoredMessage = try { & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $ignoredRepo | Out-Null; '(no error)' } catch { $_.Exception.Message }
-Check 'workflow: the installer stops on a skill part whose file the target repository ignores, naming it' ($ignoredMessage.Contains('.github/skills/plan-issue/references/issue-steps.md')) $ignoredMessage
+Check 'workflow: the installer stops on a skill part whose file the target repository ignores, naming it' ($ignoredMessage.Contains('.github/skills/plan-issue/references/issue-steps-1.md')) $ignoredMessage
 # Inside a Git working tree, the installer stops when git check-ignore fails, such as on an index Git can't read, which
 # rev-parse doesn't read: a failed read is never an answer of no part ignored.
 $brokenRepo = Join-Path $Work 'installed-unreadable-index'
