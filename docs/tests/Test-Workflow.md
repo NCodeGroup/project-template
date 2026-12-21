@@ -595,6 +595,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `triage-issues` judges an issue whose change already landed `done`, checked against the code, and routes it to the maintainer to close as completed, with no decline label
   - **For:** Always
+- `triage-issues` judges done a `follow-up` lesson whose text the file it names already holds, quoting that text, and ready for the part the file lacks
+  - **For:** Always
 - `triage-issues` fetches `origin` before it judges an issue done, reads the code from the default branch's `origin` ref, and stops when the fetch fails
   - **For:** Always
 - `triage-issues` reads plain and empty requests and dated waits, `run-epic` leaves another session's stories alone, the Fable commands pick their role by the serving model, a run searches its own rules before filing, and `analyze-decision`, `finish-plan` and `best-practices` settle their new cases

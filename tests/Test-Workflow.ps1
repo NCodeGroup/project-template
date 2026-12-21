@@ -3132,6 +3132,9 @@ Check 'workflow: plan-issue and plan-bugfix remove the bugfix TRX example''s tem
 # convention's reach needs a decision, in every copy of the Definition of Ready.
 $m = @(Get-MissingText ($triageFiles + $decomposeFiles) ('two wordings of the same rule or two places to fix one bug, is no such choice: the planner makes it and records it under the plan''s Decisions', 'or that sets how far a convention of the whole repository reaches'))
 Check 'workflow: triage-issues and decompose-issue leave a choice among ways to carry out one rule to the planner, and need a decision for one that changes a record, an instruction file or how far a convention reaches' (-not $m) ($m -join '; ')
+# A follow-up lesson whose text its file already holds is done, and one the file holds in part is ready for the rest.
+$m = @(Get-MissingText $triageFiles ('that asks for a lesson''s text in a file it names is done the same way when that file on the default branch already holds the text it asks for', 'is judged by what is missing, as above for a change still missing, and is ready for that part alone', 'While a change the issue requires is still missing, it isn''t done'))
+Check 'workflow: triage-issues judges done a follow-up lesson whose text its file already holds, and ready for the part it lacks' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
