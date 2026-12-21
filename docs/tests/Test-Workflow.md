@@ -237,6 +237,11 @@ Each check is under the first command it names, or under Every Command when it n
 - `orchestrate-plan` records a re-plan under the step's new number when the re-plan renumbered it, and runs each new step the re-plan put before it first
   - **For:** Always
 
+## `plan-bugfix`
+
+- `plan-bugfix`'s Copilot skill reads its investigation steps from the part `kind-bugfix`, which every run reads, and the worktree items, the plan format and the template feedback from parts of their own, each named in its entry's list with the case a run reads it in (ADR-0906)
+  - **For:** Always
+
 ## `plan-fable`
 
 - `/plan-fable` and `/replan-fable` run on Fable at effort high, check their model before a worktree, leave the reading to Sonnet subagents, go to Claude Code alone, and no other command runs on Fable (ADR-0908)
@@ -253,6 +258,10 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `plan-issue`
 
+- `plan-issue`'s Copilot skill reads its numbered steps from the parts `issue-steps-1` and `issue-steps-2` and the choice of its kind from `choosing-the-kind`, which every run reads, and each kind's instructions, the worktree items, the plan format and the template feedback from parts of their own, each named in its entry's list with the case a run reads it in (ADR-0906)
+  - **For:** Always
+- The TRX examples of the plan format and the bugfix kind remove their temporary folder before the count test exits, and warn naming it when it stays, in every copy
+  - **For:** Always
 - The plan format gives the facts a step copies a `## Facts` section and lets a step change more than three files when a check needs them in one commit, and `plan-issue` plans a decision-record issue as docs and keeps a bug's test-first steps in a plan of another kind
   - **For:** Always
 - The plan format has the planner try every step in a scratch copy before it posts the plan, as `plan-issue` does, and names the plan's version on its `Release:` line alone; the follow-up check compares times as instants; `ship-plan`'s merge step settles a conflicting generated copy through its source and the generator
@@ -578,11 +587,15 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `triage-issues`' Copilot skill reads its steps from the parts `steps-1`, `steps-2` and `steps-3`, which every run reads, and each section after them, from The Definition of Ready to Choosing the Kind of Plan, from a part of its own, which its entry's list names with the case a run reads it in (ADR-0906)
   - **For:** Always
+- `triage-issues` and `decompose-issue` leave a choice among ways to carry out one rule inside one command or script to the planner, and need a decision for one that changes what a decision record or an instruction file states or how far a convention of the whole repository reaches
+  - **For:** Always
 - `triage-issues` judges an issue done once every change it asks for has landed; Issue Links has a repository whose owner offers other issue types use the stand-ins its instructions name, and `run-epic`, `triage-issues` and `plan-issue` count an epic's stand-in as an Epic
   - **For:** Always
 - `triage-issues` judges an issue that is both planned and in progress as in progress, and lists every match when a filter run of `run-issues-all-in` lifts its limit of 20; a feedback Task that changes what a rule does is a feature; every file a generator writes from an unprotected source counts as that source
   - **For:** Always
 - `triage-issues` judges an issue whose change already landed `done`, checked against the code, and routes it to the maintainer to close as completed, with no decline label
+  - **For:** Always
+- `triage-issues` judges done a `follow-up` lesson whose text the file it names already holds, quoting that text, and ready for the part the file lacks
   - **For:** Always
 - `triage-issues` fetches `origin` before it judges an issue done, reads the code from the default branch's `origin` ref, and stops when the fetch fails
   - **For:** Always

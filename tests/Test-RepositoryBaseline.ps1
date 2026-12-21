@@ -19,15 +19,17 @@
     warning that names both fixes in place of the suite notice, also with -RequireChecks, with -WhatIf and beside a
     ruleset of the owner's, while a kept rule that requires another tool alone, or one on a setup that isn't configured,
     gets none, and a setup that isn't configured gets no notice that it analyzes no language;
-    that approval of the last push is never on with no required approval: a Protect main ruleset that has it, alone, beside
-    a ruleset of the owner's, with other changes or on -RequireChecks, gets it turned off and says so, also with -WhatIf and
-    when GitHub refuses it, one that requires approvals keeps it, and a ruleset of the owner's gets a notice with a command
-    that parses and is written to nothing;
-    that with one writer, as the collaborators list says, the ruleset requires no approval and no last-push approval, even
-    with approve: true, an earlier one has both turned off (plain run, -RequireChecks, -WhatIf, a refusal), an owner's is
-    not written but gets a notice with the command (with one writer only), a refusal gets the same notice, a list it
-    can't read or that is not JSON is named, an empty list or one with a bot counts as one writer, and a public one gets
-    a notice naming tools/Dismiss-ScorecardAlerts.ps1;
+    that approval of the last push is never on with no required approval: a Protect main ruleset that has it, alone,
+    beside a ruleset of the owner's, with other changes or on -RequireChecks, gets it turned off and says so, also with
+    -WhatIf and when GitHub refuses it, one that requires approvals keeps it, and a ruleset of the owner's gets it
+    turned off too, in a PUT of its rules alone, also with -WhatIf, unless code-review.yml approves and a second person
+    can write, and a refusal there prints a notice with a command that parses and is written to nothing;
+    that with one writer, as the collaborators list says, the ruleset requires no approval and no last-push approval,
+    even with approve: true, an earlier one has both turned off (plain run, -RequireChecks, -WhatIf, a refusal), an
+    owner's has both turned off too (with one writer only) and keeps its approvals with two writers or a list it
+    can't read, a refusal gets a notice with the command, a list it can't read or that is not JSON is named, an empty
+    list or one with a bot counts as one writer, and a public one gets a notice naming
+    tools/Dismiss-ScorecardAlerts.ps1;
     that where NCode Review's approver is set up (the input and the code-review environment's secret), the ruleset requires one
     approval, of the last push, with one writer too, an earlier one is raised, and a missing or unreadable secret is named and
     requires none;
@@ -736,6 +738,8 @@ $repos = @{
     oursCodeOwner = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main' -CodeOwner $true))
     oursBlocked = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main' -LastPush $true))
     ownedBlocked = New-Repo -Rulesets @((New-Ruleset 'owner rules' -LastPush $true))
+    ownedBlockedRefused = New-Repo -Rulesets @((New-Ruleset 'owner rules' -LastPush $true)) -WriteFails @{ 'rulesets/101' = 403 }
+    ownedBlockedApprover = New-Repo -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml } -Rulesets @((New-Ruleset 'owner rules' -LastPush $true))
     oursBlockedLoose = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main' -Threads $false -Stale $false -LastPush $true))
     oursBlockedRefused = New-Repo -CodeQL 'not-configured' -Languages @() -Rulesets @((New-Ruleset 'Protect main' -LastPush $true)) -WriteFails @{ 'rulesets/101' = 403 }
     ownedThenOursBlocked = New-Repo -Rulesets @((New-Ruleset 'owner rules' -LastPush $true), (New-Ruleset 'Protect main' -LastPush $true))
@@ -757,10 +761,13 @@ $repos = @{
     soleOursTwo = New-Repo -CodeQL 'not-configured' -Languages @() -Writers @('maintainer') -Rulesets @((New-Ruleset 'Protect main' -Approvals 2))
     soleOursRefused = New-Repo -CodeQL 'not-configured' -Languages @() -Writers @('maintainer') -Rulesets @((New-Ruleset 'Protect main' -LastPush $true -Approvals 1)) -WriteFails @{ 'rulesets/101' = 403 }
     soleOwned = New-Repo -Writers @('maintainer') -Rulesets @((New-Ruleset 'owner rules' -Approvals 1))
+    soleOwnedRefused = New-Repo -Writers @('maintainer') -Rulesets @((New-Ruleset 'owner rules' -Approvals 1)) -WriteFails @{ 'rulesets/101' = 403 }
     writersUnreadable = New-Repo -Writers 'fail:403' -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml }
     writersUnreadableOurs = New-Repo -CodeQL 'not-configured' -Languages @() -Writers 'fail:403' -Rulesets @((New-Ruleset 'Protect main' -LastPush $true -Approvals 1))
     solePrivate = New-Repo -Writers @('maintainer') -Visibility 'private'
     twoOwnedApproval = New-Repo -Rulesets @((New-Ruleset 'owner rules' -Approvals 1))
+    twoOwnedLastPush = New-Repo -Rulesets @((New-Ruleset 'owner rules' -Approvals 1 -LastPush $true))
+    unreadableOwned = New-Repo -Writers 'fail:403' -Rulesets @((New-Ruleset 'owner rules' -Approvals 1 -LastPush $true))
     # NCode Review's approver app is set up (ADR-0036): one writer, the input, and the secret, missing or unreadable.
     approverWritersUnreadable = New-Repo -Writers 'fail:403' -ApproverSecret 'present' -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approverYaml }
     approverSole = New-Repo -Writers @('maintainer') -ApproverSecret 'present' -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approverYaml }
@@ -1480,10 +1487,34 @@ try {
     $r = Invoke-Baseline @('-Repo', 'soleOursApproved', '-RequireChecks', 'test')
     $ap = if ($r.Body) { ($r.Body.rules | Where-Object type -eq 'pull_request').parameters } else { $null }
     Check 'writers: -RequireChecks writes the ruleset with neither, and says so' ($r.Body -and $ap.required_approving_review_count -eq 0 -and $ap.require_last_push_approval -eq $false -and $r.Output.Contains("done: soleOursApproved (main): update 'Protect main' with 1 required check(s): test") -and $r.Output.Contains(', and requires no approval and no approval of the last push, which block every merge while one person has write access')) "$($ap | ConvertTo-Json -Compress) $($r.Output)"
+    # A ruleset of the owner's loses both too, the rest of it kept, and a refusal prints the notice (ADR-0926).
+    $ownedSoleLabel = "'owner rules': require no approval and no approval of the last push, which block every merge while one person has write access"
     $r = Invoke-Baseline @('-Repo', 'soleOwned')
-    Check 'writers: a ruleset of the owner''s that requires an approval is not written, and gets a notice with the command' (-not @($r.Bodies | Where-Object { $_.method -eq 'PUT' -and $_.path -like '*/rulesets/101' }).Count -and $r.Output.Contains("soleOwned: notice: 'owner rules' requires an approval while one person has write access") -and $r.Output.Contains('$p.required_approving_review_count = 0') -and $r.Output.Contains('gh api -X PUT repos/NCodeGroup/soleOwned/rulesets/101 --input -')) "$($r.Changes -join '|') $($r.Output)"
+    $puts = @($r.Bodies | Where-Object { $_.method -eq 'PUT' -and $_.path -eq 'repos/NCodeGroup/soleOwned/rulesets/101' })
+    $ap = if ($puts.Count) { ($puts[-1].body.rules | Where-Object type -eq 'pull_request').parameters } else { $null }
+    Check 'writers: owner''s: a ruleset of the owner''s that requires an approval has both turned off in one PUT of its rules alone, and says so' ($puts.Count -eq 1 -and (@($puts[0].body.PSObject.Properties.Name) -join ',') -eq 'rules' -and (@($puts[0].body.rules.type) -join ',') -eq 'deletion,non_fast_forward,pull_request' -and $ap.required_approving_review_count -eq 0 -and $ap.require_last_push_approval -eq $false -and $ap.dismiss_stale_reviews_on_push -eq $true -and $ap.required_review_thread_resolution -eq $true -and $r.Output.Contains("soleOwned: ${ownedSoleLabel}: set") -and $r.Output -notmatch "notice: 'owner rules'") "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'soleOwned', '-WhatIf')
+    Check 'writers: owner''s: -WhatIf says it would turn both off in a ruleset of the owner''s, and writes nothing' ($r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Output.Contains("soleOwned: ${ownedSoleLabel}: would set")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'soleOwnedRefused')
+    Check 'writers: owner''s: a refused change to a ruleset of the owner''s prints the notice with the command, and the run goes on' ($r.ExitCode -eq 0 -and $r.Output.Contains("soleOwnedRefused: ${ownedSoleLabel}: not available (HTTP 403") -and $r.Output.Contains("soleOwnedRefused: notice: 'owner rules' requires an approval while one person has write access") -and $r.Output.Contains('GitHub refused the change, so it still requires one') -and $r.Output.Contains('gh api -X PUT repos/NCodeGroup/soleOwnedRefused/rulesets/101 --input -')) "$($r.ExitCode) $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'twoOwnedApproval')
     Check 'writers: with two writers a ruleset of the owner''s that requires an approval gets no notice' ($r.Output -notmatch 'requires an approval while one person') $r.Output
+    # A ruleset of the owner's keeps the approval it requires and its approval of the last push where someone can still
+    # give the approval: every PUT it gets leaves both as they were, and the run never says it lowers or turns off
+    # either (ADR-0926).
+    $keepsApprovals = {
+        param($Run, [string]$Repo, [bool]$LastPush)
+        $puts = @($Run.Bodies | Where-Object { $_.method -eq 'PUT' -and $_.path -eq "repos/NCodeGroup/$Repo/rulesets/101" })
+        $lowered = @($puts | Where-Object {
+            $p = ($_.body.rules | Where-Object type -eq 'pull_request').parameters
+            $p.required_approving_review_count -ne 1 -or $p.require_last_push_approval -ne $LastPush })
+        $Run.ExitCode -eq 0 -and -not $lowered.Count -and $Run.Output -notmatch 'require no approval|turn off approval of the last push'
+    }
+    Check 'writers: owner''s: with two writers a ruleset of the owner''s that requires an approval keeps it, and approval of the last push as it was' (& $keepsApprovals $r 'twoOwnedApproval' $false) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'twoOwnedLastPush')
+    Check 'writers: owner''s: with two writers a ruleset of the owner''s that requires an approval and approval of the last push keeps both' (& $keepsApprovals $r 'twoOwnedLastPush' $true) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'unreadableOwned')
+    Check 'writers: owner''s: a collaborators list it can''t read lowers no approval in a ruleset of the owner''s, and is named' ((& $keepsApprovals $r 'unreadableOwned' $true) -and $r.Output.Contains("unreadableOwned: couldn't read who has write access (HTTP 403")) "$($r.Changes -join '|') $($r.Output)"
     # 6e. NCode Review's approver app is set up: one approval, of the last push, with one writer too (ADR-0036).
     $r = Invoke-Baseline @('-Repo', 'approverSole')
     $ap = if ($r.Body) { ($r.Body.rules | Where-Object type -eq 'pull_request').parameters } else { $null }
@@ -1528,7 +1559,7 @@ try {
     # 6b. Approval of the last push with no required approval waits for a reviewer other than the pusher, and GitHub never
     # lets an author approve their own pull request, so with one maintainer it blocks every merge (#385; NCodeGroup/docs on
     # 2026-11-16 stayed BLOCKED with every check green and every thread resolved until it was unticked). The script turns it
-    # off in its own Protect main ruleset and says so (ADR-0031), and prints the command for a ruleset of the owner's.
+    # off in its own Protect main ruleset and in a ruleset of the owner's, and says so (ADR-0031 and ADR-0926).
     $blockedLabel = "oursBlocked: 'Protect main': turn off approval of the last push, which blocks every merge while no approval is required"
     $r = Invoke-Baseline @('-Repo', 'oursBlocked')
     $puts = @($r.Bodies | Where-Object { $_.method -eq 'PUT' -and $_.path -eq 'repos/NCodeGroup/oursBlocked/rulesets/101' })
@@ -1549,16 +1580,23 @@ try {
     Check 'last push: a refused change also prints the notice, saying GitHub refused it, with a command that parses and names the ruleset' ($line -and $line.Contains('GitHub refused the change, so it is still on') -and $cmd -ne $line -and -not $parseErrors.Count -and $cmd.Contains('repos/NCodeGroup/oursBlockedRefused/rulesets/101')) "$line $($parseErrors -join '; ')"
     $r = Invoke-Baseline @('-Repo', 'ownedThenOursBlocked')
     $puts = @($r.Bodies | Where-Object { $_.method -eq 'PUT' -and $_.path -like '*/rulesets/*' })
-    $lp = if ($puts.Count) { ($puts[-1].body.rules | Where-Object type -eq 'pull_request').parameters } else { $null }
-    Check 'last push: a Protect main beside one of the owner''s has it turned off, and the owner''s gets the notice and is not written' ($puts.Count -eq 1 -and $puts[0].path -eq 'repos/NCodeGroup/ownedThenOursBlocked/rulesets/102' -and $lp.require_last_push_approval -eq $false -and $r.Output.Contains("ownedThenOursBlocked: notice: 'owner rules' requires approval of the last push") -and $r.Output -notmatch "notice: 'Protect main'") "$($r.Changes -join '|') $($r.Output)"
+    $lps = @($puts | ForEach-Object { ($_.body.rules | Where-Object type -eq 'pull_request').parameters.require_last_push_approval })
+    Check 'last push: owner''s: beside a Protect main, both rulesets have it turned off, each in a PUT of its own, with no notice' ($puts.Count -eq 2 -and (@($puts.path) -join ',') -eq 'repos/NCodeGroup/ownedThenOursBlocked/rulesets/101,repos/NCodeGroup/ownedThenOursBlocked/rulesets/102' -and (@($lps) -join ',') -eq 'False,False' -and $r.Output -notmatch "notice: '(owner rules|Protect main)'") "$($r.Changes -join '|') $($r.Output)"
+    $ownedBlockedLabel = "ownedBlocked: 'owner rules': turn off approval of the last push, which blocks every merge while no approval is required"
     $r = Invoke-Baseline @('-Repo', 'ownedBlocked')
-    Check 'last push: a ruleset of the owner''s gets the notice, and is not written' (($r.Changes -join '|') -notmatch 'rulesets/101' -and $r.Output.Contains("ownedBlocked: notice: 'owner rules' requires approval of the last push")) "$($r.Changes -join '|') $($r.Output)"
-    $line = ($r.Output -split "`r?`n" | Where-Object { $_ -like '*to turn it off, run: *' } | Select-Object -First 1) -replace '^.*to turn it off, run: ', ''
-    $parseErrors = $null
-    $null = [Management.Automation.Language.Parser]::ParseInput("$line", [ref]$null, [ref]$parseErrors)
-    Check 'last push: the printed command parses and names the ruleset' ($line -and -not $parseErrors.Count -and $line.Contains('repos/NCodeGroup/ownedBlocked/rulesets/101')) "$line $($parseErrors -join '; ')"
+    $puts = @($r.Bodies | Where-Object { $_.method -eq 'PUT' -and $_.path -eq 'repos/NCodeGroup/ownedBlocked/rulesets/101' })
+    $lp = if ($puts.Count) { ($puts[-1].body.rules | Where-Object type -eq 'pull_request').parameters } else { $null }
+    Check 'last push: owner''s: a ruleset of the owner''s has it turned off in one PUT of its rules alone, and says so' ($puts.Count -eq 1 -and (@($puts[0].body.PSObject.Properties.Name) -join ',') -eq 'rules' -and (@($puts[0].body.rules.type) -join ',') -eq 'deletion,non_fast_forward,pull_request' -and $lp.require_last_push_approval -eq $false -and $lp.required_approving_review_count -eq 0 -and $r.Output.Contains("${ownedBlockedLabel}: set") -and $r.Output -notmatch "notice: 'owner rules'") "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'ownedBlocked', '-WhatIf')
-    Check 'last push: -WhatIf prints the notice for a ruleset of the owner''s and writes nothing' ($r.Changes.Count -eq 0 -and $r.Output.Contains("ownedBlocked: notice: 'owner rules' requires approval of the last push")) "$($r.Changes -join '|') $($r.Output)"
+    Check 'last push: owner''s: -WhatIf says it would turn it off in a ruleset of the owner''s, and writes nothing' ($r.Changes.Count -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Output.Contains("${ownedBlockedLabel}: would set") -and $r.Output -notmatch "notice: 'owner rules'") "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'ownedBlockedRefused')
+    $line = ($r.Output -split "`r?`n" | Where-Object { $_ -like "*ownedBlockedRefused: notice: 'owner rules' requires approval of the last push*" } | Select-Object -First 1)
+    $cmd = $line -replace '^.*, or run: ', ''
+    $parseErrors = $null
+    $null = [Management.Automation.Language.Parser]::ParseInput("$cmd", [ref]$null, [ref]$parseErrors)
+    Check 'last push: owner''s: a refused change to a ruleset of the owner''s prints the notice, with a command that parses and names it' ($r.ExitCode -eq 0 -and $r.Output.Contains("ownedBlockedRefused: 'owner rules': turn off approval of the last push, which blocks every merge while no approval is required: not available (HTTP 403") -and $line -and $line.Contains('GitHub refused the change, so it is still on') -and $cmd -ne $line -and -not $parseErrors.Count -and $cmd.Contains('repos/NCodeGroup/ownedBlockedRefused/rulesets/101')) "$line $($parseErrors -join '; ') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'ownedBlockedApprover')
+    Check 'last push: owner''s: a ruleset of the owner''s keeps it, with no notice, where code-review.yml approves and a second person can write' (-not @($r.Bodies | Where-Object { $_.method -eq 'PUT' -and $_.path -like '*/rulesets/101' }).Count -and $r.Output -notmatch "notice: 'owner rules'" -and $r.Output -notmatch 'turn off approval of the last push') "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'ours')
     Check 'last push: a ruleset without last-push approval prints no notice' ($r.Output -notmatch 'notice:') $r.Output
 

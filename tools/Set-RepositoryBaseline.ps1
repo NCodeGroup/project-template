@@ -130,11 +130,11 @@
     a review from someone with write access, never the author's, and NCode Review's app has none, so either setting
     blocks every merge (the template's ADR-0034). Stale reviews are still dismissed on push. A collaborators list it
     can't read is named; the ruleset then gets no approval it doesn't have, and keeps the ones it has. A ruleset of the
-    owner's that requires an approval there keeps its shape, and the run prints a notice with the command that requires
-    no approval and no approval of the last push in it; where GitHub refuses the change to "Protect main", the notice
-    says so and gives the same command. For a public repository with one writer, the run ends with a notice naming
-    tools/Dismiss-ScorecardAlerts.ps1, which dismisses the Scorecard alerts one person can't clear (the template's
-    ADR-0035).
+    owner's that requires an approval there gets both turned off the same way, the rest of it kept as its owner set it
+    (the template's ADR-0926); where GitHub refuses the change to either ruleset, the run prints a notice that says so,
+    with the command that requires no approval and no approval of the last push in it. For a public repository with one
+    writer, the run ends with a notice naming tools/Dismiss-ScorecardAlerts.ps1, which dismisses the Scorecard alerts
+    one person can't clear (the template's ADR-0035).
 
     A repository that already has an active ruleset requiring pull requests on its default branch keeps it, because its
     owner shaped that ruleset. It still turns on "require conversation resolution" in each such ruleset, and in a
@@ -144,10 +144,12 @@
     one approval, of the last push, and turns off approval of the last push where no approval is required); -WhatIf
     shows it, and a refusal is reported without failing the run. It also gives each such ruleset the merge queue and the
     up-to-date requirement "Protect main" gets, in the same write, its queue merging as that ruleset lets a pull request
-    merge (the template's ADR-0921). A ruleset of the owner's that requires approval of the last push but no approving
-    review blocks every merge where only the author can approve: the script changes approvals in no ruleset but its own,
-    so it prints a notice with the command that turns that off, which -All -WhatIf lists for every repository. A ruleset
-    it made earlier is kept too, its required checks brought in line with the manifest as above, or with -RequireChecks.
+    merge (the template's ADR-0921). In a ruleset of the owner's it also makes, in the same write, the two changes to
+    approvals it makes in "Protect main": it turns off approval of the last push where no approval is required, unless
+    code-review.yml passes approve: true and someone other than the author can approve, and, where one person has write
+    access, it requires no approval and no approval of the last push, keeping the rest of the ruleset as its owner set
+    it and printing the command for a change GitHub refuses (the template's ADR-0926). A ruleset it made earlier is kept
+    too, its required checks brought in line with the manifest as above, or with -RequireChecks.
     Either way the repository still gets the tag ruleset and the security settings, so a second run brings a repository
     protected by an older version of this script up to date. A ruleset named "Protect release tags", whatever its state,
     is left alone, and so is an active tag ruleset on v* tags that already refuses both deletion and update. An archived
@@ -861,9 +863,9 @@ function Set-BranchRuleset {
         foreach ($full in $others) {
             Write-Host "${Name}: left alone ('$($full.name)' already requires pull requests)"
             # Its merge queue and up-to-date requirement take the gate's shape too, merging as the ruleset already lets a
-            # pull request merge (the template's ADR-0921).
-            Enable-ThreadResolution $Name $full -Queue -MergeQueue:$MergeQueue -Public:$Public -Branch $Branch
-            if ($SoleWriter) { Write-SoleWriterNotice $Name $full }
+            # pull request merge (the template's ADR-0921), and its approvals lose the two settings that block every
+            # merge, as in "Protect main" (the template's ADR-0926).
+            Enable-ThreadResolution $Name $full -Queue -Approver:$Approver -SoleWriter:$SoleWriter -MergeQueue:$MergeQueue -Public:$Public -Branch $Branch
         }
         if ($own) { Update-OwnRuleset $Name $own $CodeQLWorkflows $Approver $SoleWriter $MergeQueue $Branch $Public }
         elseif ($CodeQLWorkflows.Count) { $null = Disable-DefaultSetup $Name $CodeQLWorkflows }
@@ -1083,44 +1085,37 @@ function Set-BranchRuleset {
     $true
 }
 
-# Prints the command that turns off approval of the last push in a ruleset of the owner's that has it on with no approving
-# review required: GitHub then wants someone other than the pusher to approve the newest push, which blocks every merge
-# where only the author can approve (#385). This script changes no ruleset but its own "Protect main", which it turns
-# the setting off in (ADR-0031), so the maintainer runs the printed command. -Refused is for the script's own ruleset
-# when GitHub refused the write that turns it off: the setting is still on, so the notice says so and prints the command.
-function Write-LastPushNotice([string]$Name, $Ruleset, [switch]$Refused) {
-    $rule = @($Ruleset.rules | Where-Object type -eq 'pull_request')[0]
-    if (-not $Refused -and (-not $rule -or $rule.parameters.require_last_push_approval -ne $true -or [int]$rule.parameters.required_approving_review_count -ge 1)) { return }
+# Prints the command that turns off approval of the last push in a ruleset that has it on with no approving review
+# required, once GitHub refused the write that turns it off: GitHub then wants someone other than the pusher to approve
+# the newest push, which blocks every merge where only the author can approve (#385, ADR-0031, and the template's
+# ADR-0926 for a ruleset of the owner's). The setting is still on, so the notice says so and prints the command.
+function Write-LastPushNotice([string]$Name, $Ruleset) {
     $path = "repos/$Owner/$Name/rulesets/$($Ruleset.id)"
     $command = "`$rs = gh api $path | ConvertFrom-Json; (`$rs.rules | Where-Object type -eq 'pull_request').parameters.require_last_push_approval = `$false; @{ rules = `$rs.rules } | ConvertTo-Json -Depth 20 | gh api -X PUT $path --input -"
-    $why = if ($Refused) { "GitHub refused the change, so it is still on; untick it in the ruleset's settings, or run" }
-    else { "This script changes no ruleset but its own '$rulesetName'; to turn it off, run" }
-    Write-Host "${Name}: notice: '$($Ruleset.name)' requires approval of the last push but no approving review, which blocks every merge where nobody but the author can approve. ${why}: $command"
+    Write-Host "${Name}: notice: '$($Ruleset.name)' requires approval of the last push but no approving review, which blocks every merge where nobody but the author can approve. GitHub refused the change, so it is still on; untick it in the ruleset's settings, or run: $command"
 }
 
-# Prints the command that sets no approval and no approval of the last push in a ruleset of the owner's that requires
-# an approval where one person has write access: GitHub counts no approval from the author or from NCode Review, so it
-# blocks every merge (ADR-0034). This script changes no ruleset but its own "Protect main". -Refused is for the script's
-# own ruleset when GitHub refused the write that sets both: it still requires an approval, so the notice says so.
-function Write-SoleWriterNotice([string]$Name, $Ruleset, [switch]$Refused) {
-    $rule = @($Ruleset.rules | Where-Object type -eq 'pull_request')[0]
-    if (-not $Refused -and (-not $rule -or [int]$rule.parameters.required_approving_review_count -lt 1)) { return }
+# Prints the command that sets no approval and no approval of the last push in a ruleset that requires an approval where
+# one person has write access, once GitHub refused the write that sets both: GitHub counts no approval from the author
+# or from NCode Review, so it blocks every merge (ADR-0034, and the template's ADR-0926 for a ruleset of the owner's).
+# It still requires an approval, so the notice says so and prints the command.
+function Write-SoleWriterNotice([string]$Name, $Ruleset) {
     $path = "repos/$Owner/$Name/rulesets/$($Ruleset.id)"
     $command = "`$rs = gh api $path | ConvertFrom-Json; `$p = (`$rs.rules | Where-Object type -eq 'pull_request').parameters; `$p.required_approving_review_count = 0; `$p.require_last_push_approval = `$false; @{ rules = `$rs.rules } | ConvertTo-Json -Depth 20 | gh api -X PUT $path --input -"
-    $why = if ($Refused) { "GitHub refused the change, so it still requires one; set both in the ruleset's settings, or run" }
-    else { "This script changes no ruleset but its own '$rulesetName'; to require no approval and no approval of the last push in it, run" }
-    Write-Host "${Name}: notice: '$($Ruleset.name)' requires an approval while one person has write access, and GitHub counts no approval from the author or from NCode Review, so it blocks every merge (the template's ADR-0034). ${why}: $command"
+    Write-Host "${Name}: notice: '$($Ruleset.name)' requires an approval while one person has write access, and GitHub counts no approval from the author or from NCode Review, so it blocks every merge (the template's ADR-0034). GitHub refused the change, so it still requires one; set both in the ruleset's settings, or run: $command"
 }
 
 # Turns on "require conversations resolved" in a ruleset that already requires pull requests, and changes nothing else in
 # it: its other rules and their parameters are sent back as they were read. A ruleset without a pull request rule, or
 # with the setting on already, is left as it is. A refusal is reported, not thrown, like a security setting's. A pull
 # request rule that came without parameters is reported and left as it is: writing it would mean inventing its other
-# parameters. For the script's own ruleset (-Strict) it also turns on dismissing stale reviews on push, and turns off
-# approval of the last push where no approval is required, which blocks every merge (#385, ADR-0031). With -Approver
-# too (the project's review passes approve: true) it requires at least one approval, of the last push, as a new ruleset
-# does, keeping a larger count; it never turns on approval of the last push without an approval. With -SoleWriter too
-# (one person can write) it requires no approval and no approval of the last push, which block every merge (ADR-0034).
+# parameters. For the script's own ruleset (-Strict) it also turns on dismissing stale reviews on push, and with
+# -Approver too (the project's review passes approve: true) it requires at least one approval, of the last push, as a
+# new ruleset does, keeping a larger count; it never turns on approval of the last push without an approval. With
+# -Strict, and with -Queue for a ruleset of the owner's (the template's ADR-0926), it turns off approval of the last
+# push where no approval is required and -Approver isn't given, which blocks every merge (#385, ADR-0031), and with
+# -SoleWriter (one person can write) it requires no approval and no approval of the last push, which block every merge
+# (ADR-0034); where GitHub refuses that write, it prints a notice with the command for each setting it didn't change.
 # With -CodeScanning too, it adds the code-scanning rule where the ruleset has none (ADR-0068). With -Strict or -Queue, as
 # for a ruleset of the owner's (ADR-0921), it gives the ruleset the merge queue and the up-to-date requirement
 # Get-QueueDecision decides, the queue merging as Get-QueueMethod says.
@@ -1133,8 +1128,9 @@ function Enable-ThreadResolution {
     $needThreads = $rule.parameters.required_review_thread_resolution -ne $true
     $needStale = $Strict -and $rule.parameters.dismiss_stale_reviews_on_push -ne $true
     $needApproval = $raise -and ([int]$rule.parameters.required_approving_review_count -lt 1 -or $rule.parameters.require_last_push_approval -ne $true)
-    $needLastPushOff = $Strict -and -not $Approver -and $rule.parameters.require_last_push_approval -eq $true -and [int]$rule.parameters.required_approving_review_count -lt 1
-    $needLower = $Strict -and $SoleWriter -and [int]$rule.parameters.required_approving_review_count -ge 1
+    # A ruleset of the owner's loses the two approval settings that block every merge too (the template's ADR-0926).
+    $needLastPushOff = ($Strict -or $Queue) -and -not $Approver -and $rule.parameters.require_last_push_approval -eq $true -and [int]$rule.parameters.required_approving_review_count -lt 1
+    $needLower = ($Strict -or $Queue) -and $SoleWriter -and [int]$rule.parameters.required_approving_review_count -ge 1
     # The merge queue and the up-to-date requirement, as Get-QueueDecision decides them (the template's ADR-0904).
     $queueOn = $Strict -or $Queue
     $method = Get-QueueMethod $Ruleset
@@ -1150,7 +1146,7 @@ function Enable-ThreadResolution {
     $needTight = $queueOn -and $decision.Strict -and $statusRule.parameters -and $statusRule.parameters.strict_required_status_checks_policy -ne $true
     $queueLabel = if ($MergeQueue) { "add a merge queue that merges $how (merge: auto)" } else { "add a merge queue that merges $how, one pull request at a time (a public repository)" }
     $needScan = $Strict -and $CodeScanning -and -not (@($Ruleset.rules.type) -contains 'code_scanning')
-    if (-not $needThreads -and -not $needStale -and -not $needApproval -and -not $needLastPushOff -and -not $needLower -and -not $needQueue -and -not $needTune -and -not $needLoose -and -not $needTight -and -not $needScan) { Write-LastPushNotice $Name $Ruleset; return }
+    if (-not $needThreads -and -not $needStale -and -not $needApproval -and -not $needLastPushOff -and -not $needLower -and -not $needQueue -and -not $needTune -and -not $needLoose -and -not $needTight -and -not $needScan) { return }
     $label = "'$($Ruleset.name)': " + (@(if ($needThreads) { 'require every conversation resolved' }; if ($needStale) { 'dismiss stale reviews on push' }; if ($needApproval) { 'require at least one approval, of the last push' }; if ($needLastPushOff) { "turn off approval of the last push, $lastPushWhy" }; if ($needLower) { "require no approval and no approval of the last push, $soleWhy" }; if ($needQueue) { $queueLabel }; if ($needTune) { "have its merge queue merge one pull request at a time, $how" }; if ($needLoose) { 'stop requiring an up-to-date branch, which its merge queue tests in its place' }; if ($needTight -and $decision.Queued) { "require an up-to-date branch, since its .template/Test-MergeGate.ps1 doesn't count its merge queue" } elseif ($needTight) { 'require an up-to-date branch, since it has no merge queue' }; if ($needScan) { 'add the code-scanning rule, since CodeQL runs on pull requests' }) -join ', and ')
     if ($null -eq $rule.parameters) { Write-Host "${Name}: ${label}: not set (its pull request rule came without parameters; turn it on in the ruleset's settings on GitHub)"; return }
     if ($needThreads) { $rule.parameters | Add-Member -NotePropertyName required_review_thread_resolution -NotePropertyValue $true -Force }
@@ -1168,14 +1164,13 @@ function Enable-ThreadResolution {
     if ($needTune) { Set-QueueTuning $queueRule $method }
     if ($needLoose -or $needTight) { $statusRule.parameters | Add-Member -NotePropertyName strict_required_status_checks_policy -NotePropertyValue ([bool]$needTight) -Force }
     if ($needScan) { $Ruleset.rules = @($Ruleset.rules) + $codeScanningRule }
-    Write-LastPushNotice $Name $Ruleset
     if (-not $PSCmdlet.ShouldProcess($Name, "update $label")) { Write-Host "${Name}: ${label}: would set"; return }
     $result = Invoke-HostWrite PUT "repos/$Owner/$Name/rulesets/$($Ruleset.id)" @{ rules = @($Ruleset.rules) }
     if ($result.Status -ge 200 -and $result.Status -lt 300) { Write-Host "${Name}: ${label}: set" }
     else {
         Write-Host "${Name}: ${label}: not available ($(Get-FailureReason $result))"
-        if ($needLastPushOff) { Write-LastPushNotice $Name $Ruleset -Refused }
-        if ($needLower) { Write-SoleWriterNotice $Name $Ruleset -Refused }
+        if ($needLastPushOff) { Write-LastPushNotice $Name $Ruleset }
+        if ($needLower) { Write-SoleWriterNotice $Name $Ruleset }
     }
 }
 

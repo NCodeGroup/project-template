@@ -12,7 +12,7 @@
     - `plan-unchanged`: the run left `PLAN.md` as the fixture's known plan, line for line, whatever its line endings
     - `files-absent`: no file the fixture's `absent` key names exists after the run
     - `filed-issues`: each issue the fixture's `filed` key describes was filed, by its title, its body and its parent
-    - `pr-body`: no pull request's description holds a text the fixture's `prBodyExcludes` key names
+    - `pr-body`: no pull request's description holds a text the fixture's `prBodyExcludes` key names, and each holds every text its `prBodyIncludes` key names, which a run that leaves no pull request fails
     - `reviewed-both`: the plan's `Reviewed:` line names the plan's commit and the commit of the clone the fixture's `target` names
     - `target-pr`: one draft pull request in `fixture/<target>` comes from the fixture's branch at the target clone's commit
   - A fixture's `host` folder seeds the `gh` stand-in's files, its `branch` is pushed to `origin`, left checked out with `stay` and marked reviewed with `reviewed`, and each of its `siblings` is a clone beside the project, with its own `origin`, which its `https://github.com/fixture/<name>.git` reaches; a key that breaks its rule is refused

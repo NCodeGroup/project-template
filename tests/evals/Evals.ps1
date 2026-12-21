@@ -114,7 +114,9 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
             if ('filed-issues' -in $graders -and -not $filed) { throw "${id}: graders has filed-issues and filed names no issue." }
             $prExcludes = @($json.prBodyExcludes | Where-Object { $null -ne $_ })
             if (@($prExcludes | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: prBodyExcludes has an entry that isn't text." }
-            if ('pr-body' -in $graders -and -not $prExcludes) { throw "${id}: graders has pr-body and prBodyExcludes names no text." }
+            $prIncludes = @($json.prBodyIncludes | Where-Object { $null -ne $_ })
+            if (@($prIncludes | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: prBodyIncludes has an entry that isn't text." }
+            if ('pr-body' -in $graders -and -not $prExcludes -and -not $prIncludes) { throw "${id}: graders has pr-body and neither prBodyExcludes nor prBodyIncludes names a text." }
             $rubric = @($json.rubric | Where-Object { $_ })
             foreach ($entry in $rubric) {
                 if (-not $entry.id -or -not $entry.criterion) { throw "${id}: a rubric entry lacks id or criterion." }
@@ -123,7 +125,7 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
                 Name = $id; Folder = $caseDir.FullName; Command = $json.command; Arguments = $json.arguments
                 Repository = $paths['repository']; Issues = $paths['issues']; Plan = $paths['plan']
                 HostSeed = $hostSeed; Branch = $branch; Siblings = $siblings; Target = $target; Absent = $absent
-                Filed = $filed; PrBodyExcludes = $prExcludes
+                Filed = $filed; PrBodyExcludes = $prExcludes; PrBodyIncludes = $prIncludes
                 Graders = $graders; Comment = $json.comment; Rubric = $rubric
             }
         }
@@ -301,7 +303,8 @@ function Test-EvalFiledIssues([string]$HostDir, $Filed, [string]$SeedFile) {
     New-EvalResult $name $true "each of $(@($Filed).Count) expected issues was filed"
 }
 
-function Test-EvalPrBody([string]$HostDir, [string[]]$Excludes) {
+# pr-body: no pull request's description holds a text of $Excludes, and each holds every text of $Includes.
+function Test-EvalPrBody([string]$HostDir, [string[]]$Excludes, [string[]]$Includes = @()) {
     $name = 'pr-body'
     $file = Join-Path $HostDir 'prs.json'
     $prs = if (Test-Path -LiteralPath $file) { @(Get-Content -LiteralPath $file -Raw | ConvertFrom-Json) } else { @() }
@@ -310,9 +313,14 @@ function Test-EvalPrBody([string]$HostDir, [string[]]$Excludes) {
         foreach ($text in $Excludes) {
             if ("$($pr.body)".Contains($text)) { $held += "pull request #$($pr.number)'s body holds '$text'" }
         }
+        foreach ($text in $Includes) {
+            if (-not "$($pr.body)".Contains($text)) { $held += "pull request #$($pr.number)'s body lacks '$text'" }
+        }
     }
+    # Texts a body must hold need a pull request to hold them: a run that leaves none fails.
+    if ($Includes.Count -and -not $prs.Count) { $held += 'no pull request holds the texts a body must hold' }
     if ($held) { return New-EvalResult $name $false ($held -join '; ') }
-    New-EvalResult $name $true "no pull request's body holds any of $(@($Excludes).Count) texts"
+    New-EvalResult $name $true "no pull request's body holds any of $(@($Excludes).Count) texts, and each holds all $($Includes.Count) it must"
 }
 
 # An outside plan's review names the plan's commit and the target clone's commit on its Reviewed: line.
@@ -583,7 +591,7 @@ function Invoke-EvalGrader([string]$Name, $Fixture, $Project) {
         'plan-unchanged' { Test-EvalPlanUnchanged $planFolder $Fixture.Plan }
         'files-absent' { Test-EvalFilesAbsent $Project.App $Fixture.Absent }
         'filed-issues' { Test-EvalFiledIssues $Project.HostDir $Fixture.Filed $Fixture.Issues }
-        'pr-body' { Test-EvalPrBody $Project.HostDir $Fixture.PrBodyExcludes }
+        'pr-body' { Test-EvalPrBody $Project.HostDir $Fixture.PrBodyExcludes $Fixture.PrBodyIncludes }
         'reviewed-both' { Test-EvalReviewedBoth $planFolder $Project.Target }
         'target-pr' { Test-EvalTargetPr $Project.HostDir "fixture/$($Fixture.Target.Sibling)" $Fixture.Branch.Name "$(git -C $Project.Target rev-parse HEAD)".Trim() }
     }

@@ -99,16 +99,15 @@ The script requires no approval, except where NCode Review's approver is set up,
   - It counts the writers as the users the repository's collaborators list gives with push access or more.
   - It turns both off in a "Protect main" that requires an approval, saying so, also with `-WhatIf`.
   - It does this because GitHub counts toward a required approval only a review from someone with write access, never the author's, and NCode Review's app has none ([ADR-0034](../template/docs/decisions/project-template/0034-with-one-writer-the-baseline-requires-no-approval.md)).
-  - A ruleset of the owner's that requires an approval keeps its shape.
-  - With one writer, the run prints a notice with the command that requires no approval and no approval of the last push in it.
-  - It prints the same notice when GitHub refuses the change to "Protect main".
+  - It turns both off the same way in a ruleset of the owner's on the default branch, keeping the rest of that ruleset as its owner set it ([ADR-0926](../template/docs/decisions/project-template/0926-the-baseline-turns-off-approval-settings-that-block-every-merge-in-a-ruleset-of-the-owners.md)).
+  - Where GitHub refuses the change, to "Protect main" or to a ruleset of the owner's, the run prints a notice with the command that requires no approval and no approval of the last push in it.
 - **A collaborators list it can't read:** the run names it, and the ruleset then gets no approval it doesn't have and keeps those it has.
 - **Approval of the last push without an approval:** it never requires this, because GitHub then waits for an approval from someone other than the pusher and never lets an author approve their own pull request, so every merge stays blocked where one maintainer authors every pull request.
 - **Approval of the last push left on with no approval required:** an older run or a hand-made ruleset of the name "Protect main" can have it on with no approval required.
   - The script turns it off, and the run says so, also with `-WhatIf` ([ADR-0031](../template/docs/decisions/project-template/0031-the-baseline-turns-off-approval-of-the-last-push-where-no-approval-is-required.md.jinja)).
   - A ruleset that requires approvals keeps it.
-- **A ruleset of the owner's with it on and no approval:** the script prints the `gh api` command that turns it off.
-- **"Protect main" where GitHub refuses the change:** the script prints the `gh api` command that turns it off.
+- **A ruleset of the owner's with it on and no approval:** the script turns it off there too, unless an approval someone other than the author can give meets it, keeping the rest of that ruleset as its owner set it ([ADR-0926](../template/docs/decisions/project-template/0926-the-baseline-turns-off-approval-settings-that-block-every-merge-in-a-ruleset-of-the-owners.md)).
+- **Either ruleset where GitHub refuses the change:** the script prints the `gh api` command that turns it off.
 - **`-All -WhatIf`:** it lists these rulesets.
 
 ### Required Checks
@@ -162,7 +161,7 @@ The script requires no approval, except where NCode Review's approver is set up,
 ### A Ruleset Already in Place
 
 - A default-branch ruleset that already requires pull requests, its own or one someone else shaped, keeps its shape.
-- The script turns on its conversation resolution where it is off, changing nothing else in it.
+- The script turns on its conversation resolution where it is off, and in a ruleset of the owner's also sets the merge queue and the up-to-date requirement and turns off the approval settings that block every merge, as Approvals above says, changing nothing else in that ruleset.
   - It does this so every repository blocks a merge until each discussion is resolved, as a project's ADR-0014 records.
 
 ## The Release Tags Ruleset

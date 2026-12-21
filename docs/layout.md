@@ -128,12 +128,13 @@
     - Approval settings and code-owner review kept on `-RequireChecks`, and stale reviews dismissed on push.
     - A last-push approval with no approval turned off in the script's ruleset, alone, beside a ruleset of the owner's, with other changes, with `-RequireChecks`, with `-WhatIf` and when GitHub refuses it (which also prints the command).
     - And kept, on or off and never turned on, at one required approval or more.
-    - And a notice, with a printed, parsing, never-sent command that turns it off, for a ruleset of the owner's.
+    - And turned off in a ruleset of the owner's too, alone and beside the script's, with `-WhatIf` and when GitHub refuses it (which prints a parsing, never-sent command), and kept there where an approval someone can give meets it.
+    - And a ruleset of the owner's that requires an approval, with or without approval of the last push, left as it was with two writers and with a collaborators list it can't read.
   - With one person with write access:
     - No approval and no last-push approval even with `approve: true`.
     - An earlier ruleset's turned off on a plain run, with `-RequireChecks`, with `-WhatIf` and when GitHub refuses it.
     - A collaborators list it can't read or that isn't JSON named, and an empty list or one with a bot counted as one writer.
-    - A notice with the command for a ruleset of the owner's that requires an approval and for a refused change.
+    - Both turned off in a ruleset of the owner's that requires an approval too, with `-WhatIf`, and a notice with the command for a refused change.
     - A notice naming `tools/Dismiss-ScorecardAlerts.ps1` for a public repository with one writer.
   - The contribution policy read from `.copier-answers.yml` or the `contribution-policy` property and enforced per answer, and the organization's property created by `-OrganizationPolicy`.
   - A private repository whose rulesets GitHub refuses for its plan getting every other setting and the protect: hook fix.

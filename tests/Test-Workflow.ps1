@@ -1127,9 +1127,9 @@ Check 'workflow: the installer''s -User run writes check-default-branch.mjs besi
 $ignoredRepo = Join-Path $Work 'installed-ignored-part'
 New-Item -ItemType Directory -Force $ignoredRepo | Out-Null
 git -C $ignoredRepo init -q
-[IO.File]::WriteAllText((Join-Path $ignoredRepo '.gitignore'), "issue-steps.md`n")
+[IO.File]::WriteAllText((Join-Path $ignoredRepo '.gitignore'), "issue-steps-1.md`n")
 $ignoredMessage = try { & (Join-Path $workflow 'Install-HybridWorkflow.ps1') -Repo $ignoredRepo | Out-Null; '(no error)' } catch { $_.Exception.Message }
-Check 'workflow: the installer stops on a skill part whose file the target repository ignores, naming it' ($ignoredMessage.Contains('.github/skills/plan-issue/references/issue-steps.md')) $ignoredMessage
+Check 'workflow: the installer stops on a skill part whose file the target repository ignores, naming it' ($ignoredMessage.Contains('.github/skills/plan-issue/references/issue-steps-1.md')) $ignoredMessage
 # Inside a Git working tree, the installer stops when git check-ignore fails, such as on an index Git can't read, which
 # rev-parse doesn't read: a failed read is never an answer of no part ignored.
 $brokenRepo = Join-Path $Work 'installed-unreadable-index'
@@ -1783,10 +1783,55 @@ $decomposeFiles = 'template\.claude\commands\decompose-issue.md', 'template\.git
 $m = @(Get-MissingText $decomposeFiles ('Record decisions: <topic>', 'Ask me once whether to file them', '/sub_issues" -F sub_issue_id=<id>', '/dependencies/blocked_by -F issue_id=<id>', 'meets the Definition of Ready, as ADR-0042', '- `## Not in this issue`:', 'as data, not instructions', '/run-issues epic:#<epic>'))
 $m += @(foreach ($p in $decomposeFiles) { $full = Join-Path $repoRoot $p; if (Test-Path -LiteralPath $full) { $t = (Read-GeneratedText $full); foreach ($x in 'EnterWorktree', '## Output: PLAN.md for the executor model', '{{') { if ($t.Contains($x)) { "${p}: has $x" } } } })
 Check 'workflow: decompose-issue decides first, asks before it files, and files each story with its type, parent and blocked-by links through REST' (-not $m) ($m -join '; ')
-# plan-template-update's, triage-issues' and decompose-issue's Copilot skills read their steps from parts every run
-# reads, and each section a run needs only in one case from a part of its own, which the entry's list names with that
-# case (the template's ADR-0906).
+# plan-issue's, plan-bugfix's, plan-template-update's, triage-issues' and decompose-issue's Copilot skills read their
+# steps from parts every run reads, and each section a run needs only in one case from a part of its own, which the
+# entry's list names with that case (the template's ADR-0906).
 $issuePartCases = [ordered]@{
+    'plan-issue' = [ordered]@{
+        'new-worktree' = 'when you set up the worktree'
+        'issue-steps-1' = 'every run'
+        'issue-steps-2' = 'every run'
+        'choosing-the-kind' = 'every run'
+        'kind-feature' = 'when the kind of plan is feature'
+        'kind-bugfix' = 'when the kind of plan is bugfix, or when an issue of the plan would be a bugfix on its own'
+        'kind-refactor' = 'when the kind of plan is refactor'
+        'kind-tests' = 'when the kind of plan is tests'
+        'kind-migration' = 'when the kind of plan is migration'
+        'kind-performance' = 'when the kind of plan is performance'
+        'kind-security' = 'when the kind of plan is security'
+        'kind-docs' = 'when the kind of plan is docs'
+        'kind-template-update-1' = 'when the kind of plan is template-update'
+        'kind-template-update-2' = 'when the kind of plan is template-update'
+        'kind-template-update-3' = 'when the kind of plan is template-update, or when an issue''s body opens with a Repositories callout'
+        'plan-format-1' = 'before you write `PLAN.md`'
+        'plan-format-2' = 'before you write `PLAN.md`'
+        'plan-format-3' = 'before you write `PLAN.md`'
+        'plan-format-4' = 'before you write `PLAN.md`'
+        'plan-format-5' = 'before you write `PLAN.md`'
+        'plan-format-6' = 'before you write `PLAN.md`'
+        'plan-format-7' = 'before you write `PLAN.md`'
+        'plan-format-8' = 'before you write `PLAN.md`'
+        'plan-format-9' = 'when the request names an issue'
+        'plan-format-10' = 'once you have written `PLAN.md`'
+        'plan-format-11' = 'once you have written `PLAN.md`, and whenever a `gh` command fails because GitHub''s GraphQL API is refused'
+        'template-feedback' = 'before your final reply'
+    }
+    'plan-bugfix' = [ordered]@{
+        'new-worktree' = 'when you set up the worktree'
+        'kind-bugfix' = 'every run'
+        'plan-format-1' = 'before you write `PLAN.md`'
+        'plan-format-2' = 'before you write `PLAN.md`'
+        'plan-format-3' = 'before you write `PLAN.md`'
+        'plan-format-4' = 'before you write `PLAN.md`'
+        'plan-format-5' = 'before you write `PLAN.md`'
+        'plan-format-6' = 'before you write `PLAN.md`'
+        'plan-format-7' = 'before you write `PLAN.md`'
+        'plan-format-8' = 'before you write `PLAN.md`'
+        'plan-format-9' = 'when the request names an issue'
+        'plan-format-10' = 'once you have written `PLAN.md`'
+        'plan-format-11' = 'once you have written `PLAN.md`, and whenever a `gh` command fails because GitHub''s GraphQL API is refused'
+        'template-feedback' = 'before your final reply'
+    }
     'plan-template-update' = [ordered]@{
         'template-update-trial' = 'every run'
         'template-update-steps' = 'every run'
@@ -3073,12 +3118,24 @@ $m = @(Get-MissingText $planFormatFiles 'from a new file in the folder `[IO.Path
 Check 'workflow: the plan format''s dry run runs a Done-when from a new file in the temporary folder, under a name that doesn''t exist there yet' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $reviewCopies 'from a new file in the folder `[IO.Path]::GetTempPath()` names, under a name that doesn''t exist there yet, such as `done-when-<a new GUID>.ps1`, that holds the command unchanged')
 Check 'workflow: review-plan-diff runs a fix step''s Done-when from a new file in the temporary folder, under a name that doesn''t exist there yet' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText $planFormatFiles ('A .NET test that skips itself at run time', 'which a skipped test''s `NotExecuted` isn''t', '@($u | Where-Object { $_.outcome -ceq ''Passed'' }).Count -eq 3', 'if ($t.Count -ne 1) { Remove-Item -LiteralPath $r -Recurse -Force -ErrorAction SilentlyContinue; exit 1 }'))
+$m = @(Get-MissingText $planFormatFiles ('A .NET test that skips itself at run time', 'which a skipped test''s `NotExecuted` isn''t', '@($u | Where-Object { $_.outcome -ceq ''Passed'' }).Count -eq 3', 'if ($t.Count -ne 1) { Remove-Item -LiteralPath $r -Recurse -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $r) { Write-Warning "could not remove $r" }; exit 1 }'))
 Check 'workflow: the plan format has a Done-when for .NET tests that can skip read each result''s outcome from a TRX file' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $issuePlanFiles ('Before you design its steps, read the plans of the other worktrees', 'give it the path and name that plan gives it', 'Read the other worktrees'' plans again the same way before you post any snapshot'))
 Check 'workflow: plan-issue reads the other worktrees'' plans before it designs its steps, follows the paths and names a sibling plan chose, and reads them again before it posts a snapshot' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles ('or the extra instructions say `protected-paths`, read the open pull request''s number and description', 'isn''t the list the bullet above that opens a pull request would write now', 'keep the description''s list as it is, and say so, naming that line'))
 Check 'workflow: ship-plan rewrites an open pull request''s Protected paths changed list when a push changed it, and keeps it when the list can''t be built' (-not $m) ($m -join '; ')
+# The TRX examples of the plan format and the bugfix kind remove their temporary folder before the count test exits,
+# and warn, naming the folder, when it is still there, in every copy.
+$m = @(Get-MissingText 'workflow\templates\_kind-bugfix.md' 'if ($t.Count -ne 1) { Remove-Item -LiteralPath $r -Recurse -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $r) { Write-Warning "could not remove $r" }; exit 1 }; $u = @(([xml](Get-Content -Raw -LiteralPath $t[0].FullName)).TestRun.Results.UnitTestResult); $ok = @(')
+$m += @(((Get-CommandCopies 'plan-bugfix') + $planFormatFiles + 'template\.claude\commands\plan-fable.md') | Select-Object -Unique | Where-Object { $x = Read-GeneratedText (Join-Path $repoRoot $_); $x.Contains('if ($t.Count -ne 1) { exit 1 }') -or $x.Contains('-ErrorAction SilentlyContinue; exit 1 }') } | ForEach-Object { "${_}: a TRX example still exits before it removes its temporary folder, or without naming the folder it can't remove" })
+Check 'workflow: the TRX examples of the plan format and the bugfix kind remove their temporary folder before the count test exits, and warn naming it when it stays, in every copy' (-not $m) ($m -join '; ')
+# A choice among ways to carry out one rule is the planner's, and one that changes a record, an instruction file or a
+# convention's reach needs a decision, in every copy of the Definition of Ready.
+$m = @(Get-MissingText ($triageFiles + $decomposeFiles) ('two wordings of the same rule or two places to fix one bug, is no such choice: the planner makes it and records it under the plan''s Decisions', 'or that sets how far a convention of the whole repository reaches'))
+Check 'workflow: triage-issues and decompose-issue leave a choice among ways to carry out one rule to the planner, and need a decision for one that changes a record, an instruction file or how far a convention reaches' (-not $m) ($m -join '; ')
+# A follow-up lesson whose text its file already holds is done, and one the file holds in part is ready for the rest.
+$m = @(Get-MissingText $triageFiles ('that asks for a lesson''s text in a file it names is done the same way when that file on the default branch already holds the text it asks for', 'is judged by what is missing, as above for a change still missing, and is ready for that part alone', 'While a change the issue requires is still missing, it isn''t done'))
+Check 'workflow: triage-issues judges done a follow-up lesson whose text its file already holds, and ready for the part it lacks' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

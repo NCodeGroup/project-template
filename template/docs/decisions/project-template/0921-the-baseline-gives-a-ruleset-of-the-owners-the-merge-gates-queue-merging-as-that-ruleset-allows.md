@@ -1,6 +1,6 @@
 # 0921. The baseline gives a ruleset of the owner's the merge gate's queue, merging as that ruleset allows
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 0926)
 - **Date:** 2026-12-18
 - **Amends:** 0031, 0904
 

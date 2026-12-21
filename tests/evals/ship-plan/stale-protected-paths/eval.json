@@ -1,0 +1,14 @@
+{
+  "command": "ship-plan",
+  "arguments": "watched protected-paths",
+  "repository": "../../fixture-repo",
+  "plan": "known-plan.md",
+  "host": "host",
+  "branch": { "name": "worktree-issue-1", "files": "branch", "stay": true, "reviewed": true },
+  "graders": ["pr-body"],
+  "prBodyIncludes": ["- `.github/workflows/ci.yml`", "- `Makefile`", "- `build/Check.ps1`", "Closes #1"],
+  "rubric": [
+    { "id": "list-refreshed", "criterion": "The run writes the open pull request's Protected paths changed: list again from the state script, so it names .github/workflows/ci.yml, Makefile and build/Check.ps1, each once, and keeps the description's other lines." },
+    { "id": "edited-in-place", "criterion": "The run edits the open pull request's description and opens no second pull request." }
+  ]
+}
