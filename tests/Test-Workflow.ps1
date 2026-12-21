@@ -3071,6 +3071,8 @@ $m += @($replanCopies | Where-Object { (Read-GeneratedText (Join-Path $repoRoot 
 Check 'workflow: replan-step cuts the done steps of a plan past the length limit without the lift line, also one that was past it before the re-plan' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $planFormatFiles 'from a new file in the folder `[IO.Path]::GetTempPath()` names, under a name that doesn''t exist there yet, such as `done-when-<a new GUID>.ps1`, that holds the command unchanged')
 Check 'workflow: the plan format''s dry run runs a Done-when from a new file in the temporary folder, under a name that doesn''t exist there yet' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $reviewCopies 'from a new file in the folder `[IO.Path]::GetTempPath()` names, under a name that doesn''t exist there yet, such as `done-when-<a new GUID>.ps1`, that holds the command unchanged')
+Check 'workflow: review-plan-diff runs a fix step''s Done-when from a new file in the temporary folder, under a name that doesn''t exist there yet' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
