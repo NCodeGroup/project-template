@@ -451,6 +451,22 @@ Check 'grader: triage-verdicts passes the readiness each issue''s table row give
     "$($tvFail.Detail)".Contains("#2's row doesn't give readiness 'ready'") -and "$($tvFail.Detail)".Contains('no table row names #5') -and
     -not $tvNoReply.Pass -and "$($tvNoReply.Detail)".StartsWith('no reply in ')) "$($tvPass.Detail) | $($tvCopilotPass.Detail) | $($tvFail.Detail) | $($tvNoReply.Detail)"
 
+# triage-verdicts reads a reply whose lines end in CRLF, as a run on Windows can give, as it reads one whose lines
+# end in LF: the same table joined with CRLF passes, in Claude's result and in a Copilot message.
+$tvCrlfClaude = Join-Path $Work 'triage-crlf-claude/agent'
+$tvCrlfCopilot = Join-Path $Work 'triage-crlf-copilot/agent'
+New-Item -ItemType Directory -Force $tvCrlfClaude, $tvCrlfCopilot | Out-Null
+$tvCrlfTable = $tvTable -replace "`n", "`r`n"
+Write-Text (Join-Path $tvCrlfClaude 'claude-1.json') (ConvertTo-Json -Compress -InputObject @{ type = 'result'; result = "Triage:`r`n`r`n$tvCrlfTable`r`n" })
+Write-Text (Join-Path $tvCrlfCopilot 'copilot-1.jsonl') ((@(
+            (ConvertTo-Json -Compress -Depth 5 -InputObject @{ type = 'assistant.message'; data = @{ content = "Triage:`r`n`r`n$tvCrlfTable" } })
+            (ConvertTo-Json -Compress -InputObject @{ type = 'result'; sessionId = 'copilot-session-1' })
+        ) -join "`n") + "`n")
+$tvCrlfPass = Invoke-TriageGrader $tvCrlfClaude $tvWant
+$tvCrlfCopilotPass = Invoke-TriageGrader $tvCrlfCopilot $tvWant
+Check 'grader: triage-verdicts passes a reply whose lines end in CRLF, in Claude''s result or a Copilot message' (
+    $tvCrlfTable.Contains("`r`n") -and $tvCrlfPass.Pass -and $tvCrlfCopilotPass.Pass) "$($tvCrlfPass.Detail) | $($tvCrlfCopilotPass.Detail)"
+
 # A fixture's verdicts are read; a triage-verdicts grader without them, and an entry without an issue number or a
 # readiness, or with a rowIncludes entry that isn't text, are refused.
 $tvHead = '{"command":"plan-issue","repository":"../../shared-repo","graders":["triage-verdicts"]'
