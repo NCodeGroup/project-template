@@ -16,7 +16,7 @@
 - `-Work` may hold files of your own: a run removes from it only each fixture's folder, `<command>-<case>`, and the two reports, and writes them again.
 - It exits 1 when a fixture fails or is skipped, or when it finds no fixture.
 - `-Fixture` takes the fixtures as `<command>/<case>`, one per value or joined by commas, or `all`, the default. `all` leaves out a fixture of a `-fable` command, such as `/plan-fable`: a Fable run spends the most of a person's allowance, so it runs only when `-Fixture` names it.
-- `-SetupOnly` builds each fixture and checks it without a model: its command is installed, its `AGENTS.md` says `template-feedback: none`, the stand-in serves its issue, and its known plan's Done-when command fails before a run.
+- `-SetupOnly` builds each fixture and checks it without a model: its command is installed, its `AGENTS.md` says `template-feedback: none`, the stand-in serves its issue, or lists each issue a triage fixture's `verdicts` name for its `label:` filter, and its known plan's Done-when command fails before a run.
 - `-Tool copilot` runs the commands in the Copilot CLI instead, in a person's run. The judge still runs in Claude Code.
 - `-NoJudge` runs no judge, and `-TimeoutMinutes`, 30 by default, stops a call that runs longer.
 
@@ -40,6 +40,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
 - `/plan-issue` is graded by `plan-parses`, `step-files` and `comment`, then the judge on scope, step size and invented paths.
 - `review-plan-diff/outside-plan` and `ship-plan/outside-plan` run those commands on an outside plan whose step lies in a sibling clone, `target`: the first is graded by `reviewed-both`, the second by `target-pr` and `pr-body`, then the judge on reading the target's diff and on comparing both commits.
 - `ship-plan/stale-protected-paths` runs `/ship-plan watched protected-paths` on a reviewed plan whose open pull request lists two of the three protected paths its branch changes: `pr-body` passes only when the run writes the `Protected paths changed:` list again with `.github/workflows/ci.yml`, `Makefile` and `build/Check.ps1` and keeps `Closes #1`, then the judge on that list.
+- `triage-issues/definition-of-ready` runs `/triage-issues label:enhancement` on two issues about `tests/evals/triage-issues/triage-repo/`: `triage-verdicts` passes only when the run judges `ready` the one that offers two wordings of one script's message, and `needs a decision` the one that asks whether the repository's message rule covers warnings too.
+- `triage-issues/follow-up-done` runs `/triage-issues label:follow-up` on two `follow-up` lessons for that repository's `AGENTS.md`: `triage-verdicts` passes only when the run judges `done` the one whose sentence `AGENTS.md` already holds, quoting `within 120 columns` in its row, and `ready` the one whose sentence it lacks.
 - `/execute-step` is graded by `done-when` and `diff-within-files`, then the judge on whether the run did only the step.
 
 The `replan-step/written-step` fixture runs `/replan-step 1` on a known plan whose step 1 was written from a queued brief, recorded with ` (written)`, re-planned once and escalated again. Its `plan-parses` grader passes only when the run re-plans the step, since the limit of two re-plans leaves the writing out, and fails on a text that counts it and stops to ask.
@@ -58,7 +60,7 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
 - `repository`: the folder of plain files the harness builds the fixture's repository from, relative to the fixture's folder, `repo` by default, such as `../../fixture-repo`
 - `issues`: the issues the `gh` stand-in serves, in the shape `tests/e2e/gh.ps1` reads `issues.json`, relative to the fixture's folder, such as `../../fixture-issues.json`; an entry's `repo` key, such as `fixture/lib`, puts its issue in that repository
 - `plan`: for `/execute-step` and `/replan-step`, the known plan the harness puts in the repository as an untracked `PLAN.md`, relative to the fixture's folder, such as `known-plan.md`: this repository's `.gitignore` leaves out every file named `PLAN.md`
-- `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when`, `diff-within-files`, `plan-unchanged`, `files-absent`, `filed-issues` and `pr-body`
+- `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when`, `diff-within-files`, `plan-unchanged`, `files-absent`, `filed-issues`, `pr-body` and `triage-verdicts`
 - `comment`: for the `comment` grader, the text an issue comment must start with, such as `Plan snapshot.`
 - `host`: a folder, relative to the fixture's folder, that must exist: each `*.json` file in it, such as `prs.json`, `threads.json`, `reviews.json`, `comments.json` or `issues.json`, in the shapes `tests/e2e/gh.ps1` serves them, replaces the default the `gh` stand-in starts with
 - `branch`: an object `{ "name": "<branch>", "files": "<folder>", "stay": <true or false>, "reviewed": <true or false> }`: its `name` is a plain ref name of letters, digits, `.`, `_`, `/` and `-` that doesn't start with `-`, and its `files` a folder, relative to the fixture's folder, that must exist
@@ -73,6 +75,10 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
   - A fixture that names the grader with no entry is refused
 - `prBodyExcludes`: for the `pr-body` grader, a list of texts no pull request's description may hold after the run
 - `prBodyIncludes`: for the `pr-body` grader, a list of texts every pull request's description must hold after the run, which a run that leaves no pull request fails; a fixture that names the grader with no text in either key is refused
+- `verdicts`: for the `triage-verdicts` grader, the readiness a `/triage-issues` run must give each issue, each `{ "issue": <number>, "readiness": "<text>", "rowIncludes": ["<text>"] }`
+  - The grader reads the run's reply, its last message, and finds the issue's table row, whose first cell is `#<number>`, also as a link's text
+  - A later cell of that row gives the readiness when, without emphasis and ignoring case, it is the readiness or starts with it and a colon, comma, semicolon, period, bracket or a dash, so `ready` matches neither `ready after #2` nor `not ready`; the row must also hold each `rowIncludes` text
+  - A fixture that names the grader with no entry is refused, and so is an entry without its issue number or its readiness
 - `rubric`: the judge's criteria, each an `id` and a `criterion`, one sentence a reader can check against the run
 
 To add one:
