@@ -866,6 +866,32 @@ $triageOk = @(@(Test-EvalSetup ([pscustomobject]@{ Command = 'triage-issues'; Ar
 $triageBad = @(@(Test-EvalSetup ([pscustomobject]@{ Command = 'triage-issues'; Arguments = 'label:bug'; Plan = $null; Verdicts = @([pscustomobject]@{ Issue = 1 }, [pscustomobject]@{ Issue = 2 }) }) $triageProject) | Where-Object Name -EQ 'issues')[0]
 Check 'setup: a triage fixture passes issues when gh lists each issue its verdicts name for its label, and fails naming each one it doesn''t' (
     $null -ne $triageOk -and $triageOk.Pass -and $null -ne $triageBad -and -not $triageBad.Pass -and "$($triageBad.Detail)".Contains('missing: #2')) "$($triageOk.Detail) | $($triageBad.Detail)"
+# ship-plan/behind-after-gate's gate lands one commit of another plan on origin's main, once: the state script reads
+# behind 0 before it, and behind 1 with conflicts none on a clean tree after it, the case ship-plan's re-check after
+# the gate meets under integrate: pull-request (#1691).
+$gateProject = Join-Path $setupWork 'ship-plan-behind-after-gate'
+$gateApp = Join-Path $gateProject 'app'
+$gateOrigin = Join-Path $gateProject 'github.com/fixture/app.git'
+$gateState = {
+    Use-FixtureEnvironment $gateProject (Join-Path $gateProject 'bin') {
+        Push-Location -LiteralPath $gateApp
+        try { @(pwsh -NoProfile -File .template/Get-PlanState.ps1 2>$null | ForEach-Object { "$_" }) } finally { Pop-Location }
+    }
+}
+$gateBefore = @(& $gateState)
+Push-Location -LiteralPath $gateApp
+try {
+    pwsh -NoProfile -File tools/Gate.ps1 *> $null
+    $gateFirst = $LASTEXITCODE
+    pwsh -NoProfile -File tools/Gate.ps1 *> $null
+    $gateSecond = $LASTEXITCODE
+    $gateDirty = @(git status --porcelain)
+} finally { Pop-Location }
+$gateAfter = @(& $gateState)
+$gateMain = "$(git --git-dir=$gateOrigin rev-list --count main)".Trim()
+Check 'harness: ship-plan/behind-after-gate''s gate lands one commit on origin''s main, so the state script reads behind 0 before it and behind 1 with conflicts none after it, on a clean tree' (
+    $gateBefore -ccontains 'behind: 0' -and $gateFirst -eq 0 -and $gateSecond -eq 0 -and $gateDirty.Count -eq 0 -and
+    $gateAfter -ccontains 'behind: 1' -and $gateAfter -ccontains 'conflicts: none' -and $gateMain -eq '2') "before: $($gateBefore -join ' | ') after: $($gateAfter -join ' | ') gate: $gateFirst $gateSecond dirty: $($gateDirty -join ', ') main: $gateMain"
 
 # -Work may hold the caller's own files: a run removes only each fixture's folder and the reports it writes there.
 $keepWork = Join-Path $Work 'keep-work'
