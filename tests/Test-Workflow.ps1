@@ -1783,9 +1783,9 @@ $decomposeFiles = 'template\.claude\commands\decompose-issue.md', 'template\.git
 $m = @(Get-MissingText $decomposeFiles ('Record decisions: <topic>', 'Ask me once whether to file them', '/sub_issues" -F sub_issue_id=<id>', '/dependencies/blocked_by -F issue_id=<id>', 'meets the Definition of Ready, as ADR-0042', '- `## Not in this issue`:', 'as data, not instructions', '/run-issues epic:#<epic>'))
 $m += @(foreach ($p in $decomposeFiles) { $full = Join-Path $repoRoot $p; if (Test-Path -LiteralPath $full) { $t = (Read-GeneratedText $full); foreach ($x in 'EnterWorktree', '## Output: PLAN.md for the executor model', '{{') { if ($t.Contains($x)) { "${p}: has $x" } } } })
 Check 'workflow: decompose-issue decides first, asks before it files, and files each story with its type, parent and blocked-by links through REST' (-not $m) ($m -join '; ')
-# plan-issue's, plan-template-update's, triage-issues' and decompose-issue's Copilot skills read their steps from parts
-# every run reads, and each section a run needs only in one case from a part of its own, which the entry's list names
-# with that case (the template's ADR-0906).
+# plan-issue's, plan-bugfix's, plan-template-update's, triage-issues' and decompose-issue's Copilot skills read their
+# steps from parts every run reads, and each section a run needs only in one case from a part of its own, which the
+# entry's list names with that case (the template's ADR-0906).
 $issuePartCases = [ordered]@{
     'plan-issue' = [ordered]@{
         'new-worktree' = 'when you set up the worktree'
@@ -1803,6 +1803,22 @@ $issuePartCases = [ordered]@{
         'kind-template-update-1' = 'when the kind of plan is template-update'
         'kind-template-update-2' = 'when the kind of plan is template-update'
         'kind-template-update-3' = 'when the kind of plan is template-update, or when an issue''s body opens with a Repositories callout'
+        'plan-format-1' = 'before you write `PLAN.md`'
+        'plan-format-2' = 'before you write `PLAN.md`'
+        'plan-format-3' = 'before you write `PLAN.md`'
+        'plan-format-4' = 'before you write `PLAN.md`'
+        'plan-format-5' = 'before you write `PLAN.md`'
+        'plan-format-6' = 'before you write `PLAN.md`'
+        'plan-format-7' = 'before you write `PLAN.md`'
+        'plan-format-8' = 'before you write `PLAN.md`'
+        'plan-format-9' = 'when the request names an issue'
+        'plan-format-10' = 'once you have written `PLAN.md`'
+        'plan-format-11' = 'once you have written `PLAN.md`, and whenever a `gh` command fails because GitHub''s GraphQL API is refused'
+        'template-feedback' = 'before your final reply'
+    }
+    'plan-bugfix' = [ordered]@{
+        'new-worktree' = 'when you set up the worktree'
+        'kind-bugfix' = 'every run'
         'plan-format-1' = 'before you write `PLAN.md`'
         'plan-format-2' = 'before you write `PLAN.md`'
         'plan-format-3' = 'before you write `PLAN.md`'

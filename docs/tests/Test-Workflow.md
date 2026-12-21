@@ -237,6 +237,11 @@ Each check is under the first command it names, or under Every Command when it n
 - `orchestrate-plan` records a re-plan under the step's new number when the re-plan renumbered it, and runs each new step the re-plan put before it first
   - **For:** Always
 
+## `plan-bugfix`
+
+- `plan-bugfix`'s Copilot skill reads its investigation steps from the part `kind-bugfix`, which every run reads, and the worktree items, the plan format and the template feedback from parts of their own, each named in its entry's list with the case a run reads it in (ADR-0906)
+  - **For:** Always
+
 ## `plan-fable`
 
 - `/plan-fable` and `/replan-fable` run on Fable at effort high, check their model before a worktree, leave the reading to Sonnet subagents, go to Claude Code alone, and no other command runs on Fable (ADR-0908)
