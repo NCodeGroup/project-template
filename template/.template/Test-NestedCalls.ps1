@@ -12,8 +12,9 @@
     also inside an operand, an interpolation hole, a collection or an assertion's argument, and looks no further into
     what it named: a call nested there is named under the call that holds it. A lambda or anonymous method passed as
     an argument is left alone, and so is nameof(...), which the compiler evaluates.
-    Each site prints as "<path>:<line>:<column>: <the nested expression> in an argument of <the outer call>", the path
-    relative to -Root.
+    Each site prints on one line, as "<path>:<line>:<column>: <the nested expression> in an argument of <the outer
+    call>", the path relative to -Root, each run of white space in either expression, such as the line breaks of a
+    receiver chain, written as one space.
     Without -Base it reads each *.cs file under each -Path entry, a file or a folder, outside bin and obj folders.
     With -Base it reads only the *.cs files that differ from that commit, as git diff <Base> shows them, uncommitted
     changes and untracked files included, and names only the sites on lines that differ, so a review of a change sees
@@ -136,7 +137,8 @@ foreach ($file in @($files.Keys)) {
                 $shown = $nested.ToString() -replace '\s+', ' '
                 if ($shown.Length -gt 80) { $shown = $shown.Substring(0, 77) + '...' }
                 $column = $span.StartLinePosition.Character + 1
-                $sites.Add("${file}:${first}:${column}: $shown in an argument of $(Get-CallName $list.Parent)")
+                $outer = (Get-CallName $list.Parent) -replace '\s+', ' '
+                $sites.Add("${file}:${first}:${column}: $shown in an argument of $outer")
             }
         }
     }

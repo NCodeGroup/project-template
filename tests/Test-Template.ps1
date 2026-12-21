@@ -940,6 +940,12 @@ foreach ($case in $cases) {
             $nestedCommaOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'with,comma') 2>&1 | ForEach-Object { "$_" })
             $nestedCommaCode = $LASTEXITCODE
             Check "${name}: .template/Test-NestedCalls.ps1 keeps whole a -Path entry that names an existing folder whose name holds a comma" ($nestedCommaCode -eq 1 -and ($nestedCommaOut -join "`n") -ceq "with,comma/Comma.cs:3:19: B() in an argument of A`nNested calls: 1 found") ($nestedCommaOut -join ' | ')
+            # An outer call whose receiver spans lines is named on one line, so each site prints as one line.
+            New-Item -ItemType Directory -Force (Join-Path $nestedFolder 'chain') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $nestedFolder 'chain\Chain.cs'), "class Chain`n{`n    void M(string[] parts)`n    {`n        var all = parts`n            .Select(part => part.Trim())`n            .Concat(Other());`n    }`n}`n")
+            $nestedChainOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'chain') 2>&1 | ForEach-Object { "$_" })
+            $nestedChainCode = $LASTEXITCODE
+            Check "${name}: .template/Test-NestedCalls.ps1 prints each site on one line, also when the outer call's receiver spans lines" ($nestedChainCode -eq 1 -and ($nestedChainOut -join "`n") -ceq "chain/Chain.cs:7:21: Other() in an argument of parts .Select(part => part.Trim()) .Concat`nNested calls: 1 found") ($nestedChainOut -join ' | ')
             $nestedMissingPath = Join-Path $nestedFolder 'missing'
             $nestedMissingOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path $nestedMissingPath 2>&1 | ForEach-Object { "$_" })
             $nestedMissingCode = $LASTEXITCODE
