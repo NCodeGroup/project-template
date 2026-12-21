@@ -275,6 +275,8 @@ test('a line that names a folder in backticks before a command block but asks fo
     `- In ${q}build/${q}, the output reads:\n\n${block('ok')}\n`,
     `- Run, in ${q}src/${q}:\n\n${block('npm test')}\n`,
     `- In ${q}project/${q}, run the template update:\n\n${block('pwsh -File update.ps1')}\n`,
+    `- In ${q}src/${q}, run the add script:\n\n${block('npm run add')}\n`,
+    `- In ${q}build/${q}, the output must not change:\n\n${block('ok')}\n`,
   ];
   const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), ...prose, create('b.txt', 'x'))), { 'a.txt': 'one\n' });
   try {
@@ -285,13 +287,15 @@ test('a line that names a folder in backticks before a command block but asks fo
   } finally { done(result); }
 });
 
-test('a line that opens an edit in another shape fails with its verb after the path or before its colon, or with in in lower case', () => {
+test('a line that opens an edit in another shape fails with its verb after the path or before its colon, with in in lower case, or after a name that ends in an extension', () => {
   const openers = [
     `In ${q}b.txt${q} change:`,
     `Then, in ${q}b.txt${q}, change:`,
     `In ${q}b.txt${q}, after its first line, add:`,
     `In ${q}b.txt${q}, after its first line, insert this row:`,
     `In ${q}b.txt${q}, replace the line:`,
+    `In ${q}b.txt${q}, put:`,
+    `In ${q}b.txt${q}, the first line becomes:`,
     `Create ${q}c.txt${q}:`,
   ];
   for (const opener of openers) {
