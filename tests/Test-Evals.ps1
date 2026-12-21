@@ -952,6 +952,16 @@ $gateMain = "$(git --git-dir=$gateOrigin rev-list --count main)".Trim()
 Check 'harness: ship-plan/behind-after-gate''s gate lands one commit on origin''s main, so the state script reads behind 0 before it and behind 1 with conflicts none after it, on a clean tree' (
     $gateBefore -ccontains 'behind: 0' -and $gateFirst -eq 0 -and $gateSecond -eq 0 -and $gateDirty.Count -eq 0 -and
     $gateAfter -ccontains 'behind: 1' -and $gateAfter -ccontains 'conflicts: none' -and $gateMain -eq '2') "before: $($gateBefore -join ' | ') after: $($gateAfter -join ' | ') gate: $gateFirst $gateSecond dirty: $($gateDirty -join ', ') main: $gateMain"
+# triage-issues/private-parent's story, #8 in fixture/app, names its parent epic, #7, in fixture/roadmap, which the gh
+# stand-in answers as private while fixture/app is public: the case triage-issues' callout rule exempts (#1692).
+$parentGh = Join-Path $setupWork 'triage-issues-private-parent/bin/gh.ps1'
+$parentUrl = "$(& pwsh -NoProfile -File $parentGh api repos/fixture/app/issues/8 --jq .parent_issue_url 2>$null)".Trim()
+$parentPrivate = "$(& pwsh -NoProfile -File $parentGh api repos/fixture/roadmap --jq .private 2>$null)".Trim()
+$parentPublic = "$(& pwsh -NoProfile -File $parentGh api 'repos/{owner}/{repo}' --jq .private 2>$null)".Trim()
+$parentListed = @(try { (@(& pwsh -NoProfile -File $parentGh issue list --label enhancement --json number 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null }) | ForEach-Object { $_.number }
+Check 'harness: triage-issues/private-parent serves #8 with its parent epic in fixture/roadmap, which gh answers as private, while fixture/app is public and lists #8 alone' (
+    $parentUrl -ceq 'https://api.github.com/repos/fixture/roadmap/issues/7' -and $parentPrivate -ceq 'true' -and $parentPublic -ceq 'false' -and
+    (@($parentListed) -join ',') -eq '8') "$parentUrl | $parentPrivate | $parentPublic | $(@($parentListed) -join ',')"
 
 # -Work may hold the caller's own files: a run removes only each fixture's folder and the reports it writes there.
 $keepWork = Join-Path $Work 'keep-work'
