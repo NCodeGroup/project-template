@@ -277,6 +277,8 @@ test('a line that names a folder in backticks before a command block but asks fo
     `- In ${q}project/${q}, run the template update:\n\n${block('pwsh -File update.ps1')}\n`,
     `- In ${q}src/${q}, run the add script:\n\n${block('npm run add')}\n`,
     `- In ${q}build/${q}, the output must not change:\n\n${block('ok')}\n`,
+    `- The text in ${q}docs/a.md${q} now reads:\n\n${block('words')}\n`,
+    `- Expected output in ${q}out.log${q}:\n\n${block('ok')}\n`,
   ];
   const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), ...prose, create('b.txt', 'x'))), { 'a.txt': 'one\n' });
   try {
@@ -291,6 +293,7 @@ test('a line that opens an edit in another shape fails with its verb after the p
   const openers = [
     `In ${q}b.txt${q} change:`,
     `Then, in ${q}b.txt${q}, change:`,
+    `Then, in ${q}b.txt${q}, put:`,
     `In ${q}b.txt${q}, after its first line, add:`,
     `In ${q}b.txt${q}, after its first line, insert this row:`,
     `In ${q}b.txt${q}, replace the line:`,
