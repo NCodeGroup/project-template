@@ -334,6 +334,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `replan-step` posts no comment for a re-plan that only records its verdict on an edit the step's Change didn't ask for, or for the decisions a written brief records
   - **For:** Always
+- `replan-step` re-plans a step that passed its check and matches its Change, but whose Change misses texts outside its files that its work makes stale: it extends the step or splits off a new one, and keeps the step done only when no added edit is left for the executor
+  - **For:** Always
 - `replan-step` reads `PLAN.md` itself, since `git status` and `git diff` show only the partial work in other files
   - **For:** Always
 - `replan-step` records a re-plan that renumbers its step, such as by putting a new step before it, under the step's new number, and adds the `- Renumbered step <old> as <new>` line when the step had re-plans
