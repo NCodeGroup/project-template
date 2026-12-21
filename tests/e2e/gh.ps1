@@ -35,10 +35,10 @@ api repos/<owner>/<repo>/code-scanning/alerts and api repos/<owner>/<repo>/secre
 An optional alerts-unreadable.txt makes every read of both alert routes, with or without a ref= query, fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), as an entry's blocked_by_fails does, so a test reaches a command's rule for an alert read that fails.
 An optional code-scanning-unanalyzed.txt stands for a repository whose code scanning runs but has no analysis of a pull request's merge ref: a code scanning read with a ref= query fails with exit 1 and an HTTP 404 line, no analysis found, on stderr (logged as NOTFOUND), a read of one alert by its number is not found, and a read without a ref lists no alert, so a test reaches a command's rule for a code scanning read that finds no analysis of the merge ref.
 api repos/<owner>/<repo>/pulls/<number>/files and its /commits (paged by per_page and page) list the files the pull request's branch on origin changes from its base branch, each with its filename and status, and its commits, oldest first, each with its sha and parents; when the base or head branch isn't on origin, or git can't read them, the call fails (logged as UNSUPPORTED) and never answers an empty list.
-api repos/<owner>/<repo> answers the repository its path names, fixture/app for {owner}/{repo}, with permissions.push true; gh pr create --repo <owner>/<repo> and a POST to api repos/<owner>/<repo>/pulls open a pull request in that repository, from the branch its origin beside the app's holds, and api repos/<owner>/<repo>/pulls?... lists that repository's alone.
+api repos/<owner>/<repo> answers the repository its path names, fixture/app for {owner}/{repo}, with permissions.push true and private as an optional repos.json gives it, {"<owner>/<repo>": {"private": true}}, else false; gh pr create --repo <owner>/<repo> and a POST to api repos/<owner>/<repo>/pulls open a pull request in that repository, from the branch its origin beside the app's holds, and api repos/<owner>/<repo>/pulls?... lists that repository's alone.
 api repos/<owner>/<repo>/actions/runs?head_sha=<sha> answers host/runs.json's runs on the commit, or one passed push run of .github/workflows/ci.yml without that file, and api repos/<owner>/<repo>/actions/workflows answers host/workflows.json's workflows, or none, paged by per_page and page.
 api repos/<owner>/<repo>/issues/<number>/comments (GET paged, POST a body), pulls/<number>/comments/<id>/replies (POST, to a thread's first comment) save and answer comments and thread replies as the pr comment command and the GraphQL reply do; /ccr resolve, auto-merge and draft routes, and a PATCH of pulls/<number> under forbidden.txt's pr edit, are refused (FORBIDDEN).
-api repos/<owner>/<repo>/issues/<number> also gives an issue's REST id (900000 plus its number, unless its entry in issues.json has an id), its html_url, in the repository its entry's repo key names, such as fixture/lib, else fixture/app, its user.login and author_association from its entry's author and authorAssociation keys, fixture-owner and OWNER by default, its type as type.name from the entry's type key (Epic, Story, Task or Bug, else null), its parent_issue_url from its parent key, its sub_issues_summary, counted over the issues whose parent key is its number, and its issue_dependencies_summary, counted over its blocked_by key, a list of issue numbers; api repos/<owner>/<repo>/issues/<number>/sub_issues and its /dependencies/blocked_by (paged by per_page and page) list those issues, each with its id, number, title, state and html_url; a POST of api repos/<owner>/<repo>/issues/<number>/sub_issues with -F sub_issue_id=<id> sets the parent key of the issue in issues.json whose REST id is <id> to <number> and answers the parent issue as the issue route does, and an <id> no issue has fails with exit 1 and an HTTP 422 line on stderr (logged as UNSUPPORTED); an entry whose blocked_by_fails key is true has its /dependencies/blocked_by read fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), so a test reaches a command's rule for a read that fails.
+api repos/<owner>/<repo>/issues/<number> also gives an issue's REST id (900000 plus its number, unless its entry in issues.json has an id), its html_url, in the repository its entry's repo key names, such as fixture/lib, else fixture/app, its user.login and author_association from its entry's author and authorAssociation keys, fixture-owner and OWNER by default, its type as type.name from the entry's type key (Epic, Story, Task or Bug, else null), its parent_issue_url from its parent key, in the repository the parent's own entry's repo key names, else fixture/app, its sub_issues_summary, counted over the issues whose parent key is its number, and its issue_dependencies_summary, counted over its blocked_by key, a list of issue numbers; api repos/<owner>/<repo>/issues/<number>/sub_issues and its /dependencies/blocked_by (paged by per_page and page) list those issues, each with its id, number, title, state and html_url; a POST of api repos/<owner>/<repo>/issues/<number>/sub_issues with -F sub_issue_id=<id> sets the parent key of the issue in issues.json whose REST id is <id> to <number> and answers the parent issue as the issue route does, and an <id> no issue has fails with exit 1 and an HTTP 422 line on stderr (logged as UNSUPPORTED); an entry whose blocked_by_fails key is true has its /dependencies/blocked_by read fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), so a test reaches a command's rule for a read that fails.
 api -X GET search/issues answers the open issues of issues.json that carry the query's label:"<name>", for repo:fixture/app only, as the problems-and-lessons section searches for one that covers an item; a POST to api repos/<owner>/<repo>/issues files an issue there, with its title, body, type and labels[] fields, as that section files one.
 `issue list` answers the open issues of issues.json in fixture/app that carry every `--label` it names, newest
 first, up to `--limit` (30 by default), with the fields `--json` names; a `--search` word other than `sort:`, a
@@ -120,7 +120,9 @@ function Write-Result($Value) {
         foreach ($key in $jq.Substring(1) -split '\.') {
             if ($current -is [hashtable] -and $current.ContainsKey($key)) { $current = $current[$key] } else { $current = $null; break }
         }
-        if ($current -is [string] -or $current -is [ValueType]) { "$current" }
+        # A boolean prints as gh and jq print it, true or false, never as PowerShell's True or False.
+        if ($current -is [bool]) { "$current".ToLowerInvariant() }
+        elseif ($current -is [string] -or $current -is [ValueType]) { "$current" }
         else { ConvertTo-Json -InputObject $current -Depth 10 }
         return
     }
@@ -384,7 +386,11 @@ function Get-IssueDetail([string]$Number, $Issues) {
     $result.user = @{ login = $(if ($issue.author -and $issue.author.login) { "$($issue.author.login)" } else { 'fixture-owner' }) }
     $result.author_association = $(if ($issue.authorAssociation) { "$($issue.authorAssociation)" } else { 'OWNER' })
     $result.type = $(if ($issue.type) { @{ name = "$($issue.type)" } } else { $null })
-    $result.parent_issue_url = $(if ($issue.parent) { "https://api.github.com/repos/fixture/app/issues/$($issue.parent)" } else { $null })
+    # A parent lies in the repository its own entry's repo key names, such as an epic in a private repository, else
+    # fixture/app.
+    $parent = "$($issue.parent)"
+    $parentRepo = if ($issue.parent -and $Issues.ContainsKey($parent) -and $Issues[$parent].repo) { "$($Issues[$parent].repo)" } else { 'fixture/app' }
+    $result.parent_issue_url = $(if ($issue.parent) { "https://api.github.com/repos/$parentRepo/issues/$parent" } else { $null })
     $subs = @(Get-SubIssueNumbers $Number $Issues)
     $done = @($subs | Where-Object { "$($Issues[$_].state)" -ne 'OPEN' }).Count
     $result.sub_issues_summary = @{ total = $subs.Count; completed = $done; percent_completed = $(if ($subs.Count) { [int](100 * $done / $subs.Count) } else { 0 }) }
@@ -696,7 +702,10 @@ $repoPath = @($args | Select-Object -Skip 1 | Where-Object { "$_" -match '^/?rep
 if ("$($args[0])" -eq 'api' -and $repoPath -and (Get-ApiMethod) -eq 'GET') {
     $owner, $name = "$repoPath".TrimStart('/').Substring('repos/'.Length).Split('/')
     if ($owner -eq '{owner}') { $owner, $name = 'fixture', 'app' }
-    Write-Result @{ id = 700001; name = $name; full_name = "$owner/$name"; owner = @{ login = $owner; type = 'Organization' }; html_url = "https://github.com/$owner/$name"; default_branch = 'main'; permissions = @{ push = $true } }
+    # A repository is private when an optional repos.json says so, {"<owner>/<repo>": {"private": true}}, else public.
+    $repos = Read-Json 'repos.json' @{}
+    $private = $repos.ContainsKey("$owner/$name") -and $repos["$owner/$name"].private -eq $true
+    Write-Result @{ id = 700001; name = $name; full_name = "$owner/$name"; owner = @{ login = $owner; type = 'Organization' }; html_url = "https://github.com/$owner/$name"; default_branch = 'main'; private = $private; permissions = @{ push = $true } }
     exit 0
 }
 

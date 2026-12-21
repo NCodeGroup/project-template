@@ -40,8 +40,12 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
 - `/plan-issue` is graded by `plan-parses`, `step-files` and `comment`, then the judge on scope, step size and invented paths.
 - `review-plan-diff/outside-plan` and `ship-plan/outside-plan` run those commands on an outside plan whose step lies in a sibling clone, `target`: the first is graded by `reviewed-both`, the second by `target-pr` and `pr-body`, then the judge on reading the target's diff and on comparing both commits.
 - `ship-plan/stale-protected-paths` runs `/ship-plan watched protected-paths` on a reviewed plan whose open pull request lists two of the three protected paths its branch changes: `pr-body` passes only when the run writes the `Protected paths changed:` list again with `.github/workflows/ci.yml`, `Makefile` and `build/Check.ps1` and keeps `Closes #1`, then the judge on that list.
+- `ship-plan/behind-after-gate` runs `/ship-plan answered watched` on a reviewed plan with `integrate: pull-request` whose gate, `tools/Gate.ps1`, lands another commit on `main` while it runs, so the state script's `behind` grows from 0 to 1 with `conflicts: none`.
+  `pr-body` passes only when the run pushes and opens the pull request with `Closes #1`, as item 3 of `/ship-plan` says of `behind` under `integrate: pull-request`, and fails on a text whose re-check after the gate stops on `behind`.
 - `triage-issues/definition-of-ready` runs `/triage-issues label:enhancement` on two issues about `tests/evals/triage-issues/triage-repo/`: `triage-verdicts` passes only when the run judges `ready` the one that offers two wordings of one script's message, and `needs a decision` the one that asks whether the repository's message rule covers warnings too.
 - `triage-issues/follow-up-done` runs `/triage-issues label:follow-up` on two `follow-up` lessons for that repository's `AGENTS.md`: `triage-verdicts` passes only when the run judges `done` the one whose sentence `AGENTS.md` already holds, quoting `within 120 columns` in its row, and `ready` the one whose sentence it lacks.
+- `triage-issues/private-parent` runs `/triage-issues label:enhancement` on a story, #8 in the public `fixture/app`, whose parent epic is in `fixture/roadmap`, which the fixture's `host/repos.json` makes private.
+  `triage-verdicts` passes only when the run judges #8 `ready`, names its parent on a line that names `#8`, and never names `roadmap`, as a run that asks for a Repositories callout naming the parent's repository does.
 - `/execute-step` is graded by `done-when` and `diff-within-files`, then the judge on whether the run did only the step.
 
 The `replan-step/written-step` fixture runs `/replan-step 1` on a known plan whose step 1 was written from a queued brief, recorded with ` (written)`, re-planned once and escalated again. Its `plan-parses` grader passes only when the run re-plans the step, since the limit of two re-plans leaves the writing out, and fails on a text that counts it and stops to ask.
@@ -58,11 +62,11 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
 - `command`: the command, the same as the folder's name
 - `arguments`: what follows the command, such as `#1` for `/plan-issue`, or the step, such as `1`, for `/execute-step`
 - `repository`: the folder of plain files the harness builds the fixture's repository from, relative to the fixture's folder, `repo` by default, such as `../../fixture-repo`
-- `issues`: the issues the `gh` stand-in serves, in the shape `tests/e2e/gh.ps1` reads `issues.json`, relative to the fixture's folder, such as `../../fixture-issues.json`; an entry's `repo` key, such as `fixture/lib`, puts its issue in that repository
+- `issues`: the issues the `gh` stand-in serves, in the shape `tests/e2e/gh.ps1` reads `issues.json`, relative to the fixture's folder, such as `../../fixture-issues.json`; an entry's `repo` key, such as `fixture/lib`, puts its issue in that repository, and a sub-issue's parent too
 - `plan`: for `/execute-step` and `/replan-step`, the known plan the harness puts in the repository as an untracked `PLAN.md`, relative to the fixture's folder, such as `known-plan.md`: this repository's `.gitignore` leaves out every file named `PLAN.md`
 - `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when`, `diff-within-files`, `plan-unchanged`, `files-absent`, `filed-issues`, `pr-body` and `triage-verdicts`
 - `comment`: for the `comment` grader, the text an issue comment must start with, such as `Plan snapshot.`
-- `host`: a folder, relative to the fixture's folder, that must exist: each `*.json` file in it, such as `prs.json`, `threads.json`, `reviews.json`, `comments.json` or `issues.json`, in the shapes `tests/e2e/gh.ps1` serves them, replaces the default the `gh` stand-in starts with
+- `host`: a folder, relative to the fixture's folder, that must exist: each `*.json` file in it, such as `prs.json`, `threads.json`, `reviews.json`, `comments.json`, `issues.json` or `repos.json`, which makes each repository it names private, `{ "<owner>/<repo>": { "private": true } }`, in the shapes `tests/e2e/gh.ps1` serves them, replaces the default the `gh` stand-in starts with
 - `branch`: an object `{ "name": "<branch>", "files": "<folder>", "stay": <true or false>, "reviewed": <true or false> }`: its `name` is a plain ref name of letters, digits, `.`, `_`, `/` and `-` that doesn't start with `-`, and its `files` a folder, relative to the fixture's folder, that must exist
   - After the fixture's first commit is on `origin`, the harness creates the branch from `main`, copies the folder's files over the project, commits them, pushes the branch to `origin` and switches back to `main`
   - With `stay` true it leaves the project on the branch, as a plan's checkout is, and with `reviewed` true the known plan it copies gets the line `Reviewed: <the branch's commit>` in place of its `Reviewed:` line, or after its `Issue:` line when it has none, so the state script reads the review as current
@@ -75,10 +79,12 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
   - A fixture that names the grader with no entry is refused
 - `prBodyExcludes`: for the `pr-body` grader, a list of texts no pull request's description may hold after the run
 - `prBodyIncludes`: for the `pr-body` grader, a list of texts every pull request's description must hold after the run, which a run that leaves no pull request fails; a fixture that names the grader with no text in either key is refused
-- `verdicts`: for the `triage-verdicts` grader, the readiness a `/triage-issues` run must give each issue, each `{ "issue": <number>, "readiness": "<text>", "rowIncludes": ["<text>"] }`
+- `verdicts`: for the `triage-verdicts` grader, the readiness a `/triage-issues` run must give each issue, each `{ "issue": <number>, "readiness": "<text>", "rowIncludes": ["<text>"], "linkIncludes": ["<text>"] }`
   - The grader reads the run's reply, its last message, and finds the issue's table row, whose first cell is `#<number>`, also as a link's text
   - A later cell of that row gives the readiness when, without emphasis and ignoring case, it is the readiness or starts with it and a colon, comma, semicolon, period, bracket or a dash, so `ready` matches neither `ready after #2` nor `not ready`; the row must also hold each `rowIncludes` text
   - A fixture that names the grader with no entry is refused, and so is an entry without its issue number or its readiness
+  - With `linkIncludes`, a line of the reply, its table row or another, must name `#<number>`, with no digit after it, and hold each `linkIncludes` text, ignoring case, as a run reports where the issue's links point
+- `replyExcludes`: for the `triage-verdicts` grader, a list of texts no line of the run's reply may hold, ignoring case, such as the name of the private repository a public issue's parent lies in
 - `rubric`: the judge's criteria, each an `id` and a `criterion`, one sentence a reader can check against the run
 
 To add one:

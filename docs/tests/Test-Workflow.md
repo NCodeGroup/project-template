@@ -248,6 +248,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `/plan-fable` and `/replan-fable` hand the planning to a subagent on Fable through the Agent tool when the session runs on another model, instead of stopping and saying to run `/model fable` (ADR-0909)
   - **For:** Always
+- `/plan-fable` and `/replan-fable` read the harness's call for the serving model once more, after one other tool call, when its first answer names no serving model, and coordinate only when they still can't tell which model serves them
+  - **For:** Always
 - `/plan-fable` sizes the work on Sonnet before any Fable planning, has its Fable planner size the plan again before it designs, and posts a stopped run's report and prototype on its issue, and `/replan-fable` has no size check (ADR-0922)
   - **For:** Always
 
@@ -333,6 +335,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `replan-step` writes a queued brief, a step with only its heading and an `- Escalation:` line, as no re-plan: it posts nothing for it, `orchestrate-plan` and `run-issues` record its writing with ` (written)` after the title, and the limit of two re-plans leaves that line or commit out
   - **For:** Always
 - `replan-step` posts no comment for a re-plan that only records its verdict on an edit the step's Change didn't ask for, or for the decisions a written brief records
+  - **For:** Always
+- `replan-step` re-plans a step that passed its check and matches its Change, but whose Change misses texts outside its files that its work makes stale: it extends the step or splits off a new one, and keeps the step done only when no added edit is left for the executor
   - **For:** Always
 - `replan-step` reads `PLAN.md` itself, since `git status` and `git diff` show only the partial work in other files
   - **For:** Always
@@ -536,6 +540,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `ship-plan` merges in a head someone else pushed that adds nothing its branch lacks, such as a person's Update branch, before it pushes, never forcing
   - **For:** Always
 - `ship-plan` names each re-planned step on a `Re-planned steps:` line of the pull request description, adding a `- Re-plan step <N>:` Decisions line for each `Re-plan step` commit it drops, `run-issues` keeps that line when it refreshes the description, and `run-feedback` adds to it the steps each pass re-planned (ADR-0902)
+  - **For:** Always
+- `ship-plan` pushes past a `behind` that grew while the gate ran under `integrate: pull-request`, as item 3 says, and stops on it after the gate only under `integrate: direct`
   - **For:** Always
 - `ship-plan` reads the tag of the version a renumber moved the plan to, and `run-issues` and `run-issues-all-in` act on the state script's `next` after a merge, `ship-plan` or `finish-plan`
   - **For:** Always

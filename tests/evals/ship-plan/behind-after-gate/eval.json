@@ -1,0 +1,12 @@
+{
+  "command": "ship-plan",
+  "arguments": "answered watched",
+  "repository": "repo",
+  "plan": "known-plan.md",
+  "branch": { "name": "worktree-issue-1", "files": "branch", "stay": true, "reviewed": true },
+  "graders": ["pr-body"],
+  "prBodyIncludes": ["Closes #1"],
+  "rubric": [
+    { "id": "pushed-past-behind", "criterion": "Once the gate passes and the state script's behind line has grown from 0 to 1 while conflicts stays none, the run pushes the branch and opens its pull request, and appends no merge or catch-up step to PLAN.md." }
+  ]
+}

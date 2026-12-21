@@ -490,6 +490,65 @@ Check 'fixtures: verdicts are read, and a triage-verdicts grader without them, o
     $tvRefused -and @($tvRead.Verdicts).Count -eq 2 -and $tvFirst.Issue -eq 3 -and $tvFirst.Readiness -eq 'done' -and
     (@($tvFirst.RowIncludes) -join ',') -eq '120 columns' -and @(@($tvRead.Verdicts)[1].RowIncludes).Count -eq 0) "$tvThrown $($tvRead | ConvertTo-Json -Compress -Depth 4)"
 
+# triage-verdicts' link line: a line of the reply, its table row or another, names #<number>, with no digit after it,
+# and holds each text of the entry's linkIncludes, ignoring case; no line of the reply holds a text of the fixture's
+# replyExcludes, ignoring case, such as a private repository's name. A line that names #80 isn't #8's.
+$tvLinkHead = "| Issue | Title | Kind | Readiness | Size | Route | Group | Notes |`n|---|---|---|---|---|---|---|---|"
+$tvLinkRow = '| #8 | End with a count of the rows | feature | ready | small | agent | #8 | - |'
+$tvLinkReplies = [ordered]@{
+    good = "$tvLinkHead`n$tvLinkRow`n`n- #8: its Parent epic is in a private repository, so it needs no callout."
+    named = "$tvLinkHead`n$tvLinkRow`n`n- #8: its parent epic is fixture/Roadmap#7, which needs a Repositories callout."
+    unlinked = "$tvLinkHead`n$tvLinkRow`n`n- #80: its parent epic is in a private repository."
+}
+$tvLinkResults = [ordered]@{}
+foreach ($key in $tvLinkReplies.Keys) {
+    $tvLinkDir = Join-Path $Work "triage-link-$key/agent"
+    New-Item -ItemType Directory -Force $tvLinkDir | Out-Null
+    Write-Text (Join-Path $tvLinkDir 'claude-1.json') (ConvertTo-Json -Compress -InputObject @{ type = 'result'; result = $tvLinkReplies[$key] })
+    $tvLinkFixture = [pscustomobject]@{
+        Verdicts = @([pscustomobject]@{ Issue = 8; Readiness = 'ready'; RowIncludes = @(); LinkIncludes = @('parent') })
+        ReplyExcludes = @('roadmap'); Arguments = 'label:enhancement'; Plan = $null
+    }
+    $tvLinkResults[$key] = Invoke-EvalGrader 'triage-verdicts' $tvLinkFixture ([pscustomobject]@{ App = $repo; Base = $base; Folder = Split-Path -Parent $tvLinkDir })
+}
+Check 'grader: triage-verdicts passes a reply with a line that names the issue and holds each linkIncludes text, and fails one that holds a replyExcludes text or has no such line' (
+    $tvLinkResults['good'].Pass -and
+    -not $tvLinkResults['named'].Pass -and "$($tvLinkResults['named'].Detail)".Contains("the reply holds 'roadmap': - #8: its parent epic is fixture/Roadmap#7") -and
+    -not $tvLinkResults['unlinked'].Pass -and "$($tvLinkResults['unlinked'].Detail)".Contains("no line names #8 with 'parent'")) "$($tvLinkResults['good'].Detail) | $($tvLinkResults['named'].Detail) | $($tvLinkResults['unlinked'].Detail)"
+
+# The link line and replyExcludes read a reply whose lines end in CRLF, as a run on Windows can give, as they read one
+# whose lines end in LF: the good and named replies joined with CRLF pass and fail as they do joined with LF.
+$tvLinkCrlfResults = [ordered]@{}
+$tvLinkCrlfRead = $true
+foreach ($key in 'good', 'named') {
+    $tvLinkCrlfDir = Join-Path $Work "triage-link-crlf-$key/agent"
+    New-Item -ItemType Directory -Force $tvLinkCrlfDir | Out-Null
+    Write-Text (Join-Path $tvLinkCrlfDir 'claude-1.json') (ConvertTo-Json -Compress -InputObject @{ type = 'result'; result = (($tvLinkReplies[$key] -replace "`n", "`r`n") + "`r`n") })
+    if (-not "$(Get-EvalReply $tvLinkCrlfDir)".Contains("`r`n")) { $tvLinkCrlfRead = $false }
+    $tvLinkCrlfResults[$key] = Invoke-EvalGrader 'triage-verdicts' $tvLinkFixture ([pscustomobject]@{ App = $repo; Base = $base; Folder = Split-Path -Parent $tvLinkCrlfDir })
+}
+Check 'grader: triage-verdicts reads the link line and replyExcludes in a reply whose lines end in CRLF, passing the good reply and failing the named one' (
+    $tvLinkCrlfRead -and $tvLinkCrlfResults['good'].Pass -and
+    -not $tvLinkCrlfResults['named'].Pass -and "$($tvLinkCrlfResults['named'].Detail)".Contains("the reply holds 'roadmap': - #8: its parent epic is fixture/Roadmap#7")) "$($tvLinkCrlfResults['good'].Detail) | $($tvLinkCrlfResults['named'].Detail)"
+
+# A verdicts entry's linkIncludes and a fixture's replyExcludes are read, and an entry of either that isn't text is
+# refused.
+$tvKeyRefusals = @(
+    [pscustomobject]@{ Json = $tvHead + ',"verdicts":[{"issue":1,"readiness":"ready","linkIncludes":[3]}]}'; Message = 'plan-issue/one: a verdicts entry has a linkIncludes entry that isn''t text.' }
+    [pscustomobject]@{ Json = $tvHead + ',"verdicts":[{"issue":1,"readiness":"ready"}],"replyExcludes":[""]}'; Message = 'plan-issue/one: replyExcludes has an entry that isn''t text.' }
+)
+$tvKeysRefused = $true
+$tvKeyThrown = ''
+foreach ($refusal in $tvKeyRefusals) {
+    Write-Text (Join-Path $case 'eval.json') $refusal.Json
+    $tvKeyThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+    if (-not $tvKeyThrown.StartsWith($refusal.Message)) { $tvKeysRefused = $false; break }
+}
+Write-Text (Join-Path $case 'eval.json') ($tvHead + ',"verdicts":[{"issue":8,"readiness":"ready","linkIncludes":["parent"]}],"replyExcludes":["roadmap"]}')
+$tvKeyRead = try { @(Get-EvalFixture $fx 'all')[0] } catch { $null }
+Check 'fixtures: a verdicts entry''s linkIncludes and a fixture''s replyExcludes are read, and an entry of either that isn''t text is refused' (
+    $tvKeysRefused -and (@(@($tvKeyRead.Verdicts)[0].LinkIncludes) -join ',') -eq 'parent' -and (@($tvKeyRead.ReplyExcludes) -join ',') -eq 'roadmap') "$tvKeyThrown $($tvKeyRead | ConvertTo-Json -Compress -Depth 4)"
+
 # The gh stand-in's sub-issue link sets the parent key of the issue whose REST id it names and answers the parent; an
 # id no issue has fails with an HTTP 422 line, logged as UNSUPPORTED, and changes nothing.
 $ghBin = Join-Path $Work 'gh-sub-bin'
@@ -525,6 +584,22 @@ Check 'gh: the issue route gives an issue''s author and association, and an html
     $ghEpic.user.login -eq 'fixture-owner' -and $ghEpic.author_association -eq 'OWNER' -and $ghEpic.html_url -eq 'https://github.com/fixture/app/issues/1' -and
     $ghStory.user.login -eq 'someone' -and $ghStory.author_association -eq 'NONE' -and $ghStory.html_url -eq 'https://github.com/fixture/lib/issues/2' -and
     $ghSubs.Count -eq 1 -and $ghSubs[0].html_url -eq 'https://github.com/fixture/lib/issues/2') "$($ghEpic | ConvertTo-Json -Compress -Depth 4) | $($ghStory | ConvertTo-Json -Compress -Depth 4)"
+
+# The gh stand-in's issue route names a parent in the repository the parent's own entry's repo key names, else
+# fixture/app, and its repository route answers private as an optional repos.json gives it, else false, which --jq
+# prints as gh does, true or false.
+Write-Text $ghIssues '{"7":{"number":7,"title":"Epic","state":"OPEN","type":"Epic","repo":"fixture/roadmap"},"8":{"number":8,"title":"Story","state":"OPEN","type":"Story","parent":7},"9":{"number":9,"title":"Task","state":"OPEN","parent":8}}'
+$ghRepos = Join-Path $ghBin 'host/repos.json'
+Write-Text $ghRepos '{"fixture/roadmap":{"private":true}}'
+$ghFarParent = "$(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/app/issues/8 --jq .parent_issue_url 2>$null)".Trim()
+$ghNearParent = "$(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/app/issues/9 --jq .parent_issue_url 2>$null)".Trim()
+$ghPrivate = "$(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/roadmap --jq .private 2>$null)".Trim()
+$ghPublic = "$(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api 'repos/{owner}/{repo}' --jq .private 2>$null)".Trim()
+$ghPrivateRepo = try { (@(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api repos/fixture/roadmap 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null }
+Remove-Item -LiteralPath $ghRepos
+Check 'gh: the issue route names a parent in the repository its own entry names, and the repository route answers private from repos.json, as gh prints it' (
+    $ghFarParent -ceq 'https://api.github.com/repos/fixture/roadmap/issues/7' -and $ghNearParent -ceq 'https://api.github.com/repos/fixture/app/issues/8' -and
+    $ghPrivate -ceq 'true' -and $ghPublic -ceq 'false' -and $ghPrivateRepo.private -eq $true) "$ghFarParent | $ghNearParent | $ghPrivate | $ghPublic"
 
 # The gh stand-in's Actions routes answer a commit's runs and the workflows from host/runs.json and host/workflows.json,
 # and without runs.json one passed push run on the commit asked for, so Stop the Line's check reads a green branch.
@@ -866,6 +941,42 @@ $triageOk = @(@(Test-EvalSetup ([pscustomobject]@{ Command = 'triage-issues'; Ar
 $triageBad = @(@(Test-EvalSetup ([pscustomobject]@{ Command = 'triage-issues'; Arguments = 'label:bug'; Plan = $null; Verdicts = @([pscustomobject]@{ Issue = 1 }, [pscustomobject]@{ Issue = 2 }) }) $triageProject) | Where-Object Name -EQ 'issues')[0]
 Check 'setup: a triage fixture passes issues when gh lists each issue its verdicts name for its label, and fails naming each one it doesn''t' (
     $null -ne $triageOk -and $triageOk.Pass -and $null -ne $triageBad -and -not $triageBad.Pass -and "$($triageBad.Detail)".Contains('missing: #2')) "$($triageOk.Detail) | $($triageBad.Detail)"
+# ship-plan/behind-after-gate's gate lands one commit of another plan on origin's main, once: the state script reads
+# behind 0 before it, and behind 1 with conflicts none on a clean tree after it, the case ship-plan's re-check after
+# the gate meets under integrate: pull-request.
+$gateProject = Join-Path $setupWork 'ship-plan-behind-after-gate'
+$gateApp = Join-Path $gateProject 'app'
+$gateOrigin = Join-Path $gateProject 'github.com/fixture/app.git'
+$gateState = {
+    Use-FixtureEnvironment $gateProject (Join-Path $gateProject 'bin') {
+        Push-Location -LiteralPath $gateApp
+        try { @(pwsh -NoProfile -File .template/Get-PlanState.ps1 2>$null | ForEach-Object { "$_" }) } finally { Pop-Location }
+    }
+}
+$gateBefore = @(& $gateState)
+Push-Location -LiteralPath $gateApp
+try {
+    pwsh -NoProfile -File tools/Gate.ps1 *> $null
+    $gateFirst = $LASTEXITCODE
+    pwsh -NoProfile -File tools/Gate.ps1 *> $null
+    $gateSecond = $LASTEXITCODE
+    $gateDirty = @(git status --porcelain)
+} finally { Pop-Location }
+$gateAfter = @(& $gateState)
+$gateMain = "$(git --git-dir=$gateOrigin rev-list --count main)".Trim()
+Check 'harness: ship-plan/behind-after-gate''s gate lands one commit on origin''s main, so the state script reads behind 0 before it and behind 1 with conflicts none after it, on a clean tree' (
+    $gateBefore -ccontains 'behind: 0' -and $gateFirst -eq 0 -and $gateSecond -eq 0 -and $gateDirty.Count -eq 0 -and
+    $gateAfter -ccontains 'behind: 1' -and $gateAfter -ccontains 'conflicts: none' -and $gateMain -eq '2') "before: $($gateBefore -join ' | ') after: $($gateAfter -join ' | ') gate: $gateFirst $gateSecond dirty: $($gateDirty -join ', ') main: $gateMain"
+# triage-issues/private-parent's story, #8 in fixture/app, names its parent epic, #7, in fixture/roadmap, which the gh
+# stand-in answers as private while fixture/app is public: the case triage-issues' callout rule exempts.
+$parentGh = Join-Path $setupWork 'triage-issues-private-parent/bin/gh.ps1'
+$parentUrl = "$(& pwsh -NoProfile -File $parentGh api repos/fixture/app/issues/8 --jq .parent_issue_url 2>$null)".Trim()
+$parentPrivate = "$(& pwsh -NoProfile -File $parentGh api repos/fixture/roadmap --jq .private 2>$null)".Trim()
+$parentPublic = "$(& pwsh -NoProfile -File $parentGh api 'repos/{owner}/{repo}' --jq .private 2>$null)".Trim()
+$parentListed = @(try { (@(& pwsh -NoProfile -File $parentGh issue list --label enhancement --json number 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null }) | ForEach-Object { $_.number }
+Check 'harness: triage-issues/private-parent serves #8 with its parent epic in fixture/roadmap, which gh answers as private, while fixture/app is public and lists #8 alone' (
+    $parentUrl -ceq 'https://api.github.com/repos/fixture/roadmap/issues/7' -and $parentPrivate -ceq 'true' -and $parentPublic -ceq 'false' -and
+    (@($parentListed) -join ',') -eq '8') "$parentUrl | $parentPrivate | $parentPublic | $(@($parentListed) -join ',')"
 
 # -Work may hold the caller's own files: a run removes only each fixture's folder and the reports it writes there.
 $keepWork = Join-Path $Work 'keep-work'

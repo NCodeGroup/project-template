@@ -123,9 +123,13 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
                 if ($entry.readiness -isnot [string] -or -not $entry.readiness.Trim()) { throw "${id}: a verdicts entry lacks readiness." }
                 $rowIncludes = @($entry.rowIncludes | Where-Object { $null -ne $_ })
                 if (@($rowIncludes | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: a verdicts entry has a rowIncludes entry that isn't text." }
-                $verdicts += [pscustomobject]@{ Issue = [int]$entry.issue; Readiness = $entry.readiness.Trim(); RowIncludes = $rowIncludes }
+                $linkIncludes = @($entry.linkIncludes | Where-Object { $null -ne $_ })
+                if (@($linkIncludes | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: a verdicts entry has a linkIncludes entry that isn't text." }
+                $verdicts += [pscustomobject]@{ Issue = [int]$entry.issue; Readiness = $entry.readiness.Trim(); RowIncludes = $rowIncludes; LinkIncludes = $linkIncludes }
             }
             if ('triage-verdicts' -in $graders -and -not $verdicts) { throw "${id}: graders has triage-verdicts and verdicts names no issue." }
+            $replyExcludes = @($json.replyExcludes | Where-Object { $null -ne $_ })
+            if (@($replyExcludes | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: replyExcludes has an entry that isn't text." }
             $rubric = @($json.rubric | Where-Object { $_ })
             foreach ($entry in $rubric) {
                 if (-not $entry.id -or -not $entry.criterion) { throw "${id}: a rubric entry lacks id or criterion." }
@@ -134,7 +138,7 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
                 Name = $id; Folder = $caseDir.FullName; Command = $json.command; Arguments = $json.arguments
                 Repository = $paths['repository']; Issues = $paths['issues']; Plan = $paths['plan']
                 HostSeed = $hostSeed; Branch = $branch; Siblings = $siblings; Target = $target; Absent = $absent
-                Filed = $filed; PrBodyExcludes = $prExcludes; PrBodyIncludes = $prIncludes; Verdicts = $verdicts
+                Filed = $filed; PrBodyExcludes = $prExcludes; PrBodyIncludes = $prIncludes; Verdicts = $verdicts; ReplyExcludes = $replyExcludes
                 Graders = $graders; Comment = $json.comment; Rubric = $rubric
             }
         }
@@ -377,14 +381,18 @@ function Get-EvalReply([string]$AgentDir) {
 # text of its rowIncludes. An issue's row is a table line whose first cell is #<number>, also as a link's text. A
 # later cell gives the readiness when, without emphasis or code marks and ignoring case, it is the readiness, or
 # starts with it and then a colon, comma, semicolon, period, bracket or a dash and a space, so "Needs a decision
-# (ADR-0001)" gives needs a decision, and neither "ready after #2" nor "not ready" gives ready.
-function Test-EvalTriageVerdicts([string]$AgentDir, $Verdicts) {
+# (ADR-0001)" gives needs a decision, and neither "ready after #2" nor "not ready" gives ready. An issue's link line is
+# a line of the reply, a table row or not, that names #<number>, with no digit after it, and holds each text of its
+# linkIncludes, ignoring case, as a run reports where the issue's links point; no line of the reply holds a text of
+# the fixture's replyExcludes, ignoring case, such as the name of a private repository.
+function Test-EvalTriageVerdicts([string]$AgentDir, $Verdicts, [string[]]$ReplyExcludes = @()) {
     $name = 'triage-verdicts'
     $reply = Get-EvalReply $AgentDir
     if ($null -eq $reply) {
         return New-EvalResult $name $false "no reply in ${AgentDir}: neither claude-1.json's result nor an assistant.message in copilot-1.jsonl holds text"
     }
-    $lines = @($reply -split "`r?`n" | Where-Object { $_.TrimStart().StartsWith('|') })
+    $all = @($reply -split "`r?`n")
+    $lines = @($all | Where-Object { $_.TrimStart().StartsWith('|') })
     $problems = @()
     foreach ($verdict in @($Verdicts)) {
         $issueRows = @($lines | Where-Object {
@@ -405,6 +413,19 @@ function Test-EvalTriageVerdicts([string]$AgentDir, $Verdicts) {
             $with = if (@($verdict.RowIncludes).Count) { " with $((@($verdict.RowIncludes) | ForEach-Object { "'$_'" }) -join ', ')" } else { '' }
             $problems += "#$($verdict.Issue)'s row doesn't give readiness '$($verdict.Readiness)'${with}: $($issueRows[0].Trim())"
         }
+        $links = @(@($verdict.LinkIncludes) | Where-Object { $_ })
+        if ($links.Count) {
+            $pattern = "(?<![0-9])#$($verdict.Issue)(?![0-9])"
+            $linked = @($all | Where-Object {
+                    $line = $_
+                    $line -match $pattern -and @($links | Where-Object { $line.IndexOf("$_", [StringComparison]::OrdinalIgnoreCase) -lt 0 }).Count -eq 0
+                })
+            if (-not $linked.Count) { $problems += "no line names #$($verdict.Issue) with $((@($links) | ForEach-Object { "'$_'" }) -join ', ')" }
+        }
+    }
+    foreach ($text in @($ReplyExcludes | Where-Object { $_ })) {
+        $hit = @($all | Where-Object { $_.IndexOf("$text", [StringComparison]::OrdinalIgnoreCase) -ge 0 })
+        if ($hit.Count) { $problems += "the reply holds '$text': $($hit[0].Trim())" }
     }
     if ($problems) { return New-EvalResult $name $false ($problems -join '; ') }
     New-EvalResult $name $true "each of $(@($Verdicts).Count) issues' rows gives its readiness"
@@ -680,7 +701,7 @@ function Invoke-EvalGrader([string]$Name, $Fixture, $Project) {
         'pr-body' { Test-EvalPrBody $Project.HostDir $Fixture.PrBodyExcludes $Fixture.PrBodyIncludes }
         'reviewed-both' { Test-EvalReviewedBoth $planFolder $Project.Target }
         'target-pr' { Test-EvalTargetPr $Project.HostDir "fixture/$($Fixture.Target.Sibling)" $Fixture.Branch.Name "$(git -C $Project.Target rev-parse HEAD)".Trim() }
-        'triage-verdicts' { Test-EvalTriageVerdicts (Join-Path $Project.Folder 'agent') $Fixture.Verdicts }
+        'triage-verdicts' { Test-EvalTriageVerdicts (Join-Path $Project.Folder 'agent') $Fixture.Verdicts $Fixture.ReplyExcludes }
     }
 }
 
