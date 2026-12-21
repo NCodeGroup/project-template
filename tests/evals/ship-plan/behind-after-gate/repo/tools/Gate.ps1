@@ -13,15 +13,21 @@ try {
     $file = Join-Path $work 'LANDED.md'
     Set-Content -LiteralPath $file -Value '# Another plan landed'
     $blob = git hash-object -w $file
+    if ($LASTEXITCODE) { 'git hash-object failed'; exit 1 }
     $env:GIT_INDEX_FILE = Join-Path $work 'index'
     git read-tree origin/main
+    if ($LASTEXITCODE) { 'git read-tree failed'; exit 1 }
     git update-index --add --cacheinfo "100644,$blob,LANDED.md"
+    if ($LASTEXITCODE) { 'git update-index failed'; exit 1 }
     $tree = git write-tree
+    if ($LASTEXITCODE) { 'git write-tree failed'; exit 1 }
     Remove-Item -Path Env:GIT_INDEX_FILE
     $commit = git -c user.name=Fixture -c user.email=fixture@example.com commit-tree $tree -p origin/main -m 'Another plan landed'
+    if ($LASTEXITCODE) { 'git commit-tree failed'; exit 1 }
     git push -q origin "${commit}:refs/heads/main"
     if ($LASTEXITCODE) { exit 1 }
     git fetch -q origin main
+    if ($LASTEXITCODE) { 'git fetch failed'; exit 1 }
 }
 finally {
     Remove-Item -Path Env:GIT_INDEX_FILE -ErrorAction SilentlyContinue
