@@ -403,9 +403,9 @@ Check 'check-markdown.mjs: names a missing file and a missing heading, skips cod
 $fixtureOutput = node $markdownScript $markdownB 2>&1 | Out-String
 Check 'check-markdown.mjs: a file whose links resolve passes' ($LASTEXITCODE -eq 0 -and $fixtureOutput.Contains('every relative link resolves')) $fixtureOutput.Trim()
 $markdownC = Join-Path $markdownFixture 'c.md'
-[IO.File]::WriteAllText($markdownC, "# C`n`n- [ADR-0001](b.md)`n- [ADR-0002](b.md): A named record`n- See [ADR-0003](b.md), which decides it.`n")
+[IO.File]::WriteAllText($markdownC, "# C`n`n- [ADR-0001](b.md)`n- [ADR-0002](b.md): A named record`n- See [ADR-0003](b.md), which decides it.`n- [ADR-0004](b.md)`n  and what this record adds to the one above`n- [ADR-0005](b.md)`n  - a nested item, which is no text of the item above`n")
 $fixtureOutput = node $markdownScript $markdownC 2>&1 | Out-String
-Check 'check-markdown.mjs: names a list item that only links a decision record, and passes one that names its title and a citation in a sentence' ($LASTEXITCODE -eq 1 -and $fixtureOutput.Contains('c.md:3: a list item that only links a decision record') -and ([regex]::Matches($fixtureOutput, 'only links a decision record').Count -eq 1)) $fixtureOutput.Trim()
+Check 'check-markdown.mjs: names a list item that only links a decision record, also one whose next line is a nested item, and passes one that names its title, a citation in a sentence and one whose indented next line goes on with its text' ($LASTEXITCODE -eq 1 -and $fixtureOutput.Contains('c.md:3: a list item that only links a decision record') -and $fixtureOutput.Contains('c.md:8: a list item that only links a decision record') -and ([regex]::Matches($fixtureOutput, 'only links a decision record').Count -eq 2)) $fixtureOutput.Trim()
 $markdownRepo = Join-Path $nodeFixture 'markdown-git'
 New-Item -ItemType Directory -Force (Join-Path $markdownRepo 'docs'), (Join-Path $markdownRepo 'ignored') | Out-Null
 [IO.File]::WriteAllText((Join-Path $markdownRepo 'README.md'), "[guide](docs/guide.md)`n")
@@ -930,6 +930,16 @@ foreach ($case in $cases) {
             $nestedEmptyOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'empty') 2>&1 | ForEach-Object { "$_" })
             $nestedEmptyCode = $LASTEXITCODE
             Check "${name}: .template/Test-NestedCalls.ps1 says none and exits 0 for a folder that holds no C# file" ($nestedEmptyCode -eq 0 -and ($nestedEmptyOut -join "`n") -ceq 'Nested calls: none') ($nestedEmptyOut -join ' | ')
+            # pwsh -File passes -Path a,b as one string, which the script reads as a list of paths.
+            $nestedListOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path "$(Join-Path $nestedFolder 'src'),$(Join-Path $nestedFolder 'clean')" 2>&1 | ForEach-Object { "$_" })
+            $nestedListCode = $LASTEXITCODE
+            Check "${name}: .template/Test-NestedCalls.ps1 reads a -Path that pwsh -File passes as one comma-separated string as a list of paths" ($nestedListCode -eq 1 -and ($nestedListOut -join "`n") -ceq $nestedWant) ($nestedListOut -join ' | ')
+            # A -Path entry that names an existing folder is kept whole, also when the folder's name holds a comma.
+            New-Item -ItemType Directory -Force (Join-Path $nestedFolder 'with,comma') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $nestedFolder 'with,comma\Comma.cs'), "class Comma`n{`n    void M() => A(B());`n}`n")
+            $nestedCommaOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'with,comma') 2>&1 | ForEach-Object { "$_" })
+            $nestedCommaCode = $LASTEXITCODE
+            Check "${name}: .template/Test-NestedCalls.ps1 keeps whole a -Path entry that names an existing folder whose name holds a comma" ($nestedCommaCode -eq 1 -and ($nestedCommaOut -join "`n") -ceq "with,comma/Comma.cs:3:19: B() in an argument of A`nNested calls: 1 found") ($nestedCommaOut -join ' | ')
             $nestedMissingPath = Join-Path $nestedFolder 'missing'
             $nestedMissingOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path $nestedMissingPath 2>&1 | ForEach-Object { "$_" })
             $nestedMissingCode = $LASTEXITCODE

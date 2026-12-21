@@ -29,7 +29,7 @@ From this repository's clone, `.\Update-Project.ps1 -Path C:\src\qso-viewer` doe
   - **Purpose:** Stage the update instead of committing it
 - `-TemplateClone`
   - **Default:** None: the script clones the template
-  - **Purpose:** A clone of the template to read instead of cloning one; when `_src_path` names a folder that isn't on this PC, its `origin` remote becomes the project's template address ([The Template's Address](update-project.md#the-templates-address))
+  - **Purpose:** A clone of the template to read instead of cloning one; when `_src_path` names a folder that isn't on this PC, its `origin` remote becomes the project's template address ([The Template's Address](update-project.md#the-templates-address)). A relative path counts from the folder the update starts in, and one that names no folder stops the update before it changes anything
 
 ## How It Runs
 

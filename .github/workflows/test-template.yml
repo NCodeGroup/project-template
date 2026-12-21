@@ -254,7 +254,9 @@ jobs:
       - name: Fail on an alert ADR-0077 doesn't accept
         run: node tests/node/codeql-alerts.mjs codeql-results/actions.sarif template/docs/decisions/project-template/0077-the-templates-ci-runs-codeql-on-the-workflows-it-renders.md
 
-  # The ruleset requires a check named test: this job passes only when every suite and every workflows analysis passed.
+  # The ruleset requires a check named test, and a check named after each matrix entry of the suite job that its
+  # required_status_checks rule lists: renaming, grouping or removing such an entry changes a required check. This job
+  # passes only when every suite and every workflows analysis passed.
   test:
     needs: [suite, workflows]
     if: always()

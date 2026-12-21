@@ -14,7 +14,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always
 - `.github/workflows/test-template.yml` sets up Node.js from `.node-version` with `actions/setup-node`, `tests/node/package.json` pins every package exactly and pnpm in `packageManager`, `pnpm-lock.yaml` is its only lock file, `pnpm-workspace.yaml` sets `minimumReleaseAge: 4320` and `strictDepBuilds: true`, and `.github/dependabot.yml` has an `npm` entry for `/tests/node` that moves them
   - **For:** Always
-- `check-markdown.mjs` names a list item that only links a decision record, and passes one that names its title and a citation in a sentence
+- `check-markdown.mjs` names a list item that only links a decision record, also one whose next line is a nested item, and passes one that names its title, a citation in a sentence and one whose indented next line goes on with its text
   - **For:** Always
 - `docs/tests.md` links a page in `docs/tests/` that exists for every `tests/Test-*.ps1` script, and `docs/layout.md` gives each its own ``- `tests/<name>`:`` item, so every suite is described — after the same check names, on a fixture, a script with no layout item, one whose page is missing and one `docs/tests.md` links to no page
   - **For:** Always
@@ -55,7 +55,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Always, including CI
 - Every `_exclude` pattern excludes nothing when `workflow_tools` is missing
   - **For:** Always
-- Every `node --test` case of `tests/node/apply-plan-step.test.mjs` passes, which drive `template/.template/apply-plan-step.mjs` on fixture plans: each edit shape, a text to find that occurs no time or twice, fences, blank and under-indented lines, CRLF files and plans, paths outside the root, `--check` and its exit codes
+- Every `node --test` case of `tests/node/apply-plan-step.test.mjs` passes, which drive `template/.template/apply-plan-step.mjs` on fixture plans: each edit shape, a text to find that occurs no time or twice, fences, blank and under-indented lines, CRLF files and plans, paths outside the root, a line that opens an edit in a shape the plan format doesn't give, `--check` and its exit codes
   - **For:** Always
 - Every `node --test` case of `tests/node/feedback-digest.test.mjs` passes, which drive `tools/feedback-digest.mjs` with seeded issues and a stand-in `gh`: it groups `feedback` issues by command and likely cause, flags a seeded fix that didn't hold, keeps only the issues the project's own people or the run's login wrote, stops on a failed read, and posts with `--comment`
   - **For:** Always
@@ -247,6 +247,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** .NET, or every other stack
 - `.template/Test-NestedCalls.ps1` names each call or `new` expression nested in another call's arguments, in an operand, an interpolation hole or an assertion too, by file, line and column, leaves a lambda, `nameof(...)` and an `obj` folder alone, and says none for a file without one
   - It says none and exits 0 for a folder that holds no C# file, and exits 2, naming what it can't find, for a `-Path` entry or a `-Root` folder that doesn't exist
+  - It reads a `-Path` that `pwsh -File` passes as one comma-separated string as a list of paths, and keeps whole an entry that names an existing file or folder, such as a folder whose name holds a comma
   - With `-Base`, it names only the sites on the lines that differ from that commit, in a changed file and an untracked one, and exits 2 when Git can't read the commit, and it reads each path whichever prefix Git's `diff.mnemonicPrefix` or `diff.noprefix` gives it
   - **For:** The `dotnet` and `dotnet-library` renders
 - `docs/api-compatibility.md` says an experimental API's entries start with its diagnostic ID in brackets, and that adding or removing the attribute replaces the shipped entries, whose `*REMOVED*` lines `Update-PublicApi.ps1` adds
@@ -361,7 +362,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - The root wrapper updates another project by `-Path`
   - The root wrapper's update keeps Copier's mirror out of the `COPIER_CACHE_DIR` it was given, in a folder of its own, and puts the variable back
   - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`; the root wrapper on a Node.js project, in `tests/Test-ProjectUpdateHooks.ps1`
-- An update commits `.template/template-owned.txt`, the files the template owns in the project in ordinal order, without a project-owned file
+- An update commits `.template/template-owned.txt`, the files the template owns in the project in ordinal order, without a project-owned file or the list itself
+  - The update lists it as added under `Template <from> -> <to>:` the first time it writes it
   - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`
 
 ## Node.js

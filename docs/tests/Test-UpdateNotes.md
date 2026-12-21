@@ -29,6 +29,7 @@
   - The update names the files that reference Nerdbank.GitVersioning themselves only when `build/ProjectTemplate.props` references it too
   - With `release: tag+release`, the update names each workflow the `nuget_publisher` answer names that has no `workflow_dispatch` trigger
   - Run offline, the update takes a blank `license` answer from `package_license`, saying so, unless `-Data` gives a license
+  - Run offline from the folder that holds a tagged template clone, the update reads a relative `-TemplateClone` from that folder, as it reads an absolute one, and stops, naming `-TemplateClone`, for one that names no folder
   - For a .NET library on GitHub, or a project with the `container_dockerfile` answer and `publish-image.yml`, whose `AGENTS.md` says `release: none` or `tag` or has no release line, the update:
     - names the change to `- release: tag+release`, citing ADR-0071 and `publish-image.yml` for an image and ADR-0137 only for a library
     - gives a library that also builds an image one note, naming both publishing workflows

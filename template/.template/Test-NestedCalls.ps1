@@ -23,7 +23,9 @@
     was given, such as a -Path or -Root that doesn't exist, a git command that fails or no C# parser in PowerShell.
 
 .PARAMETER Path
-    The files and folders to read. Defaults to -Root. Not used with -Base.
+    The files and folders to read. Defaults to -Root. Not used with -Base. Give several as a list, such as -Path
+    src,tests, also through pwsh -File, which passes that list as the one string 'src,tests': an entry that holds a
+    comma and names no file or folder as given is read as a list of paths separated by commas.
 
 .PARAMETER Base
     The commit to compare with, such as origin/main or a merge base: only the changed lines' sites are named.
@@ -36,6 +38,9 @@
 
 .EXAMPLE
     ./.template/Test-NestedCalls.ps1 -Base origin/main
+
+.EXAMPLE
+    pwsh -NoProfile -File ./.template/Test-NestedCalls.ps1 -Path src,tests
 #>
 [CmdletBinding()]
 param(
@@ -100,6 +105,8 @@ if ($Base) {
     if ($LASTEXITCODE) { "git ls-files failed with exit code $LASTEXITCODE."; exit 2 }
     foreach ($file in $untracked) { $files[$file] = $null }
 } else {
+    # pwsh -File passes -Path src,tests as the one string 'src,tests': an entry that names nothing as given is a list.
+    $Path = @(foreach ($entry in $Path) { if ($entry.Contains(',') -and -not (Test-Path -LiteralPath $entry)) { $entry -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } } else { $entry } })
     if (-not $Path) { $Path = @($Root) }
     foreach ($entry in $Path) {
         if (-not (Test-Path -LiteralPath $entry)) { "No such file or folder: $entry"; exit 2 }

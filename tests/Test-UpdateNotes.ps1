@@ -131,6 +131,9 @@
                 read the project's changes; Test-EditKept then finds the edit kept.
       newest-tag Get-NewestTag picks the newest version tag and ignores a tag in other Unicode digits.
       package-license The update, run offline against a template clone without tags, takes a blank license answer from package_license, says so and goes on to read the template's tags; without package_license it still stops on the license, and -Data's license wins.
+      template-clone The update, run offline from the folder that holds a tagged template clone, reads a relative
+                -TemplateClone from that folder, as it reads an absolute one, and stops, naming -TemplateClone, for
+                one that names no folder.
 
 .PARAMETER Work
     The scratch folder, deleted and recreated. Defaults to project-template-update-notes-test-<process ID> in the temp
@@ -1481,6 +1484,36 @@ $packageLicense = & {
     }
 }
 $packageLicense
+
+# template-clone: Update-Project.ps1, run offline from the folder that holds a tagged template clone, on a committed
+# project whose origin/main makes main its default branch, so it stops, naming the version it read, before Copier runs.
+$templateClone = & {
+    $tpl = Join-Path $Work 'relative-clone-template'
+    $null = New-Item -ItemType Directory -Path $tpl -Force
+    git -C $tpl init -q -b main
+    git -C $tpl -c user.name=template-test -c user.email=template-test@example.invalid -c core.hooksPath= commit -q --allow-empty -m 'Template'
+    git -C $tpl tag v0.2.0
+    $folder = Join-Path $Work 'relative-clone-project'
+    $null = New-Item -ItemType Directory -Path $folder -Force
+    [IO.File]::WriteAllText((Join-Path $folder '.copier-answers.yml'), "_commit: v0.1.0`n_src_path: $($tpl -replace '\\', '/')`n")
+    git -C $folder init -q -b main
+    git -C $folder config core.autocrlf false
+    git -C $folder add -A
+    git -C $folder -c user.name=template-test -c user.email=template-test@example.invalid -c core.hooksPath= commit -q -m 'Create project'
+    git -C $folder update-ref refs/remotes/origin/main HEAD
+    $update = Join-Path $repoRoot 'template\.template\Update-Project.ps1'
+    $outputs = @(foreach ($clone in './relative-clone-template', './missing-clone') {
+            $lines = [Collections.Generic.List[string]]::new()
+            Push-Location -LiteralPath $Work
+            try { & $update -Path $folder -TemplateClone $clone 2>&1 | ForEach-Object { $lines.Add("$_") } }
+            catch { $lines.Add("THROWN: $($_.Exception.Message)") }
+            finally { Pop-Location }
+            $lines -join "`n"
+        })
+    $ok = $outputs[0].Contains('git switch -c build/project-template-v0.2.0') -and $outputs[1].Contains('THROWN: -TemplateClone names ./missing-clone, which is no folder')
+    Check 'template-clone: a relative -TemplateClone is read from the folder the update starts in, and one that names no folder stops the update' $ok ($outputs -join ' || ')
+}
+$templateClone
 
 # kept-edit: Test-EditKept, run from inside each fixture folder, a Git repository, which is also the project.
 $keptEdit = & {

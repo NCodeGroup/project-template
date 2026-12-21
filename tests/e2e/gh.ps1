@@ -27,6 +27,10 @@ call with `-f`, `-F`, `--field`, `--raw-field` or `--input` and no method as the
 `api repos/<owner>/<repo>/pulls?head=<owner>:<branch>&state=all`, `api repos/<owner>/<repo>/issues/<number>` and `api repos/<owner>/<repo>/releases/tags/<tag>` answer the state script's REST calls from `prs.json` and `issues.json`, a release always not found (logged as NOTFOUND).
 An optional graphql-refused.txt makes it refuse gh api graphql and the pr, issue, release and repo commands as a Claude Code cloud session's proxy does (logged as GRAPHQL), so a command must use the REST routes below.
 api repos/<owner>/<repo>/pulls/<number>, its /ccr/review_threads, /comments and /reviews (the last two paged by per_page and page) answer the pull request and its review threads, comments and reviews from prs.json, threads.json and reviews.json.
+api graphql answers a pull request's comments, reviews and reviewThreads one page at a time, by the first: and after:
+the query gives each connection, reading after:'s variable from the call's -f or -F field of that name: a page's
+endCursor is cursor:<n>, where n counts its connection's nodes through the page's last, or null on an empty page, a
+connection without first: answers every node, and a cursor it never gave fails the call (logged as UNSUPPORTED).
 api repos/<owner>/<repo>/code-scanning/alerts and api repos/<owner>/<repo>/secret-scanning/alerts, with an alert's number and a secret scanning alert's /locations, answer the alerts of an optional code-scanning-alerts.json or secret-scanning-alerts.json, a list paged by per_page and page; without that file they fail with exit 1 and an HTTP 404 line on stderr (logged as NOTFOUND), as GitHub answers for a repository without code scanning or secret scanning, so a command reaches its rule for a repository that has none of those alerts. A ref= query keeps the code scanning alerts whose most_recent_instance.ref it names, and a state= query those in that state; a code scanning alert with an open_while text is open while the file at its location on the branch of the pull request its ref names, refs/pull/<number>/merge, holds that text on origin, and fixed once a push takes it out, as code scanning's analysis of the push closes it; when that branch isn't on origin, or git can't read it, the call fails (logged as UNSUPPORTED) and never serves the alert as fixed.
 An optional alerts-unreadable.txt makes every read of both alert routes, with or without a ref= query, fail with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), as an entry's blocked_by_fails does, so a test reaches a command's rule for an alert read that fails.
 An optional code-scanning-unanalyzed.txt stands for a repository whose code scanning runs but has no analysis of a pull request's merge ref: a code scanning read with a ref= query fails with exit 1 and an HTTP 404 line, no analysis found, on stderr (logged as NOTFOUND), a read of one alert by its number is not found, and a read without a ref lists no alert, so a test reaches a command's rule for a code scanning read that finds no analysis of the merge ref.
@@ -266,6 +270,34 @@ function Get-RestUser($Author) {
     $isBot = "$($Author.__typename)" -eq 'Bot' -or $login.EndsWith('[bot]')
     if ($isBot -and -not $login.EndsWith('[bot]')) { $login = "${login}[bot]" }
     return @{ login = $login; type = $(if ($isBot) { 'Bot' } else { 'User' }) }
+}
+
+# One page of a pull request's connection, as GitHub's GraphQL API answers it, by the first: and after: of the
+# shallowest <Name>( in the query, so a review thread's own comments(first: 50) is no page of the pull request's
+# comments; after:'s variable is read from the call's -f or -F field of that name. A page's endCursor is cursor:<n>,
+# where n counts the nodes through the page's last, or null on an empty page; a connection without first: answers
+# every node, and a cursor the stand-in never gave fails the call (logged as UNSUPPORTED).
+function Get-Connection([string]$Query, [string]$Name, $Nodes) {
+    $all = @($Nodes | Where-Object { $null -ne $_ })
+    $found = $null
+    $foundDepth = [int]::MaxValue
+    foreach ($match in [regex]::Matches($Query, "\b$Name\(([^)]*)\)")) {
+        $before = $Query.Substring(0, $match.Index)
+        $depth = ($before.Length - $before.Replace('{', '').Length) - ($before.Length - $before.Replace('}', '').Length)
+        if ($depth -lt $foundDepth) { $found = $match; $foundDepth = $depth }
+    }
+    $arguments = if ($found) { $found.Groups[1].Value } else { '' }
+    if ($arguments -match '\bfirst:\s*(\d+)') { $first = [int]$Matches[1] }
+    else { return @{ pageInfo = @{ hasNextPage = $false; endCursor = $null }; nodes = $all } }
+    $start = 0
+    $cursor = if ($arguments -match '\bafter:\s*\$(\w+)') { "$(Get-Field $Matches[1])" } else { '' }
+    if ($cursor) {
+        if ($cursor -cmatch '^cursor:([0-9]+)\z') { $start = [int]$Matches[1] }
+        else { Stop-Call UNSUPPORTED "gh stand-in: no $Name page after the cursor $cursor" }
+    }
+    $page = @($all | Select-Object -Skip $start -First $first)
+    $end = $start + $page.Count
+    return @{ pageInfo = @{ hasNextPage = $end -lt $all.Count; endCursor = $(if ($page.Count) { "cursor:$end" } else { $null }) }; nodes = $page }
 }
 
 # The stored pull request with this number, or nothing.
@@ -1039,7 +1071,6 @@ switch ("$($args[0]) $($args[1])") {
         $pr = Get-PullRequestRecord $number
         if (-not $pr) { Stop-Call UNSUPPORTED "gh stand-in: unsupported call: $($args -join ' ')" }
         Add-PushReview $pr
-        $none = @{ hasNextPage = $false }
         $nodes = @(@(Read-Json 'comments.json' @()) | Where-Object { $_.kind -eq 'pr' -and "$($_.number)" -eq "$($pr.number)" } |
             ForEach-Object { Get-CommentNode $_ })
         $reviews = @(@(Read-Json 'reviews.json' @()) | Where-Object { "$($_.number)" -eq "$($pr.number)" } | ForEach-Object { Get-CommentNode $_ })
@@ -1051,8 +1082,8 @@ switch ("$($args[0]) $($args[1])") {
         })
         Write-Result @{ data = @{ repository = @{ pullRequest = @{
             state = $pr.state; isDraft = $pr.isDraft
-            comments = @{ pageInfo = $none; nodes = $nodes }; reviews = @{ pageInfo = $none; nodes = $reviews }
-            reviewThreads = @{ pageInfo = $none; nodes = $threads }
+            comments = (Get-Connection $query 'comments' $nodes); reviews = (Get-Connection $query 'reviews' $reviews)
+            reviewThreads = (Get-Connection $query 'reviewThreads' $threads)
         } } } }
         exit 0
     }
