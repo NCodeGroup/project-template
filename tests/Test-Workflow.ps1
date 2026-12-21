@@ -3101,6 +3101,10 @@ $m += @(Get-MissingText (Get-CommandCopies 'analyze-decision') 'add the new numb
 $m += @(Get-MissingText (Get-CommandCopies 'finish-plan') 'which Git refuses while any worktree of the clone has')
 $m += @(Get-MissingText (Get-CommandCopies 'best-practices') 'which no update rewrites, put it in place of')
 Check 'workflow: triage-issues reads plain and empty requests and dated waits, run-epic leaves another session''s stories alone, the Fable commands pick their role by the serving model, a run searches its own rules before filing, and analyze-decision, finish-plan and best-practices settle their new cases' (-not $m) ($m -join '; ')
+# triage-issues needs no Repositories callout for a parent epic in a private repository, as for one in the planning
+# repository, and names such a parent only as the issue's parent (#1688; the template's ADR-0057 decision 6).
+$m = @(Get-MissingText (Get-CommandCopies 'triage-issues') ('or in a private repository, which `gh api repos/<owner>/<repo> --jq .private` prints `true` for, needs no callout', 'it is no drift, and the reply names such a parent only as the issue''s parent, never by the name of a private repository', 'name a parent whose repository fails that check, or whose read fails, as one this run couldn''t check'))
+Check 'workflow: triage-issues needs no Repositories callout for a parent epic in a private repository, as for one in the planning repository' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $replanCopies ('name the step''s new number in your report', 'takes that new number, whether or not the step had re-plans before', 'or a new step this re-plan puts before another, renumbers a step that already has re-plans', 'so item 8 counts its re-plans under both numbers'))
 Check 'workflow: replan-step records a re-plan that renumbers its step under the step''s new number, and adds the Renumbered line when it had re-plans' (-not $m) ($m -join '; ')
