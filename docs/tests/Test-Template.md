@@ -362,7 +362,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - The root wrapper updates another project by `-Path`
   - The root wrapper's update keeps Copier's mirror out of the `COPIER_CACHE_DIR` it was given, in a folder of its own, and puts the variable back
   - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`; the root wrapper on a Node.js project, in `tests/Test-ProjectUpdateHooks.ps1`
-- An update commits `.template/template-owned.txt`, the files the template owns in the project in ordinal order, without a project-owned file
+- An update commits `.template/template-owned.txt`, the files the template owns in the project in ordinal order, without a project-owned file or the list itself
   - The update lists it as added under `Template <from> -> <to>:` the first time it writes it
   - **For:** A Python project, in `tests/Test-ProjectUpdate.ps1`
 
