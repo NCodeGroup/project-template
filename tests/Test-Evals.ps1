@@ -559,6 +559,32 @@ Check 'gh: issue list answers the open issues with every label it names, newest 
     $ghMerged.Count -eq 1 -and $ghMerged[0].number -eq 9 -and $null -ne $ghMerged[0].merged_at -and
     $ghNoneCode -eq 0 -and (($ghNoneOut -join '') -replace '\s', '') -eq '[]') "$($ghListed | ConvertTo-Json -Compress -Depth 4) | $($ghMerged | ConvertTo-Json -Compress -Depth 4) | $ghWordsCode $ghNoneCode $($ghNoneOut -join ' ')"
 
+# The gh stand-in's issue list reads its options as gh does, by their short names too, in their letter case, -s for
+# --state and -S for --search, and as --name=value or -xvalue; it fails, logged as UNSUPPORTED, each filter it can't
+# apply in each of its forms and a --limit that isn't a whole number from 1, and lists 30 issues without --limit.
+$ghFiveText = Get-Content -Raw -LiteralPath $ghIssues
+$ghShort = @(Invoke-GhJson @('issue', 'list', '-s', 'open', '-R', 'fixture/app', '-l', 'feedback', '-L', '1', '-S', 'sort:updated-desc', '--json', 'number'))
+$ghJoined = @(Invoke-GhJson @('issue', 'list', '-sopen', '--state=open', '--label=docs', '-L5', '--json', 'number'))
+$ghRefusals = @(
+    @('--state', 'closed'), @('--state=all'), @('-s', 'closed'), @('-sclosed'), @('-S', 'flaky'), @('--repo', 'other/repo'), @('-R', 'other/repo'),
+    @('--assignee', 'x'), @('-a', 'x'), @('--author', 'x'), @('-A', 'x'), @('--milestone', 'x'), @('-m', 'x'), @('--mention', 'x'), @('--app', 'x'),
+    @('--limit', '0'), @('-L', 'x'), @('--limit', "1$([char]0x663)")
+)
+$ghRefused = @(foreach ($refusal in $ghRefusals) {
+        $null = & pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') issue list @refusal --json number 2>&1
+        [pscustomobject]@{ Call = "issue list $($refusal -join ' ') --json number"; Code = $LASTEXITCODE }
+    })
+$ghRefusalLog = @((Get-Content -Raw -LiteralPath (Join-Path $ghBin 'host/calls.log')) -split '\r?\n')
+$ghMissed = @($ghRefused | Where-Object { $_.Code -ne 1 -or $ghRefusalLog -cnotcontains "UNSUPPORTED $($_.Call)" } | ForEach-Object { "$($_.Code) $($_.Call)" })
+$ghMany = [ordered]@{}
+foreach ($n in 1..31) { $ghMany["$n"] = @{ number = $n; title = "Issue $n"; state = 'OPEN' } }
+Write-Text $ghIssues (ConvertTo-Json -InputObject $ghMany -Compress)
+$ghDefault = @(Invoke-GhJson @('issue', 'list', '--json', 'number'))
+Write-Text $ghIssues $ghFiveText
+Check 'gh: issue list reads gh''s short and joined option forms, refuses each filter it can''t apply in each form and a malformed limit, and lists 30 by default' (
+    ($ghShort.number -join ',') -eq '2' -and ($ghJoined.number -join ',') -eq '2' -and $ghMissed.Count -eq 0 -and
+    $ghDefault.Count -eq 30 -and $ghDefault[0].number -eq 31 -and $ghDefault[29].number -eq 2) "$($ghShort | ConvertTo-Json -Compress) | $($ghJoined | ConvertTo-Json -Compress) | missed: $($ghMissed -join '; ') | $($ghDefault.Count)"
+
 # The gh stand-in's GraphQL read of a pull request answers its comments, reviews and review threads one page at a time,
 # by the first: and after: the query gives each connection, so run-issues' own read in Review the Pull Request, run
 # again with each connection's last endCursor while one has a next page, reads each one past the hundredth, and a

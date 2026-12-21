@@ -42,8 +42,10 @@ api repos/<owner>/<repo>/issues/<number> also gives an issue's REST id (900000 p
 api -X GET search/issues answers the open issues of issues.json that carry the query's label:"<name>", for repo:fixture/app only, as the problems-and-lessons section searches for one that covers an item; a POST to api repos/<owner>/<repo>/issues files an issue there, with its title, body, type and labels[] fields, as that section files one.
 `issue list` answers the open issues of issues.json in fixture/app that carry every `--label` it names, newest
 first, up to `--limit` (30 by default), with the fields `--json` names; a `--search` word other than `sort:`, a
-`--state` other than open, `--assignee`, `--milestone`, `--author` or a `--repo` other than fixture/app fails the
-call (logged as UNSUPPORTED), since a filter it can't apply would answer the wrong issues.
+`--state` other than open, a `--repo` other than fixture/app, a `--limit` that isn't a whole number from 1, or any
+`--assignee`, `--author`, `--milestone`, `--mention` or `--app` fails the call (logged as UNSUPPORTED), since a
+filter it can't apply would answer the wrong issues. It reads each option as gh does, by its short name too, in
+its letter case, such as `-s` for `--state` and `-S` for `--search`, and as `--name=value` or `-xvalue`.
 `api repos/<owner>/<repo>/commits/<sha>/pulls` (paged by per_page and page) answers the pull requests of prs.json
 whose mergeCommit.oid starts with the commit, or none, as GitHub lists the pull requests that hold a commit.
 An optional board.json holds the organization's one GitHub Project, {"owner", "number", "fields", "items", "moves"}, which the REST Projects API routes serve: api orgs/<owner>/projectsV2/<number>/fields answers its fields (a page after the first is empty); a POST of orgs/<owner>/projectsV2/<number>/items with -f type=Issue -f owner=fixture -f repo=app -F number=<an issue in issues.json> adds the issue's item and answers it, or, when the board has it already, fails with exit 1 and `gh: Content already exists in this project (HTTP 422)` on stderr (logged as EXISTS), as GitHub's REST API does; a GET of orgs/<owner>/projectsV2/<number>/items with -f q=<filter> or ?q=<filter> lists the board's items, each with its content's number and repository_url, keeping those whose number the filter names, where the filter holds only repo:fixture/app and issue numbers (another term is unsupported); when board.json's items_fails key is true, that read fails with exit 1 and an HTTP 502 line on stderr (logged as UNREADABLE), as an entry's blocked_by_fails does, so a test reaches a command's rule for a failed items read; and -X PATCH of .../items/<item id> --input <file>, whose first fields entry names the Status field's id and one of its options' id as its value, sets the item's status to that option's name.raw (each option's name is {raw, html}, as GitHub's REST API answers it), appends {number, status} to moves and logs MOVE #<number> <status>. A call for another project, or without board.json, fails as not found (NOTFOUND); any other projectsV2 call, or an edit that names another field or option, is unsupported (UNSUPPORTED).
@@ -964,23 +966,55 @@ switch ("$($args[0]) $($args[1])") {
     'issue list' {
         # The open issues of issues.json in fixture/app that carry every --label, newest first, up to --limit (30, as
         # gh's default), with the fields --json names. A filter it can't apply fails the call, so a run never reads a
-        # list that holds the wrong issues: a --search word other than sort:, a --state other than open, --assignee,
-        # --milestone, --author or a --repo other than fixture/app.
+        # list that holds the wrong issues: a --search word other than sort:, a --state other than open, a --repo
+        # other than fixture/app, a --limit that isn't a whole number from 1, as gh refuses, or any --assignee,
+        # --author, --milestone, --mention or --app. It reads the options itself, as gh does, in the forms
+        # --name value, --name=value, -x value and -xvalue, and its short names in their letter case, since
+        # Get-Option matches a name in any case and can't tell -s (--state) from -S (--search).
         $listArgs = @($script:CallArgs)
         $labels = @()
+        $search = ''
+        $state = $null
+        $listRepo = $null
+        $limitText = $null
+        $unsupported = $false
         for ($i = 2; $i -lt $listArgs.Count; $i++) {
-            $arg = "$($listArgs[$i])"
-            if ($arg -cin '--label', '-l' -and $i + 1 -lt $listArgs.Count) { $labels += @("$($listArgs[$i + 1])" -split ',' | Where-Object { $_ }) }
-            elseif ($arg -cmatch '^--label=(.*)$') { $labels += @($Matches[1] -split ',' | Where-Object { $_ }) }
+            $name = "$($listArgs[$i])"
+            $value = $null
+            if ($name -cmatch '^(--[a-z-]+)=(.*)$') { $name = $Matches[1]; $value = $Matches[2] }
+            elseif ($name -cmatch '^-([A-Za-z])=?(.+)$') { $name = "-$($Matches[1])"; $value = $Matches[2] }
+            $long = switch -CaseSensitive ($name) {
+                '-S' { '--search' }
+                '-s' { '--state' }
+                '-R' { '--repo' }
+                '-L' { '--limit' }
+                '-l' { '--label' }
+                '-a' { '--assignee' }
+                '-A' { '--author' }
+                '-m' { '--milestone' }
+                default { $name }
+            }
+            if ($long -cnotin '--label', '--search', '--state', '--repo', '--limit', '--assignee', '--author', '--milestone', '--mention', '--app') { continue }
+            if ($null -eq $value) {
+                $i++
+                $value = $(if ($i -lt $listArgs.Count) { "$($listArgs[$i])" } else { '' })
+            }
+            switch -CaseSensitive ($long) {
+                '--label' { $labels += @($value -split ',' | Where-Object { $_ }) }
+                '--search' { $search = "$search $value" }
+                '--state' { $state = $value }
+                '--repo' { $listRepo = $value }
+                '--limit' { $limitText = $value }
+                default { $unsupported = $true }
+            }
         }
-        $words = @("$(Get-Option '--search')" -split '\s+' | Where-Object { $_ -and $_ -notmatch '^sort:' })
-        $state = Get-Option '--state'
-        $listRepo = Get-Option '--repo'
-        if ($words.Count -or ($state -and $state -ne 'open') -or ($listRepo -and $listRepo -ne 'fixture/app') -or (Get-Option '--assignee', '--milestone', '--author')) {
+        $words = @($search -split '\s+' | Where-Object { $_ -and $_ -notmatch '^sort:' })
+        if ($unsupported -or $words.Count -or ($state -and $state -ne 'open') -or ($listRepo -and $listRepo -ne 'fixture/app') -or
+            ($null -ne $limitText -and $limitText -cnotmatch '^[1-9][0-9]{0,8}\z')) {
             Stop-Call UNSUPPORTED "gh stand-in: unsupported issue list: $($listArgs -join ' ')"
         }
         $limit = 30
-        if ("$(Get-Option '--limit')" -match '^\d+$') { $limit = [int](Get-Option '--limit') }
+        if ($null -ne $limitText) { $limit = [int]$limitText }
         $issues = Read-Json 'issues.json' @{}
         $found = @(@($issues.Keys) | ForEach-Object { $issues[$_] } | Where-Object {
                 $entry = $_
