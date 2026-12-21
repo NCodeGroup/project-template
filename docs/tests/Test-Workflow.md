@@ -86,6 +86,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The plan format gives an outside plan's landing a `## Pull request to the target` section of its own, never a line of its Review checklist
   - **For:** Always
+- The plan format has a Done-when for .NET tests that can skip read each result's outcome from a TRX file and require each one the step selects to have passed
+  - **For:** Always
 - The plan format has a Done-when match text with its case and bound an identifier on both sides, stops a planner on a build tool the machine lacks and never installs one unasked, takes a minor raise for a breaking change while the major version is 0, raises a new plan's version from the state script's `releasing` line, and names a changelog entry file with the day the plan is written
   - **For:** Always
 - The plan format has a step that changes part of a wrapped paragraph give the whole paragraph as its text to find and its replacement, rewrapped to the file's width
@@ -105,6 +107,8 @@ Each check is under the first command it names, or under Every Command when it n
 - The plan format settles a Done-when's reads and time, a tool the project sets up, whole texts and their layout, a person's step, the dry run's set-up, which plans release, where the gate runs, follow-ups, shared steps, a long plan's snapshot and entry files
   - **For:** Always
 - The plan format's backtick example for a Done-when, run as an executor runs it, exits 1 while the text is missing and 0 once it is there, and a Done-when that ends in a test that gives `True` or `False` ends with an exit
+  - **For:** Always
+- The plan format's dry run runs a Done-when from a new file in the temporary folder, under a name that doesn't exist there yet, such as `done-when-<a new GUID>.ps1`
   - **For:** Always
 - The planning commands and `/run-issues` settle the hooks and the push branch in the main checkout before they create a worktree
   - **For:** Always
@@ -230,6 +234,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `orchestrate-plan` names each step for the executor to read in `PLAN.md` instead of copying its text, reads each step's diff against its Change before the commit, and lets a re-plan correct a Done-when alone; a re-plan comments only on the issues the steps it changed serve
   - **For:** Always
+- `orchestrate-plan` records a re-plan under the step's new number when the re-plan renumbered it, and runs each new step the re-plan put before it first
+  - **For:** Always
 
 ## `plan-fable`
 
@@ -267,6 +273,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `plan-issue` reads other pull requests' files, plans a stale snapshot's issue again, stops on a pushed branch's pull request and clears a closed blocker's callout, and the docs, bugfix and worktree texts settle records, untested code and an older command copy
   - **For:** Always
+- `plan-issue` reads the other worktrees' plans before it designs its steps, gives a thing both plans add the path and name the other plan chose, and reads them again before it posts a snapshot
+  - **For:** Always
 - `plan-issue` stops on an issue that doesn't fit one plan, the plan format keeps `PLAN.md` at most 65,000 characters long, and `run-issues-all-in` lifts that limit, its snapshot posted in parts
   - **For:** Always
 - `plan-issue` stops on an issue whose work has landed, in a plan for several keeps it on the `Issue:` line with no step, recording what landed it, and plans only what is left of one that partly landed
@@ -298,9 +306,13 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `replan-step`'s Copilot skill reads its numbered steps from the parts `steps-1`, `dry-run` and `steps-2`, which every run reads and its entry's list names with that case (ADR-0906)
   - **For:** Always
+- `replan-step`'s dry run names `template/.template/apply-plan-step.mjs` for the template's own repository, may leave out an earlier step the script can't apply whose files the written steps don't touch, and runs the Done-when of each step it writes; each step written from a split brief keeps the marker its brief asks for
+  - **For:** Always
 - `replan-step` comments on every issue only for a change of scope and counts only the plan branch's own `Re-plan step N` commits, and `run-issues` stops on a failed check whose fix lies only in another repository
   - **For:** Always
 - `replan-step` counts a step's re-plans first, follows a renumbered step, defines protected paths, closes briefs added late and tries a step on the plan's commit with its new files and earlier written steps; `orchestrate-plan` records a split brief once
+  - **For:** Always
+- `replan-step` cuts the done steps of a plan past the length limit unless its Decisions hold the line that lifts it, also when the plan was past the limit before the re-plan
   - **For:** Always
 - `replan-step` finds the plan format, keeps a plan's length, splits and writes queued briefs and sets up its dry run; the executors copy whole texts and leave a person's step to the person; `review-plan-diff` reads its argument, the issue and the suites the diff feeds
   - **For:** Always
@@ -314,6 +326,10 @@ Each check is under the first command it names, or under Every Command when it n
 - `replan-step` posts no comment for a re-plan that only records its verdict on an edit the step's Change didn't ask for, or for the decisions a written brief records
   - **For:** Always
 - `replan-step` reads `PLAN.md` itself, since `git status` and `git diff` show only the partial work in other files
+  - **For:** Always
+- `replan-step` records a re-plan that renumbers its step, such as by putting a new step before it, under the step's new number, and adds the `- Renumbered step <old> as <new>` line when the step had re-plans
+  - **For:** Always
+- `replan-step` reverts the partial work of a step that a new step now comes before, its new files included, so the step runs again from the plan
   - **For:** Always
 - `replan-step` and `review-plan-diff` try a step whose Change gives code or a fixed text in a fenced block in a clone beside the main checkout before they hand it off
   - **For:** Always
@@ -333,6 +349,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `review-plan-diff` names a fix step whose Done-when runs longer than two minutes under Gotchas, reviews a generated copy through its source once the generator leaves `git status` clean, and finds no fault in an earlier step's Done-when that a later step outdated, as the plan format says
   - **For:** Always
 - `review-plan-diff` reads an outside plan's diff in the target's clone, applies no fix step to a clone with uncommitted changes, puts the clone back after a fix step's dry run and records both commits on its `Reviewed:` line
+  - **For:** Always
+- `review-plan-diff` runs a fix step's Done-when from a new file in the temporary folder, under a name that doesn't exist there yet, such as `done-when-<a new GUID>.ps1`
   - **For:** Always
 - `review-plan-diff` writes each follow-up as a bullet line the state script counts, as the plan format and `run-issues` do, puts a finding whose fix would edit a protected path under Follow-ups when its task says the run may not edit one, as `run-issues` and a filter run of `run-issues-all-in` tell it, and extends a line about the same change
   - **For:** Always
@@ -545,6 +563,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `ship-plan`, `run-issues`, `run-issues-all-in` and `address-feedback` settle late follow-ups, re-plan lines, the push and its review request, numbered rows both sides took, a fix step's tool setup, a pull request found landing and the findings a run declined
   - **For:** Always
 - `ship-plan` lists the protected paths the state script's `protected-paths` line names, edited by hand first, and stops when the line is `unknown`, and `run-issues-all-in` lists them the same way
+  - **For:** Always
+- `ship-plan` rewrites an open pull request's `Protected paths changed:` list from the state script when a push changed the branch's protected paths, keeping every other line, and keeps the list when the state script's `protected-paths` line is `unknown`
   - **For:** Always
 - `ship-plan` shows the landing summary and goes on without asking when the extra instructions say `answered`, which also answers `run-feedback`'s question
   - **For:** Always
