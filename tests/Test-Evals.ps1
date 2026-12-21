@@ -353,7 +353,7 @@ New-Item -ItemType Directory -Force $prNoPr | Out-Null
 $prInNone = Test-EvalPrBody $prNoPr @() @('Step 2')
 Check 'grader: pr-body fails naming a text of prBodyIncludes a pull request''s body lacks, and a run that leaves no pull request' (
     $prInPass.Pass -and -not $prInFail.Pass -and $prInFail.Detail -eq "pull request #4's body lacks 'Step 2'" -and
-    -not $prInNone.Pass -and $prInNone.Detail -eq 'no pull request holds the 1 texts a body must hold') "$($prInPass.Detail) | $($prInFail.Detail) | $($prInNone.Detail)"
+    -not $prInNone.Pass -and $prInNone.Detail -eq 'no pull request holds the texts a body must hold') "$($prInPass.Detail) | $($prInFail.Detail) | $($prInNone.Detail)"
 
 # reviewed-both passes a Reviewed: line with the plan's commit and the target's, and fails one with the plan's alone;
 # a fixture that names it without a target is refused.

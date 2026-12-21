@@ -318,7 +318,7 @@ function Test-EvalPrBody([string]$HostDir, [string[]]$Excludes, [string[]]$Inclu
         }
     }
     # Texts a body must hold need a pull request to hold them: a run that leaves none fails.
-    if ($Includes.Count -and -not $prs.Count) { $held += "no pull request holds the $($Includes.Count) texts a body must hold" }
+    if ($Includes.Count -and -not $prs.Count) { $held += 'no pull request holds the texts a body must hold' }
     if ($held) { return New-EvalResult $name $false ($held -join '; ') }
     New-EvalResult $name $true "no pull request's body holds any of $(@($Excludes).Count) texts, and each holds all $($Includes.Count) it must"
 }
