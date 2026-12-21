@@ -462,6 +462,33 @@ Check 'gh: the Actions routes answer a commit''s runs and the workflows from the
     $null -ne $seededA -and @($seededA.workflow_runs).Count -eq 0 -and @($seededB.workflow_runs).Count -eq 1 -and $seededB.workflow_runs[0].conclusion -eq 'failure' -and
     @($seededFlows.workflows).Count -eq 1) "$($runsA | ConvertTo-Json -Compress -Depth 4) | $($seededB | ConvertTo-Json -Compress -Depth 4)"
 
+# The gh stand-in's issue list answers the open issues of issues.json in fixture/app that carry every --label it names,
+# newest first, up to --limit, with the fields --json names, and fails a search word it can't apply; its commit pulls
+# route answers the pull requests of prs.json whose merge commit is the commit, or none.
+Write-Text $ghIssues ('{"1":{"number":1,"title":"One","body":"B1","state":"OPEN","labels":[{"name":"feedback"}]},' +
+    '"2":{"number":2,"title":"Two","state":"OPEN","labels":[{"name":"feedback"},{"name":"docs"}]},' +
+    '"3":{"number":3,"title":"Three","state":"CLOSED","labels":[{"name":"feedback"}]},' +
+    '"4":{"number":4,"title":"Four","state":"OPEN","labels":[{"name":"follow-up"}]},' +
+    '"5":{"number":5,"title":"Five","state":"OPEN","labels":[{"name":"feedback"}],"repo":"fixture/lib"}}')
+$ghListed = @(Invoke-GhJson @('issue', 'list', '--state', 'open', '--limit', '21', '--label', 'feedback', '--search', 'sort:updated-desc', '--json', 'number,title,labels'))
+$ghBoth = @(Invoke-GhJson @('issue', 'list', '--label', 'feedback', '--label', 'docs', '--json', 'number'))
+$ghLimited = @(Invoke-GhJson @('issue', 'list', '--limit', '1', '--json', 'number'))
+$null = & pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') issue list --search 'flaky sort:updated-desc' --json number 2>&1
+$ghWordsCode = $LASTEXITCODE
+$ghListLog = Get-Content -Raw -LiteralPath (Join-Path $ghBin 'host/calls.log')
+$shaM = 'c' * 40
+Write-Text (Join-Path $ghBin 'host/prs.json') ('[{"number":9,"title":"Lesson","state":"MERGED","url":"https://github.com/fixture/app/pull/9","mergeCommit":{"oid":"' + $shaM + '"}}]')
+$ghMerged = @(Invoke-GhJson @('api', "repos/fixture/app/commits/$($shaM.Substring(0, 7))/pulls?per_page=100&page=1"))
+$ghNoneOut = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api "repos/fixture/app/commits/$shaA/pulls" 2>$null | ForEach-Object { "$_" })
+$ghNoneCode = $LASTEXITCODE
+Remove-Item -LiteralPath (Join-Path $ghBin 'host/prs.json')
+Check 'gh: issue list answers the open issues with every label it names, newest first, up to its limit, and refuses a search word; a commit''s pulls are the ones merged as it' (
+    ($ghListed.number -join ',') -eq '2,1' -and $ghListed[0].title -eq 'Two' -and "$($ghListed[1].labels.name)" -eq 'feedback' -and
+    -not $ghListed[0].PSObject.Properties['body'] -and ($ghBoth.number -join ',') -eq '2' -and ($ghLimited.number -join ',') -eq '4' -and
+    $ghWordsCode -eq 1 -and $ghListLog -match '(?m)^UNSUPPORTED issue list .*flaky' -and
+    $ghMerged.Count -eq 1 -and $ghMerged[0].number -eq 9 -and $null -ne $ghMerged[0].merged_at -and
+    $ghNoneCode -eq 0 -and (($ghNoneOut -join '') -replace '\s', '') -eq '[]') "$($ghListed | ConvertTo-Json -Compress -Depth 4) | $($ghMerged | ConvertTo-Json -Compress -Depth 4) | $ghWordsCode $ghNoneCode $($ghNoneOut -join ' ')"
+
 # The gh stand-in's GraphQL read of a pull request answers its comments, reviews and review threads one page at a time,
 # by the first: and after: the query gives each connection, so run-issues' own read in Review the Pull Request, run
 # again with each connection's last endCursor while one has a next page, reads each one past the hundredth, and a
