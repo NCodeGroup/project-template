@@ -68,7 +68,11 @@ Follow only the section for the kind you chose. In it, "the issue above" means t
 {{PART:kind-bugfix|when the kind of plan is bugfix, or when an issue of the plan would be a bugfix on its own}}
 ### Bugfix
 
-{{BODY:plan-bugfix|the issue above}}
+Investigate this bug and plan the fix:
+
+the issue above
+
+{{PROMPT:_kind-bugfix}}
 {{/PART}}
 
 {{PART:kind-refactor|when the kind of plan is refactor}}

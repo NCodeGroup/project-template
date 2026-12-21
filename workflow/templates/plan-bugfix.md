@@ -9,4 +9,6 @@ Investigate this bug and plan the fix:
 
 {{INPUT}}
 
+{{PART:kind-bugfix|every run}}
 {{PROMPT:_kind-bugfix}}
+{{/PART}}
