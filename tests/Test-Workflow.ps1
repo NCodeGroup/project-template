@@ -3057,6 +3057,8 @@ $m += @(Get-MissingText (Get-CommandCopies 'finish-plan') 'which Git refuses whi
 $m += @(Get-MissingText (Get-CommandCopies 'best-practices') 'which no update rewrites, put it in place of')
 Check 'workflow: triage-issues reads plain and empty requests and dated waits, run-epic leaves another session''s stories alone, the Fable commands pick their role by the serving model, a run searches its own rules before filing, and analyze-decision, finish-plan and best-practices settle their new cases' (-not $m) ($m -join '; ')
 
+$m = @(Get-MissingText $replanCopies ('name the step''s new number in your report', 'takes that new number, whether or not the step had re-plans before', 'or a new step this re-plan puts before another, renumbers a step that already has re-plans', 'so item 8 counts its re-plans under both numbers'))
+Check 'workflow: replan-step records a re-plan that renumbers its step under the step''s new number, and adds the Renumbered line when it had re-plans' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
