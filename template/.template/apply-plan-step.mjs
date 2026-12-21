@@ -17,10 +17,11 @@
 // A block's text is its lines between the fences, each less the opening fence's indentation. A file that holds CRLF
 // line endings is matched and written with CRLF. The edits apply in order, in memory, each to the text the earlier ones
 // left, and the files are written only when every edit succeeded, so a failed step changes nothing.
-// Exit codes: 0 when every edit applied; 1 when one failed, a read failed or a line names a file in backticks after In,
-// Create, Replace the whole of or Append to and ends with a colon before a fenced block, as an edit opens, in none of
-// these shapes; 2 for a missing or invalid step number or an option it doesn't take; 3 when the step holds no edit in
-// these shapes.
+// Exit codes: 0 when every edit applied; 1 when one failed, a read failed or a line opens an edit before a fenced block
+// in none of these shapes: it names a file in backticks after Create, Replace the whole of or Append to, or after In
+// with an edit's verb, such as change or add, right after the name or among the last four words before the colon at
+// its end; 2 for a missing or invalid step number or an option it doesn't take; 3 when the step holds no edit in these
+// shapes.
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -35,9 +36,13 @@ const shapes = [
   { kind: 'append', pattern: /Append to `([^`]+)`:\s*$/ },
 ];
 
-// A line that reads as an edit's opening, a file in backticks after In, Create, Replace the whole of or Append to and
-// a colon at its end: followed by a fenced block but in none of the shapes, it fails the step instead of being skipped.
-const EDIT_LIKE = /\b(?:In|Create|Replace the whole of|Append to) `[^`]+`.*:\s*$/;
+// A line that reads as an edit's opening and ends with a colon: a file in backticks after Create, Replace the whole of
+// or Append to, which name an edit themselves; or after In or in, which prose also writes before the folder a command
+// runs in, with an edit's verb right after the name or among the last four words before the colon, update only right
+// after the name, since prose also writes it as a noun, as in run the template update:. Followed by a fenced block in
+// none of the shapes, such a line fails the step instead of being skipped; a line such as In `src/`, run: is no edit.
+const EDIT_LIKE =
+  /\b[Ii]n `[^`]+`,? (?:(?:replace|change|edit|add|insert|remove|delete|append|rewrite|update|modify)\b.*|.*\b(?:replace|change|edit|add|insert|remove|delete|append|rewrite|modify)(?: [^\s:]+){0,3}):\s*$|\b(?:Create|Replace the whole of|Append to) `[^`]+`.*:\s*$/;
 
 // Whether the first line at or after start that isn't blank opens a fenced block.
 function opensFence(lines, start) {

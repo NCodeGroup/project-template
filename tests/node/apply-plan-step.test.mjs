@@ -269,6 +269,44 @@ test('a line that ends with a colon before a fenced block but names no file to e
   } finally { done(result); }
 });
 
+test('a line that names a folder in backticks before a command block but asks for no edit is no edit, and the edits of the step apply', () => {
+  const prose = [
+    `- In ${q}src/${q}, run:\n\n${block('npm test')}\n`,
+    `- In ${q}build/${q}, the output reads:\n\n${block('ok')}\n`,
+    `- Run, in ${q}src/${q}:\n\n${block('npm test')}\n`,
+    `- In ${q}project/${q}, run the template update:\n\n${block('pwsh -File update.ps1')}\n`,
+  ];
+  const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), ...prose, create('b.txt', 'x'))), { 'a.txt': 'one\n' });
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'step 1: replaced in a.txt\nstep 1: created b.txt\n');
+    assert.equal(result.read('a.txt'), 'ONE\n');
+    assert.equal(result.read('b.txt'), 'x\n');
+  } finally { done(result); }
+});
+
+test('a line that opens an edit in another shape fails with its verb after the path or before its colon, or with in in lower case', () => {
+  const openers = [
+    `In ${q}b.txt${q} change:`,
+    `Then, in ${q}b.txt${q}, change:`,
+    `In ${q}b.txt${q}, after its first line, add:`,
+    `In ${q}b.txt${q}, after its first line, insert this row:`,
+    `In ${q}b.txt${q}, replace the line:`,
+    `Create ${q}c.txt${q}:`,
+  ];
+  for (const opener of openers) {
+    const other = `- Change: ${opener}\n\n${block('one')}\n`;
+    const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), other)), { 'a.txt': 'one\n', 'b.txt': 'one\n' });
+    try {
+      assert.equal(result.status, 1, opener);
+      assert.equal(result.stderr.replace(/^step 1: line \d+ /, 'step 1: line N '), `step 1: line N opens an edit in no shape the plan format gives: - Change: ${opener}\n`);
+      assert.equal(result.read('a.txt'), 'one\n');
+      assert.equal(result.read('b.txt'), 'one\n');
+      assert.equal(result.has('c.txt'), false);
+    } finally { done(result); }
+  }
+});
+
 test('--check writes nothing and prints each edit', () => {
   const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), create('b.txt', 'x'))), { 'a.txt': 'one\n' }, ['1', '--check']);
   try {
