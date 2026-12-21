@@ -37,13 +37,15 @@ const shapes = [
   { kind: 'append', pattern: /Append to `([^`]+)`:\s*$/ },
 ];
 
-// A line that reads as an edit's opening and ends with a colon: a file in backticks after Create, Replace the whole of
-// or Append to, which name an edit themselves; or after In or in, which prose also writes before the folder a command
-// runs in: a name that ends in an extension, whatever words follow it, when no word comes right before the In, since
-// prose writes the text in `a.md` now reads: too; or a name that isn't a folder's, which ends in a slash, with an
-// edit's verb right after it or among the last four words before the colon, update only right after the name, since
-// prose also writes it as a noun, as in run the template update:. Followed by a fenced block in none of the shapes,
-// such a line fails the step instead of being skipped; a line such as In `src/`, run: is no edit.
+// A line that reads as an edit's opening ends with a colon; followed by a fenced block in none of the shapes, it fails
+// the step instead of being skipped.
+// Create, Replace the whole of or Append to and a name in backticks name an edit themselves, as in "Create `c.txt`:".
+// In or in and a name that ends in an extension open an edit whatever words follow, as in "In `b.txt`, put:".
+// A word right before the In makes that line prose, as in "The text in `a.md` now reads:".
+// In or in and a name that doesn't end in a slash open an edit after any word when an edit's verb comes right after the
+// name or among the last four words before the colon, as in "In `Makefile`, after its first line, add:".
+// Update counts only right after the name, since prose also writes it as a noun, as in "run the template update:".
+// A name that ends in a slash is a folder, which prose names before a command, so "In `src/`, run:" is no edit.
 const EDIT_LIKE =
   /(?<![\w`]\s+)\b[Ii]n `[^`]*\.[A-Za-z0-9]+`.*:\s*$|\b[Ii]n `[^`]*[^`/]`,? (?:(?:replace|change|edit|add|insert|remove|delete|append|rewrite|update|modify)\b.*|.*\b(?:replace|change|edit|add|insert|remove|delete|append|rewrite|modify)(?: [^\s:]+){0,3}):\s*$|\b(?:Create|Replace the whole of|Append to) `[^`]+`.*:\s*$/;
 
