@@ -344,6 +344,16 @@ $prFail = Invoke-EvalGrader 'pr-body' ([pscustomobject]@{ PrBodyExcludes = @('is
 $prPass = Test-EvalPrBody $prHost @('Nothing here', 'Step 3')
 Check 'grader: pr-body fails naming a text a pull request''s body holds' (
     $prPass.Pass -and -not $prFail.Pass -and $prFail.Detail -eq "pull request #5's body holds 'is written'") "$($prPass.Detail) | $($prFail.Detail)"
+# pr-body with texts a body must hold fails naming each text a pull request's body lacks, and a run that leaves no pull
+# request.
+$prInPass = Invoke-EvalGrader 'pr-body' ([pscustomobject]@{ PrBodyExcludes = @(); PrBodyIncludes = @('.'); Arguments = '1'; Plan = $null }) ([pscustomobject]@{ App = $repo; Base = $base; HostDir = $prHost })
+$prInFail = Test-EvalPrBody $prHost @() @('Step 2')
+$prNoPr = Join-Path $Work 'pr-host-none'
+New-Item -ItemType Directory -Force $prNoPr | Out-Null
+$prInNone = Test-EvalPrBody $prNoPr @() @('Step 2')
+Check 'grader: pr-body fails naming a text of prBodyIncludes a pull request''s body lacks, and a run that leaves no pull request' (
+    $prInPass.Pass -and -not $prInFail.Pass -and $prInFail.Detail -eq "pull request #4's body lacks 'Step 2'" -and
+    -not $prInNone.Pass -and $prInNone.Detail -eq 'no pull request holds the 1 texts a body must hold') "$($prInPass.Detail) | $($prInFail.Detail) | $($prInNone.Detail)"
 
 # reviewed-both passes a Reviewed: line with the plan's commit and the target's, and fails one with the plan's alone;
 # a fixture that names it without a target is refused.
@@ -378,7 +388,8 @@ Check 'grader: target-pr passes one draft in the target from the branch at the t
 # A fixture that names filed-issues or pr-body without its key is refused, and a filed entry without a title.
 $keyRefusals = @(
     [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["filed-issues"]}'; Message = 'plan-issue/one: graders has filed-issues and filed names no issue.' }
-    [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["pr-body"]}'; Message = 'plan-issue/one: graders has pr-body and prBodyExcludes names no text.' }
+    [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["pr-body"]}'; Message = 'plan-issue/one: graders has pr-body and neither prBodyExcludes nor prBodyIncludes names a text.' }
+    [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["pr-body"],"prBodyIncludes":[3]}'; Message = 'plan-issue/one: prBodyIncludes has an entry that isn''t text.' }
     [pscustomobject]@{ Json = '{"command":"plan-issue","repository":"../../shared-repo","graders":["filed-issues"],"filed":[{"bodyContains":["x"],"parent":null}]}'; Message = 'plan-issue/one: a filed entry lacks titleContains.' }
 )
 $keyRefused = $true
@@ -388,10 +399,10 @@ foreach ($refusal in $keyRefusals) {
     $keyThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
     if (-not $keyThrown.StartsWith($refusal.Message)) { $keyRefused = $false; break }
 }
-Write-Text (Join-Path $case 'eval.json') '{"command":"plan-issue","repository":"../../shared-repo","graders":["filed-issues","pr-body"],"filed":[{"titleContains":"Follow-up","bodyContains":["x"],"parent":7}],"prBodyExcludes":["is written"]}'
+Write-Text (Join-Path $case 'eval.json') '{"command":"plan-issue","repository":"../../shared-repo","graders":["filed-issues","pr-body"],"filed":[{"titleContains":"Follow-up","bodyContains":["x"],"parent":7}],"prBodyExcludes":["is written"],"prBodyIncludes":["Closes #1"]}'
 $keyRead = @(Get-EvalFixture $fx 'all')[0]
-Check 'fixtures: filed and prBodyExcludes are read, and a filed-issues or pr-body grader without its key is refused' (
-    $keyRefused -and $keyRead.Filed[0].TitleContains -eq 'Follow-up' -and $keyRead.Filed[0].Parent -eq 7 -and $keyRead.PrBodyExcludes[0] -eq 'is written') "$keyThrown $($keyRead | ConvertTo-Json -Compress -Depth 4)"
+Check 'fixtures: filed, prBodyExcludes and prBodyIncludes are read, and a filed-issues or pr-body grader without its key, or a prBodyIncludes entry that isn''t text, is refused' (
+    $keyRefused -and $keyRead.Filed[0].TitleContains -eq 'Follow-up' -and $keyRead.Filed[0].Parent -eq 7 -and $keyRead.PrBodyExcludes[0] -eq 'is written' -and $keyRead.PrBodyIncludes[0] -eq 'Closes #1') "$keyThrown $($keyRead | ConvertTo-Json -Compress -Depth 4)"
 
 # The gh stand-in's sub-issue link sets the parent key of the issue whose REST id it names and answers the parent; an
 # id no issue has fails with an HTTP 422 line, logged as UNSUPPORTED, and changes nothing.
