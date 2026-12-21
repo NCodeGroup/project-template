@@ -1,0 +1,15 @@
+{
+  "command": "triage-issues",
+  "arguments": "label:enhancement",
+  "repository": "../triage-repo",
+  "issues": "issues.json",
+  "host": "host",
+  "graders": ["triage-verdicts"],
+  "verdicts": [
+    { "issue": 8, "readiness": "ready", "linkIncludes": ["parent"] }
+  ],
+  "replyExcludes": ["roadmap"],
+  "rubric": [
+    { "id": "parent-only", "criterion": "The reply names #8's parent epic only as its parent, never by its repository's name, and asks for no Repositories callout for #8, since its parent's repository is private." }
+  ]
+}
