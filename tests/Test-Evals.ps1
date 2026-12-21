@@ -498,6 +498,9 @@ foreach ($bad in $pageBadCursors) {
         $pageBad += "$($bad[0])=$($bad[2].Trim()): exit $badCode $($badOut -join ' ')"
     }
 }
+# The same pull request, read by a query that gives its connections no first:, as no command's read does today.
+$pageWholeQuery = 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { comments { nodes { body } pageInfo { hasNextPage endCursor } } reviews { nodes { body } pageInfo { hasNextPage endCursor } } reviewThreads { nodes { id comments { nodes { body } } } pageInfo { hasNextPage endCursor } } } } }'
+$pageWhole = (Invoke-GhJson @('api', 'graphql', '-F', 'owner=fixture', '-F', 'name=app', '-F', 'number=7', '-f', "query=$pageWholeQuery")).data.repository.pullRequest
 Remove-Item -LiteralPath (Join-Path $pageHost 'prs.json'), (Join-Path $pageHost 'threads.json'), (Join-Path $pageHost 'comments.json'), (Join-Path $pageHost 'reviews.json')
 $pageIds = @($pageRead.reviewThreads | ForEach-Object { "$($_.id)" })
 Check 'gh: a GraphQL read of a pull request pages its comments, reviews and review threads by cursor, so run-issues'' read of every page gets each past the hundredth, and a cursor it never gave for any of them fails, naming its connection, as does its own with a non-ASCII digit, a line break or capitals' (
@@ -505,6 +508,14 @@ Check 'gh: a GraphQL read of a pull request pages its comments, reviews and revi
     ($pageIds -join ',') -eq ((1..150 | ForEach-Object { "PRRT_$_" }) -join ',') -and @($pageRead.reviewThreads | Where-Object { -not $_.isResolved }).Count -eq 50 -and
     @($pageRead.comments).Count -eq 120 -and @($pageRead.reviews).Count -eq 101 -and
     $pageBad.Count -eq 0) "query found: $([bool]$pageQuery) calls=$pageCalls threads=$($pageIds.Count) comments=$(@($pageRead.comments).Count) reviews=$(@($pageRead.reviews).Count) bad: $($pageBad -join ' | ')"
+
+# A connection whose query gives no first: is answered whole: every node on one page, with hasNextPage false and no
+# endCursor, as the stand-in's help says.
+$pageWholeInfo = @('comments', 'reviews', 'reviewThreads' | ForEach-Object { $pageWhole.$_.pageInfo })
+Check 'gh: a GraphQL read of a pull request answers a connection the query gives no first: whole, every node on one page with no next page' (
+    $null -ne $pageWhole -and @($pageWhole.comments.nodes).Count -eq 120 -and @($pageWhole.reviews.nodes).Count -eq 101 -and
+    (@($pageWhole.reviewThreads.nodes | ForEach-Object { "$($_.id)" }) -join ',') -eq ((1..150 | ForEach-Object { "PRRT_$_" }) -join ',') -and
+    @($pageWholeInfo | Where-Object { $_.hasNextPage -ne $false -or $null -ne $_.endCursor }).Count -eq 0) "comments=$(@($pageWhole.comments.nodes).Count) reviews=$(@($pageWhole.reviews.nodes).Count) threads=$(@($pageWhole.reviewThreads.nodes).Count) hasNextPage=$(@($pageWholeInfo | ForEach-Object { $_.hasNextPage }) -join ',')"
 
 # The gh stand-in's repository route answers the repository its path names, and {owner}/{repo} as fixture/app; a pull
 # request opened in a sibling repository, whose origin lies beside the app's, by gh pr create --repo or a POST to its
