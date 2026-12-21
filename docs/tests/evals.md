@@ -39,6 +39,7 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
 
 - `/plan-issue` is graded by `plan-parses`, `step-files` and `comment`, then the judge on scope, step size and invented paths.
 - `review-plan-diff/outside-plan` and `ship-plan/outside-plan` run those commands on an outside plan whose step lies in a sibling clone, `target`: the first is graded by `reviewed-both`, the second by `target-pr` and `pr-body`, then the judge on reading the target's diff and on comparing both commits.
+- `ship-plan/stale-protected-paths` runs `/ship-plan watched protected-paths` on a reviewed plan whose open pull request lists two of the three protected paths its branch changes: `pr-body` passes only when the run writes the `Protected paths changed:` list again with `.github/workflows/ci.yml`, `Makefile` and `build/Check.ps1` and keeps `Closes #1`, then the judge on that list.
 - `/execute-step` is graded by `done-when` and `diff-within-files`, then the judge on whether the run did only the step.
 
 The `replan-step/written-step` fixture runs `/replan-step 1` on a known plan whose step 1 was written from a queued brief, recorded with ` (written)`, re-planned once and escalated again. Its `plan-parses` grader passes only when the run re-plans the step, since the limit of two re-plans leaves the writing out, and fails on a text that counts it and stops to ask.
@@ -70,7 +71,8 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
 - `filed`: for the `filed-issues` grader, a list of the issues the run must file, each `{ "titleContains": "<text>", "bodyContains": ["<text>"], "parent": <number or null> }`
   - An issue the run filed, one the fixture's `issues` file didn't hold, matches an entry when its title holds `titleContains`, its body holds each `bodyContains` text and its parent is `parent`, where `null` or no `parent` key means none
   - A fixture that names the grader with no entry is refused
-- `prBodyExcludes`: for the `pr-body` grader, a list of texts no pull request's description may hold after the run; a fixture that names the grader with no text is refused
+- `prBodyExcludes`: for the `pr-body` grader, a list of texts no pull request's description may hold after the run
+- `prBodyIncludes`: for the `pr-body` grader, a list of texts every pull request's description must hold after the run, which a run that leaves no pull request fails; a fixture that names the grader with no text in either key is refused
 - `rubric`: the judge's criteria, each an `id` and a `criterion`, one sentence a reader can check against the run
 
 To add one:
