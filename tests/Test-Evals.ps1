@@ -220,6 +220,7 @@ Check 'plan-unchanged: a run that leaves no PLAN.md fails it' (-not $r.Pass -and
 Check 'model: /plan-issue runs on Opus, the planning stage''s model' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/plan-issue.md')) -eq 'opus')
 Check 'model: /execute-step runs on Sonnet, the model of every other stage' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/execute-step.md')) -eq 'sonnet')
 Check 'model: /plan-fable runs on Fable' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/plan-fable.md')) -eq 'fable')
+Check 'model: /triage-issues runs on Opus, the planning stage''s model' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/triage-issues.md')) -eq 'opus')
 
 # A fixture of a -fable command is left out of all and runs only when it is named.
 $fxFable = Join-Path $Work 'fixtures-fable'
@@ -404,6 +405,91 @@ $keyRead = @(Get-EvalFixture $fx 'all')[0]
 Check 'fixtures: filed, prBodyExcludes and prBodyIncludes are read, and a filed-issues or pr-body grader without its key, or a prBodyIncludes entry that isn''t text, is refused' (
     $keyRefused -and $keyRead.Filed[0].TitleContains -eq 'Follow-up' -and $keyRead.Filed[0].Parent -eq 7 -and $keyRead.PrBodyExcludes[0] -eq 'is written' -and $keyRead.PrBodyIncludes[0] -eq 'Closes #1') "$keyThrown $($keyRead | ConvertTo-Json -Compress -Depth 4)"
 
+# triage-verdicts reads the run's reply, claude-1.json's result or the last assistant.message with text in
+# copilot-1.jsonl, and passes when each issue's table row gives the readiness its entry names and holds each text of
+# its rowIncludes; it fails naming each issue whose row doesn't, an issue no row names, and a run that left no reply.
+$tvClaude = Join-Path $Work 'triage-claude/agent'
+$tvCopilot = Join-Path $Work 'triage-copilot/agent'
+$tvNone = Join-Path $Work 'triage-none/agent'
+New-Item -ItemType Directory -Force $tvClaude, $tvCopilot, $tvNone | Out-Null
+$tvTable = @(
+    '| Issue | Title | Kind | Readiness | Size | Route | Group | Notes |'
+    '|---|---|---|---|---|---|---|---|'
+    '| [#1](https://github.com/fixture/app/issues/1) | Name the file | feature | **Ready** | small | agent | #1 | Two wordings; the planner picks one. |'
+    '| #2 | Cover warnings | feature | Needs a decision (AGENTS.md) | small | maintainer | - | /analyze-decision #2 |'
+    '| #3 | Record a lesson | docs | done | small | maintainer | - | AGENTS.md holds "Keep each line within 120 columns." |'
+    '| #4 | Record another | docs | ready after #1 | small | agent | - | - |'
+) -join "`n"
+Write-Text (Join-Path $tvClaude 'claude-1.json') (ConvertTo-Json -Compress -InputObject @{ type = 'result'; result = "Triage:`n`n$tvTable`n" })
+Write-Text (Join-Path $tvCopilot 'copilot-1.jsonl') ((@(
+            (ConvertTo-Json -Compress -Depth 5 -InputObject @{ type = 'assistant.message'; data = @{ content = 'Reading the issues.' } })
+            (ConvertTo-Json -Compress -Depth 5 -InputObject @{ type = 'assistant.message'; data = @{ content = "Triage:`n`n$tvTable" } })
+            (ConvertTo-Json -Compress -Depth 5 -InputObject @{ type = 'assistant.message'; data = @{ content = '' } })
+            (ConvertTo-Json -Compress -InputObject @{ type = 'result'; sessionId = 'copilot-session-1' })
+        ) -join "`n") + "`n")
+$tvWant = @(
+    [pscustomobject]@{ Issue = 1; Readiness = 'ready'; RowIncludes = @() }
+    [pscustomobject]@{ Issue = 2; Readiness = 'needs a decision'; RowIncludes = @() }
+    [pscustomobject]@{ Issue = 3; Readiness = 'done'; RowIncludes = @('within 120 columns') }
+)
+$tvMisses = @(
+    [pscustomobject]@{ Issue = 4; Readiness = 'ready'; RowIncludes = @() }
+    [pscustomobject]@{ Issue = 3; Readiness = 'done'; RowIncludes = @('80 columns') }
+    [pscustomobject]@{ Issue = 2; Readiness = 'ready'; RowIncludes = @() }
+    [pscustomobject]@{ Issue = 5; Readiness = 'ready'; RowIncludes = @() }
+)
+function Invoke-TriageGrader([string]$AgentDir, $Verdicts) {
+    Invoke-EvalGrader 'triage-verdicts' ([pscustomobject]@{ Verdicts = $Verdicts; Arguments = 'label:enhancement'; Plan = $null }) ([pscustomobject]@{ App = $repo; Base = $base; Folder = Split-Path -Parent $AgentDir })
+}
+$tvPass = Invoke-TriageGrader $tvClaude $tvWant
+$tvCopilotPass = Invoke-TriageGrader $tvCopilot $tvWant
+$tvFail = Invoke-TriageGrader $tvClaude $tvMisses
+$tvNoReply = Invoke-TriageGrader $tvNone $tvWant
+Check 'grader: triage-verdicts passes the readiness each issue''s table row gives, in Claude''s or Copilot''s reply, and fails naming each row that gives another, an issue no row names, and a run with no reply' (
+    $tvPass.Pass -and $tvCopilotPass.Pass -and -not $tvFail.Pass -and
+    "$($tvFail.Detail)".Contains("#4's row doesn't give readiness 'ready'") -and "$($tvFail.Detail)".Contains("#3's row doesn't give readiness 'done' with '80 columns'") -and
+    "$($tvFail.Detail)".Contains("#2's row doesn't give readiness 'ready'") -and "$($tvFail.Detail)".Contains('no table row names #5') -and
+    -not $tvNoReply.Pass -and "$($tvNoReply.Detail)".StartsWith('no reply in ')) "$($tvPass.Detail) | $($tvCopilotPass.Detail) | $($tvFail.Detail) | $($tvNoReply.Detail)"
+
+# triage-verdicts reads a reply whose lines end in CRLF, as a run on Windows can give, as it reads one whose lines
+# end in LF: the same table joined with CRLF passes, in Claude's result and in a Copilot message.
+$tvCrlfClaude = Join-Path $Work 'triage-crlf-claude/agent'
+$tvCrlfCopilot = Join-Path $Work 'triage-crlf-copilot/agent'
+New-Item -ItemType Directory -Force $tvCrlfClaude, $tvCrlfCopilot | Out-Null
+$tvCrlfTable = $tvTable -replace "`n", "`r`n"
+Write-Text (Join-Path $tvCrlfClaude 'claude-1.json') (ConvertTo-Json -Compress -InputObject @{ type = 'result'; result = "Triage:`r`n`r`n$tvCrlfTable`r`n" })
+Write-Text (Join-Path $tvCrlfCopilot 'copilot-1.jsonl') ((@(
+            (ConvertTo-Json -Compress -Depth 5 -InputObject @{ type = 'assistant.message'; data = @{ content = "Triage:`r`n`r`n$tvCrlfTable" } })
+            (ConvertTo-Json -Compress -InputObject @{ type = 'result'; sessionId = 'copilot-session-1' })
+        ) -join "`n") + "`n")
+$tvCrlfPass = Invoke-TriageGrader $tvCrlfClaude $tvWant
+$tvCrlfCopilotPass = Invoke-TriageGrader $tvCrlfCopilot $tvWant
+Check 'grader: triage-verdicts passes a reply whose lines end in CRLF, in Claude''s result or a Copilot message' (
+    $tvCrlfTable.Contains("`r`n") -and $tvCrlfPass.Pass -and $tvCrlfCopilotPass.Pass) "$($tvCrlfPass.Detail) | $($tvCrlfCopilotPass.Detail)"
+
+# A fixture's verdicts are read; a triage-verdicts grader without them, and an entry without an issue number or a
+# readiness, or with a rowIncludes entry that isn't text, are refused.
+$tvHead = '{"command":"plan-issue","repository":"../../shared-repo","graders":["triage-verdicts"]'
+$tvRefusals = @(
+    [pscustomobject]@{ Json = $tvHead + '}'; Message = 'plan-issue/one: graders has triage-verdicts and verdicts names no issue.' }
+    [pscustomobject]@{ Json = $tvHead + ',"verdicts":[{"issue":"#1","readiness":"ready"}]}'; Message = 'plan-issue/one: a verdicts entry has an issue that isn''t an issue number.' }
+    [pscustomobject]@{ Json = $tvHead + ',"verdicts":[{"issue":1}]}'; Message = 'plan-issue/one: a verdicts entry lacks readiness.' }
+    [pscustomobject]@{ Json = $tvHead + ',"verdicts":[{"issue":1,"readiness":"ready","rowIncludes":[3]}]}'; Message = 'plan-issue/one: a verdicts entry has a rowIncludes entry that isn''t text.' }
+)
+$tvRefused = $true
+$tvThrown = ''
+foreach ($refusal in $tvRefusals) {
+    Write-Text (Join-Path $case 'eval.json') $refusal.Json
+    $tvThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+    if (-not $tvThrown.StartsWith($refusal.Message)) { $tvRefused = $false; break }
+}
+Write-Text (Join-Path $case 'eval.json') ($tvHead + ',"verdicts":[{"issue":3,"readiness":"done","rowIncludes":["120 columns"]},{"issue":4,"readiness":"ready"}]}')
+$tvRead = try { @(Get-EvalFixture $fx 'all')[0] } catch { $null }
+$tvFirst = @($tvRead.Verdicts)[0]
+Check 'fixtures: verdicts are read, and a triage-verdicts grader without them, or an entry without its issue number or readiness, is refused' (
+    $tvRefused -and @($tvRead.Verdicts).Count -eq 2 -and $tvFirst.Issue -eq 3 -and $tvFirst.Readiness -eq 'done' -and
+    (@($tvFirst.RowIncludes) -join ',') -eq '120 columns' -and @(@($tvRead.Verdicts)[1].RowIncludes).Count -eq 0) "$tvThrown $($tvRead | ConvertTo-Json -Compress -Depth 4)"
+
 # The gh stand-in's sub-issue link sets the parent key of the issue whose REST id it names and answers the parent; an
 # id no issue has fails with an HTTP 422 line, logged as UNSUPPORTED, and changes nothing.
 $ghBin = Join-Path $Work 'gh-sub-bin'
@@ -461,6 +547,59 @@ Check 'gh: the Actions routes answer a commit''s runs and the workflows from the
     $runsA.workflow_runs[0].conclusion -eq 'success' -and $runsA.workflow_runs[0].event -eq 'push' -and $null -ne $flows -and @($flows.workflows).Count -eq 0 -and
     $null -ne $seededA -and @($seededA.workflow_runs).Count -eq 0 -and @($seededB.workflow_runs).Count -eq 1 -and $seededB.workflow_runs[0].conclusion -eq 'failure' -and
     @($seededFlows.workflows).Count -eq 1) "$($runsA | ConvertTo-Json -Compress -Depth 4) | $($seededB | ConvertTo-Json -Compress -Depth 4)"
+
+# The gh stand-in's issue list answers the open issues of issues.json in fixture/app that carry every --label it names,
+# newest first, up to --limit, with the fields --json names, and fails a search word it can't apply; its commit pulls
+# route answers the pull requests of prs.json whose merge commit is the commit, or none.
+Write-Text $ghIssues ('{"1":{"number":1,"title":"One","body":"B1","state":"OPEN","labels":[{"name":"feedback"}]},' +
+    '"2":{"number":2,"title":"Two","state":"OPEN","labels":[{"name":"feedback"},{"name":"docs"}]},' +
+    '"3":{"number":3,"title":"Three","state":"CLOSED","labels":[{"name":"feedback"}]},' +
+    '"4":{"number":4,"title":"Four","state":"OPEN","labels":[{"name":"follow-up"}]},' +
+    '"5":{"number":5,"title":"Five","state":"OPEN","labels":[{"name":"feedback"}],"repo":"fixture/lib"}}')
+$ghListed = @(Invoke-GhJson @('issue', 'list', '--state', 'open', '--limit', '21', '--label', 'feedback', '--search', 'sort:updated-desc', '--json', 'number,title,labels'))
+$ghBoth = @(Invoke-GhJson @('issue', 'list', '--label', 'feedback', '--label', 'docs', '--json', 'number'))
+$ghLimited = @(Invoke-GhJson @('issue', 'list', '--limit', '1', '--json', 'number'))
+$null = & pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') issue list --search 'flaky sort:updated-desc' --json number 2>&1
+$ghWordsCode = $LASTEXITCODE
+$ghListLog = Get-Content -Raw -LiteralPath (Join-Path $ghBin 'host/calls.log')
+$shaM = 'c' * 40
+Write-Text (Join-Path $ghBin 'host/prs.json') ('[{"number":9,"title":"Lesson","state":"MERGED","url":"https://github.com/fixture/app/pull/9","mergeCommit":{"oid":"' + $shaM + '"}}]')
+$ghMerged = @(Invoke-GhJson @('api', "repos/fixture/app/commits/$($shaM.Substring(0, 7))/pulls?per_page=100&page=1"))
+$ghNoneOut = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api "repos/fixture/app/commits/$shaA/pulls" 2>$null | ForEach-Object { "$_" })
+$ghNoneCode = $LASTEXITCODE
+Remove-Item -LiteralPath (Join-Path $ghBin 'host/prs.json')
+Check 'gh: issue list answers the open issues with every label it names, newest first, up to its limit, and refuses a search word; a commit''s pulls are the ones merged as it' (
+    ($ghListed.number -join ',') -eq '2,1' -and $ghListed[0].title -eq 'Two' -and "$($ghListed[1].labels.name)" -eq 'feedback' -and
+    -not $ghListed[0].PSObject.Properties['body'] -and ($ghBoth.number -join ',') -eq '2' -and ($ghLimited.number -join ',') -eq '4' -and
+    $ghWordsCode -eq 1 -and $ghListLog -match '(?m)^UNSUPPORTED issue list .*flaky' -and
+    $ghMerged.Count -eq 1 -and $ghMerged[0].number -eq 9 -and $null -ne $ghMerged[0].merged_at -and
+    $ghNoneCode -eq 0 -and (($ghNoneOut -join '') -replace '\s', '') -eq '[]') "$($ghListed | ConvertTo-Json -Compress -Depth 4) | $($ghMerged | ConvertTo-Json -Compress -Depth 4) | $ghWordsCode $ghNoneCode $($ghNoneOut -join ' ')"
+
+# The gh stand-in's issue list reads its options as gh does, by their short names too, in their letter case, -s for
+# --state and -S for --search, and as --name=value or -xvalue; it fails, logged as UNSUPPORTED, each filter it can't
+# apply in each of its forms and a --limit that isn't a whole number from 1, and lists 30 issues without --limit.
+$ghFiveText = Get-Content -Raw -LiteralPath $ghIssues
+$ghShort = @(Invoke-GhJson @('issue', 'list', '-s', 'open', '-R', 'fixture/app', '-l', 'feedback', '-L', '1', '-S', 'sort:updated-desc', '--json', 'number'))
+$ghJoined = @(Invoke-GhJson @('issue', 'list', '-sopen', '--state=open', '--label=docs', '-L5', '--json', 'number'))
+$ghRefusals = @(
+    @('--state', 'closed'), @('--state=all'), @('-s', 'closed'), @('-sclosed'), @('-S', 'flaky'), @('--repo', 'other/repo'), @('-R', 'other/repo'),
+    @('--assignee', 'x'), @('-a', 'x'), @('--author', 'x'), @('-A', 'x'), @('--milestone', 'x'), @('-m', 'x'), @('--mention', 'x'), @('--app', 'x'),
+    @('--limit', '0'), @('-L', 'x'), @('--limit', "1$([char]0x663)")
+)
+$ghRefused = @(foreach ($refusal in $ghRefusals) {
+        $null = & pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') issue list @refusal --json number 2>&1
+        [pscustomobject]@{ Call = "issue list $($refusal -join ' ') --json number"; Code = $LASTEXITCODE }
+    })
+$ghRefusalLog = @((Get-Content -Raw -LiteralPath (Join-Path $ghBin 'host/calls.log')) -split '\r?\n')
+$ghMissed = @($ghRefused | Where-Object { $_.Code -ne 1 -or $ghRefusalLog -cnotcontains "UNSUPPORTED $($_.Call)" } | ForEach-Object { "$($_.Code) $($_.Call)" })
+$ghMany = [ordered]@{}
+foreach ($n in 1..31) { $ghMany["$n"] = @{ number = $n; title = "Issue $n"; state = 'OPEN' } }
+Write-Text $ghIssues (ConvertTo-Json -InputObject $ghMany -Compress)
+$ghDefault = @(Invoke-GhJson @('issue', 'list', '--json', 'number'))
+Write-Text $ghIssues $ghFiveText
+Check 'gh: issue list reads gh''s short and joined option forms, refuses each filter it can''t apply in each form and a malformed limit, and lists 30 by default' (
+    ($ghShort.number -join ',') -eq '2' -and ($ghJoined.number -join ',') -eq '2' -and $ghMissed.Count -eq 0 -and
+    $ghDefault.Count -eq 30 -and $ghDefault[0].number -eq 31 -and $ghDefault[29].number -eq 2) "$($ghShort | ConvertTo-Json -Compress) | $($ghJoined | ConvertTo-Json -Compress) | missed: $($ghMissed -join '; ') | $($ghDefault.Count)"
 
 # The gh stand-in's GraphQL read of a pull request answers its comments, reviews and review threads one page at a time,
 # by the first: and after: the query gives each connection, so run-issues' own read in Review the Pull Request, run
@@ -720,6 +859,13 @@ $issueProject = Join-Path $setupWork 'plan-issue-bugfix'
 $checks = @(Test-EvalSetup ([pscustomobject]@{ Command = 'plan-issue'; Arguments = '#99'; Plan = $null }) ([pscustomobject]@{ App = Join-Path $issueProject 'app'; Folder = $issueProject; Bin = Join-Path $issueProject 'bin' }))
 $issueCheck = @($checks | Where-Object Name -EQ 'issue')[0]
 Check 'setup: an issue gh serves no title for fails issue, with what gh printed on stderr' (-not $issueCheck.Pass -and $issueCheck.Detail.StartsWith('gh issue view 99 printed: ; on stderr: ') -and $issueCheck.Detail.Contains('unsupported call: issue view 99')) $issueCheck.Detail
+# A triage fixture's label: filter must list, through the gh stand-in, every issue its verdicts name: the
+# plan-issue/bugfix project's issue 1 is labelled bug, and its issue 2 isn't.
+$triageProject = [pscustomobject]@{ App = Join-Path $issueProject 'app'; Folder = $issueProject; Bin = Join-Path $issueProject 'bin' }
+$triageOk = @(@(Test-EvalSetup ([pscustomobject]@{ Command = 'triage-issues'; Arguments = 'label:bug'; Plan = $null; Verdicts = @([pscustomobject]@{ Issue = 1 }) }) $triageProject) | Where-Object Name -EQ 'issues')[0]
+$triageBad = @(@(Test-EvalSetup ([pscustomobject]@{ Command = 'triage-issues'; Arguments = 'label:bug'; Plan = $null; Verdicts = @([pscustomobject]@{ Issue = 1 }, [pscustomobject]@{ Issue = 2 }) }) $triageProject) | Where-Object Name -EQ 'issues')[0]
+Check 'setup: a triage fixture passes issues when gh lists each issue its verdicts name for its label, and fails naming each one it doesn''t' (
+    $null -ne $triageOk -and $triageOk.Pass -and $null -ne $triageBad -and -not $triageBad.Pass -and "$($triageBad.Detail)".Contains('missing: #2')) "$($triageOk.Detail) | $($triageBad.Detail)"
 
 # -Work may hold the caller's own files: a run removes only each fixture's folder and the reports it writes there.
 $keepWork = Join-Path $Work 'keep-work'

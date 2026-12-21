@@ -183,6 +183,7 @@
 - `tests/evals/identity-token.mjs`: Runs the harness in the Evals workflow signed in to Claude through workload identity federation, with the job's GitHub token written again every four minutes ([ADR-0905](../template/docs/decisions/project-template/0905-the-evals-sign-in-to-claude-through-workload-identity-federation.md))
 - `tests/evals/<command>/<case>/`: An eval's fixture: its `eval.json` names the command, its arguments, graders and rubric, and an `/execute-step` fixture holds its known plan, `known-plan.md`
 - `tests/evals/fixture-repo/` and `tests/evals/fixture-issues.json`: The small PowerShell repository and its three issues, a bug, a feature and a refactor, that the starting fixtures share
+- `tests/evals/triage-issues/triage-repo/` and `tests/evals/triage-issues/issues.json`: The repository whose `AGENTS.md` holds a message rule and a lesson, and its four issues, that the `triage-issues` fixtures share
 - `tests/requirements.txt`: The exact versions of the Python programs the tests run: the Copier CI installs, and the pre-commit that `tests/Test-GitHooks.ps1` runs through uvx; Dependabot moves them in a pull request
 - `tests/command-size-budgets.json`: The size budget, in characters, of each command, prompt, skill and agent `tools/Update-Template.ps1` renders under `template/`, which `tests/node/command-size.mjs` holds each to; a change that grows one past it raises its budget here and says why under its plan's Decisions (ADR-0902 decision 12)
 - `tests/node/`: The Node.js checks `tests/Test-Template.ps1` runs

@@ -1,0 +1,11 @@
+{
+  "command": "triage-issues",
+  "arguments": "label:follow-up",
+  "repository": "../triage-repo",
+  "issues": "../issues.json",
+  "graders": ["triage-verdicts"],
+  "verdicts": [
+    { "issue": 3, "readiness": "done", "rowIncludes": ["within 120 columns"] },
+    { "issue": 4, "readiness": "ready" }
+  ]
+}

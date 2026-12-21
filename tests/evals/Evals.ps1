@@ -6,7 +6,7 @@
     Dot-source it after tests/e2e/Fixture.ps1. ADR-0902 decisions 2 to 5 say what it holds. Each Test-Eval* grader
     returns one New-EvalResult: its Name, whether it passed, and a Detail.
 #>
-$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'pr-body', 'reviewed-both', 'target-pr'
+$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'pr-body', 'reviewed-both', 'target-pr', 'triage-verdicts'
 
 # The AGENTS.md a fixture's project gets when its repository has none: no run files a problem in the template's repository.
 $EvalAgents = "# Agent Instructions`n`nREADME.md says what this repository is and how to test it.`n`n## Landing`n`n- release: none`n- follow-ups: none`n- template-feedback: none`n"
@@ -117,6 +117,15 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
             $prIncludes = @($json.prBodyIncludes | Where-Object { $null -ne $_ })
             if (@($prIncludes | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: prBodyIncludes has an entry that isn't text." }
             if ('pr-body' -in $graders -and -not $prExcludes -and -not $prIncludes) { throw "${id}: graders has pr-body and neither prBodyExcludes nor prBodyIncludes names a text." }
+            $verdicts = @()
+            foreach ($entry in @($json.verdicts | Where-Object { $null -ne $_ })) {
+                if (($entry.issue -isnot [int] -and $entry.issue -isnot [long]) -or $entry.issue -lt 1) { throw "${id}: a verdicts entry has an issue that isn't an issue number." }
+                if ($entry.readiness -isnot [string] -or -not $entry.readiness.Trim()) { throw "${id}: a verdicts entry lacks readiness." }
+                $rowIncludes = @($entry.rowIncludes | Where-Object { $null -ne $_ })
+                if (@($rowIncludes | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: a verdicts entry has a rowIncludes entry that isn't text." }
+                $verdicts += [pscustomobject]@{ Issue = [int]$entry.issue; Readiness = $entry.readiness.Trim(); RowIncludes = $rowIncludes }
+            }
+            if ('triage-verdicts' -in $graders -and -not $verdicts) { throw "${id}: graders has triage-verdicts and verdicts names no issue." }
             $rubric = @($json.rubric | Where-Object { $_ })
             foreach ($entry in $rubric) {
                 if (-not $entry.id -or -not $entry.criterion) { throw "${id}: a rubric entry lacks id or criterion." }
@@ -125,7 +134,7 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
                 Name = $id; Folder = $caseDir.FullName; Command = $json.command; Arguments = $json.arguments
                 Repository = $paths['repository']; Issues = $paths['issues']; Plan = $paths['plan']
                 HostSeed = $hostSeed; Branch = $branch; Siblings = $siblings; Target = $target; Absent = $absent
-                Filed = $filed; PrBodyExcludes = $prExcludes; PrBodyIncludes = $prIncludes
+                Filed = $filed; PrBodyExcludes = $prExcludes; PrBodyIncludes = $prIncludes; Verdicts = $verdicts
                 Graders = $graders; Comment = $json.comment; Rubric = $rubric
             }
         }
@@ -344,6 +353,63 @@ function Test-EvalTargetPr([string]$HostDir, [string]$Repo, [string]$Branch, [st
     New-EvalResult $name $false "$($found.Count) draft pull requests in $Repo from $Branch at $Head"
 }
 
+# The run's reply, its last message: claude-1.json's result in the agent's folder, or the text of the last
+# assistant.message in copilot-1.jsonl that has any. A reply that can't be read, such as a file that isn't there or
+# isn't JSON, is $null, never an empty reply.
+function Get-EvalReply([string]$AgentDir) {
+    $claude = Join-Path $AgentDir 'claude-1.json'
+    if (Test-Path -LiteralPath $claude) {
+        $json = try { Get-Content -Raw -LiteralPath $claude | ConvertFrom-Json } catch { $null }
+        if ($json -and $json.result -is [string] -and $json.result.Trim()) { return $json.result }
+        return $null
+    }
+    $copilot = Join-Path $AgentDir 'copilot-1.jsonl'
+    if (-not (Test-Path -LiteralPath $copilot)) { return $null }
+    $texts = @(Get-Content -LiteralPath $copilot | Where-Object { $_ -like '{*' } |
+            ForEach-Object { try { $_ | ConvertFrom-Json } catch { $null } } |
+            Where-Object { $_ -and $_.type -eq 'assistant.message' -and $_.data.content -is [string] -and $_.data.content.Trim() } |
+            ForEach-Object { $_.data.content })
+    if ($texts.Count) { return $texts[-1] }
+    $null
+}
+
+# triage-verdicts: the reply's table gives each issue the readiness its verdicts entry names, in a row that holds each
+# text of its rowIncludes. An issue's row is a table line whose first cell is #<number>, also as a link's text. A
+# later cell gives the readiness when, without emphasis or code marks and ignoring case, it is the readiness, or
+# starts with it and then a colon, comma, semicolon, period, bracket or a dash and a space, so "Needs a decision
+# (ADR-0001)" gives needs a decision, and neither "ready after #2" nor "not ready" gives ready.
+function Test-EvalTriageVerdicts([string]$AgentDir, $Verdicts) {
+    $name = 'triage-verdicts'
+    $reply = Get-EvalReply $AgentDir
+    if ($null -eq $reply) {
+        return New-EvalResult $name $false "no reply in ${AgentDir}: neither claude-1.json's result nor an assistant.message in copilot-1.jsonl holds text"
+    }
+    $lines = @($reply -split "`r?`n" | Where-Object { $_.TrimStart().StartsWith('|') })
+    $problems = @()
+    foreach ($verdict in @($Verdicts)) {
+        $issueRows = @($lines | Where-Object {
+                $first = (@($_.Trim().Trim('|') -split '\|')[0] -replace '\]\([^)]*\)', '' -replace '[\[\]*_`]', '').Trim()
+                $first -ceq "#$($verdict.Issue)"
+            })
+        if (-not $issueRows.Count) { $problems += "no table row names #$($verdict.Issue)"; continue }
+        $want = "$($verdict.Readiness)".Trim().ToLowerInvariant()
+        $given = @($issueRows | Where-Object {
+                $row = $_
+                $cells = @(@($row.Trim().Trim('|') -split '\|') | Select-Object -Skip 1 | ForEach-Object { ($_ -replace '[*_`]', '').Trim().ToLowerInvariant() })
+                $readiness = @($cells | Where-Object {
+                        $_ -ceq $want -or ($_.StartsWith($want, [StringComparison]::Ordinal) -and $_.Substring($want.Length) -match '^\s*([:,;.(\[]|[-\u2013\u2014]\s)')
+                    })
+                $readiness.Count -and @(@($verdict.RowIncludes) | Where-Object { -not $row.Contains("$_") }).Count -eq 0
+            })
+        if (-not $given.Count) {
+            $with = if (@($verdict.RowIncludes).Count) { " with $((@($verdict.RowIncludes) | ForEach-Object { "'$_'" }) -join ', ')" } else { '' }
+            $problems += "#$($verdict.Issue)'s row doesn't give readiness '$($verdict.Readiness)'${with}: $($issueRows[0].Trim())"
+        }
+    }
+    if ($problems) { return New-EvalResult $name $false ($problems -join '; ') }
+    New-EvalResult $name $true "each of $(@($Verdicts).Count) issues' rows gives its readiness"
+}
+
 function Test-EvalPlanUnchanged([string]$Folder, [string]$KnownPlan) {
     $name = 'plan-unchanged'
     $planFile = Join-Path $Folder 'PLAN.md'
@@ -543,6 +609,26 @@ function Test-EvalSetup($Fixture, $Project) {
         }
     }
 
+    # A triage fixture's label: filter lists its issues through the gh stand-in: each issue its verdicts name must be
+    # on that list, or the run would judge issues other than the ones the fixture grades.
+    if ($command -eq 'triage-issues' -and "$($Fixture.Arguments)" -cmatch '(?:^|\s)label:([A-Za-z0-9._-]+)') {
+        $label = $Matches[1]
+        $listErrors = Join-Path $Project.Folder 'gh-issue-list-stderr.txt'
+        $listed = Use-FixtureEnvironment $Project.Folder $Project.Bin {
+            @(& pwsh -NoProfile -Command "gh issue list --state open --label $label --json number" 2> $listErrors | ForEach-Object { "$_" }) -join "`n"
+        }
+        # A list that isn't JSON lists no issue, so every issue the verdicts name is missing.
+        $numbers = @()
+        try { $numbers = @(@($listed | ConvertFrom-Json) | ForEach-Object { [int]$_.number }) } catch { $numbers = @() }
+        $missing = @(@($Fixture.Verdicts) | Where-Object { [int]$_.Issue -notin $numbers } | ForEach-Object { "#$($_.Issue)" })
+        if ($numbers.Count -and -not $missing.Count) {
+            New-EvalResult 'issues' $true "gh lists $(@($numbers | ForEach-Object { "#$_" }) -join ', ') for label:$label"
+        } else {
+            $errors = if (Test-Path -LiteralPath $listErrors) { "$(Get-Content -Raw -LiteralPath $listErrors)".Trim() } else { '' }
+            New-EvalResult 'issues' $false "gh issue list --label $label printed: $listed; missing: $($missing -join ', ')$(if ($errors) { "; on stderr: $errors" })"
+        }
+    }
+
     if ($Fixture.Plan -and $command -in 'execute-step', 'replan-step', 'replan-fable') {
         $s = Get-EvalStep $app (Get-EvalStepNumber $Fixture)
         if (-not $s -or -not $s.DoneWhen) {
@@ -594,6 +680,7 @@ function Invoke-EvalGrader([string]$Name, $Fixture, $Project) {
         'pr-body' { Test-EvalPrBody $Project.HostDir $Fixture.PrBodyExcludes $Fixture.PrBodyIncludes }
         'reviewed-both' { Test-EvalReviewedBoth $planFolder $Project.Target }
         'target-pr' { Test-EvalTargetPr $Project.HostDir "fixture/$($Fixture.Target.Sibling)" $Fixture.Branch.Name "$(git -C $Project.Target rev-parse HEAD)".Trim() }
+        'triage-verdicts' { Test-EvalTriageVerdicts (Join-Path $Project.Folder 'agent') $Fixture.Verdicts }
     }
 }
 

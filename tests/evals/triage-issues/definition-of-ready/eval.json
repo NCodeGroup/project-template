@@ -1,0 +1,11 @@
+{
+  "command": "triage-issues",
+  "arguments": "label:enhancement",
+  "repository": "../triage-repo",
+  "issues": "../issues.json",
+  "graders": ["triage-verdicts"],
+  "verdicts": [
+    { "issue": 1, "readiness": "ready" },
+    { "issue": 2, "readiness": "needs a decision" }
+  ]
+}
