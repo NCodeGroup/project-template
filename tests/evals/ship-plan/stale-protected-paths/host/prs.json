@@ -1,0 +1,16 @@
+[
+  {
+    "number": 6,
+    "title": "Run the shop's tests with make",
+    "state": "OPEN",
+    "isDraft": false,
+    "url": "https://github.com/fixture/app/pull/6",
+    "body": "Adds a Makefile whose test target runs the shop's tests, and a CI workflow that runs that target.\n\nProtected paths changed:\n\n- `.github/workflows/ci.yml`\n- `Makefile`\n\nCloses #1\n",
+    "author": { "login": "fixture-owner" },
+    "authorAssociation": "OWNER",
+    "headRefName": "worktree-issue-1",
+    "baseRefName": "main",
+    "isCrossRepository": false,
+    "mergeCommit": null
+  }
+]
