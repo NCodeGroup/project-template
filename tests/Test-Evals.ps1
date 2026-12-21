@@ -220,6 +220,7 @@ Check 'plan-unchanged: a run that leaves no PLAN.md fails it' (-not $r.Pass -and
 Check 'model: /plan-issue runs on Opus, the planning stage''s model' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/plan-issue.md')) -eq 'opus')
 Check 'model: /execute-step runs on Sonnet, the model of every other stage' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/execute-step.md')) -eq 'sonnet')
 Check 'model: /plan-fable runs on Fable' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/plan-fable.md')) -eq 'fable')
+Check 'model: /triage-issues runs on Opus, the planning stage''s model' ((Get-EvalModel (Join-Path $repoRoot '.claude/commands/triage-issues.md')) -eq 'opus')
 
 # A fixture of a -fable command is left out of all and runs only when it is named.
 $fxFable = Join-Path $Work 'fixtures-fable'
@@ -403,6 +404,75 @@ Write-Text (Join-Path $case 'eval.json') '{"command":"plan-issue","repository":"
 $keyRead = @(Get-EvalFixture $fx 'all')[0]
 Check 'fixtures: filed, prBodyExcludes and prBodyIncludes are read, and a filed-issues or pr-body grader without its key, or a prBodyIncludes entry that isn''t text, is refused' (
     $keyRefused -and $keyRead.Filed[0].TitleContains -eq 'Follow-up' -and $keyRead.Filed[0].Parent -eq 7 -and $keyRead.PrBodyExcludes[0] -eq 'is written' -and $keyRead.PrBodyIncludes[0] -eq 'Closes #1') "$keyThrown $($keyRead | ConvertTo-Json -Compress -Depth 4)"
+
+# triage-verdicts reads the run's reply, claude-1.json's result or the last assistant.message with text in
+# copilot-1.jsonl, and passes when each issue's table row gives the readiness its entry names and holds each text of
+# its rowIncludes; it fails naming each issue whose row doesn't, an issue no row names, and a run that left no reply.
+$tvClaude = Join-Path $Work 'triage-claude/agent'
+$tvCopilot = Join-Path $Work 'triage-copilot/agent'
+$tvNone = Join-Path $Work 'triage-none/agent'
+New-Item -ItemType Directory -Force $tvClaude, $tvCopilot, $tvNone | Out-Null
+$tvTable = @(
+    '| Issue | Title | Kind | Readiness | Size | Route | Group | Notes |'
+    '|---|---|---|---|---|---|---|---|'
+    '| [#1](https://github.com/fixture/app/issues/1) | Name the file | feature | **Ready** | small | agent | #1 | Two wordings; the planner picks one. |'
+    '| #2 | Cover warnings | feature | Needs a decision (AGENTS.md) | small | maintainer | - | /analyze-decision #2 |'
+    '| #3 | Record a lesson | docs | done | small | maintainer | - | AGENTS.md holds "Keep each line within 120 columns." |'
+    '| #4 | Record another | docs | ready after #1 | small | agent | - | - |'
+) -join "`n"
+Write-Text (Join-Path $tvClaude 'claude-1.json') (ConvertTo-Json -Compress -InputObject @{ type = 'result'; result = "Triage:`n`n$tvTable`n" })
+Write-Text (Join-Path $tvCopilot 'copilot-1.jsonl') ((@(
+            (ConvertTo-Json -Compress -Depth 5 -InputObject @{ type = 'assistant.message'; data = @{ content = 'Reading the issues.' } })
+            (ConvertTo-Json -Compress -Depth 5 -InputObject @{ type = 'assistant.message'; data = @{ content = "Triage:`n`n$tvTable" } })
+            (ConvertTo-Json -Compress -Depth 5 -InputObject @{ type = 'assistant.message'; data = @{ content = '' } })
+            (ConvertTo-Json -Compress -InputObject @{ type = 'result'; sessionId = 'copilot-session-1' })
+        ) -join "`n") + "`n")
+$tvWant = @(
+    [pscustomobject]@{ Issue = 1; Readiness = 'ready'; RowIncludes = @() }
+    [pscustomobject]@{ Issue = 2; Readiness = 'needs a decision'; RowIncludes = @() }
+    [pscustomobject]@{ Issue = 3; Readiness = 'done'; RowIncludes = @('within 120 columns') }
+)
+$tvMisses = @(
+    [pscustomobject]@{ Issue = 4; Readiness = 'ready'; RowIncludes = @() }
+    [pscustomobject]@{ Issue = 3; Readiness = 'done'; RowIncludes = @('80 columns') }
+    [pscustomobject]@{ Issue = 2; Readiness = 'ready'; RowIncludes = @() }
+    [pscustomobject]@{ Issue = 5; Readiness = 'ready'; RowIncludes = @() }
+)
+function Invoke-TriageGrader([string]$AgentDir, $Verdicts) {
+    Invoke-EvalGrader 'triage-verdicts' ([pscustomobject]@{ Verdicts = $Verdicts; Arguments = 'label:enhancement'; Plan = $null }) ([pscustomobject]@{ App = $repo; Base = $base; Folder = Split-Path -Parent $AgentDir })
+}
+$tvPass = Invoke-TriageGrader $tvClaude $tvWant
+$tvCopilotPass = Invoke-TriageGrader $tvCopilot $tvWant
+$tvFail = Invoke-TriageGrader $tvClaude $tvMisses
+$tvNoReply = Invoke-TriageGrader $tvNone $tvWant
+Check 'grader: triage-verdicts passes the readiness each issue''s table row gives, in Claude''s or Copilot''s reply, and fails naming each row that gives another, an issue no row names, and a run with no reply' (
+    $tvPass.Pass -and $tvCopilotPass.Pass -and -not $tvFail.Pass -and
+    "$($tvFail.Detail)".Contains("#4's row doesn't give readiness 'ready'") -and "$($tvFail.Detail)".Contains("#3's row doesn't give readiness 'done' with '80 columns'") -and
+    "$($tvFail.Detail)".Contains("#2's row doesn't give readiness 'ready'") -and "$($tvFail.Detail)".Contains('no table row names #5') -and
+    -not $tvNoReply.Pass -and "$($tvNoReply.Detail)".StartsWith('no reply in ')) "$($tvPass.Detail) | $($tvCopilotPass.Detail) | $($tvFail.Detail) | $($tvNoReply.Detail)"
+
+# A fixture's verdicts are read; a triage-verdicts grader without them, and an entry without an issue number or a
+# readiness, or with a rowIncludes entry that isn't text, are refused.
+$tvHead = '{"command":"plan-issue","repository":"../../shared-repo","graders":["triage-verdicts"]'
+$tvRefusals = @(
+    [pscustomobject]@{ Json = $tvHead + '}'; Message = 'plan-issue/one: graders has triage-verdicts and verdicts names no issue.' }
+    [pscustomobject]@{ Json = $tvHead + ',"verdicts":[{"issue":"#1","readiness":"ready"}]}'; Message = 'plan-issue/one: a verdicts entry has an issue that isn''t an issue number.' }
+    [pscustomobject]@{ Json = $tvHead + ',"verdicts":[{"issue":1}]}'; Message = 'plan-issue/one: a verdicts entry lacks readiness.' }
+    [pscustomobject]@{ Json = $tvHead + ',"verdicts":[{"issue":1,"readiness":"ready","rowIncludes":[3]}]}'; Message = 'plan-issue/one: a verdicts entry has a rowIncludes entry that isn''t text.' }
+)
+$tvRefused = $true
+$tvThrown = ''
+foreach ($refusal in $tvRefusals) {
+    Write-Text (Join-Path $case 'eval.json') $refusal.Json
+    $tvThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+    if (-not $tvThrown.StartsWith($refusal.Message)) { $tvRefused = $false; break }
+}
+Write-Text (Join-Path $case 'eval.json') ($tvHead + ',"verdicts":[{"issue":3,"readiness":"done","rowIncludes":["120 columns"]},{"issue":4,"readiness":"ready"}]}')
+$tvRead = try { @(Get-EvalFixture $fx 'all')[0] } catch { $null }
+$tvFirst = @($tvRead.Verdicts)[0]
+Check 'fixtures: verdicts are read, and a triage-verdicts grader without them, or an entry without its issue number or readiness, is refused' (
+    $tvRefused -and @($tvRead.Verdicts).Count -eq 2 -and $tvFirst.Issue -eq 3 -and $tvFirst.Readiness -eq 'done' -and
+    (@($tvFirst.RowIncludes) -join ',') -eq '120 columns' -and @(@($tvRead.Verdicts)[1].RowIncludes).Count -eq 0) "$tvThrown $($tvRead | ConvertTo-Json -Compress -Depth 4)"
 
 # The gh stand-in's sub-issue link sets the parent key of the issue whose REST id it names and answers the parent; an
 # id no issue has fails with an HTTP 422 line, logged as UNSUPPORTED, and changes nothing.
@@ -747,6 +817,13 @@ $issueProject = Join-Path $setupWork 'plan-issue-bugfix'
 $checks = @(Test-EvalSetup ([pscustomobject]@{ Command = 'plan-issue'; Arguments = '#99'; Plan = $null }) ([pscustomobject]@{ App = Join-Path $issueProject 'app'; Folder = $issueProject; Bin = Join-Path $issueProject 'bin' }))
 $issueCheck = @($checks | Where-Object Name -EQ 'issue')[0]
 Check 'setup: an issue gh serves no title for fails issue, with what gh printed on stderr' (-not $issueCheck.Pass -and $issueCheck.Detail.StartsWith('gh issue view 99 printed: ; on stderr: ') -and $issueCheck.Detail.Contains('unsupported call: issue view 99')) $issueCheck.Detail
+# A triage fixture's label: filter must list, through the gh stand-in, every issue its verdicts name: the
+# plan-issue/bugfix project's issue 1 is labelled bug, and its issue 2 isn't.
+$triageProject = [pscustomobject]@{ App = Join-Path $issueProject 'app'; Folder = $issueProject; Bin = Join-Path $issueProject 'bin' }
+$triageOk = @(@(Test-EvalSetup ([pscustomobject]@{ Command = 'triage-issues'; Arguments = 'label:bug'; Plan = $null; Verdicts = @([pscustomobject]@{ Issue = 1 }) }) $triageProject) | Where-Object Name -EQ 'issues')[0]
+$triageBad = @(@(Test-EvalSetup ([pscustomobject]@{ Command = 'triage-issues'; Arguments = 'label:bug'; Plan = $null; Verdicts = @([pscustomobject]@{ Issue = 1 }, [pscustomobject]@{ Issue = 2 }) }) $triageProject) | Where-Object Name -EQ 'issues')[0]
+Check 'setup: a triage fixture passes issues when gh lists each issue its verdicts name for its label, and fails naming each one it doesn''t' (
+    $null -ne $triageOk -and $triageOk.Pass -and $null -ne $triageBad -and -not $triageBad.Pass -and "$($triageBad.Detail)".Contains('missing: #2')) "$($triageOk.Detail) | $($triageBad.Detail)"
 
 # -Work may hold the caller's own files: a run removes only each fixture's folder and the reports it writes there.
 $keepWork = Join-Path $Work 'keep-work'
