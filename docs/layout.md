@@ -129,6 +129,7 @@
     - A last-push approval with no approval turned off in the script's ruleset, alone, beside a ruleset of the owner's, with other changes, with `-RequireChecks`, with `-WhatIf` and when GitHub refuses it (which also prints the command).
     - And kept, on or off and never turned on, at one required approval or more.
     - And turned off in a ruleset of the owner's too, alone and beside the script's, with `-WhatIf` and when GitHub refuses it (which prints a parsing, never-sent command), and kept there where an approval someone can give meets it.
+    - And a ruleset of the owner's that requires an approval, with or without approval of the last push, left as it was with two writers and with a collaborators list it can't read.
   - With one person with write access:
     - No approval and no last-push approval even with `approve: true`.
     - An earlier ruleset's turned off on a plain run, with `-RequireChecks`, with `-WhatIf` and when GitHub refuses it.

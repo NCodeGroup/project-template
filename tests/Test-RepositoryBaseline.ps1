@@ -26,9 +26,10 @@
     can write, and a refusal there prints a notice with a command that parses and is written to nothing;
     that with one writer, as the collaborators list says, the ruleset requires no approval and no last-push approval,
     even with approve: true, an earlier one has both turned off (plain run, -RequireChecks, -WhatIf, a refusal), an
-    owner's has both turned off too (with one writer only), a refusal gets a notice with the command, a list it can't
-    read or that is not JSON is named, an empty list or one with a bot counts as one writer, and a public one gets a
-    notice naming tools/Dismiss-ScorecardAlerts.ps1;
+    owner's has both turned off too (with one writer only) and keeps its approvals with two writers or a list it
+    can't read, a refusal gets a notice with the command, a list it can't read or that is not JSON is named, an empty
+    list or one with a bot counts as one writer, and a public one gets a notice naming
+    tools/Dismiss-ScorecardAlerts.ps1;
     that where NCode Review's approver is set up (the input and the code-review environment's secret), the ruleset requires one
     approval, of the last push, with one writer too, an earlier one is raised, and a missing or unreadable secret is named and
     requires none;
@@ -765,6 +766,8 @@ $repos = @{
     writersUnreadableOurs = New-Repo -CodeQL 'not-configured' -Languages @() -Writers 'fail:403' -Rulesets @((New-Ruleset 'Protect main' -LastPush $true -Approvals 1))
     solePrivate = New-Repo -Writers @('maintainer') -Visibility 'private'
     twoOwnedApproval = New-Repo -Rulesets @((New-Ruleset 'owner rules' -Approvals 1))
+    twoOwnedLastPush = New-Repo -Rulesets @((New-Ruleset 'owner rules' -Approvals 1 -LastPush $true))
+    unreadableOwned = New-Repo -Writers 'fail:403' -Rulesets @((New-Ruleset 'owner rules' -Approvals 1 -LastPush $true))
     # NCode Review's approver app is set up (ADR-0036): one writer, the input, and the secret, missing or unreadable.
     approverWritersUnreadable = New-Repo -Writers 'fail:403' -ApproverSecret 'present' -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approverYaml }
     approverSole = New-Repo -Writers @('maintainer') -ApproverSecret 'present' -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approverYaml }
@@ -1496,6 +1499,22 @@ try {
     Check 'writers: owner''s: a refused change to a ruleset of the owner''s prints the notice with the command, and the run goes on' ($r.ExitCode -eq 0 -and $r.Output.Contains("soleOwnedRefused: ${ownedSoleLabel}: not available (HTTP 403") -and $r.Output.Contains("soleOwnedRefused: notice: 'owner rules' requires an approval while one person has write access") -and $r.Output.Contains('GitHub refused the change, so it still requires one') -and $r.Output.Contains('gh api -X PUT repos/NCodeGroup/soleOwnedRefused/rulesets/101 --input -')) "$($r.ExitCode) $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'twoOwnedApproval')
     Check 'writers: with two writers a ruleset of the owner''s that requires an approval gets no notice' ($r.Output -notmatch 'requires an approval while one person') $r.Output
+    # A ruleset of the owner's keeps the approval it requires and its approval of the last push where someone can still
+    # give the approval: every PUT it gets leaves both as they were, and the run never says it lowers or turns off
+    # either (ADR-0926).
+    $keepsApprovals = {
+        param($Run, [string]$Repo, [bool]$LastPush)
+        $puts = @($Run.Bodies | Where-Object { $_.method -eq 'PUT' -and $_.path -eq "repos/NCodeGroup/$Repo/rulesets/101" })
+        $lowered = @($puts | Where-Object {
+            $p = ($_.body.rules | Where-Object type -eq 'pull_request').parameters
+            $p.required_approving_review_count -ne 1 -or $p.require_last_push_approval -ne $LastPush })
+        $Run.ExitCode -eq 0 -and -not $lowered.Count -and $Run.Output -notmatch 'require no approval|turn off approval of the last push'
+    }
+    Check 'writers: owner''s: with two writers a ruleset of the owner''s that requires an approval keeps it, and approval of the last push as it was' (& $keepsApprovals $r 'twoOwnedApproval' $false) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'twoOwnedLastPush')
+    Check 'writers: owner''s: with two writers a ruleset of the owner''s that requires an approval and approval of the last push keeps both' (& $keepsApprovals $r 'twoOwnedLastPush' $true) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'unreadableOwned')
+    Check 'writers: owner''s: a collaborators list it can''t read lowers no approval in a ruleset of the owner''s, and is named' ((& $keepsApprovals $r 'unreadableOwned' $true) -and $r.Output.Contains("unreadableOwned: couldn't read who has write access (HTTP 403")) "$($r.Changes -join '|') $($r.Output)"
     # 6e. NCode Review's approver app is set up: one approval, of the last push, with one writer too (ADR-0036).
     $r = Invoke-Baseline @('-Repo', 'approverSole')
     $ap = if ($r.Body) { ($r.Body.rules | Where-Object type -eq 'pull_request').parameters } else { $null }
