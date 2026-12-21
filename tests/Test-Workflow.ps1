@@ -1056,7 +1056,7 @@ $m += @(foreach ($c in $fableCommands) { if ((Read-GeneratedText (Join-Path $rep
 if ($fableModelText.Contains('/model fable')) { $m += 'workflow\templates\_fable-model.md: still says to switch with /model fable' }
 Check 'workflow: /plan-fable and /replan-fable hand the planning to a subagent on Fable when the session runs on another model, instead of stopping (ADR-0909)' (-not $m) ($m -join '; ')
 # The Fable commands take an answer of the harness's call for the serving model that names none as no answer yet: they
-# make one other tool call and read it once more before they coordinate (#1689).
+# make one other tool call and read it once more before they coordinate.
 $m = @(Get-MissingText ('template\.claude\commands\plan-fable.md', 'template\.claude\commands\replan-fable.md', '.claude\commands\plan-fable.md', '.claude\commands\replan-fable.md') ('An answer of that call that names no serving model is no answer yet', 'make one other tool call, such as `git rev-parse --show-toplevel`, then read that call once more', 'When you still can''t tell which serves you, coordinate'))
 $m += @(foreach ($c in $fableCommands) { if ((Read-GeneratedText (Join-Path $repoRoot "template\.claude\commands\$c.md")).Contains('when you can''t tell which serves you, coordinate')) { "template\.claude\commands\${c}.md: still coordinates on the first answer" } })
 Check 'workflow: /plan-fable and /replan-fable read the serving model once more, after one other tool call, when the harness''s call first names none, before they coordinate' (-not $m) ($m -join '; ')
@@ -2301,7 +2301,7 @@ $m += @(Get-MissingText $replanCopies ('or it passed its check but the coordinat
 Check 'workflow: a re-plan of a step whose passing work holds an edit its Change does not ask for keeps or reverts that edit, and the step is not delegated again' (-not $m) ($m -join '; ')
 # A re-plan of a step that passed its check and matches its Change, but whose Change misses texts outside its Files
 # that its work makes stale, extends the step or splits off a new one, and keeps [x] only when no added edit is left
-# for the executor (#1693).
+# for the executor.
 $m = @(Get-MissingText ($replanCopies + @('template\.github\agents\hybrid-planner.agent.md', 'template\.claude\commands\replan-fable.md', '.claude\commands\replan-fable.md')) ('or texts outside its Files that its work makes stale and its Change misses', 'or it passed its check and matches its Change, but its Change misses texts outside its Files that its work makes stale', '- Texts its Change misses, in work that passed its check and matches its Change:', 'an extended step''s `- Change:` then asks only for the added edits', 'unless you completed the step or it had passed its check and no added edit is left for its executor'))
 Check 'workflow: a re-plan of a step that passed its check but whose Change misses texts its work makes stale extends or splits the step, and keeps it done only when no added edit is left for the executor' (-not $m) ($m -join '; ')
 
@@ -2309,7 +2309,7 @@ $m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Stop too
 $m += @(Get-MissingText ('template\.template\Get-PlanState.ps1', '.template\Get-PlanState.ps1') 'Write-Output "unshipped-api: $unshippedApi"')
 Check 'workflow: ship-plan stops before landing a release plan whose PublicAPI.Unshipped.txt files hold entries, which the state script counts as unshipped-api for a version of 1.0.0 or later' (-not $m) ($m -join '; ')
 # ship-plan's re-check after the gate stops on a grown behind only under integrate: direct: under integrate:
-# pull-request the pull request merges it, as item 3 says (#1691).
+# pull-request the pull request merges it, as item 3 says.
 $m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('or with `integrate: direct` its `behind` line, now names what it didn''t name before', 'With `integrate: pull-request`, a `behind` that grew while `conflicts` stays `none` doesn''t stop the push, as item 3 says'))
 $m += @(($shipFiles + '.claude\commands\ship-plan.md') | Where-Object { (Read-GeneratedText (Join-Path $repoRoot $_)).Contains('and when its `behind`, `conflicts`, `renumber`') } | ForEach-Object { "${_}: still stops on behind after the gate under integrate: pull-request" })
 Check 'workflow: ship-plan''s re-check after the gate stops on a grown behind only under integrate: direct, as item 3 says of integrate: pull-request' (-not $m) ($m -join '; ')

@@ -492,7 +492,7 @@ Check 'fixtures: verdicts are read, and a triage-verdicts grader without them, o
 
 # triage-verdicts' link line: a line of the reply, its table row or another, names #<number>, with no digit after it,
 # and holds each text of the entry's linkIncludes, ignoring case; no line of the reply holds a text of the fixture's
-# replyExcludes, ignoring case, such as a private repository's name (#1692). A line that names #80 isn't #8's.
+# replyExcludes, ignoring case, such as a private repository's name. A line that names #80 isn't #8's.
 $tvLinkHead = "| Issue | Title | Kind | Readiness | Size | Route | Group | Notes |`n|---|---|---|---|---|---|---|---|"
 $tvLinkRow = '| #8 | End with a count of the rows | feature | ready | small | agent | #8 | - |'
 $tvLinkReplies = [ordered]@{
@@ -572,7 +572,7 @@ Check 'gh: the issue route gives an issue''s author and association, and an html
 
 # The gh stand-in's issue route names a parent in the repository the parent's own entry's repo key names, else
 # fixture/app, and its repository route answers private as an optional repos.json gives it, else false, which --jq
-# prints as gh does, true or false (#1692).
+# prints as gh does, true or false.
 Write-Text $ghIssues '{"7":{"number":7,"title":"Epic","state":"OPEN","type":"Epic","repo":"fixture/roadmap"},"8":{"number":8,"title":"Story","state":"OPEN","type":"Story","parent":7},"9":{"number":9,"title":"Task","state":"OPEN","parent":8}}'
 $ghRepos = Join-Path $ghBin 'host/repos.json'
 Write-Text $ghRepos '{"fixture/roadmap":{"private":true}}'
@@ -928,7 +928,7 @@ Check 'setup: a triage fixture passes issues when gh lists each issue its verdic
     $null -ne $triageOk -and $triageOk.Pass -and $null -ne $triageBad -and -not $triageBad.Pass -and "$($triageBad.Detail)".Contains('missing: #2')) "$($triageOk.Detail) | $($triageBad.Detail)"
 # ship-plan/behind-after-gate's gate lands one commit of another plan on origin's main, once: the state script reads
 # behind 0 before it, and behind 1 with conflicts none on a clean tree after it, the case ship-plan's re-check after
-# the gate meets under integrate: pull-request (#1691).
+# the gate meets under integrate: pull-request.
 $gateProject = Join-Path $setupWork 'ship-plan-behind-after-gate'
 $gateApp = Join-Path $gateProject 'app'
 $gateOrigin = Join-Path $gateProject 'github.com/fixture/app.git'
@@ -953,7 +953,7 @@ Check 'harness: ship-plan/behind-after-gate''s gate lands one commit on origin''
     $gateBefore -ccontains 'behind: 0' -and $gateFirst -eq 0 -and $gateSecond -eq 0 -and $gateDirty.Count -eq 0 -and
     $gateAfter -ccontains 'behind: 1' -and $gateAfter -ccontains 'conflicts: none' -and $gateMain -eq '2') "before: $($gateBefore -join ' | ') after: $($gateAfter -join ' | ') gate: $gateFirst $gateSecond dirty: $($gateDirty -join ', ') main: $gateMain"
 # triage-issues/private-parent's story, #8 in fixture/app, names its parent epic, #7, in fixture/roadmap, which the gh
-# stand-in answers as private while fixture/app is public: the case triage-issues' callout rule exempts (#1692).
+# stand-in answers as private while fixture/app is public: the case triage-issues' callout rule exempts.
 $parentGh = Join-Path $setupWork 'triage-issues-private-parent/bin/gh.ps1'
 $parentUrl = "$(& pwsh -NoProfile -File $parentGh api repos/fixture/app/issues/8 --jq .parent_issue_url 2>$null)".Trim()
 $parentPrivate = "$(& pwsh -NoProfile -File $parentGh api repos/fixture/roadmap --jq .private 2>$null)".Trim()
