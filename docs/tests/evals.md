@@ -60,11 +60,11 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
 - `command`: the command, the same as the folder's name
 - `arguments`: what follows the command, such as `#1` for `/plan-issue`, or the step, such as `1`, for `/execute-step`
 - `repository`: the folder of plain files the harness builds the fixture's repository from, relative to the fixture's folder, `repo` by default, such as `../../fixture-repo`
-- `issues`: the issues the `gh` stand-in serves, in the shape `tests/e2e/gh.ps1` reads `issues.json`, relative to the fixture's folder, such as `../../fixture-issues.json`; an entry's `repo` key, such as `fixture/lib`, puts its issue in that repository
+- `issues`: the issues the `gh` stand-in serves, in the shape `tests/e2e/gh.ps1` reads `issues.json`, relative to the fixture's folder, such as `../../fixture-issues.json`; an entry's `repo` key, such as `fixture/lib`, puts its issue in that repository, and a sub-issue's parent too
 - `plan`: for `/execute-step` and `/replan-step`, the known plan the harness puts in the repository as an untracked `PLAN.md`, relative to the fixture's folder, such as `known-plan.md`: this repository's `.gitignore` leaves out every file named `PLAN.md`
 - `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when`, `diff-within-files`, `plan-unchanged`, `files-absent`, `filed-issues`, `pr-body` and `triage-verdicts`
 - `comment`: for the `comment` grader, the text an issue comment must start with, such as `Plan snapshot.`
-- `host`: a folder, relative to the fixture's folder, that must exist: each `*.json` file in it, such as `prs.json`, `threads.json`, `reviews.json`, `comments.json` or `issues.json`, in the shapes `tests/e2e/gh.ps1` serves them, replaces the default the `gh` stand-in starts with
+- `host`: a folder, relative to the fixture's folder, that must exist: each `*.json` file in it, such as `prs.json`, `threads.json`, `reviews.json`, `comments.json`, `issues.json` or `repos.json`, which makes each repository it names private, `{ "<owner>/<repo>": { "private": true } }`, in the shapes `tests/e2e/gh.ps1` serves them, replaces the default the `gh` stand-in starts with
 - `branch`: an object `{ "name": "<branch>", "files": "<folder>", "stay": <true or false>, "reviewed": <true or false> }`: its `name` is a plain ref name of letters, digits, `.`, `_`, `/` and `-` that doesn't start with `-`, and its `files` a folder, relative to the fixture's folder, that must exist
   - After the fixture's first commit is on `origin`, the harness creates the branch from `main`, copies the folder's files over the project, commits them, pushes the branch to `origin` and switches back to `main`
   - With `stay` true it leaves the project on the branch, as a plan's checkout is, and with `reviewed` true the known plan it copies gets the line `Reviewed: <the branch's commit>` in place of its `Reviewed:` line, or after its `Issue:` line when it has none, so the state script reads the review as current
@@ -77,10 +77,12 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
   - A fixture that names the grader with no entry is refused
 - `prBodyExcludes`: for the `pr-body` grader, a list of texts no pull request's description may hold after the run
 - `prBodyIncludes`: for the `pr-body` grader, a list of texts every pull request's description must hold after the run, which a run that leaves no pull request fails; a fixture that names the grader with no text in either key is refused
-- `verdicts`: for the `triage-verdicts` grader, the readiness a `/triage-issues` run must give each issue, each `{ "issue": <number>, "readiness": "<text>", "rowIncludes": ["<text>"] }`
+- `verdicts`: for the `triage-verdicts` grader, the readiness a `/triage-issues` run must give each issue, each `{ "issue": <number>, "readiness": "<text>", "rowIncludes": ["<text>"], "linkIncludes": ["<text>"] }`
   - The grader reads the run's reply, its last message, and finds the issue's table row, whose first cell is `#<number>`, also as a link's text
   - A later cell of that row gives the readiness when, without emphasis and ignoring case, it is the readiness or starts with it and a colon, comma, semicolon, period, bracket or a dash, so `ready` matches neither `ready after #2` nor `not ready`; the row must also hold each `rowIncludes` text
   - A fixture that names the grader with no entry is refused, and so is an entry without its issue number or its readiness
+  - With `linkIncludes`, a line of the reply, its table row or another, must name `#<number>`, with no digit after it, and hold each `linkIncludes` text, ignoring case, as a run reports where the issue's links point
+- `replyExcludes`: for the `triage-verdicts` grader, a list of texts no line of the run's reply may hold, ignoring case, such as the name of the private repository a public issue's parent lies in
 - `rubric`: the judge's criteria, each an `id` and a `criterion`, one sentence a reader can check against the run
 
 To add one:
