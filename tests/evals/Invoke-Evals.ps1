@@ -35,7 +35,8 @@
 
 .PARAMETER SetupOnly
     Build and check each fixture without a model: its command is installed, its AGENTS.md says template-feedback: none,
-    the gh stand-in serves its issue, and its known plan's Done-when command fails before a run.
+    the gh stand-in serves its issue, or lists each issue a triage fixture's verdicts name for its label: filter,
+    and its known plan's Done-when command fails before a run.
 
 .EXAMPLE
     .\tests\evals\Invoke-Evals.ps1 -Fixture plan-issue/bugfix -MaxBudgetUsd 5
