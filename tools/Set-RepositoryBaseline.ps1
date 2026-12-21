@@ -130,11 +130,11 @@
     a review from someone with write access, never the author's, and NCode Review's app has none, so either setting
     blocks every merge (the template's ADR-0034). Stale reviews are still dismissed on push. A collaborators list it
     can't read is named; the ruleset then gets no approval it doesn't have, and keeps the ones it has. A ruleset of the
-    owner's that requires an approval there keeps its shape, and the run prints a notice with the command that requires
-    no approval and no approval of the last push in it; where GitHub refuses the change to "Protect main", the notice
-    says so and gives the same command. For a public repository with one writer, the run ends with a notice naming
-    tools/Dismiss-ScorecardAlerts.ps1, which dismisses the Scorecard alerts one person can't clear (the template's
-    ADR-0035).
+    owner's that requires an approval there gets both turned off the same way, the rest of it kept as its owner set it
+    (the template's ADR-0926); where GitHub refuses the change to either ruleset, the run prints a notice that says so,
+    with the command that requires no approval and no approval of the last push in it. For a public repository with one
+    writer, the run ends with a notice naming tools/Dismiss-ScorecardAlerts.ps1, which dismisses the Scorecard alerts
+    one person can't clear (the template's ADR-0035).
 
     A repository that already has an active ruleset requiring pull requests on its default branch keeps it, because its
     owner shaped that ruleset. It still turns on "require conversation resolution" in each such ruleset, and in a
@@ -144,10 +144,12 @@
     one approval, of the last push, and turns off approval of the last push where no approval is required); -WhatIf
     shows it, and a refusal is reported without failing the run. It also gives each such ruleset the merge queue and the
     up-to-date requirement "Protect main" gets, in the same write, its queue merging as that ruleset lets a pull request
-    merge (the template's ADR-0921). A ruleset of the owner's that requires approval of the last push but no approving
-    review blocks every merge where only the author can approve: the script changes approvals in no ruleset but its own,
-    so it prints a notice with the command that turns that off, which -All -WhatIf lists for every repository. A ruleset
-    it made earlier is kept too, its required checks brought in line with the manifest as above, or with -RequireChecks.
+    merge (the template's ADR-0921). In a ruleset of the owner's it also makes, in the same write, the two changes to
+    approvals it makes in "Protect main": it turns off approval of the last push where no approval is required, unless
+    code-review.yml passes approve: true and someone other than the author can approve, and, where one person has write
+    access, it requires no approval and no approval of the last push, keeping the rest of the ruleset as its owner set
+    it and printing the command for a change GitHub refuses (the template's ADR-0926). A ruleset it made earlier is kept
+    too, its required checks brought in line with the manifest as above, or with -RequireChecks.
     Either way the repository still gets the tag ruleset and the security settings, so a second run brings a repository
     protected by an older version of this script up to date. A ruleset named "Protect release tags", whatever its state,
     is left alone, and so is an active tag ruleset on v* tags that already refuses both deletion and update. An archived
