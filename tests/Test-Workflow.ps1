@@ -3128,6 +3128,10 @@ Check 'workflow: ship-plan rewrites an open pull request''s Protected paths chan
 $m = @(Get-MissingText 'workflow\templates\_kind-bugfix.md' 'if ($t.Count -ne 1) { Remove-Item -LiteralPath $r -Recurse -Force -ErrorAction SilentlyContinue; exit 1 }; $u = @(([xml](Get-Content -Raw -LiteralPath $t[0].FullName)).TestRun.Results.UnitTestResult); $ok = @(')
 $m += @(((Get-CommandCopies 'plan-bugfix') + $issuePlanFiles + 'template\.claude\commands\plan-fable.md') | Where-Object { (Read-GeneratedText (Join-Path $repoRoot $_)).Contains('if ($t.Count -ne 1) { exit 1 }') } | ForEach-Object { "${_}: still exits before it removes the TRX example's temporary folder" })
 Check 'workflow: plan-issue and plan-bugfix remove the bugfix TRX example''s temporary folder before its count test exits, in every copy' (-not $m) ($m -join '; ')
+# A choice among ways to carry out one rule is the planner's, and one that changes a record, an instruction file or a
+# convention's reach needs a decision, in every copy of the Definition of Ready.
+$m = @(Get-MissingText ($triageFiles + $decomposeFiles) ('two wordings of the same rule or two places to fix one bug, is no such choice: the planner makes it and records it under the plan''s Decisions', 'or that sets how far a convention of the whole repository reaches'))
+Check 'workflow: triage-issues and decompose-issue leave a choice among ways to carry out one rule to the planner, and need a decision for one that changes a record, an instruction file or how far a convention reaches' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

@@ -587,6 +587,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `triage-issues`' Copilot skill reads its steps from the parts `steps-1`, `steps-2` and `steps-3`, which every run reads, and each section after them, from The Definition of Ready to Choosing the Kind of Plan, from a part of its own, which its entry's list names with the case a run reads it in (ADR-0906)
   - **For:** Always
+- `triage-issues` and `decompose-issue` leave a choice among ways to carry out one rule inside one command or script to the planner, and need a decision for one that changes what a decision record or an instruction file states or how far a convention of the whole repository reaches
+  - **For:** Always
 - `triage-issues` judges an issue done once every change it asks for has landed; Issue Links has a repository whose owner offers other issue types use the stand-ins its instructions name, and `run-epic`, `triage-issues` and `plan-issue` count an epic's stand-in as an Epic
   - **For:** Always
 - `triage-issues` judges an issue that is both planned and in progress as in progress, and lists every match when a filter run of `run-issues-all-in` lifts its limit of 20; a feedback Task that changes what a rule does is a feature; every file a generator writes from an unprotected source counts as that source
