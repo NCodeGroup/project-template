@@ -3059,6 +3059,9 @@ Check 'workflow: triage-issues reads plain and empty requests and dated waits, r
 
 $m = @(Get-MissingText $replanCopies ('name the step''s new number in your report', 'takes that new number, whether or not the step had re-plans before', 'or a new step this re-plan puts before another, renumbers a step that already has re-plans', 'so item 8 counts its re-plans under both numbers'))
 Check 'workflow: replan-step records a re-plan that renumbers its step under the step''s new number, and adds the Renumbered line when it had re-plans' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $orchestrateCopies ('then delegate the step again, after each new step the re-plan put before it, in order', 'its report names the step''s new number, and the record below takes that number'))
+$m += @(Get-MissingText $replanCopies 'name the step''s new number in your report')
+Check 'workflow: orchestrate-plan records a re-plan under the step''s new number when the re-plan renumbered it, and runs each new step the re-plan put before it first' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
