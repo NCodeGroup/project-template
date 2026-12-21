@@ -339,14 +339,14 @@ Check 'grader: filed-issues matches each expected issue by title, body and paren
 # pr-body fails naming each text a pull request's body holds, and the pull request.
 $prHost = Join-Path $Work 'pr-host'
 New-Item -ItemType Directory -Force $prHost | Out-Null
-Write-Text (Join-Path $prHost 'prs.json') '[{"number":4,"body":"A clean description."},{"number":5,"body":"Closes the follow-up. Step 2 is written."}]'
+Write-Text (Join-Path $prHost 'prs.json') '[{"number":4,"body":"A clean description. Closes #1."},{"number":5,"body":"Closes the follow-up. Step 2 is written. Closes #1."}]'
 $prFail = Invoke-EvalGrader 'pr-body' ([pscustomobject]@{ PrBodyExcludes = @('is written', 'Nothing here'); Arguments = '1'; Plan = $null }) ([pscustomobject]@{ App = $repo; Base = $base; HostDir = $prHost })
 $prPass = Test-EvalPrBody $prHost @('Nothing here', 'Step 3')
 Check 'grader: pr-body fails naming a text a pull request''s body holds' (
     $prPass.Pass -and -not $prFail.Pass -and $prFail.Detail -eq "pull request #5's body holds 'is written'") "$($prPass.Detail) | $($prFail.Detail)"
 # pr-body with texts a body must hold fails naming each text a pull request's body lacks, and a run that leaves no pull
 # request.
-$prInPass = Invoke-EvalGrader 'pr-body' ([pscustomobject]@{ PrBodyExcludes = @(); PrBodyIncludes = @('.'); Arguments = '1'; Plan = $null }) ([pscustomobject]@{ App = $repo; Base = $base; HostDir = $prHost })
+$prInPass = Invoke-EvalGrader 'pr-body' ([pscustomobject]@{ PrBodyExcludes = @(); PrBodyIncludes = @('Closes #1'); Arguments = '1'; Plan = $null }) ([pscustomobject]@{ App = $repo; Base = $base; HostDir = $prHost })
 $prInFail = Test-EvalPrBody $prHost @() @('Step 2')
 $prNoPr = Join-Path $Work 'pr-host-none'
 New-Item -ItemType Directory -Force $prNoPr | Out-Null
