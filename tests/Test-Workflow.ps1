@@ -3075,6 +3075,8 @@ $m = @(Get-MissingText $reviewCopies 'from a new file in the folder `[IO.Path]::
 Check 'workflow: review-plan-diff runs a fix step''s Done-when from a new file in the temporary folder, under a name that doesn''t exist there yet' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $planFormatFiles ('A .NET test that skips itself at run time', 'which a skipped test''s `NotExecuted` isn''t', '@($u | Where-Object { $_.outcome -ceq ''Passed'' }).Count -eq 3'))
 Check 'workflow: the plan format has a Done-when for .NET tests that can skip read each result''s outcome from a TRX file' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $issuePlanFiles ('Before you design its steps, read the plans of the other worktrees', 'give it the path and name that plan gives it', 'Read the other worktrees'' plans again the same way before you post any snapshot'))
+Check 'workflow: plan-issue reads the other worktrees'' plans before it designs its steps, follows the paths and names a sibling plan chose, and reads them again before it posts a snapshot' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
