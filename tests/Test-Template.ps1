@@ -946,6 +946,12 @@ foreach ($case in $cases) {
             $nestedChainOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'chain') 2>&1 | ForEach-Object { "$_" })
             $nestedChainCode = $LASTEXITCODE
             Check "${name}: .template/Test-NestedCalls.ps1 prints each site on one line, also when the outer call's receiver spans lines" ($nestedChainCode -eq 1 -and ($nestedChainOut -join "`n") -ceq "chain/Chain.cs:7:21: Other() in an argument of parts .Select(part => part.Trim()) .Concat`nNested calls: 1 found") ($nestedChainOut -join ' | ')
+            # A nested expression that spans lines is shown on one line, so each site prints as one line.
+            New-Item -ItemType Directory -Force (Join-Path $nestedFolder 'span') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $nestedFolder 'span\Span.cs'), "class Span`n{`n    void M() => Use(Other(`n        1));`n}`n")
+            $nestedSpanOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'span') 2>&1 | ForEach-Object { "$_" })
+            $nestedSpanCode = $LASTEXITCODE
+            Check "${name}: .template/Test-NestedCalls.ps1 prints each site on one line, also when the nested expression spans lines" ($nestedSpanCode -eq 1 -and ($nestedSpanOut -join "`n") -ceq "span/Span.cs:3:21: Other( 1) in an argument of Use`nNested calls: 1 found") ($nestedSpanOut -join ' | ')
             $nestedMissingPath = Join-Path $nestedFolder 'missing'
             $nestedMissingOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path $nestedMissingPath 2>&1 | ForEach-Object { "$_" })
             $nestedMissingCode = $LASTEXITCODE
