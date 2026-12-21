@@ -198,7 +198,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 
   Run it again after every change 2.2 lists. See [Set-RepositoryBaseline.ps1](repository-baseline.md).
 - **Check:** the same command with `-WhatIf` prints no `would set` line.
-- **Goes wrong:** requiring a check that doesn't run on every pull request blocks every merge; a ruleset of the owner's is kept and gets only conversation resolution, the merge queue and the up-to-date requirement, and notices for the rest; a setting the organization decides prints `not available`.
+- **Goes wrong:** requiring a check that doesn't run on every pull request blocks every merge; a ruleset of the owner's is kept and gets only conversation resolution, the merge queue, the up-to-date requirement and the approval changes "Protect main" gets where nobody can give the approval it waits for; a setting the organization decides prints `not available`.
 
 ### 2.2 When an Approval Is Required
 
