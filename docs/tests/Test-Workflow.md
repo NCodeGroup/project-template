@@ -260,6 +260,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `plan-issue`'s Copilot skill reads its numbered steps from the parts `issue-steps-1` and `issue-steps-2` and the choice of its kind from `choosing-the-kind`, which every run reads, and each kind's instructions, the worktree items, the plan format and the template feedback from parts of their own, each named in its entry's list with the case a run reads it in (ADR-0906)
   - **For:** Always
+- `plan-issue` and `plan-bugfix` remove the bugfix TRX example's temporary folder before its count test exits, in every copy
+  - **For:** Always
 - The plan format gives the facts a step copies a `## Facts` section and lets a step change more than three files when a check needs them in one commit, and `plan-issue` plans a decision-record issue as docs and keeps a bug's test-first steps in a plan of another kind
   - **For:** Always
 - The plan format has the planner try every step in a scratch copy before it posts the plan, as `plan-issue` does, and names the plan's version on its `Release:` line alone; the follow-up check compares times as instants; `ship-plan`'s merge step settles a conflicting generated copy through its source and the generator

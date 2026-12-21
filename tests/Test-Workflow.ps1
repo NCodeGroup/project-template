@@ -3124,6 +3124,10 @@ $m = @(Get-MissingText $issuePlanFiles ('Before you design its steps, read the p
 Check 'workflow: plan-issue reads the other worktrees'' plans before it designs its steps, follows the paths and names a sibling plan chose, and reads them again before it posts a snapshot' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText $shipFiles ('or the extra instructions say `protected-paths`, read the open pull request''s number and description', 'isn''t the list the bullet above that opens a pull request would write now', 'keep the description''s list as it is, and say so, naming that line'))
 Check 'workflow: ship-plan rewrites an open pull request''s Protected paths changed list when a push changed it, and keeps it when the list can''t be built' (-not $m) ($m -join '; ')
+# The bugfix kind's TRX example removes its temporary folder before its count test exits, as the plan format's does.
+$m = @(Get-MissingText 'workflow\templates\_kind-bugfix.md' 'if ($t.Count -ne 1) { Remove-Item -LiteralPath $r -Recurse -Force -ErrorAction SilentlyContinue; exit 1 }; $u = @(([xml](Get-Content -Raw -LiteralPath $t[0].FullName)).TestRun.Results.UnitTestResult); $ok = @(')
+$m += @(((Get-CommandCopies 'plan-bugfix') + $issuePlanFiles + 'template\.claude\commands\plan-fable.md') | Where-Object { (Read-GeneratedText (Join-Path $repoRoot $_)).Contains('if ($t.Count -ne 1) { exit 1 }') } | ForEach-Object { "${_}: still exits before it removes the TRX example's temporary folder" })
+Check 'workflow: plan-issue and plan-bugfix remove the bugfix TRX example''s temporary folder before its count test exits, in every copy' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
