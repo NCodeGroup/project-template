@@ -2645,7 +2645,7 @@ Check 'workflow: run-epic reads each repository a Repositories callout line name
 $m = @(Get-MissingText $decomposeFiles ('in a `blocks` column of the table, as `<owner/repo>#<number>` in the row that blocks it', 'for each issue its `blocks` column names', 'naming the story it now waits for'))
 Check 'workflow: decompose-issue links an open issue a new story blocks to that story and names it in the issue' (-not $m) ($m -join '; ')
 
-$m = @(Get-MissingText $planFormatFiles ('never a full implementation of code the step designs', 'at most one function or about 80 lines per step', 'in a child PowerShell, as the executor does, from a temporary `.ps1` file that holds the command unchanged'))
+$m = @(Get-MissingText $planFormatFiles ('never a full implementation of code the step designs', 'at most one function or about 80 lines per step', 'in a child PowerShell, as the executor does, from a new file in the folder `[IO.Path]::GetTempPath()` names'))
 Check 'workflow: the plan format gives a port step its whole code and dry-runs each Done-when in a child PowerShell' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText ($shipFiles + $planCopies) ('and who isn''t a bot: an author whose `user.type` is `Bot`, or whose login ends in `[bot]`', 'with its author''s `user.type` and `user.login` from the same path'))
@@ -2820,7 +2820,7 @@ $exampleThere = $LASTEXITCODE
 $m = @(Get-MissingText $planFormatFiles 'ends with `if (<test>) { exit 0 } else { exit 1 }`, since PowerShell prints `False` and still exits 0')
 Check 'workflow: the plan format''s backtick example for a Done-when exits 1 while the text is missing and 0 once it is there, and a Done-when that ends in a test ends with an exit' ($example -and $exampleMissing -eq 1 -and $exampleThere -eq 0 -and -not $m) "example: $example; exit codes $exampleMissing and $exampleThere; $($m -join '; ')"
 # A Done-when's single quotes need no care: the executor and the dry run run it unchanged from a .ps1 file.
-$m = @(Get-MissingText $planFormatFiles ('A single quote in a Done-when command needs no care beyond', 'the executor runs the command unchanged from a temporary `.ps1` file', 'from a temporary `.ps1` file that holds the command unchanged'))
+$m = @(Get-MissingText $planFormatFiles ('A single quote in a Done-when command needs no care beyond', 'the executor runs the command unchanged from a temporary `.ps1` file', 'such as `done-when-<a new GUID>.ps1`, that holds the command unchanged'))
 Check 'workflow: the plan format leaves a single quote in a Done-when to the executor, which runs the command unchanged from a .ps1 file, and its dry run does the same' (-not $m) ($m -join '; ')
 # A Done-when never reads PLAN.md, whose step boxes the executor marks.
 $m = @(Get-MissingText $planFormatFiles ('A Done-when command never reads `PLAN.md`', 'so a Done-when that reads it fails there, as it would once the executor marks its step `[x]`'))
@@ -3069,6 +3069,8 @@ Check 'workflow: replan-step''s dry run names the script''s source in the templa
 $m = @(Get-MissingText $replanCopies ('Only a plan whose Decisions hold the line `- Length limit: lifted by the task that started this planning.`', 'also in a plan that was past the limit before this re-plan or from its first write'))
 $m += @($replanCopies | Where-Object { (Read-GeneratedText (Join-Path $repoRoot $_)).Contains('A plan that was longer from its first write') } | ForEach-Object { "${_}: still keeps the length of a plan that was longer from its first write" })
 Check 'workflow: replan-step cuts the done steps of a plan past the length limit without the lift line, also one that was past it before the re-plan' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $planFormatFiles 'from a new file in the folder `[IO.Path]::GetTempPath()` names, under a name that doesn''t exist there yet, such as `done-when-<a new GUID>.ps1`, that holds the command unchanged')
+Check 'workflow: the plan format''s dry run runs a Done-when from a new file in the temporary folder, under a name that doesn''t exist there yet' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
