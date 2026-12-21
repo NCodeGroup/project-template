@@ -516,6 +516,21 @@ Check 'grader: triage-verdicts passes a reply with a line that names the issue a
     -not $tvLinkResults['named'].Pass -and "$($tvLinkResults['named'].Detail)".Contains("the reply holds 'roadmap': - #8: its parent epic is fixture/Roadmap#7") -and
     -not $tvLinkResults['unlinked'].Pass -and "$($tvLinkResults['unlinked'].Detail)".Contains("no line names #8 with 'parent'")) "$($tvLinkResults['good'].Detail) | $($tvLinkResults['named'].Detail) | $($tvLinkResults['unlinked'].Detail)"
 
+# The link line and replyExcludes read a reply whose lines end in CRLF, as a run on Windows can give, as they read one
+# whose lines end in LF: the good and named replies joined with CRLF pass and fail as they do joined with LF.
+$tvLinkCrlfResults = [ordered]@{}
+$tvLinkCrlfRead = $true
+foreach ($key in 'good', 'named') {
+    $tvLinkCrlfDir = Join-Path $Work "triage-link-crlf-$key/agent"
+    New-Item -ItemType Directory -Force $tvLinkCrlfDir | Out-Null
+    Write-Text (Join-Path $tvLinkCrlfDir 'claude-1.json') (ConvertTo-Json -Compress -InputObject @{ type = 'result'; result = (($tvLinkReplies[$key] -replace "`n", "`r`n") + "`r`n") })
+    if (-not "$(Get-EvalReply $tvLinkCrlfDir)".Contains("`r`n")) { $tvLinkCrlfRead = $false }
+    $tvLinkCrlfResults[$key] = Invoke-EvalGrader 'triage-verdicts' $tvLinkFixture ([pscustomobject]@{ App = $repo; Base = $base; Folder = Split-Path -Parent $tvLinkCrlfDir })
+}
+Check 'grader: triage-verdicts reads the link line and replyExcludes in a reply whose lines end in CRLF, passing the good reply and failing the named one' (
+    $tvLinkCrlfRead -and $tvLinkCrlfResults['good'].Pass -and
+    -not $tvLinkCrlfResults['named'].Pass -and "$($tvLinkCrlfResults['named'].Detail)".Contains("the reply holds 'roadmap': - #8: its parent epic is fixture/Roadmap#7")) "$($tvLinkCrlfResults['good'].Detail) | $($tvLinkCrlfResults['named'].Detail)"
+
 # A verdicts entry's linkIncludes and a fixture's replyExcludes are read, and an entry of either that isn't text is
 # refused.
 $tvKeyRefusals = @(
