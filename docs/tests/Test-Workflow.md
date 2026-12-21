@@ -248,6 +248,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `/plan-fable` and `/replan-fable` hand the planning to a subagent on Fable through the Agent tool when the session runs on another model, instead of stopping and saying to run `/model fable` (ADR-0909)
   - **For:** Always
+- `/plan-fable` and `/replan-fable` read the harness's call for the serving model once more, after one other tool call, when its first answer names no serving model, and coordinate only when they still can't tell which model serves them
+  - **For:** Always
 - `/plan-fable` sizes the work on Sonnet before any Fable planning, has its Fable planner size the plan again before it designs, and posts a stopped run's report and prototype on its issue, and `/replan-fable` has no size check (ADR-0922)
   - **For:** Always
 

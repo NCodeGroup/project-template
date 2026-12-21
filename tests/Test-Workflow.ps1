@@ -1055,6 +1055,11 @@ $m = @(Get-MissingText ($fableCommands | ForEach-Object { "template\.claude\comm
 $m += @(foreach ($c in $fableCommands) { if ((Read-GeneratedText (Join-Path $repoRoot "template\.claude\commands\$c.md")).Contains('/model fable')) { "template\.claude\commands\${c}.md: still says to switch with /model fable" } })
 if ($fableModelText.Contains('/model fable')) { $m += 'workflow\templates\_fable-model.md: still says to switch with /model fable' }
 Check 'workflow: /plan-fable and /replan-fable hand the planning to a subagent on Fable when the session runs on another model, instead of stopping (ADR-0909)' (-not $m) ($m -join '; ')
+# The Fable commands take an answer of the harness's call for the serving model that names none as no answer yet: they
+# make one other tool call and read it once more before they coordinate (#1689).
+$m = @(Get-MissingText ('template\.claude\commands\plan-fable.md', 'template\.claude\commands\replan-fable.md', '.claude\commands\plan-fable.md', '.claude\commands\replan-fable.md') ('An answer of that call that names no serving model is no answer yet', 'make one other tool call, such as `git rev-parse --show-toplevel`, then read that call once more', 'When you still can''t tell which serves you, coordinate'))
+$m += @(foreach ($c in $fableCommands) { if ((Read-GeneratedText (Join-Path $repoRoot "template\.claude\commands\$c.md")).Contains('when you can''t tell which serves you, coordinate')) { "template\.claude\commands\${c}.md: still coordinates on the first answer" } })
+Check 'workflow: /plan-fable and /replan-fable read the serving model once more, after one other tool call, when the harness''s call first names none, before they coordinate' (-not $m) ($m -join '; ')
 # /plan-fable sizes the work on Sonnet before any Fable planning, has its Fable planner size the plan again before it
 # designs, and keeps a stopped run's report on its issue; /replan-fable re-plans one step of a plan that fits already
 # and has no size check (ADR-0922).
