@@ -3062,6 +3062,8 @@ Check 'workflow: replan-step records a re-plan that renumbers its step under the
 $m = @(Get-MissingText $orchestrateCopies ('then delegate the step again, after each new step the re-plan put before it, in order', 'its report names the step''s new number, and the record below takes that number'))
 $m += @(Get-MissingText $replanCopies 'name the step''s new number in your report')
 Check 'workflow: orchestrate-plan records a re-plan under the step''s new number when the re-plan renumbered it, and runs each new step the re-plan put before it first' (-not $m) ($m -join '; ')
+$m = @(Get-MissingText $replanCopies ('When this re-plan puts a new step before the step it was handed, revert all of that step''s partial work', 'so `apply-plan-step.mjs` couldn''t apply them again'))
+Check 'workflow: replan-step reverts the partial work of a step that a new step now comes before, its new files included' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
