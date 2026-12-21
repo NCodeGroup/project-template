@@ -2308,6 +2308,11 @@ Check 'workflow: a re-plan of a step that passed its check but whose Change miss
 $m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('Stop too when `landed` isn''t `yes` and the state script''s `unshipped-api` isn''t `-` or `0`', 'say to add a step that runs `./build/Update-PublicApi.ps1 -Release`, with the Files line and Done-when The Changelog below gives it', 'A plan whose `Release:` version is below 1.0.0 needs no such step, as The Changelog below says, and the state script prints `unshipped-api: -` for it'))
 $m += @(Get-MissingText ('template\.template\Get-PlanState.ps1', '.template\Get-PlanState.ps1') 'Write-Output "unshipped-api: $unshippedApi"')
 Check 'workflow: ship-plan stops before landing a release plan whose PublicAPI.Unshipped.txt files hold entries, which the state script counts as unshipped-api for a version of 1.0.0 or later' (-not $m) ($m -join '; ')
+# ship-plan's re-check after the gate stops on a grown behind only under integrate: direct: under integrate:
+# pull-request the pull request merges it, as item 3 says (#1691).
+$m = @(Get-MissingText ($shipFiles + '.claude\commands\ship-plan.md') ('or with `integrate: direct` its `behind` line, now names what it didn''t name before', 'With `integrate: pull-request`, a `behind` that grew while `conflicts` stays `none` doesn''t stop the push, as item 3 says'))
+$m += @(($shipFiles + '.claude\commands\ship-plan.md') | Where-Object { (Read-GeneratedText (Join-Path $repoRoot $_)).Contains('and when its `behind`, `conflicts`, `renumber`') } | ForEach-Object { "${_}: still stops on behind after the gate under integrate: pull-request" })
+Check 'workflow: ship-plan''s re-check after the gate stops on a grown behind only under integrate: direct, as item 3 says of integrate: pull-request' (-not $m) ($m -join '; ')
 
 $m = @(Get-MissingText $reviewCopies ('one bullet line each as `- <short title>: <what to change, where, and why it matters>`', 'Keep the `- ` bullet: the state script''s `unfiled` line counts only a line that starts with `- ` or `* `'))
 $m += @(Get-MissingText $planFormatFiles ('Write each as one bullet line, `- <short title>: <what to change, where (file or symbol), and why it matters>`', 'the state script''s `unfiled` line counts only a line that starts with `- ` or `* `', 'after its bullet, `` - `<owner/repo>`: <short title>: … ``'))
