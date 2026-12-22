@@ -257,10 +257,37 @@ test('a call that runs past its timeout is stopped and fails with an error that 
   assert.ok(Date.now() - started < 15_000, 'the call was stopped, not waited out');
 });
 
+// A clone without refs/remotes/origin/HEAD, as a cloud session's checkout can be, whose remote answers remote.
+const noHead = (remote) => ({
+  'git symbolic-ref --short refs/remotes/origin/HEAD': { stderr: 'fatal: ref refs/remotes/origin/HEAD is not a symbolic ref\n', status: 128 },
+  'git ls-remote --symref origin HEAD': remote,
+});
+
+test('without origin/HEAD, it takes the default branch from what the remote names, for the newest commit and a given one', () => {
+  for (const eol of ['\n', '\r\n']) {
+    const over = noHead({ stdout: `ref: refs/heads/main\tHEAD${eol}${SHA}\tHEAD${eol}` });
+    const newest = check(answers({ over }));
+    assert.equal(newest.status, 0, newest.stderr);
+    assert.equal(newest.stdout, `state=runs\ncommit=${SHA}\n`);
+    assert.deepEqual(newest.calls, [...gitCalls.slice(0, 2), 'git ls-remote --symref origin HEAD', ...gitCalls.slice(2), runsCall(1), treeCall()]);
+    const given = check(answers({ sha: OTHER, over }), [OTHER]);
+    assert.equal(given.status, 0, given.stderr);
+    assert.equal(given.stdout, `state=runs\ncommit=${OTHER}\n`);
+  }
+});
+
+test('without origin/HEAD, a remote that names no default branch, or can\'t be read, answers nothing', () => {
+  for (const stdout of ['', `${SHA}\tHEAD\n`, `ref: refs/heads/main\tOTHER\n`]) {
+    const none = check(answers({ over: noHead({ stdout }) }));
+    assert.equal(none.status, 21, none.stderr);
+    assert.equal(none.stdout, `state=stopped\ncommit=-\nerror=git ls-remote --symref origin HEAD\tunexpected output: ${JSON.stringify(stdout.trim())}\n`.replaceAll('\\t', '\\t'));
+  }
+});
+
 test('a failed or unexpected read of the default branch, its newest commit or the committer date answers nothing', () => {
-  const head = check(answers({ over: { 'git symbolic-ref --short refs/remotes/origin/HEAD': { stderr: 'fatal: ref refs/remotes/origin/HEAD is not a symbolic ref\n', status: 128 } } }));
+  const head = check(answers({ over: noHead({ stderr: 'fatal: unable to access the remote\n', status: 128 }) }));
   assert.equal(head.status, 21, head.stderr);
-  assert.equal(head.stdout, 'state=stopped\ncommit=-\nerror=git symbolic-ref --short refs/remotes/origin/HEAD\tfatal: ref refs/remotes/origin/HEAD is not a symbolic ref\n');
+  assert.equal(head.stdout, 'state=stopped\ncommit=-\nerror=git ls-remote --symref origin HEAD\tfatal: unable to access the remote\n');
   const newest = check(answers({ over: { 'git rev-parse origin/main': { stdout: 'not-a-commit\n' } } }));
   assert.equal(newest.stdout, 'state=stopped\ncommit=-\nerror=git rev-parse origin/main\tunexpected output: "not-a-commit"\n');
   const date = check(answers({ date: 'yesterday' }));
