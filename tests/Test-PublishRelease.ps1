@@ -126,9 +126,19 @@ $standIn = Join-Path $temp 'gh.ps1'
 # `repos/{owner}/{repo}` handler and the `draft=true` create each write a warning to stderr before their usual answer.
 # PUBLISH_RELEASE_TEST_REPO_FAILURES=<n> makes the first <n> `api repos/{owner}/{repo}` calls print gh's 503 message
 # and fail, counting them in repo-failures; PUBLISH_RELEASE_TEST_REPO_ERROR=404 makes every one print a 404 instead.
+# PUBLISH_RELEASE_TEST_READ_FAILURES=<pattern>=<n> makes the first <n> calls whose path matches the -like pattern print
+# gh's 503 message and fail, counting them in read-failures.
 Set-Content -LiteralPath $standIn -Encoding utf8NoBOM -Value @'
 $releases = $env:PUBLISH_RELEASE_TEST_RELEASES
 Add-Content -LiteralPath (Join-Path $releases 'calls.log') -Value ($args -join ' ')
+if ($env:PUBLISH_RELEASE_TEST_READ_FAILURES) {
+    $failing, $times = $env:PUBLISH_RELEASE_TEST_READ_FAILURES -split '=', 2
+    $failed = Join-Path $releases 'read-failures'
+    if ("$($args[1])" -like $failing -and [int]$times -gt @(Get-Content -LiteralPath $failed -ErrorAction SilentlyContinue).Count) {
+        Add-Content -LiteralPath $failed -Value 'failed'
+        'gh: No server is currently available to service your request (HTTP 503)'; exit 1
+    }
+}
 if ($args[0] -eq 'api' -and $args[1] -eq 'repos/{owner}/{repo}') {
     if ($env:PUBLISH_RELEASE_TEST_REPO_ERROR -eq '404') { 'gh: Not Found (HTTP 404)'; exit 1 }
     if ($env:PUBLISH_RELEASE_TEST_REPO_ERROR) { 'gh: Server Error (HTTP 500)'; exit 1 }
@@ -252,7 +262,7 @@ function Invoke-Publish([string]$Work, [string[]]$Extra = @(), [string]$Attempt 
     $env:GITHUB_RUN_ATTEMPT = $Attempt
     Push-Location -LiteralPath $Work
     try {
-        $output = & pwsh -NoProfile -File $script -Gh $standIn @Extra 2>&1
+        $output = & pwsh -NoProfile -File $script -Gh $standIn -RetryPause 0 @Extra 2>&1
         [pscustomobject]@{ Code = $LASTEXITCODE; Output = (($output | ForEach-Object { "$_" }) -join "`n") }
     } finally { Pop-Location; $env:GITHUB_RUN_ATTEMPT = $attemptBefore }
 }
@@ -262,7 +272,7 @@ function Invoke-Find([string]$Work, [string[]]$Extra = @()) {
     Remove-Item -LiteralPath (Join-Path $releases 'calls.log') -ErrorAction SilentlyContinue
     $scriptPath = $script -replace "'", "''"
     $standInPath = $standIn -replace "'", "''"
-    $command = "`$ErrorActionPreference = 'Stop'; `$found = @(& '$scriptPath' -Find -Gh '$standInPath' $($Extra -join ' ')); 'found=' + (`$found -join ',')"
+    $command = "`$ErrorActionPreference = 'Stop'; `$found = @(& '$scriptPath' -Find -Gh '$standInPath' -RetryPause 0 $($Extra -join ' ')); 'found=' + (`$found -join ',')"
     Push-Location -LiteralPath $Work
     try {
         $output = & pwsh -NoProfile -Command $command 2>&1
@@ -861,23 +871,50 @@ exit 0
     $work = New-Clone 'too-long-no-address' '- release: tag+release' $changelog.Replace('- The second thing.', $longEntry)
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.2.0.draft'), (Join-Path $releases 'release-notes-v0.2.0.md') -ErrorAction SilentlyContinue
     $env:PUBLISH_RELEASE_TEST_REPO_ERROR = '1'
-    try { $run = Invoke-Publish $work @('-RetryPause', '0') } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_REPO_ERROR }
+    try { $run = Invoke-Publish $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_REPO_ERROR }
     $reads = @(Get-Calls | Where-Object { $_ -ceq 'api repos/{owner}/{repo} --jq .html_url' }).Count
     Check 'release notes longer than 125,000 characters when the repository''s address can''t be read in three reads: it fails and tags nothing' ($run.Code -ne 0 -and $run.Output -match 'HTTP 500' -and $reads -eq 3 -and -not (Get-OriginTag $work).Count -and -not (@(Get-Calls) -match '^api repos/\{owner\}/\{repo\}/releases -f')) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
 
     $work = New-Clone 'too-long-address-503' '- release: tag+release' $changelog.Replace('- The second thing.', $longEntry)
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.2.0.draft'), (Join-Path $releases 'release-notes-v0.2.0.md'), (Join-Path $releases 'repo-failures') -ErrorAction SilentlyContinue
     $env:PUBLISH_RELEASE_TEST_REPO_FAILURES = '1'
-    try { $run = Invoke-Publish $work @('-RetryPause', '0') } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_REPO_FAILURES }
+    try { $run = Invoke-Publish $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_REPO_FAILURES }
     $reads = @(Get-Calls | Where-Object { $_ -ceq 'api repos/{owner}/{repo} --jq .html_url' }).Count
     Check 'release notes too long and the address read fails once with HTTP 503: it reads it again, tags and publishes' ($run.Code -eq 0 -and $reads -eq 2 -and (Get-OriginTag $work) -ccontains 'v0.2.0' -and (Get-ReleaseText 'v0.2.0') -ceq $wantBody) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
 
     $work = New-Clone 'too-long-address-404' '- release: tag+release' $changelog.Replace('- The second thing.', $longEntry)
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.2.0.draft'), (Join-Path $releases 'release-notes-v0.2.0.md') -ErrorAction SilentlyContinue
     $env:PUBLISH_RELEASE_TEST_REPO_ERROR = '404'
-    try { $run = Invoke-Publish $work @('-RetryPause', '0') } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_REPO_ERROR }
+    try { $run = Invoke-Publish $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_REPO_ERROR }
     $reads = @(Get-Calls | Where-Object { $_ -ceq 'api repos/{owner}/{repo} --jq .html_url' }).Count
     Check 'release notes too long and the address read fails with HTTP 404: it reads it once, fails and tags nothing' ($run.Code -ne 0 -and $run.Output -match 'HTTP 404' -and $reads -eq 1 -and -not (Get-OriginTag $work).Count) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
+
+    # Each other read of GitHub is made again after a 503, up to three reads: a merged pull request's, a release's and a
+    # workflow's runs'.
+    $workflowFile = @{ '.github/workflows/publish.yml' = "on:`n  workflow_dispatch:`n" }
+    $retryCases = [ordered]@{
+        'a merged pull request'          = @{ Pattern = '*/commits/*/pulls'; Attempt = '1' }
+        'a release'                      = @{ Pattern = '*/releases/tags/*'; Attempt = '1' }
+        'a workflow''s runs in a re-run' = @{ Pattern = '*/actions/workflows/*/runs[?]*'; Attempt = '2' }
+    }
+    foreach ($name in $retryCases.Keys) {
+        $case = $retryCases[$name]
+        $results = foreach ($failures503 in 2, 3) {
+            $work = New-Clone "retry-$($name -replace '\W+', '-')-$failures503" '- release: tag+release' $changelog $workflowFile
+            Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'runs.log'), (Join-Path $releases 'read-failures') -ErrorAction SilentlyContinue
+            # A re-run reads the runs only of a release an earlier attempt published.
+            if ($case.Attempt -ne '1') { $null = Invoke-Publish $work; Remove-Item -LiteralPath (Join-Path $releases 'runs.log') -ErrorAction SilentlyContinue }
+            $env:PUBLISH_RELEASE_TEST_READ_FAILURES = "$($case.Pattern)=$failures503"
+            try { $run = Invoke-Publish $work -Attempt $case.Attempt } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_READ_FAILURES }
+            [pscustomobject]@{ Code = $run.Code; Output = $run.Output; Started = Test-Path -LiteralPath (Join-Path $releases 'runs.log'); Reads = @(Get-Calls | Where-Object { ($_ -split ' ')[1] -like $case.Pattern }).Count }
+        }
+        Check "retry: the read of $name that fails twice with HTTP 503 is made a third time, and one that fails three times stops the run" ($results[0].Code -eq 0 -and $results[0].Started -and $results[0].Reads -eq 3 -and $results[1].Code -ne 0 -and $results[1].Reads -eq 3 -and $results[1].Output -match 'HTTP 503') ($results | ConvertTo-Json -Compress)
+    }
+    $work = New-Clone 'retry-4xx' '- release: tag+release'
+    Remove-Item -LiteralPath (Join-Path $releases 'v0.2.0') -ErrorAction SilentlyContinue
+    $env:PUBLISH_RELEASE_TEST_LOOKUP_ERROR = '1'
+    try { $run = Invoke-Publish $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_LOOKUP_ERROR }
+    Check 'retry: a read that fails with a 4xx status is made once' ($run.Code -ne 0 -and $run.Output -match 'HTTP 401' -and @(Get-Calls | Where-Object { $_ -like '*/releases/tags/*' }).Count -eq 1) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
 
     $work = New-Clone 'too-long-upload-error' '- release: tag+release' $changelog.Replace('- The second thing.', $longEntry)
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.2.0.draft'), (Join-Path $releases 'release-notes-v0.2.0.md') -ErrorAction SilentlyContinue

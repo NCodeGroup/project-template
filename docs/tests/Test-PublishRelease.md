@@ -11,6 +11,7 @@
   - It drops the `v` when the remote's version tags have none, ignoring a tag in other Unicode digits
   - A release lookup that fails other than with a 404 stops it with gh's message, and an unknown `release` value fails naming it
   - With notes longer than 125,000 characters, it reads the repository's address for their link again after a read that fails with a 503, then tags and publishes; it tags nothing when three reads fail, and reads only once when one fails with a 404
+  - The read of a merged pull request, of a release and of a workflow's runs is made again after a 503 too, up to three reads, and one that fails with a 4xx is made once
   - `-WhatIf` pushes and publishes nothing, and `-Policy` prints the release policy and does nothing else
   - The version from the merged pull request's `Release:` line:
     - With `pre-release: untracked` and no release heading, it tags the merged commit with that version and publishes the `[Unreleased]` section
