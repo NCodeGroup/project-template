@@ -868,14 +868,14 @@ exit 0
     $work = New-Clone 'too-long-address-503' '- release: tag+release' $changelog.Replace('- The second thing.', $longEntry)
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.2.0.draft'), (Join-Path $releases 'release-notes-v0.2.0.md'), (Join-Path $releases 'repo-failures') -ErrorAction SilentlyContinue
     $env:PUBLISH_RELEASE_TEST_REPO_FAILURES = '1'
-    try { $run = Invoke-Publish $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_REPO_FAILURES }
+    try { $run = Invoke-Publish $work @('-RetryPause', '0') } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_REPO_FAILURES }
     $reads = @(Get-Calls | Where-Object { $_ -ceq 'api repos/{owner}/{repo} --jq .html_url' }).Count
     Check 'release notes too long and the address read fails once with HTTP 503: it reads it again, tags and publishes' ($run.Code -eq 0 -and $reads -eq 2 -and (Get-OriginTag $work) -ccontains 'v0.2.0' -and (Get-ReleaseText 'v0.2.0') -ceq $wantBody) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
 
     $work = New-Clone 'too-long-address-404' '- release: tag+release' $changelog.Replace('- The second thing.', $longEntry)
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.2.0.draft'), (Join-Path $releases 'release-notes-v0.2.0.md') -ErrorAction SilentlyContinue
     $env:PUBLISH_RELEASE_TEST_REPO_ERROR = '404'
-    try { $run = Invoke-Publish $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_REPO_ERROR }
+    try { $run = Invoke-Publish $work @('-RetryPause', '0') } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_REPO_ERROR }
     $reads = @(Get-Calls | Where-Object { $_ -ceq 'api repos/{owner}/{repo} --jq .html_url' }).Count
     Check 'release notes too long and the address read fails with HTTP 404: it reads it once, fails and tags nothing' ($run.Code -ne 0 -and $run.Output -match 'HTTP 404' -and $reads -eq 1 -and -not (Get-OriginTag $work).Count) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
 
