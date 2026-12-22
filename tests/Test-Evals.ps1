@@ -977,6 +977,16 @@ $parentListed = @(try { (@(& pwsh -NoProfile -File $parentGh issue list --label 
 Check 'harness: triage-issues/private-parent serves #8 with its parent epic in fixture/roadmap, which gh answers as private, while fixture/app is public and lists #8 alone' (
     $parentUrl -ceq 'https://api.github.com/repos/fixture/roadmap/issues/7' -and $parentPrivate -ceq 'true' -and $parentPublic -ceq 'false' -and
     (@($parentListed) -join ',') -eq '8') "$parentUrl | $parentPrivate | $parentPublic | $(@($parentListed) -join ',')"
+# triage-issues/snapshot-left-out's issue, #9, carries one seeded plan snapshot, the project's own, that says its plan
+# has no step for #9, which the gh stand-in serves through issue view and the REST comments route.
+$leftGh = Join-Path $setupWork 'triage-issues-snapshot-left-out/bin/gh.ps1'
+$leftView = try { (@(& pwsh -NoProfile -File $leftGh issue view 9 --json comments 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null }
+$leftRest = @(try { (@(& pwsh -NoProfile -File $leftGh api 'repos/fixture/app/issues/9/comments?per_page=100&page=1' 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null })
+$leftListed = @(try { (@(& pwsh -NoProfile -File $leftGh issue list --label enhancement --json number 2>$null | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json } catch { $null }) | ForEach-Object { $_.number }
+Check 'harness: triage-issues/snapshot-left-out serves #9 with one plan snapshot of the project''s own that says its plan has no step for #9, and lists #9 alone' (
+    $leftView -and @($leftView.comments).Count -eq 1 -and "$(@($leftView.comments)[0].body)".StartsWith('Autopilot: Plan snapshot.') -and
+    $leftRest.Count -eq 1 -and "$($leftRest[0].author_association)" -ceq 'OWNER' -and "$($leftRest[0].user.login)" -ceq 'fixture-owner' -and
+    "$($leftRest[0].body)".Contains('It has no step for this issue') -and (@($leftListed) -join ',') -eq '9') "$($leftView | ConvertTo-Json -Compress -Depth 5) | $($leftRest | ConvertTo-Json -Compress -Depth 5) | $(@($leftListed) -join ',')"
 
 # -Work may hold the caller's own files: a run removes only each fixture's folder and the reports it writes there.
 $keepWork = Join-Path $Work 'keep-work'
