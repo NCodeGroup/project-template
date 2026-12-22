@@ -1447,12 +1447,16 @@ function Test-PullRequestPathFilter([string]$Text) {
 # Whether any of $Texts names the check $Context: its text, less a matrix suffix such as " (ubuntu-latest)", or each
 # part of a reusable workflow's "caller / callee" name, appears in the text (ordinal), or a name: built with ${{ }}
 # expressions frames it, such as "Build ${{ matrix.os }}" for "Build ubuntu-latest". A check no workflow names never
-# reports (ADR-0068).
-function Test-CheckMentioned([string[]]$Texts, [string]$Context) {
+# reports (ADR-0068). With -Whole, a part counts only as the whole of a YAML key, value or list item on a line of its
+# own, so build matches neither build-and-test nor "run: dotnet build".
+function Test-CheckMentioned([string[]]$Texts, [string]$Context, [switch]$Whole) {
     $base = $Context -replace '\s+\([^()]*\)$', ''
     $parts = @($base -split ' / ' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     foreach ($text in $Texts) {
-        foreach ($part in $parts) { if ($text.Contains($part, [StringComparison]::Ordinal)) { return $true } }
+        foreach ($part in $parts) {
+            $alone = '(?m)^[ \t]*(?:-[ \t]+)?(?:[\w-]+:[ \t]+)?([''"]?)' + [regex]::Escape($part) + '\1:?[ \t]*(?:#.*)?\r?$'
+            if ($(if ($Whole) { $text -cmatch $alone } else { $text.Contains($part, [StringComparison]::Ordinal) })) { return $true }
+        }
         foreach ($nameLine in [regex]::Matches($text, '(?m)^[ \t]+name:[ \t]*(.*\$\{\{.*?)[ \t]*\r?$')) {
             $value = ($nameLine.Groups[1].Value -replace '[ \t]+#.*$', '') -replace '^([''"])(.*)\1$', '$2'
             $pattern = ConvertTo-NamePattern $value
@@ -1463,8 +1467,9 @@ function Test-CheckMentioned([string[]]$Texts, [string]$Context) {
 }
 
 # Whether "Protect main" can take a merge queue and drop the up-to-date requirement (the template's ADR-0904). Checks
-# is $true when $Required holds a check and each is a GitHub Actions check that a workflow on $Branch running on
-# merge_group defines or names; Reader is $true when the repository's .template/Test-MergeGate.ps1, or the template
+# is $true when $Required holds a check and each is a GitHub Actions check that reports in a merge queue: one of the
+# workflows on $Branch that define its job runs on merge_group, or, where none defines it, one that names it whole does.
+# Reader is $true when the repository's .template/Test-MergeGate.ps1, or the template
 # repository's template/.template/Test-MergeGate.ps1, holds $queueReaderMark. Why says what keeps either $false.
 function Get-QueueReadiness([string]$Name, [string]$Branch, [object[]]$Required) {
     $why = @()
@@ -1478,7 +1483,8 @@ function Get-QueueReadiness([string]$Name, [string]$Branch, [object[]]$Required)
             $blocked = @($Required | Where-Object {
                     $context = $_.context
                     if ($_.integration_id -ne $actionsAppId) { return $true }
-                    $defining = @($texts | Where-Object { (Test-JobDefined $_ $context) -or (Test-CheckMentioned @($_) $context) })
+                    $defining = @($texts | Where-Object { Test-JobDefined $_ $context })
+                    if (-not $defining.Count) { $defining = @($texts | Where-Object { Test-CheckMentioned @($_) $context -Whole }) }
                     -not @($defining | Where-Object { (Get-WorkflowEvents $_) -contains 'merge_group' }).Count
                 } | ForEach-Object { $_.context })
             if ($blocked.Count) { $why += "these required checks report in no merge queue, since no GitHub Actions workflow on $Branch that defines or names them has merge_group in its on: key: $($blocked -join ', ')" }
