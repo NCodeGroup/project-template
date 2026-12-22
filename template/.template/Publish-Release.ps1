@@ -129,7 +129,8 @@
     release heading in the changelog, and that isn't below 1.0.0 in a pre-release: untracked project or in a changelog
     whose release headings name a stable version and none below it, gets a section, `## [<number>] - <date>` dated by
     the tagged commit, with the notes its release published, placed in version order above the first older section, with
-    its link line. The entry files it took in and the `## [Unreleased]` lines it took in are deleted. It writes the
+    its link line. An entry file edited since its release is folded with the text it has now, and the published notes
+    stay as they are. The entry files it took in and the `## [Unreleased]` lines it took in are deleted. It writes the
     working tree and commits nothing, so a person runs it in a pull request of its own. -WhatIf prints the releases and
     files and changes nothing. It prints `Nothing to fold.` when there is none.
     Without the changelog, it creates one, with the preamble and ## [Unreleased] a new changelog gets and, under
@@ -432,8 +433,9 @@ function Get-EntryOrder([string]$Sha, [string]$Previous, [string[]]$Files) {
 # The notes of a merge that released entry files: each entry file of $Sha that the commit of the tag $Previous lacks,
 # and each line `## [Unreleased]` gained since that tag, merged under one heading per group; -All takes every entry file
 # and every Unreleased line. The tag's commit is fetched, one commit deep, when a shallow clone lacks it.
-# Entry files come in the order they reached the branch (Get-EntryOrder).
-function Get-EntryNotes([string]$Sha, [string]$Previous, [switch]$All) {
+# Entry files come in the order they reached the branch (Get-EntryOrder). With -Current, as the fold calls it, an entry
+# file the checkout still holds is read there, so an edit made after the release isn't lost with the file.
+function Get-EntryNotes([string]$Sha, [string]$Previous, [switch]$All, [switch]$Current) {
     if ($Previous) {
         & git rev-parse --verify --quiet "refs/tags/$Previous^{commit}" | Out-Null
         if ($LASTEXITCODE) {
@@ -461,6 +463,8 @@ function Get-EntryNotes([string]$Sha, [string]$Previous, [switch]$All) {
     $texts = [Collections.Generic.List[string]]::new()
     foreach ($entry in $unreleased) { $texts.Add($(if ($entry.Heading) { "### $($entry.Heading)`n$($entry.Line)" } else { $entry.Line })) }
     foreach ($file in $files) {
+        $here = Join-Path $root $file
+        if ($Current -and (Test-Path -LiteralPath $here -PathType Leaf)) { $texts.Add("$(Get-Content -LiteralPath $here -Raw)"); continue }
         $shown = @(& git show "${Sha}:$file" 2>&1)
         $code = $LASTEXITCODE
         if ($code) { throw "Can't read $file at $Sha (git show exited ${code}): $((Split-GhOutput $shown).All)" }
@@ -750,7 +754,7 @@ function Invoke-ChangelogFold {
         $date = (& git log -1 --format=%as $sha)
         if ($LASTEXITCODE) { throw "Can't read the date of $tag (git log exited $LASTEXITCODE)." }
         $previous = Get-PreviousVersionTag $number $versionTags
-        $folds.Add([pscustomobject]@{ Number = $number; Tag = $tag; Previous = $previous; Date = "$date".Trim(); Entry = (Get-EntryNotes $sha $previous) })
+        $folds.Add([pscustomobject]@{ Number = $number; Tag = $tag; Previous = $previous; Date = "$date".Trim(); Entry = (Get-EntryNotes $sha $previous -Current) })
     }
 
     # Under release: none no merge releases an entry file, so the fold also takes in each one no version tag released:
