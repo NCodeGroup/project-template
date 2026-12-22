@@ -28,8 +28,8 @@
     even with approve: true, an earlier one has both turned off (plain run, -RequireChecks, -WhatIf, a refusal), an
     owner's has both turned off too (with one writer only) and keeps its approvals with two writers or a list it
     can't read, a refusal gets a notice with the command, a list it can't read or that is not JSON is named, an empty
-    list or one with a bot counts as one writer, and a public one gets a notice naming
-    tools/Dismiss-ScorecardAlerts.ps1;
+    list or one with a bot counts as one writer, and a public one has tools/Dismiss-ScorecardAlerts.ps1 run for it,
+    whose dismissals, refusals and unreadable alerts the run reports;
     that where NCode Review's approver is set up (the input and the code-review environment's secret), the ruleset requires one
     approval, of the last push, with one writer too, an earlier one is raised, and a missing or unreadable secret is named and
     requires none;
@@ -385,6 +385,13 @@ if ($path -match '^repos/[^/]+/([^/]+)/collaborators\?') {
     if ($writers -is [string] -and $writers.StartsWith('fail:')) { Out-Answer ([int]$writers.Substring(5)) '{"message":"Stand-in refused to read them"}' }
     if ($writers -is [string] -and $writers -eq 'notjson') { Out-Answer 200 'not json' }
     Out-Answer 200 (ConvertTo-Json -Compress -InputObject @(@($writers | Where-Object { $_ }) | ForEach-Object { if ($_.StartsWith('bot:')) { @{ login = $_.Substring(4); type = 'Bot'; role_name = 'write' } } else { @{ login = $_; type = 'User'; role_name = 'write' } } }))
+}
+# A repository's open Scorecard alerts: scorecardAlerts is a list of alert numbers and check names, <number>:<check>, or
+# fail:<code>.
+if ($path -match '^repos/[^/]+/([^/]+)/code-scanning/alerts\?') {
+    $alerts = $data.repos[$Matches[1]].scorecardAlerts
+    if ($alerts -is [string] -and $alerts.StartsWith('fail:')) { Out-Answer ([int]$alerts.Substring(5)) '{"message":"Stand-in refused to read them"}' }
+    Out-Answer 200 (ConvertTo-Json -Compress -Depth 5 -InputObject @(@($alerts | Where-Object { $_ }) | ForEach-Object { $number, $check = "$_" -split ':', 2; @{ number = [int]$number; rule = @{ name = $check } } }))
 }
 # The approver's secret in the code-review environment: approverSecret is present (200), missing (404) or fail:<code>.
 if ($path -match '^repos/[^/]+/([^/]+)/environments/code-review/secrets/NCODE_REVIEW_APPROVER_PRIVATE_KEY$') {
@@ -773,6 +780,11 @@ $repos = @{
     writersUnreadable = New-Repo -Writers 'fail:403' -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml }
     writersUnreadableOurs = New-Repo -CodeQL 'not-configured' -Languages @() -Writers 'fail:403' -Rulesets @((New-Ruleset 'Protect main' -LastPush $true -Approvals 1))
     solePrivate = New-Repo -Writers @('maintainer') -Visibility 'private'
+    # Open Scorecard alerts of a public repository with one writer: two one person can't clear and one the project can,
+    # alerts that can't be read, and one whose dismissal GitHub refuses.
+    soleAlerts = (New-Repo -Writers @('maintainer')) + @{ scorecardAlerts = @('3:Branch-Protection', '5:Pinned-Dependencies', '8:Contributors') }
+    soleAlertsUnreadable = (New-Repo -Writers @('maintainer')) + @{ scorecardAlerts = 'fail:403' }
+    soleAlertsRefused = (New-Repo -Writers @('maintainer') -WriteFails @{ 'code-scanning/alerts/3' = 403 }) + @{ scorecardAlerts = @('3:Branch-Protection') }
     twoOwnedApproval = New-Repo -Rulesets @((New-Ruleset 'owner rules' -Approvals 1))
     twoOwnedLastPush = New-Repo -Rulesets @((New-Ruleset 'owner rules' -Approvals 1 -LastPush $true))
     unreadableOwned = New-Repo -Writers 'fail:403' -Rulesets @((New-Ruleset 'owner rules' -Approvals 1 -LastPush $true))
@@ -1564,11 +1576,18 @@ try {
     $r = Invoke-Baseline @('-Repo', 'writersUnreadableOurs')
     Check 'writers: a list it can''t read is named, a new ruleset gets no approval, and an earlier one keeps its approvals' ($unreadableNew -and -not @($r.Bodies | Where-Object { $_.method -eq 'PUT' -and $_.path -like '*/rulesets/101' }).Count) "$unreadableNewDetail $($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'soleApprover')
-    Check 'writers: one writer on a public repository gets the notice naming Dismiss-ScorecardAlerts.ps1' ($r.Output.Contains("soleApprover: notice: one person has write access, so Scorecard's Branch-Protection, CII-Best-Practices and Contributors checks stay below 10") -and $r.Output.Contains("Dismiss-ScorecardAlerts.ps1' -Repo 'NCodeGroup/soleApprover' -WhatIf")) $r.Output
+    $r2 = Invoke-Baseline @('-Repo', 'soleAlerts')
+    $patches = @($r2.Changes | Where-Object { $_ -like '*soleAlerts/code-scanning/alerts/*' })
+    Check 'Scorecard: a public repository with one writer gets the alerts one person can''t clear dismissed, and the run names each one' ($r2.ExitCode -eq 0 -and $patches.Count -eq 2 -and $patches[0] -like '*alerts/3 -f state=dismissed*' -and $patches[1] -like '*alerts/8 -f state=dismissed*' -and $r2.Output.Contains("soleAlerts: Scorecard alerts one person can't clear: alert #3 (Branch-Protection): dismissed") -and $r2.Output.Contains('alert #8 (Contributors): dismissed') -and $r2.Output -notmatch 'notice: one person has write access') "$($r2.Changes -join '|') $($r2.Output)"
+    $r2 = Invoke-Baseline @('-Repo', 'soleAlerts', '-WhatIf')
+    Check 'Scorecard: a run with nothing to dismiss reads already set, and -WhatIf names what it would dismiss and dismisses nothing' ($r.Output.Contains("soleApprover: Scorecard alerts one person can't clear: already set") -and $r2.Changes.Count -eq 0 -and $r2.Output.Contains('alert #3 (Branch-Protection): would dismiss') -and $r2.Output.Contains('alert #8 (Contributors): would dismiss')) "$($r.Output) $($r2.Changes -join '|') $($r2.Output)"
+    $r = Invoke-Baseline @('-Repo', 'soleAlertsUnreadable')
+    $r2 = Invoke-Baseline @('-Repo', 'soleAlertsRefused')
+    Check 'Scorecard: a dismissal GitHub refuses, or alerts it can''t read, is reported and doesn''t fail the run' ($r.ExitCode -eq 0 -and $r.Output.Contains("soleAlertsUnreadable: Scorecard alerts one person can't clear: not available (NCodeGroup/soleAlertsUnreadable: couldn't read its open Scorecard alerts") -and $r2.ExitCode -eq 0 -and $r2.Output.Contains("soleAlertsRefused: Scorecard alerts one person can't clear: not available (NCodeGroup/soleAlertsRefused: alert #3 (Branch-Protection): not dismissed")) "$($r.ExitCode) $($r.Output) $($r2.ExitCode) $($r2.Output)"
     $r = Invoke-Baseline @('-Repo', 'solePrivate')
     $privateOutput = $r.Output
     $r = Invoke-Baseline @('-Repo', 'fresh')
-    Check 'writers: a private repository with one writer, and a public one with two, get no Scorecard notice' (-not $privateOutput.Contains('Dismiss-ScorecardAlerts') -and -not $r.Output.Contains('Dismiss-ScorecardAlerts')) "$privateOutput $($r.Output)"
+    Check 'Scorecard: a private repository with one writer, and a public one with two, get no dismissal' (-not $privateOutput.Contains('Scorecard alerts') -and -not $r.Output.Contains('Scorecard alerts')) "$privateOutput $($r.Output)"
 
     # 6b. Approval of the last push with no required approval waits for a reviewer other than the pusher, and GitHub never
     # lets an author approve their own pull request, so with one maintainer it blocks every merge (#385; NCodeGroup/docs on

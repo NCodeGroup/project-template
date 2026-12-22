@@ -54,6 +54,9 @@
     - It prints, where the setup is configured but analyzes no language and the rule requires CodeQL, a warning that every pull request stays blocked, naming both fixes, also with `-RequireChecks`, with `-WhatIf` and beside a ruleset of the owner's
     - It prints no warning for a rule that requires another tool alone or a setup that isn't configured
     - It reports a setup it can't read without failing the run, also beside a ruleset of the owner's
+  - Scorecard alerts, for a public repository with one writer:
+    - It has `tools/Dismiss-ScorecardAlerts.ps1` dismiss the alerts one person can't clear, names each, leaves the others open and reads `already set` where there is none, and `-WhatIf` names what it would dismiss without a write
+    - It reports alerts it can't read, or a dismissal GitHub refuses, without failing the run, and runs no dismissal for a private repository or one with two writers
   - Release tags:
     - It gives every repository it doesn't skip, one whose branch ruleset it leaves alone too, a "Protect release tags" ruleset on `v*` tags with no deletion, no update and no bypass, which `-WhatIf` shows, unless it has one of that name, whatever its state, or an active tag ruleset that refuses both already
   - Repository settings:

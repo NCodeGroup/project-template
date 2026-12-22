@@ -133,8 +133,9 @@
     owner's that requires an approval there gets both turned off the same way, the rest of it kept as its owner set it
     (the template's ADR-0926); where GitHub refuses the change to either ruleset, the run prints a notice that says so,
     with the command that requires no approval and no approval of the last push in it. For a public repository with one
-    writer, the run ends with a notice naming tools/Dismiss-ScorecardAlerts.ps1, which dismisses the Scorecard alerts
-    one person can't clear (the template's ADR-0035).
+    writer, the run ends with tools/Dismiss-ScorecardAlerts.ps1, which dismisses as won't fix the Scorecard alerts one
+    person can't clear, naming each, or already set when there is none; -WhatIf names those it would dismiss, and a
+    failure there is reported without failing the run (the template's ADR-0035 and ADR-0927).
 
     A repository that already has an active ruleset requiring pull requests on its default branch keeps it, because its
     owner shaped that ruleset. It still turns on "require conversation resolution" in each such ruleset, and in a
@@ -705,7 +706,7 @@ function Set-Baseline([string]$Name) {
     if (-not (Set-BranchRuleset $Name $info.default_branch $rulesets -Approver $approver -SoleWriter ($soleWriter -and -not $review.ApproverApp) -CodeQLWorkflows @($codeqlWorkflows.Files) -MergeQueue ($merge.Value -eq 'auto') -Public (-not $info.private))) { return }
     Set-TagRuleset $Name $rulesets
     Set-RepositorySettings $Name $info $merge
-    if ($soleWriter) { Write-ScorecardNotice $Name $info }
+    if ($soleWriter) { Invoke-ScorecardDismissal $Name $info }
 }
 
 # Every setting that comes after the rulesets, for a repository with rulesets or without.
@@ -735,12 +736,25 @@ function Write-OrganizationTwoFactor([string]$Name, $Info) {
     Write-Host "${Name}: ${label}: $(if ($answer.two_factor_requirement_enabled) { 'required' } else { 'not required' })"
 }
 
-# With one writer, Scorecard's Branch-Protection, CII-Best-Practices and Contributors checks stay below 10 and their
-# code scanning alerts stay open (ADR-0035). A private repository publishes no Scorecard result, so it gets no notice.
-function Write-ScorecardNotice([string]$Name, $Info) {
+# With one writer, Scorecard's Branch-Protection, CII-Best-Practices and Contributors checks stay below 10, so
+# Dismiss-ScorecardAlerts.ps1 dismisses their code scanning alerts, and the Token-Permissions ones it accepts, as won't
+# fix (the template's ADR-0035 and ADR-0927). A private repository publishes no Scorecard result, so it gets no run. The
+# helper ends with exit, so it runs in a pwsh of its own; a failure is reported and never fails the baseline's run.
+function Invoke-ScorecardDismissal([string]$Name, $Info) {
     if ($Info.private) { return }
     $helper = Join-Path $PSScriptRoot 'Dismiss-ScorecardAlerts.ps1'
-    Write-Host "${Name}: notice: one person has write access, so Scorecard's Branch-Protection, CII-Best-Practices and Contributors checks stay below 10 and their code scanning alerts stay open (the template's ADR-0035). To dismiss them as won't fix with the standard reason, run: & '$helper' -Repo '$Owner/$Name' -WhatIf, then again without -WhatIf"
+    $options = @('-Repo', "$Owner/$Name") + @(if ($WhatIfPreference) { '-WhatIf' })
+    $lines = @(& pwsh -NoProfile -File $helper @options 2>&1 | ForEach-Object { "$_" } | Where-Object { $_.Trim() -and -not $_.StartsWith('What if:') })
+    $code = $LASTEXITCODE
+    $global:LASTEXITCODE = 0
+    $label = 'Scorecard alerts one person can''t clear'
+    $done = @($lines | Where-Object { $_ -cmatch ': alert #[0-9]+ \([^)]+\): (dismissed|would dismiss)$' })
+    foreach ($line in $done) { Write-Host "${Name}: ${label}: $($line -replace '^\S+: ', '')" }
+    if ($code) {
+        $why = @($lines | Where-Object { $done -notcontains $_ -and $_ -match "couldn't read|not dismissed|failed" })
+        Write-Host "${Name}: ${label}: not available ($(if ($why.Count) { $why -join '; ' } else { "Dismiss-ScorecardAlerts.ps1 exited $code" }))"
+    }
+    elseif (-not $done.Count) { Write-Host "${Name}: ${label}: already set" }
 }
 
 # Reads CodeQL's default setup. Status is the HTTP status, or $null for no response; Answer the parsed answer, or $null;
