@@ -369,6 +369,10 @@ if ($path -match '^repos/[^/]+/([^/]+)/code-scanning/default-setup$') {
     $answer = @{ state = $codeql }
     if ("$($repo.suite)") { $answer.query_suite = "$($repo.suite)" }
     if ($null -ne $repo.languages) { $answer.languages = @($repo.languages) }
+    # languagesAfter lists the setup's languages from the second read after a change that names languages.
+    $calls = @(Get-Content -LiteralPath $log)
+    $at = [array]::IndexOf($calls, "BODY PATCH $path")
+    if ($repo.languagesAfter -and $at -ge 0 -and @($calls[$at..($calls.Count - 1)] | Where-Object { $_ -like "api*$path" -and $_ -notlike '*-X*' }).Count -ge 2) { $answer.languages = @($repo.languagesAfter) }
     $status = 200; $body = ConvertTo-Json -InputObject $answer
     if ($codeql -eq 'fail:none') { exit 1 }
     if ($codeql -eq '404') { $status = 404; $body = '{"message":"Not Found"}' }
@@ -385,6 +389,16 @@ if ($path -match '^repos/[^/]+/([^/]+)/collaborators\?') {
     if ($writers -is [string] -and $writers.StartsWith('fail:')) { Out-Answer ([int]$writers.Substring(5)) '{"message":"Stand-in refused to read them"}' }
     if ($writers -is [string] -and $writers -eq 'notjson') { Out-Answer 200 'not json' }
     Out-Answer 200 (ConvertTo-Json -Compress -InputObject @(@($writers | Where-Object { $_ }) | ForEach-Object { if ($_.StartsWith('bot:')) { @{ login = $_.Substring(4); type = 'Bot'; role_name = 'write' } } else { @{ login = $_; type = 'User'; role_name = 'write' } } }))
+}
+# The languages GitHub finds in a repository: repoLanguages is a list of names (none when it has no such field),
+# fail:<code>, or list, an answer that is a list instead of an object.
+if ($path -match '^repos/[^/]+/([^/]+)/languages$') {
+    $found = $data.repos[$Matches[1]].repoLanguages
+    if ($found -is [string] -and $found.StartsWith('fail:')) { Out-Answer ([int]$found.Substring(5)) '{"message":"Stand-in refused to read them"}' }
+    if ($found -is [string] -and $found -eq 'list') { Out-Answer 200 '["C#"]' }
+    $answer = [ordered]@{}
+    foreach ($name in @($found | Where-Object { $_ })) { $answer[$name] = 1000 }
+    Out-Answer 200 (ConvertTo-Json -Compress -InputObject $answer)
 }
 # A repository's open Scorecard alerts: scorecardAlerts is a list of alert numbers and check names, <number>:<check>, or
 # fail:<code>.
@@ -736,6 +750,15 @@ $repos = @{
     noLanguage = New-Repo -CodeQL 'raw:{"state":"configured","languages":[],"query_suite":"extended","threat_model":"remote","updated_at":null,"schedule":null,"runner_type":"standard","runner_label":""}'
     noLanguageListed = New-Repo -Languages $null
     noLanguageSwitch = New-Repo -Languages @()
+    # A setup with no language in a repository that has some CodeQL supports: it lists them after the change, never lists
+    # them, GitHub refuses the change, or the repository's languages can't be read; and one CodeQL supports none of.
+    setLanguages = (New-Repo -Languages @() -Workflows @('.github/workflows/ci.yml')) + @{ repoLanguages = @('C#', 'TypeScript', 'JavaScript', 'HTML'); languagesAfter = @('actions', 'csharp', 'javascript-typescript') }
+    setLanguagesNever = (New-Repo -Languages @()) + @{ repoLanguages = @('Python') }
+    setLanguagesRefused = (New-Repo -Languages @() -WriteFails @{ 'code-scanning/default-setup' = 403 }) + @{ repoLanguages = @('Go') }
+    setLanguagesUnreadable = (New-Repo -Languages @()) + @{ repoLanguages = 'fail:500' }
+    setLanguagesList = (New-Repo -Languages @()) + @{ repoLanguages = 'list' }
+    setLanguagesOther = (New-Repo -Languages @()) + @{ repoLanguages = @('HTML', 'Rust') }
+    oursSetLanguages = (New-Repo -Languages @() -Rulesets @((New-Ruleset 'Protect main' $scanTypes))) + @{ repoLanguages = @('Ruby'); languagesAfter = @('ruby') }
     oursScanNoLanguage = New-Repo -Languages @() -Rulesets @((New-Ruleset 'Protect main' $scanTypes))
     ownedThenOursScanNoLanguage = New-Repo -Languages @() -Rulesets @((New-Ruleset 'owner rules'), (New-Ruleset 'Protect main' $scanTypes))
     # A kept rule that requires another tool's results alone, on a setup with no language: it waits for none of
@@ -1218,7 +1241,7 @@ $bodyLog = Join-Path $bin 'bodies.log'
 # body it sent with its method and path, and the bodies of the last "Protect main" and "Protect release tags" it sent.
 function Invoke-Baseline([string[]]$Arguments) {
     foreach ($file in $calls, $bodyLog) { if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force } }
-    $output = & pwsh -NoProfile -File $script @Arguments 2>&1 | Out-String
+    $output = & pwsh -NoProfile -File $script -SetupPause 0 @Arguments 2>&1 | Out-String
     $exitCode = $LASTEXITCODE
     $log = if (Test-Path -LiteralPath $calls) { Get-Content -LiteralPath $calls } else { @() }
     $sent = @(if (Test-Path -LiteralPath $bodyLog) { Get-Content -LiteralPath $bodyLog | ForEach-Object { $_ | ConvertFrom-Json } })
@@ -1358,10 +1381,25 @@ try {
     Check 'languages: a setup configured with a language gets the code-scanning rule and the switch, and the summary names the language' ((@($r.Body.rules.type) -contains 'code_scanning') -and (($r.Changes -join '|') -match [regex]::Escape('api -X PATCH repos/NCodeGroup/oneLanguage/code-scanning/default-setup -f query_suite=extended')) -and $r.Output.Contains("done: oneLanguage (main): create 'Protect main' with 0 required check(s), and a code-scanning rule (CodeQL's default setup analyzes actions); switch CodeQL from the default query suite to extended")) "$(@($r.Body.rules.type) -join ',') $($r.Changes -join '|') $($r.Output)"
     foreach ($name in 'noLanguage', 'noLanguageListed') {
         $r = Invoke-Baseline @('-Repo', $name)
-        Check "languages: a setup configured with no language gets no code-scanning rule, and the run says why and how to add it ($name)" ((@($r.Body.rules.type) -join ',') -eq 'deletion,non_fast_forward,pull_request' -and $r.Output.Contains("${name}: notice: CodeQL's default setup is configured but analyzes no language, so CodeQL would run on no pull request and a code-scanning rule would block every merge") -and $r.Output.Contains('a later run then adds the rule') -and $r.Output.Contains("done: $name (main): create 'Protect main' with 0 required check(s), and no code-scanning rule (CodeQL's default setup analyzes no language)")) "$(@($r.Body.rules.type) -join ',') $($r.Output)"
+        Check "languages: a setup configured with no language gets no code-scanning rule, and the run says why and how to add it ($name)" ((@($r.Body.rules.type) -join ',') -eq 'deletion,non_fast_forward,pull_request' -and $r.Output.Contains("${name}: notice: CodeQL's default setup is configured but analyzes no language, so CodeQL would run on no pull request and a code-scanning rule would block every merge") -and $r.Output.Contains('a later run adds the rule once the setup lists one') -and $r.Output.Contains("${name}: CodeQL's default setup languages: not set (CodeQL supports no language GitHub finds in the repository, and it has no workflow file)") -and $r.Output.Contains("done: $name (main): create 'Protect main' with 0 required check(s), and no code-scanning rule (CodeQL's default setup analyzes no language)")) "$(@($r.Body.rules.type) -join ',') $($r.Output)"
     }
     $r = Invoke-Baseline @('-Repo', 'noLanguage', '-WhatIf')
     Check 'languages: -WhatIf says why the rule is left out, and changes nothing' ($r.Changes.Count -eq 0 -and $r.Output.Contains("noLanguage: notice: CodeQL's default setup is configured but analyzes no language") -and $r.Output.Contains("would: noLanguage (main): create 'Protect main' with 0 required check(s), and no code-scanning rule (CodeQL's default setup analyzes no language)")) "$($r.Changes -join '|') $($r.Output)"
+    # Such a setup gets the languages CodeQL supports in the repository, and is read again until it lists them.
+    $r = Invoke-Baseline @('-Repo', 'setLanguages')
+    $sent = @($r.Bodies | Where-Object { $_.path -eq 'repos/NCodeGroup/setLanguages/code-scanning/default-setup' })
+    Check 'languages: a setup configured with no language gets those CodeQL supports in the repository, and the ruleset its code-scanning rule in the same run' ($r.ExitCode -eq 0 -and $sent.Count -eq 1 -and $sent[0].method -eq 'PATCH' -and $sent[0].body.state -eq 'configured' -and (@($sent[0].body.languages) -join ',') -eq 'actions,csharp,javascript-typescript' -and (@($r.Body.rules.type) -contains 'code_scanning') -and $r.Output.Contains("setLanguages: CodeQL's default setup languages (actions, csharp, javascript-typescript): set; the setup analyzes actions, csharp, javascript-typescript") -and $r.Output -notmatch 'analyzes no language') "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'setLanguagesNever')
+    $r2 = Invoke-Baseline @('-Repo', 'setLanguagesRefused')
+    Check 'languages: a setup that lists no language after every read, or whose change GitHub refuses, gets no code-scanning rule, and the run says why' ($r.ExitCode -eq 0 -and (@($r.Body.rules.type) -notcontains 'code_scanning') -and $r.Output.Contains("setLanguagesNever: CodeQL's default setup languages (python): sent, but the setup still lists no language") -and $r2.ExitCode -eq 0 -and (@($r2.Body.rules.type) -notcontains 'code_scanning') -and $r2.Output.Contains("setLanguagesRefused: CodeQL's default setup languages (go): not available (HTTP 403")) "$($r.Output) $($r2.Output)"
+    $r = Invoke-Baseline @('-Repo', 'setLanguagesUnreadable')
+    $r2 = Invoke-Baseline @('-Repo', 'setLanguagesList')
+    $r3 = Invoke-Baseline @('-Repo', 'setLanguagesOther')
+    Check 'languages: a repository whose languages can''t be read, or with none CodeQL supports, has its setup left as it is, and the run says why' ($r.Output.Contains("setLanguagesUnreadable: CodeQL's default setup languages: not set (couldn't read the repository's languages: HTTP 500") -and $r2.Output.Contains('an answer that is not a JSON object') -and $r3.Output.Contains("setLanguagesOther: CodeQL's default setup languages: not set (CodeQL supports no language") -and -not @(@($r.Changes) + @($r2.Changes) + @($r3.Changes) | Where-Object { $_ -like '*default-setup*' }).Count) "$($r.Output) $($r2.Output) $($r3.Output)"
+    $r = Invoke-Baseline @('-Repo', 'setLanguages', '-WhatIf')
+    Check 'languages: -WhatIf names the languages it would set and changes nothing' ($r.Changes.Count -eq 0 -and $r.Output.Contains("setLanguages: CodeQL's default setup languages (actions, csharp, javascript-typescript): would set")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'oursSetLanguages')
+    Check 'languages: a kept code-scanning rule on a setup with no language gets the languages set, and then no warning' ($r.ExitCode -eq 0 -and $r.Output.Contains("oursSetLanguages: CodeQL's default setup languages (ruby): set; the setup analyzes ruby") -and $r.Output -notmatch 'warning:' -and -not @($r.Bodies | Where-Object { $_.path -like '*/rulesets/101' }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'noLanguageSwitch')
     Check 'languages: a setup configured with no language is not switched to the extended suite, which would set up no language' ($r.Body -and (@($r.Body.rules.type) -notcontains 'code_scanning') -and ($r.Changes -join '|') -notmatch 'default-setup' -and $r.Output -notmatch 'switch CodeQL' -and $r.Output.Contains("the setup's query suite is left as it is, since switching it would set up no language")) "$($r.Changes -join '|') $($r.Output)"
 
@@ -1660,8 +1698,8 @@ try {
     # A kept code-scanning rule waits for CodeQL's results, which a setup that analyzes no language never sends, so every
     # pull request stays blocked: the warning says so and names both fixes, and the rule stays, since an update never
     # removes it (ADR-0030).
-    $warning = "warning: CodeQL's default setup is configured but analyzes no language, so CodeQL runs on no pull request and the code-scanning rule in 'Protect main' waits for its results forever: every pull request stays blocked."
-    $fixes = "Set up CodeQL's languages in the repository's settings (Settings > Advanced Security > CodeQL analysis), or remove the code-scanning rule from 'Protect main'; this script never removes it."
+    $warning = "warning: CodeQL's default setup is configured but analyzes no language, so CodeQL runs on no pull request and the code-scanning rule in 'Protect main' waits for its results forever: every pull request stays blocked until the setup lists a language,"
+    $fixes = "which the line on its languages above is about, or the code-scanning rule is removed from 'Protect main', which this script never does."
     $r = Invoke-Baseline @('-Repo', 'oursScanNoLanguage')
     Check 'languages: a kept code-scanning rule on a setup with no language gets the warning, which names both fixes, in place of the suite notice, and nothing is written' ($r.ExitCode -eq 0 -and $r.Output.Contains("oursScanNoLanguage: $warning $fixes") -and $r.Output -notmatch 'oursScanNoLanguage: notice:' -and ($r.Changes -join '|') -notmatch 'default-setup|rulesets/101' -and $r.TagBody) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'oursScanNoLanguage', '-RequireChecks', 'test')

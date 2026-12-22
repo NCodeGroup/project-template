@@ -17,9 +17,11 @@
         implies, or that -RequireChecks names, which must pass on a branch that is up to date with the default branch,
         except beside a merge queue that tests each pull request as it merges (the template's ADR-0904). A
         setup that GitHub reports as configured with no language, as an organization's security configuration can leave
-        a new repository, runs CodeQL on no pull request, so the rule would block every merge: it counts as not
-        configured, and the script says why and that a later run adds the rule once the repository's settings give
-        CodeQL a language (the template's ADR-0030);
+        a new repository, runs CodeQL on no pull request, so the rule would block every merge: the script
+        sets the languages CodeQL supports in the repository, as repos/<owner>/<name>/languages lists them, and actions
+        where the default branch has a workflow file, waits up to 12 reads, 15 seconds apart (-SetupPause), for the
+        setup to list one, and adds the rule in the same run. Where it lists none by then, it counts as not configured,
+        and the script says why and that a later run adds the rule (the template's ADR-0030 and ADR-0928);
       - switches CodeQL's default setup, when it read it as configured with a language to analyze, to the extended query
         suite, before it writes the ruleset, so a switch that fails leaves the repository for the next run to retry. The
         switch sends the query suite alone and names no language, so it never runs on a setup that analyzes none;
@@ -162,8 +164,8 @@
     never switched: the script reads the default setup and, when it runs a suite other than extended, prints a notice
     with the command that switches it by hand, which can start blocking merges on new alerts. When the setup is
     configured but analyzes no language and the rule requires CodeQL, it warns instead that every pull request stays
-    blocked, since the rule waits for CodeQL results that never come, and names the fix: set up CodeQL's languages in
-    the repository's settings, or remove the rule, which the script never removes. It does both also when the ruleset
+    blocked, since the rule waits for CodeQL results that never come, unless this run gave the setup its languages; the
+    script never removes the rule. It does both also when the ruleset
     sits beside one of the owner's. A setup it can't read is reported, and the run goes on. In its own "Protect main" it
     also adds the code-scanning rule where the ruleset has none and CodeQL runs on pull requests, sending the ruleset's
     rules alone and switching no query suite (the template's ADR-0068).
@@ -308,6 +310,9 @@ param(
     # Checks and sets up the merge gate as merge: auto, whatever the default branch's AGENTS.md says, so a repository
     # completes the gate before the pull request that says merge: auto lands. Only with -Repo.
     [ValidateSet('auto')][string]$Merge,
+    # The seconds before each of the up to 12 reads that wait for CodeQL's default setup to list the languages the run
+    # gave it (the template's ADR-0928).
+    [ValidateRange(0, 300)][int]$SetupPause = 15,
     # The owner of the repositories: an organization or a user.
     [Alias('Org')][string]$Owner = 'NCodeGroup'
 )
@@ -703,6 +708,7 @@ function Set-Baseline([string]$Name) {
     # A repository skipped for its default branch gets nothing else either: the reason printed says what to fix first.
     $codeqlWorkflows = Find-CodeQLWorkflows $Name $info.default_branch
     if ($codeqlWorkflows.Why) { Write-Host "${Name}: couldn't read the workflows to look for one that runs CodeQL on pull requests ($($codeqlWorkflows.Why)); CodeQL's default setup decides the code-scanning rule" }
+    if (-not $codeqlWorkflows.Why -and -not @($codeqlWorkflows.Files).Count) { Enable-SetupLanguages $Name $info.default_branch }
     if (-not (Set-BranchRuleset $Name $info.default_branch $rulesets -Approver $approver -SoleWriter ($soleWriter -and -not $review.ApproverApp) -CodeQLWorkflows @($codeqlWorkflows.Files) -MergeQueue ($merge.Value -eq 'auto') -Public (-not $info.private))) { return }
     Set-TagRuleset $Name $rulesets
     Set-RepositorySettings $Name $info $merge
@@ -795,6 +801,42 @@ function Get-SetupLanguages($Answer) {
     @($Answer.languages | ForEach-Object { "$_" } | Where-Object { $_ })
 }
 
+# The languages CodeQL's default setup takes ("Update a code scanning default setup configuration", GitHub's REST API,
+# read 2026-12-22), by the names repos/<owner>/<name>/languages gives. actions, for the workflows, isn't on that list.
+$codeqlLanguages = @{ 'C' = 'c-cpp'; 'C++' = 'c-cpp'; 'C#' = 'csharp'; 'Go' = 'go'; 'Java' = 'java-kotlin'; 'Kotlin' = 'java-kotlin'; 'JavaScript' = 'javascript-typescript'; 'TypeScript' = 'javascript-typescript'; 'Python' = 'python'; 'Ruby' = 'ruby'; 'Swift' = 'swift' }
+
+# Gives a default setup that is configured but analyzes no language those CodeQL supports in the repository, and actions
+# where its default branch has a workflow file (the template's ADR-0928). The change can start a setup run, and GitHub
+# lists the languages only once it ends, so this reads the setup up to 12 times, $SetupPause seconds before each. Any
+# other setup, one it can't read included, is left to the reads that decide the code-scanning rule. It returns nothing:
+# those reads see what it set.
+function Enable-SetupLanguages {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string]$Name, [string]$Branch)
+    $setup = Read-DefaultSetup $Name
+    if ($setup.Why -or $setup.Status -eq 404 -or $setup.Answer.state -ne 'configured' -or @(Get-SetupLanguages $setup.Answer).Count) { return }
+    $label = "CodeQL's default setup languages"
+    $byHand = "Set them in the repository's settings (Settings > Advanced Security > CodeQL analysis)"
+    $read = Invoke-HostApi gh "repos/$Owner/$Name/languages"
+    $listed = $null
+    if ($read.Status -eq 200) { try { $listed = $read.Body | ConvertFrom-Json -AsHashtable -ErrorAction Stop } catch { $listed = $null } }
+    $workflows = Read-WorkflowTexts $Name $Branch
+    $why = if ($listed -isnot [Collections.IDictionary]) { "couldn't read the repository's languages: $(if ($read.Status -eq 200) { 'an answer that is not a JSON object' } else { Get-FailureReason $read })" } else { $workflows.Why }
+    if ($why) { Write-Host "${Name}: ${label}: not set ($why); run this again, or: $byHand"; return }
+    $languages = @(@(@($listed.Keys | ForEach-Object { $codeqlLanguages["$_"] }) + @(if ($workflows.Texts.Count) { 'actions' })) | Where-Object { $_ } | Sort-Object -Unique)
+    if (-not $languages.Count) { Write-Host "${Name}: ${label}: not set (CodeQL supports no language GitHub finds in the repository, and it has no workflow file)"; return }
+    $label += " ($($languages -join ', '))"
+    if (-not $PSCmdlet.ShouldProcess($Name, "set $label")) { Write-Host "${Name}: ${label}: would set; the run then reads the setup again and adds the code-scanning rule once it lists a language"; return }
+    $result = Invoke-HostWrite PATCH "repos/$Owner/$Name/code-scanning/default-setup" @{ state = 'configured'; languages = $languages }
+    if ($result.Status -lt 200 -or $result.Status -ge 300) { Write-Host "${Name}: ${label}: not available ($(Get-FailureReason $result)). $byHand. $defaultSetupHint"; return }
+    for ($i = 0; $i -lt 12; $i++) {
+        Start-Sleep -Seconds $SetupPause
+        $now = @(Get-SetupLanguages (Read-DefaultSetup $Name).Answer)
+        if ($now.Count) { Write-Host "${Name}: ${label}: set; the setup analyzes $($now -join ', ')"; return }
+    }
+    Write-Host "${Name}: ${label}: sent, but the setup still lists no language; its setup run may still be going, so run this again once it ends"
+}
+
 # A "Protect main" ruleset that already has a code-scanning rule keeps it and its thresholds. Its repository's default
 # setup is never switched (the extended suite can raise new alerts the rule would block merges on), so this only reads
 # the setup and prints a notice; it changes nothing. A setup that is configured but analyzes no language gets a warning
@@ -812,7 +854,7 @@ function Write-CodeScanningNotice([string]$Name, $Ruleset) {
     if ($setup.Answer.state -eq 'configured' -and -not @(Get-SetupLanguages $setup.Answer).Count) {
         $tools = @($Ruleset.rules | Where-Object type -eq 'code_scanning' | ForEach-Object { $_.parameters.code_scanning_tools } | ForEach-Object { "$($_.tool)" })
         if ($tools -contains 'CodeQL') {
-            Write-Host "${Name}: warning: CodeQL's default setup is configured but analyzes no language, so CodeQL runs on no pull request and the code-scanning rule in '$rulesetName' waits for its results forever: every pull request stays blocked. Set up CodeQL's languages in the repository's settings (Settings > Advanced Security > CodeQL analysis), or remove the code-scanning rule from '$rulesetName'; this script never removes it."
+            Write-Host "${Name}: warning: CodeQL's default setup is configured but analyzes no language, so CodeQL runs on no pull request and the code-scanning rule in '$rulesetName' waits for its results forever: every pull request stays blocked until the setup lists a language, which the line on its languages above is about, or the code-scanning rule is removed from '$rulesetName', which this script never does."
         }
         return
     }
@@ -975,7 +1017,7 @@ function Set-BranchRuleset {
         $codeql = $configured -and [bool]$languages.Count
         if ($codeql) { $suite = Get-SuiteText $setup.Answer }
         if ($languageless) {
-            Write-Host "${Name}: notice: CodeQL's default setup is configured but analyzes no language, so CodeQL would run on no pull request and a code-scanning rule would block every merge: the ruleset gets none, and the setup's query suite is left as it is, since switching it would set up no language. Set up CodeQL's languages in the repository's settings (Settings > Advanced Security > CodeQL analysis); a later run then adds the rule."
+            Write-Host "${Name}: notice: CodeQL's default setup is configured but analyzes no language, so CodeQL would run on no pull request and a code-scanning rule would block every merge: the ruleset gets none, and the setup's query suite is left as it is, since switching it would set up no language. The line on its languages above says what this run did about them; a later run adds the rule once the setup lists one."
         }
     }
     else { Write-CodeScanningNotice $Name $own }
