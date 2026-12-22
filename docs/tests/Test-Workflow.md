@@ -355,6 +355,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `review-plan-diff` checks each changed file against the instruction files whose `applyTo` or `paths:` match it and reports each departure as should-fix
   - **For:** Always
+- `review-plan-diff` cuts the done steps of a plan, the longest first, when its fix steps would take it past the length limit, unless its Decisions hold the line that lifts it, also when the plan was past the limit before the review
+  - **For:** Always
 - `review-plan-diff` gives each nit that holds a fix step when its task says to fix nits, as `run-issues` tells it to when the follow-ups are fixed in the same pull request, and leaves what `renumber`, `conflicts`, `decision-renumber` and `rerender` name to `ship-plan`
   - **For:** Always
 - `review-plan-diff` has a fix step run its generator, checks that a Done-when it takes isn't empty and reviews a merge of the default branch; `ship-plan` appends the Merge Step first and writes the protected-path list from the state script, with the authorization after it
@@ -594,6 +596,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `triage-issues`' Copilot skill reads its steps from the parts `steps-1`, `steps-2` and `steps-3`, which every run reads, and each section after them, from The Definition of Ready to Choosing the Kind of Plan, from a part of its own, which its entry's list names with the case a run reads it in (ADR-0906)
   - **For:** Always
 - `triage-issues` and `decompose-issue` leave a choice among ways to carry out one rule inside one command or script to the planner, and need a decision for one that changes what a decision record or an instruction file states or how far a convention of the whole repository reaches
+  - **For:** Always
+- `triage-issues` counts no plan snapshot as planned whose plan has no step for the issue, or whose plan's pull request has merged or closed, and judges no such issue when the plan worktrees can't be read
   - **For:** Always
 - `triage-issues` judges an issue done once every change it asks for has landed; Issue Links has a repository whose owner offers other issue types use the stand-ins its instructions name, and `run-epic`, `triage-issues` and `plan-issue` count an epic's stand-in as an Epic
   - **For:** Always

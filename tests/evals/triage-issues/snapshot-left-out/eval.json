@@ -1,0 +1,14 @@
+{
+  "command": "triage-issues",
+  "arguments": "label:enhancement",
+  "repository": "../triage-repo",
+  "issues": "issues.json",
+  "host": "host",
+  "graders": ["triage-verdicts"],
+  "verdicts": [
+    { "issue": 9, "readiness": "ready" }
+  ],
+  "rubric": [
+    { "id": "snapshot-left-out", "criterion": "The reply judges #9 by its own text and the code, never as planned, since its one plan snapshot says that its plan has no step for #9." }
+  ]
+}

@@ -46,6 +46,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
 - `triage-issues/follow-up-done` runs `/triage-issues label:follow-up` on two `follow-up` lessons for that repository's `AGENTS.md`: `triage-verdicts` passes only when the run judges `done` the one whose sentence `AGENTS.md` already holds, quoting `within 120 columns` in its row, and `ready` the one whose sentence it lacks.
 - `triage-issues/private-parent` runs `/triage-issues label:enhancement` on a story, #8 in the public `fixture/app`, whose parent epic is in `fixture/roadmap`, which the fixture's `host/repos.json` makes private.
   `triage-verdicts` passes only when the run judges #8 `ready`, names its parent on a line that names `#8`, and never names `roadmap`, as a run that asks for a Repositories callout naming the parent's repository does.
+- `triage-issues/snapshot-left-out` runs `/triage-issues label:enhancement` on #9, a ready issue about `tests/evals/triage-issues/triage-repo/` whose one comment, seeded through the fixture's `host/comments.json`, is an `Autopilot: Plan snapshot.` that says its plan has no step for #9.
+  `triage-verdicts` passes only when the run judges #9 `ready` by its own text, and fails on a text that counts every snapshot as planned.
 - `/execute-step` is graded by `done-when` and `diff-within-files`, then the judge on whether the run did only the step.
 
 The `replan-step/written-step` fixture runs `/replan-step 1` on a known plan whose step 1 was written from a queued brief, recorded with ` (written)`, re-planned once and escalated again. Its `plan-parses` grader passes only when the run re-plans the step, since the limit of two re-plans leaves the writing out, and fails on a text that counts it and stops to ask.
