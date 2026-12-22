@@ -949,14 +949,16 @@ $body = $notes
 $assetName = $null
 if ($release -eq 'tag+release' -and $notes.Length -gt $releaseBodyLimit) {
     # GitHub can fail one read with a 5xx error, or a network error can stop it, and answer the next one: a read
-    # that fails without a 4xx status is made again, up to three reads in all, $RetryPause seconds apart and twice
-    # that before the third. A 4xx answer fails at once.
+    # that fails without a 4xx status is made again, up to $addressReadLimit reads in all, $RetryPause seconds apart
+    # and twice that before the third. A 4xx answer fails at once. The help's description and -RetryPause say three
+    # reads, so a change of $addressReadLimit changes them too.
+    $addressReadLimit = 3
     for ($attempt = 1; ; $attempt++) {
         $answer = @(& $Gh api 'repos/{owner}/{repo}' --jq .html_url 2>&1)
         $code = $LASTEXITCODE
         $split = Split-GhOutput $answer
         $web = $split.Out.Trim()
-        if (-not $code -or $attempt -ge 3 -or $split.All -match '\(HTTP 4\d\d\)') { break }
+        if (-not $code -or $attempt -ge $addressReadLimit -or $split.All -cmatch '\(HTTP 4[0-9]{2}\)') { break }
         Start-Sleep -Seconds ($RetryPause * $attempt)
     }
     if ($code -or $web -notmatch '^https?://\S+$') { throw "The notes for $version are longer than the $releaseBodyLimitText characters GitHub allows in a release's description, and the repository's web address, which the release would link them at, can't be read, so nothing is tagged: $($split.All)" }
