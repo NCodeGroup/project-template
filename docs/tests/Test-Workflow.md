@@ -355,6 +355,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `review-plan-diff` checks each changed file against the instruction files whose `applyTo` or `paths:` match it and reports each departure as should-fix
   - **For:** Always
+- `review-plan-diff` cuts the done steps of a plan, the longest first, when its fix steps would take it past the length limit, unless its Decisions hold the line that lifts it, also when the plan was past the limit before the review
+  - **For:** Always
 - `review-plan-diff` gives each nit that holds a fix step when its task says to fix nits, as `run-issues` tells it to when the follow-ups are fixed in the same pull request, and leaves what `renumber`, `conflicts`, `decision-renumber` and `rerender` name to `ship-plan`
   - **For:** Always
 - `review-plan-diff` has a fix step run its generator, checks that a Done-when it takes isn't empty and reviews a merge of the default branch; `ship-plan` appends the Merge Step first and writes the protected-path list from the state script, with the authorization after it

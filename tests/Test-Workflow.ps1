@@ -3159,6 +3159,10 @@ Check 'workflow: triage-issues judges done a follow-up lesson whose text its fil
 # read of the plan worktrees judges nothing.
 $m = @(Get-MissingText $triageFiles ('unless that snapshot says its plan has no step for the issue', 'or its plan''s pull request has merged or closed', '`not judged: the plan worktrees couldn''t be read`'))
 Check 'workflow: triage-issues counts no plan snapshot as planned whose plan has no step for the issue, or whose pull request has merged or closed' (-not $m) ($m -join '; ')
+# A review whose fix steps would take a plan past the length limit cuts its done steps, the longest first, unless the
+# plan's Decisions lift the limit.
+$m = @(Get-MissingText $reviewCopies ('When the fix steps would take `PLAN.md` past 65,000 characters', 'cut each step marked `[x]`, the longest first,', 'also in a plan that was past the limit before this review or from its first write'))
+Check 'workflow: review-plan-diff cuts the done steps, the longest first, when its fix steps would take a plan past the length limit, unless its Decisions lift it' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
