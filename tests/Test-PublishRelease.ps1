@@ -863,7 +863,7 @@ exit 0
     $env:PUBLISH_RELEASE_TEST_REPO_ERROR = '1'
     try { $run = Invoke-Publish $work @('-RetryPause', '0') } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_REPO_ERROR }
     $reads = @(Get-Calls | Where-Object { $_ -ceq 'api repos/{owner}/{repo} --jq .html_url' }).Count
-    Check 'release notes longer than 125,000 characters when the repository''s address can''t be read in three reads: it fails and tags nothing (#728)' ($run.Code -ne 0 -and $run.Output -match 'HTTP 500' -and $reads -eq 3 -and -not (Get-OriginTag $work).Count -and -not (@(Get-Calls) -match '^api repos/\{owner\}/\{repo\}/releases -f')) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
+    Check 'release notes longer than 125,000 characters when the repository''s address can''t be read in three reads: it fails and tags nothing' ($run.Code -ne 0 -and $run.Output -match 'HTTP 500' -and $reads -eq 3 -and -not (Get-OriginTag $work).Count -and -not (@(Get-Calls) -match '^api repos/\{owner\}/\{repo\}/releases -f')) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
 
     $work = New-Clone 'too-long-address-503' '- release: tag+release' $changelog.Replace('- The second thing.', $longEntry)
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.2.0.draft'), (Join-Path $releases 'release-notes-v0.2.0.md'), (Join-Path $releases 'repo-failures') -ErrorAction SilentlyContinue
