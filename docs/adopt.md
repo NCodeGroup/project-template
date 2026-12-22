@@ -242,8 +242,8 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 - **Who:** a maintainer with write access (`repo`, which includes `security_events`).
 - **Where:** a clone of NCodeGroup/project-template; the repository's Security > Code scanning.
 - **Do:** `scorecard.yml` runs on each push to the default branch and every Tuesday.
-  - With one writer, the baseline ends with a notice naming `tools/Dismiss-ScorecardAlerts.ps1`.
-  - Run `.\tools\Dismiss-ScorecardAlerts.ps1 -Repo <owner>/<name> -WhatIf`, then run it without `-WhatIf`.
+  - With one writer, the baseline ([2.1](#21-run-the-baseline)) runs `tools/Dismiss-ScorecardAlerts.ps1` itself and names each alert it dismisses.
+  - With two writers or more, or for alerts raised since, run `.\tools\Dismiss-ScorecardAlerts.ps1 -Repo <owner>/<name> -WhatIf`, then run it without `-WhatIf`.
   - With one writer, it dismisses the Branch-Protection, CII-Best-Practices and Contributors alerts as won't fix, with a standard comment:
     - For CII-Best-Practices and Contributors, the one [ADR-0035](../template/docs/decisions/project-template/0035-a-sole-maintainer-dismisses-the-scorecard-alerts-one-person-cannot-clear.md) gives.
     - For Branch-Protection, one that cites [ADR-0034](../template/docs/decisions/project-template/0034-with-one-writer-the-baseline-requires-no-approval.md) and [ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md), since the one ADR-0035 gives predates ADR-0036.

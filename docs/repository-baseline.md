@@ -330,8 +330,11 @@ An `open` repository asks each outside contributor to sign off their commits ([A
 
 ## Scorecard Alerts with One Writer
 
-For a public repository with one writer, the run ends with a notice naming `tools/Dismiss-ScorecardAlerts.ps1`.
+For a public repository with one writer, the run ends by running `tools/Dismiss-ScorecardAlerts.ps1` for it ([ADR-0927](../template/docs/decisions/project-template/0927-the-baseline-dismisses-the-scorecard-alerts-one-person-cannot-clear.md)).
 
+- It names each alert it dismissed, or reads `already set` when there is none; `-WhatIf` names what it would dismiss.
+- Alerts it can't read, or a dismissal GitHub refuses, are reported and don't fail the run.
+- The script also runs alone, whatever the number of writers.
 - One person can't bring Scorecard's Branch-Protection, CII-Best-Practices and Contributors checks to 10, so their code scanning alerts never close.
 - `.\tools\Dismiss-ScorecardAlerts.ps1 -Repo <owner>/<name> -WhatIf` lists every open Scorecard alert and the ones it would dismiss as won't fix, with a standard comment.
   - For CII-Best-Practices and Contributors, the comment is the one [ADR-0035](../template/docs/decisions/project-template/0035-a-sole-maintainer-dismisses-the-scorecard-alerts-one-person-cannot-clear.md) gives.
