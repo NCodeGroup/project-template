@@ -297,6 +297,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `plan-issue` and the plan format act only on the comments the project's own people wrote, and the plan format's check before handoff asks that each read a step's new text makes says what its failure does
   - **For:** Always
+- the plan format keeps other sessions' build servers, gives a template update that only sets an answer the minor raise, and has a feedback plan fetch nothing, and a branch that moves last moves each base hash of the plan
+  - **For:** Always
 
 ## `plan-template-update`
 
