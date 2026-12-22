@@ -38,6 +38,8 @@ Each check is under the first command it names, or under Every Command when it n
 - No generated command, prompt, skill or agent switches or creates a branch in the main checkout
   - A part in a skill's `references/` folder counts as its skill's text, so a switch its command may hold may stand in a part
   - **For:** Always
+- No split skill leaves the later items of a numbered list behind its part's pointer line
+  - **For:** Always
 - Stop the Line checks a merge commit's runs on that wait
   - **For:** Always
 - The command scorecard, `tools/command-scorecard.mjs`, passes every case of `node --test tests/node/command-scorecard.test.mjs`, which drives it with a stand-in `gh`: it counts each plan pull request's signals by command and template version, keeps only what the project's own people wrote, and stops on a failed read, printing and writing no figure

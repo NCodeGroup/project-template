@@ -1305,8 +1305,16 @@ function Get-NewWorktreeFault([string]$Skill, [string]$Label) {
 }
 $m = @(foreach ($cmd in $worktreeKinds.create + $worktreeKinds.analyze) { foreach ($tree in 'template\', '') { Get-NewWorktreeFault (Join-Path $repoRoot "$tree.github\skills\$cmd") "$tree.github\skills\$cmd" } })
 Check 'workflow: each Copilot skill that makes a new worktree reads its items from the new-worktree part, which its entry names (ADR-0906)' (-not $m) ($m -join ', ')
-# The check above finds no fault in a copy of a skill as it is, and names the one fault of a copy whose new-worktree
-# part has no file and of one whose list doesn't name that part.
+# A part that takes a list's first items leaves none of the list behind: the line after a part's pointer line starts no
+# numbered item, since CommonMark reads one that starts above 1 there as the pointer's own paragraph.
+$m = @(foreach ($entry in @(Get-ChildItem -Path (Join-Path $repoRoot '.github\skills\*\SKILL.md'), (Join-Path $repoRoot 'template\.github\skills\*\SKILL.md'))) {
+    $text = [IO.File]::ReadAllText($entry.FullName)
+    if ($text -cmatch '(?m)^The text of this section is in `references/[a-z0-9-]+\.md`: [^\n]*\n+(?:[2-9]|[1-9][0-9]+)\. ') { $entry.Directory.Name }
+})
+$m += @(Get-MissingText 'template\.github\skills\plan-issue\SKILL.md' '**Set up the checkout.** A worktree is a fresh checkout')
+Check 'workflow: no split skill leaves the later items of a numbered list behind its part''s pointer line' (-not $m) ($m -join '; ')
+# The check of the new-worktree part finds no fault in a copy of a skill as it is, and names the one fault of a copy
+# whose new-worktree part has no file and of one whose list doesn't name that part.
 $worktreeSkill = Join-Path $Work 'worktree-skill'
 $worktreeGuards = @(
     @{ Case = 'the copy as it is'; Message = '' }
