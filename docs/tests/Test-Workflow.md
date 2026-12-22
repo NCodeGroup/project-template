@@ -372,6 +372,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `review-plan-diff` runs the generator only while no suite runs and the suites one after another, and runs every command the plan's Review checklist names, except one it says a person runs
   - **For:** Always
+- review-plan-diff holds its dry run's `origin` commands and the shapes of a fix step's edits, runs a checklist item that edits a file outside the checkout, keeps other sessions' build servers, and names a feedback plan's follow-ups in its reply
+  - **For:** Always
 
 ## `run-epic`
 
