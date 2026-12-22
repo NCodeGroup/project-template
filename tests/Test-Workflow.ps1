@@ -3177,6 +3177,9 @@ Check 'workflow: the plan format keeps other sessions'' build servers, gives a t
 # A closing step that edits no entry would only run the Test command again.
 $m = @(Get-MissingText $replanCopies ('keeps what the shipped code does, such as a rename, a named constant or a match written another way that gives the same answers, in a file this plan''s own steps already change for its unreleased version', '`dotnet build-server shutdown` stops every build server of the user, also those other sessions build with: run it only when no other session builds on this machine, and otherwise delete the folder without it'))
 Check 'workflow: replan-step writes no closing step for a brief that keeps what the shipped code does in a file its plan already changes, and keeps other sessions'' build servers' (-not $m) ($m -join '; ')
+# A plan for fixes on an open pull request has no changelog step.
+$m = @(Get-MissingText $issuePlanFiles 'before its changelog step, or, in a plan with none, after the last step that changes a file, that changes no file')
+Check 'workflow: the clean-clone step of a plan with no changelog step comes after the last step that changes a file' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
