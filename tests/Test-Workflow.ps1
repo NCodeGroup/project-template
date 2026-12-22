@@ -3155,6 +3155,10 @@ Check 'workflow: triage-issues and decompose-issue leave a choice among ways to 
 # A follow-up lesson whose text its file already holds is done, and one the file holds in part is ready for the rest.
 $m = @(Get-MissingText $triageFiles ('that asks for a lesson''s text in a file it names is done the same way when that file on the default branch already holds the text it asks for', 'is judged by what is missing, as above for a change still missing, and is ready for that part alone', 'While a change the issue requires is still missing, it isn''t done'))
 Check 'workflow: triage-issues judges done a follow-up lesson whose text its file already holds, and ready for the part it lacks' (-not $m) ($m -join '; ')
+# A plan snapshot makes an issue planned only while its plan has a step for the issue and is still open, and a failed
+# read of the plan worktrees judges nothing.
+$m = @(Get-MissingText $triageFiles ('unless that snapshot says its plan has no step for the issue', 'or its plan''s pull request has merged or closed', '`not judged: the plan worktrees couldn''t be read`'))
+Check 'workflow: triage-issues counts no plan snapshot as planned whose plan has no step for the issue, or whose pull request has merged or closed' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
