@@ -167,6 +167,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `address-feedback` tells `plan-bugfix` to make no `Plan:` commit, and `plan-bugfix` plans a list of review items one step per fix, with a regression test first only for a change of behavior
   - **For:** Always
+- address-feedback lifts its plan's length limit and its fetches, files the follow-ups a review names, and an `ask` that is a thread's last reply says how to get an option done
+  - **For:** Always
 
 ## `analyze-decision`
 
