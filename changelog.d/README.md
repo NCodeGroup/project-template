@@ -8,6 +8,6 @@ Each plan writes its changelog entries to a file of its own in this folder inste
 - An entry for a change that a project's own file has to follow says what each project changes, such as a permission a template-owned workflow starts asking for, which a project-owned caller, such as a .NET library's `publish.yml`, must grant: the entry becomes the release's notes.
 - When the plan's pull request merges, `template/.template/Publish-Release.ps1` publishes the release with the entries the merge added as its notes, under the version the pull request's `Release:` line names, or the next free one.
 - A release lists its entries in the order their files reached the default branch, whatever the files' names.
-- `template/.template/Publish-Release.ps1 -Fold`, run in a pull request of its own, writes the entries of each published release into the changelog as that release's section and deletes their files. Run it in a plan of its own from time to time.
+- `template/.template/Publish-Release.ps1 -Fold`, run in a pull request of its own, writes the entries of each published release into the changelog as that release's section and deletes their files. An entry file edited after its release is folded with the text it has then; the published notes stay as they are. Run it in a plan of its own from time to time.
 
 This repository's own entries; the template ships `template/changelog.d/README.md`.
