@@ -45,7 +45,8 @@
     Also checks, with a stand-in that refuses a description longer than 125,000 characters as GitHub does, that notes of
     exactly 125,000 characters publish unchanged; that longer notes publish in a release drafted with a description that
     links the section at its tag, then given the notes as release-notes-<tag>.md, then published, in a pre-release
-    project too; that it tags nothing when it can't read the repository's address for that link; and that a failed
+    project too; that it reads the repository's address for that link again after a 503, up to three reads, and tags
+    nothing when no read gives it or one fails with a 404; and that a failed
     attachment deletes the draft (#728). Also checks that a draft that can't be made, or whose answer isn't a release,
     uploads nothing; that a failed publication deletes the draft; that a draft that can't be deleted after a failure
     says to delete it on the Releases page; that a warning gh writes to stderr stays out of the link; and that notes
@@ -124,11 +125,12 @@ $standIn = Join-Path $temp 'gh.ps1'
 # handler print a 500 and fail without removing the draft. PUBLISH_RELEASE_TEST_STDERR_WARNING makes the
 # `repos/{owner}/{repo}` handler and the `draft=true` create each write a warning to stderr before their usual answer.
 # PUBLISH_RELEASE_TEST_REPO_FAILURES=<n> makes the first <n> `api repos/{owner}/{repo}` calls print gh's 503 message
-# and fail, counting them in repo-failures.
+# and fail, counting them in repo-failures; PUBLISH_RELEASE_TEST_REPO_ERROR=404 makes every one print a 404 instead.
 Set-Content -LiteralPath $standIn -Encoding utf8NoBOM -Value @'
 $releases = $env:PUBLISH_RELEASE_TEST_RELEASES
 Add-Content -LiteralPath (Join-Path $releases 'calls.log') -Value ($args -join ' ')
 if ($args[0] -eq 'api' -and $args[1] -eq 'repos/{owner}/{repo}') {
+    if ($env:PUBLISH_RELEASE_TEST_REPO_ERROR -eq '404') { 'gh: Not Found (HTTP 404)'; exit 1 }
     if ($env:PUBLISH_RELEASE_TEST_REPO_ERROR) { 'gh: Server Error (HTTP 500)'; exit 1 }
     $repoFailures = Join-Path $releases 'repo-failures'
     if ($env:PUBLISH_RELEASE_TEST_REPO_FAILURES -and [int]$env:PUBLISH_RELEASE_TEST_REPO_FAILURES -gt @(Get-Content -LiteralPath $repoFailures -ErrorAction SilentlyContinue).Count) {
@@ -859,8 +861,9 @@ exit 0
     $work = New-Clone 'too-long-no-address' '- release: tag+release' $changelog.Replace('- The second thing.', $longEntry)
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.2.0.draft'), (Join-Path $releases 'release-notes-v0.2.0.md') -ErrorAction SilentlyContinue
     $env:PUBLISH_RELEASE_TEST_REPO_ERROR = '1'
-    try { $run = Invoke-Publish $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_REPO_ERROR }
-    Check 'release notes longer than 125,000 characters when the repository''s address can''t be read: it fails and tags nothing (#728)' ($run.Code -ne 0 -and $run.Output -match 'HTTP 500' -and -not (Get-OriginTag $work).Count -and -not (@(Get-Calls) -match '^api repos/\{owner\}/\{repo\}/releases -f')) $run.Output
+    try { $run = Invoke-Publish $work @('-RetryPause', '0') } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_REPO_ERROR }
+    $reads = @(Get-Calls | Where-Object { $_ -ceq 'api repos/{owner}/{repo} --jq .html_url' }).Count
+    Check 'release notes longer than 125,000 characters when the repository''s address can''t be read in three reads: it fails and tags nothing (#728)' ($run.Code -ne 0 -and $run.Output -match 'HTTP 500' -and $reads -eq 3 -and -not (Get-OriginTag $work).Count -and -not (@(Get-Calls) -match '^api repos/\{owner\}/\{repo\}/releases -f')) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
 
     $work = New-Clone 'too-long-address-503' '- release: tag+release' $changelog.Replace('- The second thing.', $longEntry)
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.2.0.draft'), (Join-Path $releases 'release-notes-v0.2.0.md'), (Join-Path $releases 'repo-failures') -ErrorAction SilentlyContinue
@@ -868,6 +871,13 @@ exit 0
     try { $run = Invoke-Publish $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_REPO_FAILURES }
     $reads = @(Get-Calls | Where-Object { $_ -ceq 'api repos/{owner}/{repo} --jq .html_url' }).Count
     Check 'release notes too long and the address read fails once with HTTP 503: it reads it again, tags and publishes' ($run.Code -eq 0 -and $reads -eq 2 -and (Get-OriginTag $work) -ccontains 'v0.2.0' -and (Get-ReleaseText 'v0.2.0') -ceq $wantBody) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
+
+    $work = New-Clone 'too-long-address-404' '- release: tag+release' $changelog.Replace('- The second thing.', $longEntry)
+    Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.2.0.draft'), (Join-Path $releases 'release-notes-v0.2.0.md') -ErrorAction SilentlyContinue
+    $env:PUBLISH_RELEASE_TEST_REPO_ERROR = '404'
+    try { $run = Invoke-Publish $work } finally { Remove-Item Env:PUBLISH_RELEASE_TEST_REPO_ERROR }
+    $reads = @(Get-Calls | Where-Object { $_ -ceq 'api repos/{owner}/{repo} --jq .html_url' }).Count
+    Check 'release notes too long and the address read fails with HTTP 404: it reads it once, fails and tags nothing' ($run.Code -ne 0 -and $run.Output -match 'HTTP 404' -and $reads -eq 1 -and -not (Get-OriginTag $work).Count) ($run.Output + ' | ' + ((Get-Calls) -join ' | '))
 
     $work = New-Clone 'too-long-upload-error' '- release: tag+release' $changelog.Replace('- The second thing.', $longEntry)
     Remove-Item -LiteralPath (Join-Path $releases 'pulls.json'), (Join-Path $releases 'v0.2.0'), (Join-Path $releases 'v0.2.0.draft'), (Join-Path $releases 'release-notes-v0.2.0.md') -ErrorAction SilentlyContinue
