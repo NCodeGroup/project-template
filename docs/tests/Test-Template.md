@@ -331,6 +331,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** .NET
 - The C# conventions say a project scopes one of their rules in an instruction file of its own with the same `applyTo`
   - **For:** .NET
+- The C# test rules prove a limit on concurrent calls with a bounded wait on a signal, not with an immediate check, which passes with the limit removed while the second call waits for a thread
+  - **For:** .NET
 - The C# test rules say how a test whose calls carry no tag of its own finds its own spans and measurements
   - **For:** .NET
 - The null-forgiving operator banned outside test projects, the public API tracked, `AssemblyVersion` pinned and `version.json` read through Nerdbank.GitVersioning only for a library, a library's builds fetching the full history, `AGENTS.md` naming the Definition of Done as the gate, CI running `build/dod.ps1` for the default commands, and CI checking the decision index
