@@ -3201,6 +3201,15 @@ $m = @(foreach ($p in $runFiles + $copilotRunFiles + $feedbackFiles + $copilotFe
         if (-not $reads -or [regex]::Matches($text, [regex]::Escape($logRetry)).Count -ne $reads) { $p }
     })
 Check 'workflow: run-issues and run-feedback read a job''s log with a gh that has no --allow-escape-sequences' (-not $m) ($m -join '; ')
+# After a merge the state reads next: finish-plan while a follow-up filed since can still be open.
+$m = @(Get-MissingText $shipFiles 'first make item 4''s check of the follow-up issues as that item says for `landed` `yes`, and when it adds an issue to the `Completes:` line or a line to `## Follow-ups`, go on with the items below, which skip each stage already done; otherwise stop')
+Check 'workflow: ship-plan makes its follow-up check before it stops on a plan whose state says finish-plan' (-not $m) ($m -join '; ')
+# The default branch can hold a higher number than the plan's, so neither side's rows always come first.
+$m = @(Get-MissingText $shipFiles 'keep every row of both sides, in number order; in a table without numbers, keep `<default>`''s rows first, then this plan''s.')
+Check 'workflow: ship-plan''s Merge Step keeps both sides'' rows of an index table in number order' (-not $m) ($m -join '; ')
+# A pull request an earlier step opened and pushed still needs what a new one gets.
+$m = @(Get-MissingText $shipFiles ('or `PLAN.md` has a `Completes:` line or an `Issue:` line', 'Ask for it too when this bullet pushed nothing and NCode Review has no review of the pull request''s head', '`integrate` is `pull-request` and the plan has an open pull request, whether item 6 opened it, pushed to it or found nothing to push'))
+Check 'workflow: ship-plan brings an open pull request it pushes nothing to up to date: its `Closes` lines, a review of its head and the watch' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

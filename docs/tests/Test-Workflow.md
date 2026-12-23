@@ -606,6 +606,12 @@ Each check is under the first command it names, or under Every Command when it n
   - It opens the draft with the plan's own description and writes nothing else to another owner's repositories
   - It runs no gate, writes no changelog entry, tags and publishes nothing, names the pull request in its report and stops with the commands to run when it can't push
   - **For:** Always
+- ship-plan brings an open pull request it pushes nothing to up to date: its `Closes` lines, a review of its head and the watch
+  - **For:** Always
+- ship-plan makes its follow-up check before it stops on a plan whose state says finish-plan
+  - **For:** Always
+- ship-plan's Merge Step keeps both sides' rows of an index table in number order
+  - **For:** Always
 
 ## `triage-issues`
 
