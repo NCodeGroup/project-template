@@ -328,6 +328,8 @@ Each section's checks are in name order: add a check at its place in that order,
   - `publish.yml` only for a library on GitHub, on a published release, packing only a tag whose commit the default branch or a protected release line holds, with no permission by default, trusted publishing in the `nuget` environment and every action pinned to a full commit SHA with its tag in a comment
   - `raise-baseline.yml` only for a library on GitHub, following Publish packages with no permission by default, a checkout that keeps no credential and the tag only in an env value, and `build/Update-Baseline.ps1` for every library
   - **For:** .NET, and .NET libraries under MIT with their own icon and under Apache-2.0 with the template's, and .NET with the author `C# Tools; Inc.`
+- The C# conventions bind the rule against flag parameters to the public surface, and leave a private member's flag to the Clean Code rules
+  - **For:** .NET
 - The C# conventions make a minor or patch upgrade a drop-in replacement only from the first stable release
   - **For:** .NET
 - The C# conventions name `.template/Test-NestedCalls.ps1`, which finds the calls nested in another call's arguments that a change adds, and say `nameof(...)` and array creation aren't calls
