@@ -337,6 +337,33 @@ $filedFail = Invoke-EvalGrader 'filed-issues' ([pscustomobject]@{ Filed = $filed
 Check 'grader: filed-issues matches each expected issue by title, body and parent, and fails naming one no filed issue matches' (
     $filedPass.Pass -and -not $filedFail.Pass -and $filedFail.Detail -eq "no filed issue matches: 'Another', 'Seed issue', 'rounding'") "$($filedPass.Detail) | $($filedFail.Detail)"
 
+# plan-lines reads whole lines outside a fenced block, and a fixture's tag is on origin and in the clone at main.
+$plRepo = Join-Path $Work 'plan-lines'
+New-Item -ItemType Directory -Force $plRepo | Out-Null
+Write-Text (Join-Path $plRepo 'PLAN.md') "# Plan: A`nRelease: v0.5.0`n`n    ``````text`n    Release: v0.4.1`n    ```````n"
+$plPass = Test-EvalPlanLines $plRepo @('# Plan: A', 'Release: v0.5.0')
+$plFail = Test-EvalPlanLines $plRepo @('Release: v0.5')
+$plFence = Test-EvalPlanLines $plRepo @('    Release: v0.4.1')
+$plNone = Test-EvalPlanLines (Join-Path $Work 'no-such-folder') @('Release: v0.5.0')
+Check 'grader: plan-lines passes a plan that holds each whole line the fixture names, and fails one that holds a line in part or only in a fenced block, and a run that leaves no plan' (
+    $plPass.Pass -and -not $plFail.Pass -and $plFail.Detail -eq "PLAN.md has no line 'Release: v0.5'" -and -not $plFence.Pass -and
+    -not $plNone.Pass) "$($plPass.Detail) | $($plFail.Detail) | $($plFence.Detail) | $($plNone.Detail)"
+$plHead = '{"command":"plan-issue","repository":"../../shared-repo","graders":["plan-lines"]'
+$plThrown = @(foreach ($json in ($plHead + '}'), ($plHead + ',"planLines":[3]}'), ($plHead + ',"planLines":["a"],"tag":"1.0"}')) {
+        Write-Text (Join-Path $case 'eval.json') $json
+        try { Get-EvalFixture $fx 'all' | Out-Null; 'read' } catch { "$_" }
+    })
+Write-Text (Join-Path $case 'eval.json') ($plHead + ',"planLines":["Release: v0.5.0"],"tag":"v0.4.0"}')
+$plFixture = @(Get-EvalFixture $fx 'all')[0]
+$plProject = New-EvalProject $plFixture $repoRoot (Join-Path $Work 'tagged')
+$plMain = "$(git -C $plProject.App rev-parse origin/main)".Trim()
+$plTags = @(git -C $plProject.App ls-remote --tags origin)
+Check 'fixtures: planLines and tag are read, a tag is on origin at the first commit, and a plan-lines grader without a line, an entry that isn''t text or a tag that isn''t a version is refused' (
+    $plThrown[0] -eq 'plan-issue/one: graders has plan-lines and planLines names no line.' -and
+    $plThrown[1] -eq 'plan-issue/one: planLines has an entry that isn''t text.' -and
+    $plThrown[2].StartsWith("plan-issue/one: tag has '1.0'") -and $plFixture.PlanLines[0] -eq 'Release: v0.5.0' -and
+    "$plMain`trefs/tags/v0.4.0^{}" -in $plTags) "$($plThrown -join ' | ') $($plTags -join ' | ')"
+
 # pr-body fails naming each text a pull request's body holds, and the pull request.
 $prHost = Join-Path $Work 'pr-host'
 New-Item -ItemType Directory -Force $prHost | Out-Null

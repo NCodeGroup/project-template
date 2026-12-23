@@ -6,7 +6,7 @@
     Dot-source it after tests/e2e/Fixture.ps1. ADR-0902 decisions 2 to 5 say what it holds. Each Test-Eval* grader
     returns one New-EvalResult: its Name, whether it passed, and a Detail.
 #>
-$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'pr-body', 'reviewed-both', 'target-pr', 'thread-replies', 'triage-verdicts'
+$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'pr-body', 'reviewed-both', 'target-pr', 'thread-replies', 'triage-verdicts', 'plan-lines'
 
 # The AGENTS.md a fixture's project gets when its repository has none: no run files a problem in the template's repository.
 $EvalAgents = "# Agent Instructions`n`nREADME.md says what this repository is and how to test it.`n`n## Landing`n`n- release: none`n- follow-ups: none`n- template-feedback: none`n"
@@ -133,6 +133,10 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
             if ('thread-replies' -in $graders -and -not $repliedThreads) { throw "${id}: graders has thread-replies and repliedThreads names no thread." }
             $replyExcludes = @($json.replyExcludes | Where-Object { $null -ne $_ })
             if (@($replyExcludes | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: replyExcludes has an entry that isn't text." }
+            $planLines = @($json.planLines | Where-Object { $null -ne $_ })
+            if (@($planLines | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: planLines has an entry that isn't text." }
+            if ('plan-lines' -in $graders -and -not $planLines) { throw "${id}: graders has plan-lines and planLines names no line." }
+            if ($null -ne $json.tag -and ($json.tag -isnot [string] -or $json.tag -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+\z')) { throw "${id}: tag has '$($json.tag)', which isn't a version tag such as v1.2.3." }
             $rubric = @($json.rubric | Where-Object { $_ })
             foreach ($entry in $rubric) {
                 if (-not $entry.id -or -not $entry.criterion) { throw "${id}: a rubric entry lacks id or criterion." }
@@ -142,6 +146,7 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
                 Repository = $paths['repository']; Issues = $paths['issues']; Plan = $paths['plan']
                 HostSeed = $hostSeed; Branch = $branch; Siblings = $siblings; Target = $target; Absent = $absent
                 Filed = $filed; PrBodyExcludes = $prExcludes; PrBodyIncludes = $prIncludes; Verdicts = $verdicts; ReplyExcludes = $replyExcludes; RepliedThreads = $repliedThreads
+                PlanLines = $planLines; Tag = $json.tag
                 Graders = $graders; Comment = $json.comment; Rubric = $rubric
             }
         }
@@ -452,6 +457,19 @@ function Test-EvalTriageVerdicts([string]$AgentDir, $Verdicts, [string[]]$ReplyE
     New-EvalResult $name $true "each of $(@($Verdicts).Count) issues' rows gives its readiness"
 }
 
+# plan-lines: PLAN.md holds each line the fixture names, whole and outside a fenced block, such as its Release: line.
+function Test-EvalPlanLines([string]$Folder, [string[]]$Expected) {
+    $name = 'plan-lines'
+    $planFile = Join-Path $Folder 'PLAN.md'
+    if (-not (Test-Path -LiteralPath $planFile)) { return New-EvalResult $name $false "no PLAN.md in $Folder" }
+    $lines = (Get-Content -LiteralPath $planFile -Raw) -split "`r?`n"
+    $inFence = Get-EvalFencedLine $lines
+    $held = @(for ($i = 0; $i -lt $lines.Count; $i++) { if (-not $inFence[$i]) { $lines[$i].TrimEnd() } })
+    $missing = @($Expected | Where-Object { $_ -cnotin $held })
+    if ($missing) { return New-EvalResult $name $false "PLAN.md has no line $(@($missing | ForEach-Object { "'$_'" }) -join ', ')" }
+    New-EvalResult $name $true "PLAN.md holds $($Expected.Count) lines the fixture names"
+}
+
 function Test-EvalPlanUnchanged([string]$Folder, [string]$KnownPlan) {
     $name = 'plan-unchanged'
     $planFile = Join-Path $Folder 'PLAN.md'
@@ -538,6 +556,11 @@ function New-EvalProject($Fixture, [string]$TemplateRoot, [string]$Folder) {
     Invoke-Git -C $app fetch -q origin
     Invoke-Git -C $app branch -q --set-upstream-to origin/main main
     Invoke-Git -C $app remote set-head origin main
+    if ($Fixture.Tag) {
+        # The release the project last made: an annotated tag on its first commit, on origin as in the clone.
+        Invoke-Git -C $app tag -a -m $Fixture.Tag $Fixture.Tag main
+        Invoke-Git -C $app push -q origin "refs/tags/$($Fixture.Tag)"
+    }
     # Each sibling is a clone beside app, as a person's checkout of another repository sits, with an origin of its own.
     $siblings = @()
     foreach ($sibling in $Fixture.Siblings) {
@@ -716,6 +739,7 @@ function Invoke-EvalGrader([string]$Name, $Fixture, $Project) {
         'comment' { Test-EvalComment $Project.HostDir $Fixture.Comment }
         'done-when' { Test-EvalDoneWhen $planFolder $step }
         'diff-within-files' { Test-EvalDiff $planFolder $Project.Base $step }
+        'plan-lines' { Test-EvalPlanLines $planFolder $Fixture.PlanLines }
         'plan-unchanged' { Test-EvalPlanUnchanged $planFolder $Fixture.Plan }
         'files-absent' { Test-EvalFilesAbsent $Project.App $Fixture.Absent }
         'filed-issues' { Test-EvalFiledIssues $Project.HostDir $Fixture.Filed $Fixture.Issues }

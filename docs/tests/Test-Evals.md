@@ -9,6 +9,7 @@
     - `comment`: an issue comment starts with the fixture's text, such as `Plan snapshot.`
     - `done-when`: the step is marked `[x]` and its Done-when command exits 0
     - `diff-within-files`: the run changed only the files the step's `- Files:` line lists, or files in a folder it names, such as `src/`
+    - `plan-lines`: the plan holds each whole line the fixture's `planLines` key names, outside its fenced blocks, such as `Release: v0.5.0`
     - `plan-unchanged`: the run left `PLAN.md` as the fixture's known plan, line for line, whatever its line endings
     - `files-absent`: no file the fixture's `absent` key names exists after the run
     - `filed-issues`: each issue the fixture's `filed` key describes was filed, by its title, its body and its parent
@@ -20,6 +21,7 @@
       - `ready` matches neither `ready after #1` nor `not ready`, a run that left no reply fails it, and a fixture with no `verdicts` entry, or an entry without its issue number or readiness, is refused
       - A `linkIncludes` text must be on a line that names the issue, `#8` but not `#80`, and a `replyExcludes` text on no line of the reply, both ignoring case, and an entry of either that isn't text is refused
   - A fixture's `host` folder seeds the `gh` stand-in's files, its `branch` is pushed to `origin`, left checked out with `stay` and marked reviewed with `reviewed`, and each of its `siblings` is a clone beside the project, with its own `origin`, which its `https://github.com/fixture/<name>.git` reaches; a key that breaks its rule is refused
+  - A fixture's `tag` is on `origin` at the fixture's first commit, and a tag that isn't a version, or a `planLines` entry that isn't text, is refused
   - A fixture's `branch` and `target` files are copied with the time now, so `git add` stages a copy over a tracked file of the same size, which Git on Windows reads as unchanged when both were written in one second, as a fresh checkout's files are
   - A fixture's `target` names a sibling that holds an outside plan's step: a `branch` without `files` is one empty `Plan:` commit, the target's clone holds the step's commit on a branch of the same name, and a reviewed branch's plan names both commits on its `Reviewed:` line
   - The `gh` stand-in links a sub-issue to its parent, and fails an id no issue has
