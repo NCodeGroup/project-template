@@ -311,6 +311,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - the clean-clone step of a plan with no changelog step comes after the last step that changes a file
   - **For:** Always
+- the dry run of the plan format and of review-plan-diff reads each step's diff, removed lines included, before it commits the step
+  - **For:** Always
 - the plan format has a Done-when find a suite's PASS lines by a prefix that only the checks it means have
   - **For:** Always
 - the plan format keeps other sessions' build servers, gives a template update that only sets an answer the minor raise, and has a feedback plan fetch nothing, and a branch that moves last moves each base hash of the plan

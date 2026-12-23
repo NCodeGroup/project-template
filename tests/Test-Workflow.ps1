@@ -3253,6 +3253,10 @@ Check 'workflow: the changelog rules say that the links that end an entry are re
 # A count of PASS lines takes in every check whose name starts the same way.
 $m = @(Get-MissingText $planFormatFiles 'uses a prefix that only the checks it means have: search the suite''s check names for it before you hand the plan off')
 Check 'workflow: the plan format has a Done-when find a suite''s PASS lines by a prefix that only the checks it means have' (-not $m) ($m -join '; ')
+# A Done-when that looks only for the added text passes a step that also drops a line.
+$m = @(Get-MissingText $planFormatFiles 'Before you commit it, read its `git diff` in the copy, the lines it removes included, against its Change, as `orchestrate-plan` reads an executed step')
+$m += @(Get-MissingText $reviewCopies 'Before you commit one, read its `git diff` in the copy, the lines it removes included, against its Change')
+Check 'workflow: the dry run of the plan format and of review-plan-diff reads each step''s diff, removed lines included, before it commits the step' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
