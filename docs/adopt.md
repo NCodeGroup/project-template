@@ -66,6 +66,8 @@ Do these once per organization, and once per maintainer's PC for 0.1.
     - From December 2, 2026 GitHub blocks `pull_request_target` in a public repository without such a policy.
   - It creates the organization's `contribution-policy` custom property, a single select of `open`, `curated` and `maintainers`.
     - Each repository's baseline run sets it from its `contributions` answer ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
+  - It names each code security configuration that refuses the turn-off of CodeQL's default setup `codeql.yml` needs.
+    - Run it again with `-AllowAdvancedSetup`, first with `-WhatIf`, to have each one the organization owns allow advanced setup ([ADR-0931](../template/docs/decisions/project-template/0931-an-owner-has-the-baseline-allow-advanced-setup-with-a-switch.md)).
   - Then turn on "Require two-factor authentication" on the security page.
     - Each repository's baseline run reports it as `organization two-factor requirement: required`.
   - The run ends with the organization's hardening, the `hardening:` lines, each control `on`, `off` or `not readable` ([ADR-0052](../template/docs/decisions/project-template/0052-each-repository-states-its-contribution-policy-and-the-baseline-enforces-it.md)).
@@ -234,7 +236,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
   - An organization's security configuration can turn default setup on with no language, as on NCodeGroup/docs and NCodeGroup/brand.
     - The baseline then sets the languages CodeQL supports in the repository and adds the rule ([ADR-0928](../template/docs/decisions/project-template/0928-the-baseline-sets-codeqls-languages-where-its-default-setup-analyzes-none.md)), or leaves the rule out and says why.
     - A rule kept from an older run blocks every pull request until a language is set up ([ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)).
-  - An organization's security configuration that enforces default setup refuses to turn it off, and an owner sets its code scanning to "Enabled with advanced setup allowed" ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
+  - An organization's security configuration that enforces default setup refuses to turn it off, and an owner sets its code scanning to "Enabled with advanced setup allowed", as [0.2](#02-the-organizations-actions-policy)'s run does with `-AllowAdvancedSetup` ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
 
 ### 2.4 Scorecard
 

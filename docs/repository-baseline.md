@@ -152,7 +152,7 @@ The script requires no approval, except where NCode Review's approver is set up,
   - A ruleset the script creates or rewrites then gets the code-scanning rule whatever the default setup says, with no suite switch.
   - The script turns the default setup off before it writes the ruleset, so a refusal fails the repository and changes nothing.
   - A run that leaves the ruleset alone reports the change as set, already set, would set or not available, with the languages the default setup analyzed, and goes on.
-  - An organization's security configuration that enforces default setup refuses the change: an owner sets its code scanning to "Enabled with advanced setup allowed" ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
+  - An organization's security configuration that enforces default setup refuses the change: an owner sets its code scanning to "Enabled with advanced setup allowed", as `-OrganizationPolicy -AllowAdvancedSetup` does ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
 - A "Protect main" ruleset that already has a code-scanning rule, such as one an older version of the script made, keeps that rule and its alert thresholds.
   - The script never switches that repository's suite, since the extended suite can raise new alerts the rule would then block merges on.
   - It reads the default setup and, when it runs another suite, prints a notice with the `gh api` command that switches it by hand.
@@ -402,11 +402,17 @@ An organization owner can instead run it once with `-OrganizationPolicy`, which 
 - It then reads the organization's code security configurations and names each that enables CodeQL's default setup without allowing advanced setup.
   - Such a configuration refuses the turn-off of default setup that `.github/workflows/codeql.yml` needs ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
   - The report changes nothing and never fails the run.
+  - With `-AllowAdvancedSetup` as well, the run sets each of them that the organization owns to allow advanced setup, and changes nothing else in it ([ADR-0931](../template/docs/decisions/project-template/0931-an-owner-has-the-baseline-allow-advanced-setup-with-a-switch.md)).
+    - It reads the configuration again, and fails, naming the field, where its default setup or its enforcement changed.
+    - A configuration of GitHub's own or of an enterprise is named and left alone.
+    - A refused read or write then exits 1, and HTTP 409, while GitHub is at other configuration work, says to try again later. `-WhatIf` says `would set`.
+    - It needs an administrator or security manager of the organization, with the `write:org` scope, which `admin:org` includes.
 
 ```powershell
 gh auth refresh -h github.com -s admin:org
 .\tools\Set-RepositoryBaseline.ps1 -OrganizationPolicy -Owner NCodeGroup -WhatIf   # prints the policy it would post
 .\tools\Set-RepositoryBaseline.ps1 -OrganizationPolicy -Owner NCodeGroup
+.\tools\Set-RepositoryBaseline.ps1 -OrganizationPolicy -AllowAdvancedSetup -Owner NCodeGroup   # also changes the configurations
 ```
 
 ### Organization Hardening

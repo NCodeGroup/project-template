@@ -36,6 +36,7 @@
   - Turns on its security settings, allows auto-merge and allows `pull_request_target` for the code-review workflows.
   - Does this for each repository or, with `-OrganizationPolicy`, a whole organization.
   - Reports the organization's two-factor requirement without changing it.
+  - With `-OrganizationPolicy -AllowAdvancedSetup`, has the organization's code security configurations allow CodeQL's advanced setup.
   - `-OrganizationPolicy` also reports:
     - The organization's hardening, each control on, off or not readable.
     - Each public repository without a contribution policy, a `SECURITY.md` or the baseline.
