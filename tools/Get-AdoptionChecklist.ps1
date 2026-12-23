@@ -62,6 +62,11 @@ $answersFile = Join-Path $Path '.copier-answers.yml'
 if (-not (Test-Path -LiteralPath $answersFile -PathType Leaf)) {
     throw "$Path has no .copier-answers.yml, so it isn't adopted: see docs/adopt.md 1.2."
 }
+# Copier writes _src_path and the template always asks for stack, so a file with neither is one a repository not made
+# from the template, such as the template's own, wrote for the baseline alone (ADR-0932).
+if (-not (Select-String -LiteralPath $answersFile -Pattern '^(_src_path|stack):' -CaseSensitive -Quiet)) {
+    throw "$Path wasn't made from the template: its .copier-answers.yml has neither _src_path nor stack, so it holds answers for the baseline alone and there is no adoption to audit."
+}
 $pwsh = (Get-Process -Id $PID).Path
 $script:cache = @{}
 $timeoutMilliseconds = $TimeoutSeconds * 1000

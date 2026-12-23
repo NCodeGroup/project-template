@@ -9,6 +9,7 @@
     - A GitHub repository applies every row but 1.2 and 2.6, and a private one only 0.1, 1.2, 1.4, 2.1, 2.2, 2.3, 2.5, 6.1, 6.5, 7.1 and 7.2
     - A GitHub repository ends with its count of done, not done, unreadable and not applying rows, and exits 0
     - A private repository exits 1 with row 6.1 not done
+    - A repository whose `.copier-answers.yml` has neither `_src_path` nor `stack` fails, saying that it wasn't made from the template
     - A folder without `.copier-answers.yml` fails, and so does a clone without an `origin` remote, naming the git error
     - Every stand-in runs from the suite's own `bin` folder
   - The rows:

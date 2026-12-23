@@ -212,6 +212,7 @@ foreach ($relative in '.copier-answers.yml', 'AGENTS.md') {
 [IO.File]::WriteAllText((Join-Path $Work 'crlf/.template-version'), "v0.111.3`r`n")
 [IO.File]::WriteAllText((Join-Path $Work 'crlf/.node-version'), "24`r`n")
 
+New-Fixture (Join-Path $Work 'ownanswers') @{ '.copier-answers.yml' = "contributions: maintainers`r`nrequired_checks: test`r`n" } @('Initial commit')
 New-Fixture (Join-Path $Work 'bare') @{ 'README.md' = '# Bare' } @('Initial commit')
 
 New-GitHubVariant 'blank' @{
@@ -285,11 +286,11 @@ New-GitHubVariant 'noversion' @{
     '.copier-answers.yml' = $answers.Replace('_commit: v0.111.3', '_commit: 1a2b3c4')
     '.template-version' = $null
 }
-New-GitHubVariant 'nosourceanswer' @{ '.copier-answers.yml' = $answers -replace '(?m)^_src_path: .*\r?\n', '' }
+New-GitHubVariant 'nosourceanswer' @{ '.copier-answers.yml' = $answers -replace '(?m)^_src_path: .*\r?\n', "stack: python`n" }
 # No contributions answer, which the baseline enforces as maintainers until one is recorded (ADR-0052, fourth decision).
 New-GitHubVariant 'nocontributions' @{ '.copier-answers.yml' = $answers -replace '(?m)^contributions: .*\r?\n?', '' }
 
-New-Fixture (Join-Path $Work 'noorigin') @{ '.copier-answers.yml' = "git_host: github`n" } @('Initial commit')
+New-Fixture (Join-Path $Work 'noorigin') @{ '.copier-answers.yml' = "git_host: github`nstack: python`n" } @('Initial commit')
 
 # Answers
 $calls = @{
@@ -380,6 +381,9 @@ try {
 
     $bare = Invoke-Checklist (Join-Path $Work 'bare') $calls
     Check 'frame: a folder without .copier-answers.yml fails' ($bare.ExitCode -eq 1 -and $bare.Output -match [regex]::Escape('.copier-answers.yml')) "exit=$($bare.ExitCode) output=$($bare.Output)"
+
+    $own = Invoke-Checklist (Join-Path $Work 'ownanswers') $calls
+    Check 'frame: a repository whose answers file has neither _src_path nor stack fails, saying it wasn''t made from the template' ($own.ExitCode -eq 1 -and ($own.Output -replace '\s*\r?\n[\s|]*', ' ') -match 'wasn.t made from the template') "exit=$($own.ExitCode) output=$($own.Output)"
 
     # Rows a clone shows: 0.1, 1.1, 1.2, 1.3, 4.3, 6.1, 7.1
     foreach ($row in @(
