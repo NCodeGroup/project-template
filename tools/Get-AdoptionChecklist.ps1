@@ -306,7 +306,7 @@ $rows = @(
     @('1.1', 'A New Project'), @('1.2', 'An Existing Repository'), @('1.3', 'Node.js: nvs and the Prelude'),
     @('1.4', 'First Push and First Pull Request'),
     @('2.1', 'Run the Baseline'), @('2.2', 'When an Approval Is Required'), @('2.3', "CodeQL's Languages"),
-    @('2.4', 'Scorecard'), @('2.5', 'Contribution Settings Without an API'),
+    @('2.4', 'Scorecard'), @('2.5', 'Who May Create Issues and Pull Requests'),
     @('2.6', 'The Merge Gate'),
     @('3.1', 'How a Release Happens'), @('3.2', 'Signed Tags'), @('3.3', 'Immutable Releases'),
     @('4.1', 'Trusted Publishing on nuget.org'), @('4.2', 'The nuget Environment and NUGET_USER'),
@@ -539,15 +539,15 @@ $checks['2.1'] = {
     Join-Result (@($parts) + (New-Result 'done'))
 }
 
-# The contribution policy's settings no REST API reads (ADR-0052): the baseline prints each that the repository's
-# policy asks for as not readable, with its step, or as not needed. A setting only the repository's settings show is
-# unreadable, as for other rows a web page alone shows; one that isn't needed is done.
+# Who may create issues and pull requests, and the limit on open pull requests (ADR-0929): the baseline's -WhatIf run
+# prints a line for each that the repository's policy asks for. One that is already set, or not needed, is done, one it
+# would set is not done, and one GitHub didn't let it read is unreadable, with the reason.
 $checks['2.5'] = {
     $lines = @(Get-BaselineLines)
-    # The labels are the keys of $contributionSettings in Set-RepositoryBaseline.ps1, which this script runs rather than
-    # imports; a label changed there changes here too.
-    $labels = 'issue creation restricted to collaborators', 'pull requests restricted to collaborators', 'open pull request limit'
-    $pattern = ": ($(($labels | ForEach-Object { [regex]::Escape($_) }) -join '|')): (.+)\z"
+    # The labels are $issueCreationSetting, $pullCreationSetting and $pullCapSetting in Set-RepositoryBaseline.ps1, which
+    # this script runs rather than imports; a label changed there changes here too.
+    $labels = 'issue creation', 'pull request creation', 'open pull request limit'
+    $pattern = ": ((?:$(($labels | ForEach-Object { [regex]::Escape($_) }) -join '|')) [^:]+): (.+)\z"
     $steps = @($lines | Where-Object { $_ -match $pattern })
     if (-not $steps.Count) {
         # A repository without a policy is enforced as maintainers and gets maintainers' lines (ADR-0052's fourth
@@ -562,10 +562,9 @@ $checks['2.5'] = {
         $null = "$line" -match $pattern
         $label = $Matches[1]
         $state = $Matches[2].Trim()
-        if ($state.StartsWith('not needed')) { New-Result 'done' "${label}: $state" }
-        elseif ($state.StartsWith('not readable') -and $state.Contains('; ')) {
-            New-Result 'unreadable' "${label}: $($state.Substring($state.IndexOf('; ') + 2))"
-        }
+        if ($state -eq 'already set' -or $state.StartsWith('not needed')) { New-Result 'done' "${label}: $state" }
+        elseif ($state -eq 'would set') { New-Result 'not done' "${label}: $state" }
+        elseif ($state.StartsWith('not available')) { New-Result 'unreadable' "${label}: $state" }
         else { New-Result 'unreadable' "unknown $label state: $state" }
     })
     Join-Result $parts
