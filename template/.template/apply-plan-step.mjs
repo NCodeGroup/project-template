@@ -5,7 +5,7 @@
 // applies a step's text the same way.
 // Usage: node .template/apply-plan-step.mjs <step number> [--plan <file>] [--root <folder>] [--check]
 // --plan is the plan, PLAN.md by default; --root is the folder the edits' paths are relative to, the current folder by
-// default; --check does everything but write the files.
+// default; --check does everything but write the files, and prints what each edit would do, as in "would append to".
 // The plan is read as UTF-8 and must be LF-only. The step is the text from its heading, a line
 // "### [<marker>] <number>. <title>", to the next heading of one to three # outside a fenced block. An edit opens on a
 // line of the step, outside a fenced block, that ends with one of these shapes, and takes the next fenced block:
@@ -223,8 +223,9 @@ function countOccurrences(text, find) {
 }
 
 // Applies the edits in memory, in order; returns { files, lines } where files holds each changed file's new text and
-// lines the output line of each edit. Throws an Error whose message is the failure line.
-export function applyEdits(edits, number, root) {
+// lines the output line of each edit, which says what the edit would do when check is set. Throws an Error whose
+// message is the failure line.
+export function applyEdits(edits, number, root, check = false) {
   const files = new Map();
   const load = (path) => {
     const absolute = resolveInside(root, path);
@@ -240,6 +241,7 @@ export function applyEdits(edits, number, root) {
     return file;
   };
   const lines = [];
+  const report = (past, verb, rest) => lines.push(`step ${number}: ${check ? `would ${verb}` : past} ${rest}`);
   for (const edit of edits) {
     try {
       const file = load(edit.path);
@@ -249,16 +251,16 @@ export function applyEdits(edits, number, root) {
         if (file.exists) throw new Error('the file exists');
         file.text = `${withEol(edit.text)}${eol}`;
         file.exists = true;
-        lines.push(`step ${number}: created ${edit.path}`);
+        report('created', 'create', edit.path);
       } else {
         if (!file.exists) throw new Error('the file does not exist');
         if (edit.kind === 'whole') {
           file.text = `${withEol(edit.text)}${eol}`;
-          lines.push(`step ${number}: replaced the whole of ${edit.path}`);
+          report('replaced', 'replace', `the whole of ${edit.path}`);
         } else if (edit.kind === 'append') {
           const lead = file.text === '' || file.text.endsWith('\n') ? '' : eol;
           file.text = `${file.text}${lead}${withEol(edit.text)}${eol}`;
-          lines.push(`step ${number}: appended to ${edit.path}`);
+          report('appended', 'append', `to ${edit.path}`);
         } else {
           const find = withEol(edit.find);
           const replacement = withEol(edit.text);
@@ -267,11 +269,11 @@ export function applyEdits(edits, number, root) {
             if (count !== 1) throw new Error(`the text to find occurs ${count} times, not once`);
             const at = file.text.indexOf(find);
             file.text = file.text.slice(0, at) + replacement + file.text.slice(at + find.length);
-            lines.push(`step ${number}: replaced in ${edit.path}`);
+            report('replaced', 'replace', `in ${edit.path}`);
           } else {
             if (count < 1) throw new Error('the text to find occurs 0 times, not at least once');
             file.text = file.text.split(find).join(replacement);
-            lines.push(`step ${number}: replaced ${count} in ${edit.path}`);
+            report('replaced', 'replace', `${count} in ${edit.path}`);
           }
         }
       }
@@ -327,7 +329,7 @@ export function main(argv, cwd = process.cwd()) {
       console.error(`step ${number}: the step holds no edit in the shapes the plan format gives`);
       return 3;
     }
-    result = applyEdits(edits, number, resolve(cwd, options.root));
+    result = applyEdits(edits, number, resolve(cwd, options.root), options.check);
   } catch (error) {
     console.error(error.message);
     return 1;
