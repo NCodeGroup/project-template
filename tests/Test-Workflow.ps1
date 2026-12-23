@@ -3247,6 +3247,9 @@ Check 'workflow: a step may move or delete a file, in a shape the plan format, r
 # A label in version.json, or a candidate a person publishes, never decides a release (ADR-0934).
 $m = @(Get-MissingText $planFormatFiles ('The raise starts from the newest version tag also when the version file holds a higher version with a prerelease label, such as `1.0.0-rc.1` above the tag `v0.4.0`', 'the plan takes no `Release:` line and leaves the file''s version as it is, unless the request asks to release that major', 'A release candidate, such as `1.0.0-rc.1`, is no release but a prerelease a person tags and publishes by hand'))
 Check 'workflow: the plan format raises a version from the newest tag whatever label the version file holds, and leaves a release candidate to a person' (-not $m) ($m -join '; ')
+# A citation in a sentence says the decision; the links that end an entry only say where to read more (ADR-0935).
+$m = @(Get-MissingText $planFormatFiles 'These closing links are references: the entry says what changed without them, and needs no words for each record''s decision.')
+Check 'workflow: the changelog rules say that the links that end an entry are references, which need no words for each record''s decision' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
