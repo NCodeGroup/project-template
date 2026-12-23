@@ -205,6 +205,7 @@
     - `pnpm-workspace.yaml` holds back each version until it is three days old and fails the install on a dependency's build script.
     - `Test-Template.ps1` installs them with `pnpm install --frozen-lockfile` when `node_modules` doesn't match the lock file.
     - Dependabot moves them in a pull request.
+- `.copier-answers.yml`: This repository's own answers for `tools/Set-RepositoryBaseline.ps1`, its contribution policy and the one check its merge gate names; it has neither `_src_path` nor `stack`, since no Copier run writes it ([ADR-0932](../template/docs/decisions/project-template/0932-a-repository-not-made-from-the-template-answers-for-the-baseline-alone.md))
 - `.node-version`: The Node.js release this repository's own tooling and CI use, as in a project ([ADR-0200](../template/docs/decisions/project-template/0200-nodejs-comes-from-nvs-and-a-node-version-file.md))
 - `.github/workflows/test-template.yml`: Sets up the `.node-version` Node.js, installs pnpm with `pnpm/action-setup` at the version `tests/node/package.json` names and installs Copier at the version `tests/requirements.txt` pins, then runs every suite on Linux, each in a parallel job, longest first.
   - Runs `tests/Test-Template.ps1`, `tests/Test-TemplateDotnet.ps1`, `tests/Test-PlanState.ps1`, `tests/Test-Adoption.ps1`, `tests/Test-RepositoryBaseline.ps1`, `tests/Test-InvokeAllTests.ps1`, `tests/Test-UpdateRewrittenFiles.ps1`, `tests/Test-TemplateUpdate.ps1`, `tests/Test-ScriptAnalyzer.ps1` and `tests/Test-ProjectUpdate.ps1`.

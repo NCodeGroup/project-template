@@ -1,0 +1,6 @@
+# The settings tools/Set-RepositoryBaseline.ps1 reads for this repository, which is the project template itself and not
+# made from it. No Copier run writes this file: without _src_path and stack, it implies only the checks it names
+# (ADR-0932, in template/docs/decisions/project-template/).
+# The job test passes only when every job of the test workflow did, so requiring it covers each of them.
+contributions: maintainers
+required_checks: test
