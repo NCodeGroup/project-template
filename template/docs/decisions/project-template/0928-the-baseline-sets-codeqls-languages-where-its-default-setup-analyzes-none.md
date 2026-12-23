@@ -27,11 +27,13 @@ was left in that state on 2026-12-22 to try the update on, so its effect there i
 2. **It waits for GitHub's answer.** It reads the setup up to 12 times, `-SetupPause` seconds, 15 by default, before
    each, and goes on once the setup lists a language: only GitHub's answer, never the update alone, adds the
    code-scanning rule, as ADR-0030 decides it, in the same run.
-3. **What it can't set, it says.** Where the languages can't be read, CodeQL supports none of them, GitHub refuses the
-   update or the setup lists none after the last read, the run names the reason, adds no rule and goes on. A kept rule
-   stays, with the warning that every pull request stays blocked. `-WhatIf` names the languages and writes nothing.
-4. This amends ADR-0030 decisions 1 and 2, whose fix in the repository's settings remains for a refused update alone,
-   and takes up its options "Name the languages in the baseline's update" and "Start a setup run".
+3. **What it can't set, it says.** Where the languages or the workflows can't be read, CodeQL supports none of the
+   languages, GitHub refuses the update or the setup lists none after the last read, the run names the reason, adds no
+   rule and goes on. A kept rule stays, with the warning that every pull request stays blocked. `-WhatIf` names the
+   languages and writes nothing.
+4. This amends ADR-0030 decisions 1 and 2, whose fix in the repository's settings a run now names only where it
+   couldn't set the languages itself, and takes up its options "Name the languages in the baseline's update" and
+   "Start a setup run".
 
 ## Options considered
 
