@@ -268,6 +268,19 @@ test('main counts each plan pull request\'s signals by command and template vers
   for (const number of [9, 11, 12, 13, 14]) assert.ok(!paths.some((path) => path.includes(`/pulls/${number}/`) || path.includes(`/issues/${number}/`)), String(number));
 });
 
+test('an answers file without _commit takes the newest release published before the merge, as no file does', async () => {
+  const report = async (answers) => {
+    const s = stand({ ...scenario(), 'repos/Org/template/contents/.copier-answers.yml?ref=sha20': answers });
+    assert.equal(await main(['--repo', 'Org/lib', '--repo', 'Org/template', '--feedback-repo', 'Org/template', '--out', 'out.md'], s), 0);
+    return s.lines;
+  };
+  const without = await report({ status: 404, stderr: 'gh: Not Found (HTTP 404)' });
+  const own = await report({ encoding: 'base64', content: base64('contributions: maintainers\r\nrequired_checks: test\r\n') });
+  assert.deepEqual(own, without);
+  assert.ok(own.some((line) => line.includes('v0.9.0')));
+  assert.ok(!own.some((line) => line.includes('unknown')));
+});
+
 test('a failed read stops main with exit code 1, names the read and prints and writes no figure', async () => {
   for (const key of ['user', 'repos/Org/lib/pulls/10/commits', 'repos/Org/lib/issues/3/comments', 'repos/Org/lib/contents/.copier-answers.yml?ref=sha10', 'repos/Org/template/releases', 'repos/Org/template/issues?state=all&labels=feedback&sort=created&direction=desc']) {
     const routes = scenario();

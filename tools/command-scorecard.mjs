@@ -373,23 +373,27 @@ export async function main(argv, { gh, log, now = () => Date.now(), write = (pat
     return records;
   };
 
-  // The template version at the merge: _commit in .copier-answers.yml, else the newest release before the merge.
+  // The newest release a repository published before a pull request of it merged, or 'unknown' without one.
+  const releaseAt = (repo, pull) => {
+    if (!releases.has(repo)) releases.set(repo, readAll(`repos/${repo}/releases`));
+    const merged = Date.parse(pull.merged_at);
+    const newest = releases.get(repo)
+      .filter((release) => !release.draft && !release.prerelease && release.published_at && Date.parse(release.published_at) < merged)
+      .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))[0];
+    return newest?.tag_name ?? 'unknown';
+  };
+
+  // The template version at the merge: _commit in .copier-answers.yml, else the newest release before the merge, as in
+  // the template's own repository, whose answers file no Copier run wrote.
   const versionAt = (repo, pull) => {
     const path = `repos/${repo}/contents/.copier-answers.yml?ref=${pull.merge_commit_sha}`;
     const read = get(path);
-    if (read.status === 404) {
-      if (!releases.has(repo)) releases.set(repo, readAll(`repos/${repo}/releases`));
-      const merged = Date.parse(pull.merged_at);
-      const newest = releases.get(repo)
-        .filter((release) => !release.draft && !release.prerelease && release.published_at && Date.parse(release.published_at) < merged)
-        .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))[0];
-      return newest?.tag_name ?? 'unknown';
-    }
+    if (read.status === 404) return releaseAt(repo, pull);
     if (read.why) throw new ReadError(`Couldn't read ${path}: ${read.why}`);
     if (read.body?.encoding !== 'base64' || typeof read.body.content !== 'string') {
       throw new ReadError(`Couldn't read ${path}: the contents API sent no base64 text`);
     }
-    return answersVersion(Buffer.from(read.body.content, 'base64').toString('utf8')) ?? 'unknown';
+    return answersVersion(Buffer.from(read.body.content, 'base64').toString('utf8')) ?? releaseAt(repo, pull);
   };
 
   let pulls;
