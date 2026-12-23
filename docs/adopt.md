@@ -270,7 +270,7 @@ Do 1.1 or 1.2, then 1.3 for Node.js and 1.4.
 - **Check:** 2.1's `-WhatIf` run prints `already set` or `not needed` for each.
 - **Goes wrong:**
   - A setting GitHub won't read or change prints `not available` with GitHub's reason, and the checklist reports it as `unreadable`.
-  - A `curated` or `open` repository keeps a `collaborators_only` interaction limit an earlier run set while it had no answer.
+  - A `curated` or `open` repository keeps its own `collaborators_only` interaction limit where that ends within 31 days, or GitHub's answer gives no end; the baseline lifts a longer one.
     - The baseline prints a notice with `gh api -X DELETE repos/<owner>/<name>/interaction-limits`.
     - [2.1](#21-run-the-baseline) is not done until it is lifted.
 
@@ -351,8 +351,8 @@ A .NET library on GitHub, or a project with `.github/workflows/publish-image.yml
     - The template doesn't draft a library's release to make it immutable ([ADR-0028](../template/docs/decisions/project-template/0028-github-releases-are-immutable-and-their-tags-signed.md)).
   - A project whose own workflow runs on a `release` event only to publish elsewhere, attaching nothing, can turn them on with `gh api -X PUT repos/<owner>/<name>/immutable-releases`.
     - The baseline never undoes that.
-  - The baseline never turns them off.
-    - Where they are on beside such a workflow, it prints the `gh api -X DELETE repos/<owner>/<name>/immutable-releases` command.
+  - The baseline turns them off only where `.copier-answers.yml` answers `mutable_releases: true` or a workflow uploads files to a published release ([ADR-0930](../template/docs/decisions/project-template/0930-the-baseline-turns-off-what-a-repositorys-own-files-contradict.md)).
+    - Where they are on beside a workflow that may work with them, it prints the `gh api -X DELETE repos/<owner>/<name>/immutable-releases` command.
 - **Check:** `gh api repos/<owner>/<name>/immutable-releases` shows `"enabled":true` where they apply; `gh release verify <tag> --repo <owner>/<name>`.
 - **Goes wrong:** an immutable release refuses a file attached after it is published; `.template/Update-Project.ps1` says to delete `SECURITY.md`'s "Releases are immutable" paragraph where they stay off.
 

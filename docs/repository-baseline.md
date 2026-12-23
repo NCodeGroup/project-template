@@ -212,7 +212,12 @@ The script also turns on immutable releases where they are off, after which GitH
   - `.template/Update-Project.ps1` and `Adopt-Project.ps1` then say to delete `SECURITY.md`'s "Releases are immutable" paragraph, which a project's own `SECURITY.md` keeps.
 - Where such a workflow is the reason, the line names the files, and `.template/Update-Project.ps1` then says to delete `SECURITY.md`'s "Releases are immutable" paragraph.
   - `Adopt-Project.ps1` prints the same note.
-- Where they are already on and such a workflow exists, it prints a notice with the `gh api -X DELETE` command that turns them off, because it never loosens a setting ([ADR-0028](../template/docs/decisions/project-template/0028-github-releases-are-immutable-and-their-tags-signed.md)).
+- Where they are already on, it turns them off only where the repository's own files contradict them ([ADR-0930](../template/docs/decisions/project-template/0930-the-baseline-turns-off-what-a-repositorys-own-files-contradict.md)):
+  - `.copier-answers.yml` answers `mutable_releases: true`.
+  - A workflow uploads files to a published release: a `gh release upload` to a release it didn't leave a draft, or an upload action or the API in a workflow a `release` event starts.
+  - `gh api -X PUT repos/<owner>/<name>/immutable-releases` turns them back on.
+- A workflow that only runs on a `release` event, or whose upload may go to a draft, may work with them: the run leaves them on and prints a notice with the `gh api -X DELETE` command.
+- An answers file or a workflow it can't read changes nothing. Where the organization enforces immutable releases, the line says `not available` and names that.
 
 ## Auto-Merge
 
@@ -292,10 +297,11 @@ Then the script applies the repository's contribution policy ([ADR-0052](../temp
 - **`maintainers`:** every run sets the interaction limit `collaborators_only` for six months, the longest GitHub allows, so each run renews it, and prints the new expiry.
   - The limit stops comments, issues, pull requests and reactions from anyone without write access.
   - It is the only control that also stops comments on existing issues.
-- **`open` or `curated`:** the repository's limit is left as it is, since the script never loosens a setting.
-  - Where its own `collaborators_only` limit is in place, such as one an earlier run set while the repository had no answer, it blocks the issues and comments both welcome.
-  - The run, `-WhatIf` too, then prints a notice with the command that lifts it, `gh api -X DELETE repos/<owner>/<name>/interaction-limits`.
+- **`open` or `curated`:** the repository's own `collaborators_only` limit, such as one an earlier run set while the repository had no answer, blocks the issues and comments both welcome.
+  - The run lifts it where it ends more than 31 days away ([ADR-0930](../template/docs/decisions/project-template/0930-the-baseline-turns-off-what-a-repositorys-own-files-contradict.md)).
+  - A shorter one may be a maintainer's answer to a spam wave, so it stays, as one without an end in GitHub's answer does. The run, `-WhatIf` too, then prints a notice with the command that lifts it, `gh api -X DELETE repos/<owner>/<name>/interaction-limits`.
   - `tools/Get-AdoptionChecklist.ps1`'s row 2.1 is not done until it is lifted.
+  - Any other limit, such as the organization's, is left as it is.
 - **A repository without a policy:** it is closed, and enforced as `maintainers`, with the interaction limit and fork approval for every outside contributor.
   - It is one whose answers file has no `contributions` answer, or one the script doesn't know, and one with neither the file nor a property value the script knows, such as a repository a user owns.
   - Its property is left as it is so the organization's visibility gate still names it, and the line says why.
