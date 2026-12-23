@@ -211,7 +211,8 @@ function Add-Comment([string]$Kind, [int]$Number, [string]$Path, [string]$Body) 
     return $url
 }
 # Gives the first pull request opened the review in host/review-seed.json, then deletes the seed: threads, with the
-# earlier replies a seed thread lists and its isResolved, false by default, go to threads.json, review summaries to reviews.json and top-level comments to comments.json.
+# earlier replies a seed thread lists and its isResolved, false by default, go to threads.json, review summaries to
+# reviews.json and top-level comments to comments.json.
 # Each keeps the authorAssociation the seed gives it, and has none when the seed gives none.
 function Add-ReviewSeed([int]$Number, [string]$PrUrl, [string]$SeedName = 'review-seed.json') {
     $seedFile = Join-Path $hostDir $SeedName

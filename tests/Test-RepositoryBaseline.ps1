@@ -615,8 +615,8 @@ function New-GateRepo([string]$Merge = '- merge: auto', $Rulesets = @(New-GateRu
     if ($Reader) { $texts['.template/Test-MergeGate.ps1'] = "# Counts a merge queue in place of the up-to-date requirement (the template's ADR-0904).`n" }
     New-Repo -Workflows (@('AGENTS.md', '.copier-answers.yml', '.github/workflows/code-review.yml', '.github/workflows/ci.yml', '.github/workflows/dependency-review.yml') + @(if ($Reader) { '.template/Test-MergeGate.ps1' })) -WorkflowText $texts -Rulesets $Rulesets -Visibility $Visibility -RulesetRefusal $RulesetRefusal -AutoMerge $AutoMerge -ApproverSecret 'present' -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -Writers @('maintainer') -GateIssues $GateIssues -WriteFails $WriteFails
 }
-# A public merge: person repository whose gate counts a merge queue and whose "Protect main" has none and requires $Checks:
-# New-GateRepo's, with one workflow more, $File, whose text is $Text.
+# A public merge: person repository whose gate counts a merge queue and whose "Protect main" has none and requires
+# $Checks: New-GateRepo's, with one workflow more, $File, whose text is $Text.
 function New-NamedCheckRepo([string[]]$Checks, [string]$File, [string]$Text) {
     $repo = New-GateRepo -Merge '' -Reader -Rulesets @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks $Checks)
     $repo.workflows += $File
