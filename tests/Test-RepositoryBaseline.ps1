@@ -212,6 +212,27 @@ function Out-Answer([int]$Status, [string]$Body) {
 }
 if ($rest[0] -eq '-X') { $method = $rest[1]; $rest = @($rest[2..($rest.Count - 1)]) }
 $path = $rest[0]
+# GraphQL, which reads and sets who may create issues: creation.issues is ALL or COLLABORATORS_ONLY, error for an answer
+# with an errors list, missing for one without the policy, or fail:<code>. A query leaves no BODY line, since it changes
+# nothing. writeFails.issueCreationPolicy refuses the mutation: a status, error for an errors list, or stuck for an
+# answer that still gives the old policy.
+if ($path -eq 'graphql') {
+    $sent = Get-Content -Raw -LiteralPath $rest[[array]::IndexOf($rest, '--input') + 1] | ConvertFrom-Json -AsHashtable
+    $change = $sent.query.StartsWith('mutation')
+    $name = if ($change) { "$($sent.variables.id)".Substring(2) } else { $sent.variables.name }
+    $repo = $data.repos[$name]
+    $state = "$($repo.creation.issues)"
+    if ($change) {
+        Add-Content -LiteralPath (Join-Path $PSScriptRoot 'bodies.log') -Value (ConvertTo-Json -Compress -Depth 20 -InputObject @{ method = $method; path = "graphql $name"; body = $sent })
+        Add-Content -LiteralPath $log -Value "BODY $method graphql $name"
+        $fails = "$($repo.writeFails.issueCreationPolicy)"
+        $state = if ($fails -eq 'error') { $fails } elseif ($fails -eq 'stuck') { $state } elseif ($fails) { "fail:$fails" } else { $sent.variables.policy }
+    }
+    if ($state.StartsWith('fail:')) { Out-Answer ([int]$state.Substring(5)) '{"message":"Stand-in refused the query"}' }
+    if ($state -eq 'error') { Out-Answer 200 '{"data":{"repository":null},"errors":[{"type":"FORBIDDEN","message":"Stand-in has no access"}]}' }
+    $found = @{ id = "R_$name"; issueCreationPolicy = if ($state -eq 'missing') { $null } else { $state } }
+    Out-Answer 200 (ConvertTo-Json -Compress -Depth 5 -InputObject @{ data = if ($change) { @{ updateRepository = @{ repository = $found } } } else { @{ repository = $found } } })
+}
 if ($method -ne 'GET') {
     # A change. A body sent with --input is logged as BODY <method> <path> and kept in bodies.log, one JSON line each.
     # writeFails (what is changed -> status) refuses it: the key is the path after the repository's, for a
@@ -226,6 +247,7 @@ if ($method -ne 'GET') {
         if ($sent.security_and_analysis) { $key = @($sent.security_and_analysis.Keys)[0] }
         elseif ($sent.ContainsKey('allow_auto_merge')) { $key = 'allow_auto_merge' }
         elseif ($sent.ContainsKey('web_commit_signoff_required')) { $key = 'web_commit_signoff_required' }
+        elseif ($sent.ContainsKey('pull_request_creation_policy')) { $key = 'pull_request_creation_policy' }
     }
     if ($key -eq 'code-scanning/default-setup' -and $repo.switchFails) { exit 1 }
     $org = if ($path -match '^orgs/([^/]+)/') { $data.orgs[$Matches[1]] }
@@ -249,6 +271,14 @@ if ($path -match '^repos/[^/]+/([^/]+)/(actions/permissions/workflow|actions/per
         'automated-security-fixes' { if ($on) { Out-Answer 200 '{"enabled":true,"paused":false}' } else { Out-Answer 404 '{"message":"Not Found"}' } }
         default { Out-Answer 200 (ConvertTo-Json -Compress -InputObject @{ enabled = $on }) }
     }
+}
+# The limit on open pull requests: creation.cap is its answer, or notjson, empty or fail:<code>.
+if ($path -match '^repos/[^/]+/([^/]+)/interaction-limits/pulls/creation-cap$') {
+    $cap = $data.repos[$Matches[1]].creation.cap
+    if ("$cap".StartsWith('fail:')) { Out-Answer ([int]"$cap".Substring(5)) '{"message":"Stand-in refused to read it"}' }
+    if ($cap -eq 'notjson') { Out-Answer 200 'not json' }
+    if ($cap -eq 'empty') { Out-Answer 200 '{}' }
+    Out-Answer 200 (ConvertTo-Json -Compress -InputObject $cap)
 }
 # An organization's default workflow token: workflow is on (read-only, Actions not approving; the default), write (a
 # write token), readApproves (read-only, but Actions may approve pull requests) or fail:<code>; one not in orgs is 404.
@@ -552,9 +582,13 @@ function New-EventPolicy([string]$Name, [string[]]$Events = @('pull_request_targ
 # the code-review environment's NCODE_REVIEW_APPROVER_PRIVATE_KEY: present, missing or fail:<code>.
 # $RulesetRefusal makes the stand-in refuse every read of the rulesets list with HTTP 403: upgrade for the message GitHub
 # Free gives a private repository, forbidden for one that asks for no upgrade. $DeleteBranch is the repository's
-# delete_branch_on_merge, off unless it says otherwise.
+# delete_branch_on_merge, off unless it says otherwise. $Creation says who may create issues (issues) and pull requests
+# (pulls, '' to leave it out of the answer) and gives the limit on open pull requests (cap), as a new repository has
+# them unless it says otherwise: everyone, and no limit.
 function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$Fork = $false, $Rulesets = @(), [string]$CodeQL = 'configured', [string]$Suite = 'default', $Languages = @('actions', 'csharp'), [bool]$SwitchFails = $false, $Pulls = @(), [hashtable]$CheckRuns = @{}, [hashtable]$WorkflowRuns = @{},
-    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', $WebSignOff = $false, [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [string]$RulesetRefusal = '', [bool]$DeleteBranch = $false, $GateIssues = @()) {
+    [string]$Visibility = 'public', [string]$SecretScanning = 'disabled', [string]$PushProtection = 'disabled', [hashtable]$Security = @{}, [hashtable]$WriteFails = @{}, $AutoMerge = $false, [string[]]$Workflows = @(), [hashtable]$WorkflowText = @{}, $Policies = @(), [string]$OwnerType = '', $Writers = @('maintainer', 'collaborator'), [string]$ApproverSecret = 'missing', [string]$Properties = '', $WebSignOff = $false, [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [string]$RulesetRefusal = '', [bool]$DeleteBranch = $false, $GateIssues = @(), [hashtable]$Creation = @{}) {
+    $creationNow = @{ issues = 'ALL'; pulls = 'all'; cap = @{ enabled = $false; max_open_pull_requests = 1; include_drafts = $false } }
+    foreach ($key in $Creation.Keys) { $creationNow[$key] = $Creation[$key] }
     $full = @{}
     $summaries = @()
     $id = 100
@@ -567,13 +601,14 @@ function New-Repo([string]$Branch = 'main', [bool]$Archived = $false, [bool]$For
     if ($null -ne $AutoMerge) { $info.allow_auto_merge = $AutoMerge }
     if ($null -ne $WebSignOff) { $info.web_commit_signoff_required = $WebSignOff }
     $info.delete_branch_on_merge = $DeleteBranch
+    if ($creationNow.pulls) { $info.pull_request_creation_policy = $creationNow.pulls }
     if ($OwnerType) { $info.owner = @{ type = $OwnerType } }
     if ($null -ne $HasIssues) { $info.has_issues = [bool]$HasIssues }
     @{ info = $info
         rulesets = $summaries; full = $full; codeql = $CodeQL; suite = $Suite; languages = $Languages; switchFails = $SwitchFails
         pulls = @($Pulls); checkRuns = $CheckRuns; workflowRuns = $WorkflowRuns; security = $settings; writeFails = $WriteFails
         workflows = @($Workflows); workflowText = $WorkflowText; policies = if ($Policies -is [string]) { $Policies } else { @($Policies) }
-        writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret; properties = $Properties; rulesetReadFail = $RulesetReadFail; rulesetRefusal = $RulesetRefusal; limit = $Limit; gateIssues = $GateIssues }
+        writers = if ($Writers -is [string]) { $Writers } else { @($Writers) }; approverSecret = $ApproverSecret; properties = $Properties; rulesetReadFail = $RulesetReadFail; rulesetRefusal = $RulesetRefusal; limit = $Limit; gateIssues = $GateIssues; creation = $creationNow }
 }
 $mfCi = "name: CI`non:`n  pull_request:`njobs:`n  build-and-test:`n    runs-on: ubuntu-latest`n  markdown:`n    name: Markdown checks`n    runs-on: ubuntu-latest`n"
 $mfReview = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'template/.github/workflows/dependency-review.yml')
@@ -589,15 +624,15 @@ function New-ManifestRepo([hashtable]$Files = @{}, $Rulesets = @()) {
 # A repository whose .copier-answers.yml answers contributions with $Answer ($null for an answers file without it), its
 # fork approval policy $Fork; the rest passes to New-Repo.
 # $Crlf writes the file with CRLF line endings. $SignOff puts the template's .github/workflows/sign-off.yml on the default branch too;
-# $SignOffRead fail:<code> refuses its read. $RulesetReadFail and $Limit pass to New-Repo.
-function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '', [switch]$Crlf, $Rulesets = @(), [switch]$SignOff, $WebSignOff = $false, [string]$SignOffRead = '', [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [hashtable]$ExtraWorkflows = @{}, [string]$CodeQL = 'configured') {
+# $SignOffRead fail:<code> refuses its read. $RulesetReadFail, $Limit and $Creation pass to New-Repo.
+function New-ContributionRepo([AllowNull()][string]$Answer, [string]$Fork = 'first_time_contributors_new_to_github', [string]$Properties = '', [hashtable]$WriteFails = @{}, [string]$OwnerType = '', [switch]$Crlf, $Rulesets = @(), [switch]$SignOff, $WebSignOff = $false, [string]$SignOffRead = '', [string]$RulesetReadFail = '', [AllowNull()]$HasIssues = $null, [string]$Limit = '', [hashtable]$ExtraWorkflows = @{}, [string]$CodeQL = 'configured', [hashtable]$Creation = @{}) {
     $text = "# Written by Copier; never edit by hand.`n_commit: v0.130.0`nauthor_name: NCode Group`n$(if ($Answer) { "contributions: $Answer`n" })stack: dotnet`n"
     if ($Crlf) { $text = $text.Replace("`n", "`r`n") }
     $files = @('.copier-answers.yml') + @(if ($SignOff) { '.github/workflows/sign-off.yml' }) + @($ExtraWorkflows.Keys)
     $texts = @{ '.copier-answers.yml' = $text }
     foreach ($key in $ExtraWorkflows.Keys) { $texts[$key] = $ExtraWorkflows[$key] }
     if ($SignOff) { $texts['.github/workflows/sign-off.yml'] = if ($SignOffRead) { $SignOffRead } else { Get-Content -Raw (Join-Path $repoRoot 'template/.github/workflows/sign-off.yml') } }
-    New-Repo -Workflows $files -WorkflowText $texts -Security @{ 'actions/permissions/fork-pr-contributor-approval' = $Fork } -Properties $Properties -WriteFails $WriteFails -OwnerType $OwnerType -Rulesets $Rulesets -WebSignOff $WebSignOff -RulesetReadFail $RulesetReadFail -HasIssues $HasIssues -Limit $Limit -CodeQL $CodeQL -Languages $(if ($CodeQL -eq 'configured') { @('actions', 'csharp') } else { @() })
+    New-Repo -Workflows $files -WorkflowText $texts -Security @{ 'actions/permissions/fork-pr-contributor-approval' = $Fork } -Properties $Properties -WriteFails $WriteFails -OwnerType $OwnerType -Rulesets $Rulesets -WebSignOff $WebSignOff -RulesetReadFail $RulesetReadFail -HasIssues $HasIssues -Limit $Limit -Creation $Creation -CodeQL $CodeQL -Languages $(if ($CodeQL -eq 'configured') { @('actions', 'csharp') } else { @() })
 }
 $allSecurityOn = @{ 'actions/permissions/workflow' = 'on'; 'vulnerability-alerts' = 'on'; 'automated-security-fixes' = 'on'; 'private-vulnerability-reporting' = 'on'; 'immutable-releases' = 'on' }
 # The complete "Protect main" of section 14, with a merge queue unless -NoQueue: every part of the merge gate that a Python
@@ -720,10 +755,12 @@ $uploadAfterPublish = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    s
 $draftOnPublished = "on:`n  release:`n    types: [published]`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft`n          gh release upload v1.0.0 dist/app.tgz`n          gh release edit v1.0.0 --draft=false`n"
 $draftNeverPublished = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft`n          gh release upload v1.0.0 dist/app.tgz`n"
 $publishedThenUpload = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --title v1.0.0`n          gh release upload v1.0.0 dist/app.tgz`n          gh release edit v1.0.0 --draft=false`n"
+# An open repository's limit on open pull requests, as the baseline sets it, for one that needs no change there.
+$cappedAtTwo = @{ cap = @{ enabled = $true; max_open_pull_requests = 2; include_drafts = $true } }
 $repos = @{
     # Open by its property, so its fork approval policy and interaction limit are ADR-0039's and left alone, with
     # web sign-off already on (ADR-0053); a repository without a policy is closed, as cpNoFile shows.
-    fresh = New-Repo -Properties 'open' -WebSignOff $true
+    fresh = New-Repo -Creation $cappedAtTwo -Properties 'open' -WebSignOff $true
     freshApprover = New-Repo -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml }
     freshNotApprover = New-Repo -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml.Replace('approve: true', 'approve: false') }
     extendedAlready = New-Repo -Suite 'extended'
@@ -851,7 +888,7 @@ $repos = @{
     # Security settings: every one on already; a private repository, where private vulnerability reporting can't be
     # read; settings the API refuses to change; a workflow token setting it won't read; and some on, some off. complete
     # and partial are open by their property, with web sign-off on, so only the settings these tests name change.
-    complete = New-Repo -CodeQL 'not-configured' -Languages @() -Properties 'open' -WebSignOff $true -Rulesets @((New-Ruleset 'Protect main'), (New-TagRuleset 'Protect release tags')) -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -AutoMerge $true
+    complete = New-Repo -Creation $cappedAtTwo -CodeQL 'not-configured' -Languages @() -Properties 'open' -WebSignOff $true -Rulesets @((New-Ruleset 'Protect main'), (New-TagRuleset 'Protect release tags')) -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -AutoMerge $true
     private = New-Repo -Visibility 'private' -Security @{ 'private-vulnerability-reporting' = 'fail:422' }
     refused = New-Repo -WriteFails @{ 'actions/permissions/workflow' = 409; 'secret_scanning_push_protection' = 422; 'automated-security-fixes' = 422; 'allow_auto_merge' = 403 }
     workflowUnreadable = New-Repo -Security @{ 'actions/permissions/workflow' = 'fail:403' }
@@ -872,7 +909,7 @@ $repos = @{
     releaseAssetsImmutable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = "on:`n  release:`n    types: [published]`n" }
     immutableUnreadable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/big.yml') -WorkflowText @{ '.github/workflows/big.yml' = $null }
     immutableListUnreadable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('fail:500')
-    partial = New-Repo -Properties 'open' -WebSignOff $true -SecretScanning 'enabled' -Security @{ 'actions/permissions/workflow' = 'readApproves'; 'vulnerability-alerts' = 'on'; 'private-vulnerability-reporting' = 'on' } -AutoMerge $true
+    partial = New-Repo -Creation $cappedAtTwo -Properties 'open' -WebSignOff $true -SecretScanning 'enabled' -Security @{ 'actions/permissions/workflow' = 'readApproves'; 'vulnerability-alerts' = 'on'; 'private-vulnerability-reporting' = 'on' } -AutoMerge $true
     # Auto-merge: an answer that leaves allow_auto_merge out, as GitHub's does for someone who can't change it.
     autoMergeUnread = New-Repo -AutoMerge $null
     autoPaged = New-Repo -Pulls @((New-Pull 21 'sha21' '2026-10-01T10:00:00Z'), (New-Pull 22 'sha22' '2026-10-02T10:00:00Z'), (New-Pull 23 'sha23' ''), (New-Pull 24 'sha24' '2026-10-03T10:00:00Z'), (New-Pull 25 'sha25' '2026-10-04T10:00:00Z'), (New-Pull 26 'sha26' ''), (New-Pull 30 'sha30' '2026-10-25T10:00:00Z')) -CheckRuns @{ sha25 = @((New-CheckRun 1 'first-page-job')); sha30 = @((New-CheckRun 1 'paged-build')) } -WorkflowRuns @{ sha25 = $prWorkflowRuns; sha30 = $prWorkflowRuns }
@@ -967,6 +1004,19 @@ $repos = @{
     cpMiscased = New-ContributionRepo 'Maintainers'
     cpCrlf = New-ContributionRepo 'maintainers' -Crlf
     cpMaintainersNoIssues = New-ContributionRepo 'maintainers' -HasIssues $false
+    ccMaintainersSet = New-ContributionRepo 'maintainers' -Creation @{ issues = 'COLLABORATORS_ONLY'; pulls = 'collaborators_only' }
+    ccCuratedClosed = New-ContributionRepo 'curated' -Creation @{ issues = 'COLLABORATORS_ONLY' }
+    ccOpenClosed = New-ContributionRepo 'open' -Creation @{ issues = 'COLLABORATORS_ONLY'; pulls = 'collaborators_only' }
+    ccOpenSet = New-ContributionRepo 'open' -Creation $cappedAtTwo
+    ccOpenStricter = New-ContributionRepo 'open' -Creation @{ cap = @{ enabled = $true; max_open_pull_requests = 1; include_drafts = $true } }
+    ccOpenLooser = New-ContributionRepo 'open' -Creation @{ cap = @{ enabled = $true; max_open_pull_requests = 3; include_drafts = $true } }
+    ccOpenNoDrafts = New-ContributionRepo 'open' -Creation @{ cap = @{ enabled = $true; max_open_pull_requests = 1; include_drafts = $false } }
+    ccOpenUnread = New-ContributionRepo 'open' -Creation @{ issues = 'fail:502'; pulls = ''; cap = 'fail:403' }
+    ccOpenOddAnswers = New-ContributionRepo 'open' -Creation @{ issues = 'missing'; cap = 'notjson' }
+    ccOpenEmptyCap = New-ContributionRepo 'open' -Creation @{ issues = 'error'; cap = 'empty' }
+    ccOpenRefused = New-ContributionRepo 'open' -Creation @{ issues = 'COLLABORATORS_ONLY'; pulls = 'collaborators_only' } -WriteFails @{ issueCreationPolicy = 'error'; pull_request_creation_policy = 422; 'interaction-limits/pulls/creation-cap' = 403 }
+    ccMaintainersRefused = New-ContributionRepo 'maintainers' -WriteFails @{ issueCreationPolicy = 502 }
+    ccMaintainersStuck = New-ContributionRepo 'maintainers' -WriteFails @{ issueCreationPolicy = 'stuck' }
     cpAnswersFailed = New-Repo -Workflows @('fail:500')
     cpAnswersNoText = New-Repo -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $null }
     cpPropertyFailed = New-Repo -Properties 'fail:403'
@@ -2509,34 +2559,52 @@ try {
         Check "sign-off: $name, which isn't open, gets neither, even with sign-off.yml on its default branch" ((& $webSent $r $name).Count -eq 0 -and (& $rulesetSent $r $name).Count -eq 0 -and -not $r.Output.Contains($webLabel) -and -not $r.Output.Contains("'Check sign-off'")) "$($r.Changes -join '|') $($r.Output)"
     }
 
-    # The settings no REST API reads or sets (ADR-0052's fifth and sixth decisions): each policy prints a step for its own, and nothing is written.
-    $issueStep = 'issue creation restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General, under "Issue permissions", set "Creation allowed by" to "Collaborators only"'
-    $pullStep = 'pull requests restricted to collaborators: not readable (no REST API reads or sets it); in Settings > General, under "Pull request permissions", set "Creation allowed by" to "Collaborators only"'
-    $limitStep = 'open pull request limit: not readable (no REST API reads or sets it); in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository'
-    $stepLabels = 'issue creation restricted to collaborators: ', 'pull requests restricted to collaborators: ', 'open pull request limit: '
-    $stepsOf = { param($r, $name) @($stepLabels | Where-Object { $r.Output.Contains("${name}: $_") }) }
+    # Who may create issues and pull requests, and the limit on open pull requests (ADR-0929). Lines holds what follows
+    # the repository's name in each line about them, in order, and Writes the changes sent for them.
+    $issues = { param($who) "issue creation for ${who}: " }
+    $pulls = { param($who) "pull request creation for ${who}: " }
+    $cap = { param($most) "open pull request limit of $most, drafts included, for users without write access: " }
+    $closed = 'collaborators only'
+    $everyone = 'everyone'
+    $creationLines = { param($r, $name) @($r.Output -split '\r?\n' | Where-Object { $_ -match "^${name}: (issue creation|pull request creation|open pull request limit) " } | ForEach-Object { $_.Substring($name.Length + 2).TrimEnd() }) }
+    $creationWrites = { param($r, $name) @($r.Bodies | Where-Object { $_.path -eq "graphql $name" -or $_.path -eq "repos/NCodeGroup/$name/interaction-limits/pulls/creation-cap" -or ($_.path -eq "repos/NCodeGroup/$name" -and $_.body.pull_request_creation_policy) } | ForEach-Object {
+                if ($_.path -like 'graphql *') { "issues $($_.body.variables.policy)" } elseif ($_.path -like '*/creation-cap') { "$($_.method) cap $($_.body.enabled) $($_.body.max_open_pull_requests) $($_.body.include_drafts)" } else { "$($_.method) pulls $($_.body.pull_request_creation_policy)" } }) }
     foreach ($case in @(
-            @{ Name = 'cpMaintainers'; Steps = @($issueStep, $pullStep) }
-            @{ Name = 'cpCurated'; Steps = @($pullStep) }
-            @{ Name = 'cpOpen'; Steps = @($limitStep) })) {
-        foreach ($whatIf in $false, $true) {
-            $arguments = @('-Repo', $case.Name) + @(if ($whatIf) { '-WhatIf' })
-            $r = Invoke-Baseline $arguments
-            $missing = @($case.Steps | Where-Object { -not $r.Output.Contains("$($case.Name): $_") })
-            $count = (& $stepsOf $r $case.Name).Count
-            Check "contribution settings with no API: $($case.Name)$(if ($whatIf) { ' -WhatIf' }) prints its policy's steps, and only those" ($r.ExitCode -eq 0 -and $missing.Count -eq 0 -and $count -eq $case.Steps.Count -and $r.Output -notmatch 'collaborators: would set|pull request limit: would set') "missing: $($missing -join ' | ') $($r.Output)"
-        }
+            @{ Name = 'cpMaintainers'; Says = 'maintainers closes both'; Lines = "$(& $issues $closed)set", "$(& $pulls $closed)set"; Writes = 'issues COLLABORATORS_ONLY', 'PATCH pulls collaborators_only' }
+            @{ Name = 'ccMaintainersSet'; Says = 'maintainers with both closed writes nothing'; Lines = "$(& $issues $closed)already set", "$(& $pulls $closed)already set"; Writes = @() }
+            @{ Name = 'cpMaintainersNoIssues'; Says = 'maintainers with its issues off needs no issue setting'; Lines = "$(& $issues $closed)not needed (the repository's issues are off)", "$(& $pulls $closed)set"; Writes = @('PATCH pulls collaborators_only') }
+            @{ Name = 'cpNoAnswer'; Says = 'a repository without a policy is closed as maintainers'; Lines = "$(& $issues $closed)set", "$(& $pulls $closed)set"; Writes = 'issues COLLABORATORS_ONLY', 'PATCH pulls collaborators_only' }
+            @{ Name = 'cpNoFile'; Says = 'a repository without an answers file or a property is closed as maintainers'; Lines = "$(& $issues $closed)set", "$(& $pulls $closed)set"; Writes = 'issues COLLABORATORS_ONLY', 'PATCH pulls collaborators_only' }
+            @{ Name = 'cpCurated'; Says = 'curated closes pull requests alone'; Lines = "$(& $issues $everyone)already set", "$(& $pulls $closed)set"; Writes = @('PATCH pulls collaborators_only') }
+            @{ Name = 'ccCuratedClosed'; Says = 'curated opens issue creation again'; Lines = "$(& $issues $everyone)set", "$(& $pulls $closed)set"; Writes = 'issues ALL', 'PATCH pulls collaborators_only' }
+            @{ Name = 'cpOpen'; Says = 'open gets the limit alone where everyone creates both'; Lines = "$(& $issues $everyone)already set", "$(& $pulls $everyone)already set", "$(& $cap 2)set"; Writes = @('PATCH cap True 2 True') }
+            @{ Name = 'ccOpenClosed'; Says = 'open opens both again'; Lines = "$(& $issues $everyone)set", "$(& $pulls $everyone)set", "$(& $cap 2)set"; Writes = 'issues ALL', 'PATCH pulls all', 'PATCH cap True 2 True' }
+            @{ Name = 'ccOpenSet'; Says = 'open with a limit of two that counts drafts writes nothing'; Lines = "$(& $issues $everyone)already set", "$(& $pulls $everyone)already set", "$(& $cap 2)already set"; Writes = @() }
+            @{ Name = 'ccOpenStricter'; Says = 'open keeps a limit of one that counts drafts'; Lines = "$(& $issues $everyone)already set", "$(& $pulls $everyone)already set", "$(& $cap 1)already set"; Writes = @() }
+            @{ Name = 'ccOpenLooser'; Says = 'open lowers a limit of three'; Lines = "$(& $issues $everyone)already set", "$(& $pulls $everyone)already set", "$(& $cap 2)set"; Writes = @('PATCH cap True 2 True') }
+            @{ Name = 'ccOpenNoDrafts'; Says = 'open has a limit of one count drafts and keeps its number'; Lines = "$(& $issues $everyone)already set", "$(& $pulls $everyone)already set", "$(& $cap 1)set"; Writes = @('PATCH cap True 1 True') }
+            @{ Name = 'ccOpenUnread'; Says = 'a setting it can''t read is left alone, with the reason'; Lines = "$(& $issues $everyone)not available (couldn't read it: HTTP 502: Stand-in refused the query)", "$(& $pulls $everyone)not available (the repository's answer doesn't include it)", "$(& $cap 2)not available (couldn't read it: HTTP 403: Stand-in refused to read it)"; Writes = @() }
+            @{ Name = 'ccOpenOddAnswers'; Says = 'an answer without the policy or that isn''t JSON changes nothing'; Lines = "$(& $issues $everyone)not available (couldn't read it: the answer doesn't include it)", "$(& $pulls $everyone)already set", "$(& $cap 2)not available (couldn't read it: an answer that is not JSON)"; Writes = @() }
+            @{ Name = 'ccOpenEmptyCap'; Says = 'a GraphQL errors list or a limit without enabled changes nothing'; Lines = "$(& $issues $everyone)not available (couldn't read it: GraphQL: Stand-in has no access)", "$(& $pulls $everyone)already set", "$(& $cap 2)not available (couldn't read it: the answer doesn't include it)"; Writes = @() }
+            @{ Name = 'ccOpenRefused'; Says = 'a refusal of each is reported and the next one is tried'; Lines = "$(& $issues $everyone)not available (GraphQL: Stand-in has no access)", "$(& $pulls $everyone)not available (HTTP 422: Stand-in refused pull_request_creation_policy)", "$(& $cap 2)not available (HTTP 403: Stand-in refused interaction-limits/pulls/creation-cap)"; Writes = 'issues ALL', 'PATCH pulls all', 'PATCH cap True 2 True' }
+            @{ Name = 'ccMaintainersRefused'; Says = 'a mutation refused with a status is reported'; Lines = "$(& $issues $closed)not available (HTTP 502: Stand-in refused the query)", "$(& $pulls $closed)set"; Writes = 'issues COLLABORATORS_ONLY', 'PATCH pulls collaborators_only' }
+            @{ Name = 'ccMaintainersStuck'; Says = 'a mutation whose answer still gives the old policy is not said to be set'; Lines = "$(& $issues $closed)not available (GitHub took the change and still answers 'ALL')", "$(& $pulls $closed)set"; Writes = 'issues COLLABORATORS_ONLY', 'PATCH pulls collaborators_only' }
+            @{ Name = 'cpAnswersFailed'; Says = 'a policy that can''t be read leaves each as it is'; Lines = @(); Writes = @() })) {
+        $r = Invoke-Baseline @('-Repo', $case.Name)
+        $lines = & $creationLines $r $case.Name
+        $writes = & $creationWrites $r $case.Name
+        Check "who may create: $($case.Name): $($case.Says)" ($r.ExitCode -eq 0 -and ($lines -join "`n") -ceq (@($case.Lines) -join "`n") -and ($writes -join '|') -ceq (@($case.Writes) -join '|')) "lines: $($lines -join ' | ') writes: $($writes -join ' | ') OUTPUT: $($r.Output)"
+        if (-not $case.Writes) { continue }
+        # -WhatIf says would set for each change a run sends, a refused one too, since only the change is refused.
+        $r = Invoke-Baseline @('-Repo', $case.Name, '-WhatIf')
+        $lines = & $creationLines $r $case.Name
+        Check "who may create: $($case.Name) -WhatIf sends no change and says would set for each" ($r.ExitCode -eq 0 -and $r.Bodies.Count -eq 0 -and $r.Changes.Count -eq 0 -and @($lines | Where-Object { $_.EndsWith(': would set') }).Count -eq @($case.Writes).Count) "$($r.Changes -join '|') $($r.Output)"
     }
-    $r = Invoke-Baseline @('-Repo', 'cpMaintainersNoIssues')
-    Check 'contribution settings with no API: maintainers with its issues off needs no issue step, and still gets the pull request step' ($r.Output.Contains("cpMaintainersNoIssues: issue creation restricted to collaborators: not needed (the repository's issues are off)") -and $r.Output.Contains("cpMaintainersNoIssues: $pullStep")) $r.Output
-    # A repository without a policy is enforced as maintainers (ADR-0052's fourth decision), so it gets maintainers'
-    # steps, and never the sign-off of an open one; one whose policy can't be read gets none of the steps.
+    # A repository without a policy never gets the sign-off of an open one.
     foreach ($name in 'cpNoAnswer', 'cpNoFile') {
         $r = Invoke-Baseline @('-Repo', $name)
-        Check "contribution settings with no API: $name, without a policy, gets maintainers' steps and no sign-off" ($r.ExitCode -eq 0 -and $r.Output.Contains("${name}: $issueStep") -and $r.Output.Contains("${name}: $pullStep") -and (& $stepsOf $r $name).Count -eq 2 -and -not $r.Output.Contains("${name}: $webLabel") -and (& $webSent $r $name).Count -eq 0 -and -not $r.Output.Contains("'Check sign-off'")) $r.Output
+        Check "contribution: $name, without a policy, gets no sign-off" ($r.ExitCode -eq 0 -and -not $r.Output.Contains("${name}: $webLabel") -and (& $webSent $r $name).Count -eq 0 -and -not $r.Output.Contains("'Check sign-off'")) $r.Output
     }
-    $r = Invoke-Baseline @('-Repo', 'cpAnswersFailed')
-    Check 'contribution settings with no API: a repository whose policy can''t be read gets none of the steps' ((& $stepsOf $r 'cpAnswersFailed').Count -eq 0) $r.Output
 
     # The organization's contribution-policy property.
     $schemaPath = { param($org) "orgs/$org/properties/schema/contribution-policy" }

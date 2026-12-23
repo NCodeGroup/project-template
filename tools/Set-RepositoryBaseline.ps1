@@ -95,12 +95,14 @@
         the "Protect main" ruleset, keeping the checks it has. Before the workflow is there the check is left out, since a
         required check that never reports blocks every merge; a repository protected by a ruleset of another name gets
         a line naming the job to add to it. A curated or maintainers repository gets neither;
-      - prints, for the policy's settings that no REST API reads or sets, that each is not readable and the step an
-        admin takes in the repository's settings: restricting issue creation to collaborators for maintainers (not
-        needed where the repository's issues are off), restricting pull requests to collaborators for curated and
-        maintainers, and for open, limiting open pull requests from users without write access to 2, exempting accounts
-        at least 90 days old and users with 1 merged pull request. A repository without a policy is enforced as
-        maintainers, so it gets maintainers' lines; one whose policy can't be read gets none of these lines;
+      - sets, for the policy, who may create issues and pull requests, and the limit on open pull requests, each read
+        first (the template's ADR-0929): collaborators only create issues in a maintainers repository and pull requests
+        in a curated or maintainers one, and everyone does elsewhere, since the policy then comes from the repository's
+        answer or property. Issue creation, which GitHub offers through GraphQL alone, is not needed where the
+        repository's issues are off. An open repository gets a limit of two open pull requests, drafts included, for a
+        user without write access: a limit that is on, counts drafts and allows two or fewer is left as it is, the run
+        never raises a stricter one, and it neither reads nor changes the list of users who are exempt. A repository
+        without a policy gets maintainers' settings, and one whose policy can't be read gets none of these lines;
       - for a public repository that has .github/workflows/code-review.yml or code-review-auto-merge.yml on its default
         branch, creates the Actions event policy "Allow pull_request_target for code review", which allows
         pull_request_target, issue_comment and every other event the two files' top-level on: keys name, for those two
@@ -722,7 +724,7 @@ function Set-RepositorySettings([string]$Name, $Info, $Merge, [string]$NoRuleset
     Set-AutoMerge $Name $Info $Merge -NoRulesets $NoRulesets
     Set-ContributionPolicy $Name $contribution
     if ($contribution.Policy -eq 'open') { Set-SignOffCheck $Name $Info }
-    Write-ContributionSettingSteps $Name $Info $contribution.Policy
+    Set-ContributionSettings $Name $Info $contribution.Policy
     Set-EventPolicy $Name $Info
     Write-OrganizationTwoFactor $Name $Info
 }
@@ -2148,31 +2150,73 @@ function Set-SignOffCheck {
     Set-SecuritySetting $Name "$label in '$rulesetName'" ($contexts -contains $signOffCheck) PUT "repos/$Owner/$Name/rulesets/$($own.id)" @{ rules = $rules }
 }
 
-# The contribution policy's settings that GitHub's REST API neither reads nor sets (ADR-0052's fifth and sixth decisions):
-# restricting issue creation to collaborators, for maintainers; restricting pull requests to collaborators, for curated
-# and maintainers; and, for open, the limit on open pull requests from users without write access, with its exemptions.
-# Each line says the setting is not readable and gives the step an admin takes in the repository's settings. Issue
-# creation needs no step where the repository's issues are off, which its has_issues says. It only reads, so -WhatIf
-# prints the same. A repository without a policy is enforced as maintainers, so it gets maintainers' lines (the
-# template's ADR-0052, fourth decision); one whose policy couldn't be read gets no line, since its policy is unknown.
-# Each setting's label is written here once, with the policies that ask for it and its step; Get-AdoptionChecklist.ps1's
-# row 2.5 matches the lines by these labels.
-$issueCreationSetting = 'issue creation restricted to collaborators'
-$contributionSettings = [ordered]@{
-    $issueCreationSetting                       = @{ Policies = @('maintainers'); Step = 'in Settings > General, under "Issue permissions", set "Creation allowed by" to "Collaborators only"' }
-    'pull requests restricted to collaborators' = @{ Policies = @('curated', 'maintainers'); Step = 'in Settings > General, under "Pull request permissions", set "Creation allowed by" to "Collaborators only"' }
-    'open pull request limit'                   = @{ Policies = @('open'); Step = 'in Settings > Moderation > Interaction limits, limit open pull requests from users without write access to 2, exempting accounts at least 90 days old and users with 1 merged pull request in the repository' }
+# Runs a GraphQL query or mutation: Data is its answer's data, or $null with Why, the reason there is none. GraphQL
+# answers a refusal with HTTP 200 and an errors list, so the status alone says nothing. A query is a POST that changes
+# nothing, so it runs under -WhatIf too, whose preference would keep the body's file from being written: a caller asks
+# ShouldProcess before a mutation.
+function Invoke-HostGraphql([string]$Query, [hashtable]$Variables) {
+    $WhatIfPreference = $false
+    $result = Invoke-HostWrite POST graphql @{ query = $Query; variables = $Variables }
+    $answer = try { $result.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null }
+    $refusal = @($answer.errors | Where-Object { $_ } | ForEach-Object { "$($_.message)" }) -join '; '
+    $why = if ($refusal) { "GraphQL: $refusal" }
+    elseif ($result.Status -ne 200) { Get-FailureReason $result }
+    elseif ($null -eq $answer.data) { 'an answer without data' }
+    [pscustomobject]@{ Data = if ($why) { $null } else { $answer.data }; Why = $why }
 }
-function Write-ContributionSettingSteps([string]$Name, $Info, [string]$Policy) {
-    foreach ($label in $contributionSettings.Keys) {
-        $setting = $contributionSettings[$label]
-        if ($Policy -notin $setting.Policies) { continue }
-        if ($label -eq $issueCreationSetting -and $Info.has_issues -eq $false) {
-            Write-Host "${Name}: ${label}: not needed (the repository's issues are off)"
-            continue
-        }
-        Write-Host "${Name}: ${label}: not readable (no REST API reads or sets it); $($setting.Step)"
-    }
+
+# The labels of the contribution policy's settings below; Get-AdoptionChecklist.ps1's row 2.5 matches the lines by them.
+$issueCreationSetting = 'issue creation'
+$pullCreationSetting = 'pull request creation'
+$pullCapSetting = 'open pull request limit'
+$creationText = @{ $true = 'for collaborators only'; $false = 'for everyone' }
+
+# Sets who may create issues and pull requests, and, for open, the limit on open pull requests (the template's ADR-0052
+# as ADR-0929 amends it). A repository without a policy is enforced as maintainers; one whose policy couldn't be read is
+# left as it is, with no line. "Everyone" needs a policy of open or curated, which only an answer or a property gives.
+function Set-ContributionSettings([string]$Name, $Info, [string]$Policy) {
+    if (-not $Policy) { return }
+    Set-IssueCreation $Name $Info ($Policy -eq 'maintainers')
+    $closed = $Policy -in $closedContributionPolicies
+    $wanted = if ($closed) { 'collaborators_only' } else { 'all' }
+    $state = if (-not $Info.pull_request_creation_policy) { "the repository's answer doesn't include it" } else { "$($Info.pull_request_creation_policy)" -eq $wanted }
+    Set-SecuritySetting $Name "$pullCreationSetting $($creationText[$closed])" $state PATCH "repos/$Owner/$Name" @{ pull_request_creation_policy = $wanted }
+    if ($Policy -eq 'open') { Set-PullRequestCap $Name }
+}
+
+# Who may create issues, which only GraphQL reads and sets. A repository whose issues are off needs no setting.
+function Set-IssueCreation {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string]$Name, $Info, [bool]$Closed)
+    $label = "${Name}: $issueCreationSetting $($creationText[$Closed])"
+    if ($Info.has_issues -eq $false) { Write-Host "${label}: not needed (the repository's issues are off)"; return }
+    $wanted = if ($Closed) { 'COLLABORATORS_ONLY' } else { 'ALL' }
+    $read = Invoke-HostGraphql 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { id issueCreationPolicy } }' @{ owner = $Owner; name = $Name }
+    $found = $read.Data.repository
+    $why = if ($read.Why) { $read.Why } elseif (-not $found.id -or -not $found.issueCreationPolicy) { "the answer doesn't include it" }
+    if ($why) { Write-Host "${label}: not available (couldn't read it: $why)"; return }
+    if ($found.issueCreationPolicy -eq $wanted) { Write-Host "${label}: already set"; return }
+    if (-not $PSCmdlet.ShouldProcess($Name, "set $issueCreationSetting $($creationText[$Closed])")) { Write-Host "${label}: would set"; return }
+    $write = Invoke-HostGraphql 'mutation($id: ID!, $policy: IssueCreationPolicy!) { updateRepository(input: { repositoryId: $id, issueCreationPolicy: $policy }) { repository { issueCreationPolicy } } }' @{ id = $found.id; policy = $wanted }
+    $now = $write.Data.updateRepository.repository.issueCreationPolicy
+    if ($write.Why) { Write-Host "${label}: not available ($($write.Why))" }
+    elseif ($now -ne $wanted) { Write-Host "${label}: not available (GitHub took the change and still answers '$now')" }
+    else { Write-Host "${label}: set" }
+}
+
+# The limit on the open pull requests of a user without write access: two, drafts included. A limit that is on, counts
+# drafts and allows two or fewer stays, and a stricter one that leaves drafts out keeps its number. GitHub's API has no
+# rule that exempts an account by its age or its merged pull requests, and the list of exempt users is a maintainer's,
+# so this neither reads nor changes it.
+function Set-PullRequestCap([string]$Name) {
+    $path = "repos/$Owner/$Name/interaction-limits/pulls/creation-cap"
+    $read = Invoke-HostApi gh $path
+    $cap = if ($read.Status -eq 200) { try { $read.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null } }
+    $most = 2
+    if ($cap.enabled -eq $true -and $cap.max_open_pull_requests -ge 1 -and $cap.max_open_pull_requests -lt $most) { $most = [int]$cap.max_open_pull_requests }
+    $state = if ($null -ne $cap -and $null -eq $cap.enabled) { "couldn't read it: the answer doesn't include it" }
+    else { Get-SettingState $read { param($answer) $answer.enabled -and $answer.include_drafts -and $answer.max_open_pull_requests -le 2 } }
+    Set-SecuritySetting $Name "$pullCapSetting of $most, drafts included, for users without write access" $state PATCH $path @{ enabled = $true; max_open_pull_requests = $most; include_drafts = $true }
 }
 
 # GitHub's default Actions policy blocks pull_request_target from December 2, 2026 on a public repository without an event

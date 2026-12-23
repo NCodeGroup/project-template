@@ -115,7 +115,10 @@
     - With `-WhatIf` it reads the limit and says already set where it is in place, would set for none, another limit or the organization's, and not available for an answer that isn't JSON or a read that fails
     - It says a user's repository has no property to set
     - It reads a CRLF answers file
-    - It prints the step for each setting with no REST API that the policy asks for, in a `-WhatIf` run too, `maintainers`' for a repository without a policy, with no sign-off, none for one whose policy can't be read and no issue creation step with the issues off
+    - It sets who may create issues and pull requests as the policy says, `maintainers`' settings for a repository without a policy and none for one whose policy can't be read, writing only what differs and no issue setting with the issues off
+    - An `open` repository gets the limit of two open pull requests, drafts included, keeps a stricter one and has a limit that leaves drafts out count them
+    - Each of those that GitHub won't read or refuses, a GraphQL errors list included, is reported with the reason and the next one is tried; a `-WhatIf` run sends none and says what it would set
+    - A repository without a policy gets no sign-off
     - With `-OrganizationPolicy` it creates or rewrites the organization's property and fails the run when it can't
   - The merge gate:
     - It adds a merge queue that merges one pull request at a time with a merge commit, when it patches, rewrites or creates "Protect main", to a `merge: auto` repository once each required check runs on `merge_group`, and to a public `merge: person` one only once its `.template/Test-MergeGate.ps1` names ADR-0904, and says why where it adds none
