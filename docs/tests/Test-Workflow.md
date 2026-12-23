@@ -214,6 +214,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `finish-plan` finishes an outside plan once its pull request into the target has merged or closed, without asking whether to push, and stops while it is open or can't be read
   - **For:** Always
+- finish-plan releases a worktree lock its own session holds, and removes the worktree with its shell outside it
+  - **For:** Always
 
 ## `offer-issues`
 
@@ -413,6 +415,10 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 
 - `run-epic` counts a blocker's release whose publication failed on its tagged commit as published once the first later release whose commit holds that one is published, and carries that version
+  - **For:** Always
+- run-epic drops an archived worker, and leaves a busy worker's posted result to the pass that finds it idle
+  - **For:** Always
+- run-epic never reads a story held by a limit that other pull requests alone fill as waiting on a person
   - **For:** Always
 
 ## `run-feedback`

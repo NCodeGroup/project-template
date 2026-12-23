@@ -3217,6 +3217,16 @@ Check 'workflow: ship-plan pushes past a failed gate only when each stage that f
 $m = @(Get-MissingText $shipFiles ('First see whether rendering this plan''s answers again changes anything', 'When it lists nothing, append neither step'))
 $m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('go on with item 4 when `rerender` alone keeps it there and `ship-plan`''s reply says that rendering the answers again changes nothing', 'when `rerender` alone calls for steps, leave a pull request that is already in the merge queue as it is and go on with item 4'))
 Check 'workflow: ship-plan appends the answers step only when rendering the plan''s answers again changes a file, and run-issues leaves a pull request in the merge queue alone' (-not $m) ($m -join '; ')
+# Asking to end the session that finishes the plan can't be answered.
+$m = @(Get-MissingText $finishFiles 'with the shell''s own folder in the main checkout, since a shell whose folder is the worktree keeps it in use')
+$m += @(Get-MissingText (Get-CommandCopies 'finish-plan' | Where-Object { $_ -like '*.claude*' }) 'When it is this session''s own process, an ancestor of the shell this command runs in, which following `(Get-Process -Id $PID).Parent` upwards shows, the lock is left from when this session entered the worktree')
+Check 'workflow: finish-plan releases a worktree lock its own session holds, and removes the worktree with its shell outside it' (-not $m) ($m -join '; ')
+# A session that was archived still exists, and a result applied twice counts twice.
+$m = @(Get-MissingText $epicCloudFiles ('When its `session_status` is `SESSION_STATUS_ARCHIVED`, whoever archived it ended it', 'also when its result for `sent` is already on the story: the pass that finds it idle applies that result, once'))
+Check 'workflow: run-epic drops an archived worker, and leaves a busy worker''s posted result to the pass that finds it idle' (-not $m) ($m -join '; ')
+# A rule over the epic's stories a limit counts holds of none of them when it counts none (ADR-0088).
+$m = @(Get-MissingText $epicRunnerFiles 'A limit that counts none of this epic''s stories, filled by other pull requests alone, waits on no person of this epic')
+Check 'workflow: run-epic never reads a story held by a limit that other pull requests alone fill as waiting on a person' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
