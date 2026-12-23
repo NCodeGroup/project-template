@@ -1903,7 +1903,7 @@ $stepPartCases = [ordered]@{
     'offer-issues' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'template-feedback' = 'before your final reply' }
     'orchestrate-plan' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'template-feedback' = 'before your final reply' }
     'replan-step' = [ordered]@{ 'steps-1' = 'every run'; 'dry-run' = 'every run'; 'steps-2' = 'every run'; 'protected-paths' = 'when a step''s brief says its step edits no protected path'; 'template-feedback' = 'before your final reply' }
-    'review-plan-diff' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'template-feedback' = 'before your final reply' }
+    'review-plan-diff' = [ordered]@{ 'steps-1' = 'every run'; 'steps-2' = 'every run'; 'steps-3' = 'every run'; 'template-feedback' = 'before your final reply' }
     'run-issues-all-in' = [ordered]@{ 'changes-1' = 'every run'; 'changes-2' = 'every run'; 'changes-3' = 'every run'; 'template-feedback' = 'before your final reply' }
 }
 foreach ($skill in $stepPartCases.Keys) {
