@@ -280,7 +280,7 @@ test('without origin/HEAD, a remote that names no default branch, or can\'t be r
   for (const stdout of ['', `${SHA}\tHEAD\n`, `ref: refs/heads/main\tOTHER\n`]) {
     const none = check(answers({ over: noHead({ stdout }) }));
     assert.equal(none.status, 21, none.stderr);
-    assert.equal(none.stdout, `state=stopped\ncommit=-\nerror=git ls-remote --symref origin HEAD\tunexpected output: ${JSON.stringify(stdout.trim())}\n`.replaceAll('\\t', '\\t'));
+    assert.equal(none.stdout, `state=stopped\ncommit=-\nerror=git ls-remote --symref origin HEAD\tunexpected output: ${JSON.stringify(stdout.trim())}\n`);
   }
 });
 
