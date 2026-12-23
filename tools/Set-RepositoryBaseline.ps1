@@ -165,10 +165,10 @@
     with the command that switches it by hand, which can start blocking merges on new alerts. When the setup is
     configured but analyzes no language and the rule requires CodeQL, it warns instead that every pull request stays
     blocked, since the rule waits for CodeQL results that never come, unless this run gave the setup its languages; the
-    script never removes the rule. It does both also when the ruleset
-    sits beside one of the owner's. A setup it can't read is reported, and the run goes on. In its own "Protect main" it
-    also adds the code-scanning rule where the ruleset has none and CodeQL runs on pull requests, sending the ruleset's
-    rules alone and switching no query suite (the template's ADR-0068).
+    script never removes the rule. It does both also when the ruleset sits beside one of the owner's. A setup it can't
+    read is reported, and the run goes on. In its own "Protect main" it also adds the code-scanning rule where the
+    ruleset has none and CodeQL runs on pull requests, sending the ruleset's rules alone and switching no query suite
+    (the template's ADR-0068).
 
     Each security setting, and auto-merge, is read first and printed as set, already set, would set (-WhatIf) or not
     available, with the reason, and none costs money. Secret scanning and its push protection are left out of a
@@ -1532,8 +1532,8 @@ function Test-CheckMentioned([string[]]$Texts, [string]$Context, [switch]$Whole)
 # Whether "Protect main" can take a merge queue and drop the up-to-date requirement (the template's ADR-0904). Checks
 # is $true when $Required holds a check and each is a GitHub Actions check that reports in a merge queue: one of the
 # workflows on $Branch that define its job runs on merge_group, or, where none defines it, one that names it whole does.
-# Reader is $true when the repository's .template/Test-MergeGate.ps1, or the template
-# repository's template/.template/Test-MergeGate.ps1, holds $queueReaderMark. Why says what keeps either $false.
+# Reader is $true when the repository's .template/Test-MergeGate.ps1, or the template repository's
+# template/.template/Test-MergeGate.ps1, holds $queueReaderMark. Why says what keeps either $false.
 function Get-QueueReadiness([string]$Name, [string]$Branch, [object[]]$Required) {
     $why = @()
     $checks = $false
