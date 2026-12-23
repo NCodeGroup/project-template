@@ -238,6 +238,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `orchestrate-plan` commits an outside plan's step in the target's clone, staging only its listed files there, with no commit in the plan's worktree, and says so in its summary table, and every executor works in that clone
   - **For:** Always
+- `orchestrate-plan` commits no empty re-plan commit once the plan's work has landed, also when the state script names no pull request, `replan-step` records that re-plan under Decisions, and `review-plan-diff` says that fix steps made after the merge need a new pull request
+  - **For:** Always
 - `orchestrate-plan` makes no commit for a step that changes no file, and says so in its summary table
   - **For:** Always
 - `orchestrate-plan` names each step for the executor to read in `PLAN.md` instead of copying its text, reads each step's diff against its Change before the commit, and lets a re-plan correct a Done-when alone; a re-plan comments only on the issues the steps it changed serve

@@ -3233,6 +3233,11 @@ Check 'workflow: plan-template-update stops on an answers file of a repository n
 # The state script and the text a run judges by hold one rule on a template's sources.
 $m = @(Get-MissingText (@('address-feedback', 'offer-issues', 'replan-step', 'ship-plan') | ForEach-Object { Get-CommandCopies $_ }) 'A file whose name ends in `.jinja` is judged by its name without that ending, since it is the source of the file it renders.')
 Check 'workflow: each command that defines a protected path counts a template''s source, whose name ends in .jinja, as the file it renders' (-not $m) ($m -join '; ')
+# After the merge the state can read pr: - for a plan whose pull request merged, so landed decides first.
+$m = @(Get-MissingText $orchestrateCopies ('read its exit code and its `landed` and `pr` lines', 'count it as any other answer below, also when the `pr` line is `-`, since the next push would carry an empty commit to the default branch'))
+$m += @(Get-MissingText $replanCopies 'since a re-plan made while the plan''s pull request is open, or once it has merged, is recorded there instead')
+$m += @(Get-MissingText $reviewCopies 'the fix steps'' commits need a new pull request, since a merged one takes no more commits')
+Check 'workflow: a re-plan or a fix step made after the plan''s pull request merged leaves no empty commit and needs a new pull request' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
