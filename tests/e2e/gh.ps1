@@ -194,13 +194,19 @@ function Get-OriginPath([string]$Repo) {
     if ($Repo -ne 'fixture/app') { $path = Join-Path (Split-Path -Parent (Split-Path -Parent $path)) "$Repo.git" }
     return $path
 }
+# A time as GitHub writes it. ConvertFrom-Json reads such a text back as a date, so an answer formats it again; no time
+# is one before any run.
+function Get-Timestamp($Time) {
+    if (-not $Time) { return '2026-01-01T00:00:00Z' }
+    return ([datetime]$Time).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture)
+}
 function Add-Comment([string]$Kind, [int]$Number, [string]$Path, [string]$Body) {
     $comments = @(Read-Json 'comments.json' @())
     $id = Get-NextCommentId $comments
     $url = "https://github.com/fixture/app/$Path/$Number#issuecomment-$id"
     $body = $Body
     if (-not ($Kind -eq 'issue' -and (Test-Path -LiteralPath (Join-Path $hostDir 'footer-pr-only.txt')))) { $body = Get-SavedBody $body }
-    $comments += @{ kind = $Kind; number = $Number; body = $body; url = $url; author = @{ login = 'fixture-owner' }; authorAssociation = 'OWNER' }
+    $comments += @{ kind = $Kind; number = $Number; body = $body; url = $url; author = @{ login = 'fixture-owner' }; authorAssociation = 'OWNER'; created_at = (Get-Timestamp ([datetime]::UtcNow)) }
     Write-Json 'comments.json' $comments
     return $url
 }
@@ -263,6 +269,8 @@ function Set-ReviewRequest([int]$Number) {
     $oid = git --git-dir=$(([IO.File]::ReadAllText($originFile)).Trim()) rev-parse --verify -q "refs/heads/$($pr.headRefName)"
     if ($LASTEXITCODE -ne 0) { return }
     $pr.reviewRequestedOid = "$oid"
+    # A review's check run starts after the comment that asked for it.
+    $pr.reviewStartedAt = Get-Timestamp ([datetime]::UtcNow.AddSeconds(1))
     Write-Json 'prs.json' $prs
 }
 # A comment without an authorAssociation is served without one, never as the owner's.
@@ -488,7 +496,7 @@ if ("$($args[0])" -eq 'api' -and "$($args[1])" -match '^repos/[^/]+/[^/]+/commit
     if ($reviewed) {
         $titleFile = Join-Path $hostDir 'review-title.txt'
         $title = if (Test-Path -LiteralPath $titleFile) { ([IO.File]::ReadAllText($titleFile)).Trim() } else { 'No findings' }
-        $runs = @(@{ id = 4001; name = 'Code review'; head_sha = "$($reviewed.reviewedOid)"; status = 'completed'; conclusion = 'neutral'; output = @{ title = $title }; app = @{ slug = 'ncode-review' } })
+        $runs = @(@{ id = 4001; name = 'Code review'; head_sha = "$($reviewed.reviewedOid)"; status = 'completed'; started_at = (Get-Timestamp $reviewed.reviewStartedAt); conclusion = 'neutral'; output = @{ title = $title }; app = @{ slug = 'ncode-review' } })
     }
     if ($query -match '(?:^|&)check_name=([^&]*)') {
         $checkName = [uri]::UnescapeDataString($Matches[1])
@@ -499,9 +507,15 @@ if ("$($args[0])" -eq 'api' -and "$($args[1])" -match '^repos/[^/]+/[^/]+/commit
         Write-Result @{ total_count = $runs.Count; check_runs = $runs }
         exit 0
     }
-    if ($jq -match '^\[\.check_runs\[\] \| select\(\.app\.slug == "([^"]+)" and \.status == "completed"\)\] \| length$') {
+    if ($jq -match '^\[\.check_runs\[\] \| select\(\.app\.slug == "([^"]+)"(?: and \.status (==|!=) "completed")?(?: and \.started_at > "([^"]+)")?\)\] \| length$') {
         $slug = $Matches[1]
-        "$(@($runs | Where-Object { $_.app.slug -eq $slug -and $_.status -eq 'completed' }).Count)"
+        $status = "$($Matches[2])"
+        $after = "$($Matches[3])"
+        $counted = @($runs | Where-Object { $_.app.slug -eq $slug })
+        if ($status) { $counted = @($counted | Where-Object { ($_.status -eq 'completed') -eq ($status -eq '==') }) }
+        # jq compares two texts by their code points.
+        if ($after) { $counted = @($counted | Where-Object { [string]::CompareOrdinal($_.started_at, $after) -gt 0 }) }
+        "$($counted.Count)"
         exit 0
     }
     if ($jq -match '^\[\.check_runs\[\] \| select\(\.app\.slug == "([^"]+)" and \.status == "completed" and \.conclusion == "neutral" and \(\(\.output\.title // "Review"\) \| startswith\("Review"\) \| not\)\)\] \| length$') {
@@ -944,7 +958,7 @@ if ("$($args[0])" -eq 'api' -and $commentPath) {
         $comment.body = $newBody
         Write-Json 'comments.json' $comments
     }
-    Write-Result @{ id = [long]$commentId; body = $comment.body; html_url = $comment.url; user = $comment.author }
+    Write-Result @{ id = [long]$commentId; body = $comment.body; html_url = $comment.url; user = $comment.author; created_at = (Get-Timestamp $comment.created_at) }
     exit 0
 }
 
