@@ -15,6 +15,7 @@
     - `pr-body`: no pull request's description holds a text the fixture's `prBodyExcludes` key names, and each holds every text its `prBodyIncludes` key names, which a run that leaves no pull request fails
     - `reviewed-both`: the plan's `Reviewed:` line names the plan's commit and the commit of the clone the fixture's `target` names
     - `target-pr`: one draft pull request in `fixture/<target>` comes from the fixture's branch at the target clone's commit
+    - `thread-replies`: each review thread the fixture's `repliedThreads` key names has a reply that starts with `Autopilot:`, and a fixture that names none is refused
     - `triage-verdicts`: the run's reply, `claude-1.json`'s `result` or the last `assistant.message` with text in `copilot-1.jsonl`, gives each issue the fixture's `verdicts` key names its readiness, in the issue's table row, which holds each of its `rowIncludes` texts
       - `ready` matches neither `ready after #1` nor `not ready`, a run that left no reply fails it, and a fixture with no `verdicts` entry, or an entry without its issue number or readiness, is refused
       - A `linkIncludes` text must be on a line that names the issue, `#8` but not `#80`, and a `replyExcludes` text on no line of the reply, both ignoring case, and an entry of either that isn't text is refused

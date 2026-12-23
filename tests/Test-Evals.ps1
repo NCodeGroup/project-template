@@ -356,6 +356,24 @@ Check 'grader: pr-body fails naming a text of prBodyIncludes a pull request''s b
     $prInPass.Pass -and -not $prInFail.Pass -and $prInFail.Detail -eq "pull request #4's body lacks 'Step 2'" -and
     -not $prInNone.Pass -and $prInNone.Detail -eq 'no pull request holds the texts a body must hold') "$($prInPass.Detail) | $($prInFail.Detail) | $($prInNone.Detail)"
 
+# thread-replies passes a named thread with an Autopilot: reply, and fails one without, one whose opening comment alone
+# starts so, and a run that left no such thread; a fixture that names no thread is refused.
+$trHost = Join-Path $Work 'thread-replies'
+New-Item -ItemType Directory -Force $trHost | Out-Null
+$trNone = Test-EvalThreadReplies $trHost @('last')
+$trFixture = [pscustomobject]@{ RepliedThreads = @('last'); Arguments = '#1'; Plan = $null }
+$trProject = [pscustomobject]@{ App = $repo; Base = $base; HostDir = $trHost }
+$trThreads = '[{"key":"old","comments":[{"body":"Old"},{"body":"Autopilot: fixed"}]},{"key":"last","comments":[{"body":"Autopilot: a finding"}REPLY]}]'
+Write-Text (Join-Path $trHost 'threads.json') $trThreads.Replace('REPLY', '')
+$trFail = Invoke-EvalGrader 'thread-replies' $trFixture $trProject
+Write-Text (Join-Path $trHost 'threads.json') $trThreads.Replace('REPLY', ',{"body":"Autopilot: not changed"}')
+$trPass = Invoke-EvalGrader 'thread-replies' $trFixture $trProject
+Write-Text (Join-Path $case 'eval.json') '{"command":"plan-issue","repository":"../../shared-repo","graders":["thread-replies"]}'
+$trThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+Check 'grader: thread-replies passes a named thread with an Autopilot: reply, and fails one without, a run that left no such thread and a fixture that names none' (
+    $trPass.Pass -and -not $trFail.Pass -and $trFail.Detail -eq "no Autopilot: reply on thread 'last'" -and -not $trNone.Pass -and $trNone.Detail -eq "no thread 'last'" -and
+    $trThrown.StartsWith('plan-issue/one: graders has thread-replies and repliedThreads names no thread.')) "$($trPass.Detail) | $($trFail.Detail) | $($trNone.Detail) | $trThrown"
+
 # reviewed-both passes a Reviewed: line with the plan's commit and the target's, and fails one with the plan's alone;
 # a fixture that names it without a target is refused.
 $rbApp = Join-Path $Work 'reviewed-both/app'
