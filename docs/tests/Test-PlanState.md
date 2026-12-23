@@ -44,7 +44,7 @@
     - It prints `releasing` as `-` once `origin` has the tag of the version a merged pull request names, the version without a `v` where `origin`'s tags have none, and `unknown`, with no other line changed, for a list of merged pull requests `gh api` fails to read or that isn't JSON, or for a merged pull request whose merge commit the clone lacks, which `git rev-list` then can't read
   - Pull request and issue state:
     - It reads an `origin` that isn't on github.com as `host: other`, asking `gh` for none of its pull requests
-    - It counts a merged GitHub pull request, read through a stand-in for `gh`, as landed only when its merge commit is on the default branch and its head holds `HEAD` or has its tree, also when an older one merged under a newer open or closed one, and prints its merge commit on the `merge` line
+    - It counts a merged GitHub pull request, read through a stand-in for `gh`, as landed only when its merge commit is on the default branch and its head holds `HEAD`, its tree or the patch of each of its own commits, also when an older one merged under a newer open or closed one, and prints its merge commit on the `merge` line
     - It names no pull request that was closed without merging and whose head commit the branch never held, such as one an earlier plan left on a branch of the same name, and still names a closed one whose head the branch holds
     - It reads every issue on a one-issue and a group plan's `Issue:` line through the stand-in, with `issue-state` open while any is open, and the `Refs:` line apart from them, whose open issues keep no plan open
     - It reads GitHub pull requests, issues and releases through `gh api` with a `gh` that refuses GitHub's GraphQL API, as a Claude Code cloud session's does

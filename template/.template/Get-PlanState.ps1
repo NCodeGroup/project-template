@@ -20,13 +20,14 @@
     the fetch shows origin has it. The script waits for the fetch before it reads origin's refs, and for each other call
     where it uses the answer. landed is yes when HEAD is on the default branch, or when any of the branch's merged pull
     requests has its merge commit there and its head holds HEAD, or has HEAD's tree while HEAD changes a file since it
-    left the default branch, so a new plan's empty commits on top of an earlier request's merge don't count. Before that
-    check, a merged request's head that the clone lacks, such as the merge of the default branch that GitHub's Update
-    branch makes, is fetched from refs/pull/<number>/head, which GitHub keeps after it deletes the branch, in one git
-    fetch for every such head, or one fetch per head when that fails, unless -NoFetch is given; a head still missing
-    doesn't hold HEAD. pr names that request, or else the newest one. merge is the commit that request merged as, when
-    it merged. When origin has a version tag on that commit other than the plan's Release: version, as when the release
-    raised the version past one another plan took first (the template's ADR-0081), release is the highest such tag, and
+    left the default branch, or holds the patch of each of HEAD's own commits under another id, so a new plan's empty
+    commits on top of an earlier request's merge don't count. Before that check, a merged request's head that the clone
+    lacks, such as the merge of the default branch that GitHub's Update branch makes, is fetched from
+    refs/pull/<number>/head, which GitHub keeps after it deletes the branch, in one git fetch for every such head, or
+    one fetch per head when that fails, unless -NoFetch is given; a head still missing doesn't hold HEAD. pr names
+    that request, or else the newest one. merge is the commit that request merged as, when it merged. When origin has a
+    version tag on that commit other than the plan's Release: version, as when the release raised the version past one
+    another plan took first (the template's ADR-0081), release is the highest such tag, and
     tag is present. issue is the plan's Issue: line, which names one issue or up to three separated by spaces;
     issue-states gives each one's state as <reference>=<state>, and issue-state is OPEN while any of them is open,
     CLOSED when all are closed, and unknown otherwise. refs is the plan's Refs: line, the issues it relates to without
@@ -517,6 +518,32 @@ function Test-BranchMoved([string]$Branch) {
     return ("$($created[-1])".Trim() -ne $head)
 }
 
+# Whether a merged request's head holds every change of HEAD's own commits, those the default branch lacks, under other
+# ids, as after the commits were made again on a default branch that had moved. git cherry marks with - each commit of
+# HEAD that has a commit of the same patch in the head's history since the two parted, and leaves out those the head
+# holds. An empty commit, such as a Plan: one, has no change to look for, and never lands a plan alone. A merge commit,
+# which git cherry skips, may hold changes of its own, so it answers no, as does a read that fails. So does a request
+# whose merge HEAD holds: it merged before this branch left the default branch, so it landed another plan.
+function Test-SamePatches([string]$Merge, [string]$Head, [string]$Default) {
+    & git merge-base --is-ancestor $Merge HEAD 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 1) { return $false }
+    $merges = @(& git rev-list --merges --max-count=1 "origin/$Default..HEAD" 2>$null)
+    if ($LASTEXITCODE -or $merges.Count) { return $false }
+    $lines = @(& git cherry $Head HEAD "origin/$Default" 2>$null)
+    if ($LASTEXITCODE) { return $false }
+    $matched = $false
+    foreach ($line in $lines) {
+        $mark, $commit = "$line" -split ' ', 2
+        & git diff-tree --quiet "$commit^" $commit 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) { continue }
+        if ($LASTEXITCODE -ne 1 -or $mark -ne '-') { return $false }
+        $matched = $true
+    }
+    $matched
+}
+
+# Whether a merged request landed HEAD: its merge commit is on the default branch, and its head holds HEAD, HEAD's tree
+# or the patches of HEAD's commits.
 function Test-RequestLanded([string]$Merge, [string]$Head, [string]$Default) {
     & git merge-base --is-ancestor $Merge "origin/$Default" 2>$null | Out-Null
     $mergeOnDefault = ($LASTEXITCODE -eq 0)
@@ -528,7 +555,8 @@ function Test-RequestLanded([string]$Merge, [string]$Head, [string]$Default) {
     # top of an earlier request's merge have that request's tree too.
     $base = (& git merge-base HEAD "origin/$Default" 2>$null | Out-String).Trim()
     $baseTree = if ($base) { (& git rev-parse -q --verify "${base}^{tree}" 2>$null | Out-String).Trim() } else { '' }
-    $mergeOnDefault -and ($headInPr -or ($prTree -and $headTreeNow -and $prTree -eq $headTreeNow -and $headTreeNow -ne $baseTree))
+    $sameTree = $prTree -and $headTreeNow -and $prTree -eq $headTreeNow -and $headTreeNow -ne $baseTree
+    $mergeOnDefault -and ($headInPr -or $sameTree -or (Test-SamePatches $Merge $Head $Default))
 }
 
 # Calls the host's API and returns the HTTP status and the body. The status comes from the response's own status line
