@@ -141,6 +141,7 @@ _exclude:
     docs/decisions/project-template/0155-dotnet-code-targets-only-lts-releases-and-prose-names-no-dotnet-version.md
     docs/decisions/project-template/0156-byte-arrays-are-the-exception-and-secrets-live-in-pinned-pooled-buffers.md
     docs/decisions/project-template/0159-array-creation-is-not-a-nested-call.md
+    docs/decisions/project-template/0160-the-rule-against-flag-parameters-binds-the-public-surface.md
     {% endif %}
   - |-
     {% if stack is defined and nuget_package is defined and not (stack == 'dotnet' and nuget_package) %}
