@@ -18,9 +18,9 @@
     an up-to-date branch, and also beside a merge queue that merges one pull request at a time, which tests each pull
     request on the default branch as it merges (the template's ADR-0904).
 
-    In the template's own repository, which holds copier.yml and no .copier-answers.yml, the required checks are the
-    checks its rulesets require: each is present when required from GitHub Actions and missing when required from
-    another app or from any app, and the required checks part is missing when the rulesets require none.
+    A repository that wasn't made from the template, whose .copier-answers.yml has neither _src_path nor stack, needs
+    only the checks that file names, and one whose file names none is missing the required checks part (the template's
+    ADR-0932). A ruleset that requires more checks than those is no fault.
 
     The last line is the summary: "merge gate: complete", "merge gate: incomplete (<n> missing: <parts>[; <m> not
     readable: <parts>])", "merge gate: unreadable (<why>)", "merge gate: unenforceable (<why>)" for a repository whose
@@ -343,20 +343,24 @@ function Add-RulesetPart([string]$Name, [bool]$Present, [string]$Fix = 'tools/Se
     else { Add-Part $Name 'missing' "no active ruleset on $branch has it; $Fix" }
 }
 # The jobs the template renders for the repository, the end-to-end check its e2e_check answer names and, once each, the
-# checks its required_checks answer names, from its .copier-answers.yml (the template's ADR-0064 and ADR-0903). The
-# template's own repository, which holds copier.yml and no .copier-answers.yml, renders no project, so part 10 doesn't
-# call this there: it checks each check that repository's rulesets require against GitHub Actions instead.
+# checks its required_checks answer names, from its .copier-answers.yml (the template's ADR-0064 and ADR-0903). A file
+# with neither _src_path nor stack says the repository wasn't made from the template, so the template renders no job.
 function Get-RequiredContexts([string]$AnswersText) {
     function Read-Answer([string]$Key) {
         # Copier folds a long answer onto indented lines after its first, which YAML joins with a space.
         $line = [regex]::Match($AnswersText, "(?m)^${Key}:[ \t]*([^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*)")
         if ($line.Success) { (($line.Groups[1].Value -replace '[ \t]*\r?\n[ \t]+', ' ') -replace '\s+#.*$', '').Trim().Trim('"', "'") }
     }
-    $contexts = @('build-and-test', 'Markdown checks', 'Dependency review')
-    if ((Read-Answer 'stack') -ceq 'dotnet' -and (Read-Answer 'nuget_package') -ceq 'true') { $contexts += 'reproducible-build' }
-    if ((Read-Answer 'contributions') -ceq 'open') { $contexts += 'Check sign-off' }
-    if (Read-Answer 'container_dockerfile') { $contexts += 'Container image' }
-    if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
+    $contexts = @()
+    # Copier writes _src_path and the template always asks for stack, so a file with neither is one a repository not
+    # made from the template wrote for the baseline, and the template renders no job for it (ADR-0932).
+    if ($AnswersText -cmatch '(?m)^(_src_path|stack):') {
+        $contexts += 'build-and-test', 'Markdown checks', 'Dependency review'
+        if ((Read-Answer 'stack') -ceq 'dotnet' -and (Read-Answer 'nuget_package') -ceq 'true') { $contexts += 'reproducible-build' }
+        if ((Read-Answer 'contributions') -ceq 'open') { $contexts += 'Check sign-off' }
+        if (Read-Answer 'container_dockerfile') { $contexts += 'Container image' }
+        if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
+    }
     $e2e = Read-Answer 'e2e_check'
     if ($e2e) { $contexts += $e2e }
     # A comma written twice, ,, is a comma in a check's name; each other comma separates two names.
@@ -398,24 +402,11 @@ $actionsAppId = 15368
 $answers = Get-RepositoryFile '.copier-answers.yml'
 if ($answers.Why) { Add-Part 'required checks' 'not readable' $answers.Why }
 elseif ($answers.Missing) {
-    # The template's own repository renders no project, so it holds copier.yml and no .copier-answers.yml: each check
-    # its ruleset requires is the gate's, required from GitHub Actions.
-    $template = Get-RepositoryFile 'copier.yml'
-    if ($template.Why) { Add-Part 'required checks' 'not readable' $template.Why }
-    elseif ($template.Missing) { Add-Part 'required checks' 'not readable' "no .copier-answers.yml names the repository's stack, so the gate can't tell which checks it needs" }
-    elseif ($rulesetsWhy) { Add-Part 'required checks' 'not readable' $rulesetsWhy }
-    else {
-        $required = @(Get-RuleParameters 'required_status_checks' | ForEach-Object { @($_.required_status_checks) } | Where-Object { $_ })
-        if (-not $required.Count) { Add-Part 'required checks' 'missing' "no active ruleset on $branch requires a check" }
-        foreach ($check in $required) {
-            $id = $check.integration_id
-            if ($id -eq $actionsAppId) { Add-Part "required check $($check.context)" 'present' }
-            else { Add-Part "required check $($check.context)" 'missing' "required from $(if ($null -eq $id) { 'any app, not GitHub Actions' } else { "app $id" })" }
-        }
-    }
+    Add-Part 'required checks' 'not readable' "no .copier-answers.yml names the repository's checks, so the gate can't tell which it needs"
 }
 else {
     $contexts = @(Get-RequiredContexts $answers.Text)
+    if (-not $contexts.Count) { Add-Part 'required checks' 'missing' '.copier-answers.yml names no check: name them in its required_checks answer' }
     $checks = @(Get-RuleParameters 'required_status_checks' | ForEach-Object { @($_.required_status_checks) } | Where-Object { $_ })
     foreach ($context in $contexts) {
         $name = "required check $context"

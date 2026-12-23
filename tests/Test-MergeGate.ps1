@@ -339,30 +339,35 @@ try {
     $s = New-GateState; (Get-Rule $s 'required_status_checks').parameters.strict_required_status_checks_policy = $false; Set-GateState $s
     $r = Invoke-Gate
     Check 'up to date: a merge queue that merges groups doesn''t stand in for it' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: required checks on an up-to-date branch: missing')) $r.Output
-    # The template's own repository holds copier.yml and no .copier-answers.yml: each check its ruleset requires
-    # from GitHub Actions is the gate's.
-    $s = New-GateState; $s.files.Remove('.copier-answers.yml'); $s.files['copier.yml'] = "_subdirectory: template`n"; Set-GateState $s
+    # A repository not made from the template: its answers file has neither _src_path nor stack, and names its checks.
+    $ownFile = "# Written for the baseline alone.`ncontributions: maintainers`nrequired_checks: Tests passed`n"
+    $require = { param($s, $context, $id) (Get-Rule $s 'required_status_checks').parameters.required_status_checks += @(@{ context = $context; integration_id = $id }) }
+    foreach ($case in @(
+            @{ Says = 'needs only the check its answers name, beside others the ruleset still requires'; Id = 15368; Exit = 0; Line = 'merge gate: required check Tests passed: present' }
+            @{ Says = 'whose named check another app reports is missing it'; Id = 99; Exit = 1; Line = 'merge gate: required check Tests passed: missing (required from app 99)' })) {
+        foreach ($text in $ownFile, $ownFile.Replace("`n", "`r`n")) {
+            $s = New-GateState; $s.files['.copier-answers.yml'] = $text; & $require $s 'Tests passed' $case.Id; Set-GateState $s
+            $r = Invoke-Gate
+            Check "own answers: a repository not made from the template $($case.Says)$(if ($text.Contains("`r")) { ', from a CRLF file' })" ($r.ExitCode -eq $case.Exit -and @($r.Lines -ceq $case.Line).Count -eq 1 -and @($r.Lines -clike 'merge gate: required check *').Count -eq 1) $r.Output
+        }
+    }
+    $s = New-GateState; $s.files['.copier-answers.yml'] = $ownFile; Set-GateState $s
     $r = Invoke-Gate
-    Check 'template repository: the checks its ruleset requires from GitHub Actions make the required checks part' ($r.ExitCode -eq 0 -and $r.Lines[-1] -ceq 'merge gate: complete' -and (Test-Line $r 'merge gate: required check build-and-test: present')) $r.Output
-    $s = New-GateState; $s.files.Remove('.copier-answers.yml'); $s.files['copier.yml'] = "_subdirectory: template`n"; (@((Get-Rule $s 'required_status_checks').parameters.required_status_checks | Where-Object { $_.context -eq 'build-and-test' })[0]).integration_id = 99; Set-GateState $s
+    Check 'own answers: a named check the ruleset doesn''t require is missing' ($r.ExitCode -eq 1 -and @($r.Lines -clike 'merge gate: required check Tests passed: missing (not required; *').Count -eq 1) $r.Output
+    $s = New-GateState; $s.files['.copier-answers.yml'] = "contributions: open`ncontainer_dockerfile: Dockerfile`n"; Set-GateState $s
     $r = Invoke-Gate
-    Check 'template repository: a check its ruleset requires from another app is missing' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: required check build-and-test: missing (required from app 99)')) $r.Output
-    $s = New-GateState; $s.files.Remove('.copier-answers.yml'); $s.files['copier.yml'] = "_subdirectory: template`n"; Remove-Rule $s 'required_status_checks'; Set-GateState $s
-    $r = Invoke-Gate
-    Check 'template repository: a ruleset that requires no check makes the required checks part missing' ($r.ExitCode -eq 1 -and (Test-Line $r 'merge gate: required checks: missing (no active ruleset on main requires a check)')) $r.Output
-    $s = New-GateState; $s.files.Remove('.copier-answers.yml'); $s.files['copier.yml'] = "_subdirectory: template`n"; (@((Get-Rule $s 'required_status_checks').parameters.required_status_checks | Where-Object { $_.context -eq 'build-and-test' })[0]).integration_id = $null; Set-GateState $s
-    $r = Invoke-Gate
-    Check 'template repository: a check its ruleset requires from any app is missing' ($r.ExitCode -eq 1 -and @($r.Lines -ceq 'merge gate: required check build-and-test: missing (required from any app, not GitHub Actions)').Count -eq 1) $r.Output
-    # A copier.yml or a ruleset it can't read, or neither answers file nor copier.yml, leaves the part not readable.
-    $s = New-GateState; $s.files.Remove('.copier-answers.yml'); $s.files['copier.yml'] = 'fail:500'; Set-GateState $s
-    $r = Invoke-Gate
-    Check 'template repository: a copier.yml it can''t read makes the required checks part not readable' ($r.ExitCode -eq 2 -and @($r.Lines -ceq 'merge gate: required checks: not readable (couldn''t read copier.yml: HTTP 500: Stand-in refused with 500)').Count -eq 1) $r.Output
-    $s = New-GateState; $s.files.Remove('.copier-answers.yml'); $s.files['copier.yml'] = "_subdirectory: template`n"; $s.rulesetFail = 'fail:500'; Set-GateState $s
-    $r = Invoke-Gate
-    Check 'template repository: a ruleset it can''t read makes the required checks part not readable' ($r.ExitCode -eq 2 -and @($r.Lines -ceq 'merge gate: required checks: not readable (couldn''t read ruleset 101: HTTP 500: Stand-in refused with 500)').Count -eq 1) $r.Output
-    $s = New-GateState; $s.files.Remove('.copier-answers.yml'); Set-GateState $s
-    $r = Invoke-Gate
-    Check 'required checks: a repository with neither .copier-answers.yml nor copier.yml has the part not readable, saying why' ($r.ExitCode -eq 2 -and @($r.Lines -ceq 'merge gate: required checks: not readable (no .copier-answers.yml names the repository''s stack, so the gate can''t tell which checks it needs)').Count -eq 1) $r.Output
+    Check 'own answers: a file that names no check makes the required checks part missing, and implies no job of the template' ($r.ExitCode -eq 1 -and @($r.Lines -ceq 'merge gate: required checks: missing (.copier-answers.yml names no check: name them in its required_checks answer)').Count -eq 1 -and @($r.Lines -clike 'merge gate: required check *: *' | Where-Object { $_ -cnotlike 'merge gate: required checks*' }).Count -eq 0) $r.Output
+    # A file that lost only one of the two lines keeps the template's jobs: a damaged file drops no required check.
+    foreach ($text in "_src_path: gh:NCodeGroup/project-template`nrequired_checks: Tests passed`n", "stack: python`nrequired_checks: Tests passed`n") {
+        $s = New-GateState; $s.files['.copier-answers.yml'] = $text; & $require $s 'Tests passed' 15368; Set-GateState $s
+        $r = Invoke-Gate
+        Check "own answers: a file with $(($text -split ':')[0]) alone keeps the jobs the template renders" ($r.ExitCode -eq 0 -and (Test-Line $r 'merge gate: required check build-and-test: present') -and (Test-Line $r 'merge gate: required check Tests passed: present')) $r.Output
+    }
+    foreach ($template in $false, $true) {
+        $s = New-GateState; $s.files.Remove('.copier-answers.yml'); if ($template) { $s.files['copier.yml'] = "_subdirectory: template`n" }; Set-GateState $s
+        $r = Invoke-Gate
+        Check "required checks: a repository without .copier-answers.yml$(if ($template) { ', the template''s own too,' }) has the part not readable, saying why" ($r.ExitCode -eq 2 -and @($r.Lines -ceq 'merge gate: required checks: not readable (no .copier-answers.yml names the repository''s checks, so the gate can''t tell which it needs)').Count -eq 1) $r.Output
+    }
     Check 'up to date: the gate script names ADR-0904, the mark tools/Set-RepositoryBaseline.ps1 looks for' ((Get-Content -Raw -LiteralPath $gate).Contains('ADR-0904')) $gate
 
     # 3. Rules count from every active ruleset that applies.

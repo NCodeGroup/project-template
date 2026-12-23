@@ -6,8 +6,9 @@
   - It names each part of the gate that is missing, not readable or not required, and prints the summary and exits with the code for it
   - It handles `merge: person`, an invalid value and an unenforceable gate
   - It counts a merge queue that merges one pull request at a time as the up-to-date requirement, and not one that merges groups (ADR-0904)
-  - In the template's own repository, which holds `copier.yml` and no `.copier-answers.yml`, it counts each check the ruleset requires from GitHub Actions as a present `required check <context>` part, one required from another app or from any app as a missing one, and a ruleset that requires none as a missing `required checks` part
-  - It reports the `required checks` part not readable, with the line that says why, for a `copier.yml` or a ruleset it can't read in the template's own repository, and for a repository that holds neither `copier.yml` nor `.copier-answers.yml`
+  - In a repository not made from the template, whose `.copier-answers.yml` has neither `_src_path` nor `stack`, it needs only the checks that file names, LF or CRLF, whatever else the ruleset requires, and a file that names none makes the `required checks` part missing (ADR-0932)
+  - A file with only one of the two keeps the jobs the template renders
+  - It reports the `required checks` part not readable, with the line that says why, for a repository without `.copier-answers.yml`
   - It requires `Markdown checks` and `Dependency review` everywhere, and `Container image`, `Helm chart`, the `e2e_check` check and each check the `required_checks` answer names, once, where the answers name them, and the same checks from a CRLF answers file as from an LF one
   - A missing required check's detail names the baseline script that requires it, and says to rename a job CI runs under another name and to require the new name before merging the rename
   - It reads a comma written twice in the `required_checks` answer as a comma in a check's name and requires that check whole, and reads an answer Copier folds onto an indented second line whole

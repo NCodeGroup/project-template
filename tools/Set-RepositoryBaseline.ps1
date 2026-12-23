@@ -202,6 +202,10 @@
     or more are each one check, as given, so a job name that holds a comma is named among others: -RequireChecks
     'Test the baseline, the rulesets', 'build'.
 
+    A repository not made from the template, such as the template's own, answers for the baseline in a
+    .copier-answers.yml it writes itself, with neither _src_path nor stack: it implies only the checks its answers name,
+    and none of the jobs the template renders (the template's ADR-0932).
+
     Name only jobs that run on pull requests. A job that runs on a release or a schedule never reports on a pull
     request, so requiring it would block every merge. Under merge: auto, or where "Protect main" keeps a merge queue,
     name jobs that run on merge_group too: the run prints a notice that names each required check whose job no
@@ -655,8 +659,9 @@ function Read-MergeKey([string]$Name, $Info) {
     [pscustomobject]@{ Value = $value; Why = $null }
 }
 
-# The checks the repository's .copier-answers.yml implies: the jobs the template renders for it, the check its
-# e2e_check answer names and, once each, the checks its required_checks answer names (the template's ADR-0903).
+# The checks the repository's .copier-answers.yml implies: the jobs the template renders for it, none where the file
+# says it wasn't made from the template (ADR-0932), the check its e2e_check answer names and, once each, the checks its
+# required_checks answer names (the template's ADR-0903).
 # template/.template/Test-MergeGate.ps1 has the same function; tests/Test-MergeGate.ps1 checks the two are the same
 # text.
 function Get-RequiredContexts([string]$AnswersText) {
@@ -665,11 +670,16 @@ function Get-RequiredContexts([string]$AnswersText) {
         $line = [regex]::Match($AnswersText, "(?m)^${Key}:[ \t]*([^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*)")
         if ($line.Success) { (($line.Groups[1].Value -replace '[ \t]*\r?\n[ \t]+', ' ') -replace '\s+#.*$', '').Trim().Trim('"', "'") }
     }
-    $contexts = @('build-and-test', 'Markdown checks', 'Dependency review')
-    if ((Read-Answer 'stack') -ceq 'dotnet' -and (Read-Answer 'nuget_package') -ceq 'true') { $contexts += 'reproducible-build' }
-    if ((Read-Answer 'contributions') -ceq 'open') { $contexts += 'Check sign-off' }
-    if (Read-Answer 'container_dockerfile') { $contexts += 'Container image' }
-    if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
+    $contexts = @()
+    # Copier writes _src_path and the template always asks for stack, so a file with neither is one a repository not
+    # made from the template wrote for the baseline, and the template renders no job for it (ADR-0932).
+    if ($AnswersText -cmatch '(?m)^(_src_path|stack):') {
+        $contexts += 'build-and-test', 'Markdown checks', 'Dependency review'
+        if ((Read-Answer 'stack') -ceq 'dotnet' -and (Read-Answer 'nuget_package') -ceq 'true') { $contexts += 'reproducible-build' }
+        if ((Read-Answer 'contributions') -ceq 'open') { $contexts += 'Check sign-off' }
+        if (Read-Answer 'container_dockerfile') { $contexts += 'Container image' }
+        if (Read-Answer 'helm_chart') { $contexts += 'Helm chart' }
+    }
     $e2e = Read-Answer 'e2e_check'
     if ($e2e) { $contexts += $e2e }
     # A comma written twice, ,, is a comma in a check's name; each other comma separates two names.
