@@ -172,7 +172,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** Every render
 - `docs/decisions/README.md`'s Writing Rules name a pinned tool, package, action or template version by the file that pins it, never by its version number
   - **For:** Every render
-- `project-template.instructions.md` says a list of decision records gives each one's title, and a citation in a sentence says its decision
+- `project-template.instructions.md` says a list of decision records gives each one's title, a citation in a sentence says its decision, and the links that end a changelog entry are references
   - **For:** Every render
 - `project-template.instructions.md` says a project's check reads a split skill through `.template/read-skill.mjs`
   - **For:** Every render
