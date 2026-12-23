@@ -708,7 +708,7 @@ function Set-Baseline([string]$Name) {
     # A repository skipped for its default branch gets nothing else either: the reason printed says what to fix first.
     $codeqlWorkflows = Find-CodeQLWorkflows $Name $info.default_branch
     if ($codeqlWorkflows.Why) { Write-Host "${Name}: couldn't read the workflows to look for one that runs CodeQL on pull requests ($($codeqlWorkflows.Why)); CodeQL's default setup decides the code-scanning rule" }
-    if (-not $codeqlWorkflows.Why -and -not @($codeqlWorkflows.Files).Count) { Enable-SetupLanguages $Name $info.default_branch }
+    if (-not @($codeqlWorkflows.Files).Count) { Enable-SetupLanguages $Name $info.default_branch -WorkflowsWhy $codeqlWorkflows.Why }
     if (-not (Set-BranchRuleset $Name $info.default_branch $rulesets -Approver $approver -SoleWriter ($soleWriter -and -not $review.ApproverApp) -CodeQLWorkflows @($codeqlWorkflows.Files) -MergeQueue ($merge.Value -eq 'auto') -Public (-not $info.private))) { return }
     Set-TagRuleset $Name $rulesets
     Set-RepositorySettings $Name $info $merge
@@ -809,14 +809,16 @@ $codeqlLanguages = @{ 'C' = 'c-cpp'; 'C++' = 'c-cpp'; 'C#' = 'csharp'; 'Go' = 'g
 # where its default branch has a workflow file (the template's ADR-0928). The change can start a setup run, and GitHub
 # lists the languages only once it ends, so this reads the setup up to 12 times, $SetupPause seconds before each. Any
 # other setup, one it can't read included, is left to the reads that decide the code-scanning rule. It returns nothing:
-# those reads see what it set.
+# those reads see what it set. $WorkflowsWhy says why the search for a workflow that runs CodeQL couldn't read the
+# workflows: such a repository's setup is left as it is, since whether one runs CodeQL isn't known.
 function Enable-SetupLanguages {
     [CmdletBinding(SupportsShouldProcess)]
-    param([string]$Name, [string]$Branch)
+    param([string]$Name, [string]$Branch, [string]$WorkflowsWhy = '')
     $setup = Read-DefaultSetup $Name
     if ($setup.Why -or $setup.Status -eq 404 -or $setup.Answer.state -ne 'configured' -or @(Get-SetupLanguages $setup.Answer).Count) { return }
     $label = "CodeQL's default setup languages"
     $byHand = "Set them in the repository's settings (Settings > Advanced Security > CodeQL analysis)"
+    if ($WorkflowsWhy) { Write-Host "${Name}: ${label}: not set (couldn't read the workflows to look for one that runs CodeQL on pull requests: $WorkflowsWhy); run this again, or: $byHand"; return }
     $read = Invoke-HostApi gh "repos/$Owner/$Name/languages"
     $listed = $null
     if ($read.Status -eq 200) { try { $listed = $read.Body | ConvertFrom-Json -AsHashtable -ErrorAction Stop } catch { $listed = $null } }

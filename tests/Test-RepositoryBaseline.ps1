@@ -750,12 +750,14 @@ $repos = @{
     noLanguage = New-Repo -CodeQL 'raw:{"state":"configured","languages":[],"query_suite":"extended","threat_model":"remote","updated_at":null,"schedule":null,"runner_type":"standard","runner_label":""}'
     noLanguageListed = New-Repo -Languages $null
     noLanguageSwitch = New-Repo -Languages @()
-    # A setup with no language in a repository that has some CodeQL supports: it lists them after the change, never lists
-    # them, GitHub refuses the change, or the repository's languages can't be read; and one CodeQL supports none of.
+    # A setup with no language in a repository that has some CodeQL supports: it lists them after the change, never
+    # lists them, GitHub refuses the change, or the repository's languages or workflows can't be read; and one CodeQL
+    # supports none of.
     setLanguages = (New-Repo -Languages @() -Workflows @('.github/workflows/ci.yml')) + @{ repoLanguages = @('C#', 'TypeScript', 'JavaScript', 'HTML'); languagesAfter = @('actions', 'csharp', 'javascript-typescript') }
     setLanguagesNever = (New-Repo -Languages @()) + @{ repoLanguages = @('Python') }
     setLanguagesRefused = (New-Repo -Languages @() -WriteFails @{ 'code-scanning/default-setup' = 403 }) + @{ repoLanguages = @('Go') }
     setLanguagesUnreadable = (New-Repo -Languages @()) + @{ repoLanguages = 'fail:500' }
+    setLanguagesNoWorkflows = (New-Repo -Languages @() -Workflows @('fail:500')) + @{ repoLanguages = @('Go') }
     setLanguagesList = (New-Repo -Languages @()) + @{ repoLanguages = 'list' }
     setLanguagesOther = (New-Repo -Languages @()) + @{ repoLanguages = @('HTML', 'Rust') }
     oursSetLanguages = (New-Repo -Languages @() -Rulesets @((New-Ruleset 'Protect main' $scanTypes))) + @{ repoLanguages = @('Ruby'); languagesAfter = @('ruby') }
@@ -1396,6 +1398,8 @@ try {
     $r2 = Invoke-Baseline @('-Repo', 'setLanguagesList')
     $r3 = Invoke-Baseline @('-Repo', 'setLanguagesOther')
     Check 'languages: a repository whose languages can''t be read, or with none CodeQL supports, has its setup left as it is, and the run says why' ($r.Output.Contains("setLanguagesUnreadable: CodeQL's default setup languages: not set (couldn't read the repository's languages: HTTP 500") -and $r2.Output.Contains('an answer that is not a JSON object') -and $r3.Output.Contains("setLanguagesOther: CodeQL's default setup languages: not set (CodeQL supports no language") -and -not @(@($r.Changes) + @($r2.Changes) + @($r3.Changes) | Where-Object { $_ -like '*default-setup*' }).Count) "$($r.Output) $($r2.Output) $($r3.Output)"
+    $r = Invoke-Baseline @('-Repo', 'setLanguagesNoWorkflows')
+    Check 'languages: a repository whose workflows can''t be read has its setup left as it is, and the run says why' ($r.ExitCode -eq 0 -and $r.Output.Contains("setLanguagesNoWorkflows: CodeQL's default setup languages: not set (couldn't read the workflows") -and -not @($r.Changes | Where-Object { $_ -like '*default-setup*' }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'setLanguages', '-WhatIf')
     Check 'languages: -WhatIf names the languages it would set and changes nothing' ($r.Changes.Count -eq 0 -and $r.Output.Contains("setLanguages: CodeQL's default setup languages (actions, csharp, javascript-typescript): would set")) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'oursSetLanguages')
