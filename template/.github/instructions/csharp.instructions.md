@@ -224,7 +224,7 @@ Use explicit byte arrays only for invalid UTF-8 or error-condition tests. A fixe
 - Talk to immediate collaborators; avoid `a.B().C().D()` chains.
 - Comments say why, never what. No commented-out code.
 - Model a concept with invariants as a type, not a bare `string`, `int` or `bool`.
-- Don't nest a call inside another call's arguments; hoist it into a named local first. That covers a call, a `new X(...)`, and an operand or an interpolation hole that holds one, such as `"80" + new string('0', 94)` or `{string.Join(" ", parts)}`, in any argument, an assertion's included; a lambda body passed as an argument is left alone, and `nameof(...)` isn't a call. `./.template/Test-NestedCalls.ps1 -Base <commit>` names each one a change adds since that commit, such as the merge base with the default branch, by file, line and column, and without `-Base` each one in the files it reads.
+- Don't nest a call inside another call's arguments; hoist it into a named local first. That covers a call, a `new X(...)`, and an operand or an interpolation hole that holds one, such as `"80" + new string('0', 94)` or `{string.Join(" ", parts)}`, in any argument, an assertion's included; a lambda body passed as an argument is left alone, `nameof(...)` isn't a call, and neither is array creation, such as `new byte[length]`, though a call in its length or its elements is one. `./.template/Test-NestedCalls.ps1 -Base <commit>` names each one a change adds since that commit, such as the merge base with the default branch, by file, line and column, and without `-Base` each one in the files it reads.
 - Dispose what you own with a `using` or `await using` declaration, unless ownership moves to a type that disposes it.
 
 ## Memory and Performance

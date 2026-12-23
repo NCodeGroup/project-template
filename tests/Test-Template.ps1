@@ -880,7 +880,7 @@ foreach ($case in $cases) {
         Check "${name}: the C# test rules prove a limit with a bounded wait on a signal, not with an immediate check" (($testRules -replace '\s+', ' ').Contains('To prove a limit, set it to one, hold the first call on the gate and wait, with a bound, for a signal the second call''s stub sets once it gets past the limit: `WaitAsync` with a timeout on that stub''s `TaskCompletionSource` throws `TimeoutException` while the limit holds. Then release the gate and assert that the second call goes on.') -and -not $testRules.Contains('To prove a limit, set it to one and assert that a second call does not complete while the first waits.')) ''
         Check "${name}: the C# test rules say how a test with no tag of its own finds its own telemetry" (($testRules -replace '\s+', ' ').Contains('starts an `Activity` of its own and keeps only the spans and measurements in that activity''s trace')) ''
         Check "${name}: the C# conventions say a project scopes one of their rules in an instruction file of its own with the same applyTo" ($csharpRules.Contains('writes the scope in an instruction file of its own whose `applyTo` covers the same files')) 'csharp.instructions.md'
-        Check "${name}: the C# conventions name .template/Test-NestedCalls.ps1, which finds the calls nested in another call's arguments that a change adds, and say nameof(...) isn't a call" ($csharpRules.Contains('`./.template/Test-NestedCalls.ps1 -Base <commit>` names each one a change adds since that commit') -and $csharpRules.Contains('and `nameof(...)` isn''t a call.')) 'csharp.instructions.md'
+        Check "${name}: the C# conventions name .template/Test-NestedCalls.ps1, which finds the calls nested in another call's arguments that a change adds, and say nameof(...) and array creation aren't calls" ($csharpRules.Contains('`./.template/Test-NestedCalls.ps1 -Base <commit>` names each one a change adds since that commit') -and $csharpRules.Contains('`nameof(...)` isn''t a call, and neither is array creation, such as `new byte[length]`, though a call in its length or its elements is one.')) 'csharp.instructions.md'
         if ($name -in 'dotnet', 'dotnet-library') {
             # .template/Test-NestedCalls.ps1 names each call or new expression an argument of another call holds, in an
             # operand, an interpolation hole or an assertion too, leaves lambdas, nameof(...) and obj folders alone, and
@@ -923,6 +923,13 @@ foreach ($case in $cases) {
                 'Nested calls: 7 found'
             ) -join "`n"
             Check "${name}: .template/Test-NestedCalls.ps1 names each call or new expression nested in another call's arguments, in an operand, an interpolation hole or an assertion too, and leaves a lambda, nameof(...) and an obj folder alone" ($nestedCode -eq 1 -and ($nestedOut -join "`n") -ceq $nestedWant) ($nestedOut -join ' | ')
+            # Array creation runs no constructor of the type it names, so only a call inside it is a site.
+            New-Item -ItemType Directory -Force (Join-Path $nestedFolder 'array') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $nestedFolder 'array\Array.cs'), "class Array`n{`n    void M()`n    {`n        Write(new byte[Max + 1]);`n        Write(new[] { 1, 2 });`n        Write(new[] { G() });`n        Write(new byte[G()]);`n        Check(await H());`n    }`n}`n")
+            $nestedArrayOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'array') 2>&1 | ForEach-Object { "$_" })
+            $nestedArrayCode = $LASTEXITCODE
+            $nestedArrayWant = "array/Array.cs:7:23: G() in an argument of Write`narray/Array.cs:8:24: G() in an argument of Write`narray/Array.cs:9:21: H() in an argument of Check`nNested calls: 3 found"
+            Check "${name}: .template/Test-NestedCalls.ps1 names no array creation in an argument, and names a call in an array's length or elements, and an awaited one" ($nestedArrayCode -eq 1 -and ($nestedArrayOut -join "`n") -ceq $nestedArrayWant) ($nestedArrayOut -join ' | ')
             [IO.File]::WriteAllText((Join-Path $nestedFolder 'clean\Clean.cs'), "class Clean`n{`n    void M(string text)`n    {`n        var trimmed = text.Trim();`n        Use(trimmed);`n    }`n}`n")
             $nestedCleanOut = @(& pwsh -NoProfile -File $nestedScan -Root $nestedFolder -Path (Join-Path $nestedFolder 'clean') 2>&1 | ForEach-Object { "$_" })
             $nestedCleanCode = $LASTEXITCODE

@@ -248,6 +248,7 @@ Each section's checks are in name order: add a check at its place in that order,
 - .NET layer present, or absent
   - **For:** .NET, or every other stack
 - `.template/Test-NestedCalls.ps1` names each call or `new` expression nested in another call's arguments, in an operand, an interpolation hole or an assertion too, by file, line and column, leaves a lambda, `nameof(...)` and an `obj` folder alone, and says none for a file without one
+  - It names no array creation, such as `new byte[length]`, and names a call in an array's length or elements, and an awaited one
   - It says none and exits 0 for a folder that holds no C# file, and exits 2, naming what it can't find, for a `-Path` entry or a `-Root` folder that doesn't exist
   - It reads a `-Path` that `pwsh -File` passes as one comma-separated string as a list of paths, and keeps whole an entry that names an existing file or folder, such as a folder whose name holds a comma
   - It prints each site on one line, also when the nested expression or the outer call's receiver spans lines, with each run of white space in either as one space
@@ -329,7 +330,7 @@ Each section's checks are in name order: add a check at its place in that order,
   - **For:** .NET, and .NET libraries under MIT with their own icon and under Apache-2.0 with the template's, and .NET with the author `C# Tools; Inc.`
 - The C# conventions make a minor or patch upgrade a drop-in replacement only from the first stable release
   - **For:** .NET
-- The C# conventions name `.template/Test-NestedCalls.ps1`, which finds the calls nested in another call's arguments that a change adds, and say `nameof(...)` isn't a call
+- The C# conventions name `.template/Test-NestedCalls.ps1`, which finds the calls nested in another call's arguments that a change adds, and say `nameof(...)` and array creation aren't calls
   - **For:** .NET
 - The C# conventions say a project scopes one of their rules in an instruction file of its own with the same `applyTo`
   - **For:** .NET

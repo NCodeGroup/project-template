@@ -11,7 +11,8 @@
     new expression and base or this constructor call, it names each call and each new expression an argument holds,
     also inside an operand, an interpolation hole, a collection or an assertion's argument, and looks no further into
     what it named: a call nested there is named under the call that holds it. A lambda or anonymous method passed as
-    an argument is left alone, and so is nameof(...), which the compiler evaluates.
+    an argument is left alone, and so is nameof(...), which the compiler evaluates. Array creation, such as
+    new byte[length] or new[] { 1, 2 }, isn't a call either, but a call in its length or its elements is named.
     Each site prints on one line, as "<path>:<line>:<column>: <the nested expression> in an argument of <the outer
     call>", the path relative to -Root, each run of white space in either expression, such as the line breaks of a
     receiver chain, written as one space.
