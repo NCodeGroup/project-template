@@ -116,7 +116,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - Adds nvs to `~/.bashrc` and makes `nvs.ps1` the `nvs` command in the PowerShell profile, never dot-sourcing it, which opens nvs's menu (idempotent, replacing an earlier version's block between the `# >>> nvs (project-template) >>>` markers)
   - Installs the `.node-version` release and links it
 - `.template/Use-Node.ps1` (Node.js, when `uses_node`): Dot-sourced: accepts the `node` on `PATH` when it is the `.node-version` release, as in GitHub CI and Copilot's cloud agent, else selects it through nvs without a profile, and fails naming `Initialize-Nvs.ps1` when neither works; it is the `prelude` a new project's `AGENTS.md` names
-- `.template/use-node.sh` (Node.js, when `uses_node`): The same for bash, sourced in each Bash call, with the same rule and message
+- `.template/use-node.sh` (Node.js, when `uses_node`): The same for bash and zsh, sourced in each Bash call, with the same rule and message
 - `.template/install-nvs.sh` (Node.js, when `uses_node`): The one nvs installer outside Windows: clones nvs at the v1.7.1 tag and checks its commit, does nothing when nvs is there, and edits no profile; `Initialize-Nvs.ps1` and `.claude/hooks/ensure-nvs.sh` run it
 - `.template/Initialize-DevContainer.ps1`: The dev container's setup
   - `.devcontainer/devcontainer.json` runs it once the container is created
