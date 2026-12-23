@@ -318,6 +318,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `plan-template-update` reads the release notes of version-shaped tags only, those the pattern that picks the target keeps, so each tag is one segment of the path it reads
   - **For:** Always
+- `plan-template-update` stops, saying that the project wasn't made from the template, on an answers file with neither a `_src_path` nor a `stack` line
+  - **For:** Always
 - `plan-template-update` targets the project's own version for an answers-only plan, the plan format's handoff check reads shorter texts a test looks for, `review-plan-diff` passes its generator check where no generator is named, and The Required Approval reads a branch-rules refusal that asks to upgrade as no rules
   - **For:** Always
 - `plan-template-update` titles an update that takes a blocker's release `Take <repository> <tag>`, gives a package manager change's trial the answers the update names, and keeps a private project out of a gap issue; `finish-plan` deletes a worktree folder left holding only ignored setup output; `triage-issues` reads the most recently updated issues

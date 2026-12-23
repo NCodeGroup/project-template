@@ -3227,6 +3227,9 @@ Check 'workflow: run-epic drops an archived worker, and leaves a busy worker''s 
 # A rule over the epic's stories a limit counts holds of none of them when it counts none (ADR-0088).
 $m = @(Get-MissingText $epicRunnerFiles 'A limit that counts none of this epic''s stories, filled by other pull requests alone, waits on no person of this epic')
 Check 'workflow: run-epic never reads a story held by a limit that other pull requests alone fill as waiting on a person' (-not $m) ($m -join '; ')
+# A repository not made from the template can hold an answers file for the baseline alone (ADR-0932).
+$m = @(Get-MissingText (Get-CommandCopies 'plan-template-update') 'or when it has neither a `_src_path` nor a `stack` line')
+Check 'workflow: plan-template-update stops on an answers file of a repository not made from the template' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
