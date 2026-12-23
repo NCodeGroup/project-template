@@ -36,6 +36,9 @@ A repository's manifest is what it already has on its default branch: `.copier-a
   - Second, a check "Protect main" already requires stays while another app, or none, reports it, or a workflow on the default branch names it.
     - A GitHub Actions check no workflow names is dropped, since it never reports and blocks every merge.
   - Third, where that leaves none, the GitHub Actions jobs that passed on the latest merged pull request, leaving out a job whose workflow filters `pull_request` by paths.
+  - A repository not made from the template, such as the template's own, keeps its answers for the baseline in a `.copier-answers.yml` with neither `_src_path` nor `stack` ([ADR-0932](../template/docs/decisions/project-template/0932-a-repository-not-made-from-the-template-answers-for-the-baseline-alone.md)).
+    - It implies only the checks its `required_checks` and `e2e_check` answers name, and none of the jobs the template renders.
+    - A file with only one of the two still implies the template's jobs.
   - A file it can't read leaves the checks as they are, and a repository without `.copier-answers.yml` keeps its checks.
 - **The repository's own settings:** every setting the script takes for one repository is an answer in its `.copier-answers.yml`, so `-Repo` alone applies it ([ADR-0903](../template/docs/decisions/project-template/0903-a-repositorys-answers-record-every-setting-the-baseline-takes-for-it.md)).
   - `required_checks` names the checks of its own workflows that the merge gate requires, as Required Checks says.
@@ -261,7 +264,7 @@ A `merge` value that is neither `person` nor `auto` is treated as `person`, with
   - `Helm chart` where the `helm_chart` answer names a chart: `.github/workflows/helm-chart.yml` lints it and runs `helm install --dry-run=server` on a `kind` cluster.
   - The check the `e2e_check` answer names, for an end-to-end suite: the template renders no job for it, so the project's own workflow runs the suite on `pull_request` and `merge_group` under that job name.
   - Each check the `required_checks` answer names, for the project's own workflows, once: the template renders no job for them either, so the project's workflows run them on `pull_request` and `merge_group` under those job names.
-  - Without a `.copier-answers.yml` the stack is unknown, so the part is `not readable`, except in the template's own repository, which holds `copier.yml` instead: there each check its ruleset requires from GitHub Actions is the gate's, one required from another app is `missing`, and so is the part when the ruleset requires none.
+  - Without a `.copier-answers.yml` the gate can't tell which checks the repository needs, so the part is `not readable`. A file with neither `_src_path` nor `stack` needs only the checks it names, whatever else the ruleset requires, and the part is `missing` when it names none.
   - CodeQL counts through the code-scanning rule in a public repository and is `not required` in a private one, which runs no CodeQL ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).
   - The script adds a required check only once its job is on the default branch, since a check that never reports blocks every merge: `-RequireChecks` overrides, and a `missing` line prints the command.
 - It turns "Allow auto-merge" on only when the check exits 0, so nothing is missing or not readable.
