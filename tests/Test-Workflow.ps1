@@ -3250,6 +3250,9 @@ Check 'workflow: the plan format raises a version from the newest tag whatever l
 # A citation in a sentence says the decision; the links that end an entry only say where to read more (ADR-0935).
 $m = @(Get-MissingText $planFormatFiles 'These closing links are references: the entry says what changed without them, and needs no words for each record''s decision.')
 Check 'workflow: the changelog rules say that the links that end an entry are references, which need no words for each record''s decision' (-not $m) ($m -join '; ')
+# A count of PASS lines takes in every check whose name starts the same way.
+$m = @(Get-MissingText $planFormatFiles 'uses a prefix that only the checks it means have: search the suite''s check names for it before you hand the plan off')
+Check 'workflow: the plan format has a Done-when find a suite''s PASS lines by a prefix that only the checks it means have' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
