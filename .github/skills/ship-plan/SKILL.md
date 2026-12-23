@@ -20,7 +20,7 @@ This command is in parts. Read this file whole first, then each part the list be
 - `references/decision-number-step.md`: when item 2 appends this section's step to the plan
 - `references/merge-step.md`: when item 3 appends this section's step to the plan, and when you fill in The Renumber Step's `<resolutions>`
 - `references/catch-up-step.md`: when item 3 appends this section's step to the plan
-- `references/answers-step.md`: when item 3 appends this section's step to the plan
+- `references/answers-step.md`: when `rerender` names a version
 - `references/changelog-1.md`: whenever the text you follow refers you to The Changelog
 - `references/changelog-2.md`: whenever the text you follow refers you to The Changelog
 - `references/dependent-issues.md`: when item 9 files a follow-up, and whenever the text you follow refers you to Repositories Needed
@@ -88,7 +88,7 @@ The text of this section is in `references/catch-up-step.md`: read that part whe
 
 ## The Answers Step
 
-The text of this section is in `references/answers-step.md`: read that part when item 3 appends this section's step to the plan.
+The text of this section is in `references/answers-step.md`: read that part when `rerender` names a version.
 
 The text of this section is in `references/changelog-1.md`: read that part whenever the text you follow refers you to The Changelog.
 

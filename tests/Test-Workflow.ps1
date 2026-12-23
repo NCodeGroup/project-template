@@ -620,7 +620,7 @@ $shipPartCases = [ordered]@{
     'decision-number-step' = 'when item 2 appends this section''s step to the plan'
     'merge-step' = 'when item 3 appends this section''s step to the plan, and when you fill in The Renumber Step''s `<resolutions>`'
     'catch-up-step' = 'when item 3 appends this section''s step to the plan'
-    'answers-step' = 'when item 3 appends this section''s step to the plan'
+    'answers-step' = 'when `rerender` names a version'
     'changelog-1' = 'whenever the text you follow refers you to The Changelog'
     'changelog-2' = 'whenever the text you follow refers you to The Changelog'
     'dependent-issues' = 'when item 9 files a follow-up, and whenever the text you follow refers you to Repositories Needed'
@@ -3213,6 +3213,10 @@ Check 'workflow: ship-plan brings an open pull request it pushes nothing to up t
 # The plan format lets a plan leave a check whose tool the machine lacks to CI.
 $m = @(Get-MissingText $shipFiles ('When the gate failed only at a stage or command that a line under the plan''s Decisions leaves to a CI job it names, for the reason that line gives, such as a test host this machine lacks, don''t stop', 'or the output doesn''t show the stage that failed, stop as above'))
 Check 'workflow: ship-plan pushes past a failed gate only when each stage that failed is one the plan''s Decisions leave to a CI job they name' (-not $m) ($m -join '; ')
+# A template update that renders the plan's answers the same leaves nothing for a step to change.
+$m = @(Get-MissingText $shipFiles ('First see whether rendering this plan''s answers again changes anything', 'When it lists nothing, append neither step'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('go on with item 4 when `rerender` alone keeps it there and `ship-plan`''s reply says that rendering the answers again changes nothing', 'when `rerender` alone calls for steps, leave a pull request that is already in the merge queue as it is and go on with item 4'))
+Check 'workflow: ship-plan appends the answers step only when rendering the plan''s answers again changes a file, and run-issues leaves a pull request in the merge queue alone' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
