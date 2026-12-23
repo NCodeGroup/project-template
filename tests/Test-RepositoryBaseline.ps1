@@ -1275,6 +1275,11 @@ $repos.mfCommaCheck = New-ManifestRepo (@{ '.copier-answers.yml' = $mfAnswers + 
 # The mutable_releases answer keeps immutable releases off, and turns off ones that are on already; where the answers
 # can't be read, the run says so.
 $mfMutableAnswers = $mfAnswers + "mutable_releases: true`n"
+# A repository not made from the template: its answers file has neither _src_path nor stack, and names one check.
+$ownAnswersCi = "name: CI`non:`n  pull_request:`njobs:`n  build-and-test:`n    runs-on: ubuntu-latest`n  test:`n    runs-on: ubuntu-latest`n"
+$ownAnswers = "# Written for the baseline alone.`ncontributions: maintainers`nrequired_checks: test`n"
+$repos.mfOwnAnswers = New-Repo -Workflows @('.copier-answers.yml', '.github/workflows/ci.yml') -WorkflowText @{ '.copier-answers.yml' = $ownAnswers; '.github/workflows/ci.yml' = $ownAnswersCi }
+$repos.mfOwnAnswersRuled = New-Repo -Workflows @('.copier-answers.yml', '.github/workflows/ci.yml') -WorkflowText @{ '.copier-answers.yml' = $ownAnswers; '.github/workflows/ci.yml' = $ownAnswersCi } -Rulesets @(New-Ruleset 'Protect main' -Types 'deletion', 'non_fast_forward', 'pull_request', 'required_status_checks' -Checks 'build-and-test')
 $repos.mfMutable = New-ManifestRepo @{ '.copier-answers.yml' = $mfMutableAnswers }
 $repos.mfMutableCrlf = New-ManifestRepo @{ '.copier-answers.yml' = $mfMutableAnswers.Replace("`n", "`r`n") }
 $repos.mfMutableOn = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $mfMutableAnswers }
@@ -3112,6 +3117,24 @@ try {
     $r1 = Invoke-Baseline @('-Repo', 'mfNoGroup')
     $r2 = Invoke-Baseline @('-Repo', 'mfGroup', '-Merge', 'auto')
     Check 'manifest: merge: person without a merge queue, or a workflow that runs on merge_group, gets no merge_group notice' ($r1.ExitCode -eq 0 -and $r2.ExitCode -eq 0 -and $r2.Output.Contains('mfGroup: required checks from its .copier-answers.yml:') -and -not $r1.Output.Contains('runs on merge_group') -and -not $r2.Output.Contains('runs on merge_group')) "$($r1.Output) $($r2.Output)"
+
+    # A repository not made from the template (ADR-0932).
+    $r = Invoke-Baseline @('-Repo', 'mfOwnAnswers')
+    $required = @($r.Body.rules | Where-Object type -eq 'required_status_checks' | ForEach-Object { $_.parameters.required_status_checks.context })
+    Check 'manifest: answers with neither _src_path nor stack require only the check they name, and wait for no job of the template' ($r.ExitCode -eq 0 -and ($required -join '|') -ceq 'test' -and $r.Output.Contains('mfOwnAnswers: required checks from its .copier-answers.yml: test') -and -not $r.Output.Contains('Markdown checks') -and $r.Output.Contains('mfOwnAnswers: contribution policy: maintainers (from its .copier-answers.yml)')) "$($required -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfOwnAnswersRuled')
+    $required = @($r.Body.rules | Where-Object type -eq 'required_status_checks' | ForEach-Object { $_.parameters.required_status_checks.context })
+    Check 'manifest: such answers keep a required check a workflow still names beside the one they name' (($required -join '|') -ceq 'build-and-test|test') "$($required -join '|') $($r.Output)"
+    foreach ($case in @(
+            @{ Text = $ownAnswers; Wants = 'test'; Says = 'neither _src_path nor stack imply only the named check' }
+            @{ Text = $ownAnswers.Replace("`n", "`r`n"); Wants = 'test'; Says = 'neither, in a CRLF file, imply only the named check' }
+            @{ Text = "contributions: open`ncontainer_dockerfile: Dockerfile`nhelm_chart: charts/a`ne2e_check: E2E`n"; Wants = 'E2E'; Says = 'neither imply no job of the template, and the e2e_check answer''s check' }
+            @{ Text = "contributions: maintainers`n"; Wants = ''; Says = 'neither and no named check imply none' }
+            @{ Text = "_src_path: gh:NCodeGroup/project-template`n$ownAnswers"; Wants = 'build-and-test|Markdown checks|Dependency review|test'; Says = '_src_path alone keep the template''s jobs' }
+            @{ Text = "stack: python`n$ownAnswers"; Wants = 'build-and-test|Markdown checks|Dependency review|test'; Says = 'stack alone keep the template''s jobs' })) {
+        $got = @(Get-RequiredContexts $case.Text) -join '|'
+        Check "manifest: answers with $($case.Says)" ($got -ceq $case.Wants) $got
+    }
 
     # The mutable_releases answer: the repository's own record of -SkipImmutableReleases (the template's ADR-0903).
     $r = Invoke-Baseline @('-Repo', 'mfMutable')
