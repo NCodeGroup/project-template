@@ -518,10 +518,10 @@ $checks['1.3'] = {
 
 # Each setting the baseline's -WhatIf run would set, a mismatch between the contributions answer and the
 # contribution-policy property, the interaction limit or the fork approval policy among them, since the run reads each
-# (the template's ADR-0052); a curated or open repository's collaborators_only limit, which blocks what its policy
-# welcomes and the baseline never lifts; and a missing contributions answer, which the baseline enforces as
-# maintainers until one is recorded (ADR-0052, fourth decision); or a policy or interaction limit the run couldn't
-# read, as unreadable.
+# (the template's ADR-0052); a curated or open repository's collaborators_only limit that ends within 31 days, which
+# blocks what its policy welcomes and the baseline leaves to a person (ADR-0930); and a missing contributions answer,
+# which the baseline enforces as maintainers until one is recorded (ADR-0052, fourth decision); or a policy or
+# interaction limit the run couldn't read, as unreadable.
 $checks['2.1'] = {
     $parts = @()
     if (-not "$(Get-Answer 'contributions')".Trim()) {
@@ -584,7 +584,11 @@ $checks['2.6'] = {
     else { New-Result 'unreadable' $text }
 }
 
+# The baseline prints ': immutable releases: ' and its state, or, where the repository's own files contradict immutable
+# releases that are on, ': immutable releases turned off, since ' and what a run would do (ADR-0930).
 $checks['3.3'] = {
+    $off = Get-BaselineLines | Where-Object { $_ -match ': immutable releases turned off, since ' } | Select-Object -First 1
+    if ($off) { return New-Result 'not done' "$off" }
     $line = Get-BaselineLines | Where-Object { $_ -match ': immutable releases: (.+)\z' } | Select-Object -First 1
     if (-not $line) { return New-Result 'unreadable' 'the baseline printed no immutable releases line' }
     # Matches the line again to fill $Matches.

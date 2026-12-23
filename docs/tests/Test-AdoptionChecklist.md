@@ -17,7 +17,8 @@
     - Row 1.3 names `Initialize-Nvs.ps1` until nvs has the `.node-version` release, 24.3.0 in the fixture
     - Row 1.4 is not done when a pull request reported no checks, and unreadable when its checks couldn't be read
     - Rows 2.2 and 5.2 name a missing pull request rule on `main` and take the strictest of two rules
-    - Row 2.1 compares the contributions answer, the contribution policy and any interaction limit, naming each that differs or that couldn't be read
+    - Row 2.1 compares the contributions answer, the contribution policy and any interaction limit, naming each that differs, that the baseline would lift or that couldn't be read
+    - Row 3.3 is not done where the baseline would turn immutable releases off, or can't since the organization enforces them
     - Row 2.3 names `.github/workflows/codeql-analysis.yml` for a repository with its own CodeQL workflow, also one with CRLF line endings
     - Row 2.5 is done once who may create issues and pull requests, and the limit on open pull requests, are set or not needed, names each still to set or not readable, and says so when the baseline printed no policy line or an unknown state
     - Row 2.6 applies only where the Landing section says `merge: auto`, and a `- merge: auto` line outside it counts for nothing

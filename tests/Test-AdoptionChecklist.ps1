@@ -455,6 +455,16 @@ try {
         'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf' = Answer ($curatedLines + 'sample: notice: the interaction limit collaborators_only (until 2027-05-28) blocks the issues and comments its curated policy welcomes; to lift it, run: gh api -X DELETE repos/NCodeGroup/sample/interaction-limits')
     }
     Check 'row 2.1 not done: a curated repository''s collaborators_only limit, with the command that lifts it' ((Get-Status $limitToLift '2.1') -eq 'not done' -and $limitToLift.Output.Contains('interaction limit to lift:') -and $limitToLift.Output.Contains('gh api -X DELETE repos/NCodeGroup/sample/interaction-limits')) "status=$(Get-Status $limitToLift '2.1') output=$($limitToLift.Output)"
+    $limitLifted = Invoke-Override (Join-Path $Work 'github') @{
+        'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf' = Answer @($curatedLines[0], $curatedLines[1], 'sample: interaction limit collaborators_only (until 2027-05-28) lifted, since the contribution policy is curated, which welcomes issues and comments: would set')
+    }
+    Check 'row 2.1 not done: a curated repository''s collaborators_only limit that the baseline would lift' ((Get-Status $limitLifted '2.1') -eq 'not done' -and $limitLifted.Output.Contains('1 to set: sample: interaction limit collaborators_only (until 2027-05-28) lifted')) "status=$(Get-Status $limitLifted '2.1') output=$($limitLifted.Output)"
+    foreach ($state in 'would set', 'not available (the organization enforces immutable releases (enforced_by_owner), so an owner changes that in its settings)') {
+        $contradicted = Invoke-Override (Join-Path $Work 'github') @{
+            'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf' = Answer "sample: immutable releases turned off, since its .copier-answers.yml answers mutable_releases: true: $state"
+        }
+        Check "row 3.3 not done: immutable releases the repository contradicts, $(if ($state -eq 'would set') { 'would set' } else { 'not available' })" ((Get-Status $contradicted '3.3') -eq 'not done' -and $contradicted.Output.Contains("mutable_releases: true: $state")) "status=$(Get-Status $contradicted '3.3') output=$($contradicted.Output)"
+    }
     $curatedNoLimit = Invoke-Override (Join-Path $Work 'github') @{
         'Set-RepositoryBaseline -Repo sample -Owner NCodeGroup -WhatIf' = Answer $curatedLines
     }
