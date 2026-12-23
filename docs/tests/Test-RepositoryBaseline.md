@@ -89,12 +89,14 @@
     - It exits 1 when it can't read the policies or is refused, or the token setting or the fork approval policy fails, saying for a refusal that asks to upgrade the organization's plan that it needs GitHub Team or above and to run it per repository, and otherwise naming the `admin:org` scope
   - Also with `-OrganizationPolicy`, code security configurations and hardening:
     - It names each organization code security configuration that enables CodeQL's default setup without allowing advanced setup, and reports a refused read, writing nothing
+    - With `-AllowAdvancedSetup` it has each one the organization owns allow advanced setup, sending its other code scanning options as it read them, and writes nothing for one that allows it, for GitHub's own or an enterprise's, or with `-WhatIf`
+    - It then fails the run where GitHub refuses the read or the write, a 409 saying to try again later, where the configuration can't be read again or still doesn't allow it, and where its default setup or enforcement changed, which it names
     - Then it reports each hardening control on, off and not readable
     - It lists the apps, outside collaborators and blocked users, reading every page of each list and reporting an answer of the wrong shape as not readable
     - It names each public repository, archived ones and forks aside, without a contribution policy, a `SECURITY.md`, its own or the organization's, or the baseline's pull request rule, or with one it can't read, writing nothing and leaving the exit code
   - `-All` and parameters:
     - It skips archived repositories and forks with `-All`
-    - It rejects missing and conflicting parameters
+    - It rejects missing and conflicting parameters, `-AllowAdvancedSetup` without `-OrganizationPolicy` among them
   - Immutable releases:
     - It turns on immutable releases, except in a repository with `release-provenance.yml` or a workflow that runs on a `release` event or uploads release assets, read from a listing of `.github/workflows`, or one it can't read, or with `-SkipImmutableReleases`, which it reports
     - It turns them on where only a job is named `release`

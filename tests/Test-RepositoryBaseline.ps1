@@ -252,7 +252,7 @@ if ($method -ne 'GET') {
     }
     if ($key -eq 'code-scanning/default-setup' -and $repo.switchFails) { exit 1 }
     $org = if ($path -match '^orgs/([^/]+)/') { $data.orgs[$Matches[1]] }
-    $refused = if ($org -and $path -like '*/properties/schema/*') { $org.propertyWriteFail } elseif ($repo -and $repo.writeFails) { $repo.writeFails[$key] } elseif ($org -and $path -like '*/actions/permissions/workflow') { $org.workflowWriteFail } elseif ($org -and $path -like '*/actions/permissions/fork-pr-contributor-approval') { $org.forkApprovalWriteFail } elseif ($org) { $org.writeFail }
+    $refused = if ($org -and $path -like '*/properties/schema/*') { $org.propertyWriteFail } elseif ($org -and $path -like '*/code-security/configurations/*') { $org.codeSecurityWriteFail } elseif ($repo -and $repo.writeFails) { $repo.writeFails[$key] } elseif ($org -and $path -like '*/actions/permissions/workflow') { $org.workflowWriteFail } elseif ($org -and $path -like '*/actions/permissions/fork-pr-contributor-approval') { $org.forkApprovalWriteFail } elseif ($org) { $org.writeFail }
     $message = if ($org.message) { $org.message } else { "Stand-in refused $key" }
     if ($refused) { Out-Answer ([int]$refused) (ConvertTo-Json -Compress -InputObject @{ message = $message }) }
     if ($key -eq 'interaction-limits') { Out-Answer 200 '{"limit":"collaborators_only","origin":"repository","expires_at":"2027-05-28T12:00:00Z"}' }
@@ -482,6 +482,21 @@ if ($path -match '^orgs/([^/]+)/code-security/configurations(\?.*)?$') {
     if ($state -is [string] -and $state.StartsWith('fail:')) { Out-Answer ([int]$state.Substring(5)) '{"message":"Stand-in refused to read them"}' }
     if ($state -is [string] -and $state -eq 'notjson') { Out-Answer 200 'not json' }
     Out-Answer 200 (ConvertTo-Json -InputObject @($state | Where-Object { $_ }) -Depth 10 -Compress)
+}
+# One configuration by its id: as the list has it, or, once a change to it was sent, with that change in it and with the
+# fields codeSecurityAfter gives, or fail:<code> or notjson there.
+if ($path -match '^orgs/([^/]+)/code-security/configurations/([0-9]+)$') {
+    $org = $data.orgs[$Matches[1]]; $id = [int]$Matches[2]
+    $config = @($org.codeSecurity | Where-Object { $_.id -eq $id })[0]
+    if (-not $config) { Out-Answer 404 '{"message":"Not Found"}' }
+    $after = $org.codeSecurityAfter
+    if ("$after".StartsWith('fail:')) { Out-Answer ([int]"$after".Substring(5)) '{"message":"Stand-in refused to read it"}' }
+    if ($after -eq 'notjson') { Out-Answer 200 'not json' }
+    $bodies = Join-Path $PSScriptRoot 'bodies.log'
+    $sent = @(if (Test-Path -LiteralPath $bodies) { Get-Content -LiteralPath $bodies | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable } | Where-Object { $_.path -eq $path } })
+    foreach ($change in $sent) { foreach ($field in $change.body.Keys) { $config[$field] = $change.body[$field] } }
+    if ($after) { foreach ($field in $after.Keys) { $config[$field] = $after[$field] } }
+    Out-Answer 200 (ConvertTo-Json -InputObject $config -Depth 10 -Compress)
 }
 # The organization's hardening reads. Each key is the answer's data: installations (app slugs), outside and blocks (logins),
 # actions and selectedActions (the answer's fields), publicRepos (name, archived, fork and default_branch each),
@@ -1127,6 +1142,12 @@ $repos = @{
     rrDraftNeverPublished = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftNeverPublished }
     rrPublishedThenUpload = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $publishedThenUpload }
 }
+# An organization whose one code security configuration, enforced, enables CodeQL's default setup with $Options.
+# $WriteFail is the status a change to it gets, and $After what a read after the change answers (see the stand-in).
+function New-ScanningOrg([AllowNull()]$Options = @{ allow_advanced = $false; other = 'kept' }, [string]$TargetType = 'organization', [int]$WriteFail = 0, $After = $null) {
+    @{ policies = @(); codeSecurityWriteFail = $WriteFail; codeSecurityAfter = $After; codeSecurity = @(
+            @{ id = 7; name = 'Everything'; target_type = $TargetType; enforcement = 'enforced'; code_scanning_default_setup = 'enabled'; code_scanning_options = $Options }) }
+}
 $orgs = @{
     orgEmpty = @{ policies = @() }
     orgPropertyMissing = @{ policies = @(); contributionSchema = 'missing' }
@@ -1157,6 +1178,20 @@ $orgs = @{
         @{ name = 'Everything'; enforcement = 'enforced'; code_scanning_default_setup = 'enabled'; code_scanning_options = @{ allow_advanced = $false } }
         @{ name = 'Open'; code_scanning_default_setup = 'enabled'; code_scanning_options = @{ allow_advanced = $true } }
         @{ name = 'Off'; code_scanning_default_setup = 'disabled' }) }
+    orgAdvanced = New-ScanningOrg
+    orgAdvancedAlready = New-ScanningOrg -Options @{ allow_advanced = $true }
+    orgAdvancedNoOptions = New-ScanningOrg -Options $null
+    orgAdvancedGlobal = New-ScanningOrg -TargetType 'global'
+    orgAdvancedEnterprise = New-ScanningOrg -TargetType 'enterprise'
+    orgAdvanced204 = New-ScanningOrg -WriteFail 204
+    orgAdvanced400 = New-ScanningOrg -WriteFail 400
+    orgAdvanced403 = New-ScanningOrg -WriteFail 403
+    orgAdvanced409 = New-ScanningOrg -WriteFail 409
+    orgAdvancedSetupChanged = New-ScanningOrg -After @{ code_scanning_default_setup = 'not_set' }
+    orgAdvancedEnforcementChanged = New-ScanningOrg -After @{ enforcement = 'unenforced' }
+    orgAdvancedIgnored = New-ScanningOrg -After @{ code_scanning_options = @{ allow_advanced = $false } }
+    orgAdvancedReadFails = New-ScanningOrg -After 'fail:502'
+    orgAdvancedReadNotJson = New-ScanningOrg -After 'notjson'
     orgScanningNone = @{ policies = @(); codeSecurity = @() }
     orgScanningRefused = @{ policies = @(); codeSecurity = 'fail:403' }
     orgScanningNotJson = @{ policies = @(); codeSecurity = 'notjson' }
@@ -2167,7 +2202,8 @@ try {
     }
 
     # 7g. -OrganizationPolicy also reads the organization's code security configurations and reports the ones that refuse
-    # the turn-off of CodeQL's default setup; it writes nothing for them and never changes the exit code.
+    # the turn-off of CodeQL's default setup; without -AllowAdvancedSetup it writes nothing for them and never changes the
+    # exit code.
     $scanPrefix = 'organization orgScanning: code security configurations: '
     $scanLine = "${scanPrefix}'Everything' enables CodeQL's default setup and doesn't allow advanced setup (enforcement: enforced)"
     $base = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgEmpty')
@@ -2185,6 +2221,43 @@ try {
     Check 'org code scanning: an answer of 100 configurations says it read the first 100 and that any beyond them aren''t named' ($r.ExitCode -eq $base.ExitCode -and $r.Output.Contains('organization orgScanningMany: code security configurations: read the first 100 configurations; any beyond them aren''t named')) $r.Output
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgScanning', '-WhatIf')
     Check 'org code scanning: -WhatIf prints the same line and writes nothing' ($r.ExitCode -eq 0 -and $r.Output.Contains($scanLine) -and $r.Changes.Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
+
+    # With -AllowAdvancedSetup, the run also has each configuration the organization owns allow advanced setup (ADR-0931).
+    # Body is what it sends, or $null for nothing; Line follows the label; Exit is the exit code.
+    $kept = '{"allow_advanced":true,"other":"kept"}'
+    $denied = '; run it as an administrator or security manager of the organization, with a token that has the write:org scope'
+    foreach ($case in @(
+            @{ Name = 'orgAdvanced'; Body = $kept; Line = 'set'; Exit = 0; Says = 'is set, keeping its other options' }
+            @{ Name = 'orgAdvancedNoOptions'; Body = '{"allow_advanced":true}'; Line = 'set'; Exit = 0; Says = 'without options is set' }
+            @{ Name = 'orgAdvancedAlready'; Body = $null; Line = $null; Exit = 0; Says = 'that allows it already gets no write' }
+            @{ Name = 'orgAdvancedGlobal'; Body = $null; Line = $null; Exit = 0; Says = 'of GitHub''s own is named and not written' }
+            @{ Name = 'orgAdvancedEnterprise'; Body = $null; Line = $null; Exit = 0; Says = 'of an enterprise is named and not written' }
+            @{ Name = 'orgAdvanced204'; Body = $kept; Line = 'set'; Exit = 0; Says = 'GitHub answers with 204 is read again and set' }
+            @{ Name = 'orgAdvanced400'; Body = $kept; Line = "not available (HTTP 400: Stand-in refused )$denied"; Exit = 1; Says = 'refused with 400 fails the run' }
+            @{ Name = 'orgAdvanced403'; Body = $kept; Line = "not available (HTTP 403: Stand-in refused )$denied"; Exit = 1; Says = 'refused with 403 names the scope and fails the run' }
+            @{ Name = 'orgAdvanced409'; Body = $kept; Line = 'not available (HTTP 409: Stand-in refused ); GitHub is still at other configuration work: try again later'; Exit = 1; Says = 'refused with 409 says to try again later and fails the run' }
+            @{ Name = 'orgAdvancedSetupChanged'; Body = $kept; Line = "FAILED: the update also changed code_scanning_default_setup from 'enabled' to 'not_set'; set it back in the organization's settings"; Exit = 1; Says = 'whose default setup changed fails the run, naming it' }
+            @{ Name = 'orgAdvancedEnforcementChanged'; Body = $kept; Line = "FAILED: the update also changed enforcement from 'enforced' to 'unenforced'; set it back in the organization's settings"; Exit = 1; Says = 'whose enforcement changed fails the run, naming it' }
+            @{ Name = 'orgAdvancedIgnored'; Body = $kept; Line = "not available (GitHub took the change and the configuration still doesn't allow it)"; Exit = 1; Says = 'that still doesn''t allow it fails the run' }
+            @{ Name = 'orgAdvancedReadFails'; Body = $kept; Line = "sent, but couldn't read the configuration again to check it (HTTP 502: Stand-in refused to read it)"; Exit = 1; Says = 'that can''t be read again fails the run' }
+            @{ Name = 'orgAdvancedReadNotJson'; Body = $kept; Line = "sent, but couldn't read the configuration again to check it (an answer that is not JSON)"; Exit = 1; Says = 'read again as no JSON fails the run' })) {
+        $label = "organization $($case.Name): advanced setup allowed in the code security configuration 'Everything': "
+        $configPath = "orgs/$($case.Name)/code-security/configurations/7"
+        $r = Invoke-Baseline @('-OrganizationPolicy', '-AllowAdvancedSetup', '-Owner', $case.Name)
+        $sent = @($r.Bodies | Where-Object { $_.path -match 'code-security' })
+        $body = if ($sent.Count) { $o = [ordered]@{}; foreach ($p in @($sent[0].body.code_scanning_options.PSObject.Properties | Sort-Object Name)) { $o[$p.Name] = $p.Value }; ConvertTo-Json -Compress -InputObject $o }
+        $sentRight = if ($case.Body) { $sent.Count -eq 1 -and $sent[0].method -eq 'PATCH' -and $sent[0].path -eq $configPath -and @($sent[0].body.PSObject.Properties).Count -eq 1 -and $body -ceq $case.Body } else { $sent.Count -eq 0 }
+        $said = if ($case.Line) { $r.Output.Contains("${label}$($case.Line)") } else { -not $r.Output.Contains($label) }
+        Check "advanced setup: $($case.Name), a configuration $($case.Says)" ($r.ExitCode -eq $case.Exit -and $sentRight -and $said -and $r.Output.Contains("organization $($case.Name): hardening: ")) "exit=$($r.ExitCode) body=$body $($r.Changes -join '|') $($r.Output)"
+    }
+    $r = Invoke-Baseline @('-OrganizationPolicy', '-AllowAdvancedSetup', '-Owner', 'orgAdvanced', '-WhatIf')
+    Check 'advanced setup: -WhatIf says would set and writes nothing' ($r.ExitCode -eq 0 -and $r.Changes.Count -eq 0 -and $r.Output.Contains("organization orgAdvanced: advanced setup allowed in the code security configuration 'Everything': would set")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgAdvanced')
+    Check 'advanced setup: without the switch the configuration is named with the command, and not written' ($r.ExitCode -eq 0 -and -not @($r.Changes | Where-Object { $_ -match 'code-security' }).Count -and $r.Output.Contains('tools/Set-RepositoryBaseline.ps1 -OrganizationPolicy -AllowAdvancedSetup -Owner orgAdvanced')) "$($r.Changes -join '|') $($r.Output)"
+    foreach ($name in 'orgScanningRefused', 'orgScanningNotJson') {
+        $r = Invoke-Baseline @('-OrganizationPolicy', '-AllowAdvancedSetup', '-Owner', $name)
+        Check "advanced setup: $name, whose configurations can't be read, fails the run with the switch" ($r.ExitCode -eq 1 -and $r.Output.Contains("organization ${name}: code security configurations: not available (")) "$($r.ExitCode) $($r.Output)"
+    }
 
     # 7h. -OrganizationPolicy last reports the organization's hardening (ADR-0052): each control on, off or not readable,
     # writing nothing for it and never changing the exit code.
@@ -2298,6 +2371,10 @@ try {
     Check 'params: -RequireChecks auto takes no job names' ($r.ExitCode -ne 0 -and $r.Changes.Count -eq 0 -and $r.Output -match 'pass auto alone') $r.Output
     $r = Invoke-Baseline @('-Repo', 'fresh', '-Owner', 'someone')
     Check 'params: -Owner picks the owner of the repository' (($r.Changes -join '|') -like '*BODY POST repos/someone/fresh/rulesets*') ($r.Changes -join '|')
+    foreach ($with in @('-Repo', 'fresh'), @('-All')) {
+        $r = Invoke-Baseline (@('-AllowAdvancedSetup') + $with)
+        Check "params: -AllowAdvancedSetup is refused with $($with[0]), without -OrganizationPolicy" ($r.ExitCode -ne 0 -and $r.Changes.Count -eq 0 -and $r.Output -match 'pass it with -OrganizationPolicy') $r.Output
+    }
     foreach ($extra in @('-Repo', 'fresh'), @('-All'), @('-RequireChecks', 'auto'), @('-SkipImmutableReleases')) {
         $r = Invoke-Baseline (@('-OrganizationPolicy') + $extra)
         Check "params: -OrganizationPolicy takes no $($extra[0])" ($r.ExitCode -ne 0 -and $r.Changes.Count -eq 0 -and $r.Output -match 'sets the organization.s policy alone') $r.Output

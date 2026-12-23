@@ -267,6 +267,14 @@
     advanced setup, which refuses the turn-off of default setup that .github/workflows/codeql.yml needs (the template's
     ADR-0044), as a report that changes nothing and never fails the run.
 
+    -AllowAdvancedSetup, only with -OrganizationPolicy, also sets each of those configurations that the organization
+    owns to allow advanced setup (the template's ADR-0931): it sends the code scanning options it read with
+    allow_advanced on, and nothing else, then reads the configuration again and fails, naming the field, where its
+    default setup or its enforcement changed. GitHub's own and an enterprise's configurations are named and left alone.
+    With the switch, a read or a write GitHub refuses exits 1, and one it answers with HTTP 409, while other
+    configuration work runs, says to try again later; -WhatIf says would set. It needs an administrator or security
+    manager of the organization, with the write:org scope, which admin:org includes.
+
     Last, it reports the organization's hardening (the template's ADR-0052), each control as on, off or not readable
     with the reason, changing none and never failing the run, -WhatIf printing the same: two-factor authentication
     required; members' base permission read or none; only owners creating public repositories, changing visibility,
@@ -312,6 +320,9 @@ param(
     # code-review workflows of every repository, instead of each repository's own. Only with -Owner; an organization
     # owner runs it, with the admin:org scope, on GitHub Team or above.
     [switch]$OrganizationPolicy,
+    # Also sets each code security configuration of the organization that refuses the turn-off of CodeQL's default setup
+    # to allow advanced setup (the template's ADR-0931). Only with -OrganizationPolicy.
+    [switch]$AllowAdvancedSetup,
     # Leaves immutable releases off in each repository, for one whose releases get files after they are published. A
     # repository records the same with its mutable_releases answer instead, which every run reads.
     [switch]$SkipImmutableReleases,
@@ -332,6 +343,7 @@ if ($Repo -cmatch '^([A-Za-z0-9][A-Za-z0-9-]*)/([A-Za-z0-9._-]+)\z') {
 }
 elseif ($Repo.Contains('/')) { throw "-Repo $Repo is not <owner>/<name>: an owner has only ASCII letters, digits and hyphens, and a name only ASCII letters, digits, '.', '_' and '-'." }
 if ($OrganizationPolicy -and ($Repo -or $All -or $RequireChecks.Count -or $SkipImmutableReleases)) { throw '-OrganizationPolicy sets the organization''s policy alone: pass it with -Owner only.' }
+if ($AllowAdvancedSetup -and -not $OrganizationPolicy) { throw '-AllowAdvancedSetup changes the organization''s code security configurations: pass it with -OrganizationPolicy.' }
 if (-not $Repo -and -not $All -and -not $OrganizationPolicy) { throw 'Pass -Repo <name> or -All, or -OrganizationPolicy.' }
 if ($Repo -and $All) { throw 'Pass -Repo or -All, not both.' }
 if ($Merge -and -not $Repo) { throw '-Merge auto needs -Repo: it sets up one repository''s merge gate before its AGENTS.md says merge: auto.' }
@@ -878,7 +890,7 @@ function Write-CodeScanningNotice([string]$Name, $Ruleset) {
     Write-Host "${Name}: notice: CodeQL's default setup runs $suite, not the extended one the baseline uses, and this script doesn't switch a repository whose ruleset already has a code-scanning rule. To switch it by hand: gh api -X PATCH repos/$Owner/$Name/code-scanning/default-setup -f query_suite=extended. The extended suite can raise new alerts, and the ruleset's code-scanning rule may then block merges on them."
 }
 
-$defaultSetupHint = "Where the organization's security configuration sets code scanning, an owner sets it to 'Enabled with advanced setup allowed' or leaves code scanning out of it; then run this again"
+$defaultSetupHint = "Where the organization's security configuration sets code scanning, an owner sets it to 'Enabled with advanced setup allowed' or leaves code scanning out of it, or runs this with -OrganizationPolicy -AllowAdvancedSetup where the organization owns the configuration; then run this again"
 
 function Set-DefaultSetupOff([string]$Name) { Invoke-HostWrite PATCH "repos/$Owner/$Name/code-scanning/default-setup" @{ state = 'not-configured' } }
 
@@ -2468,8 +2480,10 @@ function Set-OrganizationEventPolicy {
 
 # Reports the organization's code security configurations that enable CodeQL's default setup without allowing advanced
 # setup, because GitHub refuses a CodeQL workflow's results in a repository such a configuration applies to, the
-# template's ADR-0044. It is read-only, so a refused read or a configuration it names never fails the run. It reads one
-# page of 100 configurations and says so when the answer fills it.
+# template's ADR-0044. It writes nothing, and with -AllowAdvancedSetup hands each of them the organization owns to
+# Set-AdvancedSetup. Returns $false only with that switch, where the read or a write failed; without it, a refused read
+# or a configuration it names never fails the run. It reads one page of 100 configurations and says so when the answer
+# fills it.
 function Write-OrganizationCodeScanningReport {
     $prefix = "organization ${Owner}: code security configurations: "
     $read = Invoke-HostApi gh "orgs/$Owner/code-security/configurations?per_page=100"
@@ -2478,15 +2492,47 @@ function Write-OrganizationCodeScanningReport {
     if ($read.Status -ne 200 -or $null -eq $answer) {
         $reason = if ($read.Status -eq 200) { 'an answer that is not JSON' } else { Get-FailureReason $read }
         Write-Host "${prefix}not available ($reason); run it as an administrator or security manager of the organization, with a token that has the read:org scope"
-        return
+        return -not $AllowAdvancedSetup
     }
+    $done = $true
     $refusing = @(@($answer) | Where-Object { $_ -and $_.code_scanning_default_setup -eq 'enabled' -and $_.code_scanning_options.allow_advanced -ne $true })
     if (-not $refusing.Count) { Write-Host "${prefix}none enables CodeQL's default setup without allowing advanced setup" }
     foreach ($config in $refusing) {
         $enforcement = if ($config.enforcement) { "$($config.enforcement)" } else { 'not reported' }
-        Write-Host "${prefix}'$($config.name)' enables CodeQL's default setup and doesn't allow advanced setup (enforcement: $enforcement), so it refuses the turn-off that .github/workflows/codeql.yml's results need; an owner sets its code scanning to 'Enabled with advanced setup allowed' or leaves code scanning out of it, then runs tools/Set-RepositoryBaseline.ps1 -Repo $Owner/<name> again"
+        Write-Host "${prefix}'$($config.name)' enables CodeQL's default setup and doesn't allow advanced setup (enforcement: $enforcement), so it refuses the turn-off that .github/workflows/codeql.yml's results need; an owner sets its code scanning to 'Enabled with advanced setup allowed' or leaves code scanning out of it, or, where the organization owns it, runs tools/Set-RepositoryBaseline.ps1 -OrganizationPolicy -AllowAdvancedSetup -Owner $Owner, then runs tools/Set-RepositoryBaseline.ps1 -Repo $Owner/<name> again"
+        if ($AllowAdvancedSetup -and $config.target_type -eq 'organization' -and -not (Set-AdvancedSetup $config)) { $done = $false }
     }
     if (@($answer).Count -eq 100) { Write-Host "${prefix}read the first 100 configurations; any beyond them aren't named" }
+    $done
+}
+
+# Allows advanced setup in one of the organization's code security configurations and changes nothing else in it (the
+# template's ADR-0931). GitHub's documentation doesn't say that a field left out of the update keeps its value, so this
+# sends the code scanning options as it read them, with allow_advanced on, and reads the configuration again: a default
+# setup or an enforcement that changed fails the run, named. Returns whether it is set, or would be.
+function Set-AdvancedSetup {
+    [CmdletBinding(SupportsShouldProcess)]
+    param($Config)
+    $label = "organization ${Owner}: advanced setup allowed in the code security configuration '$($Config.name)'"
+    $path = "orgs/$Owner/code-security/configurations/$($Config.id)"
+    if (-not $PSCmdlet.ShouldProcess("orgs/$Owner", "allow advanced setup in '$($Config.name)'")) { Write-Host "${label}: would set"; return $true }
+    $options = @{ allow_advanced = $true }
+    foreach ($option in @(if ($Config.code_scanning_options) { $Config.code_scanning_options.PSObject.Properties })) { if ($option.Name -ne 'allow_advanced') { $options[$option.Name] = $option.Value } }
+    $result = Invoke-HostWrite PATCH $path @{ code_scanning_options = $options }
+    if ($result.Status -eq 409) { Write-Host "${label}: not available ($(Get-FailureReason $result)); GitHub is still at other configuration work: try again later"; return $false }
+    if ($result.Status -lt 200 -or $result.Status -ge 300) { Write-Host "${label}: not available ($(Get-FailureReason $result)); run it as an administrator or security manager of the organization, with a token that has the write:org scope"; return $false }
+    $read = Invoke-HostApi gh $path
+    $now = if ($read.Status -eq 200) { try { $read.Body | ConvertFrom-Json -ErrorAction Stop } catch { $null } }
+    if ($null -eq $now) {
+        $reason = if ($read.Status -eq 200) { 'an answer that is not JSON' } else { Get-FailureReason $read }
+        Write-Host "${label}: sent, but couldn't read the configuration again to check it ($reason)"
+        return $false
+    }
+    $changed = @('code_scanning_default_setup', 'enforcement' | Where-Object { "$($now.$_)" -cne "$($Config.$_)" } | ForEach-Object { "$_ from '$($Config.$_)' to '$($now.$_)'" })
+    if ($changed.Count) { Write-Host "${label}: FAILED: the update also changed $($changed -join ' and '); set it back in the organization's settings" -ForegroundColor Red; return $false }
+    if ($now.code_scanning_options.allow_advanced -ne $true) { Write-Host "${label}: not available (GitHub took the change and the configuration still doesn't allow it)"; return $false }
+    Write-Host "${label}: set"
+    $true
 }
 
 # The hardening report reads each list in pages of this many, until a page comes back short.
@@ -2648,7 +2694,7 @@ function Write-OrganizationHardeningReport {
     Write-Host "${prefix}blocked users: $(Format-HardeningNames "orgs/$Owner/blocks" 'login'); an owner blocks an account in Settings > Moderation > Blocked users, or with gh api -X PUT orgs/$Owner/blocks/<login>"
 }
 
-if ($OrganizationPolicy) { $workflow = Set-OrganizationWorkflowPermissions; $forkApproval = Set-OrganizationForkApproval; $policy = Set-OrganizationEventPolicy; $property = Set-OrganizationContributionProperty; Write-OrganizationCodeScanningReport; Write-OrganizationHardeningReport; if ($workflow -and $forkApproval -and $policy -and $property) { exit 0 } else { exit 1 } }
+if ($OrganizationPolicy) { $workflow = Set-OrganizationWorkflowPermissions; $forkApproval = Set-OrganizationForkApproval; $policy = Set-OrganizationEventPolicy; $property = Set-OrganizationContributionProperty; $scanning = Write-OrganizationCodeScanningReport; Write-OrganizationHardeningReport; if ($workflow -and $forkApproval -and $policy -and $property -and $scanning) { exit 0 } else { exit 1 } }
 $failed = $false
 foreach ($name in Get-Targets) {
     try { Set-Baseline $name } catch { Write-Host "${name}: FAILED: $($_.Exception.Message)" -ForegroundColor Red; $failed = $true }
