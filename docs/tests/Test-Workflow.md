@@ -610,6 +610,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - ship-plan makes its follow-up check before it stops on a plan whose state says finish-plan
   - **For:** Always
+- ship-plan pushes past a failed gate only when each stage that failed is one the plan's Decisions leave to a CI job they name
+  - **For:** Always
 - ship-plan's Merge Step keeps both sides' rows of an index table in number order
   - **For:** Always
 

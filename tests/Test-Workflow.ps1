@@ -3210,6 +3210,9 @@ Check 'workflow: ship-plan''s Merge Step keeps both sides'' rows of an index tab
 # A pull request an earlier step opened and pushed still needs what a new one gets.
 $m = @(Get-MissingText $shipFiles ('or `PLAN.md` has a `Completes:` line or an `Issue:` line', 'Ask for it too when this bullet pushed nothing and NCode Review has no review of the pull request''s head', '`integrate` is `pull-request` and the plan has an open pull request, whether item 6 opened it, pushed to it or found nothing to push'))
 Check 'workflow: ship-plan brings an open pull request it pushes nothing to up to date: its `Closes` lines, a review of its head and the watch' (-not $m) ($m -join '; ')
+# The plan format lets a plan leave a check whose tool the machine lacks to CI.
+$m = @(Get-MissingText $shipFiles ('When the gate failed only at a stage or command that a line under the plan''s Decisions leaves to a CI job it names, for the reason that line gives, such as a test host this machine lacks, don''t stop', 'or the output doesn''t show the stage that failed, stop as above'))
+Check 'workflow: ship-plan pushes past a failed gate only when each stage that failed is one the plan''s Decisions leave to a CI job they name' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
