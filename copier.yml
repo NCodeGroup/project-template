@@ -140,6 +140,7 @@ _exclude:
     docs/decisions/project-template/0148-csharp-is-formatted-in-the-gate-and-files-carry-the-spdx-header.md
     docs/decisions/project-template/0155-dotnet-code-targets-only-lts-releases-and-prose-names-no-dotnet-version.md
     docs/decisions/project-template/0156-byte-arrays-are-the-exception-and-secrets-live-in-pinned-pooled-buffers.md
+    docs/decisions/project-template/0159-array-creation-is-not-a-nested-call.md
     {% endif %}
   - |-
     {% if stack is defined and nuget_package is defined and not (stack == 'dotnet' and nuget_package) %}
