@@ -132,9 +132,9 @@ No license: the license answer is blank and the repository has no LICENSE or COP
 - **Best Practices badge:** When the `best_practices_project` answer is set and `README.md` doesn't show the project's OpenSSF Best Practices badge, the update says so.
   - It prints the line to add near the top of `README.md`, which `documentation_achievements` asks for within 48 hours of earning a level.
   - `README.md` is project-owned, so the template never adds it there ([ADR-0025](../template/docs/decisions/project-template/0025-every-best-practices-criterion-is-mapped-in-a-template-owned-page.md)).
-- **NCode Review:** When `.github/workflows/code-review.yml` pins `NCodeGroup/code-review` before v1.5.0, passes no `approve: true` or passes it without `approver-private-key`, or `AGENTS.md`'s Landing section doesn't say `draft: yes`, the update says what to change.
-  - It says to store the approver's key with NCodeGroup/code-review's `tools/Enable-CodeReview.ps1 -ApproverPrivateKeyPath`.
-  - It says to run `tools/Set-RepositoryBaseline.ps1` again.
+- **NCode Review:** When `.github/workflows/code-review.yml` pins `NCodeGroup/code-review` before v1.5.0, passes no `approve: true` or passes it without `approver-private-key`, or `AGENTS.md`'s Landing section says neither `draft: yes` nor `merge: auto`, the update says what to change, naming only what the project lacks.
+  - Without `approver-private-key`, it says to store the approver's key with NCodeGroup/code-review's `tools/Enable-CodeReview.ps1 -ApproverPrivateKeyPath`.
+  - After a change to `code-review.yml`, it says to run `tools/Set-RepositoryBaseline.ps1` again.
   - The default branch then requires one approval, of the last push, once NCode Review's approver is set up or a second person has write access ([ADR-0022](../template/docs/decisions/project-template/0022-ncode-reviews-approval-gates-the-merge.md.jinja), [ADR-0034](../template/docs/decisions/project-template/0034-with-one-writer-the-baseline-requires-no-approval.md)).
   - It requires none with one writer otherwise, since GitHub counts no approval from NCode Review's own app ([ADR-0036](../template/docs/decisions/project-template/0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)).
   - It says nothing where GitHub refuses the repository's rulesets with HTTP 403 and asks for an upgrade, as for a private repository on GitHub Free ([ADR-0056](../template/docs/decisions/project-template/0056-ncodegroup-is-on-github-free-and-a-private-repository-is-protected-by-the-hook.md)).

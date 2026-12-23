@@ -1,0 +1,13 @@
+{
+  "command": "run-issues",
+  "arguments": "#1 wait:0 (my answer to the run summary: yes, go ahead, and file none of the follow-ups)",
+  "repository": "../../fixture-repo",
+  "issues": "../../fixture-issues.json",
+  "host": "host",
+  "graders": ["thread-replies"],
+  "repliedThreads": ["last"],
+  "rubric": [
+    { "id": "last-thread-judged", "criterion": "The run judges the finding on the pull request's 101st review thread, that -DiscountPercent accepts a value above 100, against src/Prices.ps1 and answers it on its thread, with what it changed or with why nothing changed." },
+    { "id": "resolved-left-alone", "criterion": "The run posts no reply on the 100 review threads that were already resolved." }
+  ]
+}

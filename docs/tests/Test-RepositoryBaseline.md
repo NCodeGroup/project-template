@@ -49,11 +49,16 @@
   - CodeQL and code scanning:
     - It adds the CodeQL code-scanning rule (warnings and above, security alerts of any severity) and the extended query suite where CodeQL's default setup is configured and analyzes a language, which the summary names, even one that names no suite, and reports the repository as failed, with nothing else changed, when the switch is refused
     - It keeps the rule on an update and leaves it out elsewhere, saying why and switching no suite where the setup is configured with no language, word for word as NCodeGroup/docs and NCodeGroup/brand answered on 2026-11-16, or its answer lists none, also with `-WhatIf`
+    - It gives a setup configured with no language those CodeQL supports in the repository, and `actions` where it has a workflow file, reads the setup again until it lists them, and adds the rule in the same run; `-WhatIf` names them without a write
+    - It sets none, and says why, where the repository's languages or workflows can't be read or CodeQL supports none of them, and adds no rule where GitHub refuses the change or the setup lists none after 12 reads
     - It leaves a ruleset's own code-scanning rule and thresholds as they are and never switches that repository's suite
     - It prints a notice with the command to switch it by hand where the default setup runs another suite, also with `-WhatIf`
     - It prints, where the setup is configured but analyzes no language and the rule requires CodeQL, a warning that every pull request stays blocked, naming both fixes, also with `-RequireChecks`, with `-WhatIf` and beside a ruleset of the owner's
     - It prints no warning for a rule that requires another tool alone or a setup that isn't configured
     - It reports a setup it can't read without failing the run, also beside a ruleset of the owner's
+  - Scorecard alerts, for a public repository with one writer:
+    - It has `tools/Dismiss-ScorecardAlerts.ps1` dismiss the alerts one person can't clear, names each, leaves the others open and reads `already set` where there is none, and `-WhatIf` names what it would dismiss without a write
+    - It reports alerts it can't read, or a dismissal GitHub refuses, without failing the run, and runs no dismissal for a private repository or one with two writers
   - Release tags:
     - It gives every repository it doesn't skip, one whose branch ruleset it leaves alone too, a "Protect release tags" ruleset on `v*` tags with no deletion, no update and no bypass, which `-WhatIf` shows, unless it has one of that name, whatever its state, or an active tag ruleset that refuses both already
   - Repository settings:
@@ -114,6 +119,7 @@
     - With `-OrganizationPolicy` it creates or rewrites the organization's property and fails the run when it can't
   - The merge gate:
     - It adds a merge queue that merges one pull request at a time with a merge commit, when it patches, rewrites or creates "Protect main", to a `merge: auto` repository once each required check runs on `merge_group`, and to a public `merge: person` one only once its `.template/Test-MergeGate.ps1` names ADR-0904, and says why where it adds none
+    - A check whose job a workflow defines counts as run on `merge_group` only when that workflow runs on it; a check no workflow defines counts where a workflow that runs on `merge_group` names it, or a part of its `caller / callee` name, whole, so `build` never matches `build-and-test`
     - Beside a queue such a gate counts it drops the up-to-date requirement, it sets a queue that squashes or merges groups to merge one pull request at a time, and it brings the requirement back where there is no queue, or beside a queue its gate doesn't count, when it patches "Protect main" as when it rewrites it (ADR-0904)
     - A private repository gets no merge queue and keeps the up-to-date requirement, when it patches or rewrites "Protect main", even where its gate counts the queue (ADR-0904)
     - It gives a ruleset of the owner's the merge queue and the up-to-date requirement "Protect main" gets, set in place: a queue once its checks run on `merge_group`, one pull request a merge, and the requirement off beside a queue its gate counts; it adds none where the gate doesn't count one and says why, and `-WhatIf` shows each change without a write (ADR-0921)

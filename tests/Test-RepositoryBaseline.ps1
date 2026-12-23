@@ -28,8 +28,8 @@
     even with approve: true, an earlier one has both turned off (plain run, -RequireChecks, -WhatIf, a refusal), an
     owner's has both turned off too (with one writer only) and keeps its approvals with two writers or a list it
     can't read, a refusal gets a notice with the command, a list it can't read or that is not JSON is named, an empty
-    list or one with a bot counts as one writer, and a public one gets a notice naming
-    tools/Dismiss-ScorecardAlerts.ps1;
+    list or one with a bot counts as one writer, and a public one has tools/Dismiss-ScorecardAlerts.ps1 run for it,
+    whose dismissals, refusals and unreadable alerts the run reports;
     that where NCode Review's approver is set up (the input and the code-review environment's secret), the ruleset requires one
     approval, of the last push, with one writer too, an earlier one is raised, and a missing or unreadable secret is named and
     requires none;
@@ -369,6 +369,10 @@ if ($path -match '^repos/[^/]+/([^/]+)/code-scanning/default-setup$') {
     $answer = @{ state = $codeql }
     if ("$($repo.suite)") { $answer.query_suite = "$($repo.suite)" }
     if ($null -ne $repo.languages) { $answer.languages = @($repo.languages) }
+    # languagesAfter lists the setup's languages from the second read after a change that names languages.
+    $calls = @(Get-Content -LiteralPath $log)
+    $at = [array]::IndexOf($calls, "BODY PATCH $path")
+    if ($repo.languagesAfter -and $at -ge 0 -and @($calls[$at..($calls.Count - 1)] | Where-Object { $_ -like "api*$path" -and $_ -notlike '*-X*' }).Count -ge 2) { $answer.languages = @($repo.languagesAfter) }
     $status = 200; $body = ConvertTo-Json -InputObject $answer
     if ($codeql -eq 'fail:none') { exit 1 }
     if ($codeql -eq '404') { $status = 404; $body = '{"message":"Not Found"}' }
@@ -385,6 +389,23 @@ if ($path -match '^repos/[^/]+/([^/]+)/collaborators\?') {
     if ($writers -is [string] -and $writers.StartsWith('fail:')) { Out-Answer ([int]$writers.Substring(5)) '{"message":"Stand-in refused to read them"}' }
     if ($writers -is [string] -and $writers -eq 'notjson') { Out-Answer 200 'not json' }
     Out-Answer 200 (ConvertTo-Json -Compress -InputObject @(@($writers | Where-Object { $_ }) | ForEach-Object { if ($_.StartsWith('bot:')) { @{ login = $_.Substring(4); type = 'Bot'; role_name = 'write' } } else { @{ login = $_; type = 'User'; role_name = 'write' } } }))
+}
+# The languages GitHub finds in a repository: repoLanguages is a list of names (none when it has no such field),
+# fail:<code>, or list, an answer that is a list instead of an object.
+if ($path -match '^repos/[^/]+/([^/]+)/languages$') {
+    $found = $data.repos[$Matches[1]].repoLanguages
+    if ($found -is [string] -and $found.StartsWith('fail:')) { Out-Answer ([int]$found.Substring(5)) '{"message":"Stand-in refused to read them"}' }
+    if ($found -is [string] -and $found -eq 'list') { Out-Answer 200 '["C#"]' }
+    $answer = [ordered]@{}
+    foreach ($name in @($found | Where-Object { $_ })) { $answer[$name] = 1000 }
+    Out-Answer 200 (ConvertTo-Json -Compress -InputObject $answer)
+}
+# A repository's open Scorecard alerts: scorecardAlerts is a list of alert numbers and check names, <number>:<check>, or
+# fail:<code>.
+if ($path -match '^repos/[^/]+/([^/]+)/code-scanning/alerts\?') {
+    $alerts = $data.repos[$Matches[1]].scorecardAlerts
+    if ($alerts -is [string] -and $alerts.StartsWith('fail:')) { Out-Answer ([int]$alerts.Substring(5)) '{"message":"Stand-in refused to read them"}' }
+    Out-Answer 200 (ConvertTo-Json -Compress -Depth 5 -InputObject @(@($alerts | Where-Object { $_ }) | ForEach-Object { $number, $check = "$_" -split ':', 2; @{ number = [int]$number; rule = @{ name = $check } } }))
 }
 # The approver's secret in the code-review environment: approverSecret is present (200), missing (404) or fail:<code>.
 if ($path -match '^repos/[^/]+/([^/]+)/environments/code-review/secrets/NCODE_REVIEW_APPROVER_PRIVATE_KEY$') {
@@ -594,6 +615,14 @@ function New-GateRepo([string]$Merge = '- merge: auto', $Rulesets = @(New-GateRu
     if ($Reader) { $texts['.template/Test-MergeGate.ps1'] = "# Counts a merge queue in place of the up-to-date requirement (the template's ADR-0904).`n" }
     New-Repo -Workflows (@('AGENTS.md', '.copier-answers.yml', '.github/workflows/code-review.yml', '.github/workflows/ci.yml', '.github/workflows/dependency-review.yml') + @(if ($Reader) { '.template/Test-MergeGate.ps1' })) -WorkflowText $texts -Rulesets $Rulesets -Visibility $Visibility -RulesetRefusal $RulesetRefusal -AutoMerge $AutoMerge -ApproverSecret 'present' -SecretScanning 'enabled' -PushProtection 'enabled' -Security $allSecurityOn -Writers @('maintainer') -GateIssues $GateIssues -WriteFails $WriteFails
 }
+# A public merge: person repository whose gate counts a merge queue and whose "Protect main" has none and requires
+# $Checks: New-GateRepo's, with one workflow more, $File, whose text is $Text.
+function New-NamedCheckRepo([string[]]$Checks, [string]$File, [string]$Text) {
+    $repo = New-GateRepo -Merge '' -Reader -Rulesets @(New-Ruleset 'Protect main' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks $Checks)
+    $repo.workflows += $File
+    $repo.workflowText[$File] = $Text
+    $repo
+}
 function New-Pull([int]$Number, [string]$Sha, [string]$MergedAt) { @{ number = $Number; head = @{ sha = $Sha }; merged_at = if ($MergedAt) { $MergedAt } else { $null } } }
 function New-CheckRun([long]$Id, [string]$Name, [string]$Conclusion = 'success', [long]$Suite = 1, [long]$App = 15368, [string]$Slug = 'github-actions', [string]$Status = 'completed') {
     @{ id = $Id; name = $Name; status = $Status; conclusion = if ($Status -eq 'completed') { $Conclusion } else { $null }; app = @{ id = $App; slug = $Slug }; check_suite = @{ id = $Suite } }
@@ -721,6 +750,17 @@ $repos = @{
     noLanguage = New-Repo -CodeQL 'raw:{"state":"configured","languages":[],"query_suite":"extended","threat_model":"remote","updated_at":null,"schedule":null,"runner_type":"standard","runner_label":""}'
     noLanguageListed = New-Repo -Languages $null
     noLanguageSwitch = New-Repo -Languages @()
+    # A setup with no language in a repository that has some CodeQL supports: it lists them after the change, never
+    # lists them, GitHub refuses the change, or the repository's languages or workflows can't be read; and one CodeQL
+    # supports none of.
+    setLanguages = (New-Repo -Languages @() -Workflows @('.github/workflows/ci.yml')) + @{ repoLanguages = @('C#', 'TypeScript', 'JavaScript', 'HTML'); languagesAfter = @('actions', 'csharp', 'javascript-typescript') }
+    setLanguagesNever = (New-Repo -Languages @()) + @{ repoLanguages = @('Python') }
+    setLanguagesRefused = (New-Repo -Languages @() -WriteFails @{ 'code-scanning/default-setup' = 403 }) + @{ repoLanguages = @('Go') }
+    setLanguagesUnreadable = (New-Repo -Languages @()) + @{ repoLanguages = 'fail:500' }
+    setLanguagesNoWorkflows = (New-Repo -Languages @() -Workflows @('fail:500')) + @{ repoLanguages = @('Go') }
+    setLanguagesList = (New-Repo -Languages @()) + @{ repoLanguages = 'list' }
+    setLanguagesOther = (New-Repo -Languages @()) + @{ repoLanguages = @('HTML', 'Rust') }
+    oursSetLanguages = (New-Repo -Languages @() -Rulesets @((New-Ruleset 'Protect main' $scanTypes))) + @{ repoLanguages = @('Ruby'); languagesAfter = @('ruby') }
     oursScanNoLanguage = New-Repo -Languages @() -Rulesets @((New-Ruleset 'Protect main' $scanTypes))
     ownedThenOursScanNoLanguage = New-Repo -Languages @() -Rulesets @((New-Ruleset 'owner rules'), (New-Ruleset 'Protect main' $scanTypes))
     # A kept rule that requires another tool's results alone, on a setup with no language: it waits for none of
@@ -765,6 +805,11 @@ $repos = @{
     writersUnreadable = New-Repo -Writers 'fail:403' -Workflows @('.github/workflows/code-review.yml') -WorkflowText @{ '.github/workflows/code-review.yml' = $approveYaml }
     writersUnreadableOurs = New-Repo -CodeQL 'not-configured' -Languages @() -Writers 'fail:403' -Rulesets @((New-Ruleset 'Protect main' -LastPush $true -Approvals 1))
     solePrivate = New-Repo -Writers @('maintainer') -Visibility 'private'
+    # Open Scorecard alerts of a public repository with one writer: two one person can't clear and one the project can,
+    # alerts that can't be read, and one whose dismissal GitHub refuses.
+    soleAlerts = (New-Repo -Writers @('maintainer')) + @{ scorecardAlerts = @('3:Branch-Protection', '5:Pinned-Dependencies', '8:Contributors') }
+    soleAlertsUnreadable = (New-Repo -Writers @('maintainer')) + @{ scorecardAlerts = 'fail:403' }
+    soleAlertsRefused = (New-Repo -Writers @('maintainer') -WriteFails @{ 'code-scanning/alerts/3' = 403 }) + @{ scorecardAlerts = @('3:Branch-Protection') }
     twoOwnedApproval = New-Repo -Rulesets @((New-Ruleset 'owner rules' -Approvals 1))
     twoOwnedLastPush = New-Repo -Rulesets @((New-Ruleset 'owner rules' -Approvals 1 -LastPush $true))
     unreadableOwned = New-Repo -Writers 'fail:403' -Rulesets @((New-Ruleset 'owner rules' -Approvals 1 -LastPush $true))
@@ -988,6 +1033,12 @@ $repos = @{
     mgOwnerStrict = New-GateRepo -Reader -Rulesets @(& { $set = New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review'; $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'MERGE'; max_entries_to_merge = 1; min_entries_to_merge = 1 } }; $set })
     mgOwnerSquashOnly = New-GateRepo -Reader -Rulesets @(& { $set = New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review'; @($set.rules | Where-Object type -eq 'pull_request')[0].parameters.allowed_merge_methods = @('squash', 'rebase'); $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'SQUASH'; max_entries_to_merge = 5; min_entries_to_merge = 1 } }; $set })
     mgOwnerLoose = New-GateRepo -Reader -Rulesets @(& { $set = New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review'; @($set.rules | Where-Object type -eq 'required_status_checks')[0].parameters.strict_required_status_checks_policy = $false; $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'MERGE'; max_entries_to_merge = 1; min_entries_to_merge = 1 } }; $set })
+    # ci.yml runs on merge_group and defines build-and-test. mgShortNames also requires build and test, which main.yml
+    # alone defines, on pull_request; mgNamedCheck requires shared / test, whose caller job ci.yml names whole, and
+    # mgPartNamed shared / lint, whose parts it holds only inside longer names.
+    mgShortNames = New-NamedCheckRepo @('build-and-test', 'build', 'test') '.github/workflows/main.yml' "on:`n  pull_request:`njobs:`n  build:`n    runs-on: ubuntu-latest`n  test:`n    runs-on: ubuntu-latest`n"
+    mgNamedCheck = New-NamedCheckRepo @('build-and-test', 'shared / test') '.github/workflows/shared.yml' "on:`n  merge_group:`njobs:`n  shared:`n    uses: ./.github/workflows/reusable.yml`n"
+    mgPartNamed = New-NamedCheckRepo @('build-and-test', 'shared / lint') '.github/workflows/shared.yml' "on:`n  merge_group:`njobs:`n  shared-tools:`n    steps:`n      - run: pnpm lint`n"
     mgOwnerNoGroup = New-GateRepo -Merge '' -Reader -Rulesets @(New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Reference tests')
     mgOwnerRebaseOnly = New-GateRepo -Reader -Rulesets @(& { $set = New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review'; @($set.rules | Where-Object type -eq 'pull_request')[0].parameters.allowed_merge_methods = @('rebase'); $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'SQUASH'; max_entries_to_merge = 5; min_entries_to_merge = 1 } }; $set })
     mgOwnerAllMethods = New-GateRepo -Reader -Rulesets @(& { $set = New-Ruleset 'Main rules' -Types deletion, non_fast_forward, pull_request, required_status_checks, code_scanning -Approvals 1 -LastPush $true -Checks 'build-and-test', 'Markdown checks', 'Dependency review'; @($set.rules | Where-Object type -eq 'pull_request')[0].parameters.allowed_merge_methods = @('squash', 'rebase', 'merge'); $set.rules = @($set.rules) + @{ type = 'merge_queue'; parameters = @{ merge_method = 'SQUASH'; max_entries_to_merge = 5; min_entries_to_merge = 1 } }; $set })
@@ -1192,7 +1243,7 @@ $bodyLog = Join-Path $bin 'bodies.log'
 # body it sent with its method and path, and the bodies of the last "Protect main" and "Protect release tags" it sent.
 function Invoke-Baseline([string[]]$Arguments) {
     foreach ($file in $calls, $bodyLog) { if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force } }
-    $output = & pwsh -NoProfile -File $script @Arguments 2>&1 | Out-String
+    $output = & pwsh -NoProfile -File $script -SetupPause 0 @Arguments 2>&1 | Out-String
     $exitCode = $LASTEXITCODE
     $log = if (Test-Path -LiteralPath $calls) { Get-Content -LiteralPath $calls } else { @() }
     $sent = @(if (Test-Path -LiteralPath $bodyLog) { Get-Content -LiteralPath $bodyLog | ForEach-Object { $_ | ConvertFrom-Json } })
@@ -1332,10 +1383,27 @@ try {
     Check 'languages: a setup configured with a language gets the code-scanning rule and the switch, and the summary names the language' ((@($r.Body.rules.type) -contains 'code_scanning') -and (($r.Changes -join '|') -match [regex]::Escape('api -X PATCH repos/NCodeGroup/oneLanguage/code-scanning/default-setup -f query_suite=extended')) -and $r.Output.Contains("done: oneLanguage (main): create 'Protect main' with 0 required check(s), and a code-scanning rule (CodeQL's default setup analyzes actions); switch CodeQL from the default query suite to extended")) "$(@($r.Body.rules.type) -join ',') $($r.Changes -join '|') $($r.Output)"
     foreach ($name in 'noLanguage', 'noLanguageListed') {
         $r = Invoke-Baseline @('-Repo', $name)
-        Check "languages: a setup configured with no language gets no code-scanning rule, and the run says why and how to add it ($name)" ((@($r.Body.rules.type) -join ',') -eq 'deletion,non_fast_forward,pull_request' -and $r.Output.Contains("${name}: notice: CodeQL's default setup is configured but analyzes no language, so CodeQL would run on no pull request and a code-scanning rule would block every merge") -and $r.Output.Contains('a later run then adds the rule') -and $r.Output.Contains("done: $name (main): create 'Protect main' with 0 required check(s), and no code-scanning rule (CodeQL's default setup analyzes no language)")) "$(@($r.Body.rules.type) -join ',') $($r.Output)"
+        Check "languages: a setup configured with no language gets no code-scanning rule, and the run says why and how to add it ($name)" ((@($r.Body.rules.type) -join ',') -eq 'deletion,non_fast_forward,pull_request' -and $r.Output.Contains("${name}: notice: CodeQL's default setup is configured but analyzes no language, so CodeQL would run on no pull request and a code-scanning rule would block every merge") -and $r.Output.Contains('a later run adds the rule once the setup lists one') -and $r.Output.Contains("${name}: CodeQL's default setup languages: not set (CodeQL supports no language GitHub finds in the repository, and it has no workflow file)") -and $r.Output.Contains("done: $name (main): create 'Protect main' with 0 required check(s), and no code-scanning rule (CodeQL's default setup analyzes no language)")) "$(@($r.Body.rules.type) -join ',') $($r.Output)"
     }
     $r = Invoke-Baseline @('-Repo', 'noLanguage', '-WhatIf')
     Check 'languages: -WhatIf says why the rule is left out, and changes nothing' ($r.Changes.Count -eq 0 -and $r.Output.Contains("noLanguage: notice: CodeQL's default setup is configured but analyzes no language") -and $r.Output.Contains("would: noLanguage (main): create 'Protect main' with 0 required check(s), and no code-scanning rule (CodeQL's default setup analyzes no language)")) "$($r.Changes -join '|') $($r.Output)"
+    # Such a setup gets the languages CodeQL supports in the repository, and is read again until it lists them.
+    $r = Invoke-Baseline @('-Repo', 'setLanguages')
+    $sent = @($r.Bodies | Where-Object { $_.path -eq 'repos/NCodeGroup/setLanguages/code-scanning/default-setup' })
+    Check 'languages: a setup configured with no language gets those CodeQL supports in the repository, and the ruleset its code-scanning rule in the same run' ($r.ExitCode -eq 0 -and $sent.Count -eq 1 -and $sent[0].method -eq 'PATCH' -and $sent[0].body.state -eq 'configured' -and (@($sent[0].body.languages) -join ',') -eq 'actions,csharp,javascript-typescript' -and (@($r.Body.rules.type) -contains 'code_scanning') -and $r.Output.Contains("setLanguages: CodeQL's default setup languages (actions, csharp, javascript-typescript): set; the setup analyzes actions, csharp, javascript-typescript") -and $r.Output -notmatch 'analyzes no language') "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'setLanguagesNever')
+    $r2 = Invoke-Baseline @('-Repo', 'setLanguagesRefused')
+    Check 'languages: a setup that lists no language after every read, or whose change GitHub refuses, gets no code-scanning rule, and the run says why' ($r.ExitCode -eq 0 -and (@($r.Body.rules.type) -notcontains 'code_scanning') -and $r.Output.Contains("setLanguagesNever: CodeQL's default setup languages (python): sent, but the setup still lists no language") -and $r2.ExitCode -eq 0 -and (@($r2.Body.rules.type) -notcontains 'code_scanning') -and $r2.Output.Contains("setLanguagesRefused: CodeQL's default setup languages (go): not available (HTTP 403")) "$($r.Output) $($r2.Output)"
+    $r = Invoke-Baseline @('-Repo', 'setLanguagesUnreadable')
+    $r2 = Invoke-Baseline @('-Repo', 'setLanguagesList')
+    $r3 = Invoke-Baseline @('-Repo', 'setLanguagesOther')
+    Check 'languages: a repository whose languages can''t be read, or with none CodeQL supports, has its setup left as it is, and the run says why' ($r.Output.Contains("setLanguagesUnreadable: CodeQL's default setup languages: not set (couldn't read the repository's languages: HTTP 500") -and $r2.Output.Contains('an answer that is not a JSON object') -and $r3.Output.Contains("setLanguagesOther: CodeQL's default setup languages: not set (CodeQL supports no language") -and -not @(@($r.Changes) + @($r2.Changes) + @($r3.Changes) | Where-Object { $_ -like '*default-setup*' }).Count) "$($r.Output) $($r2.Output) $($r3.Output)"
+    $r = Invoke-Baseline @('-Repo', 'setLanguagesNoWorkflows')
+    Check 'languages: a repository whose workflows can''t be read has its setup left as it is, and the run says why' ($r.ExitCode -eq 0 -and $r.Output.Contains("setLanguagesNoWorkflows: CodeQL's default setup languages: not set (couldn't read the workflows") -and -not @($r.Changes | Where-Object { $_ -like '*default-setup*' }).Count) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'setLanguages', '-WhatIf')
+    Check 'languages: -WhatIf names the languages it would set and changes nothing' ($r.Changes.Count -eq 0 -and $r.Output.Contains("setLanguages: CodeQL's default setup languages (actions, csharp, javascript-typescript): would set")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'oursSetLanguages')
+    Check 'languages: a kept code-scanning rule on a setup with no language gets the languages set, and then no warning' ($r.ExitCode -eq 0 -and $r.Output.Contains("oursSetLanguages: CodeQL's default setup languages (ruby): set; the setup analyzes ruby") -and $r.Output -notmatch 'warning:' -and -not @($r.Bodies | Where-Object { $_.path -like '*/rulesets/101' }).Count) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'noLanguageSwitch')
     Check 'languages: a setup configured with no language is not switched to the extended suite, which would set up no language' ($r.Body -and (@($r.Body.rules.type) -notcontains 'code_scanning') -and ($r.Changes -join '|') -notmatch 'default-setup' -and $r.Output -notmatch 'switch CodeQL' -and $r.Output.Contains("the setup's query suite is left as it is, since switching it would set up no language")) "$($r.Changes -join '|') $($r.Output)"
 
@@ -1550,11 +1618,18 @@ try {
     $r = Invoke-Baseline @('-Repo', 'writersUnreadableOurs')
     Check 'writers: a list it can''t read is named, a new ruleset gets no approval, and an earlier one keeps its approvals' ($unreadableNew -and -not @($r.Bodies | Where-Object { $_.method -eq 'PUT' -and $_.path -like '*/rulesets/101' }).Count) "$unreadableNewDetail $($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'soleApprover')
-    Check 'writers: one writer on a public repository gets the notice naming Dismiss-ScorecardAlerts.ps1' ($r.Output.Contains("soleApprover: notice: one person has write access, so Scorecard's Branch-Protection, CII-Best-Practices and Contributors checks stay below 10") -and $r.Output.Contains("Dismiss-ScorecardAlerts.ps1' -Repo 'NCodeGroup/soleApprover' -WhatIf")) $r.Output
+    $r2 = Invoke-Baseline @('-Repo', 'soleAlerts')
+    $patches = @($r2.Changes | Where-Object { $_ -like '*soleAlerts/code-scanning/alerts/*' })
+    Check 'Scorecard: a public repository with one writer gets the alerts one person can''t clear dismissed, and the run names each one' ($r2.ExitCode -eq 0 -and $patches.Count -eq 2 -and $patches[0] -like '*alerts/3 -f state=dismissed*' -and $patches[1] -like '*alerts/8 -f state=dismissed*' -and $r2.Output.Contains("soleAlerts: Scorecard alerts one person can't clear: alert #3 (Branch-Protection): dismissed") -and $r2.Output.Contains('alert #8 (Contributors): dismissed') -and $r2.Output -notmatch 'notice: one person has write access') "$($r2.Changes -join '|') $($r2.Output)"
+    $r2 = Invoke-Baseline @('-Repo', 'soleAlerts', '-WhatIf')
+    Check 'Scorecard: a run with nothing to dismiss reads already set, and -WhatIf names what it would dismiss and dismisses nothing' ($r.Output.Contains("soleApprover: Scorecard alerts one person can't clear: already set") -and $r2.Changes.Count -eq 0 -and $r2.Output.Contains('alert #3 (Branch-Protection): would dismiss') -and $r2.Output.Contains('alert #8 (Contributors): would dismiss')) "$($r.Output) $($r2.Changes -join '|') $($r2.Output)"
+    $r = Invoke-Baseline @('-Repo', 'soleAlertsUnreadable')
+    $r2 = Invoke-Baseline @('-Repo', 'soleAlertsRefused')
+    Check 'Scorecard: a dismissal GitHub refuses, or alerts it can''t read, is reported and doesn''t fail the run' ($r.ExitCode -eq 0 -and $r.Output.Contains("soleAlertsUnreadable: Scorecard alerts one person can't clear: not available (NCodeGroup/soleAlertsUnreadable: couldn't read its open Scorecard alerts") -and $r2.ExitCode -eq 0 -and $r2.Output.Contains("soleAlertsRefused: Scorecard alerts one person can't clear: not available (NCodeGroup/soleAlertsRefused: alert #3 (Branch-Protection): not dismissed")) "$($r.ExitCode) $($r.Output) $($r2.ExitCode) $($r2.Output)"
     $r = Invoke-Baseline @('-Repo', 'solePrivate')
     $privateOutput = $r.Output
     $r = Invoke-Baseline @('-Repo', 'fresh')
-    Check 'writers: a private repository with one writer, and a public one with two, get no Scorecard notice' (-not $privateOutput.Contains('Dismiss-ScorecardAlerts') -and -not $r.Output.Contains('Dismiss-ScorecardAlerts')) "$privateOutput $($r.Output)"
+    Check 'Scorecard: a private repository with one writer, and a public one with two, get no dismissal' (-not $privateOutput.Contains('Scorecard alerts') -and -not $r.Output.Contains('Scorecard alerts')) "$privateOutput $($r.Output)"
 
     # 6b. Approval of the last push with no required approval waits for a reviewer other than the pusher, and GitHub never
     # lets an author approve their own pull request, so with one maintainer it blocks every merge (#385; NCodeGroup/docs on
@@ -1627,8 +1702,8 @@ try {
     # A kept code-scanning rule waits for CodeQL's results, which a setup that analyzes no language never sends, so every
     # pull request stays blocked: the warning says so and names both fixes, and the rule stays, since an update never
     # removes it (ADR-0030).
-    $warning = "warning: CodeQL's default setup is configured but analyzes no language, so CodeQL runs on no pull request and the code-scanning rule in 'Protect main' waits for its results forever: every pull request stays blocked."
-    $fixes = "Set up CodeQL's languages in the repository's settings (Settings > Advanced Security > CodeQL analysis), or remove the code-scanning rule from 'Protect main'; this script never removes it."
+    $warning = "warning: CodeQL's default setup is configured but analyzes no language, so CodeQL runs on no pull request and the code-scanning rule in 'Protect main' waits for its results forever: every pull request stays blocked until the setup lists a language,"
+    $fixes = "which the line on its languages above is about, or the code-scanning rule is removed from 'Protect main', which this script never does."
     $r = Invoke-Baseline @('-Repo', 'oursScanNoLanguage')
     Check 'languages: a kept code-scanning rule on a setup with no language gets the warning, which names both fixes, in place of the suite notice, and nothing is written' ($r.ExitCode -eq 0 -and $r.Output.Contains("oursScanNoLanguage: $warning $fixes") -and $r.Output -notmatch 'oursScanNoLanguage: notice:' -and ($r.Changes -join '|') -notmatch 'default-setup|rulesets/101' -and $r.TagBody) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'oursScanNoLanguage', '-RequireChecks', 'test')
@@ -2640,6 +2715,13 @@ try {
     Check 'merge queue: a rewrite of a public merge: person repository''s ruleset whose gate counts the queue adds one and drops the up-to-date requirement' ($r.ExitCode -eq 0 -and $queue.Count -eq 1 -and $queue[0].parameters.max_entries_to_merge -eq 1 -and $status.Count -eq 1 -and $status[0].parameters.strict_required_status_checks_policy -eq $false) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfNoGroup', '-Merge', 'auto')
     Check 'merge queue: a required check that reports in no merge queue keeps a merge: auto repository from getting one, and the run names it' ($r.ExitCode -eq 0 -and (Get-ProtectBody $r) -and -not @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue').Count -and $r.Output.Contains('mfNoGroup: merge queue: not added (these required checks report in no merge queue, since no GitHub Actions workflow on main that defines or names them has merge_group in its on: key: Reference tests (ubuntu-latest)')) "$($r.Changes -join '|') $($r.Output)"
+    # A workflow that defines a check's job decides alone whether it reports in the queue; a check no workflow defines
+    # counts where a workflow names it whole, so build never matches build-and-test.
+    $r = Invoke-Baseline @('-Repo', 'mgShortNames')
+    Check 'merge queue: a required check whose job a workflow without merge_group defines keeps the queue out, though its name is part of another in a workflow that runs on merge_group' ($r.ExitCode -eq 0 -and -not @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue').Count -and $r.Output.Contains('mgShortNames: merge queue: not added (these required checks report in no merge queue') -and $r.Output.Contains('in its on: key: build, test')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mgNamedCheck')
+    $partial = Invoke-Baseline @('-Repo', 'mgPartNamed')
+    Check 'merge queue: a required check no workflow defines counts for the queue only where a workflow that runs on merge_group names it whole' ($r.ExitCode -eq 0 -and @($(Get-ProtectBody $r).rules | Where-Object type -eq 'merge_queue').Count -eq 1 -and $partial.ExitCode -eq 0 -and -not @($(Get-ProtectBody $partial).rules | Where-Object type -eq 'merge_queue').Count -and $partial.Output.Contains('in its on: key: shared / lint')) "$($r.Changes -join '|') $($r.Output) $($partial.Output)"
     # The template's ADR-0921: a ruleset of the owner's gets the queue and the up-to-date requirement Protect main gets,
     # its queue merging as that ruleset lets a pull request merge.
     $ownerPut = { param($run, $name) ($run.Bodies | Where-Object { $_.method -eq 'PUT' -and $_.path -eq "repos/NCodeGroup/$name/rulesets/101" } | Select-Object -Last 1).body }

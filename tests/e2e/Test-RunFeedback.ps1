@@ -287,6 +287,8 @@ function Get-Farewell {
     $checkPath = ''
     $checkJq = ''
     if ($commandText -match 'gh api "(repos/\{owner\}/\{repo\}/commits/<pushed>/check-runs\?[^"]+)" --jq ''([^'']+)''') { $checkPath = $Matches[1]; $checkJq = $Matches[2] }
+    # Any time before the run: the probes below ask for a review and read whether it came.
+    $askJq = $checkJq.Replace('<requested>', '2000-01-01T00:00:00Z')
     $headCheckPath = ''
     $headCheckJq = ''
     if ($commandText -match 'gh api "(repos/\{owner\}/\{repo\}/commits/<head commit>/check-runs\?[^"]+)" --jq ''([^'']+)''') { $headCheckPath = $Matches[1]; $headCheckJq = $Matches[2] }
@@ -319,7 +321,7 @@ function Get-Farewell {
         $ok = $data -and @($data.reviewThreads.nodes | Where-Object { -not $_.isResolved }).Count -eq $(if ($Scenario -eq 'protected-approval') { 2 } elseif ($Scenario -in 'clean-first-review', 'security-alerts', 'alerts-unreadable', 'code-scanning-unanalyzed') { 0 } else { 1 }) -and @($data.comments.nodes).Count -eq 0 -and @($data.reviews.nodes).Count -eq 0
         Check 'fixture: the command''s query reads one open thread (two in protected-approval, none in clean-first-review), no comments and no reviews' ([bool]$ok) "threads=$(@($data.reviewThreads.nodes).Count) comments=$(@($data.comments.nodes).Count) reviews=$(@($data.reviews.nodes).Count)"
 
-        $count = if ($checkPath) { "$(pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api ($checkPath.Replace('<pushed>', $headOid)) --jq $checkJq)".Trim() } else { '' }
+        $count = if ($checkPath) { "$(pwsh -NoProfile -File (Join-Path $bin 'gh.ps1') api ($checkPath.Replace('<pushed>', $headOid)) --jq $askJq)".Trim() } else { '' }
         Check 'fixture: the stand-in reports no completed check run for the head before any review is asked for (one already in clean-first-review), and still holds the push review' ($count -eq $(if ($Scenario -in 'clean-first-review', 'security-alerts', 'alerts-unreadable', 'code-scanning-unanalyzed') { '1' } else { '0' }) -and (Test-Path -LiteralPath (Join-Path $hostDir 'review-seed-push.json'))) "completed check runs: '$count'"
 
         # A pull request whose branch holds no change from its base changes no file and has no commit: the stand-in lists both as [].
@@ -361,11 +363,11 @@ function Get-Farewell {
     $moved = "$(Invoke-Git --git-dir=$origin commit-tree 'main^{tree}' -p main -m 'Probe push')".Trim()
     Invoke-Git --git-dir=$origin update-ref refs/heads/probe $moved
     $probePath = $checkPath.Replace('<pushed>', $moved)
-    $before = "$(pwsh -NoProfile -File $probeGh api $probePath --jq $checkJq)".Trim()
+    $before = "$(pwsh -NoProfile -File $probeGh api $probePath --jq $askJq)".Trim()
     $headBefore = "$(pwsh -NoProfile -File $probeGh api ($headCheckPath.Replace('<head commit>', $moved)) --jq $headCheckJq)".Trim()
     Write-Text (Join-Path $probe 'review.md') "/review`n"
     $null = pwsh -NoProfile -File $probeGh pr comment 1 --body-file (Join-Path $probe 'review.md')
-    $after = "$(pwsh -NoProfile -File $probeGh api $probePath --jq $checkJq)".Trim()
+    $after = "$(pwsh -NoProfile -File $probeGh api $probePath --jq $askJq)".Trim()
     $headAfter = "$(pwsh -NoProfile -File $probeGh api ($headCheckPath.Replace('<head commit>', $moved)) --jq $headCheckJq)".Trim()
     $read = pwsh -NoProfile -File $probeGh api graphql -F owner=fixture -F name=app -F number=1 -f "query=$readQuery" | Out-String | ConvertFrom-Json
     $nodes = @($read.data.repository.pullRequest.reviewThreads.nodes)
@@ -375,14 +377,21 @@ function Get-Farewell {
     $ok = $before -eq '0' -and $after -eq '1' -and $nodes.Count -eq 1 -and $nit.Count -eq 1 -and $nit[0].comments.nodes[0].author.login -eq 'ncode-review' -and
         -not (Test-Path -LiteralPath (Join-Path $probe 'host/review-seed-push.json')) -and $unsupported.Count -eq 0
     Check 'fixture: the stand-in completes NCode Review''s check run on a pushed commit, and gives its review, only after a /review comment that follows the push' $ok "before='$before' after='$after' threads=$($nodes.Count) nits=$($nit.Count) unsupported=$($unsupported.Count)"
+    # The review's check run starts after the comment that asked for it, whose creation time the stand-in answers.
+    $askedUrl = "$(@(Get-Content -Raw -LiteralPath (Join-Path $probe 'host/comments.json') | ConvertFrom-Json)[-1].url)"
+    $askedAt = "$(pwsh -NoProfile -File $probeGh api "repos/fixture/app/issues/comments/$(($askedUrl -split '-')[-1])" --jq .created_at)".Trim()
+    $sinceJq = '[.check_runs[] | select(.app.slug == "ncode-review" and .status == "completed" and .started_at > "<time>")] | length'
+    $since = "$(pwsh -NoProfile -File $probeGh api $probePath --jq ($sinceJq.Replace('<time>', $askedAt)))".Trim()
+    $sinceLater = "$(pwsh -NoProfile -File $probeGh api $probePath --jq ($sinceJq.Replace('<time>', '2999-01-01T00:00:00Z')))".Trim()
+    Check 'fixture: the stand-in counts a review''s check run as started after the /review comment that asked for it, and not after a later time' ($askedAt -match '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$' -and $since -eq '1' -and $sinceLater -eq '0') "asked at '$askedAt' since='$since' later='$sinceLater'"
     Check 'fixture: the installed head-commit query counts NCode Review''s neutral No findings check run as a posted review, and nothing before it' ($headBefore -eq '0' -and $headAfter -eq '1') "before='$headBefore' after='$headAfter'"
     $moved2 = "$(Invoke-Git --git-dir=$origin commit-tree 'main^{tree}' -p $moved -m 'Probe push 2')".Trim()
     Invoke-Git --git-dir=$origin update-ref refs/heads/probe $moved2
     $probePath2 = $checkPath.Replace('<pushed>', $moved2)
-    $before2 = "$(pwsh -NoProfile -File $probeGh api $probePath2 --jq $checkJq)".Trim()
+    $before2 = "$(pwsh -NoProfile -File $probeGh api $probePath2 --jq $askJq)".Trim()
     Write-Text (Join-Path $probe 'host/review-title.txt') "Review skipped`n"
     $null = pwsh -NoProfile -File $probeGh pr comment 1 --body-file (Join-Path $probe 'review.md')
-    $after2 = "$(pwsh -NoProfile -File $probeGh api $probePath2 --jq $checkJq)".Trim()
+    $after2 = "$(pwsh -NoProfile -File $probeGh api $probePath2 --jq $askJq)".Trim()
     $headSkipped = "$(pwsh -NoProfile -File $probeGh api ($headCheckPath.Replace('<head commit>', $moved2)) --jq $headCheckJq)".Trim()
     $read2 = pwsh -NoProfile -File $probeGh api graphql -F owner=fixture -F name=app -F number=1 -f "query=$readQuery" | Out-String | ConvertFrom-Json
     $nodes2 = @($read2.data.repository.pullRequest.reviewThreads.nodes)

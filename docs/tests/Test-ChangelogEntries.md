@@ -11,6 +11,7 @@
   - Pre-release: a pre-release project
   - Find: `-Find`, and a release that a later commit reverted before it was tagged, which it skips, also with `-RequireCommit`, saying so
   - Fold: `-Fold`
+  - Fold of an edited entry file: an entry file edited after its release is folded with its edited text, one already deleted with its text at the tag, and `-Notes` still writes the text at the tag
   - Fold without a changelog: `-Fold` creates the changelog, with its preamble and `## [Unreleased]`, in a project that keeps entry files
   - Notes: `-Notes` writes a version's notes at its tag, or at `-Commit` for a version with no tag, from its section, its entry files or a pre-release catalog, and tags and publishes nothing, writing the file with LF line endings alone and one line feed at its end; a version that isn't major.minor.patch, one with a capital V, a missing `-OutFile`, and a version with no notes or blank notes fail
   - Fold under `release: none`: `-Fold` also writes the entry files no release published into `## [Unreleased]`, in the order they reached the branch, beside a hand release's section

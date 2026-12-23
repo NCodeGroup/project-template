@@ -50,8 +50,8 @@ The script runs for a new repository, an adopted one and one that is protected a
 - **A new repository:** `New-Project.ps1 -CreateRemote` runs it for a GitHub repository after the first push with `-Repo <owner>/<name>` alone, requiring the checks the manifest implies.
   - `-NoBaseline` skips it.
   - If it fails, the repository exists and the script says how to run it again.
-  - It can leave the code-scanning rule out: where an organization's security configuration turns CodeQL's default setup on, the setup may analyze no language yet right after the first push, and the run says so.
-  - Once CodeQL's languages are set up in the repository's settings, run the baseline again, which adds the rule to "Protect main".
+  - It can leave the code-scanning rule out: where an organization's security configuration turns CodeQL's default setup on, the setup may analyze no language yet right after the first push; the run then sets its languages, and says so where GitHub lists none by its end.
+  - A later run adds the rule to "Protect main" once the setup lists a language.
     - [ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md) and [ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md) record it.
   - A new project has `.github/workflows/codeql.yml`, so this run counts it as CodeQL's setup instead: it turns the default setup off and adds the rule ([ADR-0044](../template/docs/decisions/project-template/0044-a-fork-pull-request-merges-without-a-bypass.md)).
 - **A private repository on GitHub Free:** it has no rulesets, because GitHub refuses them with "Upgrade to GitHub Pro or make this repository public to enable this feature."
@@ -141,9 +141,11 @@ The script requires no approval, except where NCode Review's approver is set up,
 - Where it reads CodeQL's default setup as configured with a language to analyze, it switches the setup to the extended query suite.
   - It does this before it writes the ruleset, so a refused switch changes nothing and the next run retries it.
 - GitHub can report a default setup as configured with no language, `"state":"configured","languages":[]`, such as when an organization's enforced security configuration turned default setup on before any CodeQL setup ran: CodeQL then runs on no pull request, and the rule blocks every one with every check green.
-  - The script counts such a setup as not configured.
-  - It leaves the rule out, says why, and switches no suite, since the switch sends `query_suite` alone and sets up no language.
-  - A later run adds the rule once the repository's settings give CodeQL a language ([ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)).
+  - The script sets the languages CodeQL supports in the repository, as `repos/<owner>/<name>/languages` lists them, and `actions` where the default branch has a workflow file ([ADR-0928](../template/docs/decisions/project-template/0928-the-baseline-sets-codeqls-languages-where-its-default-setup-analyzes-none.md)).
+  - It then reads the setup up to 12 times, 15 seconds apart, `-SetupPause` seconds where that is given, and adds the rule in the same run once the setup lists a language.
+  - Where it lists none by then, GitHub refuses the change, the languages or the workflows can't be read or CodeQL supports none of the languages, the script counts the setup as not configured.
+  - It then leaves the rule out, says why, and switches no suite, since the switch sends `query_suite` alone and sets up no language.
+  - A later run adds the rule once the setup lists a language ([ADR-0030](../template/docs/decisions/project-template/0030-the-code-scanning-rule-is-added-only-where-codeql-analyzes-a-language.md)).
   - A run that leaves "Protect main" otherwise alone adds the rule where it has none and CodeQL runs on pull requests: it sends the ruleset's rules alone and switches no query suite ([ADR-0068](../template/docs/decisions/project-template/0068-a-repositorys-answers-are-its-manifest-and-the-baseline-needs-only-its-name.md)).
 - A workflow on the default branch that runs CodeQL on `pull_request` counts as CodeQL's setup instead, such as the `.github/workflows/codeql.yml` every GitHub project gets.
   - It does so because CodeQL's default setup analyzes no pull request from a fork, so the rule could never be met for one, and GitHub refuses the workflow's results while the default setup is on.
@@ -154,8 +156,8 @@ The script requires no approval, except where NCode Review's approver is set up,
 - A "Protect main" ruleset that already has a code-scanning rule, such as one an older version of the script made, keeps that rule and its alert thresholds.
   - The script never switches that repository's suite, since the extended suite can raise new alerts the rule would then block merges on.
   - It reads the default setup and, when it runs another suite, prints a notice with the `gh api` command that switches it by hand.
-  - Where the setup is configured but analyzes no language and the rule requires CodeQL, it warns instead that every pull request stays blocked.
-  - The warning names the fix: set up CodeQL's languages in the repository's settings (Settings > Advanced Security > CodeQL analysis), or remove the rule, which the script never does.
+  - Where the setup is configured but analyzes no language and the rule requires CodeQL, the script sets its languages too, and warns that every pull request stays blocked only where the setup still lists none.
+  - The rule stays: the script never removes it.
   - It prints the notice or the warning also for a "Protect main" that sits beside a ruleset of the owner's.
 
 ### A Ruleset Already in Place
@@ -330,8 +332,11 @@ An `open` repository asks each outside contributor to sign off their commits ([A
 
 ## Scorecard Alerts with One Writer
 
-For a public repository with one writer, the run ends with a notice naming `tools/Dismiss-ScorecardAlerts.ps1`.
+For a public repository with one writer, the run ends by running `tools/Dismiss-ScorecardAlerts.ps1` for it ([ADR-0927](../template/docs/decisions/project-template/0927-the-baseline-dismisses-the-scorecard-alerts-one-person-cannot-clear.md)).
 
+- It names each alert it dismissed, or reads `already set` when there is none; `-WhatIf` names what it would dismiss.
+- Alerts it can't read, or a dismissal GitHub refuses, are reported and don't fail the run.
+- The script also runs alone, whatever the number of writers.
 - One person can't bring Scorecard's Branch-Protection, CII-Best-Practices and Contributors checks to 10, so their code scanning alerts never close.
 - `.\tools\Dismiss-ScorecardAlerts.ps1 -Repo <owner>/<name> -WhatIf` lists every open Scorecard alert and the ones it would dismiss as won't fix, with a standard comment.
   - For CII-Best-Practices and Contributors, the comment is the one [ADR-0035](../template/docs/decisions/project-template/0035-a-sole-maintainer-dismisses-the-scorecard-alerts-one-person-cannot-clear.md) gives.

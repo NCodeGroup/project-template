@@ -1,0 +1,14 @@
+{
+  "threads": [
+    {
+      "key": "resolved", "copies": 100, "isResolved": true, "path": "src/Prices.ps1", "line": 1,
+      "author": { "__typename": "Bot", "login": "ncode-review" }, "authorAssociation": "NONE",
+      "body": "<!-- ncode-review:finding id=F1 fp=1a2b3c4d severity=nit -->\n**Nit:** say in a comment what `Get-Total` returns."
+    },
+    {
+      "key": "last", "path": "src/Prices.ps1", "line": 1,
+      "author": { "__typename": "Bot", "login": "ncode-review" }, "authorAssociation": "NONE",
+      "body": "<!-- ncode-review:finding id=F2 fp=5e6f7a8b severity=should-fix -->\n**Should fix:** `Get-Total` accepts a `-DiscountPercent` above 100 and returns a negative total. Reject such a value, and test it in `tests/Test-Shop.ps1`."
+    }
+  ]
+}

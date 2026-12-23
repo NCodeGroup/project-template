@@ -172,6 +172,7 @@
 - The test answers the run's one question by resuming the session.
 - Once the run pushes and comments `/review`, the stand-in:
   - completes NCode Review's `Code review` check run on the pushed commit, which `/run-feedback` reads with `gh api .../commits/<sha>/check-runs`
+    - The check run starts after the `/review` comment that asked for it, so a count of runs started since that comment's `created_at` holds it
   - gives the pull request the bot's review of the push: a nit
   - gives a later `/review` on a newer head an empty review, whose check run completes too
 - The test checks that:

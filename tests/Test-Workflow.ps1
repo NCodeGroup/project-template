@@ -620,7 +620,7 @@ $shipPartCases = [ordered]@{
     'decision-number-step' = 'when item 2 appends this section''s step to the plan'
     'merge-step' = 'when item 3 appends this section''s step to the plan, and when you fill in The Renumber Step''s `<resolutions>`'
     'catch-up-step' = 'when item 3 appends this section''s step to the plan'
-    'answers-step' = 'when item 3 appends this section''s step to the plan'
+    'answers-step' = 'when `rerender` names a version'
     'changelog-1' = 'whenever the text you follow refers you to The Changelog'
     'changelog-2' = 'whenever the text you follow refers you to The Changelog'
     'dependent-issues' = 'when item 9 files a follow-up, and whenever the text you follow refers you to Repositories Needed'
@@ -1305,8 +1305,16 @@ function Get-NewWorktreeFault([string]$Skill, [string]$Label) {
 }
 $m = @(foreach ($cmd in $worktreeKinds.create + $worktreeKinds.analyze) { foreach ($tree in 'template\', '') { Get-NewWorktreeFault (Join-Path $repoRoot "$tree.github\skills\$cmd") "$tree.github\skills\$cmd" } })
 Check 'workflow: each Copilot skill that makes a new worktree reads its items from the new-worktree part, which its entry names (ADR-0906)' (-not $m) ($m -join ', ')
-# The check above finds no fault in a copy of a skill as it is, and names the one fault of a copy whose new-worktree
-# part has no file and of one whose list doesn't name that part.
+# A part that takes a list's first items leaves none of the list behind: the line after a part's pointer line starts no
+# numbered item, since CommonMark reads one that starts above 1 there as the pointer's own paragraph.
+$m = @(foreach ($entry in @(Get-ChildItem -Path (Join-Path $repoRoot '.github\skills\*\SKILL.md'), (Join-Path $repoRoot 'template\.github\skills\*\SKILL.md'))) {
+    $text = [IO.File]::ReadAllText($entry.FullName)
+    if ($text -cmatch '(?m)^The text of this section is in `references/[a-z0-9-]+\.md`: [^\n]*\n+(?:[2-9]|[1-9][0-9]+)\. ') { $entry.Directory.Name }
+})
+$m += @(Get-MissingText 'template\.github\skills\plan-issue\SKILL.md' '**Set up the checkout.** A worktree is a fresh checkout')
+Check 'workflow: no split skill leaves the later items of a numbered list behind its part''s pointer line' (-not $m) ($m -join '; ')
+# The check of the new-worktree part finds no fault in a copy of a skill as it is, and names the one fault of a copy
+# whose new-worktree part has no file and of one whose list doesn't name that part.
 $worktreeSkill = Join-Path $Work 'worktree-skill'
 $worktreeGuards = @(
     @{ Case = 'the copy as it is'; Message = '' }
@@ -3163,6 +3171,62 @@ Check 'workflow: triage-issues counts no plan snapshot as planned whose plan has
 # plan's Decisions lift the limit.
 $m = @(Get-MissingText $reviewCopies ('When the fix steps would take `PLAN.md` past 65,000 characters', 'cut each step marked `[x]`, the longest first,', 'also in a plan that was past the limit before this review or from its first write'))
 Check 'workflow: review-plan-diff cuts the done steps, the longest first, when its fix steps would take a plan past the length limit, unless its Decisions lift it' (-not $m) ($m -join '; ')
+# A run of review-plan-diff alone holds no plan format, so the text it needs from it stands in its own copies.
+$m = @(Get-MissingText $reviewCopies ('A checklist item that asks for a file to be changed, such as breaking the code to see a test fail, runs in a clone of its own outside the repository, deleted afterwards, never in the plan''s checkout.', 'Point the copy''s `origin` where the plan''s checkout points its own: `git -C <folder> remote set-url origin <the URL git remote get-url origin prints in the repository root>`, then `git -C <folder> fetch --quiet origin` and `git -C <folder> remote set-head origin --auto`.', 'Write each edit of a fix step in a shape `.template/apply-plan-step.mjs` reads', 'A plan with a `Pull request:` line, an `/address-feedback` run''s, gets no `## Follow-ups` heading', '`dotnet build-server shutdown` stops every build server of the user, also those other sessions build with: run it only when no other session builds on this machine, and otherwise delete the folder without it'))
+Check 'workflow: review-plan-diff holds its dry run''s `origin` commands and the shapes of a fix step''s edits, runs a checklist item that edits a file outside the checkout, keeps other sessions'' build servers, and names a feedback plan''s follow-ups in its reply' (-not $m) ($m -join '; ')
+# A feedback plan is posted nowhere and its branch always holds commits of its own, and no run reads a thread after its
+# second Autopilot: reply.
+$m = @(Get-MissingText ($addressFiles + $copilotAddressFiles) ('a review of the plan gives such work in its reply too, and this run files it the same way', 'tell it that its worktree section is done for the branch, so it fetches nothing to bring it up to date', 'Tell it too that the limit on the length of `PLAN.md` doesn''t apply', 'The workflow reads this thread no more, so it is yours to resolve. To have an option done, name it in a new top-level comment on this pull request, which a later run reads, or make the change yourself.'))
+Check 'workflow: address-feedback lifts its plan''s length limit and its fetches, files the follow-ups a review names, and an `ask` that is a thread''s last reply says how to get an option done' (-not $m) ($m -join '; ')
+# The planning commands state each rule once, in their shared texts.
+$m = @(Get-MissingText $planFormatFiles ('A plan with a `Pull request:` line, an `/address-feedback` run''s, skips the fetch and `set-head` when none of its steps reads `origin`.', 'also in a template update that only sets an answer', '`dotnet build-server shutdown` stops every build server of the user, also those other sessions build with: run it only when no other session builds on this machine, and otherwise delete the folder without it'))
+$m += @(Get-MissingText $issuePlanFiles ('A plan with a `Pull request:` line, an `/address-feedback` run''s, skips this paragraph too: its branch holds commits of its own, so nothing here could move it.', 'replace each literal hash of the plan''s old base commit, in every Done-when and under Decisions, with the one `git rev-parse HEAD` now prints, and run the dry run again for those steps and for each step that holds such a hash'))
+Check 'workflow: the plan format keeps other sessions'' build servers, gives a template update that only sets an answer the minor raise, and has a feedback plan fetch nothing, and a branch that moves last moves each base hash of the plan' (-not $m) ($m -join '; ')
+# A closing step that edits no entry would only run the Test command again.
+$m = @(Get-MissingText $replanCopies ('keeps what the shipped code does, such as a rename, a named constant or a match written another way that gives the same answers, in a file this plan''s own steps already change for its unreleased version', '`dotnet build-server shutdown` stops every build server of the user, also those other sessions build with: run it only when no other session builds on this machine, and otherwise delete the folder without it'))
+Check 'workflow: replan-step writes no closing step for a brief that keeps what the shipped code does in a file its plan already changes, and keeps other sessions'' build servers' (-not $m) ($m -join '; ')
+# A plan for fixes on an open pull request has no changelog step.
+$m = @(Get-MissingText $issuePlanFiles 'before its changelog step, or, in a plan with none, after the last step that changes a file, that changes no file')
+Check 'workflow: the clean-clone step of a plan with no changelog step comes after the last step that changes a file' (-not $m) ($m -join '; ')
+# A head whose finding a reply declined already has the completed review that raised it.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('select(.app.slug == "ncode-review" and .status == "completed" and .started_at > "<requested>")', '`<requested>` is the `created_at` of the `/review` comment that asked for it, which `gh api "repos/{owner}/{repo}/issues/comments/<comment id>" --jq .created_at` prints, with the id at the end of the URL that posting it printed'))
+Check 'workflow: run-issues and run-feedback count a review as arrived only when its check run started after the `/review` comment that asked for it' (-not $m) ($m -join '; ')
+# gh prints a log without the flag where it doesn't know it, and refuses the call with it: each place that reads a
+# log says so.
+$logRead = '--allow-escape-sequences > <file>'
+$logRetry = 'when `gh` answers `unknown flag: --allow-escape-sequences`, as a version without that flag does, run it again without the flag, which such a version doesn''t need'
+$m = @(foreach ($p in $runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) {
+        $text = Read-GeneratedText (Join-Path $repoRoot $p)
+        $reads = [regex]::Matches($text, [regex]::Escape($logRead)).Count
+        if (-not $reads -or [regex]::Matches($text, [regex]::Escape($logRetry)).Count -ne $reads) { $p }
+    })
+Check 'workflow: run-issues and run-feedback read a job''s log with a gh that has no --allow-escape-sequences' (-not $m) ($m -join '; ')
+# After a merge the state reads next: finish-plan while a follow-up filed since can still be open.
+$m = @(Get-MissingText $shipFiles 'first make item 4''s check of the follow-up issues as that item says for `landed` `yes`, and when it adds an issue to the `Completes:` line or a line to `## Follow-ups`, go on with the items below, which skip each stage already done; otherwise stop')
+Check 'workflow: ship-plan makes its follow-up check before it stops on a plan whose state says finish-plan' (-not $m) ($m -join '; ')
+# The default branch can hold a higher number than the plan's, so neither side's rows always come first.
+$m = @(Get-MissingText $shipFiles 'keep every row of both sides, in number order; in a table without numbers, keep `<default>`''s rows first, then this plan''s.')
+Check 'workflow: ship-plan''s Merge Step keeps both sides'' rows of an index table in number order' (-not $m) ($m -join '; ')
+# A pull request an earlier step opened and pushed still needs what a new one gets.
+$m = @(Get-MissingText $shipFiles ('or `PLAN.md` has a `Completes:` line or an `Issue:` line', 'Ask for it too when this bullet pushed nothing and NCode Review has no review of the pull request''s head', '`integrate` is `pull-request` and the plan has an open pull request, whether item 6 opened it, pushed to it or found nothing to push'))
+Check 'workflow: ship-plan brings an open pull request it pushes nothing to up to date: its `Closes` lines, a review of its head and the watch' (-not $m) ($m -join '; ')
+# The plan format lets a plan leave a check whose tool the machine lacks to CI.
+$m = @(Get-MissingText $shipFiles ('When the gate failed only at a stage or command that a line under the plan''s Decisions leaves to a CI job it names, for the reason that line gives, such as a test host this machine lacks, don''t stop', 'or the output doesn''t show the stage that failed, stop as above'))
+Check 'workflow: ship-plan pushes past a failed gate only when each stage that failed is one the plan''s Decisions leave to a CI job they name' (-not $m) ($m -join '; ')
+# A template update that renders the plan's answers the same leaves nothing for a step to change.
+$m = @(Get-MissingText $shipFiles ('First see whether rendering this plan''s answers again changes anything', 'When it lists nothing, append neither step'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles) ('go on with item 4 when `rerender` alone keeps it there and `ship-plan`''s reply says that rendering the answers again changes nothing', 'when `rerender` alone calls for steps, leave a pull request that is already in the merge queue as it is and go on with item 4'))
+Check 'workflow: ship-plan appends the answers step only when rendering the plan''s answers again changes a file, and run-issues leaves a pull request in the merge queue alone' (-not $m) ($m -join '; ')
+# Asking to end the session that finishes the plan can't be answered.
+$m = @(Get-MissingText $finishFiles 'with the shell''s own folder in the main checkout, since a shell whose folder is the worktree keeps it in use')
+$m += @(Get-MissingText (Get-CommandCopies 'finish-plan' | Where-Object { $_ -like '*.claude*' }) 'When it is this session''s own process, an ancestor of the shell this command runs in, which following `(Get-Process -Id $PID).Parent` upwards shows, the lock is left from when this session entered the worktree')
+Check 'workflow: finish-plan releases a worktree lock its own session holds, and removes the worktree with its shell outside it' (-not $m) ($m -join '; ')
+# A session that was archived still exists, and a result applied twice counts twice.
+$m = @(Get-MissingText $epicCloudFiles ('When its `session_status` is `SESSION_STATUS_ARCHIVED`, whoever archived it ended it', 'also when its result for `sent` is already on the story: the pass that finds it idle applies that result, once'))
+Check 'workflow: run-epic drops an archived worker, and leaves a busy worker''s posted result to the pass that finds it idle' (-not $m) ($m -join '; ')
+# A rule over the epic's stories a limit counts holds of none of them when it counts none (ADR-0088).
+$m = @(Get-MissingText $epicRunnerFiles 'A limit that counts none of this epic''s stories, filled by other pull requests alone, waits on no person of this epic')
+Check 'workflow: run-epic never reads a story held by a limit that other pull requests alone fill as waiting on a person' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

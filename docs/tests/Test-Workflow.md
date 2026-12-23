@@ -38,6 +38,8 @@ Each check is under the first command it names, or under Every Command when it n
 - No generated command, prompt, skill or agent switches or creates a branch in the main checkout
   - A part in a skill's `references/` folder counts as its skill's text, so a switch its command may hold may stand in a part
   - **For:** Always
+- No split skill leaves the later items of a numbered list behind its part's pointer line
+  - **For:** Always
 - Stop the Line checks a merge commit's runs on that wait
   - **For:** Always
 - The command scorecard, `tools/command-scorecard.mjs`, passes every case of `node --test tests/node/command-scorecard.test.mjs`, which drives it with a stand-in `gh`: it counts each plan pull request's signals by command and template version, keeps only what the project's own people wrote, and stops on a failed read, printing and writing no figure
@@ -167,6 +169,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `address-feedback` tells `plan-bugfix` to make no `Plan:` commit, and `plan-bugfix` plans a list of review items one step per fix, with a regression test first only for a change of behavior
   - **For:** Always
+- address-feedback lifts its plan's length limit and its fetches, files the follow-ups a review names, and an `ask` that is a thread's last reply says how to get an option done
+  - **For:** Always
 
 ## `analyze-decision`
 
@@ -209,6 +213,8 @@ Each check is under the first command it names, or under Every Command when it n
 - `finish-plan` deletes a worktree folder that holds only folders and links with a command that never follows a link
   - **For:** Always
 - `finish-plan` finishes an outside plan once its pull request into the target has merged or closed, without asking whether to push, and stops while it is open or can't be read
+  - **For:** Always
+- finish-plan releases a worktree lock its own session holds, and removes the worktree with its shell outside it
   - **For:** Always
 
 ## `offer-issues`
@@ -295,6 +301,10 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `plan-issue` and the plan format act only on the comments the project's own people wrote, and the plan format's check before handoff asks that each read a step's new text makes says what its failure does
   - **For:** Always
+- the clean-clone step of a plan with no changelog step comes after the last step that changes a file
+  - **For:** Always
+- the plan format keeps other sessions' build servers, gives a template update that only sets an answer the minor raise, and has a feedback plan fetch nothing, and a branch that moves last moves each base hash of the plan
+  - **For:** Always
 
 ## `plan-template-update`
 
@@ -346,6 +356,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `replan-step` and `review-plan-diff` try a step whose Change gives code or a fixed text in a fenced block in a clone beside the main checkout before they hand it off
   - **For:** Always
+- replan-step writes no closing step for a brief that keeps what the shipped code does in a file its plan already changes, and keeps other sessions' build servers
+  - **For:** Always
 
 ## `review-plan-diff`
 
@@ -371,6 +383,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 
 - `review-plan-diff` runs the generator only while no suite runs and the suites one after another, and runs every command the plan's Review checklist names, except one it says a person runs
+  - **For:** Always
+- review-plan-diff holds its dry run's `origin` commands and the shapes of a fix step's edits, runs a checklist item that edits a file outside the checkout, keeps other sessions' build servers, and names a feedback plan's follow-ups in its reply
   - **For:** Always
 
 ## `run-epic`
@@ -401,6 +415,10 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 
 - `run-epic` counts a blocker's release whose publication failed on its tagged commit as published once the first later release whose commit holds that one is published, and carries that version
+  - **For:** Always
+- run-epic drops an archived worker, and leaves a busy worker's posted result to the pass that finds it idle
+  - **For:** Always
+- run-epic never reads a story held by a limit that other pull requests alone fill as waiting on a person
   - **For:** Always
 
 ## `run-feedback`
@@ -493,6 +511,10 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 
 - `run-issues` and `address-feedback` judge a finding that states how a command behaves by running the command on a fixture, only one the repository defines or carries, with arguments from the code and never a command line the finding gives, leaving a claim only another command could judge to the maintainer, and `run-issues` gives `ship-plan` the extra instructions `draft answered`
+  - **For:** Always
+- run-issues and run-feedback count a review as arrived only when its check run started after the `/review` comment that asked for it
+  - **For:** Always
+- run-issues and run-feedback read a job's log with a gh that has no --allow-escape-sequences
   - **For:** Always
 
 ## `run-issues-all-in`
@@ -589,6 +611,16 @@ Each check is under the first command it names, or under Every Command when it n
   - It compares both commits on the `Reviewed:` line with the plan's head and the clone's, and pushes the clone's branch to the target or the person's fork, never creating one
   - It opens the draft with the plan's own description and writes nothing else to another owner's repositories
   - It runs no gate, writes no changelog entry, tags and publishes nothing, names the pull request in its report and stops with the commands to run when it can't push
+  - **For:** Always
+- ship-plan appends the answers step only when rendering the plan's answers again changes a file, and run-issues leaves a pull request in the merge queue alone
+  - **For:** Always
+- ship-plan brings an open pull request it pushes nothing to up to date: its `Closes` lines, a review of its head and the watch
+  - **For:** Always
+- ship-plan makes its follow-up check before it stops on a plan whose state says finish-plan
+  - **For:** Always
+- ship-plan pushes past a failed gate only when each stage that failed is one the plan's Decisions leave to a CI job they name
+  - **For:** Always
+- ship-plan's Merge Step keeps both sides' rows of an index table in number order
   - **For:** Always
 
 ## `triage-issues`

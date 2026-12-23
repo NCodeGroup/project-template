@@ -386,6 +386,22 @@ try {
     $run = Invoke-Publish $fold @('-Fold')
     Check 'fold: a second fold has nothing to do' ($run.Code -eq 0 -and $run.Output -match 'Nothing to fold\.' -and (Get-Content -Raw -LiteralPath $changelogPath) -ceq $text) $run.Output
 
+    # An entry file stays until a fold, so an edit after its release reaches the fold, while the release's notes stay as
+    # published; a file that is gone is read at the tag.
+    $foldEdited = New-EntryClone 'fold-edited'
+    $shaEdited = Add-Commit $foldEdited @{ 'changelog.d/plan-a.md' = "### Added`n`n- As published.`n"; 'changelog.d/plan-b.md' = "### Fixed`n`n- Deleted later.`n" } 'Plans A and B'
+    & git -C $foldEdited tag -a v0.3.0 -m 'v0.3.0' $shaEdited
+    Add-Commit $foldEdited @{ 'changelog.d/plan-a.md' = "### Changed`n`n- As corrected.`n" } 'Correct A' | Out-Null
+    & git -C $foldEdited rm -q changelog.d/plan-b.md
+    & git -C $foldEdited commit -q -m 'Delete B'
+    $notesFile = Join-Path $temp 'edited-notes.md'
+    $noted = Invoke-Publish $foldEdited @('-Notes', 'v0.3.0', '-OutFile', $notesFile)
+    $notesText = "$(Get-Content -Raw -LiteralPath $notesFile -ErrorAction SilentlyContinue)"
+    $run = Invoke-Publish $foldEdited @('-Fold')
+    $text = Get-Content -Raw -LiteralPath (Join-Path $foldEdited 'CHANGELOG.md')
+    $section = if ($text -match '(?s)## \[0\.3\.0\][^\n]*\n(?<body>.*?)\r?\n## ') { $Matches.body } else { '' }
+    Check 'fold: an entry file edited after its release is folded with its edited text, and one already deleted with its text at the tag' ($run.Code -eq 0 -and $section -match '### Changed\r?\n\r?\n- As corrected\.' -and $section -match '- Deleted later\.' -and $section -notmatch 'As published' -and $noted.Code -eq 0 -and $notesText -match '- As published\.' -and $notesText -notmatch 'As corrected' -and -not (Test-Path -LiteralPath (Join-Path $foldEdited 'changelog.d/plan-a.md'))) "$($run.Output) | $section | $notesText"
+
     # A project with entry files and no changelog: -Fold creates it, with the preamble and [Unreleased] the planning
     # commands give a new changelog, and folds each release into it.
     $foldNoLog = New-EntryClone 'fold-no-changelog'

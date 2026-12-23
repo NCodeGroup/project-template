@@ -17,9 +17,11 @@
         implies, or that -RequireChecks names, which must pass on a branch that is up to date with the default branch,
         except beside a merge queue that tests each pull request as it merges (the template's ADR-0904). A
         setup that GitHub reports as configured with no language, as an organization's security configuration can leave
-        a new repository, runs CodeQL on no pull request, so the rule would block every merge: it counts as not
-        configured, and the script says why and that a later run adds the rule once the repository's settings give
-        CodeQL a language (the template's ADR-0030);
+        a new repository, runs CodeQL on no pull request, so the rule would block every merge: the script
+        sets the languages CodeQL supports in the repository, as repos/<owner>/<name>/languages lists them, and actions
+        where the default branch has a workflow file, waits up to 12 reads, 15 seconds apart (-SetupPause), for the
+        setup to list one, and adds the rule in the same run. Where it lists none by then, it counts as not configured,
+        and the script says why and that a later run adds the rule (the template's ADR-0030 and ADR-0928);
       - switches CodeQL's default setup, when it read it as configured with a language to analyze, to the extended query
         suite, before it writes the ruleset, so a switch that fails leaves the repository for the next run to retry. The
         switch sends the query suite alone and names no language, so it never runs on a setup that analyzes none;
@@ -133,8 +135,9 @@
     owner's that requires an approval there gets both turned off the same way, the rest of it kept as its owner set it
     (the template's ADR-0926); where GitHub refuses the change to either ruleset, the run prints a notice that says so,
     with the command that requires no approval and no approval of the last push in it. For a public repository with one
-    writer, the run ends with a notice naming tools/Dismiss-ScorecardAlerts.ps1, which dismisses the Scorecard alerts
-    one person can't clear (the template's ADR-0035).
+    writer, the run ends with tools/Dismiss-ScorecardAlerts.ps1, which dismisses as won't fix the Scorecard alerts one
+    person can't clear, naming each, or already set when there is none; -WhatIf names those it would dismiss, and a
+    failure there is reported without failing the run (the template's ADR-0035 and ADR-0927).
 
     A repository that already has an active ruleset requiring pull requests on its default branch keeps it, because its
     owner shaped that ruleset. It still turns on "require conversation resolution" in each such ruleset, and in a
@@ -161,11 +164,11 @@
     never switched: the script reads the default setup and, when it runs a suite other than extended, prints a notice
     with the command that switches it by hand, which can start blocking merges on new alerts. When the setup is
     configured but analyzes no language and the rule requires CodeQL, it warns instead that every pull request stays
-    blocked, since the rule waits for CodeQL results that never come, and names the fix: set up CodeQL's languages in
-    the repository's settings, or remove the rule, which the script never removes. It does both also when the ruleset
-    sits beside one of the owner's. A setup it can't read is reported, and the run goes on. In its own "Protect main" it
-    also adds the code-scanning rule where the ruleset has none and CodeQL runs on pull requests, sending the ruleset's
-    rules alone and switching no query suite (the template's ADR-0068).
+    blocked, since the rule waits for CodeQL results that never come, unless this run gave the setup its languages; the
+    script never removes the rule. It does both also when the ruleset sits beside one of the owner's. A setup it can't
+    read is reported, and the run goes on. In its own "Protect main" it also adds the code-scanning rule where the
+    ruleset has none and CodeQL runs on pull requests, sending the ruleset's rules alone and switching no query suite
+    (the template's ADR-0068).
 
     Each security setting, and auto-merge, is read first and printed as set, already set, would set (-WhatIf) or not
     available, with the reason, and none costs money. Secret scanning and its push protection are left out of a
@@ -307,6 +310,9 @@ param(
     # Checks and sets up the merge gate as merge: auto, whatever the default branch's AGENTS.md says, so a repository
     # completes the gate before the pull request that says merge: auto lands. Only with -Repo.
     [ValidateSet('auto')][string]$Merge,
+    # The seconds before each of the up to 12 reads that wait for CodeQL's default setup to list the languages the run
+    # gave it (the template's ADR-0928).
+    [ValidateRange(0, 300)][int]$SetupPause = 15,
     # The owner of the repositories: an organization or a user.
     [Alias('Org')][string]$Owner = 'NCodeGroup'
 )
@@ -702,10 +708,11 @@ function Set-Baseline([string]$Name) {
     # A repository skipped for its default branch gets nothing else either: the reason printed says what to fix first.
     $codeqlWorkflows = Find-CodeQLWorkflows $Name $info.default_branch
     if ($codeqlWorkflows.Why) { Write-Host "${Name}: couldn't read the workflows to look for one that runs CodeQL on pull requests ($($codeqlWorkflows.Why)); CodeQL's default setup decides the code-scanning rule" }
+    if (-not @($codeqlWorkflows.Files).Count) { Enable-SetupLanguages $Name $info.default_branch -WorkflowsWhy $codeqlWorkflows.Why }
     if (-not (Set-BranchRuleset $Name $info.default_branch $rulesets -Approver $approver -SoleWriter ($soleWriter -and -not $review.ApproverApp) -CodeQLWorkflows @($codeqlWorkflows.Files) -MergeQueue ($merge.Value -eq 'auto') -Public (-not $info.private))) { return }
     Set-TagRuleset $Name $rulesets
     Set-RepositorySettings $Name $info $merge
-    if ($soleWriter) { Write-ScorecardNotice $Name $info }
+    if ($soleWriter) { Invoke-ScorecardDismissal $Name $info }
 }
 
 # Every setting that comes after the rulesets, for a repository with rulesets or without.
@@ -735,12 +742,25 @@ function Write-OrganizationTwoFactor([string]$Name, $Info) {
     Write-Host "${Name}: ${label}: $(if ($answer.two_factor_requirement_enabled) { 'required' } else { 'not required' })"
 }
 
-# With one writer, Scorecard's Branch-Protection, CII-Best-Practices and Contributors checks stay below 10 and their
-# code scanning alerts stay open (ADR-0035). A private repository publishes no Scorecard result, so it gets no notice.
-function Write-ScorecardNotice([string]$Name, $Info) {
+# With one writer, Scorecard's Branch-Protection, CII-Best-Practices and Contributors checks stay below 10, so
+# Dismiss-ScorecardAlerts.ps1 dismisses their code scanning alerts, and the Token-Permissions ones it accepts, as won't
+# fix (the template's ADR-0035 and ADR-0927). A private repository publishes no Scorecard result, so it gets no run. The
+# helper ends with exit, so it runs in a pwsh of its own; a failure is reported and never fails the baseline's run.
+function Invoke-ScorecardDismissal([string]$Name, $Info) {
     if ($Info.private) { return }
     $helper = Join-Path $PSScriptRoot 'Dismiss-ScorecardAlerts.ps1'
-    Write-Host "${Name}: notice: one person has write access, so Scorecard's Branch-Protection, CII-Best-Practices and Contributors checks stay below 10 and their code scanning alerts stay open (the template's ADR-0035). To dismiss them as won't fix with the standard reason, run: & '$helper' -Repo '$Owner/$Name' -WhatIf, then again without -WhatIf"
+    $options = @('-Repo', "$Owner/$Name") + @(if ($WhatIfPreference) { '-WhatIf' })
+    $lines = @(& pwsh -NoProfile -File $helper @options 2>&1 | ForEach-Object { "$_" } | Where-Object { $_.Trim() -and -not $_.StartsWith('What if:') })
+    $code = $LASTEXITCODE
+    $global:LASTEXITCODE = 0
+    $label = 'Scorecard alerts one person can''t clear'
+    $done = @($lines | Where-Object { $_ -cmatch ': alert #[0-9]+ \([^)]+\): (dismissed|would dismiss)$' })
+    foreach ($line in $done) { Write-Host "${Name}: ${label}: $($line -replace '^\S+: ', '')" }
+    if ($code) {
+        $why = @($lines | Where-Object { $done -notcontains $_ -and $_ -match "couldn't read|not dismissed|failed" })
+        Write-Host "${Name}: ${label}: not available ($(if ($why.Count) { $why -join '; ' } else { "Dismiss-ScorecardAlerts.ps1 exited $code" }))"
+    }
+    elseif (-not $done.Count) { Write-Host "${Name}: ${label}: already set" }
 }
 
 # Reads CodeQL's default setup. Status is the HTTP status, or $null for no response; Answer the parsed answer, or $null;
@@ -781,6 +801,49 @@ function Get-SetupLanguages($Answer) {
     @($Answer.languages | ForEach-Object { "$_" } | Where-Object { $_ })
 }
 
+# The languages CodeQL's default setup takes ("Update a code scanning default setup configuration", GitHub's REST API,
+# read 2026-12-22), by the names repos/<owner>/<name>/languages gives. actions, for the workflows, isn't on that list.
+$codeqlLanguages = @{ 'C' = 'c-cpp'; 'C++' = 'c-cpp'; 'C#' = 'csharp'; 'Go' = 'go'; 'Java' = 'java-kotlin'; 'Kotlin' = 'java-kotlin'; 'JavaScript' = 'javascript-typescript'; 'TypeScript' = 'javascript-typescript'; 'Python' = 'python'; 'Ruby' = 'ruby'; 'Swift' = 'swift' }
+
+# How many times Enable-SetupLanguages reads the setup while it waits for the languages it set. The number is also
+# stated in words in this script's help, its -SetupPause comment and that function's comment, and in
+# docs/repository-baseline.md, docs/tests/Test-RepositoryBaseline.md and the template's ADR-0928: change them with it.
+$setupReads = 12
+
+# Gives a default setup that is configured but analyzes no language those CodeQL supports in the repository, and actions
+# where its default branch has a workflow file (the template's ADR-0928). The change can start a setup run, and GitHub
+# lists the languages only once it ends, so this reads the setup up to 12 times, $SetupPause seconds before each. Any
+# other setup, one it can't read included, is left to the reads that decide the code-scanning rule. It returns nothing:
+# those reads see what it set. $WorkflowsWhy says why the search for a workflow that runs CodeQL couldn't read the
+# workflows: such a repository's setup is left as it is, since whether one runs CodeQL isn't known.
+function Enable-SetupLanguages {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string]$Name, [string]$Branch, [string]$WorkflowsWhy = '')
+    $setup = Read-DefaultSetup $Name
+    if ($setup.Why -or $setup.Status -eq 404 -or $setup.Answer.state -ne 'configured' -or @(Get-SetupLanguages $setup.Answer).Count) { return }
+    $label = "CodeQL's default setup languages"
+    $byHand = "Set them in the repository's settings (Settings > Advanced Security > CodeQL analysis)"
+    if ($WorkflowsWhy) { Write-Host "${Name}: ${label}: not set (couldn't read the workflows to look for one that runs CodeQL on pull requests: $WorkflowsWhy); run this again, or: $byHand"; return }
+    $read = Invoke-HostApi gh "repos/$Owner/$Name/languages"
+    $listed = $null
+    if ($read.Status -eq 200) { try { $listed = $read.Body | ConvertFrom-Json -AsHashtable -ErrorAction Stop } catch { $listed = $null } }
+    $workflows = Read-WorkflowTexts $Name $Branch
+    $why = if ($listed -isnot [Collections.IDictionary]) { "couldn't read the repository's languages: $(if ($read.Status -eq 200) { 'an answer that is not a JSON object' } else { Get-FailureReason $read })" } else { $workflows.Why }
+    if ($why) { Write-Host "${Name}: ${label}: not set ($why); run this again, or: $byHand"; return }
+    $languages = @(@(@($listed.Keys | ForEach-Object { $codeqlLanguages["$_"] }) + @(if ($workflows.Texts.Count) { 'actions' })) | Where-Object { $_ } | Sort-Object -Unique)
+    if (-not $languages.Count) { Write-Host "${Name}: ${label}: not set (CodeQL supports no language GitHub finds in the repository, and it has no workflow file)"; return }
+    $label += " ($($languages -join ', '))"
+    if (-not $PSCmdlet.ShouldProcess($Name, "set $label")) { Write-Host "${Name}: ${label}: would set; the run then reads the setup again and adds the code-scanning rule once it lists a language"; return }
+    $result = Invoke-HostWrite PATCH "repos/$Owner/$Name/code-scanning/default-setup" @{ state = 'configured'; languages = $languages }
+    if ($result.Status -lt 200 -or $result.Status -ge 300) { Write-Host "${Name}: ${label}: not available ($(Get-FailureReason $result)). $byHand. $defaultSetupHint"; return }
+    for ($i = 0; $i -lt $setupReads; $i++) {
+        Start-Sleep -Seconds $SetupPause
+        $now = @(Get-SetupLanguages (Read-DefaultSetup $Name).Answer)
+        if ($now.Count) { Write-Host "${Name}: ${label}: set; the setup analyzes $($now -join ', ')"; return }
+    }
+    Write-Host "${Name}: ${label}: sent, but the setup still lists no language; its setup run may still be going, so run this again once it ends"
+}
+
 # A "Protect main" ruleset that already has a code-scanning rule keeps it and its thresholds. Its repository's default
 # setup is never switched (the extended suite can raise new alerts the rule would block merges on), so this only reads
 # the setup and prints a notice; it changes nothing. A setup that is configured but analyzes no language gets a warning
@@ -798,7 +861,7 @@ function Write-CodeScanningNotice([string]$Name, $Ruleset) {
     if ($setup.Answer.state -eq 'configured' -and -not @(Get-SetupLanguages $setup.Answer).Count) {
         $tools = @($Ruleset.rules | Where-Object type -eq 'code_scanning' | ForEach-Object { $_.parameters.code_scanning_tools } | ForEach-Object { "$($_.tool)" })
         if ($tools -contains 'CodeQL') {
-            Write-Host "${Name}: warning: CodeQL's default setup is configured but analyzes no language, so CodeQL runs on no pull request and the code-scanning rule in '$rulesetName' waits for its results forever: every pull request stays blocked. Set up CodeQL's languages in the repository's settings (Settings > Advanced Security > CodeQL analysis), or remove the code-scanning rule from '$rulesetName'; this script never removes it."
+            Write-Host "${Name}: warning: CodeQL's default setup is configured but analyzes no language, so CodeQL runs on no pull request and the code-scanning rule in '$rulesetName' waits for its results forever: every pull request stays blocked until the setup lists a language, which the line on its languages above is about, or the code-scanning rule is removed from '$rulesetName', which this script never does."
         }
         return
     }
@@ -961,7 +1024,7 @@ function Set-BranchRuleset {
         $codeql = $configured -and [bool]$languages.Count
         if ($codeql) { $suite = Get-SuiteText $setup.Answer }
         if ($languageless) {
-            Write-Host "${Name}: notice: CodeQL's default setup is configured but analyzes no language, so CodeQL would run on no pull request and a code-scanning rule would block every merge: the ruleset gets none, and the setup's query suite is left as it is, since switching it would set up no language. Set up CodeQL's languages in the repository's settings (Settings > Advanced Security > CodeQL analysis); a later run then adds the rule."
+            Write-Host "${Name}: notice: CodeQL's default setup is configured but analyzes no language, so CodeQL would run on no pull request and a code-scanning rule would block every merge: the ruleset gets none, and the setup's query suite is left as it is, since switching it would set up no language. The line on its languages above says what this run did about them; a later run adds the rule once the setup lists one."
         }
     }
     else { Write-CodeScanningNotice $Name $own }
@@ -1447,12 +1510,16 @@ function Test-PullRequestPathFilter([string]$Text) {
 # Whether any of $Texts names the check $Context: its text, less a matrix suffix such as " (ubuntu-latest)", or each
 # part of a reusable workflow's "caller / callee" name, appears in the text (ordinal), or a name: built with ${{ }}
 # expressions frames it, such as "Build ${{ matrix.os }}" for "Build ubuntu-latest". A check no workflow names never
-# reports (ADR-0068).
-function Test-CheckMentioned([string[]]$Texts, [string]$Context) {
+# reports (ADR-0068). With -Whole, a part counts only as the whole of a YAML key, value or list item on a line of its
+# own, so build matches neither build-and-test nor "run: dotnet build".
+function Test-CheckMentioned([string[]]$Texts, [string]$Context, [switch]$Whole) {
     $base = $Context -replace '\s+\([^()]*\)$', ''
     $parts = @($base -split ' / ' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     foreach ($text in $Texts) {
-        foreach ($part in $parts) { if ($text.Contains($part, [StringComparison]::Ordinal)) { return $true } }
+        foreach ($part in $parts) {
+            $alone = '(?m)^[ \t]*(?:-[ \t]+)?(?:[\w-]+:[ \t]+)?([''"]?)' + [regex]::Escape($part) + '\1:?[ \t]*(?:#.*)?\r?$'
+            if ($(if ($Whole) { $text -cmatch $alone } else { $text.Contains($part, [StringComparison]::Ordinal) })) { return $true }
+        }
         foreach ($nameLine in [regex]::Matches($text, '(?m)^[ \t]+name:[ \t]*(.*\$\{\{.*?)[ \t]*\r?$')) {
             $value = ($nameLine.Groups[1].Value -replace '[ \t]+#.*$', '') -replace '^([''"])(.*)\1$', '$2'
             $pattern = ConvertTo-NamePattern $value
@@ -1463,9 +1530,10 @@ function Test-CheckMentioned([string[]]$Texts, [string]$Context) {
 }
 
 # Whether "Protect main" can take a merge queue and drop the up-to-date requirement (the template's ADR-0904). Checks
-# is $true when $Required holds a check and each is a GitHub Actions check that a workflow on $Branch running on
-# merge_group defines or names; Reader is $true when the repository's .template/Test-MergeGate.ps1, or the template
-# repository's template/.template/Test-MergeGate.ps1, holds $queueReaderMark. Why says what keeps either $false.
+# is $true when $Required holds a check and each is a GitHub Actions check that reports in a merge queue: one of the
+# workflows on $Branch that define its job runs on merge_group, or, where none defines it, one that names it whole does.
+# Reader is $true when the repository's .template/Test-MergeGate.ps1, or the template repository's
+# template/.template/Test-MergeGate.ps1, holds $queueReaderMark. Why says what keeps either $false.
 function Get-QueueReadiness([string]$Name, [string]$Branch, [object[]]$Required) {
     $why = @()
     $checks = $false
@@ -1478,7 +1546,8 @@ function Get-QueueReadiness([string]$Name, [string]$Branch, [object[]]$Required)
             $blocked = @($Required | Where-Object {
                     $context = $_.context
                     if ($_.integration_id -ne $actionsAppId) { return $true }
-                    $defining = @($texts | Where-Object { (Test-JobDefined $_ $context) -or (Test-CheckMentioned @($_) $context) })
+                    $defining = @($texts | Where-Object { Test-JobDefined $_ $context })
+                    if (-not $defining.Count) { $defining = @($texts | Where-Object { Test-CheckMentioned @($_) $context -Whole }) }
                     -not @($defining | Where-Object { (Get-WorkflowEvents $_) -contains 'merge_group' }).Count
                 } | ForEach-Object { $_.context })
             if ($blocked.Count) { $why += "these required checks report in no merge queue, since no GitHub Actions workflow on $Branch that defines or names them has merge_group in its on: key: $($blocked -join ', ')" }

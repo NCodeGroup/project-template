@@ -135,7 +135,7 @@
     - An earlier ruleset's turned off on a plain run, with `-RequireChecks`, with `-WhatIf` and when GitHub refuses it.
     - A collaborators list it can't read or that isn't JSON named, and an empty list or one with a bot counted as one writer.
     - Both turned off in a ruleset of the owner's that requires an approval too, with `-WhatIf`, and a notice with the command for a refused change.
-    - A notice naming `tools/Dismiss-ScorecardAlerts.ps1` for a public repository with one writer.
+    - The Scorecard alerts one person can't clear dismissed for a public repository with one writer, with `-WhatIf` and when GitHub refuses it.
   - The contribution policy read from `.copier-answers.yml` or the `contribution-policy` property and enforced per answer, and the organization's property created by `-OrganizationPolicy`.
   - A private repository whose rulesets GitHub refuses for its plan getting every other setting and the protect: hook fix.
 - `tests/Test-ScorecardAlerts.ps1`: Test the Scorecard alert helper against a stand-in for `gh`: with one writer, a bot with write access not counted, it lists every open alert, then dismisses only Branch-Protection, CII-Best-Practices and Contributors with the standard comment; `-WhatIf`, two writers, unreadable lists named with gh's reason, a refused dismissal and a `-Repo` without an owner

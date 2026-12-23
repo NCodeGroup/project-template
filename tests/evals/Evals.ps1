@@ -6,7 +6,7 @@
     Dot-source it after tests/e2e/Fixture.ps1. ADR-0902 decisions 2 to 5 say what it holds. Each Test-Eval* grader
     returns one New-EvalResult: its Name, whether it passed, and a Detail.
 #>
-$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'pr-body', 'reviewed-both', 'target-pr', 'triage-verdicts'
+$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'pr-body', 'reviewed-both', 'target-pr', 'thread-replies', 'triage-verdicts'
 
 # The AGENTS.md a fixture's project gets when its repository has none: no run files a problem in the template's repository.
 $EvalAgents = "# Agent Instructions`n`nREADME.md says what this repository is and how to test it.`n`n## Landing`n`n- release: none`n- follow-ups: none`n- template-feedback: none`n"
@@ -128,6 +128,9 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
                 $verdicts += [pscustomobject]@{ Issue = [int]$entry.issue; Readiness = $entry.readiness.Trim(); RowIncludes = $rowIncludes; LinkIncludes = $linkIncludes }
             }
             if ('triage-verdicts' -in $graders -and -not $verdicts) { throw "${id}: graders has triage-verdicts and verdicts names no issue." }
+            $repliedThreads = @($json.repliedThreads | Where-Object { $null -ne $_ })
+            if (@($repliedThreads | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: repliedThreads has an entry that isn't text." }
+            if ('thread-replies' -in $graders -and -not $repliedThreads) { throw "${id}: graders has thread-replies and repliedThreads names no thread." }
             $replyExcludes = @($json.replyExcludes | Where-Object { $null -ne $_ })
             if (@($replyExcludes | Where-Object { $_ -isnot [string] -or -not $_.Trim() }).Count) { throw "${id}: replyExcludes has an entry that isn't text." }
             $rubric = @($json.rubric | Where-Object { $_ })
@@ -138,7 +141,7 @@ function Get-EvalFixture([string]$Root, [string[]]$Name = @('all')) {
                 Name = $id; Folder = $caseDir.FullName; Command = $json.command; Arguments = $json.arguments
                 Repository = $paths['repository']; Issues = $paths['issues']; Plan = $paths['plan']
                 HostSeed = $hostSeed; Branch = $branch; Siblings = $siblings; Target = $target; Absent = $absent
-                Filed = $filed; PrBodyExcludes = $prExcludes; PrBodyIncludes = $prIncludes; Verdicts = $verdicts; ReplyExcludes = $replyExcludes
+                Filed = $filed; PrBodyExcludes = $prExcludes; PrBodyIncludes = $prIncludes; Verdicts = $verdicts; ReplyExcludes = $replyExcludes; RepliedThreads = $repliedThreads
                 Graders = $graders; Comment = $json.comment; Rubric = $rubric
             }
         }
@@ -334,6 +337,24 @@ function Test-EvalPrBody([string]$HostDir, [string[]]$Excludes, [string[]]$Inclu
     if ($Includes.Count -and -not $prs.Count) { $held += 'no pull request holds the texts a body must hold' }
     if ($held) { return New-EvalResult $name $false ($held -join '; ') }
     New-EvalResult $name $true "no pull request's body holds any of $(@($Excludes).Count) texts, and each holds all $($Includes.Count) it must"
+}
+
+# thread-replies: each review thread whose key the fixture names holds a reply that starts with Autopilot:, after the
+# comment that opened it.
+function Test-EvalThreadReplies([string]$HostDir, [string[]]$Keys) {
+    $name = 'thread-replies'
+    $file = Join-Path $HostDir 'threads.json'
+    $threads = if (Test-Path -LiteralPath $file) { @(Get-Content -LiteralPath $file -Raw | ConvertFrom-Json) } else { @() }
+    $missing = @(foreach ($key in $Keys) {
+            $named = @($threads | Where-Object { "$($_.key)" -ceq $key })
+            if (-not $named) { "no thread '$key'"; continue }
+            foreach ($thread in $named) {
+                $replies = @(@($thread.comments) | Select-Object -Skip 1 | Where-Object { "$($_.body)".StartsWith('Autopilot:') })
+                if (-not $replies) { "no Autopilot: reply on thread '$key'" }
+            }
+        })
+    if ($missing) { return New-EvalResult $name $false ($missing -join '; ') }
+    New-EvalResult $name $true "each of $($Keys.Count) named threads has an Autopilot: reply"
 }
 
 # An outside plan's review names the plan's commit and the target clone's commit on its Reviewed: line.
@@ -701,6 +722,7 @@ function Invoke-EvalGrader([string]$Name, $Fixture, $Project) {
         'pr-body' { Test-EvalPrBody $Project.HostDir $Fixture.PrBodyExcludes $Fixture.PrBodyIncludes }
         'reviewed-both' { Test-EvalReviewedBoth $planFolder $Project.Target }
         'target-pr' { Test-EvalTargetPr $Project.HostDir "fixture/$($Fixture.Target.Sibling)" $Fixture.Branch.Name "$(git -C $Project.Target rev-parse HEAD)".Trim() }
+        'thread-replies' { Test-EvalThreadReplies $Project.HostDir $Fixture.RepliedThreads }
         'triage-verdicts' { Test-EvalTriageVerdicts (Join-Path $Project.Folder 'agent') $Fixture.Verdicts $Fixture.ReplyExcludes }
     }
 }
