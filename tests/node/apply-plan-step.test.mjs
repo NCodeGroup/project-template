@@ -314,6 +314,38 @@ test('a line that opens an edit in another shape fails with its verb after the p
   }
 });
 
+test('a line that opens an edit but names no file fails, names the line and writes nothing', () => {
+  const openers = [
+    'In the same file, replace:',
+    'Then, in the same file, after its first line, add:',
+    'In that file, put:',
+    'Replace:',
+    'Then replace every:',
+    'Append:',
+  ];
+  for (const opener of openers) {
+    const other = `- Change: ${opener}\n\n${block('two')}\n\n  with:\n\n${block('TWO')}\n`;
+    const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), other)), { 'a.txt': 'one\ntwo\n' });
+    try {
+      assert.equal(result.status, 1, `an edit that names no file is skipped without a word: ${opener}`);
+      assert.equal(result.stderr.replace(/^step 1: line \d+ /, 'step 1: line N '), `step 1: line N opens an edit in no shape the plan format gives: - Change: ${opener}\n`);
+      assert.equal(result.read('a.txt'), 'one\ntwo\n');
+    } finally { done(result); }
+  }
+});
+
+test('a line that speaks of a file without naming it but asks for no edit is no edit', () => {
+  const prose = [
+    `- The text in the same file now reads:\n\n${block('words')}\n`,
+    `- Run the script that adds the rows and replaces:\n\n${block('npm run rows')}\n`,
+  ];
+  const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), ...prose)), { 'a.txt': 'one\n' });
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.read('a.txt'), 'ONE\n');
+  } finally { done(result); }
+});
+
 test('--check writes nothing and prints each edit', () => {
   const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), create('b.txt', 'x'))), { 'a.txt': 'one\n' }, ['1', '--check']);
   try {
