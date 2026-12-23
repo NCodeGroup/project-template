@@ -17,6 +17,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - An issue that changes a template answer takes the template-update kind, a planner brings its branch up to date once more before its commit, and the bugfix, refactor and performance kinds cover a VSTest check, a defect in document text, a visible change and a cost only CI measures
   - **For:** Always
+- Each command that defines a protected path counts a template's source, whose name ends in `.jinja`, as the file it renders (ADR-0933)
+  - **For:** Always
 - Each tool's planning commands create the plan's worktree, and the commands that execute, re-plan, review or finish a plan join it; no Copilot file uses Claude Code's worktree tools
   - **For:** Always
 - Each table of a split Copilot skill's part cases in `tests/Test-Workflow.ps1` has a key for every part the skill's list names, and each table's check names a listed part the table lacks

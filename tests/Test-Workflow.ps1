@@ -3230,6 +3230,9 @@ Check 'workflow: run-epic never reads a story held by a limit that other pull re
 # A repository not made from the template can hold an answers file for the baseline alone (ADR-0932).
 $m = @(Get-MissingText (Get-CommandCopies 'plan-template-update') 'or when it has neither a `_src_path` nor a `stack` line')
 Check 'workflow: plan-template-update stops on an answers file of a repository not made from the template' (-not $m) ($m -join '; ')
+# The state script and the text a run judges by hold one rule on a template's sources.
+$m = @(Get-MissingText (@('address-feedback', 'offer-issues', 'replan-step', 'ship-plan') | ForEach-Object { Get-CommandCopies $_ }) 'A file whose name ends in `.jinja` is judged by its name without that ending, since it is the source of the file it renders.')
+Check 'workflow: each command that defines a protected path counts a template''s source, whose name ends in .jinja, as the file it renders' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
