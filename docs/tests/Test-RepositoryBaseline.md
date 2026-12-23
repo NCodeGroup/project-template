@@ -39,7 +39,7 @@
     - A comma written twice in the `required_checks` answer is a comma in a check's name, which is required whole once a workflow defines its job; `Get-RequiredContexts` reads each other comma as a separator, and an answer Copier folds onto an indented second line whole, from an LF or a CRLF answers file
     - Under `merge: auto`, or beside a merge queue "Protect main" keeps, a required check whose job only a workflow without `merge_group` defines gets a notice that names it and stays required; one whose workflow runs on `merge_group`, or a `merge: person` run without a merge queue, gets none
     - The `mutable_releases` answer leaves immutable releases off and says why, in a CRLF answers file too, answers without it get them, and answers it can't read leave them off and say why
-    - Where immutable releases are on already, the answer gets a notice with the command that turns them off, and answers it can't read get a line that says so
+    - Where immutable releases are on already, the answer turns them off, also beside a workflow that can't be read, and answers it can't read leave them on, with a line that says so
   - Existing rulesets and required rules:
     - It leaves alone the ruleset of a repository whose default branch already requires pull requests or that already has the ruleset, except that it turns on that ruleset's conversation resolution where it is off, sending only its rules, also with -WhatIf and a reported refusal
     - It updates the ruleset it made when `-RequireChecks` is given
@@ -98,7 +98,8 @@
   - Immutable releases:
     - It turns on immutable releases, except in a repository with `release-provenance.yml` or a workflow that runs on a `release` event or uploads release assets, read from a listing of `.github/workflows`, or one it can't read, or with `-SkipImmutableReleases`, which it reports
     - It turns them on where only a job is named `release`
-    - It prints a notice with the command that turns them off where they are already on and a workflow runs on a `release` event or uploads release assets
+    - Where they are already on, it turns them off for a workflow that uploads files to a published release, in a `-WhatIf` run without a write, and says why where GitHub refuses or the organization enforces them
+    - It keeps them, with a notice and the command that turns them off, for a workflow that only runs on a `release` event or whose upload may go to a draft
   - CodeQL workflows:
     - It gives a repository whose default branch has a workflow that runs CodeQL on pull requests the code-scanning rule and turns its default setup off before it writes the ruleset, failing the repository with nothing changed when GitHub refuses
     - It reports the turn-off as set, already set, would set or not available where it leaves the ruleset alone
@@ -109,7 +110,8 @@
     - It mirrors an answer into the property where it differs
     - It sets the interaction limit on every run for `maintainers` and prints its expiry
     - It sets fork approval for every outside contributor for `maintainers` and `curated`
-    - It keeps ADR-0039's approval and the limit for `open`
+    - It keeps ADR-0039's approval for `open`
+    - It lifts an `open` or `curated` repository's own `collaborators_only` limit that ends more than 31 days away, prints a notice with the command for a shorter one or one without an end, and leaves any other limit alone
     - It enforces a repository with no answer, an unknown or mis-cased answer, no answers file and no known property, or a user's repository without an answers file as `maintainers`, with the limit and strict fork approval, its property unwritten, with the reason, even where the property says `open` beside an answers file without the answer
     - It leaves one with an unreadable answers file or an unreadable property with its property and limit as they are, and ADR-0039's approval, with the reason
     - With `-WhatIf` it reads the limit and says already set where it is in place, would set for none, another limit or the organization's, and not available for an answer that isn't JSON or a read that fails

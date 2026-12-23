@@ -47,7 +47,9 @@
         release-provenance.yml, since an immutable release refuses a file attached after it is published, but not one
         that attaches files with gh release upload only to a draft it made with gh release create --draft and publishes
         after with gh release edit --draft=false, or where a workflow can't be read, or where the default branch's
-        .copier-answers.yml answers mutable_releases: true or can't be read; the line names the files;
+        .copier-answers.yml answers mutable_releases: true or can't be read; the line names the files. Where they are on
+        already, it turns them off where that answer is true, or a workflow uploads files to a published release, since
+        the repository's releases then fail (the template's ADR-0930);
       - sets the repository's fork pull request approval policy to first_time_contributors_new_to_github, so only
         contributors who are new to GitHub need approval. The stricter all_external_contributors policy is left as it
         is. Projects with self-hosted runners or pull_request workflows that use secrets must keep that stricter policy
@@ -81,9 +83,10 @@
         the policy is maintainers, every run sets the interaction limit collaborators_only for six months, which renews
         it, and prints its new expiry; with -WhatIf it reads the limit and says already set where it is in place, would
         set only where the answer shows none, and not available, with the reason, where it can't read it. An open or
-        curated repository's limit is left as it is, but where its own collaborators_only limit is in place, which
-        blocks the issues and comments the policy welcomes, it prints a notice with the command that lifts it, -WhatIf
-        too. A repository without a policy is closed: one whose answers file has no contributions answer, or one this
+        curated repository's own collaborators_only limit blocks the issues and comments the policy welcomes: it lifts
+        one that ends more than 31 days away, as one an earlier run set does, and prints a notice with the command that
+        lifts a shorter one, or one without an end in the answer, which a maintainer may have set against a spam wave
+        (the template's ADR-0930). Any other limit is left as it is. A repository without a policy is closed: one whose answers file has no contributions answer, or one this
         script doesn't know, and one with neither the file nor a property value it knows, is enforced as maintainers,
         with the interaction limit and all_external_contributors, its property left as it is, and the line says why;
         only an answer of open opens a repository. A repository whose answers file, or, without one, whose property,
@@ -236,12 +239,15 @@
 
     A repository that fails prints FAILED with the reason, and the run goes on with the next one, then exits 1.
 
-    -SkipImmutableReleases leaves immutable releases off in every repository it runs on, and says so; one already on
-    stays on, since the script never loosens a setting. Where they are already on and a workflow runs on a release
-    event or uploads release assets, it prints a notice with the command that turns them off. A repository records the
-    same choice for itself with the mutable_releases answer in its .copier-answers.yml, which every run reads, so -Repo
-    alone applies it (the template's ADR-0903); where its releases are already immutable, the run prints a notice with
-    the command that turns them off.
+    -SkipImmutableReleases leaves immutable releases off in every repository it runs on, and says so; it doesn't turn
+    off ones already on. A repository records the same choice for itself with the mutable_releases answer in its
+    .copier-answers.yml, which every run reads, so -Repo alone applies it (the template's ADR-0903). With or without the
+    switch, a run turns immutable releases that are already on off where the repository contradicts them (the template's
+    ADR-0930): its answer is mutable_releases: true, or a workflow uploads files to a published release, with gh release
+    upload to one it didn't leave a draft, or with an upload action or the API on a release event. A workflow that only
+    runs on a release event, or whose upload may go to a draft, gets a notice with the command that turns them off
+    instead. An answer or a workflow it can't read changes nothing, and an organization that enforces immutable releases
+    is named, since no repository can turn them off there.
 
     -OrganizationPolicy, with -Owner alone, first sets the organization's fork pull request approval policy and its
     default workflow token to read-only with GitHub Actions not allowed to approve pull requests, where either is off
@@ -1340,6 +1346,23 @@ function Test-ReleaseAssetWorkflow([string]$Text) {
     $false
 }
 
+# Whether a workflow's text uploads files to a published release, which an immutable one refuses for certain: a
+# gh release upload that follows no gh release create --draft, or one the workflow has published since, or an upload
+# action or the API in a workflow a release event starts. What Test-ReleaseAssetWorkflow counts beyond that, such as an
+# action whose release may still be a draft, may work with immutable releases.
+function Test-PublishedReleaseUpload([string]$Text) {
+    $code = $Text -replace '(?m)^\s*#.*$', ''
+    if ((Get-WorkflowEvents $Text) -contains 'release' -and $code -match 'upload-release-asset|uploadReleaseAsset|action-gh-release') { return $true }
+    $command = '^[ \t]*(-[ \t]+)?(run:[ \t]*)?gh[ \t]+release[ \t]+'
+    $draft = $false
+    foreach ($line in $code -split '\r?\n') {
+        if ($line -match ($command + 'create\b')) { $draft = $line -match '[ \t]--draft(=true)?([ \t]|$)' }
+        elseif ($line -match ($command + 'edit\b.*[ \t]--draft=false([ \t]|$)')) { $draft = $false }
+        elseif ($line -match 'gh\s+release\s+upload' -and -not $draft) { return $true }
+    }
+    $false
+}
+
 # A workflow runs CodeQL on pull requests when its top-level on: names pull_request and a line that isn't a comment uses
 # github/codeql-action/analyze, as the template's codeql.yml does: its results then meet the code-scanning rule on every
 # pull request, a fork's too (ADR-0044). tools/Get-AdoptionChecklist.ps1's row 2.3 applies the same rules; a change to
@@ -1682,13 +1705,28 @@ function Find-ReleaseAssetWorkflows([string]$Name, [string]$Branch) { Find-Match
 # The workflow files of the default branch that run CodeQL on pull requests (Test-CodeQLWorkflow).
 function Find-CodeQLWorkflows([string]$Name, [string]$Branch) { Find-MatchingWorkflows $Name $Branch { param($text) Test-CodeQLWorkflow $text } }
 
-# Immutable releases already on refuse the files a workflow attaches after a release is published. This script never
-# loosens a setting, so this only reads the workflows and prints a notice with the command that turns them off.
-function Write-ImmutableReleaseNotice([string]$Name, [string]$Branch) {
-    $found = Find-ReleaseAssetWorkflows $Name $Branch
-    if ($found.Why) { Write-Host "${Name}: couldn't read the workflows to check them against its immutable releases ($($found.Why))"; return }
-    if (-not $found.Files.Count) { return }
-    Write-Host "${Name}: notice: immutable releases are on, but these workflows run on a release event or upload release assets, which an immutable release refuses once it is published: $($found.Files -join ', '). This script never loosens a setting; to turn them off, run: gh api -X DELETE repos/$Owner/$Name/immutable-releases"
+# Immutable releases already on refuse the files a workflow attaches after a release is published. Turns them off where
+# the repository contradicts them (the template's ADR-0930): $Mutable is its mutable_releases answer, as
+# Read-MutableReleases read it, or a workflow uploads files to a published release. A workflow that only runs on a
+# release event, or whose upload may go to a draft, may work with them, so it gets a notice with the command instead.
+# $Enforced says the organization enforces them, so GitHub lets no repository turn them off.
+function Set-MutableReleases([string]$Name, [string]$Branch, $Mutable, [bool]$Enforced) {
+    $read = Read-WorkflowTexts $Name $Branch
+    $uploads = @($read.Texts.Keys | Where-Object { Test-PublishedReleaseUpload $read.Texts[$_] })
+    $why = if ($Mutable.Mutable) { 'its .copier-answers.yml answers mutable_releases: true' }
+    elseif ($uploads.Count) { "these workflows upload files to a published release, which an immutable release refuses: $($uploads -join ', ')" }
+    if ($why) {
+        $state = if ($Enforced) { 'the organization enforces immutable releases (enforced_by_owner), so an owner changes that in its settings' } else { $false }
+        Set-SecuritySetting $Name "immutable releases turned off, since $why" $state DELETE "repos/$Owner/$Name/immutable-releases"
+        return
+    }
+    Write-Host "${Name}: immutable releases: already set"
+    if ($read.Why) { Write-Host "${Name}: couldn't read the workflows to check them against its immutable releases ($($read.Why))" }
+    if ($Mutable.Why) { Write-Host "${Name}: couldn't read .copier-answers.yml to check its mutable_releases answer against its immutable releases ($($Mutable.Why))" }
+    $files = @($read.Texts.Keys | Where-Object { Test-ReleaseAssetWorkflow $read.Texts[$_] })
+    if ($files.Count) {
+        Write-Host "${Name}: notice: immutable releases are on, and these workflows run on a release event or upload release assets, which an immutable release refuses once it is published: $($files -join ', '). They may work with immutable releases, so this run leaves them on; to turn them off, run: gh api -X DELETE repos/$Owner/$Name/immutable-releases"
+    }
 }
 
 # Reads the Actions policies at $Path (a repository's or an organization's). A repository's list is an object,
@@ -1806,7 +1844,7 @@ function Set-SecuritySetting {
     param([string]$Name, [string]$Label, $State, [string]$Method, [string]$Path, [hashtable]$Body)
     if ($State -is [string]) { Write-Host "${Name}: ${Label}: not available ($State)"; return }
     if ($State) { Write-Host "${Name}: ${Label}: already set"; return }
-    if (-not $PSCmdlet.ShouldProcess($Name, "turn on $Label")) { Write-Host "${Name}: ${Label}: would set"; return }
+    if (-not $PSCmdlet.ShouldProcess($Name, "set $Label")) { Write-Host "${Name}: ${Label}: would set"; return }
     $result = Invoke-HostWrite $Method $Path $Body
     if ($result.Status -ge 200 -and $result.Status -lt 300) { Write-Host "${Name}: ${Label}: set" }
     else { Write-Host "${Name}: ${Label}: not available ($(Get-FailureReason $result))" }
@@ -1856,7 +1894,8 @@ function Set-SecuritySettings([string]$Name, $Info, [string]$Policy = '') {
     # (the template's ADR-0028). release-provenance.yml attaches a library's packages to its release after it is
     # published, which an immutable release refuses, so such a repository is left as it is. So is one with a workflow
     # that runs on a release event or uploads release assets, or one the script can't read.
-    $state = Get-SettingState (Invoke-HostApi gh "$base/immutable-releases") { param($answer) $answer.enabled }
+    $read = Invoke-HostApi gh "$base/immutable-releases"
+    $state = Get-SettingState $read { param($answer) $answer.enabled }
     if ($SkipImmutableReleases -and $state -is [bool] -and -not $state) { $state = '-SkipImmutableReleases leaves them off' }
     if ($state -is [bool] -and -not $state) {
         # Only a 404 says the file is absent: any other answer leaves the setting as it is, and says why.
@@ -1876,12 +1915,8 @@ function Set-SecuritySettings([string]$Name, $Info, [string]$Policy = '') {
         if ($mutable.Why) { $state = "couldn't read .copier-answers.yml: $($mutable.Why)" }
         elseif ($mutable.Mutable) { $state = 'its .copier-answers.yml answers mutable_releases: true, which leaves them off' }
     }
-    Set-SecuritySetting $Name 'immutable releases' $state PUT "$base/immutable-releases"
-    if ($state -is [bool] -and $state) {
-        Write-ImmutableReleaseNotice $Name $Info.default_branch
-        if ($mutable.Why) { Write-Host "${Name}: couldn't read .copier-answers.yml to check its mutable_releases answer against its immutable releases ($($mutable.Why))" }
-        elseif ($mutable.Mutable) { Write-Host "${Name}: notice: immutable releases are on, but its .copier-answers.yml answers mutable_releases: true. This script never loosens a setting; to turn them off, run: gh api -X DELETE repos/$Owner/$Name/immutable-releases" }
-    }
+    if ($state -is [bool] -and $state) { Set-MutableReleases $Name $Info.default_branch $mutable ([bool]($read.Body | ConvertFrom-Json).enforced_by_owner) }
+    else { Set-SecuritySetting $Name 'immutable releases' $state PUT "$base/immutable-releases" }
 }
 
 # "Allow auto-merge", which the template's code-review-auto-merge.yml needs to have a Dependabot bump of NCode Review
@@ -2037,10 +2072,10 @@ function Read-InteractionLimit([string]$Name) {
 # Applies the policy Read-ContributionPolicy read: mirrors an answer into the contribution-policy property and, where
 # the policy is maintainers, sets the interaction limit collaborators_only for six months on every run, so each run
 # renews it, and prints its new expiry; -WhatIf reads the limit first and says already set, would set or not
-# available. An open or curated repository's limit is left as it is, since this never loosens a setting, but it is read,
-# -WhatIf too, and a repository-origin collaborators_only limit, such as one an earlier run set while the repository had
-# no answer, gets a notice with the command that lifts it; the fork approval policy follows the policy in
-# Set-SecuritySettings. A repository without a policy is enforced as maintainers, and its
+# available. An open or curated repository's limit is read, -WhatIf too, and its own collaborators_only limit, such as
+# one an earlier run set while the repository had no answer, is lifted where it ends more than 31 days away, and gets a
+# notice with the command that lifts it otherwise (the template's ADR-0930); any other limit is left as it is. The fork
+# approval policy follows the policy in Set-SecuritySettings. A repository without a policy is enforced as maintainers, and its
 # property is left as it is, so the organization's visibility gate still names it. One whose policy couldn't be read
 # keeps its property and limit, takes ADR-0039's fork approval policy there, and the line says why.
 function Set-ContributionPolicy {
@@ -2070,15 +2105,19 @@ function Set-ContributionPolicy {
     $label = 'interaction limit collaborators_only for six months'
     if ($policy -ne 'maintainers') {
         $why = if ($policy -eq 'open') { 'which takes outside contributions' } else { 'which welcomes issues and comments' }
-        Write-Host "${Name}: interaction limit: left as it is (the contribution policy is $policy, $why)"
-        # This never loosens a setting, but a read changes nothing, so a real run and -WhatIf both read the limit: the
-        # repository's own collaborators_only limit, such as one an earlier run set while it had no answer, blocks the
-        # issues and comments the policy welcomes, so the notice gives the command that lifts it (the template's
-        # ADR-0052).
+        # The repository's own collaborators_only limit blocks the issues and comments the policy welcomes. The baseline
+        # sets six months and GitHub's other choices end within a month, so one that ends more than 31 days away is one
+        # an earlier run set, or one that contradicts the policy as long, and is lifted. A shorter one may be a
+        # maintainer's answer to a spam wave, so it gets a notice (the template's ADR-0930).
         $limit = Read-InteractionLimit $Name
-        if ($limit.State -eq 'unreadable') { Write-Host "${Name}: interaction limit: not available (couldn't read it: $($limit.Why))"; return }
+        $until = if ($limit.State -eq 'own') { Get-LimitExpiry $limit.Body -Date }
+        if ($limit.State -eq 'own' -and (Test-LongLimit $limit.Body)) {
+            Set-SecuritySetting $Name "interaction limit collaborators_only (until $until) lifted, since the contribution policy is $policy, $why" $false DELETE "repos/$Owner/$Name/interaction-limits"
+            return
+        }
+        Write-Host "${Name}: interaction limit: left as it is (the contribution policy is $policy, $why)"
+        if ($limit.State -eq 'unreadable') { Write-Host "${Name}: interaction limit: not available (couldn't read it: $($limit.Why))" }
         if ($limit.State -eq 'own') {
-            $until = Get-LimitExpiry $limit.Body -Date
             Write-Host "${Name}: notice: the interaction limit collaborators_only ($(if ($until) { "until $until" } else { 'with no expiry in the answer' })) blocks the issues and comments its $policy policy welcomes; to lift it, run: gh api -X DELETE repos/$Owner/$Name/interaction-limits"
         }
         return
@@ -2107,6 +2146,15 @@ function Get-LimitExpiry([string]$Body, [switch]$Date) {
     if ($Date) { return [regex]::Match("$Body", '"expires_at"\s*:\s*"([0-9]{4}-[0-9]{2}-[0-9]{2})').Groups[1].Value }
     $expires = [regex]::Match("$Body", '"expires_at"\s*:\s*"([^"]+)"').Groups[1].Value
     if ($expires) { $expires } else { 'on a date the answer didn''t give' }
+}
+
+# Whether an interaction limit answer ends more than 31 days from now, which only a six-month limit does; $false for an
+# answer without a date this can read.
+function Test-LongLimit([string]$Body) {
+    $ends = [DateTimeOffset]::MinValue
+    $text = [regex]::Match("$Body", '"expires_at"\s*:\s*"([^"]+)"').Groups[1].Value
+    if (-not [DateTimeOffset]::TryParse($text, [cultureinfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$ends)) { return $false }
+    $ends -gt [DateTimeOffset]::UtcNow.AddDays(31)
 }
 
 # An open repository asks each outside contributor to sign off their commits (the template's ADR-0053): it turns on

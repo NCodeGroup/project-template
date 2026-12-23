@@ -72,7 +72,8 @@
     its own or the organization's, or the baseline's pull request rule, writing nothing and leaving the exit code;
     that immutable releases stay off, with the reason, where a workflow runs on a release event or uploads release
     assets, can't be read, or -SkipImmutableReleases is given; that a repository whose releases are already
-    immutable gets a notice with the command that turns them off where a workflow needs them off;
+    immutable has them turned off where a workflow uploads files to a published release, and gets a notice with the
+    command where a workflow may work with them;
     that -All skips archived repositories and forks;
     that a workflow that runs CodeQL on pull requests gets the code-scanning rule and CodeQL's default setup turned
     off before the ruleset is written, a refusal failing the repository with nothing changed, while a ruleset left
@@ -99,7 +100,7 @@
     is read as none, while answers that are not JSON are still reported as such; a security advisory's temporary private
     fork, private and named <parent>-ghsa-xxxx-xxxx-xxxx beside its <parent>, is left alone with one line by -All and
     -Repo, and a public or parentless lookalike isn't; and NCodeGroup/brand's publish.yml, which attaches files to a
-    draft release before publishing it, gets immutable releases and no notice, while an upload after publishing or a
+    draft release before publishing it, gets immutable releases and no notice, while a
     release: published trigger still gets the notice. Section 13 runs a private repository whose rulesets GitHub refuses
     for its plan. It gets every other setting, each reported, delete branch on merge among them, but auto-merge, which
     it reports as not available and off and writes nothing for, with -WhatIf too, and the merge gate as unenforceable,
@@ -258,7 +259,7 @@ if ($method -ne 'GET') {
     if ($rest -contains '--input') { Out-Answer 200 '{}' } else { Out-Answer 204 '' }
 }
 # The security settings' reads: on, off, readApproves (the workflow token read-only, but Actions may approve pull
-# requests) or fail:<code>, as GitHub answers each.
+# requests), enforced (immutable releases the organization enforces) or fail:<code>, as GitHub answers each.
 if ($path -match '^repos/[^/]+/([^/]+)/(actions/permissions/workflow|actions/permissions/fork-pr-contributor-approval|vulnerability-alerts|automated-security-fixes|private-vulnerability-reporting|immutable-releases)$') {
     $key = $Matches[2]
     $state = "$($data.repos[$Matches[1]].security[$key])"
@@ -269,6 +270,7 @@ if ($path -match '^repos/[^/]+/([^/]+)/(actions/permissions/workflow|actions/per
         'actions/permissions/fork-pr-contributor-approval' { if ($state -eq 'notjson') { Out-Answer 200 'not json' }; if ($state -eq 'none') { Out-Answer 200 '{}' }; Out-Answer 200 (ConvertTo-Json -Compress -InputObject @{ approval_policy = $state }) }
         'vulnerability-alerts' { if ($on) { Out-Answer 204 '' } else { Out-Answer 404 '{"message":"Vulnerability alerts are disabled."}' } }
         'automated-security-fixes' { if ($on) { Out-Answer 200 '{"enabled":true,"paused":false}' } else { Out-Answer 404 '{"message":"Not Found"}' } }
+        'immutable-releases' { Out-Answer 200 (ConvertTo-Json -Compress -InputObject @{ enabled = $on -or $state -eq 'enforced'; enforced_by_owner = $state -eq 'enforced' }) }
         default { Out-Answer 200 (ConvertTo-Json -Compress -InputObject @{ enabled = $on }) }
     }
 }
@@ -308,6 +310,8 @@ if ($path -match '^orgs/([^/]+)/actions/permissions/fork-pr-contributor-approval
 if ($path -match '^repos/[^/]+/([^/]+)/interaction-limits$') {
     $limit = "$($data.repos[$Matches[1]].limit)"
     if ($limit.StartsWith('fail:')) { Out-Answer ([int]$limit.Substring(5)) '{"message":"Stand-in refused to read it"}' }
+    # ends:<hours> is the repository's own collaborators_only limit that ends that many hours from now.
+    if ($limit.StartsWith('ends:')) { Out-Answer 200 "{`"limit`":`"collaborators_only`",`"origin`":`"repository`",`"expires_at`":`"$([DateTime]::UtcNow.AddHours([int]$limit.Substring(5)).ToString('yyyy-MM-ddTHH:mm:ssZ'))`"}" }
     switch ($limit) {
         '' { Out-Answer 200 '{}' }
         'notjson' { Out-Answer 200 'not json' }
@@ -906,6 +910,10 @@ $repos = @{
         '.github/workflows/tag-release.yml' = (Get-Content -Raw (Join-Path $repoRoot 'template/.github/workflows/tag-release.yml.jinja')) }
     releaseUnreadable = New-Repo -Workflows @('.github/workflows/big.yml') -WorkflowText @{ '.github/workflows/big.yml' = $null }
     # Immutable releases already on, beside a workflow on a release event, beside one the contents API sends without text, and where .github/workflows can't be listed.
+    releaseUploadEnforced = New-Repo -Security @{ 'immutable-releases' = 'enforced' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $uploadAfterPublish }
+    releaseUploadRefused = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $uploadAfterPublish } -WriteFails @{ 'immutable-releases' = 409 }
+    releaseActionImmutable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = "on:`n  push:`n    tags: ['v*']`njobs:`n  a:`n    runs-on: x`n    steps:`n      - uses: softprops/action-gh-release@v2`n" }
+    releaseActionOnRelease = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = "on:`r`n  release:`r`n    types: [published]`r`njobs:`r`n  a:`r`n    runs-on: x`r`n    steps:`r`n      - uses: softprops/action-gh-release@v2`r`n" }
     releaseAssetsImmutable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/publish.yml') -WorkflowText @{ '.github/workflows/publish.yml' = "on:`n  release:`n    types: [published]`n" }
     immutableUnreadable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/big.yml') -WorkflowText @{ '.github/workflows/big.yml' = $null }
     immutableListUnreadable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('fail:500')
@@ -994,8 +1002,11 @@ $repos = @{
     # A curated or open repository's interaction limit, which the baseline never lifts (the template's ADR-0052): its own
     # collaborators_only limit, with and without an expiry, the organization's, another limit, one it can't read and an
     # answer that isn't JSON.
-    cpCuratedLimited = New-ContributionRepo 'curated' -Limit 'collaborators_only'
-    cpOpenLimited = New-ContributionRepo 'open' -Limit 'collaborators_only'
+    cpCuratedLimited = New-ContributionRepo 'curated' -Limit 'ends:4320'
+    cpOpenLimited = New-ContributionRepo 'open' -Limit 'ends:745'
+    cpCuratedLimitedShort = New-ContributionRepo 'curated' -Limit 'ends:743'
+    cpOpenLimitedShort = New-ContributionRepo 'open' -Limit 'ends:24'
+    cpCuratedLimitRefused = New-ContributionRepo 'curated' -Limit 'ends:4320' -WriteFails @{ 'interaction-limits' = 403 }
     cpCuratedOrgLimit = New-ContributionRepo 'curated' -Limit 'organization'
     cpCuratedOtherLimit = New-ContributionRepo 'curated' -Limit 'existing_users'
     cpCuratedLimitUnread = New-ContributionRepo 'curated' -Limit 'fail:403'
@@ -1226,12 +1237,13 @@ $repos.mfOwnChecksCrlf = New-ManifestRepo (@{ '.copier-answers.yml' = $mfOwnAnsw
 # the rulesets on pull_request, and no workflow defines Benchmark gate yet.
 $mfCommaReference = $mfReference.Replace('Reference tests (ubuntu-latest)', 'Test the baseline, the rulesets')
 $repos.mfCommaCheck = New-ManifestRepo (@{ '.copier-answers.yml' = $mfAnswers + "required_checks: Test the baseline,, the rulesets, Benchmark gate`n"; '.github/workflows/reference.yml' = $mfCommaReference } + $mfBoth)
-# The mutable_releases answer keeps immutable releases off; where they are on already, or the answers can't be read, the
-# run says so.
+# The mutable_releases answer keeps immutable releases off, and turns off ones that are on already; where the answers
+# can't be read, the run says so.
 $mfMutableAnswers = $mfAnswers + "mutable_releases: true`n"
 $repos.mfMutable = New-ManifestRepo @{ '.copier-answers.yml' = $mfMutableAnswers }
 $repos.mfMutableCrlf = New-ManifestRepo @{ '.copier-answers.yml' = $mfMutableAnswers.Replace("`n", "`r`n") }
 $repos.mfMutableOn = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = $mfMutableAnswers }
+$repos.mfMutableOnBadWorkflow = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.copier-answers.yml', '.github/workflows/big.yml') -WorkflowText @{ '.copier-answers.yml' = $mfMutableAnswers; '.github/workflows/big.yml' = $null }
 $repos.mfMutableUnreadable = New-Repo -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = 'fail:500' }
 $repos.mfMutableOnUnreadable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.copier-answers.yml') -WorkflowText @{ '.copier-answers.yml' = 'fail:500' }
 # The required_checks answer names Reference tests (ubuntu-latest), whose job reference.yml defines on pull_request
@@ -1919,9 +1931,29 @@ try {
     Check 'security: -SkipImmutableReleases leaves releases mutable, and says why' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output -match [regex]::Escape('fresh: immutable releases: not available (-SkipImmutableReleases leaves them off)')) "$($r.Changes -join '|') $($r.Output)"
 
     $r = Invoke-Baseline @('-Repo', 'releaseAssetsImmutable')
-    Check 'security: immutable releases already on beside a workflow on a release event stay on, with a notice and the command that turns them off' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output -match [regex]::Escape('releaseAssetsImmutable: immutable releases: already set') -and $r.Output -match [regex]::Escape('releaseAssetsImmutable: notice: immutable releases are on, but these workflows run on a release event') -and $r.Output -match [regex]::Escape('gh api -X DELETE repos/NCodeGroup/releaseAssetsImmutable/immutable-releases')) "$($r.Changes -join '|') $($r.Output)"
+    Check 'security: immutable releases already on beside a workflow on a release event stay on, with a notice and the command that turns them off' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output -match [regex]::Escape('releaseAssetsImmutable: immutable releases: already set') -and $r.Output -match [regex]::Escape('releaseAssetsImmutable: notice: immutable releases are on, and these workflows run on a release event') -and $r.Output -match [regex]::Escape('gh api -X DELETE repos/NCodeGroup/releaseAssetsImmutable/immutable-releases')) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'releaseAssetsImmutable', '-WhatIf')
-    Check 'security: the notice about immutable releases is printed with -WhatIf too' ($r.Output -match [regex]::Escape('releaseAssetsImmutable: notice: immutable releases are on, but these workflows run on a release event')) "$($r.Changes -join '|') $($r.Output)"
+    Check 'security: the notice about immutable releases is printed with -WhatIf too' ($r.Output -match [regex]::Escape('releaseAssetsImmutable: notice: immutable releases are on, and these workflows run on a release event')) "$($r.Changes -join '|') $($r.Output)"
+
+    # Ones a workflow contradicts are turned off (ADR-0930): the line names the workflows, and stands for the state.
+    $offLabel = 'immutable releases turned off, since these workflows upload files to a published release, which an immutable release refuses: .github/workflows/attach.yml'
+    foreach ($case in @(
+            @{ Name = 'rrUploadAfterPublish'; State = 'set'; Sends = $true; Says = 'an upload after the release is published turns them off' }
+            @{ Name = 'rrPublishedThenUpload'; State = 'set'; Sends = $true; Says = 'an upload to a release created without --draft turns them off' }
+            @{ Name = 'releaseActionOnRelease'; State = 'set'; Sends = $true; Says = 'an upload action a release event starts, in a CRLF file, turns them off' }
+            @{ Name = 'releaseUploadRefused'; State = 'not available (HTTP 409: Stand-in refused immutable-releases)'; Sends = $true; Says = 'a refused turn-off is reported and the run goes on' }
+            @{ Name = 'releaseUploadEnforced'; State = 'not available (the organization enforces immutable releases (enforced_by_owner), so an owner changes that in its settings)'; Sends = $false; Says = 'ones the organization enforces are named and nothing is sent' })) {
+        $deletes = "api -X DELETE repos/NCodeGroup/$($case.Name)/immutable-releases"
+        $r = Invoke-Baseline @('-Repo', $case.Name)
+        Check "mutable releases: $($case.Name): $($case.Says)" ($r.ExitCode -eq 0 -and $r.Output.Contains("$($case.Name): ${offLabel}: $($case.State)") -and ($r.Changes -contains $deletes) -eq $case.Sends -and -not $r.Output.Contains("$($case.Name): immutable releases: ") -and -not $r.Output.Contains('notice: immutable releases') -and $r.Output.Contains("$($case.Name): allow auto-merge: ")) "$($r.Changes -join '|') $($r.Output)"
+        $r = Invoke-Baseline @('-Repo', $case.Name, '-WhatIf')
+        $state = if ($case.Sends) { 'would set' } else { $case.State }
+        Check "mutable releases: $($case.Name) -WhatIf sends nothing and says what a run would do" ($r.Changes.Count -eq 0 -and $r.Output.Contains("$($case.Name): ${offLabel}: $state")) "$($r.Changes -join '|') $($r.Output)"
+    }
+    foreach ($name in 'releaseActionImmutable', 'rrDraftNeverPublished') {
+        $r = Invoke-Baseline @('-Repo', $name)
+        Check "mutable releases: $name, whose upload may go to a draft, keeps immutable releases, with the notice" (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains("${name}: immutable releases: already set") -and $r.Output.Contains("${name}: notice: immutable releases are on, and these workflows") -and $r.Output.Contains("gh api -X DELETE repos/NCodeGroup/$name/immutable-releases")) "$($r.Changes -join '|') $($r.Output)"
+    }
 
     $r = Invoke-Baseline @('-Repo', 'immutableUnreadable')
     Check 'security: immutable releases already on beside a workflow that can''t be read say so, and the run still succeeds' ($r.ExitCode -eq 0 -and $r.Output -match [regex]::Escape("immutableUnreadable: couldn't read the workflows to check them against its immutable releases (couldn't read .github/workflows/big.yml")) "$($r.ExitCode) $($r.Output)"
@@ -2420,14 +2452,27 @@ try {
     Check 'contribution: an open answer rewrites a property that says otherwise, and raises first_time_contributors as ADR-0039 has it' ((& $sentTo $r (& $propertyPath 'cpOpenDrift'))[0].body.properties[0].value -eq 'open' -and (& $sentTo $r (& $forkPath 'cpOpenDrift'))[0].body.approval_policy -eq 'first_time_contributors_new_to_github' -and $r.Output.Contains('cpOpenDrift: contribution-policy property open: set')) "$($r.Changes -join '|') $($r.Output)"
 
     # A curated or open repository's own collaborators_only limit blocks the issues and comments its policy welcomes
-    # (the template's ADR-0052): the baseline lifts nothing, but prints a notice with the command that does, -WhatIf
-    # too; no limit, the organization's or another limit gets no notice, and a limit it can't read is reported. Line is
-    # the one line the case prints besides "left as it is", or $null for none.
+    # (ADR-0930): one that ends more than 31 days away, 744 hours, is lifted, and that line stands for the limit's
+    # state. A shorter one, or one without an end, gets a notice with the command, -WhatIf too; no limit, the
+    # organization's or another limit gets neither, and a limit it can't read is reported. <date> stands for a date.
+    $lifted = { param($policy, $why) "interaction limit collaborators_only (until <date>) lifted, since the contribution policy is $policy, ${why}: " }
+    $curatedLifted = & $lifted 'curated' 'which welcomes issues and comments'
+    foreach ($case in @(
+            @{ Name = 'cpCuratedLimited'; Line = "${curatedLifted}set"; WhatIf = "${curatedLifted}would set"; Says = 'has its own six-month limit lifted' }
+            @{ Name = 'cpOpenLimited'; Line = "$(& $lifted 'open' 'which takes outside contributions')set"; WhatIf = "$(& $lifted 'open' 'which takes outside contributions')would set"; Says = 'has its own limit that ends an hour past 31 days lifted' }
+            @{ Name = 'cpCuratedLimitRefused'; Line = "${curatedLifted}not available (HTTP 403: Stand-in refused interaction-limits)"; WhatIf = "${curatedLifted}would set"; Says = 'has a refused lift reported, and the run goes on' })) {
+        foreach ($whatIf in $false, $true) {
+            $r = Invoke-Baseline (@('-Repo', $case.Name) + @(if ($whatIf) { '-WhatIf' }))
+            $limitLines = @($r.Output -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match "^$($case.Name): (notice: the )?interaction limit" } | ForEach-Object { $_ -replace '\(until [0-9]{4}-[0-9]{2}-[0-9]{2}\)', '(until <date>)' })
+            $want = "$($case.Name): $(if ($whatIf) { $case.WhatIf } else { $case.Line })"
+            Check "contribution: $($case.Name)$(if ($whatIf) { ' -WhatIf' }) $($case.Says)$(if ($whatIf) { ', as -WhatIf says without a write' })" ($r.ExitCode -eq 0 -and ($limitLines -join "`n") -ceq $want -and ($r.Changes -contains "api -X DELETE $(& $limitPath $case.Name)") -ne $whatIf -and $r.Output.Contains("$($case.Name): pull request creation for ")) "$($limitLines -join ' | ') $($r.Changes -join '|') OUTPUT: $($r.Output)"
+        }
+    }
     $liftNotice = { param($name, $policy, $until) "${name}: notice: the interaction limit collaborators_only ($until) blocks the issues and comments its $policy policy welcomes; to lift it, run: gh api -X DELETE repos/NCodeGroup/$name/interaction-limits" }
     foreach ($whatIf in $false, $true) {
         foreach ($case in @(
-                @{ Name = 'cpCuratedLimited'; Policy = 'curated'; Line = (& $liftNotice 'cpCuratedLimited' 'curated' 'until 2027-05-28'); Says = 'gets the notice with the command that lifts its own collaborators_only limit' }
-                @{ Name = 'cpOpenLimited'; Policy = 'open'; Line = (& $liftNotice 'cpOpenLimited' 'open' 'until 2027-05-28'); Says = 'gets the notice with the command that lifts its own collaborators_only limit' }
+                @{ Name = 'cpCuratedLimitedShort'; Policy = 'curated'; Line = (& $liftNotice 'cpCuratedLimitedShort' 'curated' 'until <date>'); Says = 'gets the notice for its own limit that ends an hour short of 31 days' }
+                @{ Name = 'cpOpenLimitedShort'; Policy = 'open'; Line = (& $liftNotice 'cpOpenLimitedShort' 'open' 'until <date>'); Says = 'gets the notice for its own limit that ends in a day' }
                 @{ Name = 'cpCuratedNoExpiry'; Policy = 'curated'; Line = (& $liftNotice 'cpCuratedNoExpiry' 'curated' 'with no expiry in the answer'); Says = 'with its own limit and no expires_at gets the notice, saying the answer gives no expiry' }
                 @{ Name = 'cpCurated'; Policy = 'curated'; Line = $null; Says = 'with no limit gets no notice' }
                 @{ Name = 'cpCuratedOrgLimit'; Policy = 'curated'; Line = $null; Says = 'with the organization''s limit gets no notice' }
@@ -2437,9 +2482,9 @@ try {
             $r = Invoke-Baseline (@('-Repo', $case.Name) + @(if ($whatIf) { '-WhatIf' }))
             $why = if ($case.Policy -eq 'open') { 'which takes outside contributions' } else { 'which welcomes issues and comments' }
             $kept = "$($case.Name): interaction limit: left as it is (the contribution policy is $($case.Policy), $why)"
-            $limitLines = @($r.Output -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_.StartsWith("$($case.Name): interaction limit") -or $_.StartsWith("$($case.Name): notice: the interaction limit") })
+            $limitLines = @($r.Output -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_.StartsWith("$($case.Name): interaction limit") -or $_.StartsWith("$($case.Name): notice: the interaction limit") } | ForEach-Object { $_ -replace '\(until [0-9]{4}-[0-9]{2}-[0-9]{2}\)', '(until <date>)' })
             $want = @($kept) + @(if ($case.Line) { $case.Line })
-            Check "contribution: $($case.Name)$(if ($whatIf) { ' -WhatIf' }) $($case.Says), and writes no limit" ($r.ExitCode -eq 0 -and ($limitLines -join "`n") -eq ($want -join "`n") -and (& $sentTo $r (& $limitPath $case.Name)).Count -eq 0) "$($limitLines -join ' | ') OUTPUT: $($r.Output)"
+            Check "contribution: $($case.Name)$(if ($whatIf) { ' -WhatIf' }) $($case.Says), and writes no limit" ($r.ExitCode -eq 0 -and ($limitLines -join "`n") -eq ($want -join "`n") -and (& $sentTo $r (& $limitPath $case.Name)).Count -eq 0 -and ($r.Changes -join '|') -notmatch 'interaction-limits(\||$)') "$($limitLines -join ' | ') OUTPUT: $($r.Output)"
         }
     }
 
@@ -2656,21 +2701,15 @@ try {
     $r = Invoke-Baseline @('-Repo', 'rrAnswerEmptyProperties', '-WhatIf')
     Check 'real run: -WhatIf says it would mirror an answer over an empty property list' ($r.Output.Contains('rrAnswerEmptyProperties: contribution-policy property maintainers: would set') -and $r.Bodies.Count -eq 0) $r.Output
 
-    $immutableNotice = 'notice: immutable releases are on, but these workflows run on a release event or upload release assets, which an immutable release refuses once it is published: '
+    $immutableNotice = 'notice: immutable releases are on, and these workflows run on a release event or upload release assets, which an immutable release refuses once it is published: '
     $r = Invoke-Baseline @('-Repo', 'rrDraftUpload')
     Check 'real run: brand''s publish.yml, which attaches files to a draft before publishing it, gets immutable releases' ($r.Changes -contains 'api -X PUT repos/NCodeGroup/rrDraftUpload/immutable-releases' -and $r.Output.Contains('rrDraftUpload: immutable releases: set')) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'rrDraftUploadImmutable')
     Check 'real run: brand''s publish.yml gets no notice where immutable releases are on' ($r.Output.Contains('rrDraftUploadImmutable: immutable releases: already set') -and -not $r.Output.Contains('rrDraftUploadImmutable: notice: immutable releases')) $r.Output
     $r = Invoke-Baseline @('-Repo', 'rrDraftUploadCrlf')
     Check 'real run: brand''s publish.yml with CRLF line endings gets no notice either' ($r.Output.Contains('rrDraftUploadCrlf: immutable releases: already set') -and -not $r.Output.Contains('rrDraftUploadCrlf: notice: immutable releases')) $r.Output
-    $r = Invoke-Baseline @('-Repo', 'rrUploadAfterPublish')
-    Check 'real run: an upload after the release is published still gets the notice' ($r.Output.Contains("rrUploadAfterPublish: $immutableNotice.github/workflows/attach.yml")) $r.Output
     $r = Invoke-Baseline @('-Repo', 'rrDraftOnPublished')
     Check 'real run: a release: published trigger still gets the notice, even in the draft order' ($r.Output.Contains("rrDraftOnPublished: $immutableNotice.github/workflows/publish.yml")) $r.Output
-    foreach ($case in @(@{ Name = 'rrDraftNeverPublished'; Says = 'a draft that is never published' }, @{ Name = 'rrPublishedThenUpload'; Says = 'an upload to a release created without --draft' })) {
-        $r = Invoke-Baseline @('-Repo', $case.Name)
-        Check "real run: $($case.Says) still gets the notice" ($r.Output.Contains("$($case.Name): $immutableNotice.github/workflows/attach.yml")) $r.Output
-    }
   }
 
   if (Test-Part 'private') {
@@ -3005,7 +3044,12 @@ try {
     $r = Invoke-Baseline @('-Repo', 'mfNew')
     Check 'manifest: answers without mutable_releases get immutable releases' (($r.Changes -join '|') -match 'immutable-releases') "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfMutableOn')
-    Check 'manifest: immutable releases already on beside the mutable_releases answer stay on, with a notice and the command that turns them off' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains('mfMutableOn: immutable releases: already set') -and $r.Output.Contains('mfMutableOn: notice: immutable releases are on, but its .copier-answers.yml answers mutable_releases: true') -and $r.Output.Contains('gh api -X DELETE repos/NCodeGroup/mfMutableOn/immutable-releases')) "$($r.Changes -join '|') $($r.Output)"
+    $mutableOff = 'immutable releases turned off, since its .copier-answers.yml answers mutable_releases: true: '
+    Check 'manifest: immutable releases already on beside the mutable_releases answer are turned off' ($r.ExitCode -eq 0 -and $r.Changes -contains 'api -X DELETE repos/NCodeGroup/mfMutableOn/immutable-releases' -and $r.Output.Contains("mfMutableOn: ${mutableOff}set") -and -not $r.Output.Contains('mfMutableOn: immutable releases: ')) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfMutableOn', '-WhatIf')
+    Check 'manifest: -WhatIf says it would turn immutable releases off for the mutable_releases answer, and sends nothing' ($r.Changes.Count -eq 0 -and $r.Output.Contains("mfMutableOn: ${mutableOff}would set")) "$($r.Changes -join '|') $($r.Output)"
+    $r = Invoke-Baseline @('-Repo', 'mfMutableOnBadWorkflow')
+    Check 'manifest: the mutable_releases answer turns immutable releases off beside a workflow that can''t be read' ($r.Changes -contains 'api -X DELETE repos/NCodeGroup/mfMutableOnBadWorkflow/immutable-releases' -and $r.Output.Contains("mfMutableOnBadWorkflow: ${mutableOff}set")) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfMutableUnreadable')
     Check 'manifest: answers that can''t be read leave immutable releases off, and say why' (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains("mfMutableUnreadable: immutable releases: not available (couldn't read .copier-answers.yml: HTTP 500: Stand-in refused to read it)")) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-Repo', 'mfMutableOnUnreadable')
