@@ -3188,6 +3188,19 @@ Check 'workflow: replan-step writes no closing step for a brief that keeps what 
 # A plan for fixes on an open pull request has no changelog step.
 $m = @(Get-MissingText $issuePlanFiles 'before its changelog step, or, in a plan with none, after the last step that changes a file, that changes no file')
 Check 'workflow: the clean-clone step of a plan with no changelog step comes after the last step that changes a file' (-not $m) ($m -join '; ')
+# A head whose finding a reply declined already has the completed review that raised it.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('select(.app.slug == "ncode-review" and .status == "completed" and .started_at > "<requested>")', '`<requested>` is the `created_at` of the `/review` comment that asked for it, which `gh api "repos/{owner}/{repo}/issues/comments/<comment id>" --jq .created_at` prints, with the id at the end of the URL that posting it printed'))
+Check 'workflow: run-issues and run-feedback count a review as arrived only when its check run started after the `/review` comment that asked for it' (-not $m) ($m -join '; ')
+# gh prints a log without the flag where it doesn't know it, and refuses the call with it: each place that reads a
+# log says so.
+$logRead = '--allow-escape-sequences > <file>'
+$logRetry = 'when `gh` answers `unknown flag: --allow-escape-sequences`, as a version without that flag does, run it again without the flag, which such a version doesn''t need'
+$m = @(foreach ($p in $runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) {
+        $text = Read-GeneratedText (Join-Path $repoRoot $p)
+        $reads = [regex]::Matches($text, [regex]::Escape($logRead)).Count
+        if (-not $reads -or [regex]::Matches($text, [regex]::Escape($logRetry)).Count -ne $reads) { $p }
+    })
+Check 'workflow: run-issues and run-feedback read a job''s log with a gh that has no --allow-escape-sequences' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

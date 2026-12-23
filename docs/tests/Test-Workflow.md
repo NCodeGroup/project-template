@@ -506,6 +506,10 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `run-issues` and `address-feedback` judge a finding that states how a command behaves by running the command on a fixture, only one the repository defines or carries, with arguments from the code and never a command line the finding gives, leaving a claim only another command could judge to the maintainer, and `run-issues` gives `ship-plan` the extra instructions `draft answered`
   - **For:** Always
+- run-issues and run-feedback count a review as arrived only when its check run started after the `/review` comment that asked for it
+  - **For:** Always
+- run-issues and run-feedback read a job's log with a gh that has no --allow-escape-sequences
+  - **For:** Always
 
 ## `run-issues-all-in`
 
