@@ -656,8 +656,10 @@ function Get-AnswersVersion([string]$Rev) {
 # The protected paths the branch changes since it left origin/<Default>: each path edited by hand, then each copy the
 # repository's own generator writes, with " (regenerated)" after it, each group in Git's order, joined by ', '; none
 # when there is none, or unknown when Git can't say. The folders and names are the ones the protected-path rule in
-# workflow/templates/_protected-paths.md lists, matched ignoring case: a change to that rule changes them too. A copy
-# is a file workflow/Install-HybridWorkflow.ps1 writes, in a repository that holds it and workflow/templates.
+# workflow/templates/_protected-paths.md lists, matched ignoring case: a change to that rule changes them too. A file
+# whose name ends in .jinja is the source of the file it renders, so it is judged by its name without that ending, and
+# listed under its real path. A copy is a file workflow/Install-HybridWorkflow.ps1 writes, in a repository that holds it
+# and workflow/templates.
 function Get-ProtectedPaths([string]$Default) {
     $base = (& git merge-base HEAD "origin/$Default" 2>$null | Out-String).Trim()
     if ($LASTEXITCODE -or -not $base) { return 'unknown' }
@@ -676,7 +678,7 @@ function Get-ProtectedPaths([string]$Default) {
     $copies = [Collections.Generic.List[string]]::new()
     foreach ($path in @($changed | ForEach-Object { "$_" } | Where-Object { $_ })) {
         $parts = $path -split '/'
-        $leaf = $parts[-1]
+        $leaf = $parts[-1] -replace '\.jinja\z', ''
         $inFolder = @($parts | Select-Object -SkipLast 1 | Where-Object { $_ -in $folders }).Count -gt 0
         if (-not ($inFolder -or $leaf -in $names -or $leaf -match '\.(props|targets|csproj)\z')) { continue }
         if ($generates -and $path -cmatch '^(template/)?(\.claude/(commands|agents)/|\.github/(agents|prompts|skills)/|\.template/(Get-PlanState\.ps1|check-default-branch\.mjs)\z)') { $copies.Add("$path (regenerated)") }
