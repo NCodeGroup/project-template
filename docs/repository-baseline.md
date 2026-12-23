@@ -308,16 +308,19 @@ Then the script applies the repository's contribution policy ([ADR-0052](../temp
   - It says not available, with the reason, where it can't read it.
 - A user's repository has no custom property, so its line says there is none to set.
 - Each step is reported like a security setting, and a refused limit doesn't fail the run.
-- The policy's settings that no REST API reads or sets get a line each, saying so and giving the step an admin takes in the repository's settings.
-  - **`maintainers`:**
-    - "Issue permissions" set to "Collaborators only" in Settings > General, unless the repository's issues are off.
-    - "Pull request permissions" set to "Collaborators only".
-  - **`curated`:**
-    - "Pull request permissions" set to "Collaborators only".
-  - **`open`:**
-    - The limit of 2 open pull requests from users without write access, exempting accounts at least 90 days old and users with 1 merged pull request.
-  - A repository without a policy, enforced as `maintainers`, gets `maintainers`' lines, and one whose policy can't be read gets none.
-  - `tools/Get-AdoptionChecklist.ps1`'s row 2.5 names the steps.
+- **Who may create issues and pull requests:** the run sets both, and the limit on open pull requests, each read first ([ADR-0929](../template/docs/decisions/project-template/0929-the-baseline-sets-who-may-create-issues-and-pull-requests.md)).
+
+  | Policy | Issue creation | Pull request creation | Open pull requests of a user without write access |
+  |---|---|---|---|
+  | `maintainers` | collaborators only | collaborators only | left as it is |
+  | `curated` | everyone | collaborators only | left as it is |
+  | `open` | everyone | everyone | two, drafts included |
+
+  - A repository without a policy, enforced as `maintainers`, gets `maintainers`' settings, and one whose policy can't be read gets none, so "everyone" is set only where the answer or the property says so.
+  - GitHub offers issue creation through GraphQL alone. It is not needed where the repository's issues are off.
+  - A limit that is on, counts drafts and allows two or fewer is left as it is, so the run never raises a stricter one.
+  - The run neither reads nor changes the list of users exempt from the limit, which is a maintainer's to fill.
+  - `tools/Get-AdoptionChecklist.ps1`'s row 2.5 is done once each is set.
 
 ### Sign-Off in an Open Repository
 
