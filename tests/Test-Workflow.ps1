@@ -3238,6 +3238,12 @@ $m = @(Get-MissingText $orchestrateCopies ('read its exit code and its `landed` 
 $m += @(Get-MissingText $replanCopies 'since a re-plan made while the plan''s pull request is open, or once it has merged, is recorded there instead')
 $m += @(Get-MissingText $reviewCopies 'the fix steps'' commits need a new pull request, since a merged one takes no more commits')
 Check 'workflow: a re-plan or a fix step made after the plan''s pull request merged leaves no empty commit and needs a new pull request' (-not $m) ($m -join '; ')
+# The planner, the reviewer and the executor read one list of edit shapes, the ones apply-plan-step.mjs applies.
+$m = @(Get-MissingText $planFormatFiles ('``Move `<path>` to `<path>`:`` and ``Delete `<path>`:``, which take no block', 'the script fails on one that names none, such as `In the same file, replace:`', 'checks in its Done-when that nothing is left at the old path'))
+$m += @(Get-MissingText $reviewCopies '``Move `<path>` to `<path>`:`` or ``Delete `<path>`:`` with none')
+$m += @(Get-MissingText (Get-CommandCopies 'execute-step') 'A line of the step that ends with ``Move `<path>` to `<path>`:`` or ``Delete `<path>`:`` is a whole edit, with no block')
+$m += @(Get-MissingText 'template\.template\apply-plan-step.mjs' ('//   Move `<path>` to `<path>`:', '//   Delete `<path>`:'))
+Check 'workflow: a step may move or delete a file, in a shape the plan format, review-plan-diff, execute-step and apply-plan-step.mjs give alike' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

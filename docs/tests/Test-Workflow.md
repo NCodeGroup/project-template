@@ -205,6 +205,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `execute-step`
 
+- A step may move or delete a file, in the shapes that the plan format, `review-plan-diff`, `execute-step` and `.template/apply-plan-step.mjs` give alike, and each edit names its own file
+  - **For:** Always
 - Every executor — the Copilot Implementer, the `execute-step` prompt, and the Copilot CLI and Claude Code `plan-executor` agents — runs on Claude Sonnet 5.5
   - **For:** Always
 - Every generated command, prompt and skill but `execute-step`, and the planner, reviewer and orchestrator agents, hold `workflow/templates/_template-feedback.md` once, and the executor's never; no generated file keeps `{{STATE_SCRIPT}}`; `New-PlanPrompt.ps1` appends the section to every prompt but `execute-step` (ADR-0092)

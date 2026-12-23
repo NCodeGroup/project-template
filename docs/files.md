@@ -290,7 +290,7 @@ Replaced on every update. A project never edits them; an edit is discarded by th
   - `-Landing` exits 1 unless the gate is complete and no `merge-gate` issue is open, for the landing stage
   - `-KeepIssue` opens, updates or closes the one `merge-gate` issue, for `merge-gate.yml`
   - `-WithoutAutoMerge` leaves out the "Allow auto-merge" part, for `tools/Set-RepositoryBaseline.ps1`, which turns it on once every other part is present ([The Merge Gate](repository-baseline.md#the-merge-gate))
-- `.template/apply-plan-step.mjs`: Applies a step of `PLAN.md` to a folder, as an executor reads its edits: each text to find and its replacement, a whole new file, a whole file replaced and a text appended, in the shapes the plan format gives them
+- `.template/apply-plan-step.mjs`: Applies a step of `PLAN.md` to a folder, as an executor reads its edits: each text to find and its replacement, a whole new file, a whole file replaced, a text appended, a file moved and a file deleted, in the shapes the plan format gives them
   - `--check` writes nothing and prints what each edit would do, such as `would append to <path>`
   - `node .template/apply-plan-step.mjs <step number> [--plan <file>] [--root <folder>] [--check]`; a text to find that doesn't occur exactly once, a plan with a carriage return, a path outside the root or a line that opens an edit before a fenced block in a shape the plan format doesn't give, or that names no file, fails it, and a step that fails writes nothing
   - The planning commands' dry run applies each step with it, so every planner applies a step's text the same way
