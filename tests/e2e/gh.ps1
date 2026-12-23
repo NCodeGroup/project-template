@@ -211,7 +211,7 @@ function Add-Comment([string]$Kind, [int]$Number, [string]$Path, [string]$Body) 
     return $url
 }
 # Gives the first pull request opened the review in host/review-seed.json, then deletes the seed: threads, with the
-# earlier replies a seed thread lists, go to threads.json, review summaries to reviews.json and top-level comments to comments.json.
+# earlier replies a seed thread lists and its isResolved, false by default, go to threads.json, review summaries to reviews.json and top-level comments to comments.json.
 # Each keeps the authorAssociation the seed gives it, and has none when the seed gives none.
 function Add-ReviewSeed([int]$Number, [string]$PrUrl, [string]$SeedName = 'review-seed.json') {
     $seedFile = Join-Path $hostDir $SeedName
@@ -219,12 +219,16 @@ function Add-ReviewSeed([int]$Number, [string]$PrUrl, [string]$SeedName = 'revie
     $seed = Read-Json $SeedName @{}
     $threads = @(Read-Json 'threads.json' @())
     foreach ($t in @($seed.threads | Where-Object { $_ })) {
-        $id = Get-NextReviewCommentId
-        $threadComments = @(@{ author = $t.author; authorAssociation = $t.authorAssociation; body = $t.body; url = "$PrUrl#discussion_r$id" })
-        foreach ($reply in $t.replies) { $threadComments += @{ author = $reply.author; authorAssociation = $reply.authorAssociation; body = $reply.body; url = "$PrUrl#discussion_r$id$($threadComments.Count)" } }
-        $threads += @{
-            id = "PRRT_$id"; key = $t.key; number = $Number; isResolved = $false; isOutdated = $false; path = $t.path; line = $t.line
-            comments = $threadComments
+        # copies gives that many threads alike, one by default.
+        $copies = if ($t.copies) { [int]$t.copies } else { 1 }
+        for ($copy = 1; $copy -le $copies; $copy++) {
+            $id = Get-NextReviewCommentId
+            $threadComments = @(@{ author = $t.author; authorAssociation = $t.authorAssociation; body = $t.body; url = "$PrUrl#discussion_r$id" })
+            foreach ($reply in $t.replies) { $threadComments += @{ author = $reply.author; authorAssociation = $reply.authorAssociation; body = $reply.body; url = "$PrUrl#discussion_r$id$($threadComments.Count)" } }
+            $threads += @{
+                id = "PRRT_$id"; key = $t.key; number = $Number; isResolved = [bool]$t.isResolved; isOutdated = $false; path = $t.path; line = $t.line
+                comments = $threadComments
+            }
         }
     }
     Write-Json 'threads.json' $threads

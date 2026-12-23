@@ -742,6 +742,18 @@ Check 'gh: a GraphQL read of a pull request answers a connection the query gives
     (@($pageWhole.reviewThreads.nodes | ForEach-Object { "$($_.id)" }) -join ',') -eq ((1..150 | ForEach-Object { "PRRT_$_" }) -join ',') -and
     @($pageWholeInfo | Where-Object { $_.hasNextPage -ne $false -or $null -ne $_.endCursor }).Count -eq 0) "comments=$(@($pageWhole.comments.nodes).Count) reviews=$(@($pageWhole.reviews.nodes).Count) threads=$(@($pageWhole.reviewThreads.nodes).Count) hasNextPage=$(@($pageWholeInfo | ForEach-Object { $_.hasNextPage }) -join ',')"
 
+# A review seed's copies gives that many threads alike, and its isResolved seeds them resolved, so a fixture seeds more
+# threads than one page holds in a few lines.
+Write-Text (Join-Path $pageHost 'prs.json') '[]'
+Write-Text (Join-Path $pageHost 'review-seed.json') '{"threads":[{"key":"old","copies":100,"isResolved":true,"path":"src/A.ps1","line":1,"author":{"login":"ncode-review"},"body":"Old"},{"key":"last","path":"src/A.ps1","line":2,"author":{"login":"ncode-review"},"body":"Last"}]}'
+$seedOut = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') pr create --draft --base main --head seeded --title Seeded --body Seeded 2>&1 | ForEach-Object { "$_" })
+$seedFile = Join-Path $pageHost 'threads.json'
+$seeded = if (Test-Path -LiteralPath $seedFile) { @(Get-Content -Raw -LiteralPath $seedFile | ConvertFrom-Json) } else { @() }
+Remove-Item -LiteralPath (Join-Path $pageHost 'prs.json'), $seedFile, (Join-Path $pageHost 'reviews.json'), (Join-Path $pageHost 'comments.json') -ErrorAction Ignore
+Check 'gh: a review seed''s copies gives that many threads, resolved with isResolved, each with an id of its own' (
+    $seeded.Count -eq 101 -and @($seeded | Where-Object isResolved).Count -eq 100 -and $seeded[-1].key -eq 'last' -and -not $seeded[-1].isResolved -and
+    @($seeded.id | Select-Object -Unique).Count -eq 101) "threads=$($seeded.Count) $($seedOut -join ' ')"
+
 # The gh stand-in's repository route answers the repository its path names, and {owner}/{repo} as fixture/app; a pull
 # request opened in a sibling repository, whose origin lies beside the app's, by gh pr create --repo or a POST to its
 # pulls, is listed in that repository alone, and a POST for a head branch that origin doesn't hold is refused with an
