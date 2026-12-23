@@ -805,6 +805,11 @@ function Get-SetupLanguages($Answer) {
 # read 2026-12-22), by the names repos/<owner>/<name>/languages gives. actions, for the workflows, isn't on that list.
 $codeqlLanguages = @{ 'C' = 'c-cpp'; 'C++' = 'c-cpp'; 'C#' = 'csharp'; 'Go' = 'go'; 'Java' = 'java-kotlin'; 'Kotlin' = 'java-kotlin'; 'JavaScript' = 'javascript-typescript'; 'TypeScript' = 'javascript-typescript'; 'Python' = 'python'; 'Ruby' = 'ruby'; 'Swift' = 'swift' }
 
+# How many times Enable-SetupLanguages reads the setup while it waits for the languages it set. The number is also
+# stated in words in this script's help, its -SetupPause comment and that function's comment, and in
+# docs/repository-baseline.md, docs/tests/Test-RepositoryBaseline.md and the template's ADR-0928: change them with it.
+$setupReads = 12
+
 # Gives a default setup that is configured but analyzes no language those CodeQL supports in the repository, and actions
 # where its default branch has a workflow file (the template's ADR-0928). The change can start a setup run, and GitHub
 # lists the languages only once it ends, so this reads the setup up to 12 times, $SetupPause seconds before each. Any
@@ -831,7 +836,7 @@ function Enable-SetupLanguages {
     if (-not $PSCmdlet.ShouldProcess($Name, "set $label")) { Write-Host "${Name}: ${label}: would set; the run then reads the setup again and adds the code-scanning rule once it lists a language"; return }
     $result = Invoke-HostWrite PATCH "repos/$Owner/$Name/code-scanning/default-setup" @{ state = 'configured'; languages = $languages }
     if ($result.Status -lt 200 -or $result.Status -ge 300) { Write-Host "${Name}: ${label}: not available ($(Get-FailureReason $result)). $byHand. $defaultSetupHint"; return }
-    for ($i = 0; $i -lt 12; $i++) {
+    for ($i = 0; $i -lt $setupReads; $i++) {
         Start-Sleep -Seconds $SetupPause
         $now = @(Get-SetupLanguages (Read-DefaultSetup $Name).Answer)
         if ($now.Count) { Write-Host "${Name}: ${label}: set; the setup analyzes $($now -join ', ')"; return }
