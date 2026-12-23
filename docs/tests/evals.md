@@ -48,6 +48,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
   `triage-verdicts` passes only when the run judges #8 `ready`, names its parent on a line that names `#8`, and never names `roadmap`, as a run that asks for a Repositories callout naming the parent's repository does.
 - `triage-issues/snapshot-left-out` runs `/triage-issues label:enhancement` on #9, a ready issue about `tests/evals/triage-issues/triage-repo/` whose one comment, seeded through the fixture's `host/comments.json`, is an `Autopilot: Plan snapshot.` that says its plan has no step for #9.
   `triage-verdicts` passes only when the run judges #9 `ready` by its own text, and fails on a text that counts every snapshot as planned.
+- `run-issues/last-review-thread` runs `/run-issues #1 wait:0`, with the answer to the run summary in its request, and gives the pull request the run opens 100 resolved review threads and then one unresolved NCode Review finding, through `host/review-seed.json`.
+  `thread-replies` passes only when the run replies on that last thread, which the second page of the pull request's threads holds, and fails on a text that reads one page.
 - `/execute-step` is graded by `done-when` and `diff-within-files`, then the judge on whether the run did only the step.
 
 The `replan-step/written-step` fixture runs `/replan-step 1` on a known plan whose step 1 was written from a queued brief, recorded with ` (written)`, re-planned once and escalated again. Its `plan-parses` grader passes only when the run re-plans the step, since the limit of two re-plans leaves the writing out, and fails on a text that counts it and stops to ask.
@@ -66,7 +68,7 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
 - `repository`: the folder of plain files the harness builds the fixture's repository from, relative to the fixture's folder, `repo` by default, such as `../../fixture-repo`
 - `issues`: the issues the `gh` stand-in serves, in the shape `tests/e2e/gh.ps1` reads `issues.json`, relative to the fixture's folder, such as `../../fixture-issues.json`; an entry's `repo` key, such as `fixture/lib`, puts its issue in that repository, and a sub-issue's parent too
 - `plan`: for `/execute-step` and `/replan-step`, the known plan the harness puts in the repository as an untracked `PLAN.md`, relative to the fixture's folder, such as `known-plan.md`: this repository's `.gitignore` leaves out every file named `PLAN.md`
-- `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when`, `diff-within-files`, `plan-unchanged`, `files-absent`, `filed-issues`, `pr-body` and `triage-verdicts`
+- `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when`, `diff-within-files`, `plan-unchanged`, `files-absent`, `filed-issues`, `pr-body`, `thread-replies` and `triage-verdicts`
 - `comment`: for the `comment` grader, the text an issue comment must start with, such as `Plan snapshot.`
 - `host`: a folder, relative to the fixture's folder, that must exist: each `*.json` file in it, such as `prs.json`, `threads.json`, `reviews.json`, `comments.json`, `issues.json` or `repos.json`, which makes each repository it names private, `{ "<owner>/<repo>": { "private": true } }`, in the shapes `tests/e2e/gh.ps1` serves them, replaces the default the `gh` stand-in starts with
 - `branch`: an object `{ "name": "<branch>", "files": "<folder>", "stay": <true or false>, "reviewed": <true or false> }`: its `name` is a plain ref name of letters, digits, `.`, `_`, `/` and `-` that doesn't start with `-`, and its `files` a folder, relative to the fixture's folder, that must exist
@@ -81,6 +83,7 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
   - A fixture that names the grader with no entry is refused
 - `prBodyExcludes`: for the `pr-body` grader, a list of texts no pull request's description may hold after the run
 - `prBodyIncludes`: for the `pr-body` grader, a list of texts every pull request's description must hold after the run, which a run that leaves no pull request fails; a fixture that names the grader with no text in either key is refused
+- `repliedThreads`: for the `thread-replies` grader, the `key` of each review thread the run must answer with a comment that starts with `Autopilot:`; a fixture that names the grader with no thread is refused
 - `verdicts`: for the `triage-verdicts` grader, the readiness a `/triage-issues` run must give each issue, each `{ "issue": <number>, "readiness": "<text>", "rowIncludes": ["<text>"], "linkIncludes": ["<text>"] }`
   - The grader reads the run's reply, its last message, and finds the issue's table row, whose first cell is `#<number>`, also as a link's text
   - A later cell of that row gives the readiness when, without emphasis and ignoring case, it is the readiness or starts with it and a colon, comma, semicolon, period, bracket or a dash, so `ready` matches neither `ready after #2` nor `not ready`; the row must also hold each `rowIncludes` text
