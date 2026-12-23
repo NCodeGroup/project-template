@@ -2106,6 +2106,53 @@ try {
         $r = Test-State (Get-State $pRepo) @{ landed = 'yes'; pr = '10 MERGED'; merge = $pLandings[$how]; next = 'finish-plan' }
         Check "push: a plan whose pull request from the push branch merged $how is landed" $r.Ok $r.Detail
     }
+
+    # A plan whose commits its pull request holds under other ids, on a default branch that gained a file since: neither
+    # HEAD nor its tree is in the request, only the patches of its commits.
+    Push-Location $pRepo
+    try {
+        Invoke-Git switch -q --no-track -c worktree-sixth origin/main
+        Invoke-Git commit -q --allow-empty -m 'Plan: Sixth'
+    }
+    finally { Pop-Location }
+    Add-Commit $pRepo 'sixth.txt' 'Plan step 1: Sixth'
+    $pSixth = Get-Head $pRepo
+    Push-Location $pRepo
+    try { Invoke-Git switch -q --no-track -c sixth-copy origin/main }
+    finally { Pop-Location }
+    Add-Commit $pRepo 'other.txt' 'Another change'
+    $pOtherChange = Get-Head $pRepo
+    Push-Location $pRepo
+    try { Invoke-Git cherry-pick $pSixth | Out-Null }
+    finally { Pop-Location }
+    $pCopy = Get-Head $pRepo
+    Push-Location $pRepo
+    try {
+        $pMerge11 = (Invoke-Git commit-tree "${pCopy}^{tree}" -p $pOtherChange -p $pCopy -m 'Merge pull request #11' | Out-String).Trim()
+        Invoke-Git push -q origin "${pMerge11}:refs/heads/main"
+        Invoke-Git push -q -f origin "${pCopy}:refs/heads/claude/test-abc1"
+        Invoke-Git switch -q worktree-sixth
+    }
+    finally { Pop-Location }
+    Set-PushRequests @((New-PushRequest 11 'closed' $pCopy $pMerge11), (New-PushRequest 9 'closed' $pFourth $pSquash))
+    $r = Test-State (Get-State $pRepo) @{ landed = 'yes'; pr = '11 MERGED'; merge = $pMerge11 }
+    Check 'push-patches: a plan whose commits a merged pull request holds under other ids is landed' $r.Ok $r.Detail
+
+    Add-Commit $pRepo 'late.txt' 'Plan step 2: Late'
+    $r = Test-State (Get-State $pRepo) @{ landed = 'no'; pr = '-'; merge = '-' }
+    Check 'push-patches: a plan with a commit no merged pull request holds is not landed' $r.Ok $r.Detail
+
+    Push-Location $pRepo
+    try {
+        Invoke-Git reset -q --hard $pSixth
+        Invoke-Git merge -q --no-ff --no-commit $pOtherChange
+        Write-Text (Join-Path $pRepo 'resolution.txt') "resolution`n"
+        Invoke-Git add resolution.txt
+        Invoke-Git commit -q -m 'Merge main'
+    }
+    finally { Pop-Location }
+    $r = Test-State (Get-State $pRepo) @{ landed = 'no'; pr = '-' }
+    Check 'push-patches: a merge commit of the plan''s own, whose changes no patch shows, leaves the plan not landed' $r.Ok $r.Detail
 }
 finally { $env:PATH = $savedPath }
 
