@@ -346,12 +346,21 @@ test('a line that speaks of a file without naming it but asks for no edit is no 
   } finally { done(result); }
 });
 
-test('--check writes nothing and prints each edit', () => {
-  const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), create('b.txt', 'x'))), { 'a.txt': 'one\n' }, ['1', '--check']);
+test('--check writes nothing and prints what each edit would do', () => {
+  const edits = [replace('a.txt', 'one', 'ONE'), replace('a.txt', 'two', 'TWO', 'replace every:'), create('b.txt', 'x'), whole('c.txt', 'new'), append('a.txt', 'three')];
+  const files = { 'a.txt': 'one\ntwo\ntwo\n', 'c.txt': 'old\n' };
+  const result = run(plan(step(1, ...edits)), files, ['1', '--check']);
   try {
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, 'step 1: replaced in a.txt\nstep 1: created b.txt\n');
-    assert.equal(result.read('a.txt'), 'one\n');
+    assert.deepEqual(result.stdout.trimEnd().split('\n'), [
+      'step 1: would replace in a.txt',
+      'step 1: would replace 2 in a.txt',
+      'step 1: would create b.txt',
+      'step 1: would replace the whole of c.txt',
+      'step 1: would append to a.txt',
+    ], '--check names an edit as made though it writes nothing');
+    assert.equal(result.read('a.txt'), files['a.txt']);
+    assert.equal(result.read('c.txt'), files['c.txt']);
     assert.equal(result.has('b.txt'), false);
   } finally { done(result); }
 });
