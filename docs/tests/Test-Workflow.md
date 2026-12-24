@@ -579,6 +579,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `ship-plan`
 
+- The follow-up check judges an older follow-up issue the plan's Goal, Decisions or Follow-ups name
+  - **For:** Always
 - The follow-up check takes the branch's commits and diff from the merge commit once the plan landed with one
   - **For:** Always
 - `ship-plan`'s Copilot skill reads its numbered stages from the parts `task-1` to `task-8`, which every run reads, and each section a run needs only in one case, from The Push Branch to The Board, from a part of its own, which its entry's list names with that case (ADR-0906)

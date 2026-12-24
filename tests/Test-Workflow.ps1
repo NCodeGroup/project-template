@@ -3298,6 +3298,9 @@ Check 'workflow: review-plan-diff compares a decision record a plan writes with 
 # After a merge commit the default branch holds the plan's own commits, so the range up to HEAD is empty.
 $m = @(Get-MissingText $shipFiles ('`<first>` is the last commit `git rev-list --first-parent "<merge>^1..<merge>^2"` prints', 'read `git diff "<merge>^1...<merge>^2"`'))
 Check 'workflow: the follow-up check takes the branch''s commits and diff from the merge commit once the plan landed with one' (-not $m) ($m -join '; ')
+# A plan can do part of a follow-up filed long before its branch.
+$m = @(Get-MissingText $shipFiles 'and each one the plan''s `## Goal`, `## Decisions` or `## Follow-ups` names that carries `<label>`, whenever it was created')
+Check 'workflow: the follow-up check judges an older follow-up issue the plan''s Goal, Decisions or Follow-ups name' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
