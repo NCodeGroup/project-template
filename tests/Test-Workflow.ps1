@@ -3325,6 +3325,9 @@ Check 'workflow: under merge=auto a finding the bot keeps after the run declined
 # A finding a person settles gets no third review request, from a check or from a pass.
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('whose only such reply is a second `Autopilot: not changed` to a finding that NCode Review''s review kept posts no `/review` request, as Land the Pull Request item 3 says', 'that second judgment is the run''s last, and Land the Pull Request item 3 in `run-issues` and `run-feedback` says what follows it'))
 Check 'workflow: a second not changed reply under merge=auto asks for no further review, and is the run''s last judgment of the finding, in every copy of run-issues and run-feedback' (-not $m) ($m -join '; ')
+# Without a limit on replies, the second judgment of a declined finding is what ends the run's answers to it.
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('a `blocker` or `should-fix` finding the run declined twice ends there, as `run-issues`'' Land the Pull Request item 3 says', 'but for the second decline under `merge=auto` that item 8 leaves out', 'as its items 3, 5 and 6 say, or I turn auto-merge off', 'for item 3, with no recommendation, at the first check with nothing else awaiting an answer'))
+Check 'workflow: run-issues-all-in ends its answers to a finding it declined twice under merge=auto, asks for no further review of it and ends the run without a recommendation' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

@@ -557,6 +557,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `run-issues-all-in`
 
+- `run-issues-all-in` ends its answers to a finding it declined twice under `merge=auto`, asks for no further review because of it, and ends the run with no recommendation and the notice named in the report (ADR-0937)
+  - **For:** Always
 - `run-issues-all-in`'s Copilot skill reads its numbered changes from the parts `changes-1`, `changes-2` and `changes-3`, which every run reads and its entry's list names with that case (ADR-0906)
   - **For:** Always
 - `run-issues-all-in`'s Copilot copies read `run-issues`' `SKILL.md` whole, then each part its list names whose case applies, as the note that opens a split skill says, and its Claude Code copies, which read Claude Code's one-file `run-issues`, name no part (ADR-0906)
