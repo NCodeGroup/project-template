@@ -549,8 +549,8 @@ $checks['2.1'] = {
 # would set is not done, and one GitHub didn't let it read is unreadable, with the reason.
 $checks['2.5'] = {
     $lines = @(Get-BaselineLines)
-    # The labels are $issueCreationSetting, $pullCreationSetting and $pullCapSetting in Set-RepositoryBaseline.ps1, which
-    # this script runs rather than imports; a label changed there changes here too.
+    # The labels are $issueCreationSetting, $pullCreationSetting and $pullCapSetting in Set-RepositoryBaseline.ps1,
+    # which this script runs rather than imports; a label changed there changes here too.
     $labels = 'issue creation', 'pull request creation', 'open pull request limit'
     $pattern = ": ((?:$(($labels | ForEach-Object { [regex]::Escape($_) }) -join '|')) [^:]+): (.+)\z"
     $steps = @($lines | Where-Object { $_ -match $pattern })
