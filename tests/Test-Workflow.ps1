@@ -3274,9 +3274,11 @@ $m += @(Get-MissingText $triageFiles ('Each run checks every condition of a wait
 Check 'workflow: triage-issues checks every condition of a wait itself in each run, never takes an earlier run''s record of it, and judges no issue ready when that check fails' (-not $m) ($m -join '; ')
 # Work is planned at three levels, so a split of a story never makes it an epic under its epic (ADR-0042).
 $m = @(Get-MissingText (Get-CommandCopies 'decompose-issue') ('a split never puts an epic under an epic', 'The issue to split keeps its type and its parent, and becomes the split''s first story', 'and name it in the `blocks` column of each other row whose work it also waits for', 'unless the issue has a parent epic, whose split leaves every type as it is'))
+$m += @(Get-MissingText (Get-CommandCopies 'decompose-issue') 'For an issue with a parent epic, keep that epic''s other stories')
 Check 'workflow: decompose-issue keeps the type of an issue that has a parent epic, makes it the split''s first story and files the others under that parent' (-not $m) ($m -join '; ')
 # The front matter's model serves one turn: a later turn can run on the session's own model (ADR-0909).
 $m = @(Get-MissingText ($fableCommands | ForEach-Object { "template\.claude\commands\$_.md" }) ('reads the serving model again, as above, right before it designs and once more right before it writes `PLAN.md`', 'take the third case from there'))
+$m += @(Get-MissingText ($fableCommands | ForEach-Object { "template\.claude\commands\$_.md" }) 'although your system prompt names one, take the third case')
 Check 'workflow: /plan-fable and /replan-fable read the serving model again before they design and before they write PLAN.md, and hand the planning to the Fable planner when it changed' (-not $m) ($m -join '; ')
 # The planner runs the code it plans, so the plan holds that code whole.
 $m = @(Get-MissingText 'template\.claude\commands\plan-fable.md' ('count every new source and test file as copied whole, unless the request says otherwise', 'An estimate above two thirds of that limit is uncertain: it stops nothing'))
@@ -3302,6 +3304,7 @@ $m += @(Get-MissingText $reviewCopies 'In an outside plan, run this comparison''
 Check 'workflow: review-plan-diff compares a decision record a plan writes with the records the default branch gained since the plan branched' (-not $m) ($m -join '; ')
 # After a merge commit the default branch holds the plan's own commits, so the range up to HEAD is empty.
 $m = @(Get-MissingText $shipFiles ('`<first>` is the last commit `git rev-list --first-parent "<merge>^1..<merge>^2"` prints', 'read `git diff "<merge>^1...<merge>^2"`'))
+$m += @(Get-MissingText $shipFiles ('--json number,title,body,url,state,labels', 'With `integrate: direct`, a landed branch leaves neither range'))
 Check 'workflow: the follow-up check takes the branch''s commits and diff from the merge commit once the plan landed with one' (-not $m) ($m -join '; ')
 # A plan can do part of a follow-up filed long before its branch.
 $m = @(Get-MissingText $shipFiles 'and each one the plan''s `## Goal`, `## Decisions` or `## Follow-ups` names that carries `<label>`, whenever it was created')
