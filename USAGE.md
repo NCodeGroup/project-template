@@ -316,7 +316,7 @@ It replies at most twice on each of the bot's threads.
 It never acts on a finding whose fix would change a file in any of these, whatever file the finding names:
 
 - A `.github`, `.gitlab`, `.template`, `.claude`, `.githooks`, `.husky`, `.vscode` or `build` folder.
-- An `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.copier-answers.yml`, `Makefile`, `Dockerfile`, `.npmrc`, `nuget.config`, `.gitlab-ci.yml`, `Jenkinsfile`, `azure-pipelines.yml`, `.pre-commit-config.yaml`, `.gitattributes`, `.gitmodules`, `*.props`, `*.targets` or `global.json` file.
+- An `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.copier-answers.yml`, `Makefile`, `Dockerfile`, `.npmrc`, `nuget.config`, `.gitlab-ci.yml`, `Jenkinsfile`, `azure-pipelines.yml`, `.pre-commit-config.yaml`, `.gitattributes`, `.gitmodules`, `*.props`, `*.targets` or `global.json` file. A file whose name ends in `.jinja` counts by its name without that ending.
 - A dependency manifest or lock file.
 
 It judges those too, lists those that hold for you, and replies `Autopilot: left for you`, with the change the finding proposes, to a finding whose fix would change one.
@@ -623,7 +623,7 @@ When the default branch has changed files the plan also changed, so the pull req
 
 Once the plan has landed it files each of the plan's follow-ups as an issue labelled `follow-up`, or the label `follow-up-label` names, skipping any you named to drop and any an open issue already covers. Each title names the work in at most 70 characters, ending on a whole word.
 
-Before it opens the pull request, and each time it pushes to an open one, it also looks for open issues with that label filed since the plan's branch left the default branch, such as the follow-ups another plan filed while this one was open.
+Before it opens the pull request, and each time it pushes to an open one, it also looks for open issues with that label filed since the plan's branch left the default branch, and at each older one the plan names,, such as the follow-ups another plan filed while this one was open.
 
 For a template update, whose branch changes `.copier-answers.yml`'s `_commit:` line, it looks at every open issue with that label, since the update can complete a follow-up filed long before, such as one waiting for a cooldown that the template's change ends.
 
@@ -650,7 +650,7 @@ Where the follow-ups go, and how the command runs:
 - A follow-up whose line starts with `` `<owner/repo>`: `` is filed in that repository, the one whose files it changes, with that repository's own label; one it can't file there is listed for you, never filed in this repository.
 - `follow-ups: none` files none and lists them for you to record.
 - It shows what it will do and asks once, and it is safe to run again after a pull request merges.
-- Asking the agent to push by hand still works: once every step is `[x]`, it deletes `PLAN.md` first.
+- Asking the agent to push by hand still works: once every step is `[x]` and the `Reviewed:` line names the commit it pushes, it deletes `PLAN.md` first.
 
 Once the work is upstream, run `/finish-plan` — in the plan's session, or `/finish-plan <name>` from a session in the main checkout.
 

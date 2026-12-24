@@ -652,7 +652,7 @@ Each check is under the first command it names, or under Every Command when it n
 - `ship-plan`'s Merge Step moves a change into each file this plan moved its content to, and its Done-when checks that each moved text is there
   - **For:** Always
 - `ship-plan`, `run-issues` and `run-feedback` find the open follow-up issues that the branch's work completes, through `workflow/templates/_follow-up-check.md`
-  - They look at the open follow-up issues created since the branch left the default branch, or at every open one for a template update, whose branch changes `.copier-answers.yml`'s `_commit:` line
+  - They look at the open follow-up issues created since the branch left the default branch, at each older one the plan names, or at every open one for a template update, whose branch changes `.copier-answers.yml`'s `_commit:` line
   - When each looks:
     - `ship-plan`: before it opens a plan's pull request, each time it pushes to an open one and before it pushes to the default branch with `integrate: direct`
     - `run-issues`: when it refreshes the description
