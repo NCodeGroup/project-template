@@ -3346,6 +3346,9 @@ Check 'workflow: run-epic shows a Ready story the project keeps from coordinatin
 $m = @(Get-MissingText @($templateFeedbackCopies | Where-Object Want | ForEach-Object Path) ('Attach no repository to this session to file an item: when this session can''t reach the repository an item goes to, file nothing for it, list it as item 5 says, and never ask me about it', 'a repository this session can''t reach, a failed read or a post that failed'))
 $m += @(Get-MissingText $epicCloudFiles ('filing those this session can and attaching no repository for the rest', 'it lists each item it couldn''t file, in full, with the command that files it, but a lesson about a project only when the story is in that same project''s repository'))
 Check 'workflow: every command attaches no repository to file a problem or lesson, lists what it can''t file without asking, and a run-epic worker lists it in its result comment' (-not $m) ($m -join '; ')
+# ExitWorktree acts only on a worktree session it opened, so without one the command leaves the worktree itself.
+$m = @(Get-MissingText @('template\.claude\commands\finish-plan.md', '.claude\commands\finish-plan.md') ('When the tool answers that this session has no active worktree session, it changed nothing', 'so make no second call: change the shell''s folder to the main checkout, the folder the first `worktree` line of `git worktree list --porcelain` names, and remove the worktree from there'))
+Check 'workflow: finish-plan leaves the worktree by changing the shell''s folder, with no second call, when ExitWorktree reports no active worktree session' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
