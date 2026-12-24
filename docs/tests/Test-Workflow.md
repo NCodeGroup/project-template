@@ -645,6 +645,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - `triage-issues` and `decompose-issue` call an issue that names only some of the records its change contradicts ready when each record it leaves out only repeats the rule, and in need of a decision when one gives a reason of its own; `triage-issues` names each such record in the issue's notes (ADR-0936)
   - **For:** Always
+- `triage-issues` checks every condition of a wait itself in each run, where the issue says to check it, never takes an earlier run's record of the wait as evidence, and judges no issue ready when that check fails
+  - **For:** Always
 - `triage-issues`' Copilot skill reads its steps from the parts `steps-1`, `steps-2` and `steps-3`, which every run reads, and each section after them, from The Definition of Ready to Choosing the Kind of Plan, from a part of its own, which its entry's list names with the case a run reads it in (ADR-0906)
   - **For:** Always
 - `triage-issues` and `decompose-issue` leave a choice among ways to carry out one rule inside one command or script to the planner, and need a decision for one that changes what a decision record or an instruction file states or how far a convention of the whole repository reaches

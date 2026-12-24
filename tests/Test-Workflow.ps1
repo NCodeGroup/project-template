@@ -3265,6 +3265,10 @@ Check 'workflow: the plan format gives each issue a plan leaves out its own reas
 $m = @(Get-MissingText ($triageFiles + $decomposeFiles) ('An issue that names only some of the records its change contradicts is ready when each record it leaves out states the same rule and no reason of its own', 'It needs a decision when one it leaves out rejects the change, or gives a reason of its own, in its Decision or its Options considered, that the issue doesn''t answer'))
 $m += @(Get-MissingText $triageFiles 'also name each decision record its change contradicts and its text doesn''t name, with whether that record gives a reason of its own')
 Check 'workflow: an issue that names some of the records it amends is ready when the others only repeat the rule, and triage-issues names each record the issue leaves out' (-not $m) ($m -join '; ')
+# A wait can end between two runs, so a record of it says only what an earlier run saw.
+$m = @(Get-MissingText ($triageFiles + $decomposeFiles) 'Check each such wait again in every run, where the issue says to check it: an earlier run''s record of it is no evidence that it still holds')
+$m += @(Get-MissingText $triageFiles ('Each run checks every condition of a wait itself, where the issue''s text or its `Waits on` callout says to check it', 'the readiness is `not judged: the wait on <event> couldn''t be checked`, with the call that failed in its notes'))
+Check 'workflow: triage-issues checks every condition of a wait itself in each run, never takes an earlier run''s record of it, and judges no issue ready when that check fails' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
