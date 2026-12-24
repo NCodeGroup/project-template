@@ -3336,6 +3336,7 @@ Check 'workflow: run-issues-all-in ends its answers to a finding it declined twi
 # A review whose workflow failed before the bot started leaves no check run, so the workflow's own runs are read.
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('actions/workflows/code-review.yml/runs?created=%3E%3D<requested>&per_page=100&page=<n>', 'the review failed: stop awaiting it, post no further `/review` request for that push', 'When that read fails, it answers nothing: go on awaiting the review'))
 $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('A run of the review workflow that failed ends the wait', 'end the run with no recommendation, as change 7 ends one with the pull request open'))
+$m += @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) 'where `<requested>` is the `created_at` of the `/review` comment that asked for the review')
 Check 'workflow: a run reads the review workflow''s runs while it awaits a review, and stops awaiting and asking when the newest one for the pull request failed' (-not $m) ($m -join '; ')
 # Under merge: auto the run resolves its bot's threads and lands, so its recommendation leaves neither to a person.
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('whether the run resolves it itself, as Land the Pull Request item 3 says, or it waits for me, and why', 'never ask me to resolve a thread the run resolves, or to merge'))
@@ -3353,6 +3354,7 @@ $m += @(Get-MissingText $epicCloudFiles ('filing those this session can and atta
 Check 'workflow: every command attaches no repository to file a problem or lesson, lists what it can''t file without asking, and a run-epic worker lists it in its result comment' (-not $m) ($m -join '; ')
 # ExitWorktree acts only on a worktree session it opened, so without one the command leaves the worktree itself.
 $m = @(Get-MissingText @('template\.claude\commands\finish-plan.md', '.claude\commands\finish-plan.md') ('When the tool answers that this session has no active worktree session, it changed nothing', 'so make no second call: change the shell''s folder to the main checkout, the folder the first `worktree` line of `git worktree list --porcelain` names, and remove the worktree from there'))
+$m += @(Get-MissingText @('template\.claude\commands\finish-plan.md', '.claude\commands\finish-plan.md') 'or, where the tool holds no worktree session, by changing the shell''s folder, run `git worktree unlock')
 Check 'workflow: finish-plan leaves the worktree by changing the shell''s folder, with no second call, when ExitWorktree reports no active worktree session' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
