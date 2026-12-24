@@ -774,6 +774,12 @@ $uploadAfterPublish = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    s
 $draftOnPublished = "on:`n  release:`n    types: [published]`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft`n          gh release upload v1.0.0 dist/app.tgz`n          gh release edit v1.0.0 --draft=false`n"
 $draftNeverPublished = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft`n          gh release upload v1.0.0 dist/app.tgz`n"
 $publishedThenUpload = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --title v1.0.0`n          gh release upload v1.0.0 dist/app.tgz`n          gh release edit v1.0.0 --draft=false`n"
+# Each creates a draft, so its upload reaches no published release: the flag on a continuation line or in its short form,
+# the draft created when none is there yet, and the upload's words in a step's name.
+$draftContinued = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 \`n            --draft`n          gh release upload v1.0.0 dist/app.tgz`n"
+$draftShortFlag = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 -d`n          gh release upload v1.0.0 dist/app.tgz`n"
+$draftCreatedIfMissing = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release view v1.0.0 || gh release create v1.0.0 --draft`n          gh release upload v1.0.0 dist/app.tgz`n"
+$uploadInStepName = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - name: A draft, so never gh release upload after publishing`n        run: echo done`n"
 # An open repository's limit on open pull requests, as the baseline sets it, for one that needs no change there.
 $cappedAtTwo = @{ cap = @{ enabled = $true; max_open_pull_requests = 2; include_drafts = $true } }
 $repos = @{
@@ -1141,6 +1147,10 @@ $repos = @{
     # A draft that is never published, and an upload to a release created without --draft.
     rrDraftNeverPublished = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftNeverPublished }
     rrPublishedThenUpload = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $publishedThenUpload }
+    rrDraftContinued = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftContinued }
+    rrDraftShortFlag = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftShortFlag }
+    rrDraftCreatedIfMissing = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftCreatedIfMissing }
+    rrUploadInStepName = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $uploadInStepName }
 }
 # An organization whose one code security configuration, enforced, enables CodeQL's default setup with $Options.
 # $WriteFail is the status a change to it gets, and $After what a read after the change answers (see the stand-in).
@@ -1990,7 +2000,7 @@ try {
         $state = if ($case.Sends) { 'would set' } else { $case.State }
         Check "mutable releases: $($case.Name) -WhatIf sends nothing and says what a run would do" ($r.Changes.Count -eq 0 -and $r.Output.Contains("$($case.Name): ${offLabel}: $state")) "$($r.Changes -join '|') $($r.Output)"
     }
-    foreach ($name in 'releaseActionImmutable', 'rrDraftNeverPublished') {
+    foreach ($name in 'releaseActionImmutable', 'rrDraftNeverPublished', 'rrDraftContinued', 'rrDraftShortFlag', 'rrDraftCreatedIfMissing', 'rrUploadInStepName') {
         $r = Invoke-Baseline @('-Repo', $name)
         Check "mutable releases: $name, whose upload may go to a draft, keeps immutable releases, with the notice" (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains("${name}: immutable releases: already set") -and $r.Output.Contains("${name}: notice: immutable releases are on, and these workflows") -and $r.Output.Contains("gh api -X DELETE repos/NCodeGroup/$name/immutable-releases")) "$($r.Changes -join '|') $($r.Output)"
     }
@@ -2207,8 +2217,8 @@ try {
     }
 
     # 7g. -OrganizationPolicy also reads the organization's code security configurations and reports the ones that refuse
-    # the turn-off of CodeQL's default setup; without -AllowAdvancedSetup it writes nothing for them and never changes the
-    # exit code.
+    # the turn-off of CodeQL's default setup; without -AllowAdvancedSetup it writes nothing for them and never changes
+    # the exit code.
     $scanPrefix = 'organization orgScanning: code security configurations: '
     $scanLine = "${scanPrefix}'Everything' enables CodeQL's default setup and doesn't allow advanced setup (enforcement: enforced)"
     $base = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgEmpty')
@@ -2227,8 +2237,8 @@ try {
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgScanning', '-WhatIf')
     Check 'org code scanning: -WhatIf prints the same line and writes nothing' ($r.ExitCode -eq 0 -and $r.Output.Contains($scanLine) -and $r.Changes.Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
 
-    # With -AllowAdvancedSetup, the run also has each configuration the organization owns allow advanced setup (ADR-0931).
-    # Body is what it sends, or $null for nothing; Line follows the label; Exit is the exit code.
+    # With -AllowAdvancedSetup, the run also has each configuration the organization owns allow advanced setup
+    # (ADR-0931). Body is what it sends, or $null for nothing; Line follows the label; Exit is the exit code.
     $kept = '{"allow_advanced":true,"other":"kept"}'
     $denied = '; run it as an administrator or security manager of the organization, with a token that has the write:org scope'
     foreach ($case in @(

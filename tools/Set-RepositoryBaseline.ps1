@@ -86,9 +86,10 @@
         curated repository's own collaborators_only limit blocks the issues and comments the policy welcomes: it lifts
         one that ends more than 31 days away, as one an earlier run set does, and prints a notice with the command that
         lifts a shorter one, or one without an end in the answer, which a maintainer may have set against a spam wave
-        (the template's ADR-0930). Any other limit is left as it is. A repository without a policy is closed: one whose answers file has no contributions answer, or one this
-        script doesn't know, and one with neither the file nor a property value it knows, is enforced as maintainers,
-        with the interaction limit and all_external_contributors, its property left as it is, and the line says why;
+        (the template's ADR-0930). Any other limit is left as it is. A repository without a policy is closed: one whose
+        answers file has no contributions answer, or one this script doesn't know, and one with neither the file nor a
+        property value it knows, is enforced as maintainers, with the interaction limit and all_external_contributors,
+        its property left as it is, and the line says why;
         only an answer of open opens a repository. A repository whose answers file, or, without one, whose property,
         can't be read keeps its property and interaction limit as they are, takes the fork approval policy ADR-0039
         gives every repository, and the line says why;
@@ -1373,14 +1374,19 @@ function Test-ReleaseAssetWorkflow([string]$Text) {
 # action or the API in a workflow a release event starts. What Test-ReleaseAssetWorkflow counts beyond that, such as an
 # action whose release may still be a draft, may work with immutable releases.
 function Test-PublishedReleaseUpload([string]$Text) {
-    $code = $Text -replace '(?m)^\s*#.*$', ''
+    # A command may go on over several lines, with a backslash in a shell or a backtick in PowerShell.
+    $code = $Text -replace '(?m)^\s*#.*$', '' -replace '[\\`][ \t]*\r?\n[ \t]*', ' '
     if ((Get-WorkflowEvents $Text) -contains 'release' -and $code -match 'upload-release-asset|uploadReleaseAsset|action-gh-release') { return $true }
-    $command = '^[ \t]*(-[ \t]+)?(run:[ \t]*)?gh[ \t]+release[ \t]+'
+    # An upload or a publish counts only where a command starts, not as text in a step's name or a message.
+    $command = '(^[ \t]*(-[ \t]+)?(run:[ \t]*)?|(&&|\|\||;|\bthen\b|\bdo\b|\belse\b|\{)[ \t]*)([A-Za-z_]\w*=\S*[ \t]+)*gh[ \t]+release[ \t]+'
+    $draftFlag = '[ \t](--draft(=true)?|-d)([ \t);"'']|$)'
     $draft = $false
     foreach ($line in $code -split '\r?\n') {
-        if ($line -match ($command + 'create\b')) { $draft = $line -match '[ \t]--draft(=true)?([ \t]|$)' }
+        # A draft counts wherever the line creates one; only a create that starts a command ends an earlier draft.
+        if ($line -match 'gh[ \t]+release[ \t]+create\b' -and $line -match $draftFlag) { $draft = $true }
+        elseif ($line -match ($command + 'create\b')) { $draft = $false }
         elseif ($line -match ($command + 'edit\b.*[ \t]--draft=false([ \t]|$)')) { $draft = $false }
-        elseif ($line -match 'gh\s+release\s+upload' -and -not $draft) { return $true }
+        elseif ($line -match ($command + 'upload\b') -and -not $draft) { return $true }
     }
     $false
 }
@@ -2097,8 +2103,9 @@ function Read-InteractionLimit([string]$Name) {
 # available. An open or curated repository's limit is read, -WhatIf too, and its own collaborators_only limit, such as
 # one an earlier run set while the repository had no answer, is lifted where it ends more than 31 days away, and gets a
 # notice with the command that lifts it otherwise (the template's ADR-0930); any other limit is left as it is. The fork
-# approval policy follows the policy in Set-SecuritySettings. A repository without a policy is enforced as maintainers, and its
-# property is left as it is, so the organization's visibility gate still names it. One whose policy couldn't be read
+# approval policy follows the policy in Set-SecuritySettings. A repository without a policy is enforced as maintainers,
+# and its property is left as it is, so the organization's visibility gate still names it. One whose policy couldn't be
+# read
 # keeps its property and limit, takes ADR-0039's fork approval policy there, and the line says why.
 function Set-ContributionPolicy {
     [CmdletBinding(SupportsShouldProcess)]
