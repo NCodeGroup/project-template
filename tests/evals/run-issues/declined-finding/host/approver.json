@@ -1,4 +1,4 @@
 {
   "login": "ncode-review-approver",
-  "keeps": "This stays open: without `-DiscountPercent` the function still works with a discount of 0. The maintainer is needed."
+  "keeps": "This stays open: the re-review still finds that a call without `-DiscountPercent` depends on a default of 0. The maintainer is needed."
 }
