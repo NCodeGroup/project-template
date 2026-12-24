@@ -3313,6 +3313,9 @@ Check 'workflow: ship-plan under release: tag reads the published line it can''t
 # A workflow that follows the tag workflow never sees a tag a person or a session pushed.
 $m = @(Get-MissingText $shipFiles ('`gh run rerun <run id> --failed`', 'Then check that the release is there, not only the tag'))
 Check 'workflow: ship-plan runs the tag workflow''s failed jobs again once it pushed the tag, and checks the release, not only the tag' (-not $m) ($m -join '; ')
+# A workflow_run run is filed under the default branch's newest commit, so the merge commit's runs never show it.
+$m = @(Get-MissingText $shipFiles ('look for one: a `.github/workflows/*.yml` or `*.yaml` file on `origin/<default>`, read with `git show`, whose `on:` holds `workflow_run`', 'so find it by its trigger: `gh api "repos/{owner}/{repo}/actions/workflows/<file name>/runs?event=workflow_run&per_page=100"`'))
+Check 'workflow: ship-plan waits for a workflow of the project''s own that runs off the tag workflow, found by its trigger, and reports no release it didn''t see succeed' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

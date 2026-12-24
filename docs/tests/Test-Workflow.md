@@ -589,6 +589,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` under `release: tag` reads the `published` line it can't have as `yes`, so a tag that is there ends item 7
   - **For:** Always
+- `ship-plan` waits for a workflow of the project's own that runs off the tag workflow, found by its trigger, and reports no release it didn't see succeed
+  - **For:** Always
 - `ship-plan` writes the authorization line below the list of protected paths, and leaves it out when the list is none
   - **For:** Always
 - `ship-plan`'s Copilot skill reads its numbered stages from the parts `task-1` to `task-8`, which every run reads, and each section a run needs only in one case, from The Push Branch to The Board, from a part of its own, which its entry's list names with that case (ADR-0906)
