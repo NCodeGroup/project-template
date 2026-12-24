@@ -583,6 +583,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - The follow-up check takes the branch's commits and diff from the merge commit once the plan landed with one
   - **For:** Always
+- `ship-plan` brings a follow-up it filed before the merge up to date once the plan has landed, and takes off a callout whose blockers are closed
+  - **For:** Always
 - `ship-plan` gives a partly completed issue a title that fits what remains and one `Partly completes` line in the description
   - **For:** Always
 - `ship-plan` runs the tag workflow's failed jobs again once it pushed the tag, and checks the release, not only the tag

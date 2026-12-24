@@ -3202,7 +3202,7 @@ $m = @(foreach ($p in $runFiles + $copilotRunFiles + $feedbackFiles + $copilotFe
     })
 Check 'workflow: run-issues and run-feedback read a job''s log with a gh that has no --allow-escape-sequences' (-not $m) ($m -join '; ')
 # After a merge the state reads next: finish-plan while a follow-up filed since can still be open.
-$m = @(Get-MissingText $shipFiles 'first make item 4''s check of the follow-up issues as that item says for `landed` `yes`, and when it adds an issue to the `Completes:` line or a line to `## Follow-ups`, go on with the items below, which skip each stage already done; otherwise stop')
+$m = @(Get-MissingText $shipFiles 'first make item 4''s check of the follow-up issues as that item says for `landed` `yes`, and when it adds an issue to the `Completes:` line or a line to `## Follow-ups`, or a line there ends with ` — filed as #<number>`, whose issue item 9 may have to bring up to date, go on with the items below, which skip each stage already done; otherwise stop')
 Check 'workflow: ship-plan makes its follow-up check before it stops on a plan whose state says finish-plan' (-not $m) ($m -join '; ')
 # The default branch can hold a higher number than the plan's, so neither side's rows always come first.
 $m = @(Get-MissingText $shipFiles 'keep every row of both sides, in number order; in a table without numbers, keep `<default>`''s rows first, then this plan''s.')
@@ -3316,6 +3316,9 @@ Check 'workflow: ship-plan runs the tag workflow''s failed jobs again once it pu
 # A workflow_run run is filed under the default branch's newest commit, so the merge commit's runs never show it.
 $m = @(Get-MissingText $shipFiles ('look for one: a `.github/workflows/*.yml` or `*.yaml` file on `origin/<default>`, read with `git show`, whose `on:` holds `workflow_run`', 'so find it by its trigger: `gh api "repos/{owner}/{repo}/actions/workflows/<file name>/runs?event=workflow_run&per_page=100"`'))
 Check 'workflow: ship-plan waits for a workflow of the project''s own that runs off the tag workflow, found by its trigger, and reports no release it didn''t see succeed' (-not $m) ($m -join '; ')
+# A follow-up filed while the pull request was open still says so after the merge.
+$m = @(Get-MissingText $shipFiles ('first bring each issue an earlier run filed before the merge up to date', 'take the callout off and the `(blocked on …)` that ends its title', 'or a line there ends with ` — filed as #<number>`, whose issue item 9 may have to bring up to date'))
+Check 'workflow: ship-plan brings a follow-up it filed before the merge up to date once the plan has landed, and takes off a callout whose blockers are closed' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
