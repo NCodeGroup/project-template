@@ -25,6 +25,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - Every `gh api` path that holds `{owner}` and `{repo}`, in the command sources, their copies in `template/`, the state script and the template rules, is quoted, so PowerShell passes it to `gh` whole
   - **For:** Always
+- Every command attaches no repository to file a problem or lesson, lists an item whose repository the session can't reach without asking, and a `run-epic` worker lists it below its result's lines, a project's lesson only in that project's own repository (ADR-0941)
+  - **For:** Always
 - Every command that posts comments and replies from files includes `workflow/templates/_reply-check.md`, which reads each post back by its id and writes the file's text over it once when it differs
   - **For:** Always
 - Every generated copy of each planning command and planner agent that holds the plan format holds `_epic-run-check.md` once, and `plan-issue.md` keeps no copy of its own: it reads the epic's `Autopilot: epic status` comment before it plans a sub-issue or sets up a worktree, and stops on an issue whose entry has a `started` that isn't `null`, unless its request or task says `/run-epic` started it

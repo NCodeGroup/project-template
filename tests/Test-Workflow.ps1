@@ -3342,6 +3342,10 @@ Check 'workflow: run-issues-all-in bounds a filter run to the first ready issues
 # A Ready story only a person may plan waits on that person, so autopilot can end, and holds back no other story.
 $m = @(Get-MissingText $epicRunnerFiles ('A Ready story is reserved for me when the instruction files on the default branch of its repository', '- Ready: `me` for a story reserved for me, whatever the line; else `the line`', 'that is Ready and not reserved for me;', 'take no action on a story reserved for me, as Stages says', 'is Ready, leaving out those reserved for me,', 'its row in the status comment waits on `me`,'))
 Check 'workflow: run-epic shows a Ready story the project keeps from coordinating commands as waiting on a person, starts it never and starts the Ready stories after it' (-not $m) ($m -join '; ')
+# Filing an item is no reason to widen what a session can push to, or to keep a worker waiting.
+$m = @(Get-MissingText @($templateFeedbackCopies | Where-Object Want | ForEach-Object Path) ('Attach no repository to this session to file an item: when this session can''t reach the repository an item goes to, file nothing for it, list it as item 5 says, and never ask me about it', 'a repository this session can''t reach, a failed read or a post that failed'))
+$m += @(Get-MissingText $epicCloudFiles ('filing those this session can and attaching no repository for the rest', 'it lists each item it couldn''t file, in full, with the command that files it, but a lesson about a project only when the story is in that same project''s repository'))
+Check 'workflow: every command attaches no repository to file a problem or lesson, lists what it can''t file without asking, and a run-epic worker lists it in its result comment' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
