@@ -3275,6 +3275,9 @@ Check 'workflow: decompose-issue keeps the type of an issue that has a parent ep
 # The front matter's model serves one turn: a later turn can run on the session's own model (ADR-0909).
 $m = @(Get-MissingText ($fableCommands | ForEach-Object { "template\.claude\commands\$_.md" }) ('reads the serving model again, as above, right before it designs and once more right before it writes `PLAN.md`', 'take the third case from there'))
 Check 'workflow: /plan-fable and /replan-fable read the serving model again before they design and before they write PLAN.md, and hand the planning to the Fable planner when it changed' (-not $m) ($m -join '; ')
+# The planner runs the code it plans, so the plan holds that code whole.
+$m = @(Get-MissingText 'template\.claude\commands\plan-fable.md' ('count every new source and test file as copied whole, unless the request says otherwise', 'An estimate above two thirds of that limit is uncertain: it stops nothing'))
+Check 'workflow: /plan-fable counts new code, the indentation of blocks and the text to find in its size estimate, and marks one above two thirds of the limit uncertain' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
