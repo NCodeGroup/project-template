@@ -401,7 +401,7 @@ $m = @(Get-MissingText ('template\.claude\commands\plan-feature.md', 'template\.
 $m += @(Get-MissingText $issuePlanFiles 'it goes on the plan''s `Refs:` line')
 $m += @(Get-MissingText ('template\.claude\commands\review-plan-diff.md', 'template\.github\skills\review-plan-diff\SKILL.md') ('after `Issue:`, `Release:` and `Refs:`', 'one `Refs <issue reference>` line per reference on its `Refs:` line'))
 Check 'workflow: planners put an issue the request only refers to on a Refs: line and post no snapshot to it' (-not $m) ($m -join '; ')
-$m = @(Get-MissingText $shipFiles ('the state script''s `refs` line', 'After them come one `Refs <issue reference>` line for each reference on the `refs` line', 'unless the `pr-format` section says where related issues go', 'Never comment on or close an issue on the `refs` line'))
+$m = @(Get-MissingText $shipFiles ('the state script''s `refs` line', 'After those come one `Refs <issue reference>` line for each reference on the `refs` line', 'unless the `pr-format` section says where related issues go', 'Never comment on or close an issue on the `refs` line'))
 $m += @(Get-MissingText 'template\.claude\commands\continue-plan.md' '`issue`, `refs`, `feedback`, `steps`')
 Check 'workflow: ship-plan names the Refs: issues in the pull request and never closes them, and continue-plan shows them' (-not $m) ($m -join '; ')
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles) 'then one `Refs <issue reference>` line for each reference on its `Refs:` line')
@@ -624,7 +624,7 @@ $shipPartCases = [ordered]@{
     'changelog-1' = 'whenever the text you follow refers you to The Changelog'
     'changelog-2' = 'whenever the text you follow refers you to The Changelog'
     'dependent-issues' = 'when item 9 files a follow-up, and whenever the text you follow refers you to Repositories Needed'
-    'issue-links' = 'when item 9 files a follow-up, and when item 12 reads the epic of the plan''s first issue'
+    'issue-links' = 'when item 9 files a follow-up or brings a filed one up to date, and when item 12 reads the epic of the plan''s first issue'
     'board' = 'when item 6 moves an issue on the board'
     'template-feedback' = 'before your final reply'
 }
@@ -3308,6 +3308,7 @@ $m = @(Get-MissingText $shipFiles 'and each one the plan''s `## Goal`, `## Decis
 Check 'workflow: the follow-up check judges an older follow-up issue the plan''s Goal, Decisions or Follow-ups name' (-not $m) ($m -join '; ')
 # A title that counts the work goes stale with it.
 $m = @(Get-MissingText $shipFiles ('When its title counts or names work the plan did, such as `Place 14 addresses` with five left, give it one that fits what remains', 'one `Partly completes <issue reference>` line for each line of `## Follow-ups` that ends with ` — partly completes #<number>`'))
+$m += @(Get-MissingText $shipFiles 'neither comment nor rewrite it, and only append the mark')
 Check 'workflow: ship-plan gives a partly completed issue a title that fits what remains and one Partly completes line in the description' (-not $m) ($m -join '; ')
 # Between the heading and its list, the line separates the two.
 $m = @(Get-MissingText $shipFiles 'on a line of its own below the list, after the blank line that ends it, never on the `Protected paths changed:` line or between that line and its list; when the list is the one bullet `- none`, leave this line out')
@@ -3320,9 +3321,11 @@ $m = @(Get-MissingText $shipFiles ('`gh run rerun <run id> --failed`', 'Then che
 Check 'workflow: ship-plan runs the tag workflow''s failed jobs again once it pushed the tag, and checks the release, not only the tag' (-not $m) ($m -join '; ')
 # A workflow_run run is filed under the default branch's newest commit, so the merge commit's runs never show it.
 $m = @(Get-MissingText $shipFiles ('look for one: a `.github/workflows/*.yml` or `*.yaml` file on `origin/<default>`, read with `git show`, whose `on:` holds `workflow_run`', 'so find it by its trigger: `gh api "repos/{owner}/{repo}/actions/workflows/<file name>/runs?event=workflow_run&per_page=100"`'))
+$m += @(Get-MissingText $shipFiles ('First wait, as above, until the tag workflow''s run on `<merge>` is `completed`', 'take the oldest one created at or after'))
 Check 'workflow: ship-plan waits for a workflow of the project''s own that runs off the tag workflow, found by its trigger, and reports no release it didn''t see succeed' (-not $m) ($m -join '; ')
 # A follow-up filed while the pull request was open still says so after the merge.
 $m = @(Get-MissingText $shipFiles ('first bring each issue an earlier run filed before the merge up to date', 'take the callout off and the `(blocked on …)` that ends its title', 'or a line there ends with ` — filed as #<number>`, whose issue item 9 may have to bring up to date'))
+$m += @(Get-MissingText $shipFiles ('and a changed title with `gh issue edit <number> <repo args> --title', 'at its top or right after its Repositories callout, a `Blocked by` callout'))
 Check 'workflow: ship-plan brings a follow-up it filed before the merge up to date once the plan has landed, and takes off a callout whose blockers are closed' (-not $m) ($m -join '; ')
 # Under merge: auto, a finding the bot keeps after the run declined it gets one more judgment, then one notice.
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('Then judge it once more, with the bot''s reason when it gave one: when it holds now, fix it like any other', 'since a `/review` of a head NCode Review already reviewed is a full review, which comments on no thread', 'ask for no further review because of it, post the notice item 7 describes and leave the pull request for me', 'Never change correct code only to win the approval, and never work around the approver', 'A finding the run declined twice, as item 3 says, is a kind of its own for each finding', 'no review this run could ask for brings the approval: post no recommendation, ask for no `/review`'))
