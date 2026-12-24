@@ -3281,6 +3281,10 @@ Check 'workflow: /plan-fable counts new code, the indentation of blocks and the 
 # A rule two commands share reads the same in both, so a review never flags what the executor may do.
 $m = @(Get-MissingText ($reviewCopies + (Get-CommandCopies 'orchestrate-plan')) 'A rewrap of the paragraph a step edits that keeps the words of the step''s replacement text and only moves line breaks, which `execute-step` has the executor make when that text would pass the file''s wrap width, is no deviation: check that its words match the replacement''s and go on.')
 Check 'workflow: review-plan-diff takes a rewrap that keeps the words of a step''s replacement for no deviation, as orchestrate-plan does' (-not $m) ($m -join '; ')
+# $ ends a line under (?m), where \z would match only at the end of the whole text.
+$m = @(Get-MissingText $planFormatFiles 'In a `(?m)` pattern that anchors a line of a longer text, such as `(?m)^### Changed$`, `$` is right, and `\z` would be wrong.')
+$m += @(Get-MissingText $reviewCopies 'in a `(?m)` pattern that anchors a line of a longer text, such as `(?m)^### Changed$`, `^` and `$` are right, and `\z` would be wrong.')
+Check 'workflow: the plan format and review-plan-diff allow $ in a (?m) pattern that anchors a line of a longer text' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
