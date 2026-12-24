@@ -3257,6 +3257,10 @@ Check 'workflow: the plan format has a Done-when find a suite''s PASS lines by a
 $m = @(Get-MissingText $planFormatFiles 'Before you commit it, read its `git diff` in the copy, the lines it removes included, against its Change, as `orchestrate-plan` reads an executed step')
 $m += @(Get-MissingText $reviewCopies 'Before you commit one, read its `git diff` in the copy, the lines it removes included, against its Change')
 Check 'workflow: the dry run of the plan format and of review-plan-diff reads each step''s diff, removed lines included, before it commits the step' (-not $m) ($m -join '; ')
+# A reason that lists what any of several issues might wait on tells a reader of one of them nothing.
+$m = @(Get-MissingText $issuePlanFiles 'Give each issue under `## Out of scope` the reason that holds for it, naming what it waits on')
+$m += @(Get-MissingText $shipFiles 'with only the part of a reason several issues share that holds for that issue, or `the plan gives no reason of its own for this issue` when the line doesn''t tell which part does')
+Check 'workflow: the plan format gives each issue a plan leaves out its own reason, and ship-plan''s description says when the plan gives none' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
