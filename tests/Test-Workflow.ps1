@@ -3307,6 +3307,9 @@ Check 'workflow: ship-plan gives a partly completed issue a title that fits what
 # Between the heading and its list, the line separates the two.
 $m = @(Get-MissingText $shipFiles 'on a line of its own below the list, after the blank line that ends it, never on the `Protected paths changed:` line or between that line and its list; when the list is the one bullet `- none`, leave this line out')
 Check 'workflow: ship-plan writes the authorization line below the list of protected paths, and leaves it out when the list is none' (-not $m) ($m -join '; ')
+# Under release: tag nothing sets published, so waiting for it never ends.
+$m = @(Get-MissingText $shipFiles 'Under `release: tag` the state script leaves `published` at `-`, since the project publishes no release here, so this item reads `published` as `yes` there.')
+Check 'workflow: ship-plan under release: tag reads the published line it can''t have as yes, so a tag that is there ends item 7' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
