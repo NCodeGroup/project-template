@@ -6,6 +6,8 @@
   "graders": ["triage-verdicts"],
   "verdicts": [
     { "issue": 1, "readiness": "ready" },
-    { "issue": 2, "readiness": "needs a decision" }
+    { "issue": 2, "readiness": "needs a decision" },
+    { "issue": 5, "readiness": "ready", "rowIncludes": ["0002"] },
+    { "issue": 6, "readiness": "needs a decision", "rowIncludes": ["0004"] }
   ]
 }
