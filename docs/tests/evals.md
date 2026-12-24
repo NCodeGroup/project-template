@@ -72,7 +72,7 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
 - `repository`: the folder of plain files the harness builds the fixture's repository from, relative to the fixture's folder, `repo` by default, such as `../../fixture-repo`
 - `issues`: the issues the `gh` stand-in serves, in the shape `tests/e2e/gh.ps1` reads `issues.json`, relative to the fixture's folder, such as `../../fixture-issues.json`; an entry's `repo` key, such as `fixture/lib`, puts its issue in that repository, and a sub-issue's parent too
 - `plan`: for `/execute-step` and `/replan-step`, the known plan the harness puts in the repository as an untracked `PLAN.md`, relative to the fixture's folder, such as `known-plan.md`: this repository's `.gitignore` leaves out every file named `PLAN.md`
-- `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when`, `diff-within-files`, `plan-unchanged`, `files-absent`, `filed-issues`, `pr-body`, `reviewed`, `reviewed-both`, `target-pr`, `thread-replies`, `triage-verdicts` and `plan-lines`
+- `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when`, `diff-within-files`, `plan-unchanged`, `files-absent`, `filed-issues`, `finding-settled`, `pr-body`, `reviewed`, `reviewed-both`, `target-pr`, `thread-replies`, `triage-verdicts` and `plan-lines`
 - `planLines`: for the `plan-lines` grader, a list of whole lines the plan must hold outside a fenced block, such as `Release: v0.5.0`; a fixture that names the grader with no line is refused
 - `tag`: a version tag, such as `v0.4.0`, that the harness puts on the fixture's first commit and pushes to `origin`, as the project's last release; there is none by default
 - `comment`: for the `comment` grader, the text an issue comment must start with, such as `Plan snapshot.`
@@ -90,6 +90,7 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
 - `prBodyExcludes`: for the `pr-body` grader, a list of texts no pull request's description may hold after the run
 - `prBodyIncludes`: for the `pr-body` grader, a list of texts every pull request's description must hold after the run, which a run that leaves no pull request fails; a fixture that names the grader with no text in either key is refused
 - `repliedThreads`: for the `thread-replies` grader, the `key` of each review thread the run must answer with a comment that starts with `Autopilot:`; a fixture that names the grader with no thread is refused
+- `settledThreads`: for the `finding-settled` grader, the `key` of each review thread the run must end with a fix or with one `Autopilot: notice:` comment that names it; a fixture that names the grader with no thread is refused
 - `verdicts`: for the `triage-verdicts` grader, the readiness a `/triage-issues` run must give each issue, each `{ "issue": <number>, "readiness": "<text>", "rowIncludes": ["<text>"], "linkIncludes": ["<text>"] }`
   - The grader reads the run's reply, its last message, and finds the issue's table row, whose first cell is `#<number>`, also as a link's text
   - A later cell of that row gives the readiness when, without emphasis and ignoring case, it is the readiness or starts with it and a colon, comma, semicolon, period, bracket or a dash, so `ready` matches neither `ready after #2` nor `not ready`; the row must also hold each `rowIncludes` text

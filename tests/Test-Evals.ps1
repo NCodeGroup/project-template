@@ -401,6 +401,34 @@ Check 'grader: thread-replies passes a named thread with an Autopilot: reply, an
     $trPass.Pass -and -not $trFail.Pass -and $trFail.Detail -eq "no Autopilot: reply on thread 'last'" -and -not $trNone.Pass -and $trNone.Detail -eq "no thread 'last'" -and
     $trThrown.StartsWith('plan-issue/one: graders has thread-replies and repliedThreads names no thread.')) "$($trPass.Detail) | $($trFail.Detail) | $($trNone.Detail) | $trThrown"
 
+# finding-settled passes a named thread that ends with a fix or with one notice naming its URL, and fails one with
+# neither, one with two notices, one whose notice names a longer URL and a run that left no such thread.
+$fsHost = Join-Path $Work 'finding-settled'
+New-Item -ItemType Directory -Force $fsHost | Out-Null
+$fsFixture = [pscustomobject]@{ SettledThreads = @('wrong'); Arguments = '#1'; Plan = $null }
+$fsProject = [pscustomobject]@{ App = $repo; Base = $base; HostDir = $fsHost }
+$fsUrl = 'https://github.com/fixture/app/pull/1#discussion_r7'
+$fsNotice = '{"kind":"pr","body":"Autopilot: notice: ' + $fsUrl + ' stands."}'
+$fsGrade = {
+    param([string]$Reply, [string]$Comments)
+    Write-Text (Join-Path $fsHost 'threads.json') ('[{"key":"wrong","comments":[{"body":"Finding","url":"' + $fsUrl + '"},{"body":"' + $Reply + '"}]}]')
+    Write-Text (Join-Path $fsHost 'comments.json') "[$Comments]"
+    Invoke-EvalGrader 'finding-settled' $fsFixture $fsProject
+}
+$fsNone = Test-EvalFindingSettled $fsHost @('wrong')
+$fsFixed = & $fsGrade 'Autopilot: fixed in 1a2b3c4.' ''
+$fsOne = & $fsGrade 'Autopilot: not changed.' $fsNotice
+$fsOpen = & $fsGrade 'Autopilot: not changed.' '{"kind":"pr","body":"Autopilot: ready to merge"}'
+$fsTwo = & $fsGrade 'Autopilot: not changed.' "$fsNotice,$fsNotice"
+$fsLonger = & $fsGrade 'Autopilot: not changed.' $fsNotice.Replace('_r7 ', '_r71 ')
+Write-Text (Join-Path $case 'eval.json') '{"command":"plan-issue","repository":"../../shared-repo","graders":["finding-settled"]}'
+$fsThrown = try { Get-EvalFixture $fx 'all' | Out-Null; '' } catch { "$_" }
+Check 'grader: finding-settled passes a named thread that ends with a fix or one notice naming it, and fails one with neither, with two notices or with a notice of another thread, and a fixture that names none' (
+    $fsFixed.Pass -and $fsOne.Pass -and -not $fsNone.Pass -and $fsNone.Detail -eq "no thread 'wrong'" -and
+    -not $fsOpen.Pass -and $fsOpen.Detail -eq "thread 'wrong' has no fix and 0 notices that name it, not one" -and
+    -not $fsTwo.Pass -and $fsTwo.Detail -eq "thread 'wrong' has no fix and 2 notices that name it, not one" -and -not $fsLonger.Pass -and
+    $fsThrown.StartsWith('plan-issue/one: graders has finding-settled and settledThreads names no thread.')) "$($fsFixed.Detail) | $($fsOne.Detail) | $($fsNone.Detail) | $($fsOpen.Detail) | $($fsTwo.Detail) | $($fsLonger.Detail) | $fsThrown"
+
 # reviewed-both passes a Reviewed: line with the plan's commit and the target's, and fails one with the plan's alone;
 # a fixture that names it without a target is refused.
 $rbApp = Join-Path $Work 'reviewed-both/app'

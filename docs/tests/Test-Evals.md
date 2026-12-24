@@ -13,6 +13,7 @@
     - `plan-unchanged`: the run left `PLAN.md` as the fixture's known plan, line for line, whatever its line endings
     - `files-absent`: no file the fixture's `absent` key names exists after the run
     - `filed-issues`: each issue the fixture's `filed` key describes was filed, by its title, its body and its parent
+    - `finding-settled`: each review thread the fixture's `settledThreads` key names ends with a reply that starts with `Autopilot: fixed in`, or with exactly one top-level comment that starts with `Autopilot: notice:` and names the thread's URL, and a fixture that names none is refused
     - `pr-body`: no pull request's description holds a text the fixture's `prBodyExcludes` key names, and each holds every text its `prBodyIncludes` key names, which a run that leaves no pull request fails
     - `reviewed`: the plan's `Reviewed:` line names the plan's commit, and no step is open
     - `reviewed-both`: the plan's `Reviewed:` line names the plan's commit and the commit of the clone the fixture's `target` names
