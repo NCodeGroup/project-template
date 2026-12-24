@@ -3272,6 +3272,9 @@ Check 'workflow: triage-issues checks every condition of a wait itself in each r
 # Work is planned at three levels, so a split of a story never makes it an epic under its epic (ADR-0042).
 $m = @(Get-MissingText (Get-CommandCopies 'decompose-issue') ('a split never puts an epic under an epic', 'The issue to split keeps its type and its parent, and becomes the split''s first story', 'and name it in the `blocks` column of each other row whose work it also waits for', 'unless the issue has a parent epic, whose split leaves every type as it is'))
 Check 'workflow: decompose-issue keeps the type of an issue that has a parent epic, makes it the split''s first story and files the others under that parent' (-not $m) ($m -join '; ')
+# The front matter's model serves one turn: a later turn can run on the session's own model (ADR-0909).
+$m = @(Get-MissingText ($fableCommands | ForEach-Object { "template\.claude\commands\$_.md" }) ('reads the serving model again, as above, right before it designs and once more right before it writes `PLAN.md`', 'take the third case from there'))
+Check 'workflow: /plan-fable and /replan-fable read the serving model again before they design and before they write PLAN.md, and hand the planning to the Fable planner when it changed' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
