@@ -585,6 +585,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `ship-plan` gives a partly completed issue a title that fits what remains and one `Partly completes` line in the description
   - **For:** Always
+- `ship-plan` runs the tag workflow's failed jobs again once it pushed the tag, and checks the release, not only the tag
+  - **For:** Always
 - `ship-plan` under `release: tag` reads the `published` line it can't have as `yes`, so a tag that is there ends item 7
   - **For:** Always
 - `ship-plan` writes the authorization line below the list of protected paths, and leaves it out when the list is none

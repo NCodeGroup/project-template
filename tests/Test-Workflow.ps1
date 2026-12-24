@@ -3310,6 +3310,9 @@ Check 'workflow: ship-plan writes the authorization line below the list of prote
 # Under release: tag nothing sets published, so waiting for it never ends.
 $m = @(Get-MissingText $shipFiles 'Under `release: tag` the state script leaves `published` at `-`, since the project publishes no release here, so this item reads `published` as `yes` there.')
 Check 'workflow: ship-plan under release: tag reads the published line it can''t have as yes, so a tag that is there ends item 7' (-not $m) ($m -join '; ')
+# A workflow that follows the tag workflow never sees a tag a person or a session pushed.
+$m = @(Get-MissingText $shipFiles ('`gh run rerun <run id> --failed`', 'Then check that the release is there, not only the tag'))
+Check 'workflow: ship-plan runs the tag workflow''s failed jobs again once it pushed the tag, and checks the release, not only the tag' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
