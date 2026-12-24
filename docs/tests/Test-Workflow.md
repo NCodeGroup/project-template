@@ -387,6 +387,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 - The plan format and `review-plan-diff` allow `$` in a `(?m)` pattern that anchors a line of a longer text
   - **For:** Always
+- `review-plan-diff` compares a decision record a plan writes with the records the default branch gained since the plan branched
+  - **For:** Always
 - `review-plan-diff` corrects a finding whose fix lies only in `PLAN.md` itself, names the edit in its reply and writes no fix step for it
   - **For:** Always
 - `review-plan-diff` puts fix steps before a last step that is still open, and ends them with the gate and, only when an entry changes, with a changelog step

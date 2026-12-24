@@ -3292,6 +3292,9 @@ Check 'workflow: review-plan-diff puts fix steps before a last step that is stil
 # PLAN.md is never committed, so a step can't fix it.
 $m = @(Get-MissingText $reviewCopies ('A finding whose fix lies only in `PLAN.md`', 'correct the line yourself, under Goal, Context for the executor, Decisions, Facts, Out of scope, Review checklist or Follow-ups, never the text of a step'))
 Check 'workflow: review-plan-diff corrects a finding whose fix lies only in PLAN.md itself, names the edit in its reply and writes no fix step for it' (-not $m) ($m -join '; ')
+# Two records can contradict each other without a conflict in their text.
+$m = @(Get-MissingText $reviewCopies ('list what the default branch changed since the branch left it', 'one that changes a fact or a rule the plan''s record states or amends is a should-fix'))
+Check 'workflow: review-plan-diff compares a decision record a plan writes with the records the default branch gained since the plan branched' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
