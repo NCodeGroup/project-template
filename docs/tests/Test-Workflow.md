@@ -423,6 +423,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `run-epic`
 
+- `run-epic` shows a Ready story that its repository's instructions keep from the coordinating commands as waiting on `me`, takes no action on it, and starts the Ready stories after it as if it weren't there (ADR-0940)
+  - **For:** Always
 - `run-epic`'s Copilot skill reads each section but Stop the Line, Notices and Report from a part every run reads, and Close the Epic from a part read once every sub-issue is Done, which its entry's list names with that case (ADR-0906)
   - **For:** Always
 - A `run-epic` worker takes the `finish` action on a story its merged pull request closed, a worker blocked after a result of its own needs the person, not the confirmation, and Stop the Line leaves out the runs GitHub files under the newest commit for an issue, a pull request or a discussion
