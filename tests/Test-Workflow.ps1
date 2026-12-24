@@ -3289,6 +3289,9 @@ Check 'workflow: the plan format and review-plan-diff allow $ in a (?m) pattern 
 $m = @(Get-MissingText $reviewCopies ('put the fix steps right before it instead and give it the next number after theirs', 'When they change none of these, add no such step: the last fix step''s own Done-when ends with the gate command'))
 $m += @(Get-MissingText $planFormatFiles 'When that work changes nothing an entry says, nor the raise or the version file, no such step follows')
 Check 'workflow: review-plan-diff puts fix steps before a last step that is still open, and ends them with the gate and, only when an entry changes, with a changelog step' (-not $m) ($m -join '; ')
+# PLAN.md is never committed, so a step can't fix it.
+$m = @(Get-MissingText $reviewCopies ('A finding whose fix lies only in `PLAN.md`', 'correct the line yourself, under Goal, Context for the executor, Decisions, Facts, Out of scope, Review checklist or Follow-ups, never the text of a step'))
+Check 'workflow: review-plan-diff corrects a finding whose fix lies only in PLAN.md itself, names the edit in its reply and writes no fix step for it' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
