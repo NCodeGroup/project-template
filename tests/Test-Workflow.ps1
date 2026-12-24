@@ -3269,6 +3269,9 @@ Check 'workflow: an issue that names some of the records it amends is ready when
 $m = @(Get-MissingText ($triageFiles + $decomposeFiles) 'Check each such wait again in every run, where the issue says to check it: an earlier run''s record of it is no evidence that it still holds')
 $m += @(Get-MissingText $triageFiles ('Each run checks every condition of a wait itself, where the issue''s text or its `Waits on` callout says to check it', 'the readiness is `not judged: the wait on <event> couldn''t be checked`, with the call that failed in its notes'))
 Check 'workflow: triage-issues checks every condition of a wait itself in each run, never takes an earlier run''s record of it, and judges no issue ready when that check fails' (-not $m) ($m -join '; ')
+# Work is planned at three levels, so a split of a story never makes it an epic under its epic (ADR-0042).
+$m = @(Get-MissingText (Get-CommandCopies 'decompose-issue') ('a split never puts an epic under an epic', 'The issue to split keeps its type and its parent, and becomes the split''s first story', 'and name it in the `blocks` column of each other row whose work it also waits for', 'unless the issue has a parent epic, whose split leaves every type as it is'))
+Check 'workflow: decompose-issue keeps the type of an issue that has a parent epic, makes it the split''s first story and files the others under that parent' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

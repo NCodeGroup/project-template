@@ -189,6 +189,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `decompose-issue`
 
+- `decompose-issue` keeps the type of an issue that has a parent epic, makes it the split's first story and files the others under that parent
+  - **For:** Always
 - `decompose-issue`'s Copilot skill reads its steps from the parts `steps-1` and `steps-2`, which every run reads, and each section after them, from The Definition of Ready to Issue Links, and the REST forms each from a part of its own, which its entry's list names with the case a run reads it in (ADR-0906)
   - **For:** Always
 - `_dependent-issues.md` has each generated copy of `decompose-issue`, `plan-issue`, `ship-plan` and `plan-template-update` say that a dependent issue which links a file its blocker's release adds takes that release first, in a `Take <repository> <version>` step, and links the file relatively, never at the other repository's default branch (ADR-0070)
