@@ -3261,6 +3261,10 @@ Check 'workflow: the dry run of the plan format and of review-plan-diff reads ea
 $m = @(Get-MissingText $issuePlanFiles 'Give each issue under `## Out of scope` the reason that holds for it, naming what it waits on')
 $m += @(Get-MissingText $shipFiles 'with only the part of a reason several issues share that holds for that issue, or `the plan gives no reason of its own for this issue` when the line doesn''t tell which part does')
 Check 'workflow: the plan format gives each issue a plan leaves out its own reason, and ship-plan''s description says when the plan gives none' (-not $m) ($m -join '; ')
+# An issue is often written without a search of every record, and a reason nobody weighed isn't overruled by accident.
+$m = @(Get-MissingText ($triageFiles + $decomposeFiles) ('An issue that names only some of the records its change contradicts is ready when each record it leaves out states the same rule and no reason of its own', 'It needs a decision when one it leaves out rejects the change, or gives a reason of its own, in its Decision or its Options considered, that the issue doesn''t answer'))
+$m += @(Get-MissingText $triageFiles 'also name each decision record its change contradicts and its text doesn''t name, with whether that record gives a reason of its own')
+Check 'workflow: an issue that names some of the records it amends is ready when the others only repeat the rule, and triage-issues names each record the issue leaves out' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
