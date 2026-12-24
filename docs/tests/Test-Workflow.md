@@ -385,6 +385,8 @@ Each check is under the first command it names, or under Every Command when it n
 
 ## `review-plan-diff`
 
+- `review-plan-diff` takes a rewrap that keeps the words of a step's replacement for no deviation, as `orchestrate-plan` does
+  - **For:** Always
 - `review-plan-diff`'s Copilot skill reads its numbered steps from the parts `steps-1`, `steps-2` and `steps-3`, which every run reads and its entry's list names with that case (ADR-0906)
   - **For:** Always
 - A follow-up whose files are in another repository starts with `` `<owner/repo>`: `` in the plan format, `review-plan-diff` and `run-issues`, and `ship-plan` files it in that repository with that repository's label, lists one it can't file there, and never files it here; `finish-plan` names it apart

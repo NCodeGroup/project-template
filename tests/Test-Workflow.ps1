@@ -3278,6 +3278,9 @@ Check 'workflow: /plan-fable and /replan-fable read the serving model again befo
 # The planner runs the code it plans, so the plan holds that code whole.
 $m = @(Get-MissingText 'template\.claude\commands\plan-fable.md' ('count every new source and test file as copied whole, unless the request says otherwise', 'An estimate above two thirds of that limit is uncertain: it stops nothing'))
 Check 'workflow: /plan-fable counts new code, the indentation of blocks and the text to find in its size estimate, and marks one above two thirds of the limit uncertain' (-not $m) ($m -join '; ')
+# A rule two commands share reads the same in both, so a review never flags what the executor may do.
+$m = @(Get-MissingText ($reviewCopies + (Get-CommandCopies 'orchestrate-plan')) 'A rewrap of the paragraph a step edits that keeps the words of the step''s replacement text and only moves line breaks, which `execute-step` has the executor make when that text would pass the file''s wrap width, is no deviation: check that its words match the replacement''s and go on.')
+Check 'workflow: review-plan-diff takes a rewrap that keeps the words of a step''s replacement for no deviation, as orchestrate-plan does' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
