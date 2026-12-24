@@ -3304,6 +3304,9 @@ Check 'workflow: the follow-up check judges an older follow-up issue the plan''s
 # A title that counts the work goes stale with it.
 $m = @(Get-MissingText $shipFiles ('When its title counts or names work the plan did, such as `Place 14 addresses` with five left, give it one that fits what remains', 'one `Partly completes <issue reference>` line for each line of `## Follow-ups` that ends with ` — partly completes #<number>`'))
 Check 'workflow: ship-plan gives a partly completed issue a title that fits what remains and one Partly completes line in the description' (-not $m) ($m -join '; ')
+# Between the heading and its list, the line separates the two.
+$m = @(Get-MissingText $shipFiles 'on a line of its own below the list, after the blank line that ends it, never on the `Protected paths changed:` line or between that line and its list; when the list is the one bullet `- none`, leave this line out')
+Check 'workflow: ship-plan writes the authorization line below the list of protected paths, and leaves it out when the list is none' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
