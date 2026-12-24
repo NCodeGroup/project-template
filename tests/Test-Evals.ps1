@@ -809,6 +809,45 @@ Check 'gh: a review seed''s copies gives that many threads, resolved with isReso
     $seeded.Count -eq 101 -and @($seeded | Where-Object isResolved).Count -eq 100 -and $seeded[-1].key -eq 'last' -and -not $seeded[-1].isResolved -and
     @($seeded.id | Select-Object -Unique).Count -eq 101) "threads=$($seeded.Count) $($seedOut -join ' ')"
 
+# With approver.json, the branch rules require an approval, each /review gets a review of the same head too, a standing
+# finding holds the approval and answers a declining reply once, and a finding fixed in a commit no longer holds it.
+$apOrigin = Join-Path $Work 'gh-approver.git'
+$apSeed = Join-Path $Work 'gh-approver-seed'
+Invoke-Git -c core.autocrlf=false init -q -b topic $apSeed
+Invoke-Git -C $apSeed commit -q --allow-empty -m 'Approver seed'
+Invoke-Git init -q --bare $apOrigin
+Invoke-Git --git-dir=$apOrigin fetch -q $apSeed topic:topic
+$apHead = "$(git -C $apSeed rev-parse HEAD)".Trim()
+$apHost = Join-Path $ghBin 'host'
+Write-Text (Join-Path $apHost 'origin.txt') $apOrigin
+Write-Text (Join-Path $apHost 'prs.json') '[{"number":7,"state":"OPEN","headRefName":"topic","baseRefName":"main","headRefOid":"HEAD","url":"https://github.com/fixture/app/pull/7"}]'.Replace('HEAD"', "$apHead`"")
+Write-Text (Join-Path $apHost 'threads.json') '[{"id":"PRRT_71","key":"wrong","number":7,"isResolved":false,"path":"src/A.ps1","line":1,"comments":[{"author":{"__typename":"Bot","login":"ncode-review"},"body":"<!-- ncode-review:finding id=F1 fp=1a severity=should-fix -->\nWrong.","url":"https://github.com/fixture/app/pull/7#discussion_r71"}]}]'
+Write-Text (Join-Path $apHost 'reviews.json') '[]'
+Write-Text (Join-Path $apHost 'comments.json') '[]'
+Write-Text (Join-Path $apHost 'approver.json') '{"login":"ncode-review-approver","keeps":"This stays open."}'
+$apRules = @(Invoke-GhJson @('api', 'repos/{owner}/{repo}/rules/branches/main?per_page=100&page=1'))
+$apRound = {
+    param([string]$Reply)
+    if ($Reply) { $null = Invoke-GhJson @('api', 'repos/fixture/app/pulls/7/comments/71/replies', '-f', "body=$Reply") }
+    $null = Invoke-GhJson @('api', 'repos/fixture/app/issues/7/comments', '-f', 'body=/review')
+    $null = Invoke-GhJson @('api', "repos/fixture/app/commits/$apHead/check-runs")
+    $thread = @(Get-Content -Raw -LiteralPath (Join-Path $apHost 'threads.json') | ConvertFrom-Json)[0]
+    [pscustomobject]@{
+        Kept = @($thread.comments | Where-Object body -CEQ 'This stays open.').Count
+        Approved = @(@(Invoke-GhJson @('api', 'repos/fixture/app/pulls/7/reviews?per_page=100&page=1')) | Where-Object { $_.state -eq 'APPROVED' -and $_.commit_id -eq $apHead -and $_.user.login -like 'ncode-review-approver*' -and $_.user.type -eq 'Bot' }).Count
+    }
+}
+$apFirst = & $apRound 'Autopilot: not changed. It holds already.'
+$apSecond = & $apRound 'Autopilot: not changed. The test shows it.'
+$apFixed = & $apRound 'Autopilot: fixed in 1a2b3c4. Done.'
+Remove-Item -LiteralPath @('origin.txt', 'prs.json', 'threads.json', 'reviews.json', 'comments.json', 'approver.json' | ForEach-Object { Join-Path $apHost $_ })
+$apNoRules = @(& pwsh -NoProfile -File (Join-Path $ghBin 'gh.ps1') api 'repos/{owner}/{repo}/rules/branches/main' 2>&1 | ForEach-Object { "$_" })
+$apNoRulesCode = $LASTEXITCODE
+Check 'gh: with approver.json the branch rules require an approval, which a standing finding holds back, its declined thread kept open once, and which comes once its reply names a fix' (
+    $apRules.Count -eq 1 -and $apRules[0].parameters.required_approving_review_count -eq 1 -and $apNoRulesCode -ne 0 -and
+    $apFirst.Kept -eq 1 -and $apFirst.Approved -eq 0 -and $apSecond.Kept -eq 1 -and $apSecond.Approved -eq 0 -and
+    $apFixed.Kept -eq 1 -and $apFixed.Approved -eq 1) "$($apRules | ConvertTo-Json -Compress -Depth 4) | $apFirst | $apSecond | $apFixed | $($apNoRules -join ' ')"
+
 # The gh stand-in's repository route answers the repository its path names, and {owner}/{repo} as fixture/app; a pull
 # request opened in a sibling repository, whose origin lies beside the app's, by gh pr create --repo or a POST to its
 # pulls, is listed in that repository alone, and a POST for a head branch that origin doesn't hold is refused with an
