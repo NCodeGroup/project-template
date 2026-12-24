@@ -3301,6 +3301,9 @@ Check 'workflow: the follow-up check takes the branch''s commits and diff from t
 # A plan can do part of a follow-up filed long before its branch.
 $m = @(Get-MissingText $shipFiles 'and each one the plan''s `## Goal`, `## Decisions` or `## Follow-ups` names that carries `<label>`, whenever it was created')
 Check 'workflow: the follow-up check judges an older follow-up issue the plan''s Goal, Decisions or Follow-ups name' (-not $m) ($m -join '; ')
+# A title that counts the work goes stale with it.
+$m = @(Get-MissingText $shipFiles ('When its title counts or names work the plan did, such as `Place 14 addresses` with five left, give it one that fits what remains', 'one `Partly completes <issue reference>` line for each line of `## Follow-ups` that ends with ` — partly completes #<number>`'))
+Check 'workflow: ship-plan gives a partly completed issue a title that fits what remains and one Partly completes line in the description' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
