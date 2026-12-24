@@ -604,6 +604,7 @@ Each check is under the first command it names, or under Every Command when it n
 - `ship-plan` brings a follow-up it filed before the merge up to date once the plan has landed, and takes off a callout whose blockers are closed
   - **For:** Always
 - `ship-plan` gives a partly completed issue a title that fits what remains and one `Partly completes` line in the description
+  - An open pull request's description gets a missing line too
   - **For:** Always
 - `ship-plan` runs the tag workflow's failed jobs again once it pushed the tag, and checks the release, not only the tag
   - **For:** Always
