@@ -501,6 +501,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` and `run-feedback` post a round's `/review` request after its replies, a refreshed pull request description keeps the `Release:` line, and a follow-up's fix step puts `Follow-up:` on its `- Change:` line and adds its exception to the Out of scope line it goes against
   - **For:** Always
+- `run-issues` and `run-feedback` post no `/review` request after a second `Autopilot: not changed` reply to a finding under `merge=auto`, and take that judgment as the run's last (ADR-0937)
+  - **For:** Always
 - `run-issues` and `run-feedback` re-run a failed head check once before they stop on a failure outside the pull request's changes, and `run-issues` asks NCode Review for a review after a push someone else made when its review adds no fix step
   - **For:** Always
 - `run-issues` and `run-feedback` re-run every failed head check once before they judge it, also one in a check the pull request adds, and ask NCode Review for a review after a check or pass that pushes nothing but declines a `blocker` or `should-fix` finding
