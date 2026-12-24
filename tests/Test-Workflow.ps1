@@ -3332,6 +3332,9 @@ Check 'workflow: run-issues-all-in ends its answers to a finding it declined twi
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('actions/workflows/code-review.yml/runs?created=%3E%3D<requested>&per_page=100&page=<n>', 'the review failed: stop awaiting it, post no further `/review` request for that push', 'When that read fails, it answers nothing: go on awaiting the review'))
 $m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('A run of the review workflow that failed ends the wait', 'end the run with no recommendation, as change 7 ends one with the pull request open'))
 Check 'workflow: a run reads the review workflow''s runs while it awaits a review, and stops awaiting and asking when the newest one for the pull request failed' (-not $m) ($m -join '; ')
+# Under merge: auto the run resolves its bot's threads and lands, so its recommendation leaves neither to a person.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('whether the run resolves it itself, as Land the Pull Request item 3 says, or it waits for me, and why', 'never ask me to resolve a thread the run resolves, or to merge'))
+Check 'workflow: under merge=auto the merge recommendation says which threads the run resolves and which wait for a person, and asks no one to merge' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

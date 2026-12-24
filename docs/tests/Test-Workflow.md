@@ -515,6 +515,8 @@ Each check is under the first command it names, or under Every Command when it n
   - **For:** Always
 - `run-issues` and `run-feedback`, under `merge=auto`, judge a `blocker` or `should-fix` finding once more when the bot's review keeps it after a `not changed` reply, then fix it or post one notice with both reasons and leave the pull request to a person, with no recommendation and no further review (ADR-0937)
   - **For:** Always
+- `run-issues` and `run-feedback`, under `merge=auto`, say in the merge recommendation which unresolved threads the run resolves itself and which wait for a person, and ask nobody to merge
+  - **For:** Always
 - `run-issues` and `run-issues-all-in` leave a follow-up only a session the run lacks can check, `run-issues` fast-forwards to a push it didn't make and reviews again, a summary job an earlier head's cancelled check run failed holds nothing back, and a delegated stage returns its problems and lessons for the run to file
   - **For:** Always
 - `run-issues` and `run-issues-all-in` leave out an issue whose files all lie in another repository that is a template project, naming the `/plan-issue` command that plans it there
