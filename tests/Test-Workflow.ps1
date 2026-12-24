@@ -3335,6 +3335,10 @@ Check 'workflow: a run reads the review workflow''s runs while it awaits a revie
 # Under merge: auto the run resolves its bot's threads and lands, so its recommendation leaves neither to a person.
 $m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('whether the run resolves it itself, as Land the Pull Request item 3 says, or it waits for me, and why', 'never ask me to resolve a thread the run resolves, or to merge'))
 Check 'workflow: under merge=auto the merge recommendation says which threads the run resolves and which wait for a person, and asks no one to merge' (-not $m) ($m -join '; ')
+# A filter run's entry is bounded only on request, by the ready issues it would hold, in triage's order.
+$m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('with a filter, a `max-issues:<n>` word, which bounds the issues the entry holds', 'isn''t a whole number of 1 or more, when the request holds the word twice, or when the request names its issues by number', 'count only the issues the entry would hold, never one triage left out, and keep triage''s order', 'they aren''t out of scope, so give `plan-issue` none of them, comment on none', 'Without the word there is no bound, and when the entry holds more than 20 issues'))
+$m += @(@($allInFiles + $copilotAllInFiles) | Where-Object { $_ -notlike '*skills*' } | Where-Object { -not (Get-Content -Raw -LiteralPath (Join-Path $repoRoot $_)).Contains('max-issues:<n> to take only the first <n> ready issues a filter finds') } | ForEach-Object { "${_}: its argument hint doesn't name max-issues:<n>" })
+Check 'workflow: run-issues-all-in bounds a filter run to the first ready issues with max-issues:<n>, leaves the rest open and named, and refuses the word beside issue numbers' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'

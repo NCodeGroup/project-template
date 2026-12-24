@@ -369,10 +369,11 @@ When you ask for the push, the pull request description gets a short summary of 
 
 Only the planning session posts; the executor never calls `gh`.
 
-`/run-issues-all-in #42 #43` runs `/run-issues` with its answers given and its caps lifted, in Claude Code, Copilot Chat and Copilot CLI alike, and takes no switches.
+`/run-issues-all-in #42 #43` runs `/run-issues` with its answers given and its caps lifted, in Claude Code, Copilot Chat and Copilot CLI alike, and takes only the words named below.
 
 - Every issue the request names, or every ready issue a filter finds, goes into one plan, one worktree and one draft pull request.
   - With a filter, `/triage-issues` lists and judges every issue that matches, not only the 20 most recently updated.
+  - With a filter, `max-issues:<n>` bounds the run to the first `<n>` ready issues; it leaves the rest open and names them with the command that takes the next batch, such as `/run-issues-all-in label:feedback max-issues:20` ([ADR-0939](template/docs/decisions/project-template/0939-a-word-bounds-the-issues-an-all-in-filter-run-takes.md)).
   - With a filter, each issue `/triage-issues` judges done is closed, once the run has filed each new issue triage suggests for it.
   - An issue you name that isn't ready to plan, such as one that waits on an outside event no issue records, is left out and named in the summary, so it doesn't stop the others.
 - It asks nothing.
