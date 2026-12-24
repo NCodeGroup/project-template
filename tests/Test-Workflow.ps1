@@ -3328,6 +3328,10 @@ Check 'workflow: a second not changed reply under merge=auto asks for no further
 # Without a limit on replies, the second judgment of a declined finding is what ends the run's answers to it.
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('a `blocker` or `should-fix` finding the run declined twice ends there, as `run-issues`'' Land the Pull Request item 3 says', 'but for the second decline under `merge=auto` that item 8 leaves out', 'as its items 3, 5 and 6 say, or I turn auto-merge off', 'for item 3, with no recommendation, at the first check with nothing else awaiting an answer'))
 Check 'workflow: run-issues-all-in ends its answers to a finding it declined twice under merge=auto, asks for no further review of it and ends the run without a recommendation' (-not $m) ($m -join '; ')
+# A review whose workflow failed before the bot started leaves no check run, so the workflow's own runs are read.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('actions/workflows/code-review.yml/runs?created=%3E%3D<requested>&per_page=100&page=<n>', 'the review failed: stop awaiting it, post no further `/review` request for that push', 'When that read fails, it answers nothing: go on awaiting the review'))
+$m += @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('A run of the review workflow that failed ends the wait', 'end the run with no recommendation, as change 7 ends one with the pull request open'))
+Check 'workflow: a run reads the review workflow''s runs while it awaits a review, and stops awaiting and asking when the newest one for the pull request failed' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
