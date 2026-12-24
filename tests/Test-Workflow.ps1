@@ -2724,6 +2724,7 @@ Check 'workflow: orchestrate-plan marks an escalated step done, with no re-plan,
 
 $m = @(Get-MissingText $reviewCopies ('Note `<reviewed>`, the commit `git rev-parse HEAD` prints', 'when `git rev-parse HEAD` still prints `<reviewed>`', 'work that changes only a commit, such as text a commit message lacks, gets no fix step'))
 $m += @(Get-MissingText $followUpShipFiles 'set the plan''s `Reviewed:` line to `Reviewed: <the commit git rev-parse HEAD then prints>`')
+$m += @(Get-MissingText $reviewCopies ('say that whether the plan has merged is unknown, naming the command'))
 Check 'workflow: review-plan-diff records Reviewed: only for the unchanged head it read, and ship-plan moves the line after its rebase' (-not $m) ($m -join '; ')
 
 # An outside plan's work is in its target's clone, so its review reads the diff there and names both commits.
@@ -3286,14 +3287,16 @@ $m = @(Get-MissingText $planFormatFiles 'In a `(?m)` pattern that anchors a line
 $m += @(Get-MissingText $reviewCopies 'in a `(?m)` pattern that anchors a line of a longer text, such as `(?m)^### Changed$`, `^` and `$` are right, and `\z` would be wrong.')
 Check 'workflow: the plan format and review-plan-diff allow $ in a (?m) pattern that anchors a line of a longer text' (-not $m) ($m -join '; ')
 # The gate has to pass on the plan as it lands, not on the plan before its fixes.
-$m = @(Get-MissingText $reviewCopies ('put the fix steps right before it instead and give it the next number after theirs', 'When they change none of these, add no such step: the last fix step''s own Done-when ends with the gate command'))
+$m = @(Get-MissingText $reviewCopies ('put the fix steps right before it instead and give it the next number after theirs', 'When they change none of these, add no such step: the last fix step''s own Done-when ends'))
 $m += @(Get-MissingText $planFormatFiles 'When that work changes nothing an entry says, nor the raise or the version file, no such step follows')
+$m += @(Get-MissingText $reviewCopies 'ends, where the plan''s acceptance needs the gate, with the gate command')
 Check 'workflow: review-plan-diff puts fix steps before a last step that is still open, and ends them with the gate and, only when an entry changes, with a changelog step' (-not $m) ($m -join '; ')
 # PLAN.md is never committed, so a step can't fix it.
 $m = @(Get-MissingText $reviewCopies ('A finding whose fix lies only in `PLAN.md`', 'correct the line yourself, under Goal, Context for the executor, Decisions, Facts, Out of scope, Review checklist or Follow-ups, never the text of a step'))
 Check 'workflow: review-plan-diff corrects a finding whose fix lies only in PLAN.md itself, names the edit in its reply and writes no fix step for it' (-not $m) ($m -join '; ')
 # Two records can contradict each other without a conflict in their text.
 $m = @(Get-MissingText $reviewCopies ('list what the default branch changed since the branch left it', 'one that changes a fact or a rule the plan''s record states or amends is a should-fix'))
+$m += @(Get-MissingText $reviewCopies 'In an outside plan, run this comparison''s git commands as `git -C <clone>`')
 Check 'workflow: review-plan-diff compares a decision record a plan writes with the records the default branch gained since the plan branched' (-not $m) ($m -join '; ')
 # After a merge commit the default branch holds the plan's own commits, so the range up to HEAD is empty.
 $m = @(Get-MissingText $shipFiles ('`<first>` is the last commit `git rev-list --first-parent "<merge>^1..<merge>^2"` prints', 'read `git diff "<merge>^1...<merge>^2"`'))
