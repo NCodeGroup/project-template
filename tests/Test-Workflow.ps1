@@ -3285,6 +3285,10 @@ Check 'workflow: review-plan-diff takes a rewrap that keeps the words of a step'
 $m = @(Get-MissingText $planFormatFiles 'In a `(?m)` pattern that anchors a line of a longer text, such as `(?m)^### Changed$`, `$` is right, and `\z` would be wrong.')
 $m += @(Get-MissingText $reviewCopies 'in a `(?m)` pattern that anchors a line of a longer text, such as `(?m)^### Changed$`, `^` and `$` are right, and `\z` would be wrong.')
 Check 'workflow: the plan format and review-plan-diff allow $ in a (?m) pattern that anchors a line of a longer text' (-not $m) ($m -join '; ')
+# The gate has to pass on the plan as it lands, not on the plan before its fixes.
+$m = @(Get-MissingText $reviewCopies ('put the fix steps right before it instead and give it the next number after theirs', 'When they change none of these, add no such step: the last fix step''s own Done-when ends with the gate command'))
+$m += @(Get-MissingText $planFormatFiles 'When that work changes nothing an entry says, nor the raise or the version file, no such step follows')
+Check 'workflow: review-plan-diff puts fix steps before a last step that is still open, and ends them with the gate and, only when an entry changes, with a changelog step' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
