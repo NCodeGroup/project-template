@@ -3295,6 +3295,9 @@ Check 'workflow: review-plan-diff corrects a finding whose fix lies only in PLAN
 # Two records can contradict each other without a conflict in their text.
 $m = @(Get-MissingText $reviewCopies ('list what the default branch changed since the branch left it', 'one that changes a fact or a rule the plan''s record states or amends is a should-fix'))
 Check 'workflow: review-plan-diff compares a decision record a plan writes with the records the default branch gained since the plan branched' (-not $m) ($m -join '; ')
+# After a merge commit the default branch holds the plan's own commits, so the range up to HEAD is empty.
+$m = @(Get-MissingText $shipFiles ('`<first>` is the last commit `git rev-list --first-parent "<merge>^1..<merge>^2"` prints', 'read `git diff "<merge>^1...<merge>^2"`'))
+Check 'workflow: the follow-up check takes the branch''s commits and diff from the merge commit once the plan landed with one' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
