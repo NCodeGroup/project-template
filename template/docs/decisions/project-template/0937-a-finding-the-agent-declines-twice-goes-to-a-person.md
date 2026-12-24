@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
-- **Amends:** 0066
+- **Amends:** 0033 and 0066
 
 ## Context
 
@@ -23,7 +23,8 @@ win the approval.
    leaves the thread unresolved, names the finding in a notice and leaves the pull request for a person."
 2. **The second answer is the last.** The run asks for no further review because of that finding, and answers it again
    only when a person comments on it, also in a run that has no limit on replies. The run's notice marks the finding
-   as done, so a later check doesn't start over.
+   as done, so a later check doesn't start over. This amends ADR-0033 decision 6, whose run with no limit on replies per
+   thread stops at this one too.
 3. **The notice lets a person decide.** It gives the finding's URL, the bot's reason, the run's reason and the two ways
    on: resolve the thread and comment `/review`, or ask for the change. A finding without a thread is named by the
    review summary's URL and its id, and there the first way is an answer in a comment of the person's own, then
@@ -48,6 +49,8 @@ win the approval.
 
 ## References
 
+- [ADR-0033](0033-an-all-in-run-lifts-the-autopilots-limits-on-the-maintainers-word.md): an all-in run lifts the
+  autopilot's limits on the maintainer's word.
 - [ADR-0036](0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md): a required approval is met by NCode
   Review's approver app.
 - [ADR-0066](0066-under-merge-auto-an-agent-resolves-a-thread-once-its-remediation-is-confirmed.md): under
