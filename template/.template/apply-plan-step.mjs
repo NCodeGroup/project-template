@@ -25,6 +25,7 @@
 // or after In when the name ends in an extension and no word comes right before the In, or when an edit's verb, such as
 // change or add, comes right after the name or among the last four words before the colon at its end, unless the name
 // ends in a slash, which names a folder; or it opens an edit that names no file, as "In the same file, replace:" does;
+// or it asks for a move or a delete in another form than the two above, as "Then delete `a` and `b`:" does;
 // 2 for a missing or invalid step number or an option it doesn't take; 3 when the step holds no edit in these shapes.
 import { lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -59,7 +60,11 @@ const EDIT_LIKE =
 // file", "this file" or "that file", unless a word comes right before the In, as in "The text in the same file now
 // reads:", or a line that holds only an edit's verb, as in "Replace:" or "Then replace every:".
 const EDIT_NO_FILE =
-  /(?<![\w`]\s+)\bin (?:the same|this|that) file\b.*:\s*$|^\s*(?:- )?(?:Change: )?(?:(?:Then|And|Also),? )?(?:replace|change|edit|add|insert|remove|delete|append|rewrite|modify)(?: every)?:\s*$/i;
+  /(?<![\w`]\s+)\bin (?:the same|this|that) file\b.*:\s*$|\bin (?:the same|this|that) file\b,? (?:(?:replace|change|edit|add|insert|remove|delete|append|rewrite|update|modify)\b.*|.*\b(?:replace|change|edit|add|insert|remove|delete|append|rewrite|modify)(?: [^\s:]+){0,3}):\s*$|^\s*(?:- )?(?:Change: )?(?:(?:Then|And|Also),? )?(?:replace|change|edit|add|insert|remove|delete|append|rewrite|modify)(?: every)?:\s*$/i;
+
+// A move or a delete takes no fenced block, so a line that asks for one in another form fails the step by itself. Only
+// a line that holds nothing but the verb and names in backticks is one, so prose before a list isn't.
+const EDIT_NO_BLOCK = /^\s*(?:- )?(?:Change: )?(?:(?:Then|And|Also),? )?(?:move|delete) `[^`]+`(?:(?:,| and| to) `[^`]+`)*:\s*$/i;
 
 // Whether the first line at or after start that isn't blank opens a fenced block.
 function opensFence(lines, start) {
@@ -137,7 +142,7 @@ export function parseEdits(stepLines, number, firstLine) {
     }
     const shape = shapes.find((candidate) => candidate.pattern.test(stepLines[i]));
     if (!shape) {
-      if ((EDIT_LIKE.test(stepLines[i]) || EDIT_NO_FILE.test(stepLines[i])) && opensFence(stepLines, i + 1)) {
+      if (EDIT_NO_BLOCK.test(stepLines[i]) || ((EDIT_LIKE.test(stepLines[i]) || EDIT_NO_FILE.test(stepLines[i])) && opensFence(stepLines, i + 1))) {
         throw new Error(`step ${number}: line ${lineNumber(i)} opens an edit in no shape the plan format gives: ${stepLines[i].trim()}`);
       }
       i += 1;
@@ -278,12 +283,12 @@ export function applyEdits(edits, number, root, check = false) {
           let target;
           try { target = load(edit.to); } catch (error) { throw new Error(`${edit.to}: ${error.message}`); }
           if (target.exists) throw new Error(`the file ${edit.to} exists`);
-          Object.assign(target, { exists: true, mode: file.mode, bytes: file.bytes, text: file.text, crlf: file.crlf, changed: true });
+          Object.assign(target, { exists: true, moved: true, mode: file.mode, bytes: file.bytes, text: file.text, crlf: file.crlf, changed: true });
           report('moved', 'move', `${edit.path} to ${edit.to}`);
         } else {
           report('deleted', 'delete', edit.path);
         }
-        Object.assign(file, { exists: false, bytes: null, text: '', crlf: false });
+        Object.assign(file, { exists: false, moved: false, bytes: null, text: '', crlf: false });
       } else {
         if (!file.exists) throw new Error('the file does not exist');
         if (edit.kind === 'whole') {
@@ -374,7 +379,9 @@ export function main(argv, cwd = process.cwd()) {
       try {
         if (file.exists) {
           mkdirSync(dirname(file.absolute), { recursive: true });
-          writeFileSync(file.absolute, file.bytes ?? file.text, file.onDisk ? {} : { mode: file.mode ?? 0o666 });
+          // A file moved onto a path the step deleted takes its own mode, not the one the path had.
+          if (file.moved) rmSync(file.absolute, { force: true });
+          writeFileSync(file.absolute, file.bytes ?? file.text, file.onDisk && !file.moved ? {} : { mode: file.mode ?? 0o666 });
         } else if (file.onDisk) {
           rmSync(file.absolute);
         }

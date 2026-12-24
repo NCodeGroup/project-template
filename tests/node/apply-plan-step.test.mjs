@@ -320,6 +320,9 @@ test('a line that opens an edit but names no file fails, names the line and writ
   const openers = [
     'In the same file, replace:',
     'Then, in the same file, after its first line, add:',
+    'Then in the same file, replace:',
+    'And in the same file, replace:',
+    'Also in this file, add:',
     'In that file, put:',
     'Replace:',
     'Then replace every:',
@@ -334,6 +337,29 @@ test('a line that opens an edit but names no file fails, names the line and writ
       assert.equal(result.read('a.txt'), 'one\ntwo\n');
     } finally { done(result); }
   }
+});
+
+test('a line that asks for a move or a delete in another form fails, although no fenced block follows it', () => {
+  for (const opener of [`Delete ${q}b.txt${q} and ${q}c.txt${q}:`, `Then delete ${q}b.txt${q}:`, `Also move ${q}b.txt${q} to ${q}c.txt${q}:`]) {
+    const result = run(plan(step(1, replace('a.txt', 'one', 'ONE'), `- Change: ${opener}\n`)), { 'a.txt': 'one\n', 'b.txt': 'one\n' });
+    try {
+      assert.equal(result.status, 1, `a move or delete in another form is skipped without a word: ${opener}`);
+      assert.equal(result.stderr.replace(/^step 1: line \d+ /, 'step 1: line N '), `step 1: line N opens an edit in no shape the plan format gives: - Change: ${opener}\n`);
+      assert.equal(result.read('a.txt'), 'one\n');
+      assert.equal(result.has('b.txt'), true);
+    } finally { done(result); }
+  }
+});
+
+test('a script moved onto a path the step deleted keeps its executable bit', { skip: process.platform === 'win32' && 'Windows has no executable bit' }, () => {
+  const result = run(plan(step(1, remove('tools/run.sh'), move('run.sh', 'tools/run.sh'))), { 'run.sh': 'exit 0\n', 'tools/run.sh': 'exit 1\n' }, ['1', '--check']);
+  try {
+    chmodSync(join(result.dir, 'run.sh'), 0o755);
+    const applied = spawnSync(process.execPath, [script, '1'], { cwd: result.dir, encoding: 'utf8' });
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.equal(statSync(join(result.dir, 'tools/run.sh')).mode & 0o100, 0o100);
+    assert.equal(result.read('tools/run.sh'), 'exit 0\n');
+  } finally { done(result); }
 });
 
 test('a line that speaks of a file without naming it but asks for no edit is no edit', () => {
