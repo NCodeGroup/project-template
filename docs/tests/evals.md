@@ -70,7 +70,7 @@ A fixture is a folder `tests/evals/<command>/<case>/`, where `<command>` is the 
 - `repository`: the folder of plain files the harness builds the fixture's repository from, relative to the fixture's folder, `repo` by default, such as `../../fixture-repo`
 - `issues`: the issues the `gh` stand-in serves, in the shape `tests/e2e/gh.ps1` reads `issues.json`, relative to the fixture's folder, such as `../../fixture-issues.json`; an entry's `repo` key, such as `fixture/lib`, puts its issue in that repository, and a sub-issue's parent too
 - `plan`: for `/execute-step` and `/replan-step`, the known plan the harness puts in the repository as an untracked `PLAN.md`, relative to the fixture's folder, such as `known-plan.md`: this repository's `.gitignore` leaves out every file named `PLAN.md`
-- `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when`, `diff-within-files`, `plan-unchanged`, `files-absent`, `filed-issues`, `pr-body`, `thread-replies`, `triage-verdicts` and `plan-lines`
+- `graders`: one or more of `plan-parses`, `step-files`, `comment`, `done-when`, `diff-within-files`, `plan-unchanged`, `files-absent`, `filed-issues`, `pr-body`, `reviewed`, `reviewed-both`, `target-pr`, `thread-replies`, `triage-verdicts` and `plan-lines`
 - `planLines`: for the `plan-lines` grader, a list of whole lines the plan must hold outside a fenced block, such as `Release: v0.5.0`; a fixture that names the grader with no line is refused
 - `tag`: a version tag, such as `v0.4.0`, that the harness puts on the fixture's first commit and pushes to `origin`, as the project's last release; there is none by default
 - `comment`: for the `comment` grader, the text an issue comment must start with, such as `Plan snapshot.`

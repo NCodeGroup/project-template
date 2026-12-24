@@ -6,7 +6,7 @@
     Dot-source it after tests/e2e/Fixture.ps1. ADR-0902 decisions 2 to 5 say what it holds. Each Test-Eval* grader
     returns one New-EvalResult: its Name, whether it passed, and a Detail.
 #>
-$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'pr-body', 'reviewed-both', 'target-pr', 'thread-replies', 'triage-verdicts', 'plan-lines'
+$EvalGraders = 'plan-parses', 'step-files', 'comment', 'done-when', 'diff-within-files', 'plan-unchanged', 'files-absent', 'filed-issues', 'pr-body', 'reviewed', 'reviewed-both', 'target-pr', 'thread-replies', 'triage-verdicts', 'plan-lines'
 
 # The AGENTS.md a fixture's project gets when its repository has none: no run files a problem in the template's repository.
 $EvalAgents = "# Agent Instructions`n`nREADME.md says what this repository is and how to test it.`n`n## Landing`n`n- release: none`n- follow-ups: none`n- template-feedback: none`n"
@@ -360,6 +360,20 @@ function Test-EvalThreadReplies([string]$HostDir, [string[]]$Keys) {
         })
     if ($missing) { return New-EvalResult $name $false ($missing -join '; ') }
     New-EvalResult $name $true "each of $($Keys.Count) named threads has an Autopilot: reply"
+}
+
+# A review that found nothing names the plan's commit on its Reviewed: line and leaves no step open.
+function Test-EvalReviewed([string]$Folder) {
+    $name = 'reviewed'
+    $planFile = Join-Path $Folder 'PLAN.md'
+    if (-not (Test-Path -LiteralPath $planFile)) { return New-EvalResult $name $false "no PLAN.md in $Folder" }
+    $plan = @(Get-Content -LiteralPath $planFile)
+    $open = @($plan | Where-Object { $_ -cmatch '^### \[[^x]\] ' })
+    if ($open.Count) { return New-EvalResult $name $false "the plan has an open step: $($open[0])" }
+    $want = "Reviewed: $("$(git -C $Folder rev-parse HEAD)".Trim())"
+    $line = @($plan | Where-Object { $_ -cmatch '^Reviewed:' }) | Select-Object -First 1
+    if ("$line".TrimEnd() -ceq $want) { return New-EvalResult $name $true 'the Reviewed: line names the plan''s commit, and no step is open' }
+    New-EvalResult $name $false "the Reviewed: line is '$line', not '$want'"
 }
 
 # An outside plan's review names the plan's commit and the target clone's commit on its Reviewed: line.
@@ -744,6 +758,7 @@ function Invoke-EvalGrader([string]$Name, $Fixture, $Project) {
         'files-absent' { Test-EvalFilesAbsent $Project.App $Fixture.Absent }
         'filed-issues' { Test-EvalFiledIssues $Project.HostDir $Fixture.Filed $Fixture.Issues }
         'pr-body' { Test-EvalPrBody $Project.HostDir $Fixture.PrBodyExcludes $Fixture.PrBodyIncludes }
+        'reviewed' { Test-EvalReviewed $planFolder }
         'reviewed-both' { Test-EvalReviewedBoth $planFolder $Project.Target }
         'target-pr' { Test-EvalTargetPr $Project.HostDir "fixture/$($Fixture.Target.Sibling)" $Fixture.Branch.Name "$(git -C $Project.Target rev-parse HEAD)".Trim() }
         'thread-replies' { Test-EvalThreadReplies $Project.HostDir $Fixture.RepliedThreads }

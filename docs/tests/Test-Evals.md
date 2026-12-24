@@ -14,6 +14,7 @@
     - `files-absent`: no file the fixture's `absent` key names exists after the run
     - `filed-issues`: each issue the fixture's `filed` key describes was filed, by its title, its body and its parent
     - `pr-body`: no pull request's description holds a text the fixture's `prBodyExcludes` key names, and each holds every text its `prBodyIncludes` key names, which a run that leaves no pull request fails
+    - `reviewed`: the plan's `Reviewed:` line names the plan's commit, and no step is open
     - `reviewed-both`: the plan's `Reviewed:` line names the plan's commit and the commit of the clone the fixture's `target` names
     - `target-pr`: one draft pull request in `fixture/<target>` comes from the fixture's branch at the target clone's commit
     - `thread-replies`: each review thread the fixture's `repliedThreads` key names has a reply that starts with `Autopilot:`, and a fixture that names none is refused

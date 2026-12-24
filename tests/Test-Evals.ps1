@@ -421,6 +421,16 @@ Check 'grader: reviewed-both passes a Reviewed: line with the plan''s commit and
     $rbPass.Pass -and -not $rbFail.Pass -and $rbFail.Detail.Contains("not 'Reviewed: $rbA $rbT'") -and
     $rbThrown.StartsWith('plan-issue/one: graders has reviewed-both and there is no target.')) "$($rbPass.Detail) | $($rbFail.Detail) | $rbThrown"
 
+# reviewed passes a review that found nothing: its line names the plan's commit and it added no step.
+Write-Text (Join-Path $rbApp 'PLAN.md') "# Plan: P`nIssue: #1`nReviewed: $rbA`n`n### [x] 1. Do it`n"
+$rvPass = Test-EvalReviewed $rbApp
+Write-Text (Join-Path $rbApp 'PLAN.md') "# Plan: P`nIssue: #1`nReviewed: $rbA`n`n### [x] 1. Do it`n`n### [ ] 2. Fix it`n"
+$rvOpen = Test-EvalReviewed $rbApp
+Write-Text (Join-Path $rbApp 'PLAN.md') "# Plan: P`nIssue: #1`n`n### [x] 1. Do it`n"
+$rvNone = Test-EvalReviewed $rbApp
+Check 'grader: reviewed passes a Reviewed: line with the plan''s commit and no open step, and fails a step the review added and a plan without the line' (
+    $rvPass.Pass -and -not $rvOpen.Pass -and $rvOpen.Detail -ceq 'the plan has an open step: ### [ ] 2. Fix it' -and -not $rvNone.Pass) "$($rvPass.Detail) | $($rvOpen.Detail) | $($rvNone.Detail)"
+
 # target-pr passes one draft in the target from the branch at the target's commit, and fails a ready one or one at
 # another commit.
 $tpHost = Join-Path $Work 'target-pr'
