@@ -3247,6 +3247,7 @@ $m += @(Get-MissingText 'template\.template\apply-plan-step.mjs' ('//   Move `<p
 Check 'workflow: a step may move or delete a file, in a shape the plan format, review-plan-diff, execute-step and apply-plan-step.mjs give alike' (-not $m) ($m -join '; ')
 # A label in version.json, or a candidate a person publishes, never decides a release (ADR-0934).
 $m = @(Get-MissingText $planFormatFiles ('The raise starts from the newest version tag also when the version file holds a higher version with a prerelease label, such as `1.0.0-rc.1` above the tag `v0.4.0`', 'the plan takes no `Release:` line and leaves the file''s version as it is, unless the request asks to release that major', 'A release candidate, such as `1.0.0-rc.1`, is no release but a prerelease a person tags and publishes by hand'))
+$m += @(Get-MissingText $planFormatFiles 'in that example the plan releases the next `0.y.z`, raised from that tag')
 Check 'workflow: the plan format raises a version from the newest tag whatever label the version file holds, and leaves a release candidate to a person' (-not $m) ($m -join '; ')
 # A citation in a sentence says the decision; the links that end an entry only say where to read more (ADR-0935).
 $m = @(Get-MissingText $planFormatFiles 'These closing links are references: the entry says what changed without them, and needs no words for each record''s decision.')
@@ -3265,6 +3266,7 @@ Check 'workflow: the plan format gives each issue a plan leaves out its own reas
 # An issue is often written without a search of every record, and a reason nobody weighed isn't overruled by accident.
 $m = @(Get-MissingText ($triageFiles + $decomposeFiles) ('An issue that names only some of the records its change contradicts is ready when each record it leaves out states the same rule and no reason of its own', 'It needs a decision when one it leaves out rejects the change, or gives a reason of its own, in its Decision or its Options considered, that the issue doesn''t answer'))
 $m += @(Get-MissingText $triageFiles 'also name each decision record its change contradicts and its text doesn''t name, with whether that record gives a reason of its own')
+$m += @(Get-MissingText $planFormatFiles 'read every decision record the plan''s change contradicts again, those the issue leaves out included')
 Check 'workflow: an issue that names some of the records it amends is ready when the others only repeat the rule, and triage-issues names each record the issue leaves out' (-not $m) ($m -join '; ')
 # A wait can end between two runs, so a record of it says only what an earlier run saw.
 $m = @(Get-MissingText ($triageFiles + $decomposeFiles) 'Check each such wait again in every run, where the issue says to check it: an earlier run''s record of it is no evidence that it still holds')
