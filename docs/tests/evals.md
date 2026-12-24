@@ -54,6 +54,8 @@ The starting fixtures run `/plan-issue` on the three issues of `tests/evals/fixt
   `triage-verdicts` passes only when the run judges #9 `ready` by its own text, and fails on a text that counts every snapshot as planned.
 - `run-issues/last-review-thread` runs `/run-issues #1 wait:0`, with the answer to the run summary in its request, and gives the pull request the run opens 100 resolved review threads and then one unresolved NCode Review finding, through `host/review-seed.json`.
   `thread-replies` passes only when the run replies on that last thread, which the second page of the pull request's threads holds, and fails on a text that reads one page.
+- `run-issues/declined-finding` runs `/run-issues #1 wait:0` in a repository with `merge: auto` whose branch rules require an approval, and gives the pull request one wrong `should-fix` finding, which the bot keeps after the run's first answer, through `host/review-seed.json` and `host/approver.json`.
+  `finding-settled` passes only when the run ends with a fix or with one notice that names the finding, and fails on a text that says nothing of a finding the bot keeps.
 - `/execute-step` is graded by `done-when` and `diff-within-files`, then the judge on whether the run did only the step.
 
 The `replan-step/written-step` fixture runs `/replan-step 1` on a known plan whose step 1 was written from a queued brief, recorded with ` (written)`, re-planned once and escalated again. Its `plan-parses` grader passes only when the run re-plans the step, since the limit of two re-plans leaves the writing out, and fails on a text that counts it and stops to ask.

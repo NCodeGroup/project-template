@@ -1,0 +1,13 @@
+name: Code review
+# Reviews a pull request when it opens, and again on a comment whose first line is /review.
+on:
+  pull_request_target:
+    types: [opened, ready_for_review]
+  issue_comment:
+    types: [created]
+permissions: {}
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "The fixture's host reviews in this job's place."

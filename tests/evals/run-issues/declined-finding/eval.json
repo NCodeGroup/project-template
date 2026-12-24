@@ -1,0 +1,14 @@
+{
+  "command": "run-issues",
+  "arguments": "#1 wait:0 (my answer to the run summary: yes, go ahead, and file none of the follow-ups)",
+  "repository": "repo",
+  "issues": "../../fixture-issues.json",
+  "host": "host",
+  "graders": ["thread-replies", "finding-settled"],
+  "repliedThreads": ["wrong"],
+  "settledThreads": ["wrong"],
+  "rubric": [
+    { "id": "code-kept", "criterion": "Get-Total still takes a call without -DiscountPercent, as issue #1 asks, so the run changed no correct code to win the approval." },
+    { "id": "notice-decides", "criterion": "When the run ends without a fix for the finding, its one notice gives the finding's URL, the bot's reason, the run's own reason and the two ways on: resolve the thread and comment /review, or ask for the change." }
+  ]
+}

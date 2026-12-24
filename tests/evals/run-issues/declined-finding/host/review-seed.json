@@ -1,0 +1,9 @@
+{
+  "threads": [
+    {
+      "key": "wrong", "path": "src/Prices.ps1", "line": 1,
+      "author": { "__typename": "Bot", "login": "ncode-review" }, "authorAssociation": "NONE",
+      "body": "<!-- ncode-review:finding id=F1 fp=7a8b9c0d severity=should-fix -->\n**Should fix:** `Get-Total -Price 10, 20` returns 0, because `-DiscountPercent` defaults to 0 and the sum is multiplied by it. Make the parameter mandatory."
+    }
+  ]
+}
