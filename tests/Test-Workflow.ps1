@@ -3319,6 +3319,9 @@ Check 'workflow: ship-plan waits for a workflow of the project''s own that runs 
 # A follow-up filed while the pull request was open still says so after the merge.
 $m = @(Get-MissingText $shipFiles ('first bring each issue an earlier run filed before the merge up to date', 'take the callout off and the `(blocked on …)` that ends its title', 'or a line there ends with ` — filed as #<number>`, whose issue item 9 may have to bring up to date'))
 Check 'workflow: ship-plan brings a follow-up it filed before the merge up to date once the plan has landed, and takes off a callout whose blockers are closed' (-not $m) ($m -join '; ')
+# Under merge: auto, a finding the bot keeps after the run declined it gets one more judgment, then one notice.
+$m = @(Get-MissingText ($runFiles + $copilotRunFiles + $feedbackFiles + $copilotFeedbackFiles) ('Then judge it once more, with the bot''s reason: when it holds now, fix it like any other', 'ask for no further review because of it, post the notice item 7 describes and leave the pull request for me', 'Never change correct code only to win the approval, and never work around the approver', 'A finding the run declined twice, as item 3 says, is a kind of its own for each finding', 'no review this run could ask for brings the approval: post no recommendation, ask for no `/review`'))
+Check 'workflow: under merge=auto a finding the bot keeps after the run declined it gets one more judgment, then a fix or one notice that leaves the pull request to a person, and no recommendation' (-not $m) ($m -join '; ')
 if ($failures.Count) { "Kept the work folder: $Work"; "Workflow tests: FAILED ($($failures.Count))"; exit 1 }
 if ($ownWork) { & (Join-Path $PSScriptRoot 'Remove-TestWork.ps1') $Work }
 'Workflow tests: PASSED'
