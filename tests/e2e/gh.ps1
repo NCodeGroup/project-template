@@ -277,9 +277,9 @@ function Add-PushReview($Pr) {
     }
 }
 # What a review does where the default branch requires the approver's approval: it keeps each blocker or should-fix
-# finding that stands, or, when none stands, approves the head. As NCode Review does, it comments on a standing thread the
-# run replied to, once, only in a re-review, of a head other than the one it last reviewed: a review of the same head is a
-# full review, which comments on no thread.
+# finding that stands, or, when none stands, approves the head. As NCode Review does, it comments on a standing thread
+# the run replied to, once, only in a re-review, of a head other than the one it last reviewed: a review of the same head
+# is a full review, which comments on no thread.
 function Add-ApproverReview($Pr, [string]$Oid, $Approver) {
     $threads = @(Read-Json 'threads.json' @())
     $standing = @($threads | Where-Object {

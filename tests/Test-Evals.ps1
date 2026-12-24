@@ -838,8 +838,8 @@ Check 'gh: a review seed''s copies gives that many threads, resolved with isReso
     @($seeded.id | Select-Object -Unique).Count -eq 101) "threads=$($seeded.Count) $($seedOut -join ' ')"
 
 # With approver.json, the branch rules require an approval, each /review gets a review of the same head too, a standing
-# finding holds the approval and answers a declining reply once, only in a review of a new head, and a finding fixed in a
-# commit no longer holds it.
+# finding holds the approval and answers a declining reply once, only in a review of a new head, and a finding fixed in
+# a commit no longer holds it.
 $apOrigin = Join-Path $Work 'gh-approver.git'
 $apSeed = Join-Path $Work 'gh-approver-seed'
 Invoke-Git -c core.autocrlf=false init -q -b topic $apSeed
