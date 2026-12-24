@@ -102,7 +102,7 @@
     - It turns on immutable releases, except in a repository with `release-provenance.yml` or a workflow that runs on a `release` event or uploads release assets, read from a listing of `.github/workflows`, or one it can't read, or with `-SkipImmutableReleases`, which it reports
     - It turns them on where only a job is named `release`
     - Where they are already on, it turns them off for a workflow that uploads files to a published release, in a `-WhatIf` run without a write, and says why where GitHub refuses or the organization enforces them
-    - It keeps them, with a notice and the command that turns them off, for a workflow that only runs on a `release` event or whose upload may go to a draft
+    - It keeps them, with a notice and the command that turns them off, for a workflow that only runs on a `release` event or whose upload may go to a draft, such as one created with flags from a variable
   - CodeQL workflows:
     - It gives a repository whose default branch has a workflow that runs CodeQL on pull requests the code-scanning rule and turns its default setup off before it writes the ruleset, failing the repository with nothing changed when GitHub refuses
     - It reports the turn-off as set, already set, would set or not available where it leaves the ruleset alone

@@ -774,12 +774,18 @@ $uploadAfterPublish = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    s
 $draftOnPublished = "on:`n  release:`n    types: [published]`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft`n          gh release upload v1.0.0 dist/app.tgz`n          gh release edit v1.0.0 --draft=false`n"
 $draftNeverPublished = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft`n          gh release upload v1.0.0 dist/app.tgz`n"
 $publishedThenUpload = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --title v1.0.0`n          gh release upload v1.0.0 dist/app.tgz`n          gh release edit v1.0.0 --draft=false`n"
-# Each creates a draft, so its upload reaches no published release: the flag on a continuation line or in its short form,
-# the draft created when none is there yet, and the upload's words in a step's name.
+# Each creates a draft, so its upload reaches no published release: the flag on a continuation line or in its short
+# form, the draft created when none is there yet, and the upload's words in a step's name.
 $draftContinued = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 \`n            --draft`n          gh release upload v1.0.0 dist/app.tgz`n"
 $draftShortFlag = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 -d`n          gh release upload v1.0.0 dist/app.tgz`n"
 $draftCreatedIfMissing = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release view v1.0.0 || gh release create v1.0.0 --draft`n          gh release upload v1.0.0 dist/app.tgz`n"
 $uploadInStepName = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - name: A draft, so never gh release upload after publishing`n        run: echo done`n"
+# Flags from a variable may hold --draft, so these uploads may go to a draft too.
+$draftFromArray = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create `"`$TAG`" `"`${flags[@]}`"`n          gh release upload `"`$TAG`" dist/app.tgz`n"
+$draftFromVariable = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create v1.0.0 --draft=`"`$DRAFT`"`n          gh release upload v1.0.0 dist/app.tgz`n"
+$draftFromWord = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create `"`$TAG`" `$FLAGS`n          gh release upload `"`$TAG`" dist/app.tgz`n"
+# An upload a condition runs, to a release published with a title from a variable.
+$uploadBehindIf = "on: workflow_dispatch`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: |`n          gh release create `$TAG --title `$TITLE`n          if ! gh release upload `$TAG dist/app.tgz; then exit 1; fi`n"
 # An open repository's limit on open pull requests, as the baseline sets it, for one that needs no change there.
 $cappedAtTwo = @{ cap = @{ enabled = $true; max_open_pull_requests = 2; include_drafts = $true } }
 $repos = @{
@@ -1151,6 +1157,10 @@ $repos = @{
     rrDraftShortFlag = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftShortFlag }
     rrDraftCreatedIfMissing = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftCreatedIfMissing }
     rrUploadInStepName = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $uploadInStepName }
+    rrDraftFromArray = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftFromArray }
+    rrDraftFromVariable = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftFromVariable }
+    rrDraftFromWord = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $draftFromWord }
+    rrUploadBehindIf = New-Repo -Security @{ 'immutable-releases' = 'on' } -Workflows @('.github/workflows/attach.yml') -WorkflowText @{ '.github/workflows/attach.yml' = $uploadBehindIf }
 }
 # An organization whose one code security configuration, enforced, enables CodeQL's default setup with $Options.
 # $WriteFail is the status a change to it gets, and $After what a read after the change answers (see the stand-in).
@@ -1991,6 +2001,7 @@ try {
             @{ Name = 'rrUploadAfterPublish'; State = 'set'; Sends = $true; Says = 'an upload after the release is published turns them off' }
             @{ Name = 'rrPublishedThenUpload'; State = 'set'; Sends = $true; Says = 'an upload to a release created without --draft turns them off' }
             @{ Name = 'releaseActionOnRelease'; State = 'set'; Sends = $true; Says = 'an upload action a release event starts, in a CRLF file, turns them off' }
+            @{ Name = 'rrUploadBehindIf'; State = 'set'; Sends = $true; Says = 'an upload a condition runs turns them off' }
             @{ Name = 'releaseUploadRefused'; State = 'not available (HTTP 409: Stand-in refused immutable-releases)'; Sends = $true; Says = 'a refused turn-off is reported and the run goes on' }
             @{ Name = 'releaseUploadEnforced'; State = 'not available (the organization enforces immutable releases (enforced_by_owner), so an owner changes that in its settings)'; Sends = $false; Says = 'ones the organization enforces are named and nothing is sent' })) {
         $deletes = "api -X DELETE repos/NCodeGroup/$($case.Name)/immutable-releases"
@@ -2000,7 +2011,7 @@ try {
         $state = if ($case.Sends) { 'would set' } else { $case.State }
         Check "mutable releases: $($case.Name) -WhatIf sends nothing and says what a run would do" ($r.Changes.Count -eq 0 -and $r.Output.Contains("$($case.Name): ${offLabel}: $state")) "$($r.Changes -join '|') $($r.Output)"
     }
-    foreach ($name in 'releaseActionImmutable', 'rrDraftNeverPublished', 'rrDraftContinued', 'rrDraftShortFlag', 'rrDraftCreatedIfMissing', 'rrUploadInStepName') {
+    foreach ($name in 'releaseActionImmutable', 'rrDraftNeverPublished', 'rrDraftContinued', 'rrDraftShortFlag', 'rrDraftCreatedIfMissing', 'rrUploadInStepName', 'rrDraftFromArray', 'rrDraftFromVariable', 'rrDraftFromWord') {
         $r = Invoke-Baseline @('-Repo', $name)
         Check "mutable releases: $name, whose upload may go to a draft, keeps immutable releases, with the notice" (($r.Changes -join '|') -notmatch 'immutable-releases' -and $r.Output.Contains("${name}: immutable releases: already set") -and $r.Output.Contains("${name}: notice: immutable releases are on, and these workflows") -and $r.Output.Contains("gh api -X DELETE repos/NCodeGroup/$name/immutable-releases")) "$($r.Changes -join '|') $($r.Output)"
     }

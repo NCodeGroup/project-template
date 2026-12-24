@@ -1378,8 +1378,11 @@ function Test-PublishedReleaseUpload([string]$Text) {
     $code = $Text -replace '(?m)^\s*#.*$', '' -replace '[\\`][ \t]*\r?\n[ \t]*', ' '
     if ((Get-WorkflowEvents $Text) -contains 'release' -and $code -match 'upload-release-asset|uploadReleaseAsset|action-gh-release') { return $true }
     # An upload or a publish counts only where a command starts, not as text in a step's name or a message.
-    $command = '(^[ \t]*(-[ \t]+)?(run:[ \t]*)?|(&&|\|\||;|\bthen\b|\bdo\b|\belse\b|\{)[ \t]*)([A-Za-z_]\w*=\S*[ \t]+)*gh[ \t]+release[ \t]+'
-    $draftFlag = '[ \t](--draft(=true)?|-d)([ \t);"'']|$)'
+    $command = '(^[ \t]*(-[ \t]+)?(run:[ \t]*)?|(&&|\|\||;|\bthen\b|\bdo\b|\belse\b|\{)[ \t]*)((el)?if[ \t]+|while[ \t]+|until[ \t]+)?(![ \t]+)?([A-Za-z_]\w*=\S*[ \t]+)*gh[ \t]+release[ \t]+'
+    # A create whose flags come from a variable may make a draft: --draft=$name, "${flags[@]}", @flags or a bare $flags
+    # that is neither the tag nor the value of an option.
+    $draftFlag = '[ \t](--draft(=true)?|-d)([ \t);"'']|$)|[ \t]--draft=["'']?\$|\$\{\w+\[[@*]\]\}|[ \t]@\w+([ \t]|$)' +
+        '|(?<!\bcreate|[ \t](--title|-t|--notes|-n|--notes-file|-F|--notes-start-tag|--target|--repo|-R))[ \t]\$\{?\w+\}?([ \t]|$)'
     $draft = $false
     foreach ($line in $code -split '\r?\n') {
         # A draft counts wherever the line creates one; only a create that starts a command ends an earlier draft.
@@ -2105,8 +2108,7 @@ function Read-InteractionLimit([string]$Name) {
 # notice with the command that lifts it otherwise (the template's ADR-0930); any other limit is left as it is. The fork
 # approval policy follows the policy in Set-SecuritySettings. A repository without a policy is enforced as maintainers,
 # and its property is left as it is, so the organization's visibility gate still names it. One whose policy couldn't be
-# read
-# keeps its property and limit, takes ADR-0039's fork approval policy there, and the line says why.
+# read keeps its property and limit, takes ADR-0039's fork approval policy there, and the line says why.
 function Set-ContributionPolicy {
     [CmdletBinding(SupportsShouldProcess)]
     param([string]$Name, $Contribution)
