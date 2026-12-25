@@ -3313,6 +3313,7 @@ Check 'workflow: the follow-up check judges an older follow-up issue the plan''s
 $m = @(Get-MissingText $shipFiles ('When its title counts or names work the plan did, such as `Place 14 addresses` with five left, give it one that fits what remains', 'one `Partly completes <issue reference>` line for each line of `## Follow-ups` that ends with ` — partly completes #<number>`'))
 $m += @(Get-MissingText $shipFiles 'neither comment nor rewrite it, and only append the mark')
 $m += @(Get-MissingText $shipFiles ('or lacks a `Partly completes <issue reference>` line that the bullet above', 'with each missing `Partly completes` line added where that bullet puts them'))
+$m += @(Get-MissingText $shipFiles 'or a line that ends with ` — partly completes #<number>`, or with that mark and then ` — next`, or the extra instructions')
 Check 'workflow: ship-plan gives a partly completed issue a title that fits what remains and one Partly completes line in the description' (-not $m) ($m -join '; ')
 # Between the heading and its list, the line separates the two.
 $m = @(Get-MissingText $shipFiles 'on a line of its own below the list, after the blank line that ends it, never on the `Protected paths changed:` line or between that line and its list; when the list is the one bullet `- none`, leave this line out')
