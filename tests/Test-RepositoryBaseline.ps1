@@ -204,9 +204,9 @@ function Out-Pages([string]$Key, $Items) {
     if ($paginate) { ConvertTo-Json -InputObject $pages -Depth 8 } else { ConvertTo-Json -InputObject $pages[0] -Depth 8 }
 }
 # Answers with a status and a body; with --include the status line and a header come first, as gh prints them. A status
-# of 300 or more exits 1, as gh does.
-function Out-Answer([int]$Status, [string]$Body) {
-    if ($include) { "HTTP/2.0 $Status Status"; 'Content-Type: application/json'; '' }
+# of 300 or more exits 1, as gh does. $Link is the Link header of an answer that has a next page.
+function Out-Answer([int]$Status, [string]$Body, [string]$Link = '') {
+    if ($include) { "HTTP/2.0 $Status Status"; 'Content-Type: application/json'; if ($Link) { "Link: $Link" }; '' }
     if ($Body) { $Body }
     if ($Status -ge 300) { exit 1 }
     exit 0
@@ -474,14 +474,28 @@ if ($path -match '^repos/[^/]+/([^/]+)/actions/runs\?head_sha=([^&]+)') {
     Out-Pages 'workflow_runs' @($data.repos[$Matches[1]].workflowRuns[$Matches[2]] | Where-Object { $_ }); exit 0
 }
 # An organization's code security configurations: codeSecurity is the list it answers (none when it has no such field),
-# fail:<code> or notjson (a 200 whose body is not JSON); one not in orgs is 404.
+# fail:<code>, notjson (a 200 whose body is not JSON) or object (an object where a list belongs); one not in orgs is
+# 404. As GitHub does, it pages the list by cursor alone: the Link header of a page that has a next one gives that
+# page's cursor, any other cursor is refused with 422, and a page number changes nothing. codeSecurityNext, when set,
+# is what goes wrong after the first page: fail:<code> refuses the next one, and nocursor leaves its cursor out.
 if ($path -match '^orgs/([^/]+)/code-security/configurations(\?.*)?$') {
     $org = $data.orgs[$Matches[1]]
+    $query = "$($Matches[2])"
     if (-not $org) { Out-Answer 404 '{"message":"Not Found"}' }
     $state = $org.codeSecurity
     if ($state -is [string] -and $state.StartsWith('fail:')) { Out-Answer ([int]$state.Substring(5)) '{"message":"Stand-in refused to read them"}' }
     if ($state -is [string] -and $state -eq 'notjson') { Out-Answer 200 'not json' }
-    Out-Answer 200 (ConvertTo-Json -InputObject @($state | Where-Object { $_ }) -Depth 10 -Compress)
+    if ($state -is [string] -and $state -eq 'object') { Out-Answer 200 '{"name":"Everything"}' }
+    $items = @($state | Where-Object { $_ })
+    $size = if ($query -match '[?&]per_page=(\d+)') { [int]$Matches[1] } else { 30 }
+    $start = if ($query -match '[?&]after=cursor%3A(\d+)%3D(&|$)') { [int]$Matches[1] } elseif ($query -match '[?&]after=') { -1 } else { 0 }
+    if ($start -lt 0) { Out-Answer 422 '{"message":"Stand-in knows no such cursor"}' }
+    $next = "$($org.codeSecurityNext)"
+    if ($start -and $next.StartsWith('fail:')) { Out-Answer ([int]$next.Substring(5)) '{"message":"Stand-in refused the next page"}' }
+    $after = if ($next -ne 'nocursor') { "&after=cursor%3A$($start + $size)%3D" }
+    $url = 'https://api.github.com/organizations/1/code-security/configurations?per_page='
+    $links = @(if ($start) { "<$url$size&before=cursor%3A$start%3D>; rel=`"prev`"" }; if ($start + $size -lt $items.Count) { "<$url$size$after>; rel=`"next`"" })
+    Out-Answer 200 (ConvertTo-Json -InputObject @($items | Select-Object -Skip $start -First $size) -Depth 10 -Compress) ($links -join ', ')
 }
 # One configuration by its id: as the list has it, or, once a change to it was sent, with that change in it and with the
 # fields codeSecurityAfter gives, or fail:<code> or notjson there.
@@ -1164,9 +1178,12 @@ $repos = @{
 }
 # An organization whose one code security configuration, enforced, enables CodeQL's default setup with $Options.
 # $WriteFail is the status a change to it gets, and $After what a read after the change answers (see the stand-in).
-function New-ScanningOrg([AllowNull()]$Options = @{ allow_advanced = $false; other = 'kept' }, [string]$TargetType = 'organization', [int]$WriteFail = 0, $After = $null) {
-    @{ policies = @(); codeSecurityWriteFail = $WriteFail; codeSecurityAfter = $After; codeSecurity = @(
-            @{ id = 7; name = 'Everything'; target_type = $TargetType; enforcement = 'enforced'; code_scanning_default_setup = 'enabled'; code_scanning_options = $Options }) }
+# $Others adds that many configurations with default setup off: before it, or, with $Next, which is what goes wrong
+# after the first page (see the stand-in), after it.
+function New-ScanningOrg([AllowNull()]$Options = @{ allow_advanced = $false; other = 'kept' }, [string]$TargetType = 'organization', [int]$WriteFail = 0, $After = $null, [int]$Others = 0, [string]$Next = '') {
+    $own = @{ id = 7; name = 'Everything'; target_type = $TargetType; enforcement = 'enforced'; code_scanning_default_setup = 'enabled'; code_scanning_options = $Options }
+    $off = @(for ($i = 1; $i -le $Others; $i++) { @{ id = 1000 + $i; name = "Configuration $i"; target_type = 'organization'; code_scanning_default_setup = 'disabled' } })
+    @{ policies = @(); codeSecurityWriteFail = $WriteFail; codeSecurityAfter = $After; codeSecurityNext = $Next; codeSecurity = if ($Next) { @($own) + $off } else { $off + @($own) } }
 }
 $orgs = @{
     orgEmpty = @{ policies = @() }
@@ -1212,6 +1229,10 @@ $orgs = @{
     orgAdvancedIgnored = New-ScanningOrg -After @{ code_scanning_options = @{ allow_advanced = $false } }
     orgAdvancedReadFails = New-ScanningOrg -After 'fail:502'
     orgAdvancedReadNotJson = New-ScanningOrg -After 'notjson'
+    orgAdvancedPages = New-ScanningOrg -Others 200
+    orgAdvancedPageRefused = New-ScanningOrg -Others 100 -Next 'fail:502'
+    orgAdvancedNoCursor = New-ScanningOrg -Others 100 -Next 'nocursor'
+    orgScanningObject = @{ policies = @(); codeSecurity = 'object' }
     orgScanningNone = @{ policies = @(); codeSecurity = @() }
     orgScanningRefused = @{ policies = @(); codeSecurity = 'fail:403' }
     orgScanningNotJson = @{ policies = @(); codeSecurity = 'notjson' }
@@ -2244,7 +2265,18 @@ try {
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgScanningNotJson')
     Check 'org code scanning: an answer that is not JSON is reported, leaves the exit code and writes nothing for it' ($r.ExitCode -eq $base.ExitCode -and $r.Output.Contains('organization orgScanningNotJson: code security configurations: not available (an answer that is not JSON)') -and -not @($r.Changes | Where-Object { $_ -match 'code-security' }).Count -and -not @($r.Bodies | Where-Object { $_.path -match 'code-security' }).Count) "$($r.ExitCode) $($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgScanningMany')
-    Check 'org code scanning: an answer of 100 configurations says it read the first 100 and that any beyond them aren''t named' ($r.ExitCode -eq $base.ExitCode -and $r.Output.Contains('organization orgScanningMany: code security configurations: read the first 100 configurations; any beyond them aren''t named')) $r.Output
+    $reads = @(Get-Content -LiteralPath $calls | Where-Object { $_ -match 'code-security/configurations' })
+    Check 'org code scanning: 100 configurations, a full page with no next one, are read with one call' ($r.ExitCode -eq $base.ExitCode -and $r.Output.Contains('organization orgScanningMany: code security configurations: none enables') -and $reads.Count -eq 1 -and $reads[0].EndsWith('?per_page=100')) "$($reads -join ' | ') $($r.Output)"
+    $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgAdvancedPages')
+    $reads = @(Get-Content -LiteralPath $calls | Where-Object { $_ -match 'code-security/configurations' } | ForEach-Object { $_ -replace '^.*configurations', '' })
+    Check 'org code scanning: every page is read by the cursor the answer before it gives, and a configuration on the last page is named' ($r.ExitCode -eq $base.ExitCode -and $r.Output.Contains("organization orgAdvancedPages: code security configurations: 'Everything' enables") -and ($reads -join ' ') -ceq '?per_page=100 ?per_page=100&after=cursor%3A100%3D ?per_page=100&after=cursor%3A200%3D') "$($reads -join ' | ') $($r.Output)"
+    foreach ($case in @(
+            @{ Name = 'orgAdvancedPageRefused'; Why = 'HTTP 502: Stand-in refused the next page' }
+            @{ Name = 'orgAdvancedNoCursor'; Why = 'the answer names a next page without its cursor' }
+            @{ Name = 'orgScanningObject'; Why = 'the answer is not a list' })) {
+        $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', $case.Name)
+        Check "org code scanning: $($case.Name), whose list can't be read whole, is reported as not available and names no configuration" ($r.ExitCode -eq $base.ExitCode -and $r.Output.Contains("organization $($case.Name): code security configurations: not available ($($case.Why)); run it as") -and -not $r.Output.Contains("'Everything' enables")) $r.Output
+    }
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgScanning', '-WhatIf')
     Check 'org code scanning: -WhatIf prints the same line and writes nothing' ($r.ExitCode -eq 0 -and $r.Output.Contains($scanLine) -and $r.Changes.Count -eq 0) "$($r.Changes -join '|') $($r.Output)"
 
@@ -2254,6 +2286,7 @@ try {
     $denied = '; run it as an administrator or security manager of the organization, with a token that has the write:org scope'
     foreach ($case in @(
             @{ Name = 'orgAdvanced'; Body = $kept; Line = 'set'; Exit = 0; Says = 'is set, keeping its other options' }
+            @{ Name = 'orgAdvancedPages'; Body = $kept; Line = 'set'; Exit = 0; Says = 'after two full pages is set' }
             @{ Name = 'orgAdvancedNoOptions'; Body = '{"allow_advanced":true}'; Line = 'set'; Exit = 0; Says = 'without options is set' }
             @{ Name = 'orgAdvancedAlready'; Body = $null; Line = $null; Exit = 0; Says = 'that allows it already gets no write' }
             @{ Name = 'orgAdvancedGlobal'; Body = $null; Line = $null; Exit = 0; Says = 'of GitHub''s own is named and not written' }
@@ -2280,9 +2313,9 @@ try {
     Check 'advanced setup: -WhatIf says would set and writes nothing' ($r.ExitCode -eq 0 -and $r.Changes.Count -eq 0 -and $r.Output.Contains("organization orgAdvanced: advanced setup allowed in the code security configuration 'Everything': would set")) "$($r.Changes -join '|') $($r.Output)"
     $r = Invoke-Baseline @('-OrganizationPolicy', '-Owner', 'orgAdvanced')
     Check 'advanced setup: without the switch the configuration is named with the command, and not written' ($r.ExitCode -eq 0 -and -not @($r.Changes | Where-Object { $_ -match 'code-security' }).Count -and $r.Output.Contains('tools/Set-RepositoryBaseline.ps1 -OrganizationPolicy -AllowAdvancedSetup -Owner orgAdvanced')) "$($r.Changes -join '|') $($r.Output)"
-    foreach ($name in 'orgScanningRefused', 'orgScanningNotJson') {
+    foreach ($name in 'orgScanningRefused', 'orgScanningNotJson', 'orgAdvancedPageRefused', 'orgAdvancedNoCursor') {
         $r = Invoke-Baseline @('-OrganizationPolicy', '-AllowAdvancedSetup', '-Owner', $name)
-        Check "advanced setup: $name, whose configurations can't be read, fails the run with the switch" ($r.ExitCode -eq 1 -and $r.Output.Contains("organization ${name}: code security configurations: not available (")) "$($r.ExitCode) $($r.Output)"
+        Check "advanced setup: $name, whose configurations can't be read, fails the run with the switch and writes to none" ($r.ExitCode -eq 1 -and $r.Output.Contains("organization ${name}: code security configurations: not available (") -and -not @($r.Changes | Where-Object { $_ -match 'code-security' }).Count) "$($r.ExitCode) $($r.Changes -join '|') $($r.Output)"
     }
 
     # 7h. -OrganizationPolicy last reports the organization's hardening (ADR-0052): each control on, off or not readable,

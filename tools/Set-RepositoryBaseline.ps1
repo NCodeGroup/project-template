@@ -2497,31 +2497,52 @@ function Set-OrganizationEventPolicy {
     return $false
 }
 
+# Reads every page of the organization's code security configurations. GitHub pages this list by cursor alone: an
+# answer's Link header gives the next page's, which is passed back as it came, and the last page has none. Returns the
+# configurations, or why they couldn't be read: a page refused, not JSON or not a list, or a next page without a cursor,
+# counts as unreadable, never as the end of the list. It calls gh itself, since Invoke-HostApi returns no headers.
+function Read-CodeSecurityConfigurations {
+    $items = [Collections.Generic.List[object]]::new()
+    $cursor = ''
+    do {
+        $lines = @(& gh api --include "orgs/$Owner/code-security/configurations?per_page=100$cursor" 2>$null)
+        $blank = 0
+        while ($blank -lt $lines.Count -and $lines[$blank].Trim()) { $blank++ }
+        $status = if ($lines.Count -and $lines[0] -cmatch '^HTTP/\S+\s+([0-9]{3})\b') { [int]$Matches[1] }
+        $body = @($lines | Select-Object -Skip ($blank + 1)) -join "`n"
+        if ($status -ne 200) { return [pscustomobject]@{ Items = $null; Why = (Get-FailureReason ([pscustomobject]@{ Status = $status; Body = $body })) } }
+        $list = try { $body | ConvertFrom-Json -NoEnumerate -ErrorAction Stop } catch { $null }
+        if ($null -eq $list) { return [pscustomobject]@{ Items = $null; Why = 'an answer that is not JSON' } }
+        if ($list -isnot [array]) { return [pscustomobject]@{ Items = $null; Why = 'the answer is not a list' } }
+        foreach ($item in $list) { $items.Add($item) }
+        $link = @($lines | Select-Object -First $blank | Where-Object { $_ -match '^link:' }) -join ','
+        $next = if ($link -match '<([^>]*)>;\s*rel="next"') { $Matches[1] }
+        $cursor = if ($next -match '[?&](after=[^&]+)') { "&$($Matches[1])" } else { '' }
+        if ($next -and -not $cursor) { return [pscustomobject]@{ Items = $null; Why = 'the answer names a next page without its cursor' } }
+    } while ($cursor)
+    [pscustomobject]@{ Items = $items.ToArray(); Why = $null }
+}
+
 # Reports the organization's code security configurations that enable CodeQL's default setup without allowing advanced
 # setup, because GitHub refuses a CodeQL workflow's results in a repository such a configuration applies to, the
 # template's ADR-0044. It writes nothing, and with -AllowAdvancedSetup hands each of them the organization owns to
 # Set-AdvancedSetup. Returns $false only with that switch, where the read or a write failed; without it, a refused read
-# or a configuration it names never fails the run. It reads one page of 100 configurations and says so when the answer
-# fills it.
+# or a configuration it names never fails the run.
 function Write-OrganizationCodeScanningReport {
     $prefix = "organization ${Owner}: code security configurations: "
-    $read = Invoke-HostApi gh "orgs/$Owner/code-security/configurations?per_page=100"
-    $answer = $null
-    if ($read.Status -eq 200) { try { $answer = $read.Body | ConvertFrom-Json -NoEnumerate -ErrorAction Stop } catch { $answer = $null } }
-    if ($read.Status -ne 200 -or $null -eq $answer) {
-        $reason = if ($read.Status -eq 200) { 'an answer that is not JSON' } else { Get-FailureReason $read }
-        Write-Host "${prefix}not available ($reason); run it as an administrator or security manager of the organization, with a token that has the read:org scope"
+    $read = Read-CodeSecurityConfigurations
+    if ($read.Why) {
+        Write-Host "${prefix}not available ($($read.Why)); run it as an administrator or security manager of the organization, with a token that has the read:org scope"
         return -not $AllowAdvancedSetup
     }
     $done = $true
-    $refusing = @(@($answer) | Where-Object { $_ -and $_.code_scanning_default_setup -eq 'enabled' -and $_.code_scanning_options.allow_advanced -ne $true })
+    $refusing = @($read.Items | Where-Object { $_ -and $_.code_scanning_default_setup -eq 'enabled' -and $_.code_scanning_options.allow_advanced -ne $true })
     if (-not $refusing.Count) { Write-Host "${prefix}none enables CodeQL's default setup without allowing advanced setup" }
     foreach ($config in $refusing) {
         $enforcement = if ($config.enforcement) { "$($config.enforcement)" } else { 'not reported' }
         Write-Host "${prefix}'$($config.name)' enables CodeQL's default setup and doesn't allow advanced setup (enforcement: $enforcement), so it refuses the turn-off that .github/workflows/codeql.yml's results need; an owner sets its code scanning to 'Enabled with advanced setup allowed' or leaves code scanning out of it, or, where the organization owns it, runs tools/Set-RepositoryBaseline.ps1 -OrganizationPolicy -AllowAdvancedSetup -Owner $Owner, then runs tools/Set-RepositoryBaseline.ps1 -Repo $Owner/<name> again"
         if ($AllowAdvancedSetup -and $config.target_type -eq 'organization' -and -not (Set-AdvancedSetup $config)) { $done = $false }
     }
-    if (@($answer).Count -eq 100) { Write-Host "${prefix}read the first 100 configurations; any beyond them aren't named" }
     $done
 }
 
