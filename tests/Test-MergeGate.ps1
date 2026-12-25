@@ -344,7 +344,8 @@ try {
     $require = { param($s, $context, $id) (Get-Rule $s 'required_status_checks').parameters.required_status_checks += @(@{ context = $context; integration_id = $id }) }
     foreach ($case in @(
             @{ Says = 'needs only the check its answers name, beside others the ruleset still requires'; Id = 15368; Exit = 0; Line = 'merge gate: required check Tests passed: present' }
-            @{ Says = 'whose named check another app reports is missing it'; Id = 99; Exit = 1; Line = 'merge gate: required check Tests passed: missing (required from app 99)' })) {
+            @{ Says = 'whose named check another app reports is missing it'; Id = 99; Exit = 1; Line = 'merge gate: required check Tests passed: missing (required from app 99)' }
+            @{ Says = 'whose named check the ruleset requires from any app is missing it'; Id = $null; Exit = 1; Line = 'merge gate: required check Tests passed: missing (required from any app, not GitHub Actions)' })) {
         foreach ($text in $ownFile, $ownFile.Replace("`n", "`r`n")) {
             $s = New-GateState; $s.files['.copier-answers.yml'] = $text; & $require $s 'Tests passed' $case.Id; Set-GateState $s
             $r = Invoke-Gate

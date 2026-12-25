@@ -7,6 +7,7 @@
   - It handles `merge: person`, an invalid value and an unenforceable gate
   - It counts a merge queue that merges one pull request at a time as the up-to-date requirement, and not one that merges groups (ADR-0904)
   - In a repository not made from the template, whose `.copier-answers.yml` has neither `_src_path` nor `stack`, it needs only the checks that file names, LF or CRLF, whatever else the ruleset requires, and a file that names none makes the `required checks` part missing (ADR-0932)
+  - A check that file names is missing where the ruleset requires it from another app or from any app
   - A file with only one of the two keeps the jobs the template renders
   - It reports the `required checks` part not readable, with the line that says why, for a repository without `.copier-answers.yml`
   - It requires `Markdown checks` and `Dependency review` everywhere, and `Container image`, `Helm chart`, the `e2e_check` check and each check the `required_checks` answer names, once, where the answers name them, and the same checks from a CRLF answers file as from an LF one
