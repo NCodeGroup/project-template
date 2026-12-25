@@ -1375,7 +1375,7 @@ function Test-ReleaseAssetWorkflow([string]$Text) {
 # action whose release may still be a draft, may work with immutable releases.
 function Test-PublishedReleaseUpload([string]$Text) {
     # A command may go on over several lines, with a backslash in a shell or a backtick in PowerShell.
-    $code = $Text -replace '(?m)^\s*#.*$', '' -replace '[\\`][ \t]*\r?\n[ \t]*', ' '
+    $code = $Text -replace '(?m)^[ \t]*#.*$', '' -replace '[\\`][ \t]*\r?\n[ \t]*', ' '
     if ((Get-WorkflowEvents $Text) -contains 'release' -and $code -match 'upload-release-asset|uploadReleaseAsset|action-gh-release') { return $true }
     # An upload or a publish counts only where a command starts, not as text in a step's name or a message.
     $command = '(^[ \t]*(-[ \t]+)?(run:[ \t]*)?|(&&|\|\||;|\bthen\b|\bdo\b|\belse\b|\{)[ \t]*)((el)?if[ \t]+|while[ \t]+|until[ \t]+)?(![ \t]+)?([A-Za-z_]\w*=\S*[ \t]+)*gh[ \t]+release[ \t]+'
@@ -1399,7 +1399,7 @@ function Test-PublishedReleaseUpload([string]$Text) {
 # pull request, a fork's too (ADR-0044). tools/Get-AdoptionChecklist.ps1's row 2.3 applies the same rules; a change to
 # one belongs in both.
 function Test-CodeQLWorkflow([string]$Text) {
-    $code = $Text -replace '(?m)^\s*#.*$', ''
+    $code = $Text -replace '(?m)^[ \t]*#.*$', ''
     [bool](((Get-WorkflowEvents $Text) -contains 'pull_request') -and ($code -match '(?m)^[ \t]*(-[ \t]+)?uses:[ \t]*[''"]?github/codeql-action/analyze@'))
 }
 
