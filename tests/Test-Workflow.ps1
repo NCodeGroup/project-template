@@ -3353,6 +3353,15 @@ Check 'workflow: under merge=auto the merge recommendation says which threads th
 $m = @(Get-MissingText ($allInFiles + $copilotAllInFiles) ('with a filter, a `max-issues:<n>` word, which bounds the issues the entry holds', 'isn''t a whole number of 1 or more, when the request holds the word twice, or when the request names its issues by number', 'count only the issues the entry would hold, never one triage left out, and keep triage''s order', 'they aren''t out of scope, so give `plan-issue` none of them, comment on none', 'Without the word there is no bound, and when the entry holds more than 20 issues'))
 $m += @(@($allInFiles + $copilotAllInFiles) | Where-Object { $_ -notlike '*skills*' } | Where-Object { -not (Get-Content -Raw -LiteralPath (Join-Path $repoRoot $_)).Contains('max-issues:<n> to take only the first <n> ready issues a filter finds') } | ForEach-Object { "${_}: its argument hint doesn't name max-issues:<n>" })
 Check 'workflow: run-issues-all-in bounds a filter run to the first ready issues with max-issues:<n>, leaves the rest open and named, and refuses the word beside issue numbers' (-not $m) ($m -join '; ')
+# The opening says the command takes no other words than those it lists, so it lists each one its argument hint gives.
+$hint = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $repoRoot $allInFiles[0])), '(?m)^argument-hint: (.*)$').Groups[1].Value
+$hintWords = @([regex]::Matches($hint, '([a-z-]+:\S+) to ') | ForEach-Object { $_.Groups[1].Value })
+$m = @(if ('push-branch:<name>' -notin $hintWords) { "$($allInFiles[0]): its argument hint names no push-branch:<name>" })
+$m += @(foreach ($p in $allInFiles + $copilotAllInFiles) {
+        $taken = [regex]::Match((Read-GeneratedText (Join-Path $repoRoot $p)), 'It takes no other words but [^.]*\.').Value
+        foreach ($w in $hintWords) { if (-not $taken.Contains("``$w``")) { "${p}: its opening doesn't list $w among the words it takes" } }
+    })
+Check 'workflow: run-issues-all-in lists in its opening each word its argument hint gives' (-not $m) ($m -join '; ')
 # A Ready story only a person may plan waits on that person, so autopilot can end, and holds back no other story.
 $m = @(Get-MissingText $epicRunnerFiles ('A Ready story is reserved for me when the instruction files on the default branch of its repository', '- Ready: `me` for a story reserved for me, whatever the line; else `the line`', 'that is Ready and not reserved for me;', 'take no action on a story reserved for me, as Stages says', 'is Ready, leaving out those reserved for me,', 'its row in the status comment waits on `me`,'))
 Check 'workflow: run-epic shows a Ready story the project keeps from coordinating commands as waiting on a person, starts it never and starts the Ready stories after it' (-not $m) ($m -join '; ')
